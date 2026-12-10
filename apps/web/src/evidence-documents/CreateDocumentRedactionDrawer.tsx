@@ -85,11 +85,11 @@ export function CreateDocumentRedactionDrawer({
 }) {
   const queryClient = useQueryClient();
   const toast = useActionToast();
-  const [selectedVersionNumber, setSelectedVersionNumber] = useState<number | null>(version?.version ?? null);
-  const availableVersions = versions && versions.length > 0 ? versions : version ? [version] : [];
-  const activeVersion = availableVersions.find((item) => item.version === selectedVersionNumber) ?? version;
-  const supportsTextRedaction = isTextDocument(activeVersion);
-  const [mode, setMode] = useState<RedactionMode>("file");
+  const versionNumber = version?.version ?? null;
+  const [prevOpen, setPrevOpen] = useState(isOpen);
+  const [prevVersionNumber, setPrevVersionNumber] = useState<number | null>(versionNumber);
+  const [selectedVersionNumber, setSelectedVersionNumber] = useState<number | null>(versionNumber);
+  const [mode, setMode] = useState<RedactionMode>(() => (isTextDocument(version) ? "text" : "file"));
   const [file, setFile] = useState<File | null>(null);
   const [fieldsRaw, setFieldsRaw] = useState("");
   const [termsRaw, setTermsRaw] = useState("");
@@ -99,17 +99,26 @@ export function CreateDocumentRedactionDrawer({
   const [error, setError] = useState<string | null>(null);
   const controller = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    setSelectedVersionNumber(version?.version ?? null);
-    setMode(isTextDocument(version) ? "text" : "file");
-    setFile(null);
-    setFieldsRaw("");
-    setTermsRaw("");
-    setReason("");
-    setSubmitted(false);
-    setError(null);
-  }, [isOpen, version]);
+  // Reset form state synchronously when opening so the drawer's first open commit already mounts
+  // the matching redaction input (`TextArea` vs `FileInput`) without unmounting a focused control.
+  if (isOpen !== prevOpen || (isOpen && versionNumber !== prevVersionNumber)) {
+    setPrevOpen(isOpen);
+    setPrevVersionNumber(versionNumber);
+    if (isOpen) {
+      setSelectedVersionNumber(versionNumber);
+      setMode(isTextDocument(version) ? "text" : "file");
+      setFile(null);
+      setFieldsRaw("");
+      setTermsRaw("");
+      setReason("");
+      setSubmitted(false);
+      setError(null);
+    }
+  }
+
+  const availableVersions = versions && versions.length > 0 ? versions : version ? [version] : [];
+  const activeVersion = availableVersions.find((item) => item.version === selectedVersionNumber) ?? version;
+  const supportsTextRedaction = isTextDocument(activeVersion);
 
   useEffect(() => () => controller.current?.abort(), []);
 
@@ -239,6 +248,7 @@ export function CreateDocumentRedactionDrawer({
       isOpen={isOpen && activeVersion !== null}
       title="Create redacted copy"
       subtitle={activeVersion ? `${documentTitle} · Version ${activeVersion.version}. Original bytes stay unchanged.` : undefined}
+      size="wide"
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel="Create redacted copy"

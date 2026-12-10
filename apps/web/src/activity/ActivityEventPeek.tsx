@@ -6,6 +6,7 @@ import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { Actions, Facts, MachineText } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -46,9 +47,47 @@ export function ActivityEventPeek({
   onFilterActor: (actorId: string) => void;
   onFilterRecord: (recordType: ActivityRecordType, recordId: string | null) => void;
 }) {
-  if (peekId === null) return null;
+  const active = peekId !== null && (event !== null || isSettled)
+    ? { peekId, event }
+    : null;
+  return (
+    <OverlayPresence value={active}>
+      {(current) => (
+        <ActivityEventPeekBody
+          peekId={current.peekId}
+          event={current.event}
+          onClose={onClose}
+          onPrevious={onPrevious}
+          onNext={onNext}
+          renderPerson={renderPerson}
+          onFilterActor={onFilterActor}
+          onFilterRecord={onFilterRecord}
+        />
+      )}
+    </OverlayPresence>
+  );
+}
+
+function ActivityEventPeekBody({
+  peekId,
+  event,
+  onClose,
+  onPrevious,
+  onNext,
+  renderPerson,
+  onFilterActor,
+  onFilterRecord,
+}: {
+  peekId: string;
+  event: ActivityEvent | null;
+  onClose: () => void;
+  onPrevious?: () => void;
+  onNext?: () => void;
+  renderPerson: InlinePersonRenderer;
+  onFilterActor: (actorId: string) => void;
+  onFilterRecord: (recordType: ActivityRecordType, recordId: string | null) => void;
+}) {
   if (event === null) {
-    if (!isSettled) return null;
     return (
       <PeekPanel
         isOpen

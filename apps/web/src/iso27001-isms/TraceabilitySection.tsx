@@ -24,6 +24,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -281,255 +282,257 @@ export default function TraceabilitySection({
         />
       </Region>
 
-      {selectedRow && (
-        <InfoDrawer
-          key={selectedRow.riskId}
-          isOpen
-          onClose={() => onNavigate({ section: "traceability", risk: null }, { unwindPeek: true })}
-          returnFocusFallbackRef={traceFocusFallbackRef}
-          wholeTimes
-          title={selectedRow.riskTitle}
-          subtitle={`Risk revision ${selectedRow.riskRevision} · Reduce (Mitigate)`}
-          footer={(
-            <Button
-              label="Open risk record"
-              variant="secondary"
-              href={riskRecordHref(selectedRow.riskId)}
-            />
-          )}
-        >
-          <PeekBlock title="Risk and treatment">
-            <Facts placement="stack">
-              <MetadataListItem label="Risk record">
-                <Link href={riskRecordHref(selectedRow.riskId)} hasUnderline>
-                  {selectedRow.riskTitle}
-                </Link>
-              </MetadataListItem>
-              <MetadataListItem label="Inherent rating">
-                <Text>{formatRatingPair(selectedRow.inherentLikelihood, selectedRow.inherentImpact) ?? "Not assessed"}</Text>
-              </MetadataListItem>
-              <MetadataListItem label="Residual rating">
-                <Text>{formatRatingPair(selectedRow.residualLikelihood, selectedRow.residualImpact) ?? "Not assessed"}</Text>
-              </MetadataListItem>
-              {selectedRow.treatmentRationale && (
-                <MetadataListItem label="Treatment rationale">
-                  <WrittenText>{selectedRow.treatmentRationale}</WrittenText>
-                </MetadataListItem>
-              )}
-              <MetadataListItem label="Trace breaks">
-                <Text color={selectedRow.traceGaps.length === 0 ? "secondary" : undefined}>
-                  {selectedRow.traceGaps.length === 0
-                    ? "None detected"
-                    : selectedRow.traceGaps.map(traceGapLabel).join(" · ")}
-                </Text>
-              </MetadataListItem>
-            </Facts>
-          </PeekBlock>
-
-          <PeekBlock title={`Treatment plan items (${selectedRow.treatmentItems.length})`}>
-            {selectedRow.treatmentItems.length === 0 ? (
-              <Text color="secondary">No treatment plan items recorded on this risk.</Text>
-            ) : (
-              <DividerRows aria-label="Treatment plan items">
-                {selectedRow.treatmentItems.map((item) => (
-                  <ItemLines
-                    key={item.id}
-                    lead={item.title}
-                    supporting={(
-                      <InlineFacts>
-                        <InlineFact>
-                          <LifecycleText kind="treatment_item" state={item.status} size="supporting" />
-                        </InlineFact>
-                        <InlineFact>
-                          <Person person={item.owner} inline size="supporting" />
-                        </InlineFact>
-                        <InlineFact>
-                          <DueText
-                            date={item.dueOn}
-                            state={item.status === "completed" ? "none" : item.overdue ? "overdue" : "due_soon"}
-                            size="supporting"
-                          />
-                        </InlineFact>
-                      </InlineFacts>
-                    )}
-                  />
-                ))}
-              </DividerRows>
+      <OverlayPresence value={selectedRow}>
+        {(activeRow) => (
+          <InfoDrawer
+            key={activeRow.riskId}
+            isOpen
+            onClose={() => onNavigate({ section: "traceability", risk: null }, { unwindPeek: true })}
+            returnFocusFallbackRef={traceFocusFallbackRef}
+            wholeTimes
+            title={activeRow.riskTitle}
+            subtitle={`Risk revision ${activeRow.riskRevision} · Reduce (Mitigate)`}
+            footer={(
+              <Button
+                label="Open risk record"
+                variant="secondary"
+                href={riskRecordHref(activeRow.riskId)}
+              />
             )}
-          </PeekBlock>
+          >
+            <PeekBlock title="Risk and treatment">
+              <Facts placement="stack">
+                <MetadataListItem label="Risk record">
+                  <Link href={riskRecordHref(activeRow.riskId)} hasUnderline>
+                    {activeRow.riskTitle}
+                  </Link>
+                </MetadataListItem>
+                <MetadataListItem label="Inherent rating">
+                  <Text>{formatRatingPair(activeRow.inherentLikelihood, activeRow.inherentImpact) ?? "Not assessed"}</Text>
+                </MetadataListItem>
+                <MetadataListItem label="Residual rating">
+                  <Text>{formatRatingPair(activeRow.residualLikelihood, activeRow.residualImpact) ?? "Not assessed"}</Text>
+                </MetadataListItem>
+                {activeRow.treatmentRationale && (
+                  <MetadataListItem label="Treatment rationale">
+                    <WrittenText>{activeRow.treatmentRationale}</WrittenText>
+                  </MetadataListItem>
+                )}
+                <MetadataListItem label="Trace breaks">
+                  <Text color={activeRow.traceGaps.length === 0 ? "secondary" : undefined}>
+                    {activeRow.traceGaps.length === 0
+                      ? "None detected"
+                      : activeRow.traceGaps.map(traceGapLabel).join(" · ")}
+                  </Text>
+                </MetadataListItem>
+              </Facts>
+            </PeekBlock>
 
-          <PeekBlock title={`Linked controls (${selectedRow.controls.length})`}>
-            {selectedRow.controls.length === 0 ? (
-              <Text color="secondary">No controls are currently linked to this risk.</Text>
-            ) : (
-              <DividerRows aria-label="Linked controls in traceability chain">
-                {selectedRow.controls.map((ctrl) => (
-                  <ContentStack key={ctrl.controlId}>
+            <PeekBlock title={`Treatment plan items (${activeRow.treatmentItems.length})`}>
+              {activeRow.treatmentItems.length === 0 ? (
+                <Text color="secondary">No treatment plan items recorded on this risk.</Text>
+              ) : (
+                <DividerRows aria-label="Treatment plan items">
+                  {activeRow.treatmentItems.map((item) => (
                     <ItemLines
-                      lead={(
-                        <Link href={controlHref(ctrl.controlId, ctrl.controlRevision)} hasUnderline>
-                          {ctrl.controlTitle}
-                        </Link>
-                      )}
+                      key={item.id}
+                      lead={item.title}
                       supporting={(
                         <InlineFacts>
-                          <InlineFact>Revision {ctrl.controlRevision}</InlineFact>
-                          {ctrl.owner && <InlineFact><Person person={ctrl.owner} inline size="supporting" /></InlineFact>}
-                          <InlineFact>{ctrl.evidenceDefined ? "Evidence defined" : "Evidence not defined"}</InlineFact>
+                          <InlineFact>
+                            <LifecycleText kind="treatment_item" state={item.status} size="supporting" />
+                          </InlineFact>
+                          <InlineFact>
+                            <Person person={item.owner} inline size="supporting" />
+                          </InlineFact>
+                          <InlineFact>
+                            <DueText
+                              date={item.dueOn}
+                              state={item.status === "completed" ? "none" : item.overdue ? "overdue" : "due_soon"}
+                              size="supporting"
+                            />
+                          </InlineFact>
                         </InlineFacts>
                       )}
                     />
+                  ))}
+                </DividerRows>
+              )}
+            </PeekBlock>
 
-                    <Facts placement="stack">
-                      <MetadataListItem label="Annex A references">
-                        {ctrl.annexACodes.length === 0 ? (
-                          <Text color="secondary">No Annex A reference linked</Text>
-                        ) : (
-                          <TightStack>
-                            {ctrl.annexACodes.map((ref) => (
-                              <Text key={`${ref.edition}:${ref.code}`}>
-                                {ref.edition === "2022" ? (
-                                  <Link href={packHref(ISO27001_PACK_KEY, ref.code)} hasUnderline>
-                                    <MachineText as="span">{ref.code}</MachineText> (ISO 27001:{ref.edition})
-                                  </Link>
-                                ) : (
-                                  <>
-                                    <MachineText as="span">{ref.code}</MachineText> (ISO 27001:{ref.edition})
-                                  </>
-                                )}{" "}
-                                <Text type="supporting" color="secondary">
-                                  · {ref.source === "pack" ? "Pack mapping" : "Control citation"}
+            <PeekBlock title={`Linked controls (${activeRow.controls.length})`}>
+              {activeRow.controls.length === 0 ? (
+                <Text color="secondary">No controls are currently linked to this risk.</Text>
+              ) : (
+                <DividerRows aria-label="Linked controls in traceability chain">
+                  {activeRow.controls.map((ctrl) => (
+                    <ContentStack key={ctrl.controlId}>
+                      <ItemLines
+                        lead={(
+                          <Link href={controlHref(ctrl.controlId, ctrl.controlRevision)} hasUnderline>
+                            {ctrl.controlTitle}
+                          </Link>
+                        )}
+                        supporting={(
+                          <InlineFacts>
+                            <InlineFact>Revision {ctrl.controlRevision}</InlineFact>
+                            {ctrl.owner && <InlineFact><Person person={ctrl.owner} inline size="supporting" /></InlineFact>}
+                            <InlineFact>{ctrl.evidenceDefined ? "Evidence defined" : "Evidence not defined"}</InlineFact>
+                          </InlineFacts>
+                        )}
+                      />
+
+                      <Facts placement="stack">
+                        <MetadataListItem label="Annex A references">
+                          {ctrl.annexACodes.length === 0 ? (
+                            <Text color="secondary">No Annex A reference linked</Text>
+                          ) : (
+                            <TightStack>
+                              {ctrl.annexACodes.map((ref) => (
+                                <Text key={`${ref.edition}:${ref.code}`}>
+                                  {ref.edition === "2022" ? (
+                                    <Link href={packHref(ISO27001_PACK_KEY, ref.code)} hasUnderline>
+                                      <MachineText as="span">{ref.code}</MachineText> (ISO 27001:{ref.edition})
+                                    </Link>
+                                  ) : (
+                                    <>
+                                      <MachineText as="span">{ref.code}</MachineText> (ISO 27001:{ref.edition})
+                                    </>
+                                  )}{" "}
+                                  <Text type="supporting" color="secondary">
+                                    · {ref.source === "pack" ? "Pack mapping" : "Control citation"}
+                                  </Text>
                                 </Text>
-                              </Text>
-                            ))}
-                          </TightStack>
-                        )}
-                      </MetadataListItem>
+                              ))}
+                            </TightStack>
+                          )}
+                        </MetadataListItem>
 
-                      <MetadataListItem label="In-force policies">
-                        {ctrl.inForcePolicies.length === 0 ? (
-                          <Text color="secondary">No in-force policy linked</Text>
-                        ) : (
-                          <TightStack>
-                            {ctrl.inForcePolicies.map((policy) => (
-                              <Text key={`${policy.policyId}:${policy.revision}`}>
-                                <Link href={workspaceHref("policies")} hasUnderline>
-                                  {policy.title}
-                                </Link>{" "}
-                                <Text type="supporting" color="secondary">
-                                  · Revision {policy.revision} · Effective <DateText value={policy.effectiveFrom} />
+                        <MetadataListItem label="In-force policies">
+                          {ctrl.inForcePolicies.length === 0 ? (
+                            <Text color="secondary">No in-force policy linked</Text>
+                          ) : (
+                            <TightStack>
+                              {ctrl.inForcePolicies.map((policy) => (
+                                <Text key={`${policy.policyId}:${policy.revision}`}>
+                                  <Link href={workspaceHref("policies")} hasUnderline>
+                                    {policy.title}
+                                  </Link>{" "}
+                                  <Text type="supporting" color="secondary">
+                                    · Revision {policy.revision} · Effective <DateText value={policy.effectiveFrom} />
+                                  </Text>
                                 </Text>
-                              </Text>
-                            ))}
-                          </TightStack>
-                        )}
-                      </MetadataListItem>
+                              ))}
+                            </TightStack>
+                          )}
+                        </MetadataListItem>
 
-                      <MetadataListItem label="Required evidence items">
-                        {ctrl.evidence.requiredItems.length === 0 ? (
-                          <Text color="secondary">None</Text>
-                        ) : (
-                          <TightStack>
-                            {ctrl.evidence.requiredItems.map((item) => (
-                              <ItemLines
-                                key={item.id}
-                                lead={(
-                                  <Link href={controlRecordHref(ctrl.controlId, { tab: "evidence" })} hasUnderline>
-                                    {item.name}
-                                  </Link>
-                                )}
-                                supporting={(
-                                  <EvidenceItemStateText
-                                    state={item.state}
-                                    required
-                                    evidenceOn={null}
-                                    dueOn={null}
-                                    size="supporting"
-                                  />
-                                )}
-                              />
-                            ))}
-                          </TightStack>
-                        )}
-                      </MetadataListItem>
+                        <MetadataListItem label="Required evidence items">
+                          {ctrl.evidence.requiredItems.length === 0 ? (
+                            <Text color="secondary">None</Text>
+                          ) : (
+                            <TightStack>
+                              {ctrl.evidence.requiredItems.map((item) => (
+                                <ItemLines
+                                  key={item.id}
+                                  lead={(
+                                    <Link href={controlRecordHref(ctrl.controlId, { tab: "evidence" })} hasUnderline>
+                                      {item.name}
+                                    </Link>
+                                  )}
+                                  supporting={(
+                                    <EvidenceItemStateText
+                                      state={item.state}
+                                      required
+                                      evidenceOn={null}
+                                      dueOn={null}
+                                      size="supporting"
+                                    />
+                                  )}
+                                />
+                              ))}
+                            </TightStack>
+                          )}
+                        </MetadataListItem>
 
-                      <MetadataListItem label="Pinned checks">
-                        {ctrl.evidence.checks.length === 0 ? (
-                          <Text color="secondary">None</Text>
-                        ) : (
-                          <TightStack>
-                            {ctrl.evidence.checks.map((chk) => (
-                              <ItemLines
-                                key={chk.checkId}
-                                lead={(
-                                  <Link href={workspaceHref("evidence", { check: chk.checkId })} hasUnderline>
-                                    {chk.title}
-                                  </Link>
-                                )}
-                                supporting={(
-                                  <InlineFacts>
-                                    <InlineFact>
-                                      <CheckResultBadge result={chk.result} size="supporting" />
-                                    </InlineFact>
-                                    <InlineFact>
-                                      <DateText value={chk.checkedAt} withTime />
-                                    </InlineFact>
-                                  </InlineFacts>
-                                )}
-                              />
-                            ))}
-                          </TightStack>
-                        )}
-                      </MetadataListItem>
+                        <MetadataListItem label="Pinned checks">
+                          {ctrl.evidence.checks.length === 0 ? (
+                            <Text color="secondary">None</Text>
+                          ) : (
+                            <TightStack>
+                              {ctrl.evidence.checks.map((chk) => (
+                                <ItemLines
+                                  key={chk.checkId}
+                                  lead={(
+                                    <Link href={workspaceHref("evidence", { check: chk.checkId })} hasUnderline>
+                                      {chk.title}
+                                    </Link>
+                                  )}
+                                  supporting={(
+                                    <InlineFacts>
+                                      <InlineFact>
+                                        <CheckResultBadge result={chk.result} size="supporting" />
+                                      </InlineFact>
+                                      <InlineFact>
+                                        <DateText value={chk.checkedAt} withTime />
+                                      </InlineFact>
+                                    </InlineFacts>
+                                  )}
+                                />
+                              ))}
+                            </TightStack>
+                          )}
+                        </MetadataListItem>
 
-                      <MetadataListItem label="Pinned documents">
-                        {ctrl.evidence.documents.length === 0 ? (
-                          <Text color="secondary">None</Text>
-                        ) : (
-                          <TightStack>
-                            {ctrl.evidence.documents.map((doc) => (
-                              <Text key={`${doc.documentId}:${doc.version}`}>
-                                <Link
-                                  href={workspaceHref("evidence", { section: "documents", document: doc.documentId })}
-                                  hasUnderline
-                                >
-                                  {doc.title}
-                                </Link>{" "}
-                                <Text type="supporting" color="secondary">
-                                  · Version {doc.version} · Dated <DateText value={doc.evidenceOn} />
+                        <MetadataListItem label="Pinned documents">
+                          {ctrl.evidence.documents.length === 0 ? (
+                            <Text color="secondary">None</Text>
+                          ) : (
+                            <TightStack>
+                              {ctrl.evidence.documents.map((doc) => (
+                                <Text key={`${doc.documentId}:${doc.version}`}>
+                                  <Link
+                                    href={workspaceHref("evidence", { section: "documents", document: doc.documentId })}
+                                    hasUnderline
+                                  >
+                                    {doc.title}
+                                  </Link>{" "}
+                                  <Text type="supporting" color="secondary">
+                                    · Version {doc.version} · Dated <DateText value={doc.evidenceOn} />
+                                  </Text>
                                 </Text>
-                              </Text>
-                            ))}
-                          </TightStack>
-                        )}
-                      </MetadataListItem>
+                              ))}
+                            </TightStack>
+                          )}
+                        </MetadataListItem>
 
-                      <MetadataListItem label="Manual evidence">
-                        {ctrl.evidence.manualEvidence.length === 0 ? (
-                          <Text color="secondary">None</Text>
-                        ) : (
-                          <TightStack>
-                            {ctrl.evidence.manualEvidence.map((item) => (
-                              <Text key={item.id}>
-                                <Link href={controlRecordHref(item.controlId, { tab: "evidence" })} hasUnderline>
-                                  {item.title}
-                                </Link>{" "}
-                                <Text type="supporting" color="secondary">
-                                  · Dated <DateText value={item.evidenceOn} />
+                        <MetadataListItem label="Manual evidence">
+                          {ctrl.evidence.manualEvidence.length === 0 ? (
+                            <Text color="secondary">None</Text>
+                          ) : (
+                            <TightStack>
+                              {ctrl.evidence.manualEvidence.map((item) => (
+                                <Text key={item.id}>
+                                  <Link href={controlRecordHref(item.controlId, { tab: "evidence" })} hasUnderline>
+                                    {item.title}
+                                  </Link>{" "}
+                                  <Text type="supporting" color="secondary">
+                                    · Dated <DateText value={item.evidenceOn} />
+                                  </Text>
                                 </Text>
-                              </Text>
-                            ))}
-                          </TightStack>
-                        )}
-                      </MetadataListItem>
-                    </Facts>
-                  </ContentStack>
-                ))}
-              </DividerRows>
-            )}
-          </PeekBlock>
-        </InfoDrawer>
-      )}
+                              ))}
+                            </TightStack>
+                          )}
+                        </MetadataListItem>
+                      </Facts>
+                    </ContentStack>
+                  ))}
+                </DividerRows>
+              )}
+            </PeekBlock>
+          </InfoDrawer>
+        )}
+      </OverlayPresence>
     </>
   );
 }

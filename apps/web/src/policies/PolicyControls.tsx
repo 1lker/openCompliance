@@ -15,6 +15,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, DividerRows, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import LinkControlsDrawer from "./LinkControlsDrawer";
@@ -168,7 +169,7 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
           </Region>
         )}
       </ContentStack>
-      {canManage && linking && (
+      <OverlayPresence value={canManage && linking}>
         <LinkControlsDrawer access={access} isOpen
           start={{ policyId: policy.id, controls: [], linked: new Set(current.map((link) => link.controlId)) }}
           onClose={() => setLinking(false)} onScopeFailure={links.rejectScope}
@@ -176,7 +177,7 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
             setLinking(false);
             toast.done(created.length === 1 ? `Linked to ${created[0]?.controlTitle ?? "the control"}.` : `Linked to ${created.length} controls.`);
           }} />
-      )}
+      </OverlayPresence>
     </Region>
   );
 }

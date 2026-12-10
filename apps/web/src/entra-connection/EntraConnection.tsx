@@ -14,6 +14,7 @@ import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, Page, PageHeaderMenu, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText } from "../ui/status/CoverageText";
 import { views } from "../workspace-nav";
@@ -235,7 +236,7 @@ export default function EntraConnection({ access }: {
 
   const overlays = (
     <>
-      {editingSchedule && (
+      <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}
           intervalHours={intervalHours}
@@ -245,9 +246,9 @@ export default function EntraConnection({ access }: {
           onSave={(hours) => void submitSchedule(true, hours)}
           onClose={() => setEditingSchedule(false)}
         />
-      )}
+      </OverlayPresence>
 
-      {confirmingDisconnect && (
+      <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title="Disconnect Microsoft Entra ID?"
@@ -257,7 +258,7 @@ export default function EntraConnection({ access }: {
           error={disconnectError || undefined}
           onConfirm={() => void confirmDisconnect()}
         />
-      )}
+      </OverlayPresence>
     </>
   );
 

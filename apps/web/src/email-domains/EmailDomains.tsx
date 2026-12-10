@@ -24,7 +24,9 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -228,10 +230,14 @@ function DomainsTable({
   domains,
   busy,
   onRemove,
+  recentlySavedRowId,
+  onRecentlySavedEnd,
 }: {
   domains: readonly EmailDomain[];
   busy: boolean;
   onRemove: (name: string) => void;
+  recentlySavedRowId?: string | number | null;
+  onRecentlySavedEnd?: () => void;
 }) {
   const menu = (domain: EmailDomain) => (
     <MoreMenu
@@ -302,6 +308,8 @@ function DomainsTable({
       idKey="name"
       columns={columns}
       narrowColumns={narrowColumns}
+      recentlySavedRowId={recentlySavedRowId}
+      onRecentlySavedEnd={onRecentlySavedEnd}
     />
   );
 }
@@ -319,6 +327,7 @@ export default function EmailDomains({ access, onAccessChange }: {
   const [error, setError] = useState("");
   const [removing, setRemoving] = useState<{ name: string; error: string }>();
   const [opened, setOpened] = useState<{ domain: string; result: EmailDomainResult }>();
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(access.workspaceId);
 
   const state = vm.state;
   const schedule = state?.schedule ?? null;
@@ -360,6 +369,7 @@ export default function EmailDomains({ access, onAccessChange }: {
       return;
     }
     setDrawer(undefined);
+    markSaved(domain.name);
     toast.done(`${domain.name} is listed. Run now reads it.`);
   }
 
@@ -424,7 +434,7 @@ export default function EmailDomains({ access, onAccessChange }: {
         onSave={(domain) => void add(domain)}
         onClose={() => setDrawer(undefined)}
       />
-      {drawer === "schedule" && (
+      <OverlayPresence value={drawer === "schedule"}>
         <ScheduleDialog
           enabled={schedule !== null}
           intervalHours={schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS}
@@ -434,7 +444,7 @@ export default function EmailDomains({ access, onAccessChange }: {
           onSave={(hours) => void saveInterval(hours)}
           onClose={() => setDrawer(undefined)}
         />
-      )}
+      </OverlayPresence>
     </>
   );
 
@@ -518,17 +528,19 @@ export default function EmailDomains({ access, onAccessChange }: {
     <>
       {drawers}
       <ResultDrawer domain={opened?.domain} result={opened?.result} onClose={() => setOpened(undefined)} />
-      {removing && (
-        <ConfirmDialog
-          onClose={() => setRemoving(undefined)}
-          title={`Remove ${removing.name}?`}
-          description="The domain is no longer checked. Results already recorded stay in the evidence."
-          actionLabel="Remove"
-          isBusy={vm.busy}
-          error={removing.error || undefined}
-          onConfirm={() => void remove(removing.name)}
-        />
-      )}
+      <OverlayPresence value={removing}>
+        {(activeRemoving) => (
+          <ConfirmDialog
+            onClose={() => setRemoving(undefined)}
+            title={`Remove ${activeRemoving.name}?`}
+            description="The domain is no longer checked. Results already recorded stay in the evidence."
+            actionLabel="Remove"
+            isBusy={vm.busy}
+            error={activeRemoving.error || undefined}
+            onConfirm={() => void remove(activeRemoving.name)}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 
@@ -585,6 +597,8 @@ export default function EmailDomains({ access, onAccessChange }: {
           domains={state.domains}
           busy={vm.busy}
           onRemove={(name) => setRemoving({ name, error: "" })}
+          recentlySavedRowId={recentlySavedRowId}
+          onRecentlySavedEnd={clearSaved}
         />
       </Region>
     </Page>

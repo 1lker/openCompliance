@@ -14,6 +14,7 @@ import { DateText } from "../../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { Facts, InlineRow } from "../../ui/layout";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
+import { OverlayPresence, useOverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { Person } from "../../ui/Person";
 import {
   ART34_EXEMPTION_LABELS,
@@ -213,7 +214,19 @@ function tagListProblem(
  * Wide FormDrawer for flagging a security incident as a personal data breach and recording
  * the full GDPR Art. 33 / Art. 34 assessment, 72-hour deadline, decisions, and delay justification.
  */
-export function BreachAssessmentDrawer({
+export function BreachAssessmentDrawer(props: BreachAssessmentDrawerProps) {
+  const { presence } = useOverlayPresence();
+  if (presence) {
+    return <BreachAssessmentDrawerBody {...props} />;
+  }
+  return (
+    <OverlayPresence value={props.isOpen}>
+      <BreachAssessmentDrawerBody {...props} />
+    </OverlayPresence>
+  );
+}
+
+function BreachAssessmentDrawerBody({
   access,
   isOpen,
   incident,
@@ -222,6 +235,7 @@ export function BreachAssessmentDrawer({
   onSaved,
   onAccessChange,
 }: BreachAssessmentDrawerProps) {
+  const { isOpen: effectiveOpen } = useOverlayPresence(isOpen);
   const [opened, setOpened] = useState<BreachDraft>(() => buildBreachDraft(incident.breachAssessment));
   const [draft, setDraft] = useState<BreachDraft>(opened);
   const [subjectsRejected, setSubjectsRejected] = useState(false);
@@ -246,7 +260,7 @@ export function BreachAssessmentDrawer({
   const { syncSavedIncident } = useIncidentCacheSync(access);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!effectiveOpen) return;
     const next = buildBreachDraft(incident.breachAssessment);
     setOpened(next);
     setDraft(next);
@@ -257,7 +271,7 @@ export function BreachAssessmentDrawer({
     setProblem(null);
     setDateProblems({});
     write.clearError();
-  }, [incident.breachAssessment, incident.id, isOpen]);
+  }, [incident.breachAssessment, incident.id, effectiveOpen]);
 
   useEffect(() => {
     if (focusCount > 0) focusFirstInvalid(formRef);

@@ -4,7 +4,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
@@ -14,6 +14,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import { Actions, InlineRow, Region, Rows, TightStack } from "../ui/layout";
+import { focusAfterClosingModals } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { changesControl } from "../workspace-session/capabilities";
@@ -71,6 +72,7 @@ export default function ControlDocumentPins({ access, control, onAccessError }: 
   const listing = useRef<AbortController | null>(null);
   const action = useRef<AbortController | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
+  const wasDrawerOpen = useRef(false);
   const [choice, setChoice] = useState<PinChoice>();
   const { getRequestId, rotateRequestId } = useStableRequestId(JSON.stringify([control.id, control.revision, choice]));
 
@@ -100,6 +102,14 @@ export default function ControlDocumentPins({ access, control, onAccessError }: 
     };
   }, [load]);
 
+  useLayoutEffect(() => {
+    const hadDrawer = wasDrawerOpen.current;
+    wasDrawerOpen.current = drawerOpen;
+    if (hadDrawer && !drawerOpen) {
+      return focusAfterClosingModals(() => opener.current);
+    }
+  }, [drawerOpen]);
+
   async function pin(next: PinChoice) {
     setChoice(next);
     action.current?.abort();
@@ -112,7 +122,6 @@ export default function ControlDocumentPins({ access, control, onAccessError }: 
       rotateRequestId();
       setDrawerOpen(false);
       toast.done(`${pinned.documentTitle}, version ${pinned.version}, pinned.`);
-      opener.current?.focus();
       await load();
     } catch (failure) {
       if (controller.signal.aborted || onAccessError(failure)) return;
@@ -162,7 +171,7 @@ export default function ControlDocumentPins({ access, control, onAccessError }: 
         busy={busy}
         error={error}
         onPin={(next) => void pin(next)}
-        onClose={() => { setDrawerOpen(false); opener.current?.focus(); }}
+        onClose={() => setDrawerOpen(false)}
       />
     </Region>
   );

@@ -33,6 +33,7 @@ import {
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
@@ -612,7 +613,6 @@ export default function OktaConnection({ access }: {
   const missing = run?.receipt.inputs.missingScopes ?? [];
   const failure = run?.failure ? FAILURES[run.failure] : null;
   const differences = assessment?.differences.length ?? 0;
-  const excludedEntry = excluding ? connection.roster.find((entry) => entry.userId === excluding.userId) : undefined;
 
   const notice = (
     <PageNotice connection={connection} failure={failure} missing={missing} differences={differences}
@@ -642,14 +642,14 @@ export default function OktaConnection({ access }: {
 
   const overlays = (
     <>
-      {editingSchedule && (
+      <OverlayPresence value={editingSchedule}>
         <ScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}
           subtitle="Scheduled runs read the org at this interval, in UTC, until you turn the schedule off."
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)} />
-      )}
+      </OverlayPresence>
 
-      {confirmingDisconnect && (
+      <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title="Disconnect Okta?"
@@ -659,27 +659,33 @@ export default function OktaConnection({ access }: {
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
         />
-      )}
+      </OverlayPresence>
 
-      <TimedExcludeDrawer
-        key={excluding?.userId ?? "closed"}
-        isOpen={excluding !== null}
-        editing={excludedEntry?.decision === "excluded"}
-        initialReason={excludedEntry?.decision === "excluded" ? (excludedEntry.reason ?? "") : ""}
-        initialExpiresOn={excludedEntry?.decision === "excluded" ? (excludedEntry.expiresOn ?? "") : ""}
-        size="default"
-        subtitle="The account is listed with your reason in every run until the end of the last day, UTC, and is not evaluated."
-        busy={deciding}
-        error={excludeError}
-        subject={excluding && (
-          <TightStack>
-            <Text weight="semibold">{accountName(excluding)}</Text>
-            <Text type="supporting" color="secondary">{roleNames(excluding)}</Text>
-          </TightStack>
-        )}
-        onSave={(reason, expiresOn) => excluding && decide(excluding, "excluded", { reason, expiresOn })}
-        onClose={() => setExcluding(null)}
-      />
+      <OverlayPresence value={excluding}>
+        {(activeAccount) => {
+          const current = connection.roster.find((entry) => entry.userId === activeAccount.userId);
+          return (
+            <TimedExcludeDrawer
+              key={activeAccount.userId}
+              isOpen
+              editing={current?.decision === "excluded"}
+              initialReason={current?.decision === "excluded" ? (current.reason ?? "") : ""}
+              initialExpiresOn={current?.decision === "excluded" ? (current.expiresOn ?? "") : ""}
+              subtitle="The account is listed with your reason in every run until the end of the last day, UTC, and is not evaluated."
+              busy={deciding}
+              error={excludeError}
+              subject={(
+                <TightStack>
+                  <Text weight="semibold">{accountName(activeAccount)}</Text>
+                  <Text type="supporting" color="secondary">{roleNames(activeAccount)}</Text>
+                </TightStack>
+              )}
+              onSave={(reason, expiresOn) => decide(activeAccount, "excluded", { reason, expiresOn })}
+              onClose={() => setExcluding(null)}
+            />
+          );
+        }}
+      </OverlayPresence>
     </>
   );
 
