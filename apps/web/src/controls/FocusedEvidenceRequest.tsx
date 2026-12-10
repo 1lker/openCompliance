@@ -45,6 +45,7 @@ import ManualEvidenceDetails from "./ManualEvidenceDetails";
 import ReassignEvidenceRequestDialog from "./ReassignEvidenceRequestDialog";
 import { submissionFailure } from "./RequestSubmissionDrawer";
 import { ControlScopeError, listControlRevisions, type Control } from "./transport";
+import { changesControl, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 
 type Loaded = { control: Control; request: EvidenceRequest };
 type Action = { kind: "submit" } | { kind: "reassign" } | { kind: "review"; source: EvidenceRequest };
@@ -487,8 +488,8 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   const { control, request } = record;
   const waiting = awaitsSubmission(request);
   const canSubmit = waiting && request.assigneeActive && request.assigneeMemberId === access.memberId;
-  const canReassign = waiting && access.role === "operator";
-  const canReview = Boolean(request.submission && !request.review);
+  const canReassign = waiting && meets(access, MANAGE_CONTROL_REQUIRES);
+  const canReview = Boolean(changesControl(access, control) && request.submission && !request.review);
   const loadingReview = action?.kind === "review" && !reviewSubject && busy;
   const reviewLoadFailed = action?.kind === "review" && !reviewSubject && !busy && Boolean(error);
   const onAuthFailure = (failure?: ApiError) => { void rejectReadScope(failure ?? new ControlScopeError()); };
