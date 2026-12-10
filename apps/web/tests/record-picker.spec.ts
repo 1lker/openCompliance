@@ -495,6 +495,67 @@ test("the tray is one line of tokens and shows only its count, which opens the l
 
   // The drawer itself does not scroll sideways.
   expect(await drawer.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+
+  if (page.viewportSize()!.width >= 640) {
+    const pickerTable = table(drawer);
+    await expect(pickerTable).toContainText("Insufficient evidence");
+    await expect(pickerTable).toContainText("outside period");
+
+    const headers = pickerTable.getByRole("columnheader");
+    await expect(headers).toHaveCount(3);
+    const [recordBox, resultBox, dateBox] = await Promise.all([
+      headers.nth(0).boundingBox(),
+      headers.nth(1).boundingBox(),
+      headers.nth(2).boundingBox(),
+    ]);
+    expect(recordBox!.width).toBeGreaterThan(resultBox!.width);
+    expect(dateBox!.width).toBeGreaterThan(0);
+
+    const badgeRow = pickerTable.getByRole("row").filter({ has: page.getByRole("checkbox", { name: seeded[2]!.title, exact: true }) });
+    const badgeCell = badgeRow.getByRole("cell").nth(1);
+    const periodRow = pickerTable.getByRole("row").filter({ has: page.getByRole("checkbox", { name: early.title, exact: true }) });
+    const periodCell = periodRow.getByRole("cell").nth(2);
+
+    // Status badges ("Insufficient evidence") render whole on one line inside their cell, and period answers never clip.
+    const badgeFit = await badgeCell.evaluate((cell) => {
+      const cellRect = cell.getBoundingClientRect();
+      const clipped = [cell, ...cell.querySelectorAll("*")].some(
+        (node) => node.clientWidth > 1 && node.scrollWidth > node.clientWidth + 1,
+      );
+      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      let labelLines = 0;
+      let overflowsCell = false;
+      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+        if (!text.textContent?.includes("Insufficient evidence")) continue;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const rects = [...range.getClientRects()];
+        labelLines = rects.length;
+        overflowsCell = rects.some((rect) => rect.right > cellRect.right + 1 || rect.left < cellRect.left - 1);
+      }
+      return { clipped, labelLines, overflowsCell };
+    });
+    expect(badgeFit).toEqual({ clipped: false, labelLines: 1, overflowsCell: false });
+
+    const periodClipped = await periodCell.evaluate((root) =>
+      [root, ...root.querySelectorAll("*")].some(
+        (node) => node.clientWidth > 1 && node.scrollWidth > node.clientWidth + 1,
+      ));
+    expect(periodClipped).toBe(false);
+
+    const scrolling = await pickerTable.evaluate((element) => {
+      const dialog = element.closest("dialog");
+      const found: string[] = [];
+      for (let node: Element | null = element; node && node !== document.body; node = node.parentElement) {
+        if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX !== "visible") {
+          found.push(node.tagName);
+        }
+        if (node === dialog) break;
+      }
+      return found;
+    });
+    expect(scrolling).toEqual([]);
+  }
 });
 
 test("candidate checks show their human title and subject without truncated raw check identifiers", async ({ page }) => {

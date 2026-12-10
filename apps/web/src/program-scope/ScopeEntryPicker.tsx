@@ -290,6 +290,7 @@ export function ScopeEntryPicker({
     <RecordPicker
       label="Scope entries"
       columns={mode === "engagement" ? ENGAGEMENT_COLUMNS : REGISTER_COLUMNS}
+      resultKind={mode === "register" ? "prose" : "status"}
       records={pickerRecords}
       selectedKeys={selectedKeys}
       count={effectiveCount}
