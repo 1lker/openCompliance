@@ -19,8 +19,9 @@ function collectEffectiveActionItems(container: Element): Element[] {
 }
 
 function isHiddenActionItem(el: Element): boolean {
-  if (el.hasAttribute("hidden")) return true;
-  return el instanceof HTMLElement && el.style.display === "none";
+  if (el.hasAttribute("hidden") || el.hasAttribute("popover")) return true;
+  if (el.matches('[role="menu"], [role="listbox"], [role="tooltip"], dialog')) return true;
+  return window.getComputedStyle(el).display === "none";
 }
 
 function isCompactActionItem(el: Element): boolean {
