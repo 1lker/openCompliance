@@ -14589,7 +14589,7 @@
           {
             "name": "code",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -14597,7 +14597,15 @@
           {
             "name": "state",
             "in": "query",
-            "required": true,
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -14614,8 +14622,8 @@
               }
             }
           },
-          "400": {
-            "description": "Invalid Google consent response"
+          "303": {
+            "description": "The consent was cancelled or its answer is invalid; back to the Google Workspace screen, which names the reason in the consentError search parameter"
           }
         },
         "x-required-capability": "public"
