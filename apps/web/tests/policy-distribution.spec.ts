@@ -1940,8 +1940,8 @@ test("directory sync surfaces skipped multi-HR conflicts and clears them on a cl
     round: summary,
     recipients,
     events: [],
-    snapshotHistory: [summary],
-    snapshotHistoryTotal: 1,
+    snapshotHistory: [],
+    snapshotHistoryTotal: 0,
     nextHistoryBefore: null,
   };
   await page.route(/\/api\/program\/policy-audience\/exclusions(?:\?|$)/, (route) =>
