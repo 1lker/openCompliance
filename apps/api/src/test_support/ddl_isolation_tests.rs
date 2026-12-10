@@ -1929,16 +1929,19 @@ fn scan_unbounded_test_pool_connects(rel: &str, tokens: &[(usize, Tok)]) -> Vec<
                     Tok::Punct('(') => paren += 1,
                     Tok::Punct(')') => paren = paren.saturating_sub(1),
                     Tok::Punct(';') if paren == 0 => break,
-                    Tok::Punct('.') if paren == 0 => {
-                        if matches!(tokens.get(j + 1), Some((_, Tok::Ident(m))) if m == "connect")
-                            && matches!(tokens.get(j + 2), Some((_, Tok::Punct('('))))
-                        {
-                            violations.push(format!(
-                                "{rel}:{}: unbounded `.connect(...)` on pool builder bypasses test lock_timeout",
-                                tokens[j + 1].0
-                            ));
-                            break;
-                        }
+                    Tok::Punct('.')
+                        if paren == 0
+                            && matches!(
+                                tokens.get(j + 1),
+                                Some((_, Tok::Ident(m))) if m == "connect"
+                            )
+                            && matches!(tokens.get(j + 2), Some((_, Tok::Punct('(')))) =>
+                    {
+                        violations.push(format!(
+                            "{rel}:{}: unbounded `.connect(...)` on pool builder bypasses test lock_timeout",
+                            tokens[j + 1].0
+                        ));
+                        break;
                     }
                     _ => {}
                 }

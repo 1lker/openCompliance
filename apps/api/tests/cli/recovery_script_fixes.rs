@@ -1758,12 +1758,13 @@ impl ScratchDbs {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL and psql/pg_dump/pg_restore"]
 async fn atomic_restore_pause_leaves_no_production_window_and_rolls_back_on_pause_failure() {
     let base_url = std::env::var(TEST_DATABASE).unwrap();
+    let parsed_base = Url::parse(&base_url).unwrap();
     ScratchDatabase::run_with_options(
         &base_url,
         "oc_31814_src",
         4,
         |src_pool, src_options| async move {
-            let mut src_parsed = Url::parse(&base_url).unwrap();
+            let mut src_parsed = parsed_base;
             src_parsed.set_path(&format!("/{}", src_options.get_database().unwrap()));
             let src_url = src_parsed.to_string();
 
