@@ -8,7 +8,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgConnection, types::Json as SqlJson};
+use sqlx::{FromRow, PgConnection, Postgres, Transaction, types::Json as SqlJson};
 use utoipa::ToSchema;
 
 use super::{
@@ -305,7 +305,7 @@ pub async fn attach(
 /// link ID together with whether a new row was created.
 pub(crate) async fn ensure_link(
     state: &AppState,
-    tx: &mut PgConnection,
+    tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     control_id: i64,
     expected_revision: i32,
@@ -327,7 +327,7 @@ pub(crate) async fn ensure_link(
 
 async fn ensure_link_row(
     state: &AppState,
-    tx: &mut PgConnection,
+    tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     id: i64,
     expected_revision: i32,
@@ -335,7 +335,7 @@ async fn ensure_link_row(
     evidence_revision_digest: &str,
 ) -> Result<(EvidenceLink, bool), AppError> {
     if let Some(link) = existing_link(
-        tx,
+        &mut **tx,
         member,
         id,
         expected_revision,
@@ -346,7 +346,7 @@ async fn ensure_link_row(
     {
         return Ok((link, false));
     }
-    if current_revision(tx, member, id).await? != expected_revision {
+    if current_revision(&mut **tx, member, id).await? != expected_revision {
         return Err(errors::conflict(ErrorCode::RevisionChanged));
     }
     let tombstoned: bool = sqlx::query_scalar(
@@ -354,7 +354,7 @@ async fn ensure_link_row(
     )
     .bind(&member.workspace_id)
     .bind(check_id)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut **tx)
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
@@ -403,11 +403,11 @@ async fn ensure_link_row(
     .bind(pinned.status)
     .bind(pinned.checked_at)
     .bind(&member.member_id)
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut **tx)
     .await
     .map_err(errors::database_input)?;
     record_activity(
-        tx,
+        &mut **tx,
         member,
         id,
         expected_revision,
