@@ -15,7 +15,6 @@ import {
   Facts,
   FilterBar,
   InlineFacts,
-  InlineRow,
   ItemLines,
   Page,
   PageFailure,
@@ -79,13 +78,13 @@ const ALL_STATUSES = "all";
 
 // Delivery statuses use the same icon-based status family as Channels above: check for Sent,
 // warning for Retrying, error for Delivery failed, clock for Queued, plain for Not sent.
-function DeliveryStatusMark({ delivery }: { delivery: Delivery }) {
+function DeliveryStatusMark({ delivery, size }: { delivery: Delivery; size?: "body" | "supporting" }) {
   const status = delivery.status as DeliveryStatus;
-  if (status === "sent") return <StatusMark form="on" label="Sent" />;
-  if (status === "failed") return <StatusMark form="failure" label="Delivery failed" />;
-  if (status === "suppressed") return <StatusMark form="plain" label="Not sent" />;
-  if (delivery.attempts > 0) return <StatusMark form="attention" label="Retrying" />;
-  return <StatusMark form="plain" icon="clock" label="Queued" />;
+  if (status === "sent") return <StatusMark form="on" label="Sent" size={size} />;
+  if (status === "failed") return <StatusMark form="failure" label="Delivery failed" size={size} />;
+  if (status === "suppressed") return <StatusMark form="plain" label="Not sent" size={size} />;
+  if (delivery.attempts > 0) return <StatusMark form="attention" label="Retrying" size={size} />;
+  return <StatusMark form="plain" icon="clock" label="Queued" size={size} />;
 }
 
 function DeliveryStatusText({ delivery, inline = false }: { delivery: Delivery; inline?: boolean }) {
@@ -93,19 +92,22 @@ function DeliveryStatusText({ delivery, inline = false }: { delivery: Delivery; 
   const attempts = failure && delivery.attempts > 0
     ? `${delivery.attempts} ${delivery.attempts === 1 ? "attempt" : "attempts"}`
     : null;
-  const failureFacts = failure ? <InlineFacts items={[failure, attempts]} /> : null;
   const nextAttempt = delivery.nextAttemptAt && delivery.attempts > 0 ? (
     <Text type="supporting" color="secondary">Next attempt <DateText value={delivery.nextAttemptAt} withTime /></Text>
   ) : null;
   if (inline) {
     return (
-      <InlineRow>
-        <DeliveryStatusMark delivery={delivery} />
-        {failureFacts}
-        {nextAttempt}
-      </InlineRow>
+      <InlineFacts
+        items={[
+          <DeliveryStatusMark key="status" delivery={delivery} size="supporting" />,
+          failure,
+          attempts,
+          nextAttempt,
+        ]}
+      />
     );
   }
+  const failureFacts = failure ? <InlineFacts items={[failure, attempts]} /> : null;
   return (
     <TightStack>
       <DeliveryStatusMark delivery={delivery} />
@@ -269,23 +271,18 @@ function DeliveryLog({
       renderCell: (delivery) => (
         <ItemLines
           lead={eventLabels[delivery.event as DeliveryEvent]}
-          supporting={delivery.recipientMemberId ? (
-            <InlineRow>
-              <Recipient delivery={delivery} viewerMemberId={viewerMemberId} size="supporting" />
-              <InlineFacts
-                items={[
-                  channelLabels[delivery.channel as DeliveryChannel],
-                  <DateText value={delivery.createdAt} withTime />,
-                ]}
-              />
-            </InlineRow>
-          ) : (
+          supporting={(
             <InlineFacts
               items={[
-                delivery.channel === "webhook"
-                  ? "Webhook endpoint"
-                  : channelLabels[delivery.channel as DeliveryChannel],
-                <DateText value={delivery.createdAt} withTime />,
+                delivery.recipientMemberId ? (
+                  <Recipient key="recipient" delivery={delivery} viewerMemberId={viewerMemberId} size="supporting" />
+                ) : (
+                  delivery.channel === "webhook"
+                    ? "Webhook endpoint"
+                    : channelLabels[delivery.channel as DeliveryChannel]
+                ),
+                delivery.recipientMemberId ? channelLabels[delivery.channel as DeliveryChannel] : null,
+                <DateText key="created" value={delivery.createdAt} withTime />,
               ]}
             />
           )}
@@ -298,13 +295,13 @@ function DeliveryLog({
     {
       key: "message",
       header: "Message",
-      width: proportional(1.9, { minWidth: 0 }),
+      width: proportional(2.4, { minWidth: 0 }),
       renderCell: (delivery) => <Text weight="semibold">{eventLabels[delivery.event as DeliveryEvent]}</Text>,
     },
     {
       key: "recipient",
       header: "Recipient",
-      width: proportional(1.7, { minWidth: 0 }),
+      width: proportional(1.8, { minWidth: 0 }),
       renderCell: (delivery) => <Recipient delivery={delivery} viewerMemberId={viewerMemberId} />,
     },
     {
@@ -316,13 +313,13 @@ function DeliveryLog({
     {
       key: "status",
       header: "Status",
-      width: proportional(2.45, { minWidth: 0 }),
+      width: proportional(2.7, { minWidth: 0 }),
       renderCell: (delivery) => <DeliveryStatusText delivery={delivery} />,
     },
     {
       key: "created",
       header: "Created",
-      width: proportional(1.85, { minWidth: 0 }),
+      width: proportional(1.5, { minWidth: 0 }),
       renderCell: (delivery) => <DateText value={delivery.createdAt} withTime />,
     },
   ];
@@ -389,7 +386,7 @@ function DeliveryLog({
       )}
       {(after !== null || nextAfter !== null) && (
         <Pagination
-          variant="input"
+          variant="none"
           label="Delivery log pages"
           page={pageNumber}
           hasMore={nextAfter !== null}
@@ -514,8 +511,8 @@ export default function NotificationsView({ controller }: { controller: Notifica
       <Banner
         status="info"
         role="status"
-        title={shown.settings
-          ? `Test message queued for ${testRecipientText(shown.settings)}.`
+        title={testResult.settings
+          ? `Test message queued for ${testRecipientText(testResult.settings)}.`
           : "Test message queued."}
         isDismissable
         onDismiss={clearTestResult}
@@ -526,8 +523,6 @@ export default function NotificationsView({ controller }: { controller: Notifica
         role="alert"
         title={testResult.message}
         endContent={testResult.retryable ? <Button label="Retry" variant="secondary" onClick={send} /> : undefined}
-        isDismissable
-        onDismiss={clearTestResult}
       />
     )
   ) : undefined;
