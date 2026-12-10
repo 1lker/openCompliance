@@ -27,6 +27,7 @@ import {
   policyVersionRecord,
   policyVersionSelectionKey,
 } from "./helpers";
+import { rosterOutsideWindowDate, versionOutsideWindowDate } from "./policyTrayItems";
 import { fetchPolicyRosterPreview, fetchPolicyTimeline } from "./transport";
 import type {
   PolicyRosterCounts,
@@ -77,40 +78,6 @@ function defaultRosterDate({
   return upper >= lower ? upper : lower;
 }
 
-function versionOutsideWindowDate(
-  item: Pick<SelectedPolicyVersionPin, "effectiveFrom" | "supersededOn">,
-  { asOfDate, periodFrom, periodUntil }: { asOfDate?: string; periodFrom: string; periodUntil: string },
-): { date: string; prefix: string } | null {
-  if (asOfDate && isValidIsoDate(asOfDate)) {
-    if (item.effectiveFrom > asOfDate) return { date: item.effectiveFrom, prefix: "In force from" };
-    if (item.supersededOn !== null && item.supersededOn <= asOfDate) {
-      return { date: item.supersededOn, prefix: "Superseded" };
-    }
-    return null;
-  }
-  if (isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil) {
-    if (item.effectiveFrom >= periodUntil) return { date: item.effectiveFrom, prefix: "In force from" };
-    if (item.supersededOn !== null && item.supersededOn <= periodFrom) {
-      return { date: item.supersededOn, prefix: "Superseded" };
-    }
-    return null;
-  }
-  return null;
-}
-
-function isRosterOutsideWindow(
-  item: Pick<SelectedPolicyRosterPin, "asOfOn">,
-  { asOfDate, periodFrom, periodUntil }: { asOfDate?: string; periodFrom: string; periodUntil: string },
-): boolean {
-  if (asOfDate && isValidIsoDate(asOfDate)) {
-    return item.asOfOn > asOfDate;
-  }
-  if (isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil) {
-    return item.asOfOn < periodFrom || item.asOfOn >= periodUntil;
-  }
-  return false;
-}
-
 export type SelectedPolicyVersionPin = {
   policyId: string;
   policyTitle: string;
@@ -125,6 +92,8 @@ export type SelectedPolicyRosterPin = {
   policyTitle: string;
   revision: number;
   asOfOn: string;
+  effectiveFrom?: string;
+  supersededOn?: string | null;
   roundId?: string | null;
   roundNumber?: number | null;
   counts: PolicyRosterCounts;
@@ -157,6 +126,7 @@ export default function PolicyRosterPicker({
   atLimit,
   disabled,
   inDrawer = true,
+  embedded = false,
   refusals,
   onSelectVersion,
   onSelectVersions,
@@ -178,12 +148,14 @@ export default function PolicyRosterPicker({
   atLimit: boolean;
   disabled: boolean;
   inDrawer?: boolean;
+  /** Renders inline inside the single Evidence section without a competing heading or duplicate selected lists. */
+  embedded?: boolean;
   refusals?: ReadonlyMap<string, RecordPeriod>;
   onSelectVersion: (item: SelectedPolicyVersionPin) => void;
   onSelectVersions?: (items: SelectedPolicyVersionPin[]) => void;
-  onRemoveVersion: (item: SelectedPolicyVersionPin) => void;
+  onRemoveVersion?: (item: SelectedPolicyVersionPin) => void;
   onSelectRoster: (item: SelectedPolicyRosterPin) => void;
-  onRemoveRoster: (item: SelectedPolicyRosterPin) => void;
+  onRemoveRoster?: (item: SelectedPolicyRosterPin) => void;
   onAuthFailure: (failure?: ApiError) => void;
 }) {
   const asOfDate = useAsOfDate();
@@ -511,42 +483,59 @@ export default function PolicyRosterPicker({
       : "Add dated roster")
     : "Add dated roster";
 
-  const browseButton = !browsing && (
+  const toggleButton = (
     <Actions stretchBelow="narrow">
       <Button
-        label="Browse policy versions and rosters"
+        type="button"
+        label={browsing ? "Hide policy versions and rosters" : "Browse policy versions and rosters"}
         variant="secondary"
+        aria-expanded={browsing}
+        aria-controls={browsing ? "engagement-policy-roster-controls" : undefined}
         isDisabled={disabled}
-        onClick={() => setBrowsing(true)}
+        onClick={() => setBrowsing((open) => !open)}
       />
     </Actions>
   );
 
   return (
-    <ContentStack as="section" aria-labelledby="engagement-policy-roster-picker-heading">
-      <TightStack>
+    <ContentStack
+      as={embedded ? undefined : "section"}
+      aria-labelledby={embedded ? undefined : "engagement-policy-roster-picker-heading"}
+    >
+      {embedded ? (
         <InlineRow justify="between">
-          <Heading
-            level={3}
-            accessibilityLevel={inDrawer ? 2 : undefined}
-            id="engagement-policy-roster-picker-heading"
-          >
-            Frozen policy versions and acknowledgement rosters
-          </Heading>
-          {browseButton}
+          <Text as="p" color="secondary">
+            Policies picked above pin versions in force for these dates. Pin a specific revision or dated acknowledgement roster here.
+          </Text>
+          {toggleButton}
         </InlineRow>
-        <Text as="p" color="secondary">
-          Freeze published policy versions in force for this engagement and attach dated acknowledgement rosters with their digests. Draft and unapproved versions cannot be selected.
-        </Text>
-      </TightStack>
-
-      {policiesError && <Banner status="error" role="alert" title={policiesError} />}
-      {browsing && availablePolicies === undefined && !loadedPolicies && !policiesError && (
-        <Spinner label="Loading published policies" />
+      ) : (
+        <TightStack>
+          <InlineRow justify="between">
+            <Heading
+              level={3}
+              accessibilityLevel={inDrawer ? 2 : undefined}
+              id="engagement-policy-roster-picker-heading"
+            >
+              Frozen policy versions and acknowledgement rosters
+            </Heading>
+            {toggleButton}
+          </InlineRow>
+          <Text as="p" color="secondary">
+            Pin specific published policy versions or dated acknowledgement rosters for these dates.
+          </Text>
+        </TightStack>
       )}
 
-      {browsing && (availablePolicies !== undefined || loadedPolicies !== undefined) && (
-        <ContentStack>
+      {browsing && (
+        <ContentStack id="engagement-policy-roster-controls">
+          {policiesError && <Banner status="error" role="alert" title={policiesError} />}
+          {availablePolicies === undefined && !loadedPolicies && !policiesError && (
+            <Spinner label="Loading published policies" />
+          )}
+
+          {(availablePolicies !== undefined || loadedPolicies !== undefined) && (
+            <>
           <Selector
             label="Policy"
             placeholder={publishedPolicies.length > 0 ? "Choose a published policy" : "No published policies yet"}
@@ -733,6 +722,8 @@ export default function PolicyRosterPicker({
                                 policyTitle: rosterPreview.policyTitle,
                                 revision: rosterPreview.revision,
                                 asOfOn: rosterPreview.asOfOn,
+                                effectiveFrom: rosterPreview.effectiveFrom,
+                                supersededOn: rosterPreview.supersededOn,
                                 roundId: rosterPreview.roundId,
                                 roundNumber: rosterPreview.roundNumber,
                                 counts: rosterPreview.counts,
@@ -748,10 +739,12 @@ export default function PolicyRosterPicker({
               </ContentStack>
             )
           )}
+            </>
+          )}
         </ContentStack>
       )}
 
-      {selectedVersions.length > 0 && (
+      {!embedded && selectedVersions.length > 0 && (
         <Rows aria-label="Selected frozen policy versions">
           {selectedVersions.map((item) => {
             const refusal = refusals?.get(periodKey(policyVersionRecord(item)));
@@ -796,7 +789,7 @@ export default function PolicyRosterPicker({
                     label="Remove"
                     variant="ghost"
                     isDisabled={disabled}
-                    onClick={() => onRemoveVersion(item)}
+                    onClick={() => onRemoveVersion?.(item)}
                   />
                 )}
               />
@@ -805,11 +798,13 @@ export default function PolicyRosterPicker({
         </Rows>
       )}
 
-      {selectedRosters.length > 0 && (
+      {!embedded && selectedRosters.length > 0 && (
         <Rows aria-label="Selected policy acknowledgement rosters">
           {selectedRosters.map((item) => {
             const refusal = refusals?.get(periodKey(policyRosterRecord(item)));
-            const outsideWindow = !refusal && isRosterOutsideWindow(item, { asOfDate, periodFrom, periodUntil });
+            const outsideWindow = !refusal
+              ? rosterOutsideWindowDate(item, { asOfDate, periodFrom, periodUntil })
+              : null;
             return (
               <ListItem
                 key={policyRosterSelectionKey(item)}
@@ -836,9 +831,9 @@ export default function PolicyRosterPicker({
                       <PeriodAnswerText answer={refusal} failed={false} />
                     ) : outsideWindow ? (
                       <DueText
-                        date={item.asOfOn}
+                        date={outsideWindow.date}
                         state="outside_period"
-                        prefix="As of"
+                        prefix={outsideWindow.prefix}
                       />
                     ) : null}
                   </TightStack>
@@ -848,7 +843,7 @@ export default function PolicyRosterPicker({
                     label="Remove"
                     variant="ghost"
                     isDisabled={disabled}
-                    onClick={() => onRemoveRoster(item)}
+                    onClick={() => onRemoveRoster?.(item)}
                   />
                 )}
               />
