@@ -123,6 +123,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+projects="${projects//[[:space:]]/}"
 if [ -n "$projects" ] && [ -n "$organization" ]; then
   echo "Choose --projects or --organization, not both." >&2; exit 2
 fi
@@ -132,9 +133,14 @@ fi
 if [ -z "$operator" ] || [ -z "$workspace" ]; then
   echo "--operator and --workspace are required." >&2; exit 2
 fi
-projects="${projects// /}"
 project_list=()
 if [ -n "$projects" ]; then
+  case "$projects" in
+    ,*|*,|*,,*)
+      echo "Empty project ID in --projects: $projects" >&2
+      exit 2
+      ;;
+  esac
   IFS=',' read -r -a project_list <<< "$projects"
   for project in "${project_list[@]}"; do
     if [ -z "$project" ]; then

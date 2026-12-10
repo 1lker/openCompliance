@@ -6,10 +6,10 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    mem_limit: 512m
-    pids_limit: 1536
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,nodev
+    mem_limit: "${OPEN_COMPLIANCE_APP_MEM_LIMIT:-0}"
+    pids_limit: "${OPEN_COMPLIANCE_APP_PIDS_LIMIT:-0}"
+    volumes:
+      - app-tmp:/tmp
     environment:
       DATABASE_URL: "${OPEN_COMPLIANCE_DATABASE_URL:-${OPEN_COMPLIANCE_POSTGRES_PASSWORD:+postgres://portable:${OPEN_COMPLIANCE_POSTGRES_PASSWORD:-}@db:5432/portable}}"
       APP_ORIGIN: "${OPEN_COMPLIANCE_ORIGIN:-http://127.0.0.1:${OPEN_COMPLIANCE_PORT:-${PORTABLE_COMPLIANCE_PORT:-3000}}}"
@@ -133,8 +133,8 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    mem_limit: 1g
-    pids_limit: 256
+    mem_limit: "${OPEN_COMPLIANCE_DB_MEM_LIMIT:-0}"
+    pids_limit: "${OPEN_COMPLIANCE_DB_PIDS_LIMIT:-0}"
     tmpfs:
       - /var/run/postgresql:rw,noexec,nosuid,nodev,uid=70,gid=70,mode=0775
       - /tmp:rw,noexec,nosuid,nodev
@@ -169,4 +169,5 @@ networks:
     internal: true
 
 volumes:
+  app-tmp:
   db-data:

@@ -106,6 +106,19 @@ docker compose -p open-compliance-shared -f compose.yaml -f compose.external-pos
   -f compose.https.yaml up --build -d
 ```
 
+### Optional container resource limits
+
+Compose runs `app`, `db`, and `proxy` without container memory or process limits by default. Leaving a variable unset or empty keeps that limit off (unlimited). Set any of the deployment variables below to apply a Docker `mem_limit` or `pids_limit` to that service; `app` mounts `/tmp` on a disk-backed Compose volume (`app-tmp`) rather than RAM `tmpfs` so staged migration uploads use disk space instead of container memory.
+
+| Setting | What it bounds | Default |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_APP_MEM_LIMIT` | Memory limit (`mem_limit`) for the `app` service | Off (unlimited) |
+| `OPEN_COMPLIANCE_APP_PIDS_LIMIT` | Process and thread limit (`pids_limit`) for the `app` service | Off (unlimited) |
+| `OPEN_COMPLIANCE_DB_MEM_LIMIT` | Memory limit (`mem_limit`) for the `db` service | Off (unlimited) |
+| `OPEN_COMPLIANCE_DB_PIDS_LIMIT` | Process and thread limit (`pids_limit`) for the `db` service | Off (unlimited) |
+| `OPEN_COMPLIANCE_PROXY_MEM_LIMIT` | Memory limit (`mem_limit`) for the `proxy` service (`compose.https.yaml`) | Off (unlimited) |
+| `OPEN_COMPLIANCE_PROXY_PIDS_LIMIT` | Process and thread limit (`pids_limit`) for the `proxy` service (`compose.https.yaml`) | Off (unlimited) |
+
 ### Run the change approval example
 
 The example runs the same versioned approval check used by the GitHub connector. It uses a dedicated Compose project and database volume, local sign-in, and bundled synthetic snapshots. It starts without a GitHub App or identity provider.

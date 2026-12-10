@@ -287,9 +287,9 @@ def run(scratch):
         drift = scratch / "deployed-drift.yaml"
         rejected = scratch / "rejected-drift"
         for service, key, value, diagnostic in [
-            ("app", "DATABASE_URL", "postgres://portable:portable@db:5432/other_database",
+            ("app", "DATABASE_URL", f"postgres://portable:{pg_password}@db:5432/other_database",
              "The deployed app is not using the bundled Compose database."),
-            ("app", "DATABASE_URL", "postgres://portable:portable@example.invalid:5432/portable",
+            ("app", "DATABASE_URL", f"postgres://portable:{pg_password}@example.invalid:5432/portable",
              "The deployed app is not using the bundled Compose database."),
             ("db", "POSTGRES_DB", "other_database",
              "The deployed db does not match the configured Compose database."),
@@ -491,7 +491,7 @@ CREATE OR REPLACE FUNCTION public.recovery_guard(integer) RETURNS boolean LANGUA
       APP_ORIGIN: {json.dumps(origin)}
       OPEN_COMPLIANCE_AUTH_MODE: preview
     networks:
-      - default
+      - frontend
       - ext_pg
 networks:
   ext_pg:
@@ -571,8 +571,8 @@ printf 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %s\
         synth_webhook_secret.chmod(0o644)
         synth_override = scratch / "synth-override.yaml"
         # Share the synthetic_source network namespace with app (Compose network_mode: service:...)
-        # so app reaches db:5432 on Compose default network and reaches the synthetic HTTP source
-        # on loopback 127.0.0.1:18080 without external images or TLS setup.
+        # so app reaches db:5432 on backend, publishes its loopback port on frontend, and reaches
+        # the synthetic HTTP source on loopback 127.0.0.1:18080 without external images or TLS setup.
         # Docs: https://docs.docker.com/reference/compose-file/services/#network_mode
         synth_override.write_text(f"""services:
   synthetic_source:
@@ -581,6 +581,7 @@ printf 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %s\
     ports:
       - "127.0.0.1:{synth_port}:3000"
     networks:
+      - frontend
       - backend
     volumes:
       - type: bind

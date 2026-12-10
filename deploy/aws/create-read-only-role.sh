@@ -23,7 +23,7 @@ if [[ ! "$principal" =~ ^arn:aws[a-z-]*:(iam|sts)::[0-9]{12}:.+$ ]]; then
   echo "Invalid trusted principal ARN: $principal" >&2
   exit 64
 fi
-if [[ ! "$external_id" =~ ^[A-Za-z0-9+=,.@:/_-]{2,1224}$ ]]; then
+if [ "${#external_id}" -lt 2 ] || [ "${#external_id}" -gt 1224 ] || [[ ! "$external_id" =~ ^[A-Za-z0-9+=,.@:/_-]+$ ]]; then
   echo "Invalid external ID: must be 2 to 1224 characters from [A-Za-z0-9+=,.@:/_-]." >&2
   exit 64
 fi

@@ -12,8 +12,8 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    mem_limit: 768m
-    pids_limit: 1024
+    mem_limit: "${OPEN_COMPLIANCE_PROXY_MEM_LIMIT:-0}"
+    pids_limit: "${OPEN_COMPLIANCE_PROXY_PIDS_LIMIT:-0}"
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev
     depends_on:

@@ -423,15 +423,20 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
 
 #[test]
 fn compose_hardens_runtime_networks_and_omits_default_database_password() {
+    use std::process::Command;
+
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let compose = fs::read_to_string(root.join("compose.yaml")).unwrap();
     let https = fs::read_to_string(root.join("compose.https.yaml")).unwrap();
     let example = fs::read_to_string(root.join("compose.approval-example.yaml")).unwrap();
     let external = fs::read_to_string(root.join("compose.external-postgres.yaml")).unwrap();
+    let readme = fs::read_to_string(root.join("README.md")).unwrap();
+    let checks_workflow = fs::read_to_string(root.join(".github/workflows/checks.yml")).unwrap();
+    let legacy_creds = concat!("portable", ":", "portable");
 
     // No fixed database password outside compose.approval-example.yaml.
     assert!(
-        !compose.contains("portable:portable") && !compose.contains("POSTGRES_PASSWORD: portable"),
+        !compose.contains(legacy_creds) && !compose.contains("POSTGRES_PASSWORD: portable"),
         "compose.yaml must not ship a fixed database password"
     );
     assert!(
@@ -449,11 +454,45 @@ fn compose_hardens_runtime_networks_and_omits_default_database_password() {
         {
             let content = fs::read_to_string(&path).unwrap();
             assert!(
-                !content.contains("portable:portable")
-                    && !content.contains("POSTGRES_PASSWORD: portable"),
+                !content.contains(legacy_creds) && !content.contains("POSTGRES_PASSWORD: portable"),
                 "{name} must not ship a fixed database password"
             );
         }
+    }
+    for entry in fs::read_dir(root.join("scripts")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_file() {
+            let content = fs::read_to_string(&path).unwrap();
+            assert!(
+                !content.contains(legacy_creds),
+                "{} must not contain fixed database credentials",
+                path.display()
+            );
+        }
+    }
+
+    // Both Compose `up` steps in checks.yml must supply a generated database password.
+    let workflow_lines: Vec<&str> = checks_workflow.lines().collect();
+    let compose_up_lines: Vec<usize> = workflow_lines
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, line)| {
+            (line.contains("docker compose") && line.contains(" up ")).then_some(idx)
+        })
+        .collect();
+    assert_eq!(
+        compose_up_lines.len(),
+        2,
+        "expected two Compose up steps in .github/workflows/checks.yml"
+    );
+    for idx in compose_up_lines {
+        let prev = idx.checked_sub(1).map_or("", |i| workflow_lines[i]);
+        assert!(
+            workflow_lines[idx].contains("OPEN_COMPLIANCE_POSTGRES_PASSWORD")
+                || prev.contains("OPEN_COMPLIANCE_POSTGRES_PASSWORD"),
+            "checks.yml Compose up line {} must supply OPEN_COMPLIANCE_POSTGRES_PASSWORD",
+            idx + 1
+        );
     }
 
     let (app_section, rest) = compose
@@ -466,32 +505,163 @@ fn compose_hardens_runtime_networks_and_omits_default_database_password() {
         .split_once("\n  proxy:")
         .expect("compose.https.yaml defines proxy");
 
-    for (name, section) in [
-        ("app", app_section),
-        ("db", db_section),
-        ("proxy", proxy_section),
+    for (name, section, mem_var, pids_var) in [
+        (
+            "app",
+            app_section,
+            "OPEN_COMPLIANCE_APP_MEM_LIMIT",
+            "OPEN_COMPLIANCE_APP_PIDS_LIMIT",
+        ),
+        (
+            "db",
+            db_section,
+            "OPEN_COMPLIANCE_DB_MEM_LIMIT",
+            "OPEN_COMPLIANCE_DB_PIDS_LIMIT",
+        ),
+        (
+            "proxy",
+            proxy_section,
+            "OPEN_COMPLIANCE_PROXY_MEM_LIMIT",
+            "OPEN_COMPLIANCE_PROXY_PIDS_LIMIT",
+        ),
     ] {
         for directive in [
             "read_only: true",
             "no-new-privileges:true",
             "cap_drop:",
             "- ALL",
-            "mem_limit:",
-            "pids_limit:",
-            "tmpfs:",
         ] {
             assert!(
                 section.contains(directive),
                 "{name} service must set {directive}"
             );
         }
+        assert!(
+            !section.contains("cap_add:"),
+            "{name} service must not add Linux capabilities"
+        );
+        assert!(
+            section.contains(&format!(r#"mem_limit: "${{{mem_var}:-0}}""#)),
+            "{name} service must read optional mem_limit from {mem_var} (defaulting to 0 / unlimited)"
+        );
+        assert!(
+            section.contains(&format!(r#"pids_limit: "${{{pids_var}:-0}}""#)),
+            "{name} service must read optional pids_limit from {pids_var} (defaulting to 0 / unlimited)"
+        );
+        assert!(
+            readme.contains(mem_var) && readme.contains(pids_var),
+            "README.md must document {mem_var} and {pids_var}"
+        );
     }
+
+    // app mounts /tmp on a disk-backed volume (for staged chunked migration uploads), not tmpfs.
+    assert!(
+        !app_section.contains("tmpfs:"),
+        "app service must not mount /tmp as RAM tmpfs"
+    );
+    assert!(
+        app_section.contains("- app-tmp:/tmp") && compose_tail.contains("app-tmp:"),
+        "app service must mount a disk-backed Compose volume at /tmp"
+    );
+    assert!(
+        db_section.contains("tmpfs:") && proxy_section.contains("tmpfs:"),
+        "db and proxy services must keep tmpfs mounts for sockets and runtime temp files"
+    );
 
     // Non-root users for db and proxy (app runs as 10001:10001 via Dockerfile).
     assert!(db_section.contains("user: \"70:70\""));
     assert!(proxy_section.contains("user: \"101:101\""));
     assert!(proxy_section.contains("condition: service_healthy"));
     assert!(proxy_section.contains("healthcheck:"));
+
+    // db entrypoint must fail fast when both POSTGRES_PASSWORD and POSTGRES_PASSWORD_FILE are empty.
+    let db_entrypoint_script = {
+        let mut script_lines = Vec::new();
+        let mut in_block = false;
+        for line in db_section.lines() {
+            if !in_block {
+                if line.trim() == "- |" {
+                    in_block = true;
+                }
+                continue;
+            }
+            if let Some(stripped) = line.strip_prefix("        ") {
+                script_lines.push(stripped.replace("$$", "$"));
+            } else {
+                break;
+            }
+        }
+        assert!(
+            !script_lines.is_empty(),
+            "db service must define an entrypoint fail-fast guard script"
+        );
+        script_lines.join("\n")
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let bin_dir = temp.path().join("bin");
+    fs::create_dir(&bin_dir).unwrap();
+    let marker = temp.path().join("docker-entrypoint.called");
+    let stub = bin_dir.join("docker-entrypoint.sh");
+    fs::write(
+        &stub,
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" > \"{}\"\n",
+            marker.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).unwrap();
+    let stub_path = format!(
+        "{}:{}",
+        bin_dir.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+
+    let missing_pw = Command::new("/bin/sh")
+        .args(["-ec", &db_entrypoint_script, "--", "postgres"])
+        .env_clear()
+        .env("PATH", &stub_path)
+        .env("POSTGRES_PASSWORD", "")
+        .output()
+        .unwrap();
+    assert!(
+        !missing_pw.status.success(),
+        "db entrypoint must fail when both POSTGRES_PASSWORD and POSTGRES_PASSWORD_FILE are empty"
+    );
+    assert!(
+        !marker.exists(),
+        "db entrypoint must exit before execing docker-entrypoint.sh when password is missing"
+    );
+
+    let with_pw = Command::new("/bin/sh")
+        .args(["-ec", &db_entrypoint_script, "--", "postgres"])
+        .env_clear()
+        .env("PATH", &stub_path)
+        .env("POSTGRES_PASSWORD", "test-password-value")
+        .output()
+        .unwrap();
+    assert!(
+        with_pw.status.success(),
+        "db entrypoint must succeed when POSTGRES_PASSWORD is set: {}",
+        String::from_utf8_lossy(&with_pw.stderr)
+    );
+    assert_eq!(fs::read_to_string(&marker).unwrap().trim(), "postgres");
+
+    fs::remove_file(&marker).unwrap();
+    let with_pw_file = Command::new("/bin/sh")
+        .args(["-ec", &db_entrypoint_script, "--", "postgres"])
+        .env_clear()
+        .env("PATH", &stub_path)
+        .env("POSTGRES_PASSWORD", "")
+        .env("POSTGRES_PASSWORD_FILE", "/run/secrets/db_password")
+        .output()
+        .unwrap();
+    assert!(
+        with_pw_file.status.success(),
+        "db entrypoint must succeed when POSTGRES_PASSWORD_FILE is set: {}",
+        String::from_utf8_lossy(&with_pw_file.stderr)
+    );
+    assert_eq!(fs::read_to_string(&marker).unwrap().trim(), "postgres");
 
     // Network segmentation: proxy shares frontend with app and cannot reach db on internal backend.
     assert!(compose_tail.contains("frontend:"));
@@ -507,6 +677,22 @@ fn compose_hardens_runtime_networks_and_omits_default_database_password() {
 
 #[test]
 fn nginx_template_hardens_tls_headers_and_callback_error_log() {
+    const ALLOWED_TLS12_CIPHERS: [&str; 6] = [
+        "ECDHE-ECDSA-AES128-GCM-SHA256",
+        "ECDHE-RSA-AES128-GCM-SHA256",
+        "ECDHE-ECDSA-AES256-GCM-SHA384",
+        "ECDHE-RSA-AES256-GCM-SHA384",
+        "ECDHE-ECDSA-CHACHA20-POLY1305",
+        "ECDHE-RSA-CHACHA20-POLY1305",
+    ];
+    const API_OWNED_HEADERS: [&str; 5] = [
+        "content-security-policy",
+        "x-content-type-options",
+        "x-frame-options",
+        "referrer-policy",
+        "permissions-policy",
+    ];
+
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let template = fs::read_to_string(root.join("deploy/nginx/open-compliance.conf.template"))
         .expect("read deploy/nginx/open-compliance.conf.template");
@@ -514,32 +700,60 @@ fn nginx_template_hardens_tls_headers_and_callback_error_log() {
     assert!(template.contains("pid /tmp/nginx.pid;"));
     assert!(template.contains("server_tokens off;"));
     assert!(template.contains("listen 8443 ssl default_server;"));
+    assert!(template.contains("ssl_protocols TLSv1.2 TLSv1.3;"));
+    assert!(template.contains("ssl_prefer_server_ciphers off;"));
     assert!(template.contains("ssl_session_tickets off;"));
     assert!(template.contains("add_header Strict-Transport-Security $hsts_policy always;"));
 
-    let cipher_line = template
+    let cipher_lines: Vec<&str> = template
         .lines()
-        .find(|line| line.trim_start().starts_with("ssl_ciphers "))
-        .expect("nginx template must configure AEAD-only TLS 1.2 ciphers");
-    assert!(cipher_line.contains("GCM") && cipher_line.contains("CHACHA20-POLY1305"));
-    for weak in ["CBC", "3DES", "RC4", "MD5", "SHA;"] {
-        assert!(
-            !cipher_line.contains(weak),
-            "nginx ssl_ciphers must exclude weak token {weak}"
-        );
-    }
+        .map(str::trim)
+        .filter(|line| !line.starts_with('#') && line.starts_with("ssl_ciphers "))
+        .collect();
+    assert_eq!(
+        cipher_lines.len(),
+        1,
+        "nginx template must define exactly one ssl_ciphers directive"
+    );
+    let cipher_value = cipher_lines[0]
+        .strip_prefix("ssl_ciphers ")
+        .and_then(|rest| rest.strip_suffix(';'))
+        .expect("ssl_ciphers directive ends with ';'")
+        .trim();
+    let configured_ciphers: Vec<&str> = cipher_value.split(':').collect();
+    assert_eq!(
+        configured_ciphers, ALLOWED_TLS12_CIPHERS,
+        "nginx ssl_ciphers must match the exact allowed AEAD-only TLS 1.2 cipher list"
+    );
 
     // Application security headers belong to the API (IAN-645); nginx emits HSTS only.
-    for duplicate in [
-        "add_header Content-Security-Policy",
-        "add_header X-Content-Type-Options",
-        "add_header Referrer-Policy",
-    ] {
-        assert!(
-            !template.contains(duplicate),
-            "nginx template must not duplicate API header directive: {duplicate}"
-        );
+    let mut configured_headers = Vec::new();
+    for line in template.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('#') {
+            continue;
+        }
+        let mut tokens = trimmed.split_whitespace();
+        if let Some(directive) = tokens.next()
+            && directive.eq_ignore_ascii_case("add_header")
+        {
+            let header_name = tokens
+                .next()
+                .expect("add_header directive names a header")
+                .trim_matches('"')
+                .to_ascii_lowercase();
+            assert!(
+                !API_OWNED_HEADERS.contains(&header_name.as_str()),
+                "nginx template must not set API-owned header {header_name}"
+            );
+            configured_headers.push(header_name);
+        }
     }
+    assert_eq!(
+        configured_headers,
+        vec!["strict-transport-security"],
+        "nginx template must only add Strict-Transport-Security"
+    );
 
     // Callback error-log suppression must cover OIDC, Google Workspace, and Slack callbacks.
     assert!(
@@ -565,8 +779,41 @@ fn cloud_setup_scripts_avoid_pipefail_races_unquoted_lists_and_json_pasting() {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
     };
 
-    // 1. AWS setup script: builds valid JSON via jq, detects AWS partition dynamically,
-    //    and rejects JSON-injection inputs before invoking aws.
+    // 1. AWS setup script: avoids BSD-incompatible ERE bounds > 255, validates 2..=1224-char
+    //    external IDs, builds valid JSON via jq, detects AWS partition dynamically, and rejects
+    //    invalid inputs before invoking aws.
+    let aws_script = root.join("deploy/aws/create-read-only-role.sh");
+    let aws_source = fs::read_to_string(&aws_script).unwrap();
+    for line in aws_source.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('#') || !trimmed.contains("=~") {
+            continue;
+        }
+        let bytes = trimmed.as_bytes();
+        let mut idx = 0;
+        while idx < bytes.len() {
+            if bytes[idx] == b'{'
+                && let Some(end_rel) = trimmed[idx + 1..].find('}')
+            {
+                let inside = &trimmed[idx + 1..idx + 1 + end_rel];
+                for part in inside.split(',') {
+                    if !part.is_empty()
+                        && part.bytes().all(|b| b.is_ascii_digit())
+                        && let Ok(bound) = part.parse::<usize>()
+                    {
+                        assert!(
+                            bound <= 255,
+                            "AWS regex repetition bound {{{inside}}} exceeds POSIX/BSD RE_DUP_MAX (255)"
+                        );
+                    }
+                }
+                idx += end_rel + 2;
+                continue;
+            }
+            idx += 1;
+        }
+    }
+
     let aws_log = temp.path().join("aws.log");
     write_stub(
         "aws",
@@ -583,54 +830,69 @@ fi
             log = aws_log.display()
         ),
     );
-    let aws_script = root.join("deploy/aws/create-read-only-role.sh");
-    let bad_aws = Command::new("bash")
-        .arg(&aws_script)
-        .arg("arn:aws:iam::111122223333:root")
-        .arg(r#"bad","Effect":"Allow"#)
-        .env("PATH", &stub_path)
-        .output()
-        .unwrap();
-    assert_eq!(
-        bad_aws.status.code(),
-        Some(64),
-        "AWS script must reject invalid external IDs before calling aws"
-    );
-    assert!(!aws_log.exists(), "invalid input must not invoke aws");
+    for invalid_id in [
+        r#"bad","Effect":"Allow"#.to_string(),
+        "a".to_string(),
+        "a".repeat(1225),
+    ] {
+        let bad_aws = Command::new("bash")
+            .arg(&aws_script)
+            .arg("arn:aws:iam::111122223333:root")
+            .arg(&invalid_id)
+            .env("PATH", &stub_path)
+            .output()
+            .unwrap();
+        assert_eq!(
+            bad_aws.status.code(),
+            Some(64),
+            "AWS script must reject invalid external ID of len {} before calling aws",
+            invalid_id.len()
+        );
+        assert!(!aws_log.exists(), "invalid input must not invoke aws");
+    }
 
-    let good_aws = Command::new("bash")
-        .arg(&aws_script)
-        .arg("arn:aws-us-gov:iam::111122223333:root")
-        .arg("ext-id-123456")
-        .env("PATH", &stub_path)
-        .output()
-        .unwrap();
-    assert!(
-        good_aws.status.success(),
-        "AWS script failed: {}",
-        String::from_utf8_lossy(&good_aws.stderr)
-    );
-    let aws_calls = fs::read_to_string(&aws_log).unwrap();
-    assert!(
-        aws_calls.contains("--policy-arn arn:aws-us-gov:iam::aws:policy/SecurityAudit"),
-        "AWS script must derive the partition dynamically from caller identity: {aws_calls}"
-    );
-    let trust_json_str = aws_calls
-        .lines()
-        .find_map(|line| {
-            let after = line.split_once("--assume-role-policy-document ")?.1;
-            Some(after.split_once(" --query")?.0)
-        })
-        .expect("create-role trust policy JSON logged");
-    let trust_json: Value = serde_json::from_str(trust_json_str).expect("valid trust policy JSON");
-    assert_eq!(
-        trust_json["Statement"][0]["Principal"]["AWS"],
-        "arn:aws-us-gov:iam::111122223333:root"
-    );
-    assert_eq!(
-        trust_json["Statement"][0]["Condition"]["StringEquals"]["sts:ExternalId"],
-        "ext-id-123456"
-    );
+    for valid_id in [
+        "ab".to_string(),
+        "ext-id-123456".to_string(),
+        "a".repeat(1224),
+    ] {
+        let _ = fs::remove_file(&aws_log);
+        let good_aws = Command::new("bash")
+            .arg(&aws_script)
+            .arg("arn:aws-us-gov:iam::111122223333:root")
+            .arg(&valid_id)
+            .env("PATH", &stub_path)
+            .output()
+            .unwrap();
+        assert!(
+            good_aws.status.success(),
+            "AWS script failed for external ID of len {}: {}",
+            valid_id.len(),
+            String::from_utf8_lossy(&good_aws.stderr)
+        );
+        let aws_calls = fs::read_to_string(&aws_log).unwrap();
+        assert!(
+            aws_calls.contains("--policy-arn arn:aws-us-gov:iam::aws:policy/SecurityAudit"),
+            "AWS script must derive the partition dynamically from caller identity: {aws_calls}"
+        );
+        let trust_json_str = aws_calls
+            .lines()
+            .find_map(|line| {
+                let after = line.split_once("--assume-role-policy-document ")?.1;
+                Some(after.split_once(" --query")?.0)
+            })
+            .expect("create-role trust policy JSON logged");
+        let trust_json: Value =
+            serde_json::from_str(trust_json_str).expect("valid trust policy JSON");
+        assert_eq!(
+            trust_json["Statement"][0]["Principal"]["AWS"],
+            "arn:aws-us-gov:iam::111122223333:root"
+        );
+        assert_eq!(
+            trust_json["Statement"][0]["Condition"]["StringEquals"]["sts:ExternalId"],
+            valid_id
+        );
+    }
 
     // 2. Azure setup script: large owner list (> 64 KiB pipe buffer) must not trigger a
     //    SIGPIPE race under `set -euo pipefail`.
@@ -671,8 +933,9 @@ esac
         String::from_utf8_lossy(&azure_out.stderr)
     );
 
-    // 3. GCP setup script: large `services list` output (> 64 KiB) must not trigger SIGPIPE,
-    //    and project arguments must never be glob-expanded.
+    // 3. GCP setup script: whitespace-only --projects exits cleanly with usage error (2),
+    //    large `services list` output (> 64 KiB) matches the 1-line enabled baseline without
+    //    SIGPIPE, and project arguments are never glob-expanded.
     let gcp_log = temp.path().join("gcloud.log");
     write_stub(
         "gcloud",
@@ -681,40 +944,104 @@ esac
 set -eu
 printf '%s\n' "$*" >> "{log}"
 if [ "$1" = "services" ] && [ "$2" = "list" ]; then
-  echo "compute.googleapis.com"
-  for _ in $(seq 1 5000); do
-    echo "storage.googleapis.com"
-  done
+  case "${{STUB_COMPUTE_MODE:-large}}" in
+    one)
+      echo "compute.googleapis.com"
+      ;;
+    off)
+      ;;
+    large)
+      echo "compute.googleapis.com"
+      for _ in $(seq 1 5000); do
+        echo "storage.googleapis.com"
+      done
+      ;;
+  esac
 fi
 "#,
             log = gcp_log.display()
         ),
     );
+    let gcp_script = root.join("deploy/gcp/setup-read-only.sh");
+    for whitespace_projects in ["   ", " \t "] {
+        let bad_gcp = Command::new("bash")
+            .arg(&gcp_script)
+            .args([
+                "--projects",
+                whitespace_projects,
+                "--operator",
+                "ops@example.test",
+                "--workspace",
+                "default",
+            ])
+            .current_dir(temp.path())
+            .env("PATH", &stub_path)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&bad_gcp.stderr);
+        assert_eq!(
+            bad_gcp.status.code(),
+            Some(2),
+            "GCP script must refuse whitespace-only --projects with exit 2, got {:?}: {stderr}",
+            bad_gcp.status.code()
+        );
+        assert!(
+            !stderr.trim().is_empty() && !stderr.contains("unbound variable"),
+            "GCP script must print a clear error instead of crashing: {stderr}"
+        );
+        assert!(
+            !gcp_log.exists(),
+            "whitespace-only --projects must not invoke gcloud"
+        );
+    }
+
     // Create a file in cwd that would match an unquoted `proj-*` glob.
     fs::write(temp.path().join("proj-glob-expanded"), "x").unwrap();
-    let gcp_out = Command::new("bash")
-        .arg(root.join("deploy/gcp/setup-read-only.sh"))
-        .args([
-            "--projects",
-            "proj-a,proj-*",
-            "--operator",
-            "ops@example.test",
-            "--workspace",
-            "default",
-        ])
-        .current_dir(temp.path())
-        .env("PATH", &stub_path)
-        .output()
-        .unwrap();
+    let run_gcp = |mode: &str| {
+        let _ = fs::remove_file(&gcp_log);
+        Command::new("bash")
+            .arg(&gcp_script)
+            .args([
+                "--projects",
+                "proj-a,proj-*",
+                "--operator",
+                "ops@example.test",
+                "--workspace",
+                "default",
+            ])
+            .current_dir(temp.path())
+            .env("PATH", &stub_path)
+            .env("STUB_COMPUTE_MODE", mode)
+            .output()
+            .unwrap()
+    };
+
+    let baseline_enabled = run_gcp("one");
     assert!(
-        gcp_out.status.success(),
-        "GCP script failed: {}",
-        String::from_utf8_lossy(&gcp_out.stderr)
+        baseline_enabled.status.success(),
+        "GCP 1-line enabled baseline failed: {}",
+        String::from_utf8_lossy(&baseline_enabled.stderr)
     );
-    let gcp_stdout = String::from_utf8_lossy(&gcp_out.stdout);
+    let baseline_disabled = run_gcp("off");
     assert!(
-        !gcp_stdout.contains("Compute Engine API is off"),
-        "GCP script must not misreport Compute Engine API as off due to SIGPIPE: {gcp_stdout}"
+        baseline_disabled.status.success(),
+        "GCP off-API baseline failed: {}",
+        String::from_utf8_lossy(&baseline_disabled.stderr)
+    );
+    assert_ne!(
+        baseline_enabled.stdout, baseline_disabled.stdout,
+        "GCP output must distinguish enabled vs disabled Compute Engine API"
+    );
+
+    let gcp_large = run_gcp("large");
+    assert!(
+        gcp_large.status.success(),
+        "GCP script failed under >64 KiB services output: {}",
+        String::from_utf8_lossy(&gcp_large.stderr)
+    );
+    assert_eq!(
+        gcp_large.stdout, baseline_enabled.stdout,
+        "GCP >64 KiB enabled output must match the 1-line enabled baseline without SIGPIPE"
     );
     let gcp_calls = fs::read_to_string(&gcp_log).unwrap();
     assert!(
