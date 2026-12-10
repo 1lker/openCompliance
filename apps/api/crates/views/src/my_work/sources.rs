@@ -43,6 +43,7 @@ pub const SOURCES: &[&Source] = &[
     &policy_approvals::SOURCE,
     &risk_acceptances::DECISIONS,
     &risk_acceptances::REVIEWS,
+    &risk_acceptances::OWNER_ACCEPTANCES,
     &missing_owners::CONTROLS,
     &missing_owners::RISKS,
     &missing_owners::REQUESTS,

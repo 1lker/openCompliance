@@ -4263,6 +4263,23 @@
       "mappings": []
     },
     {
+      "rule": "azure-defender-alerts-timely-triage",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "azure_defender_alerts_timely_triage"
+      },
+      "review": "Evidences that at least one paid Microsoft Defender for Cloud threat-detection workload plan is on the Standard tier and that security alerts at or above the operator's minimum severity are triaged within the configured severity SLAs (and optional InProgress investigation SLA) measured from timeGeneratedUtc. Provides partial automated evidence for Essential Eight timely analysis of cyber security events (ISM-1228); SOC 2 CC7.3 stays unmapped because the InProgress investigation cap is optional, Dismissed alerts clear without verifying evaluation or remediation, closed historical breaches are not checked, and an empty alert queue passes on any single non-deprecated Standard workload plan. Microsoft Sentinel incidents, human investigation depth, and external ITSM/SOAR escalation remain manual evidence.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1228"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "azure-defender-plans-enabled",
       "source": {
         "file": "tests-azure.json",
@@ -4412,6 +4429,76 @@
       ]
     },
     {
+      "rule": "azure-event-log-immutability-and-access-protection",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "azure_event_log_immutability_and_access_protection"
+      },
+      "review": "Evidences that Azure event log storage containers referenced by subscription diagnostic settings, Data Collection Rules or additional log resource IDs enforce locked WORM immutability with protected append writes and minimum retention, that Log Analytics workspaces enforce minimum retention without immediate purge on 30 days, that CanNotDelete or ReadOnly management locks cover each log resource, and that only approved principals hold direct, inherited or group-resolved purge, delete or diagnostic-setting modification RBAC roles. Directly evidences Essential Eight ISM-1815, SOC 2 CC6.1 (logical access protection on log stores; CC7.2 stays unmapped because this check verifies log immutability and access restriction rather than anomaly detection), ISO/IEC 27001 A.8.2 and A.8.15, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, NIS2 privileged-access restriction (CIR-11.3.2) and DORA logging and privileged-access protection (RTS-1774-ART-12, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-34).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.15"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1815"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-12",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "azure-keyvault-recoverable",
       "source": {
         "file": "tests-azure.json",
@@ -4547,6 +4634,24 @@
           "requirements": [
             "RTS-1774-ART-12",
             "RTS-1774-ART-34"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-monitor-server-log-collection-and-alerts",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "azure_monitor_server_log_collection_and_alerts"
+      },
+      "review": "Evidences that running Azure Windows and Linux VMs (segmented into internet-facing for ISM-1906 and non-internet-facing for ISM-1907) route required security event logs via local or cross-subscription Azure Monitor Data Collection Rules to Log Analytics workspaces covered by active workspace-scoped Scheduled Query Rules notifying an Action Group or operator-declared Microsoft Sentinel / external SIEM workspaces. Provides partial automated evidence for Essential Eight timely analysis of internet-facing and non-internet-facing server event logs (ISM-1906, ISM-1907); Microsoft Sentinel analytics rule inspection, KQL log-content queries, and human SOC review remain manual evidence.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1906",
+            "ISM-1907"
           ]
         }
       ]

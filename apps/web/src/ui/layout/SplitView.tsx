@@ -1,15 +1,46 @@
 import { Divider } from "@astryxdesign/core/Divider";
-import { Layout, LayoutContent, LayoutPanel } from "@astryxdesign/core/Layout";
+import { LayoutContent, LayoutPanel } from "@astryxdesign/core/Layout";
 import { ResizeHandle, useResizable } from "@astryxdesign/core/Resizable";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useIsCompact, useIsNarrow } from "../breakpoints";
+import { COMPACT_MEDIA_QUERY, NARROW_MEDIA_QUERY, useIsCompact, useIsNarrow } from "../breakpoints";
 import "../ui.css";
 import { useShellPageContext } from "./PageContext";
 
 const PANE_DEFAULT_SHARE = 0.58;
 const PANE_MIN_WIDTH = 320;
 const LIST_MIN_WIDTH = 320;
+const SCROLL_EPSILON_PX = 1;
+const RESTORE_SETTLE_MS = 250;
+const RESTORE_TIMEOUT_MS = 1000;
+const USER_SCROLL_KEYS = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+  " ",
+]);
+
+type SplitScrollMode = "desktop" | "compact" | "narrow";
+
+function readLiveScrollMode(): SplitScrollMode {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return "desktop";
+  if (window.matchMedia(NARROW_MEDIA_QUERY).matches) return "narrow";
+  if (window.matchMedia(COMPACT_MEDIA_QUERY).matches) return "compact";
+  return "desktop";
+}
+
+function setElementScrollTop(element: HTMLElement | null, top: number): void {
+  if (!element) return;
+  if (Math.abs(element.scrollTop - top) <= 0.5) return;
+  if (typeof element.scrollTo === "function") {
+    element.scrollTo({ top, behavior: "instant" });
+  } else {
+    element.scrollTop = top;
+  }
+}
 
 export type SplitViewProps = {
   /** Primary list pane (left at >= 1024 px, first when stacked below 1024 px). */
@@ -32,12 +63,15 @@ export type SplitViewProps = {
 /**
  * Split workspace frame (LAYOUT-SPEC §2, §3 and §6, [T:table-inbox:2213-2251, 2795-2825], [side]).
  *
+ * Keeps the list and detail subtrees in one stable React tree across the 1024 px breakpoint so
+ * open overlays (such as FormDrawers with unsaved input) and focus survive window resizes.
+ *
  * Responsive contract:
  * - >= 1024 px (`!useIsCompact()`): list in `LayoutContent padding={6}`, resizable `LayoutPanel`
- *   in `end` (`useResizable` seeded to 58% of the split surface width, clamped so the list keeps
- *   at least 440 px) with `ResizeHandle isReversed hasDivider`.
- * - < 1024 px (`useIsCompact()`): single scrolling `LayoutContent padding={6}` stacking list,
- *   `Divider`, and detail in reading order so keyboard flow and auto-selected checks stay usable.
+ *   at the inline end (`useResizable` seeded to 58% of the split surface width, clamped so the list
+ *   keeps at least 320 px) with `ResizeHandle isReversed hasDivider`.
+ * - < 1024 px (`useIsCompact()`): single scrolling stack ordering list, `Divider`, and detail in
+ *   reading order so keyboard flow and auto-selected checks stay usable.
  */
 export function SplitView({
   list,
@@ -51,9 +85,35 @@ export function SplitView({
   const isNarrow = useIsNarrow();
   const shell = useShellPageContext();
   const containerRef = useRef<HTMLDivElement>(null);
+  const panesRef = useRef<HTMLDivElement>(null);
+  const listScrollRef = useRef<HTMLDivElement>(null);
   const [surfaceWidth, setSurfaceWidth] = useState(0);
   const hasUserMovedPane = useRef(false);
   const isPlacingPane = useRef(false);
+
+  const scrollMode: SplitScrollMode | null = embedded
+    ? null
+    : !isCompact
+      ? "desktop"
+      : isNarrow
+        ? "narrow"
+        : "compact";
+  const activeScrollModeRef = useRef<SplitScrollMode | null>(scrollMode);
+  const isRestoringScrollRef = useRef(false);
+  const savedScrollRef = useRef({
+    desktop: { list: 0, detail: 0 },
+    compact: 0,
+    narrow: 0,
+  });
+
+  const getDetailScrollEl = useCallback(
+    () => panesRef.current?.querySelector<HTMLElement>(':scope > [role="complementary"]') ?? null,
+    [],
+  );
+  const getShellScrollEl = useCallback(
+    () => containerRef.current?.closest<HTMLElement>('[role="main"]') ?? null,
+    [],
+  );
 
   useEffect(() => {
     const el = containerRef.current;
@@ -91,53 +151,226 @@ export function SplitView({
     isPlacingPane.current = false;
   }, [isCompact, surfaceWidth, resizePane]);
 
-  if (isCompact) {
-    if (embedded) {
-      return (
-        <VStack gap={6}>
-          {notice}
-          {list}
-          {detail && (
-            <>
-              <Divider />
-              {detail}
-            </>
-          )}
-        </VStack>
-      );
+  const hasDetail = Boolean(detail);
+  useEffect(() => {
+    if (embedded || scrollMode === null) return;
+    if (scrollMode === "desktop") {
+      const listEl = listScrollRef.current;
+      const detailEl = getDetailScrollEl();
+      const onListScroll = () => {
+        if (isRestoringScrollRef.current || readLiveScrollMode() !== "desktop" || !listEl) return;
+        savedScrollRef.current.desktop.list = listEl.scrollTop;
+      };
+      const onDetailScroll = () => {
+        if (isRestoringScrollRef.current || readLiveScrollMode() !== "desktop" || !detailEl) return;
+        savedScrollRef.current.desktop.detail = detailEl.scrollTop;
+      };
+      listEl?.addEventListener("scroll", onListScroll, { passive: true });
+      detailEl?.addEventListener("scroll", onDetailScroll, { passive: true });
+      return () => {
+        listEl?.removeEventListener("scroll", onListScroll);
+        detailEl?.removeEventListener("scroll", onDetailScroll);
+      };
     }
-    return (
-      <LayoutContent padding={6} isScrollable={!isNarrow}>
-        <VStack gap={6} className={isNarrow ? "oc-page-body-narrow" : undefined}>
-          {shell?.banners}
-          {notice}
-          {list}
-          {detail && (
-            <>
-              <Divider />
-              {detail}
-            </>
-          )}
-        </VStack>
-      </LayoutContent>
-    );
-  }
+    if (scrollMode === "compact") {
+      const panesEl = panesRef.current;
+      const onCompactScroll = () => {
+        if (isRestoringScrollRef.current || readLiveScrollMode() !== "compact" || !panesEl) return;
+        savedScrollRef.current.compact = panesEl.scrollTop;
+      };
+      panesEl?.addEventListener("scroll", onCompactScroll, { passive: true });
+      return () => panesEl?.removeEventListener("scroll", onCompactScroll);
+    }
+    const shellEl = getShellScrollEl();
+    const onNarrowScroll = () => {
+      if (isRestoringScrollRef.current || readLiveScrollMode() !== "narrow" || !shellEl) return;
+      savedScrollRef.current.narrow = shellEl.scrollTop;
+    };
+    shellEl?.addEventListener("scroll", onNarrowScroll, { passive: true });
+    return () => shellEl?.removeEventListener("scroll", onNarrowScroll);
+  }, [embedded, scrollMode, hasDetail, getDetailScrollEl, getShellScrollEl]);
 
-  if (embedded) {
-    return (
-      <div ref={containerRef} className="oc-split-surface oc-split-embedded">
-        <Layout
-          height="auto"
-          content={(
-            <LayoutContent padding={0} isScrollable={false}>
-              <VStack gap={6} className={detail ? "oc-split-embedded-list" : undefined}>
-                {notice}
-                {list}
-              </VStack>
-            </LayoutContent>
-          )}
-          end={detail ? (
-            <>
+  useLayoutEffect(() => {
+    const previous = activeScrollModeRef.current;
+    activeScrollModeRef.current = scrollMode;
+    if (embedded || previous === null || scrollMode === null || previous === scrollMode) {
+      return;
+    }
+
+    const targets = scrollMode === "desktop"
+      ? [
+          { getEl: () => listScrollRef.current, target: savedScrollRef.current.desktop.list },
+          { getEl: getDetailScrollEl, target: savedScrollRef.current.desktop.detail },
+        ]
+      : scrollMode === "compact"
+        ? [{ getEl: () => panesRef.current, target: savedScrollRef.current.compact }]
+        : [{ getEl: getShellScrollEl, target: savedScrollRef.current.narrow }];
+
+    const hasNonZeroTarget = targets.some((entry) => entry.target > SCROLL_EPSILON_PX);
+    const applyAll = () => {
+      for (const entry of targets) {
+        setElementScrollTop(entry.getEl(), entry.target);
+      }
+    };
+
+    if (!hasNonZeroTarget) {
+      applyAll();
+      return;
+    }
+
+    isRestoringScrollRef.current = true;
+    applyAll();
+
+    let cancelled = false;
+    let rafId: number | null = null;
+    let settleTimer: ReturnType<typeof setTimeout> | null = null;
+    let maxTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const trackedElements = () =>
+      targets.map((entry) => entry.getEl()).filter((el): el is HTMLElement => el !== null);
+
+    let resizeObserver: ResizeObserver | null = null;
+
+    function clearSettleTimer() {
+      if (settleTimer !== null) {
+        clearTimeout(settleTimer);
+        settleTimer = null;
+      }
+    }
+
+    function cancel() {
+      if (cancelled) return;
+      cancelled = true;
+      isRestoringScrollRef.current = false;
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      rafId = null;
+      clearSettleTimer();
+      if (maxTimer !== null) {
+        clearTimeout(maxTimer);
+        maxTimer = null;
+      }
+      resizeObserver?.disconnect();
+      resizeObserver = null;
+      for (const el of trackedElements()) {
+        el.removeEventListener("scroll", onRestoringScroll);
+      }
+      window.removeEventListener("wheel", onUserScrollIntent, true);
+      window.removeEventListener("touchstart", onUserScrollIntent, true);
+      window.removeEventListener("pointerdown", onUserScrollIntent, true);
+      window.removeEventListener("keydown", onUserScrollIntent, true);
+    }
+
+    function onUserScrollIntent(event: Event) {
+      if (event.type === "keydown") {
+        if (!USER_SCROLL_KEYS.has((event as KeyboardEvent).key)) return;
+      } else if (event.type === "pointerdown") {
+        if (!(event.target instanceof HTMLElement) || !trackedElements().includes(event.target)) return;
+      }
+      cancel();
+    }
+
+    function scheduleReapply() {
+      if (cancelled) return;
+      clearSettleTimer();
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(() => {
+          rafId = null;
+          if (cancelled) return;
+          applyAll();
+          armSettleTimer();
+        });
+      }
+    }
+
+    function onRestoringScroll() {
+      if (cancelled) return;
+      const drifted = targets.some((entry) => {
+        const el = entry.getEl();
+        return entry.target > SCROLL_EPSILON_PX && el !== null && Math.abs(el.scrollTop - entry.target) > SCROLL_EPSILON_PX;
+      });
+      if (drifted) scheduleReapply();
+    }
+
+    function armSettleTimer() {
+      clearSettleTimer();
+      settleTimer = setTimeout(() => {
+        settleTimer = null;
+        if (cancelled) return;
+        applyAll();
+        cancel();
+      }, RESTORE_SETTLE_MS);
+    }
+
+    window.addEventListener("wheel", onUserScrollIntent, { capture: true, passive: true });
+    window.addEventListener("touchstart", onUserScrollIntent, { capture: true, passive: true });
+    window.addEventListener("pointerdown", onUserScrollIntent, { capture: true, passive: true });
+    window.addEventListener("keydown", onUserScrollIntent, { capture: true, passive: true });
+    for (const el of trackedElements()) {
+      el.addEventListener("scroll", onRestoringScroll, { passive: true });
+    }
+
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(() => {
+        if (cancelled) return;
+        applyAll();
+        scheduleReapply();
+      });
+      if (containerRef.current) resizeObserver.observe(containerRef.current);
+      for (const el of trackedElements()) {
+        resizeObserver.observe(el);
+        for (const child of Array.from(el.children)) {
+          resizeObserver.observe(child);
+        }
+      }
+    }
+
+    maxTimer = setTimeout(() => {
+      maxTimer = null;
+      if (cancelled) return;
+      applyAll();
+      cancel();
+    }, RESTORE_TIMEOUT_MS);
+
+    scheduleReapply();
+
+    return cancel;
+  }, [embedded, scrollMode, getDetailScrollEl, getShellScrollEl]);
+
+  const rootClassName = [
+    "oc-split-surface",
+    embedded ? "oc-split-embedded" : undefined,
+    !embedded && isNarrow ? "oc-split-narrow" : undefined,
+  ].filter(Boolean).join(" ");
+
+  const panesClassName = [
+    "oc-split-panes",
+    isCompact ? "oc-split-panes-compact" : undefined,
+    !embedded && isNarrow ? "oc-page-body-narrow" : undefined,
+  ].filter(Boolean).join(" ");
+
+  return (
+    <div ref={containerRef} className={rootClassName}>
+      <div
+        ref={panesRef}
+        className={panesClassName}
+        data-oc-page-scroller={scrollMode === "compact" ? "true" : undefined}
+      >
+        <div className="oc-split-list-pane">
+          <LayoutContent ref={listScrollRef} padding={embedded ? 0 : 6} isScrollable={!embedded && !isCompact}>
+            <VStack gap={6} className={embedded && !isCompact && detail ? "oc-split-embedded-list" : undefined}>
+              {!embedded && shell?.banners}
+              {notice}
+              {list}
+            </VStack>
+          </LayoutContent>
+        </div>
+        {detail && (
+          <>
+            {isCompact ? (
+              <div className="oc-split-compact-divider">
+                <Divider />
+              </div>
+            ) : (
               <ResizeHandle
                 direction="horizontal"
                 isReversed
@@ -146,57 +379,24 @@ export function SplitView({
                 resizable={pane.props}
                 label={resizeLabel}
               />
-              <LayoutPanel
-                resizable={pane.props}
-                padding={0}
-                isScrollable={false}
-                role="complementary"
-                label={detailLabel}
-              >
-                <div className="oc-split-embedded-detail">{detail}</div>
-              </LayoutPanel>
-            </>
-          ) : undefined}
-        />
-      </div>
-    );
-  }
-
-  return (
-    <div ref={containerRef} className="oc-split-surface">
-      <Layout
-        height="fill"
-        content={(
-          <LayoutContent padding={6}>
-            <VStack gap={6}>
-              {shell?.banners}
-              {notice}
-              {list}
-            </VStack>
-          </LayoutContent>
-        )}
-        end={detail ? (
-          <>
-            <ResizeHandle
-              direction="horizontal"
-              isReversed
-              hasDivider
-              pillPlacement="end"
-              resizable={pane.props}
-              label={resizeLabel}
-            />
+            )}
             <LayoutPanel
-              resizable={pane.props}
-              padding={6}
-              isScrollable
+              resizable={isCompact ? undefined : pane.props}
+              width={isCompact ? "100%" : undefined}
+              padding={embedded ? 0 : 6}
+              isScrollable={!embedded && !isCompact}
               role="complementary"
               label={detailLabel}
             >
-              {detail}
+              {embedded ? (
+                <div className={isCompact ? undefined : "oc-split-embedded-detail"}>{detail}</div>
+              ) : (
+                detail
+              )}
             </LayoutPanel>
           </>
-        ) : undefined}
-      />
+        )}
+      </div>
     </div>
   );
 }

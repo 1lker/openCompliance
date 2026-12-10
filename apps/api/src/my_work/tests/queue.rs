@@ -1076,7 +1076,12 @@ async fn an_empty_queue_names_only_the_kinds_of_work_its_member_can_be_asked_for
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         body["asked"],
-        json!(["evidence_request", "remediation_task", "corrective_action"])
+        json!([
+            "evidence_request",
+            "remediation_task",
+            "risk_owner_acceptance",
+            "corrective_action"
+        ])
     );
     let (status, body) = call(&app, MY_WORK, Some(&ines), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");

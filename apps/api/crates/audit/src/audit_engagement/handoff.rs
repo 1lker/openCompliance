@@ -133,9 +133,11 @@ pub struct Handoff {
     /// Frozen dated policy acknowledgement rosters, each shipped as CSV and JSON inside the package.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     policy_rosters: Vec<HandoffPolicyRoster>,
-    /// Selected risks at their pinned revisions with their acceptance: proposer, reason code,
-    /// rationale and review date, and once decided the approver and whether they approved it
-    /// without an independent approver. People are named without their membership status.
+    /// Selected risks at their pinned revisions with their independent acceptance (proposer, reason
+    /// code, rationale, review date, and once decided the approver and whether they approved it
+    /// without an independent approver) and the risk owner's residual-risk acceptance for that
+    /// pinned revision (who accepted it and when). People are named without their membership
+    /// status.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     risks: Vec<risks::SelectedRisk>,
     /// Selected internal audits at their pinned revisions.

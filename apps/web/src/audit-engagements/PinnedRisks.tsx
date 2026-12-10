@@ -3,7 +3,9 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { MemberPerson } from "../people/useMemberPeople";
-import { riskAcceptanceReasons, riskReviewDateLabel, type RiskAcceptance } from "../risk-register/acceptance";
+import {
+  riskAcceptanceReasons, riskReviewDateLabel, type RiskAcceptance, type RiskOwnerAcceptance,
+} from "../risk-register/acceptance";
 import { riskLevels, treatmentStrategies } from "../risk-register/transport";
 import { DateText } from "../ui/DateText";
 import { ContentStack, DividerRows, Facts, InlineFacts, TightStack } from "../ui/layout";
@@ -17,11 +19,34 @@ import type { SelectedRisk } from "./types";
 const named = (person: PersonRecord | undefined) => <bdi>{person ? personName(person) : UNKNOWN_MEMBER_LABEL}</bdi>;
 
 /** The state of the risk's acceptance, with the date its review falls on while that date still means something. */
-function AcceptanceState({ acceptance }: { acceptance: RiskAcceptance | null }) {
-  if (acceptance === null) return <Text color="secondary">No acceptance recorded</Text>;
+function AcceptanceState({ acceptance, ownerAcceptance }: {
+  acceptance: RiskAcceptance | null;
+  ownerAcceptance: RiskOwnerAcceptance | null;
+}) {
+  if (acceptance === null) {
+    if (ownerAcceptance !== null) {
+      return <LifecycleText kind="risk_acceptance" state="approved" detail="owner sign-off" />;
+    }
+    return <Text color="secondary">No acceptance recorded</Text>;
+  }
   const dateLabel = riskReviewDateLabel(acceptance.state);
   const detail = dateLabel ? <>{dateLabel} <DateText value={acceptance.reviewOn} /></> : undefined;
   return <LifecycleText kind="risk_acceptance" state={acceptance.state} detail={detail} />;
+}
+
+function OwnerAcceptance({ ownerAcceptance }: { ownerAcceptance: RiskOwnerAcceptance }) {
+  return (
+    <TightStack>
+      <Text type="label">Residual risk acceptance</Text>
+      <InlineFacts
+        items={[
+          named(ownerAcceptance.acceptedBy),
+          <DateText value={ownerAcceptance.acceptedAt} withTime />,
+          "Risk owner",
+        ]}
+      />
+    </TightStack>
+  );
 }
 
 function Acceptance({ acceptance }: { acceptance: RiskAcceptance }) {
@@ -56,13 +81,13 @@ function Acceptance({ acceptance }: { acceptance: RiskAcceptance }) {
 }
 
 function PinnedRisk({ risk }: { risk: SelectedRisk }) {
-  const { acceptance } = risk;
+  const { acceptance, ownerAcceptance } = risk;
   const headingId = `pinned-risk-${risk.id}-heading`;
   return (
     <ContentStack>
       <TightStack>
         <Heading level={3} id={headingId}><bdi>{risk.title}</bdi></Heading>
-        <AcceptanceState acceptance={acceptance} />
+        <AcceptanceState acceptance={acceptance} ownerAcceptance={ownerAcceptance} />
       </TightStack>
       <Facts placement="page">
         <MetadataListItem label="Owner"><MemberPerson person={risk.owner} /></MetadataListItem>
@@ -74,6 +99,7 @@ function PinnedRisk({ risk }: { risk: SelectedRisk }) {
           <MetadataListItem label="Treatment">{risk.treatment ? treatmentStrategies[risk.treatment.strategy] : "Not set"}</MetadataListItem>
         )}
       </Facts>
+      {ownerAcceptance && <OwnerAcceptance ownerAcceptance={ownerAcceptance} />}
       {acceptance && <Acceptance acceptance={acceptance} />}
     </ContentStack>
   );

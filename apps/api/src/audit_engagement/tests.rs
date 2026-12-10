@@ -1309,6 +1309,7 @@ mod iso27001_scoping;
 mod period;
 mod policy_evidence;
 mod prowler;
+mod risks;
 mod statement_receipt_links;
 mod team;
 

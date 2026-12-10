@@ -136,6 +136,8 @@ const NOT_FOUND_CODES: &[&str] = &[
     "SubscriptionNotFound",
     "ParentResourceNotFound",
     "VaultNotFound",
+    "ImmutabilityPolicyNotFound",
+    "ContainerNotFound",
     "NotFound",
 ];
 
