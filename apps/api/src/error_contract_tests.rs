@@ -62,6 +62,29 @@ impl<'a> MakeWriter<'a> for LogBuffer {
     }
 }
 
+fn error_log_subscriber(logs: LogBuffer) -> tracing::Dispatch {
+    // Keep one dormant Dispatch registered so tracing_core never uses its single-dispatcher
+    // fast path (where another thread with NoSubscriber can cache Interest::never() on a newly
+    // hit callsite while a scoped `.with_subscriber(...)` is active).
+    static MULTI_DISPATCH_SENTINEL: std::sync::OnceLock<tracing::Dispatch> =
+        std::sync::OnceLock::new();
+    let _ = MULTI_DISPATCH_SENTINEL.get_or_init(|| {
+        tracing::Dispatch::new(
+            tracing_subscriber::fmt()
+                .with_writer(io::sink)
+                .with_max_level(tracing_subscriber::filter::LevelFilter::OFF)
+                .finish(),
+        )
+    });
+    tracing::Dispatch::new(
+        tracing_subscriber::fmt()
+            .with_writer(logs)
+            .with_ansi(false)
+            .with_max_level(tracing::Level::ERROR)
+            .finish(),
+    )
+}
+
 fn walk_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
@@ -1395,11 +1418,7 @@ async fn assert_constraint_returns_500_and_logs(
     .await
     .unwrap();
     let logs = LogBuffer::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(logs.clone())
-        .with_ansi(false)
-        .with_max_level(tracing::Level::ERROR)
-        .finish();
+    let subscriber = error_log_subscriber(logs.clone());
     let (status, answer) = send_request(app, case.method, case.path, case.cookie, case.body)
         .with_subscriber(subscriber)
         .await;
@@ -2691,11 +2710,7 @@ async fn not_null_violation_returns_500_and_logs_error_in_scratch(scratch: Scrat
     .unwrap();
 
     let logs = LogBuffer::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(logs.clone())
-        .with_ansi(false)
-        .with_max_level(tracing::Level::ERROR)
-        .finish();
+    let subscriber = error_log_subscriber(logs.clone());
     let (status, answer) = send_json(
         &harness.app,
         Method::POST,
@@ -3061,11 +3076,7 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log_in_scrat
         assert_eq!(updated, 1);
 
         let logs = LogBuffer::default();
-        let subscriber = tracing_subscriber::fmt()
-            .with_writer(logs.clone())
-            .with_ansi(false)
-            .with_max_level(tracing::Level::ERROR)
-            .finish();
+        let subscriber = error_log_subscriber(logs.clone());
         let period_path = format!("/api/controls/{control_id}/evidence-periods");
         let (status, answer) = send_json(
             app,
@@ -4817,11 +4828,7 @@ async fn slack_connector_real_router_error_paths() {
 
     let state_oversized_team = start_oauth().await;
     let logs = LogBuffer::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(logs.clone())
-        .with_ansi(false)
-        .with_max_level(tracing::Level::ERROR)
-        .finish();
+    let subscriber = error_log_subscriber(logs.clone());
     let (status, location) = send_form_redirect(
         &oauth_app,
         "/api/connectors/slack/complete",
@@ -4878,11 +4885,7 @@ async fn slack_connector_real_router_error_paths() {
     );
     let token_file_app = harness.app.clone().layer(Extension(token_file_config));
     let logs = LogBuffer::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(logs.clone())
-        .with_ansi(false)
-        .with_max_level(tracing::Level::ERROR)
-        .finish();
+    let subscriber = error_log_subscriber(logs.clone());
     let (status, body) = send_json(
         &token_file_app,
         Method::POST,
