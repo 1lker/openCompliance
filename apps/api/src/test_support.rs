@@ -1,10 +1,40 @@
 //! Shared `#[cfg(test)]` helpers for `open-compliance-api` library tests.
 
+pub(crate) mod ddl_isolation_tests;
 pub(crate) mod mdm_races;
 
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool, migrate::Migrator, postgres::PgConnectOptions};
 
 pub(crate) use mdm_races::{MdmRaceTarget, assert_mdm_disconnect_serializes_and_fences_runs};
+
+/// Parses a PostgreSQL connection URL and applies the bounded test `lock_timeout`.
+pub(crate) fn test_connect_options(url: &str) -> PgConnectOptions {
+    open_compliance_core::test_support::test_connect_options(url)
+}
+
+/// Connects a test [`PgPool`] to `url` with the bounded test `lock_timeout` applied.
+pub(crate) async fn connect_test_pool(url: &str) -> PgPool {
+    open_compliance_core::test_support::connect_test_pool(url).await
+}
+
+/// Fallible counterpart to [`connect_test_pool`] for best-effort cleanup paths.
+pub(crate) async fn connect_test_pool_result(url: &str) -> Result<PgPool, sqlx::Error> {
+    open_compliance_core::test_support::connect_test_pool_result(url).await
+}
+
+/// Acquires a session-level advisory lock on `url` with `lock_timeout = '0'` on the dedicated
+/// lock-holder connection only.
+pub(crate) async fn acquire_serialized_test_turn(url: &str, lock_key: &str) -> PgConnection {
+    open_compliance_core::test_support::acquire_serialized_test_turn(url, lock_key).await
+}
+
+/// Runs `migrator` on a detached connection from `pool` with `lock_timeout = '0'`, keeping `pool`
+/// itself bounded.
+pub(crate) async fn run_migrations_without_lock_timeout(pool: &PgPool, migrator: &Migrator) {
+    open_compliance_core::test_support::run_migrations_without_lock_timeout(pool, migrator)
+        .await
+        .unwrap();
+}
 
 /// Runs migrations at most once per steady-state default-`public`-schema database URL in this test
 /// binary process. Callers still own their per-test [`PgPool`].
@@ -18,13 +48,15 @@ pub(crate) async fn migrate_once(url: &str, pool: &PgPool) {
     .unwrap();
 }
 
-/// Connects a fresh [`PgPool`] to the database URL stored in environment variable `var` and
-/// ensures migrations have run once for that URL in this process.
+/// Connects a fresh [`PgPool`] to the database URL stored in environment variable `var` with
+/// [`open_compliance_core::scratch_database::with_default_lock_timeout`] applied, and ensures
+/// migrations have run once for that URL in this process.
 pub(crate) async fn connect_and_migrate_env(var: &str) -> PgPool {
-    let url = std::env::var(var).unwrap();
-    let pool = PgPool::connect(&url).await.unwrap();
-    migrate_once(&url, &pool).await;
-    pool
+    open_compliance_core::test_support::connect_and_migrate_env(
+        var,
+        &open_compliance_migrations::MIGRATOR,
+    )
+    .await
 }
 
 /// Process-wide dynamically generated 2048-bit RSA PKCS#8 private key PEM.
