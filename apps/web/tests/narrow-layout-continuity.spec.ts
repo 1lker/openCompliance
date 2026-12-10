@@ -97,7 +97,7 @@ async function mockSession(page: Page) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
 }
 
-async function mockControlWorkspace(page: Page) {
+async function mockControlWorkspace(page: Page, options?: { prowlerAccountId?: string | null }) {
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await mockSession(page);
   await page.route(/\/api\/controls(?:\?|$)/, (route) => {
@@ -125,7 +125,14 @@ async function mockControlWorkspace(page: Page) {
   await page.route("**/api/controls/12/document-pins*", (route) =>
     route.fulfill({ json: { access: operator, pins: [], nextBefore: null } }));
   await page.route("**/api/controls/12/prowler-evidence*", (route) =>
-    route.fulfill({ json: { access: operator, evidence: [], configuredAccountId: null, nextBefore: null } }));
+    route.fulfill({
+      json: {
+        access: operator,
+        evidence: [],
+        configuredAccountId: options?.prowlerAccountId ?? null,
+        nextBefore: null,
+      },
+    }));
   await page.route("**/api/controls/12/prowler-findings*", (route) =>
     route.fulfill({
       json: {
@@ -153,8 +160,9 @@ async function mockControlWorkspace(page: Page) {
     route.fulfill({ json: { access: operator, entries: [], nextBefore: null } }));
 }
 
-async function mockEvidenceWorkspace(page: Page) {
+async function mockEvidenceWorkspace(page: Page, options?: { pendingException?: boolean }) {
   const byId = new Map(evidenceChecks.map((check) => [check.id, check]));
+  const dana = person("dana-okafor", "Dana Okafor");
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await mockSession(page);
   await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: evidenceChecks } }));
@@ -177,13 +185,29 @@ async function mockEvidenceWorkspace(page: Page) {
   await page.route("**/api/checks/*/exceptions*", (route) => {
     const match = /\/api\/checks\/([^/]+)\/exceptions/.exec(route.request().url());
     const checkId = match?.[1] ? decodeURIComponent(match[1]) : failedCheck.id;
+    const exception = options?.pendingException && checkId === failedCheck.id
+      ? {
+          id: "42",
+          checkId,
+          ownerMemberId: dana.id,
+          owner: dana,
+          proposedByMemberId: dana.id,
+          proposedBy: dana,
+          proposedAt: "2026-12-03T14:00:00Z",
+          reasonCode: null,
+          reason: "Temporary compensating review remains active during migration.",
+          expiresAt: "2027-06-01T00:00:00Z",
+          state: "pending",
+          decision: null,
+        }
+      : null;
     return route.fulfill({
       json: {
         access: operator,
         checkId,
         evidenceRevisionDigest: digest,
         eligible: true,
-        exception: null,
+        exception,
         earlier: [],
       },
     });
@@ -366,6 +390,36 @@ test("typed FilterBar text, focus, and DOM identity survive crossing 640 px", { 
 
   await page.keyboard.type(" review");
   await expect(searchInput).toHaveValue("quarterly access review");
+
+  // Clear the search so both controls are visible, check both rows, and verify checked bulk selection
+  // and FilterBar DOM identity survive SelectionToolbarSlot toggling activeSelectionToolbar across 640 px.
+  await searchInput.fill("");
+  const controlsTable = page.getByRole("table", { name: "Controls", exact: true });
+  const firstCheckbox = controlsTable.getByRole("checkbox", { name: control.title, exact: true });
+  const secondCheckbox = controlsTable.getByRole("checkbox", { name: secondControl.title, exact: true });
+  await expect(firstCheckbox).toBeVisible();
+  await expect(secondCheckbox).toBeVisible();
+  await firstCheckbox.check();
+  await secondCheckbox.check();
+
+  const selectionToolbar = page.getByRole("toolbar", { name: "Selected controls", exact: true });
+  await expect(selectionToolbar).toBeVisible();
+  await expect(firstCheckbox).toBeChecked();
+  await expect(secondCheckbox).toBeChecked();
+
+  await setViewportAcross640(page, 360);
+  await expect(firstCheckbox, "First control bulk checkbox stays checked below 640 px").toBeChecked();
+  await expect(secondCheckbox, "Second control bulk checkbox stays checked below 640 px").toBeChecked();
+  await expect(selectionToolbar).toBeVisible();
+  await expect(searchInput).toBeVisible();
+  expect(await searchInput.evaluate((node, orig) => node === orig, inputHandle!)).toBe(true);
+
+  await setViewportAcross640(page, 768);
+  await expect(firstCheckbox, "First control bulk checkbox stays checked after widening past 640 px").toBeChecked();
+  await expect(secondCheckbox, "Second control bulk checkbox stays checked after widening past 640 px").toBeChecked();
+  await expect(selectionToolbar).toBeVisible();
+  expect(await page.evaluate((orig) => orig.isConnected, inputHandle!)).toBe(true);
+  expect(await page.locator('input[type="search"]').evaluate((node, orig) => node === orig, inputHandle!)).toBe(true);
   await inputHandle!.dispose();
 });
 
@@ -378,6 +432,9 @@ test("a focused check table cell control keeps focus and DOM identity across 640
   const headers = checksRegion.locator("table thead th");
   await expect(headers).toHaveCount(2);
 
+  const selectedCheckLink = checksRegion.getByRole("link", { name: /Production change approval/ });
+  await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
+
   const checkLink = checksRegion.getByRole("link", { name: /Branch protection check/ });
   await expect(checkLink).toBeVisible();
   await checkLink.focus();
@@ -388,6 +445,7 @@ test("a focused check table cell control keeps focus and DOM identity across 640
 
   await setViewportAcross640(page, 360);
   await expect(headers, "CheckTable switches to its single narrow column below 640 px").toHaveCount(1);
+  await expect(selectedCheckLink, "Already-selected check row keeps aria-current below 640 px").toHaveAttribute("aria-current", "true");
   await expect(checkLink, "CheckTable row link keeps focus when shrinking below 640 px").toBeFocused();
   expect(await checkLink.evaluate((node, orig) => node === orig, linkHandle!)).toBe(true);
   expect(await checkLink.evaluate((node, origCell) => node.closest("td") === origCell, cellHandle)).toBe(true);
@@ -395,16 +453,18 @@ test("a focused check table cell control keeps focus and DOM identity across 640
 
   await setViewportAcross640(page, 768);
   await expect(headers, "CheckTable restores its two desktop columns above 640 px").toHaveCount(2);
+  await expect(selectedCheckLink, "Already-selected check row keeps aria-current after widening past 640 px").toHaveAttribute("aria-current", "true");
   await expect(checkLink, "CheckTable row link keeps focus when widening past 640 px").toBeFocused();
   expect(await checkLink.evaluate((node, orig) => node === orig, linkHandle!)).toBe(true);
   expect(await checkLink.evaluate((node, origCell) => node.closest("td") === origCell, cellHandle)).toBe(true);
   expect(await page.evaluate((orig) => document.activeElement === orig, linkHandle!)).toBe(true);
 
-  // Activating the surviving focused link still selects the check.
+  // Activating the surviving focused link selects the check and keeps aria-current across 640 px.
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: passedCheck.title })).toBeVisible();
+  await expect(checkLink).toHaveAttribute("aria-current", "true");
 
-  // Also verify CheckTable's FilterBar selector keeps focus across 640 px.
+  // Also verify CheckTable's FilterBar selector keeps focus and selected row keeps aria-current across 640 px.
   const resultSelector = checksRegion.getByRole("combobox", { name: "Result", exact: true });
   await resultSelector.focus();
   await expect(resultSelector).toBeFocused();
@@ -412,14 +472,139 @@ test("a focused check table cell control keeps focus and DOM identity across 640
   expect(selectorHandle).not.toBeNull();
 
   await setViewportAcross640(page, 360);
+  await expect(checkLink, "Newly selected check row keeps aria-current below 640 px").toHaveAttribute("aria-current", "true");
   await expect(resultSelector).toBeFocused();
   expect(await resultSelector.evaluate((node, orig) => node === orig, selectorHandle!)).toBe(true);
 
   await setViewportAcross640(page, 768);
+  await expect(checkLink, "Newly selected check row keeps aria-current after widening past 640 px").toHaveAttribute("aria-current", "true");
   await expect(resultSelector).toBeFocused();
   expect(await resultSelector.evaluate((node, orig) => node === orig, selectorHandle!)).toBe(true);
 
   await linkHandle!.dispose();
   await cellHandle.dispose();
   await selectorHandle!.dispose();
+});
+
+test("a Region at 640 px or wider wraps actions under the heading when space is tight and keeps heading width", { tag: "@webkit" }, async ({ page }) => {
+  // 1. Evidence SplitView detail pane narrowed to its 320 px minimum at desktop width (>= 1024 px).
+  await mockEvidenceWorkspace(page, { pendingException: true });
+  await setViewportAcross640(page, 1280);
+  await page.goto(`/evidence?check=${failedCheck.id}`);
+
+  const detailPane = page.getByRole("complementary", { name: "Selected check", exact: true });
+  await expect(detailPane).toBeVisible();
+  const separator = page.getByRole("separator", { name: "Resize selected check", exact: true });
+  await expect(separator).toBeVisible();
+  await separator.focus();
+  await page.keyboard.press("Home");
+  await expect
+    .poll(async () => (await detailPane.boundingBox())?.width ?? 9999)
+    .toBeLessThanOrEqual(336);
+
+  // Region with action + overflow menu inside the narrowed SplitView detail pane.
+  const governanceRegion = detailPane.getByRole("region", { name: "Exception governance", exact: true });
+  const governanceHeading = governanceRegion.getByRole("heading", { name: "Exception governance", exact: true });
+  const decideButton = governanceRegion.getByRole("button", { name: "Record exception decision", exact: true });
+  const governanceMenu = governanceRegion.getByRole("button", { name: "More exception actions", exact: true });
+  await governanceRegion.scrollIntoViewIfNeeded();
+  await expect(decideButton).toBeVisible();
+  await expect(governanceMenu).toBeVisible();
+
+  const govRegionBox = await governanceRegion.boundingBox();
+  const govHeadingBox = await governanceHeading.boundingBox();
+  const govButtonBox = await decideButton.boundingBox();
+  const govMenuBox = await governanceMenu.boundingBox();
+  expect(govRegionBox).not.toBeNull();
+  expect(govHeadingBox).not.toBeNull();
+  expect(govButtonBox).not.toBeNull();
+  expect(govMenuBox).not.toBeNull();
+  expect(govButtonBox!.y, "Exception governance action wraps below heading in narrow SplitView pane")
+    .toBeGreaterThanOrEqual(govHeadingBox!.y + govHeadingBox!.height - 2);
+  expect(Math.abs(govMenuBox!.y - govButtonBox!.y), "Overflow menu stays with wrapped action in narrow SplitView pane")
+    .toBeLessThanOrEqual(4);
+  expect(govHeadingBox!.width, "Exception governance heading keeps its full pane width when actions wrap")
+    .toBeGreaterThanOrEqual(govRegionBox!.width - 4);
+
+  // Region with a long single action inside the narrowed SplitView detail pane.
+  const redactionsRegion = detailPane.getByRole("region", { name: "Redacted derivatives", exact: true });
+  const redactionsHeading = redactionsRegion.getByRole("heading", { name: "Redacted derivatives", exact: true });
+  const createDerivativeButton = redactionsRegion.getByRole("button", { name: "Create redacted derivative", exact: true });
+  await redactionsRegion.scrollIntoViewIfNeeded();
+  await expect(createDerivativeButton).toBeVisible();
+
+  const redRegionBox = await redactionsRegion.boundingBox();
+  const redHeadingBox = await redactionsHeading.boundingBox();
+  const redButtonBox = await createDerivativeButton.boundingBox();
+  expect(redRegionBox).not.toBeNull();
+  expect(redHeadingBox).not.toBeNull();
+  expect(redButtonBox).not.toBeNull();
+  expect(redButtonBox!.y, "Redacted derivatives action wraps below heading in narrow SplitView pane")
+    .toBeGreaterThanOrEqual(redHeadingBox!.y + redHeadingBox!.height - 2);
+  expect(redHeadingBox!.width, "Redacted derivatives heading keeps its full pane width when action wraps")
+    .toBeGreaterThanOrEqual(redRegionBox!.width - 4);
+
+  const splitOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(splitOverflow).toBeLessThanOrEqual(0);
+
+  // 2. Multi-action Region with description at 640 px (>= 40rem): actions wrap below description while
+  //    keeping the heading/description width floor, stay mounted across 640 px, and return beside the
+  //    heading when space allows at 1440 px.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await mockControlWorkspace(page, { prowlerAccountId: "123456789012" });
+  await setViewportAcross640(page, 640);
+  await page.goto("/controls/12");
+
+  const prowlerRegion = page.getByRole("region", { name: "Prowler scanner results", exact: true });
+  const prowlerHeading = prowlerRegion.getByRole("heading", { name: "Prowler scanner results", exact: true });
+  const prowlerDesc = prowlerRegion.locator(".oc-region-description");
+  const attachButton = prowlerRegion.getByRole("button", { name: "Attach Prowler report", exact: true });
+  const importLink = prowlerRegion.getByRole("link", { name: "Import Prowler scan", exact: true });
+  await expect(attachButton).toBeVisible();
+  await expect(importLink).toBeVisible();
+
+  const prowlerRegionBox = await prowlerRegion.boundingBox();
+  const prowlerDescBox = await prowlerDesc.boundingBox();
+  const attachBox640 = await attachButton.boundingBox();
+  const importBox640 = await importLink.boundingBox();
+  expect(prowlerRegionBox).not.toBeNull();
+  expect(prowlerDescBox).not.toBeNull();
+  expect(attachBox640).not.toBeNull();
+  expect(importBox640).not.toBeNull();
+  expect(attachBox640!.y, "Multi-action Region wraps actions below description at 640 px")
+    .toBeGreaterThanOrEqual(prowlerDescBox!.y + prowlerDescBox!.height - 2);
+  expect(importBox640!.y, "Second Region action wraps below description at 640 px")
+    .toBeGreaterThanOrEqual(prowlerDescBox!.y + prowlerDescBox!.height - 2);
+  expect(prowlerDescBox!.width, "Region heading/description keeps full width when actions wrap at 640 px")
+    .toBeGreaterThanOrEqual(prowlerRegionBox!.width - 4);
+
+  // Crossing 640 px still keeps the focused action button mounted and focused.
+  await attachButton.focus();
+  await expect(attachButton).toBeFocused();
+  const attachHandle = await attachButton.elementHandle();
+  expect(attachHandle).not.toBeNull();
+
+  await setViewportAcross640(page, 360);
+  await expect(prowlerRegion.locator(".oc-actions-stretched")).toHaveCount(1);
+  await expect(attachButton).toBeFocused();
+  expect(await attachButton.evaluate((node, orig) => node === orig, attachHandle!)).toBe(true);
+
+  await setViewportAcross640(page, 640);
+  await expect(prowlerRegion.locator(".oc-actions-stretched")).toHaveCount(0);
+  await expect(attachButton).toBeFocused();
+  expect(await attachButton.evaluate((node, orig) => node === orig, attachHandle!)).toBe(true);
+
+  // Widening to 1440 px brings the actions back beside the heading on the top row.
+  await setViewportAcross640(page, 1440);
+  const prowlerHeadingBox1440 = await prowlerHeading.boundingBox();
+  const prowlerDescBox1440 = await prowlerDesc.boundingBox();
+  const attachBox1440 = await attachButton.boundingBox();
+  expect(prowlerHeadingBox1440).not.toBeNull();
+  expect(prowlerDescBox1440).not.toBeNull();
+  expect(attachBox1440).not.toBeNull();
+  expect(Math.abs(attachBox1440!.y - prowlerHeadingBox1440!.y), "Actions sit beside heading again at 1440 px")
+    .toBeLessThanOrEqual(12);
+  expect(attachBox1440!.x).toBeGreaterThan(prowlerHeadingBox1440!.x);
+  expect(prowlerDescBox1440!.width).toBeGreaterThanOrEqual(288);
+  await attachHandle!.dispose();
 });
