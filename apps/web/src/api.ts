@@ -16,6 +16,8 @@ type ExportRequest =
   paths["/api/checks/{id}/export"]["post"]["requestBody"]["content"]["application/json"];
 
 export type Overview = OverviewResponse;
+export type AuditMilestoneKind = components["schemas"]["AuditMilestoneKind"];
+export type NextAuditMilestone = components["schemas"]["NextAuditMilestone"];
 export type CheckSummary = components["schemas"]["CheckSummary"];
 export type CheckDetail = CheckDetailResponse;
 export type CheckCursor = components["schemas"]["CheckCursor"];
@@ -284,6 +286,41 @@ function decodeOptionalAccess(value: unknown): WorkspaceAccess | null | undefine
   return access;
 }
 
+const CALENDAR_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const validAuditMilestoneKinds = new Set<string>([
+  "as_of", "period_starts", "period_ends", "access_starts", "access_ends",
+] satisfies AuditMilestoneKind[]);
+
+function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== "string" || !CALENDAR_DATE_PATTERN.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const parsed = new Date(Date.UTC(year!, month! - 1, day!));
+  return parsed.getUTCFullYear() === year
+    && parsed.getUTCMonth() === month! - 1
+    && parsed.getUTCDate() === day;
+}
+
+function decodeNextAuditMilestone(value: unknown): NextAuditMilestone {
+  if (
+    !isRecord(value)
+    || typeof value.engagementId !== "string"
+    || value.engagementId.length === 0
+    || typeof value.engagementTitle !== "string"
+    || value.engagementTitle.trim().length === 0
+    || typeof value.kind !== "string"
+    || !validAuditMilestoneKinds.has(value.kind)
+    || !isCalendarDate(value.date)
+  ) {
+    throw new Error("Invalid workspace overview payload");
+  }
+  return {
+    engagementId: value.engagementId,
+    engagementTitle: value.engagementTitle,
+    kind: value.kind as AuditMilestoneKind,
+    date: value.date,
+  };
+}
+
 function decodeOverview(value: unknown): Overview {
   if (
     !isRecord(value)
@@ -301,6 +338,9 @@ function decodeOverview(value: unknown): Overview {
   }
 
   const access = decodeOptionalAccess(value.access);
+  const nextAuditMilestone = value.nextAuditMilestone !== undefined && value.nextAuditMilestone !== null
+    ? decodeNextAuditMilestone(value.nextAuditMilestone)
+    : undefined;
 
   return {
     total: value.total,
@@ -311,6 +351,7 @@ function decodeOverview(value: unknown): Overview {
     tenantCount: value.tenantCount ?? 0,
     latestCheckedAt: value.latestCheckedAt,
     recentChecks: value.recentChecks.map(decodeCheckSummary),
+    ...(nextAuditMilestone !== undefined ? { nextAuditMilestone } : {}),
     ...(access !== undefined ? { access } : {}),
   };
 }

@@ -63,9 +63,8 @@ export default function RequirementControlTests({
       void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
       queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
       onAccessChange();
-    } else if (sessionEnded) onAccessChange(failure);
-    else if (frameworkChanged) onFrameworkChanged();
-  }, [failure, frameworkChanged, keyHash, onAccessChange, onFrameworkChanged, queryClient, scopeChanged, sessionEnded]);
+    } else if (frameworkChanged) onFrameworkChanged();
+  }, [frameworkChanged, keyHash, onAccessChange, onFrameworkChanged, queryClient, scopeChanged]);
   // The page read the framework again after this section handed it over: read the tests again too.
   const { refetch, errorUpdatedAt } = query;
   useEffect(() => {

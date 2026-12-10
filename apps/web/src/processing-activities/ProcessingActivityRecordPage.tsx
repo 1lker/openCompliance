@@ -340,7 +340,6 @@ function DpiaTab({
   latestDpia,
   onOpenScreening,
   onOpenDpia,
-  onAccessChange,
 }: {
   access: WorkspaceAccess;
   activity: ProcessingActivity;
@@ -348,10 +347,9 @@ function DpiaTab({
   latestDpia: DpiaRecord | null;
   onOpenScreening: () => void;
   onOpenDpia: () => void;
-  onAccessChange: (error?: ApiError) => void;
 }) {
-  const screeningsQuery = useDpiaScreeningsQuery(access, activity.id, onAccessChange);
-  const dpiaQuery = useDpiaRecordsQuery(access, activity.id, onAccessChange);
+  const screeningsQuery = useDpiaScreeningsQuery(access, activity.id);
+  const dpiaQuery = useDpiaRecordsQuery(access, activity.id);
 
   const currentScreening = latestScreening ?? screeningsQuery.screenings[0] ?? null;
   const currentDpia = matchingCurrentDpia(currentScreening, latestDpia, dpiaQuery.records);
@@ -543,20 +541,18 @@ function streamWatermark(
 function ActivityTab({
   access,
   activityId,
-  onAccessChange,
 }: {
   access: WorkspaceAccess;
   activityId: string;
-  onAccessChange: (error?: ApiError) => void;
 }) {
   const [page, setPage] = useState(1);
   useEffect(() => {
     setPage(1);
   }, [activityId]);
 
-  const revisionsQuery = useProcessingActivityRevisionsQuery(access, activityId, onAccessChange);
-  const screeningsQuery = useDpiaScreeningsQuery(access, activityId, onAccessChange);
-  const dpiaQuery = useDpiaRecordsQuery(access, activityId, onAccessChange);
+  const revisionsQuery = useProcessingActivityRevisionsQuery(access, activityId);
+  const screeningsQuery = useDpiaScreeningsQuery(access, activityId);
+  const dpiaQuery = useDpiaRecordsQuery(access, activityId);
 
   const queriesRef = useRef({ revisionsQuery, screeningsQuery, dpiaQuery });
   queriesRef.current = { revisionsQuery, screeningsQuery, dpiaQuery };
@@ -819,9 +815,8 @@ export default function ProcessingActivityRecordPage({
   const { detail, notFound, isLoading, isError, refetch } = useProcessingActivityDetailQuery(
     access,
     activityId,
-    onAccessChange,
   );
-  const statusMutation = useChangeActivityStatusMutation(access, onAccessChange);
+  const statusMutation = useChangeActivityStatusMutation(access);
 
   const activity = detail?.activity;
   useRecordTitle(activity?.name);
@@ -1115,7 +1110,6 @@ export default function ProcessingActivityRecordPage({
             latestDpia={detail.latestDpia}
             onOpenScreening={() => setOverlay("screen")}
             onOpenDpia={() => setOverlay("dpia")}
-            onAccessChange={onAccessChange}
           />
         )}
         {activeTab === "revisions" && (
@@ -1128,7 +1122,7 @@ export default function ProcessingActivityRecordPage({
           </Region>
         )}
         {activeTab === "activity" && (
-          <ActivityTab access={access} activityId={activity.id} onAccessChange={onAccessChange} />
+          <ActivityTab access={access} activityId={activity.id} />
         )}
       </TabPanel>
     </Page>

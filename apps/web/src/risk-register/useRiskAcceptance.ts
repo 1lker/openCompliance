@@ -28,6 +28,7 @@ type Write =
 /** What the risk register lends a risk's acceptance section: its list, its scope check and the risk's reload. */
 export type AcceptanceHost = {
   mutationSignal: () => AbortSignal | undefined;
+  withdrawScope: (failure: unknown) => boolean;
   rejectScope: (failure: unknown) => boolean;
   remember: (risk: Risk) => void;
   forget: (riskId: string) => void;
@@ -130,7 +131,7 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
         : "Ask another approver to reject it.");
       return;
     }
-    if (host.rejectScope(failure)) return;
+    if (host.withdrawScope(failure)) return;
     const conflictCode = status === 409 && code && Object.hasOwn(conflicts, code) ? conflicts[code] : undefined;
     if (code === "request_id_reused") {
       requests.current.delete(key);
@@ -227,7 +228,7 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
           message: "Only the risk owner can accept this residual risk. Reload the risk to see the current owner.",
           minimum: risk.revision,
         });
-      } else if (!host.rejectScope(failure)) {
+      } else if (!host.withdrawScope(failure)) {
         const code = failure instanceof ApiError ? failure.code : undefined;
         const status = failure instanceof ApiError ? failure.status : undefined;
         const conflictCode = status === 409 && code && Object.hasOwn(conflicts, code) ? conflicts[code] : undefined;

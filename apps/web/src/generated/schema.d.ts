@@ -8730,6 +8730,9 @@ export interface components {
             /** @description What the evidence request a due date change is about asks for. */
             evidenceRequestPrompt?: string | null;
             exceptionDecision?: null | components["schemas"]["ActivityExceptionDecision"];
+            /** @description Free-text rationale recorded on a check exception proposal or decision. */
+            exceptionReason?: string | null;
+            exceptionReasonCode?: null | components["schemas"]["RiskAcceptanceReason"];
             externalFindingId: string | null;
             /** @description Title of the external finding the event is about. */
             externalFindingTitle?: string | null;
@@ -8759,6 +8762,17 @@ export interface components {
             /** @description Recorded member. For access issuance and revocation this is the affected member. */
             memberId: string;
             nonconformityTitle?: string | null;
+            /** @description The Okta administrator a roster decision is about: the login, else the user ID. */
+            oktaAdministrator?: string | null;
+            /** @description The Okta roster decision: expected, excluded or removed. */
+            oktaRosterDecision?: string | null;
+            /**
+             * Format: date
+             * @description The last UTC date an Okta roster exclusion covers.
+             */
+            oktaRosterExpiresOn?: string | null;
+            /** @description The reason the operator gave for the Okta roster decision. */
+            oktaRosterReason?: string | null;
             policyId?: string | null;
             /** Format: int32 */
             policyRevision?: number | null;
@@ -9701,6 +9715,11 @@ export interface components {
             access: components["schemas"]["Member"];
             evidence: components["schemas"]["ManualEvidence"];
         };
+        /**
+         * @description What date on an open audit engagement the next audit milestone names.
+         * @enum {string}
+         */
+        AuditMilestoneKind: "as_of" | "period_starts" | "period_ends" | "access_starts" | "access_ends";
         /**
          * @description A closed audit period of the framework: an engagement judged against its pack, not revoked,
          *     whose period ended before today. The figure can be read as of its last day.
@@ -11711,7 +11730,8 @@ export interface components {
             reviewDueOn?: string | null;
             /**
              * Format: int32
-             * @description Months between reviews; null when the control has none, and on an older revision.
+             * @description Months between reviews recorded on this revision; null when the control has none or on an
+             *     older legacy revision written before review intervals were stored in each revision.
              */
             reviewIntervalMonths?: number | null;
             reviewState?: null | components["schemas"]["ReviewState"];
@@ -11826,6 +11846,13 @@ export interface components {
             before: null | components["schemas"]["PersonRef"];
             /** @enum {string} */
             field: "evidence_assignee";
+        } | {
+            /** Format: int32 */
+            after: number | null;
+            /** Format: int32 */
+            before: number | null;
+            /** @enum {string} */
+            field: "review_interval_months";
         };
         /** @description An applicable control without current evidence. */
         ControlGap: {
@@ -21247,6 +21274,17 @@ export interface components {
             workspaceId: string;
         };
         /**
+         * @description Nearest upcoming date of an open audit engagement visible to the caller, shown on Home's
+         *     description line.
+         */
+        NextAuditMilestone: {
+            /** Format: date */
+            date: string;
+            engagementId: string;
+            engagementTitle: string;
+            kind: components["schemas"]["AuditMilestoneKind"];
+        };
+        /**
          * @description What the operator should do next to reach a first check result.
          * @enum {string}
          */
@@ -21982,6 +22020,7 @@ export interface components {
             insufficientEvidence: number;
             /** Format: date-time */
             latestCheckedAt: string | null;
+            nextAuditMilestone?: null | components["schemas"]["NextAuditMilestone"];
             /** Format: int64 */
             passed: number;
             recentChecks: components["schemas"]["CheckSummary"][];
@@ -49812,7 +49851,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Review interval saved; the schedule after it */
+            /** @description Review interval saved (recording a new revision when changed); the schedule after it */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -49850,6 +49889,15 @@ export interface operations {
             };
             /** @description Control unavailable in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control reached the revision limit */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -60453,7 +60501,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Totals for all authorized checks and up to five recent check summaries */
+            /** @description Totals for all authorized checks, up to five recent check summaries, and the nearest open audit engagement milestone */
             200: {
                 headers: {
                     [name: string]: unknown;

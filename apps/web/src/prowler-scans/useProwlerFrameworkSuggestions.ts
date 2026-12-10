@@ -315,10 +315,7 @@ export function useProwlerFrameworkSuggestions({
       onDecisionRecorded?.();
     },
     onError: (error) => {
-      if (isSuggestionsAuthFailure(error)) {
-        onAccessChange(error);
-        return;
-      }
+      if (isSuggestionsAuthFailure(error)) return;
       if (error instanceof ProwlerSuggestionsScopeError) {
         onAccessChange();
         return;

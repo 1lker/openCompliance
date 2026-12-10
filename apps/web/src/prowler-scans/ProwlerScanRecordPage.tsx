@@ -127,7 +127,7 @@ export function ProwlerScanRecordPage({
   const narrow = useIsNarrow();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const route = useMemo(() => parseScanRecordSearch(search), [search]);
-  const record = useProwlerScanRecord(access, scanId, onAccessChange);
+  const record = useProwlerScanRecord(access, scanId);
 
   const [knownFindings, setKnownFindings] = useState<ReadonlyMap<string, ProwlerFindingView>>(
     () => new Map(),
@@ -408,7 +408,6 @@ export function ProwlerScanRecordPage({
           onPrevious={previousFinding ? () => handleStepFinding(previousFinding) : undefined}
           onNext={nextFinding ? () => handleStepFinding(nextFinding) : undefined}
           hasNavigation={findingIndex >= 0 && pageFindings.length > 1}
-          onAccessChange={onAccessChange}
         />
       )}
     >

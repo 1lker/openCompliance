@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Overview, WorkspaceAccess } from "../src/api";
 import { waitForFiniteAnimations } from "./support/animations";
 import { routeChecks } from "./support/checkRoutes";
+import { notifications } from "./support/toast";
 
 function emptyOverview(access: WorkspaceAccess): Overview {
   return {
@@ -171,6 +172,21 @@ test("keeps the schedule unavailable to reviewers and discards results from a sw
     json: { checks: [], access: { ...active, role } },
   }));
   await page.route("**/api/session", (route) => route.fulfill({ json: { ...active, role } }));
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      access: { ...active, role },
+      asOf: "2026-11-25T09:00:00Z",
+      dueSoonDays: 7,
+      asked: [],
+      groups: {
+        overdue: { total: 0, items: [], nextCursor: null },
+        dueSoon: { total: 0, items: [], nextCursor: null },
+        upcoming: { total: 0, items: [], nextCursor: null },
+        waiting: { total: 0, items: [], nextCursor: null },
+        noDate: { total: 0, items: [], nextCursor: null },
+      },
+    },
+  }));
   await page.route(path, (route) => {
     scheduleRequests += 1;
     const switched = scheduleRequests === 1;
@@ -184,12 +200,13 @@ test("keeps the schedule unavailable to reviewers and discards results from a sw
   });
 
   await page.goto("/");
+  await expect(page).toHaveURL("/my-work");
   await expectAccountRole(page, "Reviewer");
   await expect(page.getByRole("region", { name: "GitHub schedule" })).toHaveCount(0);
   expect(scheduleRequests).toBe(0);
 
   role = "operator";
-  await page.reload();
+  await page.goto("/");
   await expect(page.getByRole("region", { name: "GitHub schedule" })
     .getByText("Scheduled runs will appear here.")).toBeVisible();
   await expectAccountRole(page, "Operator");
@@ -605,11 +622,13 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
   expect(sessionGets).toBeGreaterThan(sessionBeforeBackfill);
 });
 
-test("shows a first-load skeleton, gives every schedule banner a heading title, and recovers on Retry", async ({ page }) => {
+test("shows a first-load skeleton, reports a failed first read in Home's one banner, and recovers on Retry", async ({ page }) => {
   let releaseFirstLoad!: () => void;
   const firstLoad = new Promise<void>((resolve) => { releaseFirstLoad = resolve; });
   let reads = 0;
 
+  // Every read the test does not name is withdrawn, so only the schedule read can fail the page.
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
   await page.route("**/api/overview", (route) => route.fulfill({
     json: emptyOverview({ ...scope, role: "operator" }),
@@ -650,19 +669,21 @@ test("shows a first-load skeleton, gives every schedule banner a heading title, 
     releaseFirstLoad();
   }
 
-  const loadAlert = panel.getByRole("alert");
-  await expect(loadAlert).toHaveCount(1);
-  const loadBanner = panel.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
-  await expect(loadBanner.getByRole("heading", { level: 3 })).toBeVisible();
-  await loadBanner.getByRole("button", { name: "Retry", exact: true }).click();
+  const loadBanner = page.getByRole("alert").filter({ hasText: "Could not load the GitHub schedule" });
+  await expect(loadBanner).toHaveCount(1);
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  await expect(panel.getByText("Not available", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
 
   await expect(panel.getByRole("heading", { level: 3, name: "GitHub connection unavailable", exact: true })).toBeVisible();
   await expect(panel.getByRole("heading", { level: 3, name: "GitHub schedule connection changed", exact: true })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: /Could not/ })).toHaveCount(0);
 
+  // A failed disable has no form open, so it is a toast with Retry and no banner in the section or on the page.
   await panel.getByRole("button", { name: "Disable schedule", exact: true }).click();
-  const actionAlert = panel.getByRole("alert");
-  await expect(actionAlert).toHaveCount(1);
-  await expect(actionAlert.getByRole("heading", { level: 3 })).toBeVisible();
+  await expect(notifications(page).getByText("Could not update the schedule. Try again.", { exact: true })).toBeVisible();
+  await expect(notifications(page).getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(panel.getByRole("alert").filter({ hasText: /Could not/ })).toHaveCount(0);
 });
 
 test("shows the explanation, check links, and backfill flow for a populated incomplete run", { tag: "@webkit" }, async ({ page }) => {
