@@ -1609,3 +1609,172 @@ fn setup_doc_documents_pagerduty_auth_modes_scopes_and_plan_gating() {
         );
     }
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn api_run_omits_unused_fields_reads_legacy_receipt_and_describes_users_names_only() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let fake = FakePagerduty::start().await;
+    let now = Utc::now();
+    fake.serve_all_covered(now);
+
+    let inc_created = now - Duration::hours(6);
+    let inc_ack = inc_created + Duration::minutes(4);
+    let inc_resolved = now - Duration::hours(5);
+
+    fake.set(
+        INCIDENTS_FIRST_PAGE,
+        vec![Page::ok(classic_page(
+            "incidents",
+            vec![json!({
+                "id": "PINC1",
+                "incident_number": 101,
+                "title": "Checkout latency spike",
+                "summary": "[#101] Checkout latency spike",
+                "status": "resolved",
+                "urgency": "high",
+                "priority": { "name": "P1", "summary": "P1 - Critical" },
+                "service": { "id": "PSVC1", "summary": "Checkout API" },
+                "created_at": inc_created.to_rfc3339(),
+                "resolved_at": inc_resolved.to_rfc3339(),
+                "acknowledgements": []
+            })],
+            false,
+            Some(1),
+        ))],
+    );
+    fake.set(
+        &log_entries_first_page("PINC1"),
+        vec![Page::ok(classic_page(
+            "log_entries",
+            vec![
+                log_entry_json("PLOG1", "trigger_log_entry", inc_created),
+                log_entry_json("PLOG2", "acknowledge_log_entry", inc_ack),
+                log_entry_json("PLOG3", "resolve_log_entry", inc_resolved),
+            ],
+            false,
+            Some(3),
+        ))],
+    );
+    fake.set(
+        REVIEWS_FIRST_PAGE,
+        vec![Page::ok(cursor_page(
+            "incident_reviews",
+            vec![json!({
+                "id": "PRVW1",
+                "incident_id": "PINC1",
+                "status": "completed",
+                "completed_at": (inc_resolved + Duration::hours(2)).to_rfc3339(),
+                "action_item_count": 1,
+                "completed_action_item_count": 1
+            })],
+            Some(false),
+            None,
+        ))],
+    );
+    fake.set(
+        ACTION_ITEMS_FIRST_PAGE,
+        vec![Page::ok(cursor_page(
+            "action_items",
+            vec![json!({
+                "id": "PAI1",
+                "incident_id": "PINC1",
+                "status": "completed",
+                "completed_at": (inc_resolved + Duration::hours(1)).to_rfc3339()
+            })],
+            Some(false),
+            None,
+        ))],
+    );
+
+    let (_key_dir, key_path) = api_key_file();
+    let config = Config::fixture_api_key(
+        &workspace,
+        Region::Us,
+        Some("northwind"),
+        fake.origin.clone(),
+        key_path,
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    // 1. API users.read scope purpose describes responder names only (not "details").
+    let (status, initial) = get(&deployment, "/api/connectors/pagerduty", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{initial}");
+    let users_scope = initial["scopes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["scope"] == "users.read")
+        .expect("users.read scope present");
+    let purpose = users_scope["purpose"].as_str().unwrap();
+    let purpose_lower = purpose.to_ascii_lowercase();
+    assert!(purpose_lower.contains("responder") && purpose_lower.contains("name"));
+    assert!(!purpose_lower.contains("details"));
+
+    // 2. Run completes cleanly when PagerDuty omits the three unused fields, and stored JSONB keeps
+    //    none of them.
+    let (run_status, _) = post(
+        &deployment,
+        "/api/connectors/pagerduty/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(run_status, StatusCode::ACCEPTED);
+    recorded_pagerduty_runs(&pool, &workspace, 1).await;
+
+    let (status, after) = get(&deployment, "/api/connectors/pagerduty", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{after}");
+    assert_eq!(after["health"], "verified");
+    assert_eq!(after["latestRun"]["complete"], true);
+    assert_eq!(
+        after["latestRun"]["postIncidentReviews"]["outcome"],
+        "passed"
+    );
+
+    let stored: sqlx::types::Json<Value> =
+        sqlx::query_scalar("SELECT receipt FROM pagerduty_runs WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(
+        stored.0["inputs"]["incidents"][0]
+            .get("priorityId")
+            .is_none()
+    );
+    assert!(
+        stored.0["inputs"]["incidentReviews"][0]
+            .get("createdAt")
+            .is_none()
+    );
+    assert!(
+        stored.0["inputs"]["actionItems"][0]
+            .get("createdAt")
+            .is_none()
+    );
+
+    // 3. Existing stored receipts that still contain the three legacy fields remain readable via
+    //    GET /api/connectors/pagerduty.
+    let mut legacy = stored.0;
+    legacy["inputs"]["incidents"][0]["priorityId"] = json!("PPRIO_LEGACY");
+    legacy["inputs"]["incidentReviews"][0]["createdAt"] = json!("2026-11-11T01:02:03Z");
+    legacy["inputs"]["actionItems"][0]["createdAt"] = json!("2026-11-12T04:05:06Z");
+    sqlx::query("UPDATE pagerduty_runs SET receipt = $1 WHERE workspace_id = $2")
+        .bind(sqlx::types::Json(legacy))
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let (legacy_status, legacy_read) =
+        get(&deployment, "/api/connectors/pagerduty", &operator).await;
+    assert_eq!(legacy_status, StatusCode::OK, "{legacy_read}");
+    assert_eq!(legacy_read["latestRun"]["complete"], true);
+    assert_eq!(
+        legacy_read["latestRun"]["postIncidentReviews"]["outcome"],
+        "passed"
+    );
+}
