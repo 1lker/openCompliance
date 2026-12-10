@@ -233,7 +233,7 @@ export function RecordPicker({
       tableColumns.push({
         key: "result",
         header: resultHeader,
-        width: proportional(3, { minWidth: 0 }),
+        width: proportional(2.5, { minWidth: 0 }),
         renderCell: (record) => record.result,
       });
     }
