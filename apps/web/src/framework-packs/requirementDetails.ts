@@ -204,9 +204,11 @@ export function formatAmendedBy(raw: string): string {
   const trimmed = raw.trim();
   const match = /^3(\d{4})([RLD])(\d{4})$/.exec(trimmed);
   if (!match) return trimmed;
-  const year = Number(match[1]);
-  const actType = EUR_LEX_ACT_TYPES[match[2]];
-  const actNumber = Number(match[3]);
+  const [, yearText, actCode, actNumberText] = match;
+  if (!yearText || !actCode || !actNumberText) return trimmed;
+  const year = Number(yearText);
+  const actType = EUR_LEX_ACT_TYPES[actCode];
+  const actNumber = Number(actNumberText);
   if (year < 2015 || !actType || actNumber <= 0) return trimmed;
   return `${actType} (EU) ${year}/${actNumber}`;
 }
