@@ -43,10 +43,15 @@ MINIMAL_PNG = (
 
 def parse_target_url(target_url):
     parsed_target = urllib.parse.urlparse(target_url)
+    if parsed_target.scheme != "http":
+        raise SystemExit(
+            f"Refusing to run Area 5 against unsupported scheme '{parsed_target.scheme or '<missing>'}' "
+            f"(Area 5 supports loopback http:// targets only): {target_url}"
+        )
     if parsed_target.hostname not in ("127.0.0.1", "localhost", "::1"):
         raise SystemExit(f"Refusing to run Area 5 against non-loopback host: {parsed_target.hostname}")
     host = parsed_target.hostname
-    port = parsed_target.port or (443 if parsed_target.scheme == "https" else 80)
+    port = parsed_target.port or 80
     return host, port
 
 
@@ -172,19 +177,25 @@ class DynamicClient:
         finally:
             conn.close()
 
-    def sign_in_example(self, member_id):
+    def sign_in_example(self, member_id, cookie=None):
         body = json.dumps({"memberId": member_id}).encode("utf-8")
+        headers = {"Content-Type": "application/json", "Origin": self.origin}
+        if cookie:
+            headers["Cookie"] = cookie
         st, rh, rb = self.raw_request(
             "POST",
             "/api/example/session",
-            headers={"Content-Type": "application/json", "Origin": self.origin},
+            headers=headers,
             body=body,
         )
         cname, cval, raw_hdr = extract_cookie(rh)
         return st, cname, cval, raw_hdr, rb
 
     def verify_role_switch_revokes_old_token(self, cookie_name, old_tok, target_member="example-reviewer"):
-        st_sw, _, new_tok, _, _ = self.sign_in_example(target_member)
+        st_sw, _, new_tok, _, _ = self.sign_in_example(
+            target_member,
+            cookie=f"{cookie_name}={old_tok}",
+        )
         st_old_after_switch, _, _ = self.raw_request(
             "GET",
             "/api/session",

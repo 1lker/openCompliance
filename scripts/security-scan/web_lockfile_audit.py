@@ -5,6 +5,12 @@ import json
 import re
 import sys
 
+INLINE_INTEGRITY_RE = re.compile(r"(?:^|[{,\s])integrity\s*:")
+INLINE_NON_REGISTRY_RE = re.compile(
+    r"(?:^|[{,\s])(?:tarball\s*:|repo\s*:|commit\s*:|directory\s*:|type\s*:\s*['\"]?(?:git|directory)['\"]?(?:\s*[,}]|$))"
+)
+MULTILINE_TYPE_NON_REGISTRY_RE = re.compile(r"^type\s*:\s*['\"]?(?:git|directory)['\"]?\s*$")
+
 
 def audit_lockfile(pkg_path, lock_path):
     with open(pkg_path, "r", encoding="utf-8") as fh:
@@ -23,38 +29,80 @@ def audit_lockfile(pkg_path, lock_path):
     missing_integrity = []
     packages_count = 0
     in_packages = False
+    in_resolution = False
     current_pkg = None
     has_integrity = False
+    current_non_registry_details = []
+
+    def finish_package():
+        nonlocal current_pkg, has_integrity, in_resolution, current_non_registry_details
+        if current_pkg is not None:
+            if not has_integrity:
+                missing_integrity.append(current_pkg)
+            if current_non_registry_details:
+                non_registry.append({
+                    "package": current_pkg,
+                    "detail": "; ".join(current_non_registry_details),
+                })
+        current_pkg = None
+        has_integrity = False
+        in_resolution = False
+        current_non_registry_details = []
 
     for raw in lock_lines:
         if not raw or raw.lstrip().startswith("#"):
             continue
         if not raw.startswith(" "):
-            if in_packages and current_pkg and not has_integrity:
-                missing_integrity.append(current_pkg)
+            if in_packages:
+                finish_package()
             in_packages = raw.strip() == "packages:"
-            current_pkg = None
-            has_integrity = False
             continue
         if not in_packages:
             continue
         if raw.startswith("  ") and not raw.startswith("    ") and raw.rstrip().endswith(":"):
-            if current_pkg and not has_integrity:
-                missing_integrity.append(current_pkg)
+            finish_package()
             current_pkg = raw.strip().rstrip(":").strip("'\"")
             packages_count += 1
-            has_integrity = False
             continue
-        stripped = raw.strip()
-        if "integrity:" in stripped:
-            has_integrity = True
-        if stripped.startswith("deprecated:"):
-            deprecated.append({"package": current_pkg, "detail": stripped})
-        if "tarball:" in stripped or stripped.startswith(("repo:", "type: git")):
-            non_registry.append({"package": current_pkg, "detail": stripped})
+        if current_pkg is None:
+            continue
 
-    if in_packages and current_pkg and not has_integrity:
-        missing_integrity.append(current_pkg)
+        stripped = raw.strip()
+        if raw.startswith("    ") and not raw.startswith("      "):
+            if stripped.startswith("resolution:"):
+                res_val = stripped[len("resolution:"):].strip()
+                if res_val:
+                    in_resolution = False
+                    if INLINE_INTEGRITY_RE.search(res_val):
+                        has_integrity = True
+                    if INLINE_NON_REGISTRY_RE.search(res_val):
+                        current_non_registry_details.append(stripped)
+                else:
+                    in_resolution = True
+                continue
+            in_resolution = False
+            if stripped.startswith("integrity:"):
+                has_integrity = True
+            if stripped.startswith("deprecated:"):
+                deprecated.append({"package": current_pkg, "detail": stripped})
+            if (
+                stripped.startswith(("tarball:", "repo:", "commit:", "directory:"))
+                or MULTILINE_TYPE_NON_REGISTRY_RE.match(stripped)
+            ):
+                current_non_registry_details.append(stripped)
+            continue
+
+        if in_resolution and raw.startswith("      "):
+            if stripped.startswith("integrity:"):
+                has_integrity = True
+            if (
+                stripped.startswith(("tarball:", "repo:", "commit:", "directory:"))
+                or MULTILINE_TYPE_NON_REGISTRY_RE.match(stripped)
+            ):
+                current_non_registry_details.append(stripped)
+
+    if in_packages:
+        finish_package()
 
     return {
         "method": "strictly_offline_lockfile_inspection",

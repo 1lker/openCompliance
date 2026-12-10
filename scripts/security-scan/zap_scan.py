@@ -27,6 +27,18 @@ EXCLUDED_REGEXES = [
 ]
 
 
+def parse_target_url(target_url):
+    parsed = urllib.parse.urlparse(target_url)
+    if parsed.scheme != "http":
+        raise SystemExit(
+            f"Refusing to run Area 5 ZAP scan against unsupported scheme '{parsed.scheme or '<missing>'}' "
+            f"(Area 5 supports loopback http:// targets only): {target_url}"
+        )
+    if parsed.hostname not in ("127.0.0.1", "localhost", "::1"):
+        raise SystemExit(f"Refusing to run Area 5 ZAP scan against non-loopback host: {parsed.hostname}")
+    return parsed.hostname, (parsed.port or 80)
+
+
 def read_api_key(key_file):
     with open(key_file, "r", encoding="utf-8") as fh:
         for line in fh:
@@ -35,9 +47,60 @@ def read_api_key(key_file):
     return ""
 
 
+def collect_pass_messages(zap_api_fn, target, page_size=1000):
+    """Read full ZAP message total and paginate through all messages for api_200 inspection."""
+    reported_total = int(
+        zap_api_fn("core/view/numberOfMessages/", {"baseurl": target}).get("numberOfMessages", "0")
+    )
+    api_200 = set()
+    fetched = 0
+    start = 0
+    while True:
+        batch = zap_api_fn(
+            "core/view/messages/",
+            {"baseurl": target, "start": str(start), "count": str(page_size)},
+        ).get("messages", [])
+        if not batch:
+            break
+        fetched += len(batch)
+        for m in batch:
+            rh = m.get("responseHeader", "")
+            rq = m.get("requestHeader", "")
+            if rh and " 200 " in rh.splitlines()[0]:
+                parts = rq.splitlines()[0].split() if rq else []
+                if len(parts) >= 2 and "/api/" in parts[1]:
+                    api_200.add(urllib.parse.urlparse(parts[1]).path)
+        start += len(batch)
+        if reported_total > 0:
+            if start >= reported_total:
+                break
+        elif len(batch) < page_size:
+            break
+    return max(reported_total, fetched), api_200
+
+
+def collect_all_alerts(zap_api_fn, target, page_size=5000):
+    alerts = []
+    start = 0
+    while True:
+        batch = zap_api_fn(
+            "core/view/alerts/",
+            {"baseurl": target, "start": str(start), "count": str(page_size)},
+        ).get("alerts", [])
+        if not batch:
+            break
+        alerts.extend(batch)
+        start += len(batch)
+        if len(batch) < page_size:
+            break
+    return alerts
+
+
 def run_zap_scan(zport, key_file, target, origin, openapi_src, out_dir, tmp_dir):
     target = target.rstrip("/")
     origin = origin.rstrip("/")
+    thost, tport = parse_target_url(target)
+
     api_key = read_api_key(key_file)
     if not api_key:
         raise SystemExit("Failed to read per-run ZAP API key")
@@ -79,18 +142,21 @@ def run_zap_scan(zport, key_file, target, origin, openapi_src, out_dir, tmp_dir)
     with open(openapi_safe, "w", encoding="utf-8") as fh:
         json.dump(spec, fh)
 
-    parsed_t = urllib.parse.urlparse(target)
-    thost = parsed_t.hostname
-    tport = parsed_t.port or 80
-
     def sign_in_role(member_id):
         conn = http.client.HTTPConnection(thost, tport, timeout=15)
-        body = json.dumps({"memberId": member_id}).encode("utf-8")
-        conn.request("POST", "/api/example/session", body=body, headers={"Content-Type": "application/json", "Origin": origin})
-        resp = conn.getresponse()
-        hdrs = resp.getheaders()
-        resp.read()
-        conn.close()
+        try:
+            body = json.dumps({"memberId": member_id}).encode("utf-8")
+            conn.request(
+                "POST",
+                "/api/example/session",
+                body=body,
+                headers={"Content-Type": "application/json", "Origin": origin},
+            )
+            resp = conn.getresponse()
+            hdrs = resp.getheaders()
+            resp.read()
+        finally:
+            conn.close()
         for k, v in hdrs:
             if k.lower() == "set-cookie":
                 first = v.split(";", 1)[0].strip()
@@ -100,11 +166,13 @@ def run_zap_scan(zport, key_file, target, origin, openapi_src, out_dir, tmp_dir)
 
     def check_session_alive(cookie_pair):
         conn = http.client.HTTPConnection(thost, tport, timeout=15)
-        conn.request("GET", "/api/session", headers={"Cookie": cookie_pair})
-        resp = conn.getresponse()
-        resp.read()
-        conn.close()
-        return resp.status == 200
+        try:
+            conn.request("GET", "/api/session", headers={"Cookie": cookie_pair})
+            resp = conn.getresponse()
+            resp.read()
+            return resp.status == 200
+        finally:
+            conn.close()
 
     def clear_replacer():
         for rule in zap_api("replacer/view/rules/").get("rules", []):
@@ -173,17 +241,8 @@ def run_zap_scan(zport, key_file, target, origin, openapi_src, out_dir, tmp_dir)
             time.sleep(1)
 
         alive_after = check_session_alive(cookie_pair) if cookie_pair else None
-        msgs = zap_api("core/view/messages/", {"baseurl": target, "start": "0", "count": "1000"}).get("messages", [])
-        api_200 = set()
-        for m in msgs:
-            rh = m.get("responseHeader", "")
-            rq = m.get("requestHeader", "")
-            if " 200 " in rh.splitlines()[0] if rh else False:
-                parts = rq.splitlines()[0].split() if rq else []
-                if len(parts) >= 2 and "/api/" in parts[1]:
-                    api_200.add(urllib.parse.urlparse(parts[1]).path)
-
-        alerts = zap_api("core/view/alerts/", {"baseurl": target, "start": "0", "count": "5000"}).get("alerts", [])
+        total_messages, api_200 = collect_pass_messages(zap_api, target)
+        alerts = collect_all_alerts(zap_api, target)
         risks = collections.Counter(a.get("risk", "Unknown") for a in alerts)
         with open(os.path.join(out_dir, f"alerts-{label}.json"), "w", encoding="utf-8") as fh:
             json.dump(
@@ -191,7 +250,7 @@ def run_zap_scan(zport, key_file, target, origin, openapi_src, out_dir, tmp_dir)
                     "role": label,
                     "session_alive_before": alive_before,
                     "session_alive_after": alive_after,
-                    "total_messages": len(msgs),
+                    "total_messages": total_messages,
                     "api_200_count": len(api_200),
                     "alert_count": len(alerts),
                     "risk_counts": dict(risks),
@@ -203,7 +262,7 @@ def run_zap_scan(zport, key_file, target, origin, openapi_src, out_dir, tmp_dir)
         summary["passes"][label] = {
             "session_alive_before": alive_before,
             "session_alive_after": alive_after,
-            "total_messages": len(msgs),
+            "total_messages": total_messages,
             "api_200_count": len(api_200),
             "authenticated_200_ok": len(api_200) > 0,
             "alert_count": len(alerts),
