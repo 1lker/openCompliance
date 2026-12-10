@@ -28,6 +28,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import {
   ContentStack,
   Facts,
@@ -341,19 +342,23 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
 
   const overlays = (
     <>
-      {dialog?.kind === "reassign" && (
-        <ReassignEvidenceRequestDialog access={access}
-          request={{ controlTitle: subtitle, assigneeMemberId: targets[0]?.assigneeMemberId ?? "",
-            assigneeMemberIds: targets.map((row) => (row.assigneeActive ? row.assigneeMemberId : "")) }}
-          busy={mutation.isPending} error={error} onAuthFailure={onAccessChange}
-          onCancel={() => setDialog(null)}
-          onConfirm={run} />
-      )}
-      {dialog?.kind === "due" && (
-        <DueDateDialog subtitle={subtitle} count={targets.length} busy={mutation.isPending} error={error}
-          onCancel={() => setDialog(null)}
-          onConfirm={run} />
-      )}
+      <OverlayPresence value={dialog?.kind === "reassign" ? { subtitle, targets } : null}>
+        {(active) => (
+          <ReassignEvidenceRequestDialog access={access}
+            request={{ controlTitle: active.subtitle, assigneeMemberId: active.targets[0]?.assigneeMemberId ?? "",
+              assigneeMemberIds: active.targets.map((row) => (row.assigneeActive ? row.assigneeMemberId : "")) }}
+            busy={mutation.isPending} error={error} onAuthFailure={onAccessChange}
+            onCancel={() => setDialog(null)}
+            onConfirm={run} />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={dialog?.kind === "due" ? { subtitle, count: targets.length } : null}>
+        {(active) => (
+          <DueDateDialog subtitle={active.subtitle} count={active.count} busy={mutation.isPending} error={error}
+            onCancel={() => setDialog(null)}
+            onConfirm={run} />
+        )}
+      </OverlayPresence>
     </>
   );
 

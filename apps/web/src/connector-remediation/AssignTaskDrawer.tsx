@@ -136,7 +136,7 @@ export default function AssignTaskDrawer({
     || due !== undefined || reason !== "";
   const title = recorded ? "Change owner" : copy.openTitle;
   return (
-    <FormDrawer isOpen={isOpen} title={title} subtitle={copy.subtitle} onClose={onClose} onSubmit={() => void submit()}
+    <FormDrawer isOpen={isOpen} title={title} subtitle={copy.subtitle} size="wide" onClose={onClose} onSubmit={() => void submit()}
       submitLabel={title} isSubmitting={busy} isDirty={isDirty} disabledReason={missing || undefined}
       error={failure ? FAILURE_TEXT[failure] : undefined}>
       <PersonPicker access={access} role="operator" label="Owner" value={owner}

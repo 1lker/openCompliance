@@ -30,6 +30,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -307,6 +308,10 @@ export default function SoaSection({
   const selectedEntry = useMemo(
     () => (selectedCode && detail ? detail.entries.find((e) => e.annexACode === selectedCode) ?? null : null),
     [selectedCode, detail],
+  );
+  const activeSoaEntry = useMemo(
+    () => (selectedEntry && currentVersion ? { version: currentVersion, entry: selectedEntry } : null),
+    [currentVersion, selectedEntry],
   );
 
   useEffect(() => {
@@ -921,7 +926,7 @@ export default function SoaSection({
         </>
       )}
 
-      {newDraftOpen && (
+      <OverlayPresence value={newDraftOpen}>
         <NewDraftDialog
           access={access}
           approvedVersions={approvedVersions}
@@ -936,52 +941,56 @@ export default function SoaSection({
           onClose={() => setNewDraftOpen(false)}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
 
-      {approveOpen && activeDraft && (
-        <SoaApproveDialog
-          key={`${activeDraft.id}:${activeDraft.revision}`}
-          access={access}
-          version={activeDraft}
-          onApproved={(approved) => {
-            setApproveOpen(false);
-            queryClient.setQueryData(iso27001IsmsKeys.soaDetail(access, approved.version.id), approved);
-            upsertSoaHeaderInCache(queryClient, access, approved.version);
-            invalidateSoaQueries(queryClient, access, approved.version.id);
-            toast.done(`Statement of Applicability v${approved.version.versionNumber} approved.`);
-          }}
-          onReload={() => {
-            void detailQuery.refetch();
-            void versionsQuery.refetch();
-          }}
-          onClose={() => setApproveOpen(false)}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <OverlayPresence value={approveOpen && activeDraft ? activeDraft : null}>
+        {(activeVersion) => (
+          <SoaApproveDialog
+            key={`${activeVersion.id}:${activeVersion.revision}`}
+            access={access}
+            version={activeVersion}
+            onApproved={(approved) => {
+              setApproveOpen(false);
+              queryClient.setQueryData(iso27001IsmsKeys.soaDetail(access, approved.version.id), approved);
+              upsertSoaHeaderInCache(queryClient, access, approved.version);
+              invalidateSoaQueries(queryClient, access, approved.version.id);
+              toast.done(`Statement of Applicability v${approved.version.versionNumber} approved.`);
+            }}
+            onReload={() => {
+              void detailQuery.refetch();
+              void versionsQuery.refetch();
+            }}
+            onClose={() => setApproveOpen(false)}
+            onAccessChange={onAccessChange}
+          />
+        )}
+      </OverlayPresence>
 
-      {selectedEntry && currentVersion && (
-        <SoaEntryDrawer
-          key={`${currentVersion.id}:${selectedEntry.annexACode}`}
-          access={access}
-          version={currentVersion}
-          entry={selectedEntry}
-          canManage={canManageSoa}
-          returnFocusFallbackRef={selectedTriggerRef}
-          onSaved={(updated, message) => {
-            onNavigate({ section: "soa", entry: null }, { unwindPeek: true });
-            queryClient.setQueryData(iso27001IsmsKeys.soaDetail(access, updated.version.id), updated);
-            upsertSoaHeaderInCache(queryClient, access, updated.version);
-            invalidateSoaQueries(queryClient, access, updated.version.id);
-            toast.done(message);
-          }}
-          onReload={() => {
-            void detailQuery.refetch();
-            void versionsQuery.refetch();
-          }}
-          onClose={() => onNavigate({ section: "soa", entry: null }, { unwindPeek: true })}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <OverlayPresence value={activeSoaEntry}>
+        {(active) => (
+          <SoaEntryDrawer
+            key={`${active.version.id}:${active.entry.annexACode}`}
+            access={access}
+            version={active.version}
+            entry={active.entry}
+            canManage={canManageSoa}
+            returnFocusFallbackRef={selectedTriggerRef}
+            onSaved={(updated, message) => {
+              onNavigate({ section: "soa", entry: null }, { unwindPeek: true });
+              queryClient.setQueryData(iso27001IsmsKeys.soaDetail(access, updated.version.id), updated);
+              upsertSoaHeaderInCache(queryClient, access, updated.version);
+              invalidateSoaQueries(queryClient, access, updated.version.id);
+              toast.done(message);
+            }}
+            onReload={() => {
+              void detailQuery.refetch();
+              void versionsQuery.refetch();
+            }}
+            onClose={() => onNavigate({ section: "soa", entry: null }, { unwindPeek: true })}
+            onAccessChange={onAccessChange}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 }

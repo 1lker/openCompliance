@@ -44,6 +44,7 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
     <FormDrawer
       title={title}
       subtitle={editing ? `Saves revision ${editing.revision + 1}. Earlier revisions stay in the history.` : undefined}
+      size="wide"
       onClose={close}
       onSubmit={submit}
       submitLabel={editing ? "Save revision" : "Save scope entry"}

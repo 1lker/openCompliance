@@ -75,7 +75,7 @@ html, body {
   display: block;
   inline-size: var(--spacing-3);
   block-size: var(--spacing-3);
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   box-shadow: inset 0 0 0 1px var(--color-border);
 }
 
@@ -732,7 +732,7 @@ a:has(.oc-break-at-separators) {
   }
 
   .oc-selection-toolbar-inner {
-    border-radius: 0;
+    border-radius: var(--radius-none);
   }
 
   .oc-sign-in-content .oc-actions,

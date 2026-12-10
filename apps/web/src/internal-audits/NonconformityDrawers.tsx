@@ -574,6 +574,7 @@ export function EffectivenessReviewDrawer({
     <FormDrawer
       title="Record effectiveness review"
       subtitle={`Records revision ${nc.revision + 1} of NC-${nc.id} · ${nc.title}`}
+      size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}

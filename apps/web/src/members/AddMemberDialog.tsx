@@ -62,7 +62,7 @@ export default function AddMemberDialog({ isOpen, method, busy, error, onSubmit,
 
   const isDirty = (Object.keys(emptyDraft) as (keyof MemberDraft)[]).some((field) => draft[field] !== emptyDraft[field]);
   return (
-    <FormDrawer isOpen={isOpen} title="Add member"
+    <FormDrawer isOpen={isOpen} title="Add member" size="wide"
       subtitle={method === "accessCode"
         ? "They sign in with a one-time code you share with them."
         : "They sign in through your identity provider."}

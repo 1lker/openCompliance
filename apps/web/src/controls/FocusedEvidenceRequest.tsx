@@ -21,6 +21,7 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { Actions, Facts, Page, PageHeaderMenu, Region, TightStack } from "../ui/layout";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import ControlEvidenceSubmission from "./ControlEvidenceSubmission";
@@ -211,7 +212,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   useLayoutEffect(() => {
     if (pendingHeadingFocus.current && !action && heading.current) {
       pendingHeadingFocus.current = false;
-      heading.current.focus();
+      return focusAfterClosingModals(() => heading.current);
     }
   }, [action, record]);
 
@@ -507,18 +508,20 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
 
   const overlays = (
     <>
-      {canSubmit && action?.kind === "submit" && (
+      <OverlayPresence value={canSubmit && action?.kind === "submit"}>
         <ControlEvidenceSubmission access={access} request={request} busy={busy} error={error} onCancel={close}
           onConfirm={(choice) => saveSubmission(request, choice)} onScopeError={rejectReadScope} />
-      )}
-      {canReassign && action?.kind === "reassign" && (
+      </OverlayPresence>
+      <OverlayPresence value={canReassign && action?.kind === "reassign"}>
         <ReassignEvidenceRequestDialog access={access} request={request} busy={busy} error={error} onCancel={close}
           onConfirm={(input) => saveReassignment(request, input)} onAuthFailure={onAuthFailure} />
-      )}
-      {canReview && action?.kind === "review" && reviewSubject && (
-        <EvidenceRequestReviewForm access={access} request={reviewSubject} busy={busy} error={error} onCancel={close}
-          onConfirm={saveReview} onAuthFailure={onAuthFailure} />
-      )}
+      </OverlayPresence>
+      <OverlayPresence value={canReview && action?.kind === "review" && reviewSubject ? reviewSubject : null}>
+        {(activeSubject) => (
+          <EvidenceRequestReviewForm access={access} request={activeSubject} busy={busy} error={error} onCancel={close}
+            onConfirm={saveReview} onAuthFailure={onAuthFailure} />
+        )}
+      </OverlayPresence>
     </>
   );
 

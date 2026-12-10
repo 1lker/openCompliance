@@ -33,6 +33,8 @@ import {
   SelectionToolbarFrame,
   SelectionToolbarSlot,
 } from "../ui/layout";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personName } from "../ui/personName";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -173,10 +175,19 @@ export default function ControlRegister({
   const [bulkTargets, setBulkTargets] = useState<BulkTarget[] | null>(null);
   const bulkTargetIds = useMemo(() => bulkTargets?.map((target) => target.id) ?? null, [bulkTargets]);
   const [skippedNotice, setSkippedNotice] = useState<SkippedNotice | null>(null);
+  const savedRowScopeKey = JSON.stringify([
+    route.q,
+    route.owner ?? null,
+    route.review ?? null,
+    route.applicability ?? null,
+    route.evidence ?? null,
+    route.sort ?? null,
+    route.page,
+  ]);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
   const toast = useActionToast();
   const pendingFocus = useRef<"new" | "table" | undefined>(undefined);
   const controlsTableRef = useRef<HTMLTableElement>(null);
-  const editing = form === "new" ? undefined : form;
 
   const selectionScopeKey = JSON.stringify([
     access.workspaceId,
@@ -232,6 +243,7 @@ export default function ControlRegister({
 
   function loadSavedControl(receipt: Control, isCreate: boolean) {
     void refreshReplayed(receipt, (current) => {
+      markSaved(current.id);
       toast.done(isCreate ? "Control saved." : "Control revision saved.");
       openPeek(current.id, peekRoute !== undefined);
     });
@@ -252,7 +264,7 @@ export default function ControlRegister({
   useLayoutEffect(() => {
     if (pendingFocus.current !== "new" || form) return;
     pendingFocus.current = undefined;
-    document.getElementById(NEW_CONTROL_BUTTON_ID)?.focus();
+    return focusAfterClosingModals(() => document.getElementById(NEW_CONTROL_BUTTON_ID));
   }, [form]);
 
   useLayoutEffect(() => {
@@ -321,6 +333,9 @@ export default function ControlRegister({
         ? { updatedCount: outcome.updated.length, skipped }
         : null,
     );
+    if (outcome.updated.length === 1) {
+      markSaved(outcome.updated[0]!.id);
+    }
     if (outcome.updated.length > 0) {
       toast.done(
         outcome.updated.length === 1
@@ -350,33 +365,41 @@ export default function ControlRegister({
   const previousControl = peekIndex > 0 ? controls[peekIndex - 1] : undefined;
   const nextControl = peekIndex >= 0 && peekIndex < controls.length - 1 ? controls[peekIndex + 1] : undefined;
 
-  const formDrawer = form && state.kind !== "unavailable" ? (
-    <ControlDefinitionForm
-      key={editing ? `${editing.id}:${editing.revision}` : "new"}
-      access={access}
-      initial={editing}
-      onAccessChange={onAccessChange}
-      save={editing ? (definition, requestId, signal) => revise(editing, definition, requestId, signal) : save}
-      onLoadLatest={editing ? async (signal) => {
-        const latest = await loadLatest(editing, signal);
-        if (!signal.aborted && latest) setForm(latest);
-      } : undefined}
-      onSaved={({ status, control }) => {
-        const wasCreate = !editing;
-        setForm(undefined);
-        if (status === 200) {
-          loadSavedControl(control, wasCreate);
-        } else {
-          toast.done(wasCreate ? "Control saved." : "Control revision saved.");
-          openPeek(control.id, peekRoute !== undefined);
-        }
+  const formDrawer = (
+    <OverlayPresence value={form && state.kind !== "unavailable" ? form : null}>
+      {(activeForm) => {
+        const activeEditing = activeForm === "new" ? undefined : activeForm;
+        return (
+          <ControlDefinitionForm
+            key={activeEditing ? `${activeEditing.id}:${activeEditing.revision}` : "new"}
+            access={access}
+            initial={activeEditing}
+            onAccessChange={onAccessChange}
+            save={activeEditing ? (definition, requestId, signal) => revise(activeEditing, definition, requestId, signal) : save}
+            onLoadLatest={activeEditing ? async (signal) => {
+              const latest = await loadLatest(activeEditing, signal);
+              if (!signal.aborted && latest) setForm(latest);
+            } : undefined}
+            onSaved={({ status, control }) => {
+              const wasCreate = !activeEditing;
+              setForm(undefined);
+              if (status === 200) {
+                loadSavedControl(control, wasCreate);
+              } else {
+                markSaved(control.id);
+                toast.done(wasCreate ? "Control saved." : "Control revision saved.");
+                openPeek(control.id, peekRoute !== undefined);
+              }
+            }}
+            onCancel={() => {
+              if (!activeEditing) pendingFocus.current = "new";
+              setForm(undefined);
+            }}
+          />
+        );
       }}
-      onCancel={() => {
-        if (!editing) pendingFocus.current = "new";
-        setForm(undefined);
-      }}
-    />
-  ) : null;
+    </OverlayPresence>
+  );
 
   if (!verifiedRoute || state.kind === "loading") {
     return (
@@ -627,46 +650,63 @@ export default function ControlRegister({
     </ContentStack>
   ) : (staleBanner ?? skippedBanner);
 
+  const activePeek = peekState.kind !== "closed" && !form && !requestingEvidence
+    ? {
+      peek: peekState,
+      focusKey: peekId ?? null,
+      previousId: previousControl?.id,
+      nextId: nextControl?.id,
+      hasNavigation: peekIndex >= 0 && controls.length > 1,
+    }
+    : null;
+
   const overlays = (
     <>
-      {bulkTargetIds && (
-        <BulkReassignOwnerDialog
-          isOpen
-          access={access}
-          selectedIds={bulkTargetIds}
-          onClose={() => setBulkTargets(null)}
-          onSuccess={handleBulkReassignSuccess}
-          onAccessChange={onAccessChange}
-        />
-      )}
-      {requestingEvidence && (
-        <RequestEvidenceDrawer
-          key={requestingEvidence.id}
-          access={access}
-          control={requestingEvidence}
-          onClose={() => setRequestingEvidence(undefined)}
-          onReloadControl={async (signal) => {
-            const latest = await loadLatest(requestingEvidence, signal);
-            if (!signal.aborted && latest) setRequestingEvidence(latest);
-            return latest;
-          }}
-          onAccessError={handleHistoryError}
-        />
-      )}
-      {peekState.kind !== "closed" && !form && !requestingEvidence && (
-        <ControlPeek
-          access={access}
-          peek={peekState}
-          from={from}
-          focusKey={peekId ?? null}
-          onPrevious={previousControl ? () => openPeek(previousControl.id, true) : undefined}
-          onNext={nextControl ? () => openPeek(nextControl.id, true) : undefined}
-          hasNavigation={peekIndex >= 0 && controls.length > 1}
-          onClose={closePeek}
-          onEdit={(control) => setForm(control)}
-          onRequestEvidence={(control) => setRequestingEvidence(control)}
-        />
-      )}
+      <OverlayPresence value={bulkTargetIds}>
+        {(activeTargetIds) => (
+          <BulkReassignOwnerDialog
+            isOpen
+            access={access}
+            selectedIds={activeTargetIds}
+            onClose={() => setBulkTargets(null)}
+            onSuccess={handleBulkReassignSuccess}
+            onAccessChange={onAccessChange}
+            returnFocusFallbackRef={controlsTableRef}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={requestingEvidence ?? null}>
+        {(activeControl) => (
+          <RequestEvidenceDrawer
+            key={activeControl.id}
+            access={access}
+            control={activeControl}
+            onClose={() => setRequestingEvidence(undefined)}
+            onReloadControl={async (signal) => {
+              const latest = await loadLatest(activeControl, signal);
+              if (!signal.aborted && latest) setRequestingEvidence(latest);
+              return latest;
+            }}
+            onAccessError={handleHistoryError}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={activePeek}>
+        {(active) => (
+          <ControlPeek
+            access={access}
+            peek={active.peek}
+            from={from}
+            focusKey={active.focusKey}
+            onPrevious={active.previousId ? () => openPeek(active.previousId!, true) : undefined}
+            onNext={active.nextId ? () => openPeek(active.nextId!, true) : undefined}
+            hasNavigation={active.hasNavigation}
+            onClose={closePeek}
+            onEdit={(control) => setForm(control)}
+            onRequestEvidence={(control) => setRequestingEvidence(control)}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 
@@ -685,6 +725,8 @@ export default function ControlRegister({
               columns={columns}
               narrowColumns={narrowColumns}
               plugins={tablePlugins}
+              recentlySavedRowId={recentlySavedRowId}
+              onRecentlySavedEnd={clearSaved}
               pagination={(route.page > 1 || state.hasMore) ? (
                 <Pagination
                   variant="none"

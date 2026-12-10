@@ -30,6 +30,7 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { Person, personName } from "../ui/Person";
 import { Region } from "../ui/Region";
@@ -182,6 +183,8 @@ export default function VulnerabilitiesView({
 
   // Remember cursors for visited pages under the current filter key so Previous works across page 3 -> 2 -> 1.
   const filterKey = useMemo(() => JSON.stringify(route.filters), [route.filters]);
+  const savedRowScopeKey = JSON.stringify([filterKey, route.before, route.page]);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
   const pageCursorsRef = useRef<{ filterKey: string; byPage: Map<number, string | null> }>({
     filterKey,
     byPage: new Map([[1, null]]),
@@ -614,6 +617,7 @@ export default function VulnerabilitiesView({
                 onClose={() => setFormModal(null)}
                 onSaved={(saved, mode) => {
                   setFormModal(null);
+                  markSaved(saved.id);
                   list.patchVulnerabilityInLists(saved);
                   list.invalidateLists();
                   if (mode === "create" && !stacked) openPeek(saved.id);
@@ -626,6 +630,7 @@ export default function VulnerabilitiesView({
                 action={closureAction}
                 onClose={() => setClosureAction(null)}
                 onUpdated={({ vulnerability: updated, detail: nextDetail }) => {
+                  markSaved(updated.id);
                   list.patchVulnerabilityInLists(updated);
                   list.invalidateLists();
                   if (nextDetail) {
@@ -700,6 +705,8 @@ export default function VulnerabilitiesView({
                 columns={desktopColumns}
                 narrowColumns={narrowColumns}
                 verticalAlign="middle"
+                recentlySavedRowId={recentlySavedRowId}
+                onRecentlySavedEnd={clearSaved}
                 pagination={(route.page > 1 || nextBefore !== null) ? (
                   <Pagination
                     variant="none"

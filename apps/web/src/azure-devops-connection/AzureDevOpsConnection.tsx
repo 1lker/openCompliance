@@ -20,6 +20,7 @@ import {
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -382,17 +383,19 @@ export default function AzureDevOpsConnection({ access }: {
       </ContentStack>
     );
 
-    const connectOverlay = connecting ? (
-      <ConnectDrawer
-        isOpen
-        authKind={view.configuredAuthKind}
-        current={null}
-        busy={connectMutation.isPending}
-        error={connectError}
-        onSubmit={handleConnect}
-        onClose={() => setConnecting(false)}
-      />
-    ) : null;
+    const connectOverlay = (
+      <OverlayPresence value={connecting}>
+        <ConnectDrawer
+          isOpen
+          authKind={view.configuredAuthKind}
+          current={null}
+          busy={connectMutation.isPending}
+          error={connectError}
+          onSubmit={handleConnect}
+          onClose={() => setConnecting(false)}
+        />
+      </OverlayPresence>
+    );
 
     return (
       <Page
@@ -533,20 +536,21 @@ export default function AzureDevOpsConnection({ access }: {
 
   const overlays = (
     <>
-      {connecting && (
-        <ConnectDrawer
-          key={details.disconnected ? "reconnect" : "verify"}
-          isOpen
-          authKind={view.configuredAuthKind ?? details.authKind}
-          current={details}
-          busy={connectMutation.isPending}
-          error={connectError}
-          onSubmit={handleConnect}
-          onClose={() => setConnecting(false)}
-        />
-      )}
+      <OverlayPresence value={connecting ? details : null}>
+        {(activeDetails) => (
+          <ConnectDrawer
+            isOpen
+            authKind={view.configuredAuthKind ?? activeDetails.authKind}
+            current={activeDetails}
+            busy={connectMutation.isPending}
+            error={connectError}
+            onSubmit={handleConnect}
+            onClose={() => setConnecting(false)}
+          />
+        )}
+      </OverlayPresence>
 
-      {editingSchedule && (
+      <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}
           intervalHours={intervalHours}
@@ -556,9 +560,9 @@ export default function AzureDevOpsConnection({ access }: {
           onSave={(hours) => handleScheduleChange(hours, true, true)}
           onClose={() => setEditingSchedule(false)}
         />
-      )}
+      </OverlayPresence>
 
-      {editingAuditing && (
+      <OverlayPresence value={editingAuditing}>
         <AuditingPolicyDialog
           confirmedOff={details.auditingPolicyConfirmed === "off"}
           busy={scheduleMutation.isPending}
@@ -566,9 +570,9 @@ export default function AzureDevOpsConnection({ access }: {
           onSave={(confirmedOff) => handleAuditingSave(confirmedOff, scheduleOn, intervalHours)}
           onClose={() => setEditingAuditing(false)}
         />
-      )}
+      </OverlayPresence>
 
-      {confirmingDisconnect && (
+      <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title="Disconnect Azure DevOps?"
@@ -579,43 +583,49 @@ export default function AzureDevOpsConnection({ access }: {
           error={disconnectError || undefined}
           onConfirm={handleDisconnect}
         />
-      )}
+      </OverlayPresence>
 
-      {decidingRepo && (
-        <RepositoryDecisionDrawer
-          key={decidingRepo.repositoryId}
-          repository={decidingRepo}
-          busy={repositoryDecisionMutation.isPending}
-          error={repoDecisionError}
-          onSubmit={(request) => handleRepositoryDecision(decidingRepo, request)}
-          onClose={() => setDecidingRepo(null)}
-        />
-      )}
+      <OverlayPresence value={decidingRepo}>
+        {(activeRepo) => (
+          <RepositoryDecisionDrawer
+            key={activeRepo.repositoryId}
+            repository={activeRepo}
+            busy={repositoryDecisionMutation.isPending}
+            error={repoDecisionError}
+            onSubmit={(request) => handleRepositoryDecision(activeRepo, request)}
+            onClose={() => setDecidingRepo(null)}
+          />
+        )}
+      </OverlayPresence>
 
-      {recordingApproval && (
-        <RetrospectiveApprovalDrawer
-          key={`${recordingApproval.repositoryId ?? "any"}:${recordingApproval.pullRequestId ?? "new"}`}
-          isOpen
-          repositories={view.repositories}
-          initial={recordingApproval}
-          busy={retrospectiveApprovalMutation.isPending}
-          error={approvalError}
-          onSubmit={handleRecordApproval}
-          onClose={() => setRecordingApproval(null)}
-        />
-      )}
+      <OverlayPresence value={recordingApproval}>
+        {(activeApproval) => (
+          <RetrospectiveApprovalDrawer
+            key={`${activeApproval.repositoryId ?? "any"}:${activeApproval.pullRequestId ?? "new"}`}
+            isOpen
+            repositories={view.repositories}
+            initial={activeApproval}
+            busy={retrospectiveApprovalMutation.isPending}
+            error={approvalError}
+            onSubmit={handleRecordApproval}
+            onClose={() => setRecordingApproval(null)}
+          />
+        )}
+      </OverlayPresence>
 
-      {editingSetting && (
-        <EmergencySettingDialog
-          key={editingSetting.key}
-          setting={editingSetting}
-          busy={emergencySettingMutation.isPending}
-          error={settingError}
-          onSave={(value: ParameterValue) =>
-            applyEmergencySetting(editingSetting, { state: "operator", value }, `${editingSetting.label} saved`, true)}
-          onClose={() => setEditingSetting(null)}
-        />
-      )}
+      <OverlayPresence value={editingSetting}>
+        {(activeSetting) => (
+          <EmergencySettingDialog
+            key={activeSetting.key}
+            setting={activeSetting}
+            busy={emergencySettingMutation.isPending}
+            error={settingError}
+            onSave={(value: ParameterValue) =>
+              applyEmergencySetting(activeSetting, { state: "operator", value }, `${activeSetting.label} saved`, true)}
+            onClose={() => setEditingSetting(null)}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 

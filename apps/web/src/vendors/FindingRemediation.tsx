@@ -16,6 +16,7 @@ import { createRequestId } from "../shared/requestId";
 import { useIsNarrow } from "../ui/breakpoints";
 import { Actions, ContentStack, IndentedRow, InlineRow, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
@@ -115,6 +116,8 @@ export function DecisionRemediation({
   const line = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLButtonElement>(null);
   const request = useRef<{ key: string; id: string } | null>(null);
+  const savingRef = useRef(false);
+  const closeFocusCleanupRef = useRef<(() => void) | null>(null);
   const operator = access.role === "operator";
   // Opening, reassigning and closing an item are program management's, as their routes require.
   const manages = operator && reachesSection(access, "assignRemediation");
@@ -124,20 +127,33 @@ export function DecisionRemediation({
   const shown = stateOf(item);
   const named = item !== null && item.id === linked;
 
-  // The reload that follows a save replaces the controls, so focus waits for the state it produced.
+  // The reload that follows a save replaces the controls, so focus waits for the state it produced
+  // and for any closing modal FormDrawer to finish exiting so inertness never drops `.focus()`.
+  // Store the cleanup in a ref rather than returning it from this effect: `setSaved(null)` re-runs
+  // the effect immediately and would otherwise cancel `focusAfterClosingModals` before exit finishes.
   useEffect(() => {
     if (saved !== shown) return;
-    line.current?.focus();
+    closeFocusCleanupRef.current?.();
+    closeFocusCleanupRef.current = focusAfterClosingModals(() => line.current);
     setSaved(null);
   }, [saved, shown]);
   useEffect(() => {
-    if (named) line.current?.focus();
+    if (named) return focusAfterClosingModals(() => line.current);
   }, [named]);
+  useEffect(() => () => {
+    closeFocusCleanupRef.current?.();
+    closeFocusCleanupRef.current = null;
+  }, []);
 
   /** A drawer closed without a save: focus goes back to the menu that opened it. */
   function closeDrawer() {
     setDrawer(null);
-    menu.current?.focus();
+    if (savingRef.current) {
+      savingRef.current = false;
+      return;
+    }
+    closeFocusCleanupRef.current?.();
+    closeFocusCleanupRef.current = focusAfterClosingModals(() => menu.current);
   }
 
   const authFailure = useCallback((error: unknown) => {
@@ -165,6 +181,7 @@ export function DecisionRemediation({
         requestId: request.current.id, sourceKind, sourceId, ...choice,
       });
       request.current = null;
+      savingRef.current = true;
       setSaved(stateOf(task));
       onSaved(open ? "Owner changed." : "Remediation item opened.");
       return null;
@@ -194,8 +211,8 @@ export function DecisionRemediation({
         </InlineRow>
         {manages && open && (
           <MoreMenu ref={menu} label="More actions for the remediation item" alignment="end" size="sm" items={[
-            { id: "assign", label: "Change owner", onClick: () => setDrawer("assign") },
-            { id: "close", label: "Close item", onClick: () => setDrawer("close") },
+            { id: "assign", label: "Change owner", onClick: () => { savingRef.current = false; setDrawer("assign"); } },
+            { id: "close", label: "Close item", onClick: () => { savingRef.current = false; setDrawer("close"); } },
           ]} />
         )}
       </InlineRow>
@@ -210,7 +227,7 @@ export function DecisionRemediation({
     </TightStack>
   ) : manages ? (
     <Actions>
-      <Button label="Open item" variant="secondary" onClick={() => setDrawer("assign")} />
+      <Button label="Open item" variant="secondary" onClick={() => { savingRef.current = false; setDrawer("assign"); }} />
     </Actions>
   ) : null;
 
@@ -218,19 +235,24 @@ export function DecisionRemediation({
     <ContentStack role="group" aria-label={label}>
       {children}
       {itemBlock && (children ? <IndentedRow>{itemBlock}</IndentedRow> : itemBlock)}
-      {manages && drawer === "assign" && (!item || open) && (
-        <AssignTaskDrawer isOpen access={access} task={open ? item : null} onClose={closeDrawer}
-          onAssign={assign} loadDueDates={dueDates} onAccessChange={onAccessChange} copy={copy} />
-      )}
-      {manages && item && drawer === "close" && (
-        <CloseItemDrawer taskId={item.id} subtitle={copy.closeSubtitle} access={access} onClose={closeDrawer}
-          onAccessChange={onAccessChange}
-          onClosed={(closed) => {
-            setDrawer(null);
-            setSaved(stateOf(closed));
-            onSaved("Remediation item closed.");
-          }} />
-      )}
+      <OverlayPresence value={manages && drawer === "assign" && (!item || open) ? { task: open ? item : null } : null}>
+        {(active) => (
+          <AssignTaskDrawer isOpen access={access} task={active.task} onClose={closeDrawer}
+            onAssign={assign} loadDueDates={dueDates} onAccessChange={onAccessChange} copy={copy} />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={manages && item && drawer === "close" ? item : null}>
+        {(activeItem) => (
+          <CloseItemDrawer taskId={activeItem.id} subtitle={copy.closeSubtitle} access={access} onClose={closeDrawer}
+            onAccessChange={onAccessChange}
+            onClosed={(closed) => {
+              savingRef.current = true;
+              setDrawer(null);
+              setSaved(stateOf(closed));
+              onSaved("Remediation item closed.");
+            }} />
+        )}
+      </OverlayPresence>
     </ContentStack>
   );
 }
@@ -266,7 +288,7 @@ function CloseItemDrawer({ taskId, subtitle, access, onClose, onClosed, onAccess
   }
 
   return (
-    <FormDrawer title="Close item" subtitle={subtitle}
+    <FormDrawer title="Close item" subtitle={subtitle} size="wide"
       onClose={onClose} onSubmit={() => void submit()} submitLabel="Close item" isSubmitting={busy}
       isDirty={note !== ""} disabledReason={missing ?? undefined} error={failure ? CLOSE_FAILURE[failure] : undefined}>
       <TextArea label="Note" value={note} onChange={setNote} rows={4} isRequired isDisabled={busy}

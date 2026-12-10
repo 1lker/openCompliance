@@ -15,6 +15,7 @@ import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import { Facts, MachineText } from "../ui/layout";
 import { InfoDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { exportStatement } from "./statementExport";
 import type { Statement, StatementEntry } from "./transport";
 
@@ -190,7 +191,7 @@ export default function StatementExportAction({
   return (
     <>
       <Button label="Export statement" variant={variant} onClick={() => setOpen(true)} />
-      {open && (
+      <OverlayPresence value={open}>
         <StatementExportDialog
           access={access}
           statement={statement}
@@ -198,7 +199,7 @@ export default function StatementExportAction({
           onAccessError={onAccessError}
           onClose={() => setOpen(false)}
         />
-      )}
+      </OverlayPresence>
     </>
   );
 }
