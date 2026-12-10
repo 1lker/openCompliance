@@ -290,7 +290,7 @@ function PauseClockDialogBody({ access, request, onClose, onSaved, onAccessChang
   return (
     <FormDialog
       title="Pause clock for identity verification"
-      subtitle={`${request.requesterRef} · Permitted only while waiting to verify identity (EDPB Guidelines 01/2022).`}
+      subtitle={`${request.requesterRef} · Pause only while waiting to verify the requester's identity.`}
       onClose={onClose}
       onSubmit={submit}
       submitLabel="Pause clock"

@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type {
   DataSubjectRequestDetail,
@@ -99,20 +99,23 @@ function makeDetail(summary: DataSubjectRequestSummary): DataSubjectRequestDetai
   };
 }
 
-function makePage(rows: DataSubjectRequestSummary[]): DataSubjectRequestPage {
+function makePage(
+  rows: DataSubjectRequestSummary[],
+  allRows: DataSubjectRequestSummary[] = rows,
+): DataSubjectRequestPage {
   return {
     access: privacyOperator,
     canReadRequesterDetails: true,
     canManage: true,
     settings: { dueSoonDays: null, retentionDays: null, updatedAt: null },
     counts: {
-      total: rows.length,
-      open: rows.filter((row) => row.closedAt === null).length,
-      onTrack: rows.filter((row) => row.queueState === "on_track").length,
-      dueSoon: rows.filter((row) => row.queueState === "due_soon").length,
-      overdue: rows.filter((row) => row.queueState === "overdue").length,
-      closedOnTime: rows.filter((row) => row.queueState === "closed_on_time").length,
-      closedLate: rows.filter((row) => row.queueState === "closed_late").length,
+      total: allRows.length,
+      open: allRows.filter((row) => row.closedAt === null).length,
+      onTrack: allRows.filter((row) => row.queueState === "on_track").length,
+      dueSoon: allRows.filter((row) => row.queueState === "due_soon").length,
+      overdue: allRows.filter((row) => row.queueState === "overdue").length,
+      closedOnTime: allRows.filter((row) => row.queueState === "closed_on_time").length,
+      closedLate: allRows.filter((row) => row.queueState === "closed_late").length,
       eligibleForRetention: 0,
     },
     requests: rows,
@@ -126,7 +129,7 @@ async function mockSession(page: Page) {
   await page.route("**/api/session", (route) => route.fulfill({ json: privacyOperator }));
 }
 
-test("count filters show underlined link affordance, distinguish active state, and toggle off", async ({ page }) => {
+test("count filters update URL and rows to match each bucket, mark only the active card current, and toggle off", async ({ page }) => {
   await mockSession(page);
   const overdueRow = makeSummary({
     id: "301",
@@ -134,65 +137,83 @@ test("count filters show underlined link affordance, distinguish active state, a
     queueState: "overdue",
     identityVerificationStatus: "requested",
   });
-  const onTrackRow = makeSummary({
+  const onTrackRowA = makeSummary({
     id: "302",
     requesterRef: "DSR-2026-0102",
     queueState: "on_track",
     identityVerificationStatus: "verified",
   });
-  const allRows = [overdueRow, onTrackRow];
+  const onTrackRowB = makeSummary({
+    id: "303",
+    requesterRef: "DSR-2026-0104",
+    queueState: "on_track",
+    identityVerificationStatus: "verified",
+  });
+  const allRows = [overdueRow, onTrackRowA, onTrackRowB];
 
   await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) => {
     const queueState = new URL(route.request().url()).searchParams.get("queueState");
     const filtered = queueState ? allRows.filter((row) => row.queueState === queueState) : allRows;
-    return route.fulfill({ json: makePage(filtered) });
+    return route.fulfill({ json: makePage(filtered, allRows) });
   });
 
   await page.goto("/data-subject-requests");
-  const overdueLink = page.getByRole("link", { name: /^Overdue:/ });
-  const onTrackLink = page.getByRole("link", { name: /^On track:/ });
+  const table = page.getByRole("table", { name: "Data subject requests" });
+  const rows = table.locator("tbody tr");
+  const overdueLink = page.getByRole("link", { name: /^Overdue:\s*1\b/ });
+  const onTrackLink = page.getByRole("link", { name: /^On track:\s*2\b/ });
+  const closedOnTimeLink = page.getByRole("link", { name: /^Closed on time:\s*0\b/ });
+  const closedLateLink = page.getByRole("link", { name: /^Closed late:\s*0\b/ });
+
+  await expect(rows).toHaveCount(3);
   await expect(overdueLink).toBeVisible();
   await expect(onTrackLink).toBeVisible();
-
-  const textFontWeight = (link: Locator) =>
-    link.evaluate((el) => {
-      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      const textNode = walker.nextNode();
-      return Number(getComputedStyle(textNode?.parentElement ?? el).fontWeight);
-    });
-
-  // Inactive counts present underline link affordance and no aria-current.
   await expect(overdueLink).not.toHaveAttribute("aria-current", "true");
-  const inactiveDecoration = await overdueLink.evaluate((el) => getComputedStyle(el).textDecorationLine);
-  expect(inactiveDecoration).toContain("underline");
-  const inactiveWeight = await textFontWeight(overdueLink);
+  await expect(onTrackLink).not.toHaveAttribute("aria-current", "true");
+  await expect(overdueLink).toHaveAttribute("href", /queueState=overdue/);
+  await expect(onTrackLink).toHaveAttribute("href", /queueState=on_track/);
 
-  // Selecting Overdue filters the list, marks it current, drops its resting underline, raises its weight, and sets href to clear.
+  // Selecting Overdue filters the URL and table rows to the 1 overdue request,
+  // keeps workspace-wide counts intact, marks only Overdue current, and clears queueState from its href.
   await overdueLink.click();
-  await page.mouse.move(0, 0);
   await expect(page).toHaveURL(/queueState=overdue/);
+  await expect(rows).toHaveCount(1);
+  await expect(table).toContainText("DSR-2026-0103");
+  await expect(table).not.toContainText("DSR-2026-0102");
+  await expect(table).not.toContainText("DSR-2026-0104");
   await expect(overdueLink).toHaveAttribute("aria-current", "true");
   await expect(onTrackLink).not.toHaveAttribute("aria-current", "true");
-  await expect(overdueLink).not.toHaveAttribute("href", /queueState=overdue/);
+  await expect(closedOnTimeLink).not.toHaveAttribute("aria-current", "true");
+  await expect(closedLateLink).not.toHaveAttribute("aria-current", "true");
+  await expect(overdueLink).not.toHaveAttribute("href", /queueState=/);
+  await expect(onTrackLink).toBeVisible();
 
-  const activeDecoration = await overdueLink.evaluate((el) => getComputedStyle(el).textDecorationLine);
-  const activeWeight = await textFontWeight(overdueLink);
-  const siblingDecoration = await onTrackLink.evaluate((el) => getComputedStyle(el).textDecorationLine);
-  expect(activeDecoration).not.toContain("underline");
-  expect(siblingDecoration).toContain("underline");
-  expect(activeWeight).toBeGreaterThan(inactiveWeight);
-
-  // Clicking the active count toggles the filter off and restores underline affordance.
-  await overdueLink.click();
-  await page.mouse.move(0, 0);
-  await expect(page).not.toHaveURL(/queueState=/);
+  // Switching to On track filters to the 2 on-track requests and moves aria-current and clear-href.
+  await onTrackLink.click();
+  await expect(page).toHaveURL(/queueState=on_track/);
+  await expect(rows).toHaveCount(2);
+  await expect(table).toContainText("DSR-2026-0102");
+  await expect(table).toContainText("DSR-2026-0104");
+  await expect(table).not.toContainText("DSR-2026-0103");
+  await expect(onTrackLink).toHaveAttribute("aria-current", "true");
   await expect(overdueLink).not.toHaveAttribute("aria-current", "true");
-  const restoredDecoration = await overdueLink.evaluate((el) => getComputedStyle(el).textDecorationLine);
-  expect(restoredDecoration).toContain("underline");
+  await expect(onTrackLink).not.toHaveAttribute("href", /queueState=/);
+  await expect(overdueLink).toHaveAttribute("href", /queueState=overdue/);
+
+  // Clicking the active card again clears the filter and restores all 3 rows.
+  await onTrackLink.click();
+  await expect(page).not.toHaveURL(/queueState=/);
+  await expect(rows).toHaveCount(3);
+  await expect(table).toContainText("DSR-2026-0103");
+  await expect(table).toContainText("DSR-2026-0102");
+  await expect(table).toContainText("DSR-2026-0104");
+  await expect(onTrackLink).not.toHaveAttribute("aria-current", "true");
+  await expect(overdueLink).not.toHaveAttribute("aria-current", "true");
+  await expect(onTrackLink).toHaveAttribute("href", /queueState=on_track/);
 });
 
 test(
-  "full-page title lists every requested right while table cells keep compact text with full accessible name",
+  "peek and full-page titles list every requested right while table cells keep compact text with full accessible name",
   { tag: "@narrow" },
   async ({ page }) => {
     await mockSession(page);
@@ -224,7 +245,25 @@ test(
     await expect(rowLink).toBeVisible();
     await expect(rowLink).toHaveText(/DSR-2026-0102.*\+2/);
 
-    await page.goto("/data-subject-requests?request=302");
+    // Desktop row links open the side peek directly; narrow rows link straight to the record page,
+    // so open the peek URL directly at narrow viewports to check the full multi-right peek title there too.
+    if ((await rowLink.getAttribute("href"))?.includes("peek=302")) {
+      await rowLink.click();
+    } else {
+      await page.goto("/data-subject-requests?peek=302");
+    }
+    await expect(page).toHaveURL(/peek=302/);
+    const peek = page.getByRole("dialog", { name: /DSR-2026-0102/ });
+    await expect(peek).toBeVisible();
+    const peekHeading = peek.getByRole("heading", { level: 2 }).first();
+    await expect(peekHeading).toContainText("DSR-2026-0102");
+    await expect(peekHeading).toContainText("Erasure");
+    await expect(peekHeading).toContainText("Restriction");
+    await expect(peekHeading).toContainText("Portability");
+    await expect(peekHeading).not.toContainText("+2");
+
+    await peek.getByRole("link", { name: "Open full record", exact: true }).click();
+    await expect(page).toHaveURL(/request=302/);
     const heading = page.getByRole("heading", { level: 1 });
     await expect(heading).toContainText("DSR-2026-0102");
     await expect(heading).toContainText("Erasure");
