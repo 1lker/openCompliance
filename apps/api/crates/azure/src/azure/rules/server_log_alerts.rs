@@ -24,14 +24,14 @@ use serde_json::Value;
 use super::{
     Evaluation,
     essential_eight::{
-        internet_facing_vm_ids, is_non_empty_lowercase, is_windows_vm, normalize, resource_key,
-        strictly_sorted_unique, to_judged_value,
+        checked_inc, internet_facing_vm_ids, is_non_empty_lowercase, is_windows_vm, normalize,
+        resource_key, strictly_sorted_unique, to_judged_value,
     },
     properties, rule, version,
 };
 use crate::{
     azure::{
-        collect::{Snapshot, resource_name},
+        collect::{Snapshot, normalize_arm_id, resource_name},
         routes::action_matches,
         valid_guid,
     },
@@ -40,7 +40,10 @@ use crate::{
         catalog::CatalogRule,
         portable::{Judge, Judged},
     },
-    test_settings::{Kind, Parameter, RuleParameterInput, RuleParameters, Settings, State},
+    test_settings::{
+        Control, Kind, Parameter, ParameterInput, RuleParameterInput, RuleParameters, Settings,
+        State,
+    },
 };
 
 /// Azure Monitor Scheduled Query Rules REST API version (`List By Subscription`).
@@ -97,7 +100,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Associate every running Windows VM with a Data Collection Rule routing the required Windows security event XPaths (default Security!*) and every running Linux VM with a Data Collection Rule routing the required syslog facilities (default auth, authpriv, syslog) to a Log Analytics workspace. Configure either Required Scheduled Query Rule names or patterns (required_scheduled_query_rules) with enabled rules targeting those workspaces and notifying an Action Group, or SIEM-onboarded Log Analytics workspace IDs (siem_log_analytics_workspace_ids) on this test's Settings page. For DCRs hosted in another subscription, grant Microsoft.Insights/dataCollectionRules/read on that subscription or DCR.",
     versions: &[version(
         RULE,
-        "Reads running Windows and Linux Azure VMs and their network interfaces, public IPs, Load Balancers and Application Gateways to classify internet-facing (ISM-1906) and non-internet-facing (ISM-1907) servers, reads each VM's Azure Monitor Data Collection Rule associations and routed windowsEventLogs/syslog streams to Log Analytics workspaces (following cross-subscription DCRs when readable), and verifies either active workspace-scoped Scheduled Query Rules notifying an Action Group (required_scheduled_query_rules) or routing to declared Microsoft Sentinel / external SIEM Log Analytics workspaces (siem_log_analytics_workspace_ids). Records the settings and judged inputs for offline replay.",
+        "Checks that running Windows and Linux VMs forward security logs to monitored Log Analytics workspaces. Reads running Windows and Linux Azure VMs and their network interfaces, public IPs, Load Balancers and Application Gateways to classify internet-facing (ISM-1906) and non-internet-facing (ISM-1907) servers, reads each VM's Azure Monitor Data Collection Rule associations and routed windowsEventLogs/syslog streams to Log Analytics workspaces (following cross-subscription DCRs when readable), and verifies either active workspace-scoped Scheduled Query Rules notifying an Action Group (required_scheduled_query_rules) or routing to declared Microsoft Sentinel / external SIEM Log Analytics workspaces (siem_log_analytics_workspace_ids). Records the settings and judged inputs for offline replay.",
         "Every running Windows and Linux VM routes its required security event logs (default Windows Security!* and Linux auth/authpriv/syslog, or operator-configured overrides) via a Data Collection Rule to a Log Analytics workspace covered by an enabled matching Scheduled Query Rule notifying an Action Group or listed in SIEM-onboarded Log Analytics workspaces, and every required Scheduled Query Rule pattern matches active notifying rules.",
         "Any running Windows or Linux VM lacks a Data Collection Rule association, omits a required Windows security XPath or Linux syslog facility, or routes security logs only to workspaces without an active matching alert rule or SIEM declaration; or a required Scheduled Query Rule pattern matches no rule or matches a rule with enabled = false, empty actionGroups, or empty scopes.",
         "Neither Required Scheduled Query Rule names or patterns (required_scheduled_query_rules) nor SIEM-onboarded Log Analytics workspace IDs (siem_log_analytics_workspace_ids) is set on this test's Settings page (or required Windows/Linux log channels are set to none while matching OS VMs run), an associated cross-subscription Data Collection Rule cannot be read (for example 403), a VM power state or OS type is unreported, a matching alert rule omits enabled, or any ARM listing failed with missing permission, expired credential, HTTP 429, or incomplete nextLink pagination.",
@@ -214,7 +217,15 @@ pub const PARAMETERS: RuleParameters = RuleParameters {
     ],
 };
 
-pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[];
+pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[RuleParameterInput {
+    rule_id: RULE.id,
+    key: REQUIRED_LINUX_SYSLOG_FACILITIES.key,
+    input: ParameterInput {
+        control: Control::MultiChoice,
+        bounds: None,
+        options: SYSLOG_FACILITIES,
+    },
+}];
 
 pub const JUDGE: Judge = Judge {
     rule_id: RULE.id,
@@ -323,43 +334,13 @@ impl RecordedVm {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum RecordedRuleEnabled {
-    True,
-    False,
-    Unknown,
-}
-
 #[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct RecordedAlertRule {
-    names: Vec<String>,
-    enabled: RecordedRuleEnabled,
-    has_action_groups: bool,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    scopes: Vec<String>,
-}
-
-impl RecordedAlertRule {
-    fn consistent(&self) -> bool {
-        !self.names.is_empty()
-            && strictly_sorted_unique(&self.names)
-            && self
-                .names
-                .iter()
-                .all(|name| name == name.trim() && is_non_empty_lowercase(name))
-            && strictly_sorted_unique(&self.scopes)
-            && self.scopes.iter().all(|scope| {
-                scope == scope.trim() && is_non_empty_lowercase(scope) && !scope.ends_with('/')
-            })
-    }
-
-    fn is_active(&self) -> bool {
-        self.enabled == RecordedRuleEnabled::True
-            && self.has_action_groups
-            && !self.scopes.is_empty()
-    }
+struct RecordedAlertPatternStatus {
+    pattern: String,
+    matched: bool,
+    has_non_compliant_rule: bool,
+    has_unknown_enabled_rule: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -372,18 +353,93 @@ struct ServerLogAlertsInputs {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     running_vms: Vec<RecordedVm>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    alert_rules: Vec<RecordedAlertRule>,
+    alert_patterns: Vec<RecordedAlertPatternStatus>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    active_covered_workspaces: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    unknown_enabled_covered_workspaces: Vec<String>,
 }
 
 impl ServerLogAlertsInputs {
-    fn consistent(&self) -> bool {
-        let empty_vm_valid = !self.running_vms.is_empty()
-            || (self.alert_rules.is_empty() && !self.has_dcr_list_gap && !self.has_alert_rules_gap);
-        strictly_sorted_unique(&self.running_vms)
-            && self.running_vms.iter().all(RecordedVm::consistent)
-            && strictly_sorted_unique(&self.alert_rules)
-            && self.alert_rules.iter().all(RecordedAlertRule::consistent)
-            && empty_vm_valid
+    fn consistent(&self, settings: &Settings) -> bool {
+        if !strictly_sorted_unique(&self.running_vms)
+            || !self.running_vms.iter().all(RecordedVm::consistent)
+        {
+            return false;
+        }
+        if self.running_vms.is_empty() {
+            return self.alert_patterns.is_empty()
+                && self.active_covered_workspaces.is_empty()
+                && self.unknown_enabled_covered_workspaces.is_empty()
+                && !self.has_dcr_list_gap
+                && !self.has_alert_rules_gap;
+        }
+
+        let expected_patterns: Vec<String> = ResolvedPolicy::from_settings(settings)
+            .required_alert_rules
+            .unwrap_or_default()
+            .into_iter()
+            .map(|pat| normalize(&pat))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        if self.alert_patterns.len() != expected_patterns.len()
+            || !self
+                .alert_patterns
+                .iter()
+                .map(|p| p.pattern.as_str())
+                .eq(expected_patterns.iter().map(String::as_str))
+        {
+            return false;
+        }
+        if !self.alert_patterns.iter().all(|p| {
+            p.pattern == p.pattern.trim()
+                && is_non_empty_lowercase(&p.pattern)
+                && (p.matched || (!p.has_non_compliant_rule && !p.has_unknown_enabled_rule))
+        }) {
+            return false;
+        }
+
+        if self.alert_patterns.is_empty()
+            && (!self.active_covered_workspaces.is_empty()
+                || !self.unknown_enabled_covered_workspaces.is_empty())
+        {
+            return false;
+        }
+        if !self.alert_patterns.iter().any(|p| p.matched)
+            && !self.active_covered_workspaces.is_empty()
+        {
+            return false;
+        }
+        if !self
+            .alert_patterns
+            .iter()
+            .any(|p| p.has_unknown_enabled_rule)
+            && !self.unknown_enabled_covered_workspaces.is_empty()
+        {
+            return false;
+        }
+
+        let vm_workspaces: HashSet<&str> = self
+            .running_vms
+            .iter()
+            .flat_map(|vm| {
+                vm.windows_logs
+                    .iter()
+                    .map(|ws| ws.workspace_id.as_str())
+                    .chain(vm.syslog.iter().map(|ws| ws.workspace_id.as_str()))
+            })
+            .collect();
+        strictly_sorted_unique(&self.active_covered_workspaces)
+            && self
+                .active_covered_workspaces
+                .iter()
+                .all(|ws| vm_workspaces.contains(ws.as_str()))
+            && strictly_sorted_unique(&self.unknown_enabled_covered_workspaces)
+            && self
+                .unknown_enabled_covered_workspaces
+                .iter()
+                .all(|ws| vm_workspaces.contains(ws.as_str()))
     }
 }
 
@@ -415,7 +471,7 @@ fn judge_server_log_alerts(judged: &Judged<'_>) -> Option<Outcome> {
         ServerLogAlertsJudged::Unreadable => return Some(Outcome::InsufficientEvidence),
         ServerLogAlertsJudged::Evaluated(inputs) => inputs,
     };
-    if !inputs.consistent() {
+    if !inputs.consistent(&judged.settings) {
         return None;
     }
     Some(decide(&inputs, &judged.settings))
@@ -425,8 +481,30 @@ fn judge_server_log_alerts(judged: &Judged<'_>) -> Option<Outcome> {
 // Pure normalization, matching and decision helpers
 // ---------------------------------------------------------------------------
 
-fn normalize_arm_id(raw: &str) -> String {
-    raw.trim().trim_end_matches('/').to_ascii_lowercase()
+const LOG_ANALYTICS_WORKSPACE_TYPE: &str = "microsoft.operationalinsights/workspaces";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AlertRuleKind {
+    LogAlert,
+    LogToMetric,
+    Other,
+}
+
+fn parse_alert_rule_kind(rule_item: &Value) -> AlertRuleKind {
+    match rule_item.get("kind") {
+        None | Some(Value::Null) => AlertRuleKind::LogAlert,
+        Some(Value::String(raw)) => {
+            let trimmed = raw.trim();
+            if trimmed.eq_ignore_ascii_case("LogAlert") {
+                AlertRuleKind::LogAlert
+            } else if trimmed.eq_ignore_ascii_case("LogToMetric") {
+                AlertRuleKind::LogToMetric
+            } else {
+                AlertRuleKind::Other
+            }
+        }
+        Some(_) => AlertRuleKind::Other,
+    }
 }
 
 fn normalize_xpath(raw: &str) -> Option<(String, String)> {
@@ -471,13 +549,25 @@ fn syslog_satisfies(observed_facilities: &[String], required_facility: &str) -> 
 
 /// Whether an Azure Monitor Scheduled Query Rule scope covers `workspace_id`.
 /// Both arguments must be normalized lowercase ARM IDs without trailing slashes.
-fn scope_covers_workspace(scope: &str, workspace_id: &str) -> bool {
+/// Explicit workspace scopes (`scope == workspace_id`) cover the workspace unless
+/// `targetResourceTypes` explicitly restricts the rule to unrelated resource types;
+/// subscription or resource-group prefix scopes require `targetResourceTypes` to include
+/// `Microsoft.OperationalInsights/workspaces`.
+fn scope_covers_workspace(
+    scope: &str,
+    target_resource_types_empty: bool,
+    targets_log_analytics_workspaces: bool,
+    workspace_id: &str,
+) -> bool {
     if scope.is_empty() || workspace_id.is_empty() {
         return false;
     }
-    scope == workspace_id
-        || (workspace_id.starts_with(scope)
-            && workspace_id.as_bytes().get(scope.len()) == Some(&b'/'))
+    if scope == workspace_id {
+        return target_resource_types_empty || targets_log_analytics_workspaces;
+    }
+    targets_log_analytics_workspaces
+        && workspace_id.starts_with(scope)
+        && workspace_id.as_bytes().get(scope.len()) == Some(&b'/')
 }
 
 #[derive(Clone, Debug)]
@@ -560,36 +650,20 @@ fn decide(inputs: &ServerLogAlertsInputs, settings: &Settings) -> Outcome {
         || inputs.has_alert_rules_gap
         || inputs.has_unresolved_vm;
 
-    let mut active_matching_scopes: Vec<&[String]> = Vec::new();
-    let mut unknown_enabled_matching_scopes: Vec<&[String]> = Vec::new();
-    if let Some(patterns) = &policy.required_alert_rules {
-        for pat in patterns {
-            let matches: Vec<&RecordedAlertRule> = inputs
-                .alert_rules
-                .iter()
-                .filter(|r| r.names.iter().any(|name| action_matches(pat, name)))
-                .collect();
-            if matches.is_empty() {
-                if inputs.has_alert_rules_gap {
-                    undecided = true;
-                } else {
-                    failed = true;
-                }
-                continue;
+    for pat in &inputs.alert_patterns {
+        if !pat.matched {
+            if inputs.has_alert_rules_gap {
+                undecided = true;
+            } else {
+                failed = true;
             }
-            for matched in matches {
-                if matched.enabled == RecordedRuleEnabled::False
-                    || !matched.has_action_groups
-                    || matched.scopes.is_empty()
-                {
-                    failed = true;
-                } else if matched.enabled == RecordedRuleEnabled::Unknown {
-                    undecided = true;
-                    unknown_enabled_matching_scopes.push(matched.scopes.as_slice());
-                } else if matched.is_active() {
-                    active_matching_scopes.push(matched.scopes.as_slice());
-                }
-            }
+            continue;
+        }
+        if pat.has_non_compliant_rule {
+            failed = true;
+        }
+        if pat.has_unknown_enabled_rule {
+            undecided = true;
         }
     }
 
@@ -598,14 +672,16 @@ fn decide(inputs: &ServerLogAlertsInputs, settings: &Settings) -> Outcome {
             .siem_workspaces
             .as_ref()
             .is_some_and(|siem| siem.iter().any(|id| id == ws_id))
-            || active_matching_scopes
-                .iter()
-                .any(|scopes| scopes.iter().any(|s| scope_covers_workspace(s, ws_id)))
+            || inputs
+                .active_covered_workspaces
+                .binary_search_by(|ws| ws.as_str().cmp(ws_id))
+                .is_ok()
     };
     let workspace_maybe_monitored = |ws_id: &str| -> bool {
-        unknown_enabled_matching_scopes
-            .iter()
-            .any(|scopes| scopes.iter().any(|s| scope_covers_workspace(s, ws_id)))
+        inputs
+            .unknown_enabled_covered_workspaces
+            .binary_search_by(|ws| ws.as_str().cmp(ws_id))
+            .is_ok()
     };
 
     let alerting_configured = policy.alerting_configured();
@@ -779,7 +855,8 @@ fn dcr_stream_workspaces(dcr: &Value) -> HashMap<String, BTreeSet<String>> {
         .filter_map(|dest| {
             let name = dest["name"].as_str().map(normalize)?;
             let ws_id = dest["workspaceResourceId"].as_str().map(normalize_arm_id)?;
-            (!name.is_empty() && !ws_id.is_empty()).then_some((name, ws_id))
+            (!name.is_empty() && !ws_id.is_empty() && !ws_id.ends_with('/'))
+                .then_some((name, ws_id))
         })
         .collect();
     if dest_to_ws.is_empty() {
@@ -916,16 +993,6 @@ fn extract_dcr_logs(dcr: &Value, os: RecordedVmOs, out: &mut VmDcrLogs) {
     }
 }
 
-fn checked_inc(count: &mut usize) -> bool {
-    match count.checked_add(1) {
-        Some(next) => {
-            *count = next;
-            true
-        }
-        None => false,
-    }
-}
-
 fn unique_key(seen: &mut HashSet<String>, base: String, index: usize) -> String {
     if seen.insert(base.clone()) {
         base
@@ -944,13 +1011,47 @@ fn join_or_none(items: &[String]) -> String {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AlertRuleEnabled {
+    True,
+    False,
+    Unknown,
+}
+
 struct ParsedAlertRule {
     display_label: String,
     obs_key: String,
-    recorded: RecordedAlertRule,
+    names: Vec<String>,
+    enabled: AlertRuleEnabled,
+    has_action_groups: bool,
+    scopes: Vec<String>,
+    target_resource_types: Vec<String>,
+    target_resource_types_empty: bool,
+    targets_log_analytics_workspaces: bool,
     evaluation_frequency: String,
     window_size: String,
     action_groups: Vec<String>,
+}
+
+impl ParsedAlertRule {
+    fn is_non_compliant(&self) -> bool {
+        self.enabled == AlertRuleEnabled::False || !self.has_action_groups || self.scopes.is_empty()
+    }
+
+    fn is_unknown_enabled(&self) -> bool {
+        !self.is_non_compliant() && self.enabled == AlertRuleEnabled::Unknown
+    }
+
+    fn covers_workspace(&self, workspace_id: &str) -> bool {
+        self.scopes.iter().any(|scope| {
+            scope_covers_workspace(
+                scope,
+                self.target_resource_types_empty,
+                self.targets_log_analytics_workspaces,
+                workspace_id,
+            )
+        })
+    }
 }
 
 #[derive(Default)]
@@ -1080,7 +1181,9 @@ pub(super) fn evaluate(
                 has_alert_rules_gap: false,
                 has_unresolved_vm,
                 running_vms: Vec::new(),
-                alert_rules: Vec::new(),
+                alert_patterns: Vec::new(),
+                active_covered_workspaces: Vec::new(),
+                unknown_enabled_covered_workspaces: Vec::new(),
             },
         )));
         return eval;
@@ -1103,10 +1206,15 @@ pub(super) fn evaluate(
 
     let policy = ResolvedPolicy::from_settings(settings);
 
-    // Parse subscription Scheduled Query Rules (never reading or storing KQL query bodies)
+    // Parse subscription Scheduled Query Rules (never reading or storing KQL query bodies).
+    // Only LogAlert rules (omitted/null or "LogAlert" kind) are alerting rules; LogToMetric and
+    // unrecognized kinds are excluded as non-alerting.
     let mut parsed_rules: Vec<ParsedAlertRule> = Vec::new();
-    let mut recorded_rules_set: BTreeSet<RecordedAlertRule> = BTreeSet::new();
     for (r_idx, rule_item) in snapshot.scheduled_query_rules.items.iter().enumerate() {
+        match parse_alert_rule_kind(rule_item) {
+            AlertRuleKind::LogAlert => {}
+            AlertRuleKind::LogToMetric | AlertRuleKind::Other => continue,
+        }
         let props = properties(rule_item);
         let raw_name = rule_item["name"]
             .as_str()
@@ -1145,9 +1253,9 @@ pub(super) fn evaluate(
             (None, None) => unreachable!(),
         };
         let enabled = match props["enabled"].as_bool() {
-            Some(true) => RecordedRuleEnabled::True,
-            Some(false) => RecordedRuleEnabled::False,
-            None => RecordedRuleEnabled::Unknown,
+            Some(true) => AlertRuleEnabled::True,
+            Some(false) => AlertRuleEnabled::False,
+            None => AlertRuleEnabled::Unknown,
         };
         let scopes: Vec<String> = props["scopes"]
             .as_array()
@@ -1155,10 +1263,24 @@ pub(super) fn evaluate(
             .flatten()
             .filter_map(Value::as_str)
             .map(normalize_arm_id)
-            .filter(|s| !s.is_empty())
+            .filter(|s| !s.is_empty() && !s.ends_with('/'))
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
+        let target_resource_types: Vec<String> = props["targetResourceTypes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(normalize)
+            .filter(|t| !t.is_empty())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let target_resource_types_empty = target_resource_types.is_empty();
+        let targets_log_analytics_workspaces = target_resource_types
+            .iter()
+            .any(|t| t == LOG_ANALYTICS_WORKSPACE_TYPE);
         let action_groups: Vec<String> = props["actions"]["actionGroups"]
             .as_array()
             .into_iter()
@@ -1181,17 +1303,16 @@ pub(super) fn evaluate(
             .unwrap_or("not reported")
             .to_owned();
 
-        let recorded = RecordedAlertRule {
+        parsed_rules.push(ParsedAlertRule {
+            display_label,
+            obs_key: rule_key,
             names: names_set.into_iter().collect(),
             enabled,
             has_action_groups: !action_groups.is_empty(),
             scopes,
-        };
-        recorded_rules_set.insert(recorded.clone());
-        parsed_rules.push(ParsedAlertRule {
-            display_label,
-            obs_key: rule_key,
-            recorded,
+            target_resource_types,
+            target_resource_types_empty,
+            targets_log_analytics_workspaces,
             evaluation_frequency,
             window_size,
             action_groups,
@@ -1199,20 +1320,20 @@ pub(super) fn evaluate(
     }
 
     // Evaluate Scheduled Query Rules against required_scheduled_query_rules patterns
+    let mut alert_patterns: Vec<RecordedAlertPatternStatus> = Vec::new();
     let mut matched_rule_indices: HashSet<usize> = HashSet::new();
-    let mut active_matching_scopes: Vec<Vec<String>> = Vec::new();
-    let mut unknown_enabled_matching_scopes: Vec<Vec<String>> = Vec::new();
     if let Some(patterns) = &policy.required_alert_rules {
-        for (p_idx, pat) in patterns.iter().enumerate() {
+        let normalized_patterns: Vec<String> = patterns
+            .iter()
+            .map(|pat| normalize(pat))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        for (p_idx, pat) in normalized_patterns.into_iter().enumerate() {
             let matching: Vec<usize> = parsed_rules
                 .iter()
                 .enumerate()
-                .filter(|(_, pr)| {
-                    pr.recorded
-                        .names
-                        .iter()
-                        .any(|name| action_matches(pat, name))
-                })
+                .filter(|(_, pr)| pr.names.iter().any(|name| action_matches(&pat, name)))
                 .map(|(idx, _)| idx)
                 .collect();
             if matching.is_empty() {
@@ -1236,38 +1357,69 @@ pub(super) fn evaluate(
                         ),
                     ));
                 }
+                alert_patterns.push(RecordedAlertPatternStatus {
+                    pattern: pat,
+                    matched: false,
+                    has_non_compliant_rule: false,
+                    has_unknown_enabled_rule: false,
+                });
                 continue;
             }
+            let mut has_non_compliant_rule = false;
+            let mut has_unknown_enabled_rule = false;
             for idx in matching {
                 matched_rule_indices.insert(idx);
+                let pr = &parsed_rules[idx];
+                if pr.is_non_compliant() {
+                    has_non_compliant_rule = true;
+                } else if pr.is_unknown_enabled() {
+                    has_unknown_enabled_rule = true;
+                }
             }
+            alert_patterns.push(RecordedAlertPatternStatus {
+                pattern: pat,
+                matched: true,
+                has_non_compliant_rule,
+                has_unknown_enabled_rule,
+            });
         }
     }
 
+    let mut active_matching_rules: Vec<usize> = Vec::new();
+    let mut unknown_enabled_matching_rules: Vec<usize> = Vec::new();
+    let mut observed_rule_facts: Vec<(String, String, String)> = Vec::new();
     for (idx, pr) in parsed_rules.iter().enumerate() {
-        let enabled_str = match pr.recorded.enabled {
-            RecordedRuleEnabled::True => "true",
-            RecordedRuleEnabled::False => "false",
-            RecordedRuleEnabled::Unknown => "not reported",
+        let enabled_str = match pr.enabled {
+            AlertRuleEnabled::True => "true",
+            AlertRuleEnabled::False => "false",
+            AlertRuleEnabled::Unknown => "not reported",
         };
         let is_required_match = matched_rule_indices.contains(&idx);
+        let target_types_part = if pr.target_resource_types.is_empty() {
+            String::new()
+        } else {
+            format!(
+                ", targetResourceTypes=[{}]",
+                pr.target_resource_types.join(", ")
+            )
+        };
         let base_evidence = format!(
-            "{}: enabled={enabled_str}, scopes=[{}], evaluationFrequency={}, windowSize={}, actionGroups=[{}], readAt={read_time}",
+            "{}: enabled={enabled_str}, scopes=[{}]{target_types_part}, evaluationFrequency={}, windowSize={}, actionGroups=[{}], readAt={read_time}",
             pr.display_label,
-            join_or_none(&pr.recorded.scopes),
+            join_or_none(&pr.scopes),
             pr.evaluation_frequency,
             pr.window_size,
             join_or_none(&pr.action_groups),
         );
         if is_required_match {
             let mut problems: Vec<&str> = Vec::new();
-            if pr.recorded.enabled == RecordedRuleEnabled::False {
+            if pr.enabled == AlertRuleEnabled::False {
                 problems.push("enabled is false");
             }
-            if !pr.recorded.has_action_groups {
+            if !pr.has_action_groups {
                 problems.push("actions.actionGroups is empty");
             }
-            if pr.recorded.scopes.is_empty() {
+            if pr.scopes.is_empty() {
                 problems.push("scopes is empty");
             }
             if !problems.is_empty() {
@@ -1280,16 +1432,16 @@ pub(super) fn evaluate(
                         problems.join(", ")
                     ),
                 ));
-            } else if pr.recorded.enabled == RecordedRuleEnabled::Unknown {
+            } else if pr.is_unknown_enabled() {
                 eval.undecided();
-                unknown_enabled_matching_scopes.push(pr.recorded.scopes.clone());
+                unknown_enabled_matching_rules.push(idx);
                 undecided_facts.push((
                     pr.obs_key.clone(),
                     "Unverified Scheduled Query Rule".to_owned(),
                     format!("{base_evidence}; enabled state was not reported."),
                 ));
             } else {
-                active_matching_scopes.push(pr.recorded.scopes.clone());
+                active_matching_rules.push(idx);
                 passing_facts.push((
                     pr.obs_key.clone(),
                     "Scheduled Query Rule".to_owned(),
@@ -1297,7 +1449,7 @@ pub(super) fn evaluate(
                 ));
             }
         } else {
-            passing_facts.push((
+            observed_rule_facts.push((
                 pr.obs_key.clone(),
                 "Scheduled Query Rule".to_owned(),
                 format!("{base_evidence}; observed subscription rule."),
@@ -1305,19 +1457,22 @@ pub(super) fn evaluate(
         }
     }
 
+    let workspace_covered_by_active = |ws_id: &str| -> bool {
+        active_matching_rules
+            .iter()
+            .any(|&idx| parsed_rules[idx].covers_workspace(ws_id))
+    };
     let workspace_monitored = |ws_id: &str| -> bool {
         policy
             .siem_workspaces
             .as_ref()
             .is_some_and(|siem| siem.iter().any(|id| id == ws_id))
-            || active_matching_scopes
-                .iter()
-                .any(|scopes| scopes.iter().any(|s| scope_covers_workspace(s, ws_id)))
+            || workspace_covered_by_active(ws_id)
     };
     let workspace_maybe_monitored = |ws_id: &str| -> bool {
-        unknown_enabled_matching_scopes
+        unknown_enabled_matching_rules
             .iter()
-            .any(|scopes| scopes.iter().any(|s| scope_covers_workspace(s, ws_id)))
+            .any(|&idx| parsed_rules[idx].covers_workspace(ws_id))
     };
 
     // Index local DCRs by normalized ARM ID
@@ -1853,14 +2008,40 @@ pub(super) fn evaluate(
     eval.trimmable.extend(failing_facts);
     eval.trimmable.extend(undecided_facts);
     eval.trimmable.extend(passing_facts);
+    eval.trimmable.extend(observed_rule_facts);
+
+    let running_vms: Vec<RecordedVm> = recorded_vms_set.into_iter().collect();
+    let vm_workspaces: BTreeSet<&str> = running_vms
+        .iter()
+        .flat_map(|vm| {
+            vm.windows_logs
+                .iter()
+                .map(|ws| ws.workspace_id.as_str())
+                .chain(vm.syslog.iter().map(|ws| ws.workspace_id.as_str()))
+        })
+        .collect();
+    let active_covered_workspaces: Vec<String> = vm_workspaces
+        .iter()
+        .copied()
+        .filter(|ws_id| workspace_covered_by_active(ws_id))
+        .map(str::to_owned)
+        .collect();
+    let unknown_enabled_covered_workspaces: Vec<String> = vm_workspaces
+        .iter()
+        .copied()
+        .filter(|ws_id| workspace_maybe_monitored(ws_id))
+        .map(str::to_owned)
+        .collect();
 
     let inputs = ServerLogAlertsInputs {
         has_source_gap,
         has_dcr_list_gap,
         has_alert_rules_gap,
         has_unresolved_vm,
-        running_vms: recorded_vms_set.into_iter().collect(),
-        alert_rules: recorded_rules_set.into_iter().collect(),
+        running_vms,
+        alert_patterns,
+        active_covered_workspaces,
+        unknown_enabled_covered_workspaces,
     };
     eval.judged = Some(to_judged_value(&ServerLogAlertsJudged::Evaluated(inputs)));
     eval
@@ -2036,6 +2217,49 @@ mod tests {
                 }
             }
         })
+    }
+
+    fn alert_rule_with_types(
+        name: &str,
+        enabled: bool,
+        scopes: &[&str],
+        target_types: Option<&[&str]>,
+        kind: Option<Value>,
+        action_groups: &[&str],
+    ) -> Value {
+        let mut rule = alert_rule(name, enabled, scopes, action_groups);
+        if let Some(types) = target_types {
+            rule["properties"]["targetResourceTypes"] = json!(types);
+        }
+        if let Some(kind_val) = kind {
+            rule["kind"] = kind_val;
+        }
+        rule
+    }
+
+    fn readdress(mut bundle: portable::Bundle) -> portable::Bundle {
+        let mut doc = bundle.record.clone();
+        doc.sort_all_objects();
+        let digest = Sha256::digest(serde_json::to_vec(&doc).unwrap());
+        bundle.check_id = format!("{}-{digest:x}", RULE.check_prefix);
+        bundle
+    }
+
+    fn assert_tampered_refused(bundle: portable::Bundle) {
+        assert!(readdress(bundle).replay_judged([RULE], &[JUDGE]).is_err());
+    }
+
+    fn assert_fits_and_verifies(check: &CheckResult, expected: Outcome) -> portable::Bundle {
+        assert_eq!(check.outcome(), expected);
+        assert!(portable::fits("northwind", check));
+        let bundle = portable::export("northwind", check).unwrap();
+        let bytes = serde_json::to_vec(&bundle).unwrap();
+        assert!(bytes.len() <= portable::MAX_BYTES);
+        let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
+        let verified =
+            portable::verify_judged(bytes.as_slice(), &digest, [RULE], &[JUDGE]).unwrap();
+        assert_eq!(verified.outcome, expected);
+        bundle
     }
 
     fn compliant_snapshot() -> Snapshot {
@@ -2649,24 +2873,120 @@ mod tests {
             }
         );
 
+        // PARAMETER_INPUTS wires required_linux_syslog_facilities as MultiChoice with all options
+        assert_eq!(PARAMETER_INPUTS.len(), 1);
+        assert_eq!(PARAMETER_INPUTS[0].rule_id, RULE.id);
+        assert_eq!(
+            PARAMETER_INPUTS[0].key,
+            REQUIRED_LINUX_SYSLOG_FACILITIES.key
+        );
+        assert_eq!(PARAMETER_INPUTS[0].input.control, Control::MultiChoice);
+        assert_eq!(PARAMETER_INPUTS[0].input.bounds, None);
+        assert_eq!(PARAMETER_INPUTS[0].input.options, SYSLOG_FACILITIES);
+        for &facility in SYSLOG_FACILITIES {
+            assert!(REQUIRED_LINUX_SYSLOG_FACILITIES.accepts(&SettingValue::Names {
+                names: vec![facility.to_owned()],
+            }));
+        }
+
         // Tampered replay (forged outcome re-addressed with matching digest) must be refused!
         let check = run_check(&compliant_snapshot(), &settings_with_rules(&["sec-*"]));
         let mut bundle = portable::export("northwind", &check).unwrap();
         bundle.record["outcome"] = json!("failed");
-        let mut doc = bundle.record.clone();
-        doc.sort_all_objects();
-        let digest = Sha256::digest(serde_json::to_vec(&doc).unwrap());
-        bundle.check_id = format!("{}-{digest:x}", RULE.check_prefix);
-        assert!(bundle.replay_judged([RULE], &[JUDGE]).is_err());
+        assert_tampered_refused(bundle);
 
-        // Tampered judged payload (unsorted alert rule names) must be refused!
-        let mut bundle2 = portable::export("northwind", &check).unwrap();
-        bundle2.record["judged"]["data"]["alertRules"][0]["names"] = json!(["z-rule", "a-rule"]);
-        let mut doc2 = bundle2.record.clone();
-        doc2.sort_all_objects();
-        let digest2 = Sha256::digest(serde_json::to_vec(&doc2).unwrap());
-        bundle2.check_id = format!("{}-{digest2:x}", RULE.check_prefix);
-        assert!(bundle2.replay_judged([RULE], &[JUDGE]).is_err());
+        // Tampered alertPatterns: unsorted patterns must be refused!
+        let two_pat_check = run_check(
+            &compliant_snapshot(),
+            &settings_with_rules(&["sec-lin-alert", "sec-win-alert"]),
+        );
+        let mut unsorted_pats = portable::export("northwind", &two_pat_check).unwrap();
+        unsorted_pats.record["judged"]["data"]["alertPatterns"] = json!([
+            {
+                "pattern": "sec-win-alert",
+                "matched": true,
+                "hasNonCompliantRule": false,
+                "hasUnknownEnabledRule": false
+            },
+            {
+                "pattern": "sec-lin-alert",
+                "matched": true,
+                "hasNonCompliantRule": false,
+                "hasUnknownEnabledRule": false
+            }
+        ]);
+        assert_tampered_refused(unsorted_pats);
+
+        // Tampered alertPatterns: mismatched pattern vs recorded settings must be refused!
+        let mut wrong_pat = portable::export("northwind", &check).unwrap();
+        wrong_pat.record["judged"]["data"]["alertPatterns"][0]["pattern"] = json!("other-*");
+        assert_tampered_refused(wrong_pat);
+
+        // Tampered alertPatterns: unmatched pattern with non-compliant flag must be refused!
+        let mut bad_unmatched = portable::export("northwind", &check).unwrap();
+        bad_unmatched.record["judged"]["data"]["alertPatterns"][0]["matched"] = json!(false);
+        bad_unmatched.record["judged"]["data"]["alertPatterns"][0]["hasNonCompliantRule"] =
+            json!(true);
+        assert_tampered_refused(bad_unmatched);
+
+        // Tampered activeCoveredWorkspaces: workspace not present in runningVms must be refused!
+        let mut foreign_ws = portable::export("northwind", &check).unwrap();
+        foreign_ws.record["judged"]["data"]["activeCoveredWorkspaces"] =
+            json!([normalize_arm_id(LAW_SIEM)]);
+        assert_tampered_refused(foreign_ws);
+
+        // Tampered activeCoveredWorkspaces: unsorted workspaces must be refused!
+        let mut unsorted_ws = portable::export("northwind", &check).unwrap();
+        unsorted_ws.record["judged"]["data"]["activeCoveredWorkspaces"] =
+            json!([normalize_arm_id(LAW_WIN), normalize_arm_id(LAW_LIN)]);
+        assert_tampered_refused(unsorted_ws);
+
+        // Tampered activeCoveredWorkspaces: non-empty when no pattern matched must be refused!
+        let mut snap_unmatched = compliant_snapshot();
+        snap_unmatched.scheduled_query_rules.items.clear();
+        let unmatched_check = run_check(&snap_unmatched, &settings_with_rules(&["sec-*"]));
+        let mut fake_active_ws = portable::export("northwind", &unmatched_check).unwrap();
+        fake_active_ws.record["judged"]["data"]["activeCoveredWorkspaces"] =
+            json!([normalize_arm_id(LAW_WIN)]);
+        assert_tampered_refused(fake_active_ws);
+
+        // Tampered unknownEnabledCoveredWorkspaces: non-empty without hasUnknownEnabledRule!
+        let mut fake_unknown_ws = portable::export("northwind", &check).unwrap();
+        fake_unknown_ws.record["judged"]["data"]["unknownEnabledCoveredWorkspaces"] =
+            json!([normalize_arm_id(LAW_WIN)]);
+        assert_tampered_refused(fake_unknown_ws);
+
+        // Tampered SIEM-only record: non-empty alertPatterns or covered workspaces must be refused!
+        let mut snap_siem = compliant_snapshot();
+        snap_siem.data_collection_rules.items = vec![
+            win_dcr(DCR_WIN, "dcr-win-siem", &["Security!*"], LAW_SIEM),
+            lin_dcr(
+                DCR_LIN,
+                "dcr-lin-siem",
+                &["auth", "authpriv", "syslog"],
+                LAW_SIEM,
+            ),
+        ];
+        let siem_check = run_check(&snap_siem, &settings_with_siem(&[LAW_SIEM]));
+
+        let mut siem_with_pat = portable::export("northwind", &siem_check).unwrap();
+        siem_with_pat.record["judged"]["data"]["alertPatterns"] = json!([{
+            "pattern": "sec-*",
+            "matched": true,
+            "hasNonCompliantRule": false,
+            "hasUnknownEnabledRule": false
+        }]);
+        assert_tampered_refused(siem_with_pat);
+
+        let mut siem_with_ws = portable::export("northwind", &siem_check).unwrap();
+        siem_with_ws.record["judged"]["data"]["activeCoveredWorkspaces"] =
+            json!([normalize_arm_id(LAW_SIEM)]);
+        assert_tampered_refused(siem_with_ws);
+
+        let mut siem_with_unknown_ws = portable::export("northwind", &siem_check).unwrap();
+        siem_with_unknown_ws.record["judged"]["data"]["unknownEnabledCoveredWorkspaces"] =
+            json!([normalize_arm_id(LAW_SIEM)]);
+        assert_tampered_refused(siem_with_unknown_ws);
     }
 
     struct PaginatedMockFetch {
@@ -2795,7 +3115,7 @@ mod tests {
         assert_replays(&check, Outcome::Passed);
 
         // Now simulate truncated pagination (repeated nextLink loop) -> PaginationGap -> InsufficientEvidence
-        let mut loop_gets = fetch.gets;
+        let mut loop_gets = fetch.gets.clone();
         loop_gets.insert(
             page2_url.clone(),
             Ok(json!({
@@ -2811,6 +3131,32 @@ mod tests {
         );
         let loop_check = run_check(&loop_snap, &settings);
         assert_replays(&loop_check, Outcome::InsufficientEvidence);
+
+        // Now simulate cross-subscription DCR returning HTTP 403 (PermissionDenied) through
+        // collect::snapshot -> InsufficientEvidence with MissingPermission coverage reason.
+        let mut denied_gets = fetch.gets;
+        denied_gets.insert(
+            format!(
+                "{RESOURCE_MANAGER}{DCR_REMOTE}?api-version={}",
+                collect::MONITOR_DCR_API
+            ),
+            Err(SourceError::PermissionDenied),
+        );
+        let denied_fetch = PaginatedMockFetch { gets: denied_gets };
+        let denied_snap = collect::snapshot(&denied_fetch, SUB, TENANT, &e8, now).await;
+        assert_eq!(
+            denied_snap.referenced_dcrs.get(&normalize_arm_id(DCR_REMOTE)),
+            Some(&Err(SourceError::PermissionDenied))
+        );
+        let denied_check = run_check(&denied_snap, &settings);
+        assert_replays(&denied_check, Outcome::InsufficientEvidence);
+        assert!(
+            denied_check
+                .collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::MissingPermission)
+        );
     }
 
     #[test]
@@ -2884,5 +3230,333 @@ mod tests {
         let text = all_details(&check_appgw);
         assert!(text.contains("internet-facing (ISM-1906): 3 (1 Windows, 2 Linux; 3 compliant, 0 non-compliant, 0 unverified)"));
         assert!(text.contains("non-internet-facing (ISM-1907): 1 (1 Windows, 0 Linux; 1 compliant, 0 non-compliant, 0 unverified)"));
+    }
+
+    #[test]
+    fn target_resource_types_and_log_to_metric_rules_evaluated_and_replayed() {
+        let settings = settings_with_rules(&["sec-*"]);
+        let sub_scope = format!("/subscriptions/{SUB}");
+        let rg_scope = format!("/subscriptions/{SUB}/resourceGroups/nw-ops");
+
+        // Direct unit checks on parse_alert_rule_kind for all kind shapes
+        assert_eq!(parse_alert_rule_kind(&json!({})), AlertRuleKind::LogAlert);
+        assert_eq!(
+            parse_alert_rule_kind(&json!({ "kind": null })),
+            AlertRuleKind::LogAlert
+        );
+        assert_eq!(
+            parse_alert_rule_kind(&json!({ "kind": " LogAlert " })),
+            AlertRuleKind::LogAlert
+        );
+        assert_eq!(
+            parse_alert_rule_kind(&json!({ "kind": "LogToMetric" })),
+            AlertRuleKind::LogToMetric
+        );
+        assert_eq!(
+            parse_alert_rule_kind(&json!({ "kind": "" })),
+            AlertRuleKind::Other
+        );
+        assert_eq!(
+            parse_alert_rule_kind(&json!({ "kind": "   " })),
+            AlertRuleKind::Other
+        );
+        assert_eq!(
+            parse_alert_rule_kind(&json!({ "kind": 123 })),
+            AlertRuleKind::Other
+        );
+
+        // 1. Sub-scoped rule targeting KeyVault vaults does NOT cover Log Analytics -> Failed
+        let mut snap_kv = compliant_snapshot();
+        snap_kv.scheduled_query_rules.items = vec![alert_rule_with_types(
+            "sec-kv-alert",
+            true,
+            &[sub_scope.as_str()],
+            Some(&["Microsoft.KeyVault/vaults"]),
+            Some(json!("LogAlert")),
+            &[AG_SEC],
+        )];
+        let check_kv = run_check(&snap_kv, &settings);
+        assert_replays(&check_kv, Outcome::Failed);
+        let kv_details = all_details(&check_kv);
+        assert!(kv_details.contains("targetResourceTypes=[microsoft.keyvault/vaults]"));
+
+        // 2. Sub-scoped rule targeting Log Analytics workspaces covers both workspaces -> Passed
+        let mut snap_sub_law = compliant_snapshot();
+        snap_sub_law.scheduled_query_rules.items = vec![alert_rule_with_types(
+            "sec-law-sub-alert",
+            true,
+            &[sub_scope.as_str()],
+            Some(&["Microsoft.OperationalInsights/workspaces"]),
+            Some(json!("LogAlert")),
+            &[AG_SEC],
+        )];
+        let check_sub_law = run_check(&snap_sub_law, &settings);
+        assert_replays(&check_sub_law, Outcome::Passed);
+        let sub_law_details = all_details(&check_sub_law);
+        let expected_type = "targetResourceTypes=[microsoft.operationalinsights/workspaces]";
+        assert!(sub_law_details.contains(expected_type));
+
+        // 3. RG-scoped rule with omitted or empty targetResourceTypes -> Failed
+        let empty: &[&str] = &[];
+        for empty_types in [None, Some(empty)] {
+            let mut snap_rg = compliant_snapshot();
+            snap_rg.scheduled_query_rules.items = vec![alert_rule_with_types(
+                "sec-rg-untyped",
+                true,
+                &[rg_scope.as_str()],
+                empty_types,
+                None,
+                &[AG_SEC],
+            )];
+            assert_replays(&run_check(&snap_rg, &settings), Outcome::Failed);
+        }
+
+        // 4. Exact workspace-scoped rule with unrelated targetResourceTypes -> Failed
+        let mut snap_exact_wrong_type = compliant_snapshot();
+        snap_exact_wrong_type.scheduled_query_rules.items = vec![
+            alert_rule_with_types(
+                "sec-win-wrong-type",
+                true,
+                &[LAW_WIN],
+                Some(&["Microsoft.KeyVault/vaults"]),
+                Some(json!("LogAlert")),
+                &[AG_SEC],
+            ),
+            alert_rule_with_types(
+                "sec-lin-alert",
+                true,
+                &[LAW_LIN],
+                None,
+                Some(json!("LogAlert")),
+                &[AG_SEC],
+            ),
+        ];
+        assert_replays(
+            &run_check(&snap_exact_wrong_type, &settings),
+            Outcome::Failed,
+        );
+
+        // 5. LogToMetric rule (empty actionGroups) alongside active LogAlert rules -> Passed
+        let mut snap_with_metric = compliant_snapshot();
+        let metric_rule = alert_rule_with_types(
+            "sec-metrics",
+            true,
+            &[LAW_WIN],
+            None,
+            Some(json!("LogToMetric")),
+            &[],
+        );
+        snap_with_metric.scheduled_query_rules.items.push(metric_rule);
+        assert_replays(&run_check(&snap_with_metric, &settings), Outcome::Passed);
+
+        // 6. LogToMetric rule as the ONLY rule matching sec-* -> Failed
+        let mut snap_only_metric = compliant_snapshot();
+        snap_only_metric.scheduled_query_rules.items = vec![alert_rule_with_types(
+            "sec-metrics",
+            true,
+            &[LAW_WIN, LAW_LIN],
+            None,
+            Some(json!("LogToMetric")),
+            &[AG_SEC],
+        )];
+        assert_replays(&run_check(&snap_only_metric, &settings), Outcome::Failed);
+
+        // 7. Empty, whitespace, or non-string kind treated as Other (excluded as non-alerting)
+        for bad_kind_val in [json!(""), json!("   "), json!(123)] {
+            let mut snap_only_other = compliant_snapshot();
+            snap_only_other.scheduled_query_rules.items = vec![alert_rule_with_types(
+                "sec-bad-kind",
+                true,
+                &[LAW_WIN, LAW_LIN],
+                None,
+                Some(bad_kind_val.clone()),
+                &[AG_SEC],
+            )];
+            assert_replays(&run_check(&snap_only_other, &settings), Outcome::Failed);
+
+            let mut snap_with_other = compliant_snapshot();
+            let other_rule = alert_rule_with_types(
+                "sec-bad-kind",
+                false,
+                &[LAW_WIN],
+                None,
+                Some(bad_kind_val),
+                &[],
+            );
+            snap_with_other.scheduled_query_rules.items.push(other_rule);
+            assert_replays(&run_check(&snap_with_other, &settings), Outcome::Passed);
+        }
+    }
+
+    #[test]
+    fn large_scheduled_query_rule_sets_fit_portable_max_bytes_and_replay() {
+        let unrelated_rules: Vec<Value> = (0..350usize)
+            .map(|i| {
+                alert_rule(
+                    &format!("ops-metric-alert-{i:04}"),
+                    true,
+                    &[LAW_WIN],
+                    &[AG_SEC],
+                )
+            })
+            .collect();
+
+        // 1. 350 unrelated Scheduled Query Rules in SIEM-only mode -> fits & verifies cleanly;
+        //    alertPatterns and covered workspace fields omitted in judged JSON.
+        let mut snap_siem = compliant_snapshot();
+        snap_siem.data_collection_rules.items = vec![
+            win_dcr(DCR_WIN, "dcr-win-siem", &["Security!*"], LAW_SIEM),
+            lin_dcr(
+                DCR_LIN,
+                "dcr-lin-siem",
+                &["auth", "authpriv", "syslog"],
+                LAW_SIEM,
+            ),
+        ];
+        snap_siem.scheduled_query_rules.items = unrelated_rules.clone();
+        let check_siem = run_check(&snap_siem, &settings_with_siem(&[LAW_SIEM]));
+        let bundle_siem = assert_fits_and_verifies(&check_siem, Outcome::Passed);
+        let judged_siem = &bundle_siem.record["judged"]["data"];
+        assert!(judged_siem.get("alertPatterns").is_none());
+        assert!(judged_siem.get("activeCoveredWorkspaces").is_none());
+        assert!(judged_siem.get("unknownEnabledCoveredWorkspaces").is_none());
+        assert!(
+            check_siem
+                .observations()
+                .iter()
+                .any(|o| o.key == "observations-not-listed")
+        );
+
+        // 2. 350 unrelated rules + 2 matching sec-* rules -> fits & verifies cleanly.
+        let mut snap_mixed = compliant_snapshot();
+        snap_mixed.scheduled_query_rules.items.extend(unrelated_rules);
+        let settings_sec = settings_with_rules(&["sec-*"]);
+        let check_mixed = run_check(&snap_mixed, &settings_sec);
+        let bundle_mixed = assert_fits_and_verifies(&check_mixed, Outcome::Passed);
+        let judged_mixed = &bundle_mixed.record["judged"]["data"];
+        assert_eq!(judged_mixed["alertPatterns"].as_array().unwrap().len(), 1);
+        let mixed_ws = judged_mixed["activeCoveredWorkspaces"].as_array().unwrap();
+        assert_eq!(mixed_ws.len(), 2);
+
+        // 3. 350 rules ALL matching sec-* -> O(P + W) judged inputs stay compact, fits & verifies!
+        let mut snap_all_match = compliant_snapshot();
+        snap_all_match.scheduled_query_rules.items = (0..350usize)
+            .map(|i| {
+                let ws = if i.is_multiple_of(2) {
+                    LAW_WIN
+                } else {
+                    LAW_LIN
+                };
+                alert_rule(&format!("sec-bulk-alert-{i:04}"), true, &[ws], &[AG_SEC])
+            })
+            .collect();
+        let check_all = run_check(&snap_all_match, &settings_sec);
+        let bundle_all = assert_fits_and_verifies(&check_all, Outcome::Passed);
+        let judged_all = &bundle_all.record["judged"]["data"];
+        assert_eq!(judged_all["alertPatterns"].as_array().unwrap().len(), 1);
+        let all_ws = judged_all["activeCoveredWorkspaces"].as_array().unwrap();
+        assert_eq!(all_ws.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn arm_id_trailing_space_slash_and_dcra_trailing_slash_normalize_and_replay() {
+        let settings = settings_with_rules(&["sec-*"]);
+
+        // 1. Workspace ID and alert rule scope with trailing " /" normalize without leaving
+        //    trailing spaces and verify cleanly via portable::verify_judged.
+        let mut snap = compliant_snapshot();
+        let law_win_dirty = format!("{LAW_WIN} /");
+        let law_lin_dirty = format!("{LAW_LIN} /");
+        snap.data_collection_rules.items = vec![
+            win_dcr(DCR_WIN, "dcr-win-sec", &["Security!*"], &law_win_dirty),
+            lin_dcr(
+                DCR_LIN,
+                "dcr-lin-sec",
+                &["auth", "authpriv", "syslog"],
+                &law_lin_dirty,
+            ),
+        ];
+        snap.scheduled_query_rules.items = vec![
+            alert_rule("sec-win-alert", true, &[law_win_dirty.as_str()], &[AG_SEC]),
+            alert_rule("sec-lin-alert", true, &[law_lin_dirty.as_str()], &[AG_SEC]),
+        ];
+        let check = run_check(&snap, &settings);
+        assert_fits_and_verifies(&check, Outcome::Passed);
+
+        // 2. Cross-subscription DCRA with trailing "/" resolves via collect::snapshot and passes.
+        let now = fixed_now();
+        let mut gets = HashMap::new();
+        gets.insert(
+            format!(
+                "{RESOURCE_MANAGER}/subscriptions/{SUB}?api-version={}",
+                collect::SUBSCRIPTIONS_API
+            ),
+            Ok(json!({
+                "subscriptionId": SUB,
+                "displayName": "Northwind Production",
+                "tenantId": TENANT,
+                "state": "Enabled"
+            })),
+        );
+        gets.insert(
+            format!(
+                "{RESOURCE_MANAGER}/subscriptions/{SUB}/providers/Microsoft.Compute/virtualMachines?api-version={}",
+                collect::COMPUTE_API
+            ),
+            Ok(json!({
+                "value": [vm_json(VM_LIN_INT, "nw-lin-app", "Linux", Some(NIC_LIN_INT))]
+            })),
+        );
+        gets.insert(
+            format!(
+                "{RESOURCE_MANAGER}{VM_LIN_INT}/instanceView?api-version={}",
+                collect::COMPUTE_API
+            ),
+            running_view(),
+        );
+        gets.insert(
+            format!(
+                "{RESOURCE_MANAGER}{VM_LIN_INT}/providers/Microsoft.Insights/dataCollectionRuleAssociations?api-version={}",
+                collect::MONITOR_DCR_API
+            ),
+            Ok(json!({
+                "value": [{
+                    "name": "a-trailing-slash",
+                    "properties": { "dataCollectionRuleId": format!("{DCR_REMOTE}/") }
+                }]
+            })),
+        );
+        gets.insert(
+            format!(
+                "{RESOURCE_MANAGER}{DCR_REMOTE}?api-version={}",
+                collect::MONITOR_DCR_API
+            ),
+            Ok(lin_dcr(
+                DCR_REMOTE,
+                "dcr-central-sec",
+                &["auth", "authpriv", "syslog"],
+                LAW_LIN,
+            )),
+        );
+        gets.insert(
+            format!(
+                "{RESOURCE_MANAGER}/subscriptions/{SUB}/providers/Microsoft.Insights/scheduledQueryRules?api-version={SCHEDULED_QUERY_RULES_API}"
+            ),
+            Ok(json!({
+                "value": [alert_rule("sec-lin-alert", true, &[LAW_LIN], &[AG_SEC])]
+            })),
+        );
+
+        let fetch = PaginatedMockFetch { gets };
+        let e8 = EssentialEightSettings::defaults();
+        let collected = collect::snapshot(&fetch, SUB, TENANT, &e8, now).await;
+        assert!(
+            collected
+                .referenced_dcrs
+                .get(&normalize_arm_id(DCR_REMOTE))
+                .is_some_and(Result::is_ok)
+        );
+        let collected_check = run_check(&collected, &settings);
+        assert_fits_and_verifies(&collected_check, Outcome::Passed);
     }
 }

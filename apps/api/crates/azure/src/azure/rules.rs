@@ -75,6 +75,7 @@ pub const PARAMETER_INPUTS: &[crate::test_settings::RuleParameterInput] = &[
     defender_alerts::PARAMETER_INPUTS[3],
     defender_alerts::PARAMETER_INPUTS[4],
     event_log_immutability::PARAMETER_INPUTS[0],
+    server_log_alerts::PARAMETER_INPUTS[0],
 ];
 
 pub const JUDGES: [crate::connector_contract::portable::Judge; 12] = [
