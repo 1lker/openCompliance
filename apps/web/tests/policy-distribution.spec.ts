@@ -1929,3 +1929,115 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   settingsReleaseResolve();
   await expect(notifications(page).getByText("Distribution settings saved.", { exact: true })).toHaveCount(0);
 });
+
+test("directory sync surfaces skipped multi-HR conflicts and clears them on a clean resync", async ({ page }) => {
+  await routePolicyBase(page);
+
+  const recipients = makeRound1Recipients();
+  const summary = makeRoundSummary("801", 1, recipients, "initial");
+  const detail: RoundDetail = {
+    access: operator,
+    round: summary,
+    recipients,
+    events: [],
+    snapshotHistory: [summary],
+    snapshotHistoryTotal: 1,
+    nextHistoryBefore: null,
+  };
+  await page.route(/\/api\/program\/policy-audience\/exclusions(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, exclusions: [], nextBefore: null } }),
+  );
+  await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/distribution(?:\\?|$)`), (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        policyId: POLICY_ID,
+        inForceRevision: 2,
+        settings: {
+          dueDays: 14,
+          renewalIntervalMonths: 12,
+          updatedAt: null,
+          updatedByMemberId: null,
+          updatedBy: null,
+        },
+        audienceRules: { groups: [], people: [] },
+        rounds: [summary],
+        nextBefore: null,
+        latestOpenRoundId: summary.id,
+        latestOpenCounts: summary.counts,
+        renewalDueOn: null,
+        legacyAssignmentsCount: 0,
+        legacyAcknowledgedCount: 0,
+      },
+    }),
+  );
+  await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/distribution/rounds/801(?:\\?|$)`), (route) =>
+    route.fulfill({ json: detail }),
+  );
+
+  let syncCall = 0;
+  await page.route("**/api/program/policy-audience/people/sync", (route) => {
+    syncCall += 1;
+    if (syncCall === 1) {
+      return route.fulfill({
+        json: {
+          access: operator,
+          addedCount: 1,
+          updatedCount: 0,
+          joinersPropagatedCount: 1,
+          leaversClosedCount: 0,
+          hrProvider: "bamboohr,deel",
+          hrConflictCount: 1,
+          hrConflicts: [
+            {
+              workEmail: "alex@northwind.example",
+              kind: "conflicting_status",
+              detail: "BambooHR reports active while Deel reports not started.",
+            },
+          ],
+        } satisfies Schemas["PolicyDirectorySyncResponse"],
+      });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        addedCount: 0,
+        updatedCount: 1,
+        joinersPropagatedCount: 0,
+        leaversClosedCount: 0,
+        hrProvider: "bamboohr,deel",
+        hrConflictCount: 0,
+        hrConflicts: [],
+      } satisfies Schemas["PolicyDirectorySyncResponse"],
+    });
+  });
+
+  await page.goto(`/policies/${POLICY_ID}`);
+  await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
+  const ackRegion = page.getByRole("region", { name: "Acknowledgements", exact: true });
+  await ackRegion.getByRole("button", { name: "More acknowledgement actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Audience directory & exclusions" }).click();
+
+  const dirDrawer = page.getByRole("dialog", { name: "Audience directory & exclusions" });
+  await expect(dirDrawer).toBeVisible();
+  await dirDrawer.getByRole("button", { name: "People", exact: true }).click();
+  await dirDrawer.getByRole("button", { name: "Sync members & HR", exact: true }).click();
+
+  await expect(
+    notifications(page).getByText(
+      "Synced directory: 1 added, 0 updated, 1 joiners propagated, 0 leavers closed. 1 HR conflict skipped.",
+    ),
+  ).toBeVisible();
+  const conflictBanner = dirDrawer.getByRole("status").filter({ hasText: "alex@northwind.example" });
+  await expect(conflictBanner).toBeVisible();
+  await expect(conflictBanner).toContainText("BambooHR reports active while Deel reports not started.");
+
+  // Resyncing cleanly clears the skipped-conflict banner and omits the conflict suffix.
+  await dirDrawer.getByRole("button", { name: "Sync members & HR", exact: true }).click();
+  await expect(
+    notifications(page).getByText(
+      "Synced directory: 0 added, 1 updated, 0 joiners propagated, 0 leavers closed.",
+    ),
+  ).toBeVisible();
+  await expect(dirDrawer.getByText("alex@northwind.example")).toHaveCount(0);
+});
