@@ -21,7 +21,7 @@ COMMIT_REF=""
 MIRROR_REPO=""
 TARGET_URL=""
 ORIGIN_URL=""
-API_BIN=""
+SERVER_BIN=""
 FUZZ_SECONDS=120
 INCLUDE_RATE_LIMIT=0
 CHECK_TOOLS_ONLY=0
@@ -168,7 +168,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     --api-bin)
       [[ $# -ge 2 ]] || die "--api-bin requires a file path"
-      API_BIN="$2"
+      SERVER_BIN="$2"
       shift 2
       ;;
     --tools-dir)
@@ -1106,7 +1106,7 @@ run_area5() {
   OC_SCAN_ORIGIN="$origin" \
   OC_SCAN_OPENAPI="$SRC_DIR/apps/web/openapi.json" \
   OC_SCAN_OUT_FILE="$dir/dynamic-check.json" \
-  OC_SCAN_API_BIN="$API_BIN" \
+  OC_SCAN_SERVER_BIN="$SERVER_BIN" \
   OC_SCAN_INCLUDE_RATE_LIMIT="$INCLUDE_RATE_LIMIT" \
   python3 - <<'PY'
 import hashlib
@@ -1122,7 +1122,7 @@ TARGET_URL = os.environ["OC_SCAN_TARGET_URL"].rstrip("/")
 ORIGIN = os.environ["OC_SCAN_ORIGIN"].rstrip("/")
 OPENAPI_PATH = os.environ["OC_SCAN_OPENAPI"]
 OUT_FILE = os.environ["OC_SCAN_OUT_FILE"]
-API_BIN = os.environ.get("OC_SCAN_API_BIN", "")
+SERVER_BIN = os.environ.get("OC_SCAN_SERVER_BIN", "")
 INCLUDE_RATE_LIMIT = os.environ.get("OC_SCAN_INCLUDE_RATE_LIMIT", "0") == "1"
 
 parsed_target = urllib.parse.urlparse(TARGET_URL)
@@ -1443,7 +1443,7 @@ role_tokens["example-operator"] = op_tok
 
 # 5.3 Optional cross-workspace isolation check (only if DATABASE_URL env var + --api-bin present)
 db_url = os.environ.get("DATABASE_URL", "")
-if db_url and API_BIN and os.path.isfile(API_BIN):
+if db_url and SERVER_BIN and os.path.isfile(SERVER_BIN):
     ws2_id = "sec-scan-ws2"
     iso = {"executed": True, "cross_workspace_failures": []}
     try:
@@ -1455,7 +1455,7 @@ if db_url and API_BIN and os.path.isfile(API_BIN):
             stderr=subprocess.PIPE,
         )
         proc = subprocess.run(
-            [API_BIN, "issue-access", ws2_id, "ws2-operator", "operator"],
+            [SERVER_BIN, "issue-access", ws2_id, "ws2-operator", "operator"],
             env=os.environ.copy(),
             check=True,
             capture_output=True,
