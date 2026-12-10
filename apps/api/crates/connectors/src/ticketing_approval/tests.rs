@@ -659,7 +659,7 @@ fn evaluate_workflow_cycles_change_emergency_and_reopened_scenarios() {
     .unwrap();
     assert!(dropped_pre_window_retro.is_none());
 
-    let retained_failure = evaluate_workflow_cycles(&WorkflowCycleInput {
+    let retained_failure = evaluate_workflow_cycles::<TestActor>(&WorkflowCycleInput {
         transitions: &[],
         approved_states: &approved_states,
         requester_id: "req-1",
