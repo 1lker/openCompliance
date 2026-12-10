@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import { sameSession } from "../src/auditor-review/selectors";
+import type { EvidenceRequest } from "../src/controls/evidenceRequestTransport";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import {
@@ -12,6 +13,7 @@ import {
 } from "../src/workspace-session/capabilities";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
+import { memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
 
 type OpenApi = { paths: Record<string, Record<string, Record<string, unknown>>> };
@@ -36,6 +38,7 @@ test("every view hides by the capability its route requires in the contract", ()
   for (const action of [
     "revisions", "evidence-links", "manual-evidence", "prowler-evidence", "document-pins", "evidence-items",
     "evidence-items/library-changes", "evidence-items/{item}/revisions", "evidence-items/{item}/documents", "reviews",
+    "evidence-requests", "evidence-requests/{evidence_request_id}/review",
   ]) {
     expect(contractRequirement(`POST /api/controls/{id}/${action}`), action).toBe(CHANGE_CONTROL_REQUIRES);
   }
@@ -149,7 +152,7 @@ test("every view hides by the capability its route requires in the contract", ()
   for (const route of ["POST /api/connectors/linear/schedule", "POST /api/connectors/linear/runs"]) {
     expect(contractRequirement(route), route).toBe(viewRequirements.linear?.requires);
   }
-  for (const action of ["evidence-requests", "framework-references", "scope-links"]) {
+  for (const action of ["evidence-requests/{evidence_request_id}/reassign", "framework-references", "scope-links"]) {
     expect(contractRequirement(`POST /api/controls/{id}/${action}`), action).toBe(MANAGE_CONTROL_REQUIRES);
   }
   // Defining a custom rule is program management; its catalog page reads like the test catalog.
@@ -1319,4 +1322,173 @@ test("an Approver opens each approval queue item from My work and approves polic
   await expect(page.getByRole("button", { name: "Mark in use" })).toHaveCount(0);
 
   expect(refusedCalls).toEqual([]);
+});
+
+test("a control owner requests and reviews evidence only on controls they own, and is not offered reassign", async ({ page }) => {
+  const jonas = person("jonas", "Jonas Weber");
+  const digest = `sha256:${"d".repeat(64)}`;
+  const makeRequest = (control: Control, id: string, submitted: boolean): EvidenceRequest => ({
+    id, controlId: control.id, controlRevision: 1, controlTitle: control.title,
+    prompt: submitted ? `Submitted export for ${control.title}` : `Open request for ${control.title}`,
+    assigneeMemberId: jonas.id, assigneeActive: true, assignee: jonas, dueOn: "2030-01-10",
+    requestedAt: "2026-12-01T09:00:00Z", requestedByMemberId: control.ownerMemberId, requestedBy: control.owner,
+    status: submitted ? "submitted" : "open", overdue: false,
+    submission: submitted ? {
+      attempt: 1, submittedAt: "2026-12-03T10:00:00Z", submittedByMemberId: jonas.id, submittedBy: jonas, manualEvidenceId: null,
+      evidence: {
+        controlRevision: 1, title: "Signed quarterly access review", documentReference: "access-review-export",
+        documentDigest: digest, evidenceOn: "2026-03-31", coversFrom: null, coversTo: null, validUntil: null,
+        recordedAt: "2026-12-03T10:00:00Z",
+      },
+    } : null,
+    history: [], reassignments: [],
+  });
+  const ownSubmitted = makeRequest(ownControl, "22", true);
+  const ownOpen = makeRequest(ownControl, "21", false);
+  const otherSubmitted = makeRequest(otherControl, "32", true);
+  const otherOpen = makeRequest(otherControl, "31", false);
+  const byControl: Record<string, EvidenceRequest[]> = {
+    [ownControl.id]: [ownSubmitted, ownOpen],
+    [otherControl.id]: [otherSubmitted, otherOpen],
+  };
+
+  await signedInAs(page, controlOwner);
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: controlOwner, controls: [ownControl, otherControl], nextBefore: null } }));
+  for (const control of [ownControl, otherControl]) {
+    await page.route(`**/api/controls/${control.id}/revisions*`, (route) =>
+      route.fulfill({ json: { access: controlOwner, revisions: [control], nextBefore: null } }));
+  }
+  await page.route("**/api/controls/*/evidence-items*", (route) =>
+    route.fulfill({ json: { access: controlOwner, items: [], nextAfter: null } }));
+  await page.route("**/api/controls/*/evidence-items/library-changes*", (route) =>
+    route.fulfill({ json: { access: controlOwner, version: 1, changes: [] } }));
+  await page.route("**/api/controls/*/evidence-links*", (route) =>
+    route.fulfill({ json: { access: controlOwner, links: [], nextBefore: null } }));
+  await page.route("**/api/controls/*/manual-evidence*", (route) =>
+    route.fulfill({ json: { access: controlOwner, evidence: [], nextBefore: null } }));
+  await page.route("**/api/controls/*/document-pins*", (route) =>
+    route.fulfill({ json: { access: controlOwner, pins: [], nextBefore: null } }));
+  await page.route("**/api/controls/*/prowler-evidence*", (route) =>
+    route.fulfill({ json: { access: controlOwner, configuredAccountId: null, evidence: [], nextBefore: null } }));
+  await page.route("**/api/controls/*/prowler-findings*", (route) => {
+    const controlId = /\/api\/controls\/([^/]+)\/prowler-findings/.exec(route.request().url())?.[1] ?? ownControl.id;
+    return route.fulfill({
+      json: {
+        access: controlOwner, controlId, catalogRuleIds: [],
+        summary: { passingCount: 0, failingCount: 0, exceptedCount: 0, insufficientEvidenceCount: 0, notAssessedCount: 0, hasPassingEvidence: false },
+        scopeAssessments: [], findings: [], nextAfter: null,
+      },
+    });
+  });
+  await page.route("**/api/controls/*/restore-drills*", (route) =>
+    route.fulfill({ json: { access: controlOwner, drills: [], nextBefore: null } }));
+  await page.route("**/api/workspace/members?*", (route) => {
+    const role = new URL(route.request().url()).searchParams.get("role") ?? "";
+    return route.fulfill({ json: memberPage(controlOwner, role === "participant" ? [[jonas.id, jonas.displayName]] : [["omar", "Omar Haddad"]]) });
+  });
+
+  const createdRequests: unknown[] = [];
+  const recordedReviews: unknown[] = [];
+  for (const control of [ownControl, otherControl]) {
+    await page.route(new RegExp(`/api/controls/${control.id}/evidence-requests(?:\\?|$)`), (route) => {
+      if (route.request().method() === "POST") {
+        const body = route.request().postDataJSON() as { assigneeMemberId: string; prompt: string; dueOn: string };
+        createdRequests.push({
+          controlId: control.id, assigneeMemberId: body.assigneeMemberId, prompt: body.prompt, dueOn: body.dueOn,
+        });
+        return route.fulfill({
+          status: 201,
+          json: {
+            access: controlOwner,
+            request: {
+              ...ownOpen, id: "23", controlId: control.id, controlTitle: control.title,
+              assigneeMemberId: body.assigneeMemberId, assignee: jonas, prompt: body.prompt, dueOn: body.dueOn,
+              requestedByMemberId: controlOwner.memberId, requestedBy: ownControl.owner,
+            },
+          },
+        });
+      }
+      return route.fulfill({ json: { access: controlOwner, requests: byControl[control.id], nextBefore: null } });
+    });
+    for (const req of byControl[control.id]!) {
+      await page.route(new RegExp(`/api/controls/${control.id}/evidence-requests/${req.id}$`), (route) =>
+        route.fulfill({ json: { access: controlOwner, request: req } }));
+    }
+  }
+  await page.route(`**/api/controls/${ownControl.id}/evidence-requests/${ownSubmitted.id}/review`, (route) => {
+    const body = route.request().postDataJSON() as { attempt: number; review: { kind: "accepted"; reason: string } };
+    recordedReviews.push(body);
+    return route.fulfill({
+      status: 201,
+      json: {
+        access: controlOwner,
+        request: {
+          ...ownSubmitted,
+          submission: { ...ownSubmitted.submission!, manualEvidenceId: "82" },
+          review: {
+            decision: "accepted", reason: body.review.reason, manualEvidenceId: "82",
+            reviewedAt: "2026-12-04T09:30:00Z", reviewedByMemberId: controlOwner.memberId, reviewedBy: ownControl.owner,
+            followUpRequestId: null, independent: true,
+          },
+        },
+      },
+    });
+  });
+
+  // Control peek: Request evidence is offered on own control only.
+  await page.goto("/?view=controls");
+  await page.getByRole("link", { name: otherControl.title }).click();
+  const otherPeek = page.getByRole("dialog", { name: otherControl.title, exact: true });
+  await expect(otherPeek.getByRole("button", { name: "Request evidence", exact: true })).toHaveCount(0);
+  await otherPeek.getByRole("link", { name: "Evidence", exact: true }).click();
+  const otherPanel = page.getByRole("region", { name: "Evidence requests", exact: true });
+  await expect(otherPanel).toContainText(otherSubmitted.prompt);
+  await expect(otherPanel.getByRole("button", { name: "Request evidence", exact: true })).toHaveCount(0);
+  await expect(otherPanel.getByRole("button", { name: "Review submission", exact: true })).toHaveCount(0);
+  await expect(otherPanel.getByRole("button", { name: "Reassign", exact: true })).toHaveCount(0);
+
+  // Focused evidence request on another member's control offers neither Review submission nor Reassign.
+  await page.goto(`/controls?control=${otherControl.id}&request=${otherSubmitted.id}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Evidence request" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Review submission", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "More evidence request actions", exact: true })).toHaveCount(0);
+
+  // Focused evidence request on own control offers Review submission and hides Reassign.
+  await page.goto(`/controls?control=${ownControl.id}&request=${ownSubmitted.id}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Evidence request" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Review submission", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "More evidence request actions", exact: true })).toHaveCount(0);
+
+  // Control peek + Evidence tab on own control: Request evidence and Review submission work; Reassign stays hidden.
+  await page.goto("/?view=controls");
+  await page.getByRole("link", { name: ownControl.title }).click();
+  const ownPeek = page.getByRole("dialog", { name: ownControl.title, exact: true });
+  await expect(ownPeek.getByRole("button", { name: "Request evidence", exact: true })).toBeVisible();
+  await ownPeek.getByRole("link", { name: "Evidence", exact: true }).click();
+  const ownPanel = page.getByRole("region", { name: "Evidence requests", exact: true });
+  await expect(ownPanel).toContainText(ownSubmitted.prompt);
+  await expect(ownPanel.getByRole("button", { name: "Reassign", exact: true })).toHaveCount(0);
+
+  await ownPanel.getByRole("button", { name: "Request evidence", exact: true }).click();
+  const requestDrawer = page.getByRole("dialog", { name: "Request evidence", exact: true });
+  await requestDrawer.getByRole("radio", { name: "A participant" }).check();
+  await requestDrawer.getByRole("combobox", { name: /^Assignee\b/ }).click();
+  await page.getByRole("option", { name: /^Jonas Weber/ }).click();
+  await requestDrawer.getByLabel("Evidence requested").fill("Provide the Q1 access export.");
+  await requestDrawer.getByLabel("Due date (UTC)").fill("2030-01-15");
+  await requestDrawer.getByRole("button", { name: "Send request", exact: true }).click();
+  await expect(requestDrawer).toHaveCount(0);
+  expect(createdRequests).toEqual([
+    { controlId: ownControl.id, assigneeMemberId: jonas.id, prompt: "Provide the Q1 access export.", dueOn: "2030-01-15" },
+  ]);
+
+  await ownPanel.getByRole("button", { name: "Review submission", exact: true }).click();
+  const reviewDrawer = page.getByRole("dialog", { name: "Review evidence", exact: true });
+  await reviewDrawer.getByLabel("Review reason").fill("Complete and signed.");
+  await reviewDrawer.getByRole("button", { name: "Record review", exact: true }).click();
+  await expect(reviewDrawer).toHaveCount(0);
+  expect(recordedReviews).toEqual([
+    expect.objectContaining({ attempt: 1, review: { kind: "accepted", reason: "Complete and signed." } }),
+  ]);
 });

@@ -8,7 +8,7 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { isMissingOrIncompleteRoster } from "./CrowdStrikeFalconNotice";
+import { isHostsScopeDenied, isMissingOrIncompleteRoster } from "./CrowdStrikeFalconNotice";
 import {
   SENSOR_COVERAGE_RULE_ID,
   type CrowdstrikeFalconComputerResult,
@@ -59,7 +59,7 @@ function notEvaluatedReason(connection: CrowdstrikeFalconConnection): string {
   if (run.failure !== null) {
     return "The latest run could not read hosts from CrowdStrike Falcon, so no managed computers were evaluated.";
   }
-  if (connection.scopes.some((scope) => scope.granted === false)) {
+  if (isHostsScopeDenied(connection) || run.assessment.coverageReasons.includes("missing_permission")) {
     return "CrowdStrike Falcon refused a required read scope, so no managed computers were evaluated.";
   }
   if (run.assessment.coverageReasons.includes("rate_limit")) {
@@ -272,7 +272,7 @@ export default function CrowdStrikeFalconComputersRegion({
   return (
     <Region
       title="Managed computers"
-      description="Managed computers from the workspace's latest device roster, joined against CrowdStrike Falcon hosts by serial number first, then exact hostname."
+      description="Latest device roster joined to Falcon hosts by serial number, then hostname."
       actions={<Link href={testHref(SENSOR_COVERAGE_RULE_ID)} hasUnderline>Test settings</Link>}
     >
       <Facts placement="page" aria-label="Sensor coverage parameters">

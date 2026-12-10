@@ -302,7 +302,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const myWorkRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["my-work"],
-    validateSearch: searchParams("peek"),
+    validateSearch: searchParams("scope", "kind", "urgency", "peek"),
     ...screenOptions("my-work", () => import("./screens/MyWorkScreen")),
   });
   const vendorsRoute = createRoute({

@@ -302,6 +302,10 @@ function ActivitySentence({
     }
   }
 
+  if (event.kind === "example_role_switched" && event.previousMemberId === null) {
+    return <>{actorNode} signed in</>;
+  }
+
   const explicit = KIND_PREDICATES[event.kind];
   if (explicit) {
     if (primaryTarget && explicit.withTarget !== explicit.withoutTarget) {

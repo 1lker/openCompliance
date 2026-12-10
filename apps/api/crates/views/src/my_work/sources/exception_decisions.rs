@@ -21,23 +21,33 @@ pub(super) const SOURCE: Source = Source {
     asks: APPROVE,
     grouped: false,
     items,
+    everyone_items: Some(everyone),
+    no_owner_items: None,
 };
 
-fn items() -> String {
+fn select(from_where: &str) -> String {
     format!(
         "SELECT p.id::text AS id,NULL::text AS parent_id,NULL::int AS revision,
                 p.check_id AS check_id,p.evidence_revision_digest AS evidence_revision_digest,
                 COALESCE(receipt.evidence->>'title',p.check_id) AS title,
-                p.reason AS detail,NULL::date AS due_on,(p.proposed_at AT TIME ZONE 'UTC')::date AS waiting_since
-         {} AND p.id <> ALL($9::bigint[])",
-        candidates("$10", "$11")
+                p.reason AS detail,NULL::date AS due_on,(p.proposed_at AT TIME ZONE 'UTC')::date AS waiting_since,
+                NULL::text AS owner_member_id,NULL::boolean AS owner_active,
+                FALSE AS can_move_due_date
+         {from_where} AND p.id <> ALL($9::bigint[])"
     )
 }
 
-/// The pending proposals the member would be asked to decide, before those that can no longer be
-/// decided are left out. `$1` is the workspace ID and `$2` the member ID; `org_rules_param` and
-/// `installation_param` scope GitHub organization checks to the current installation.
-fn candidates(org_rules_param: &str, installation_param: &str) -> String {
+fn items() -> String {
+    select(&candidates("$10", "$11"))
+}
+
+fn everyone() -> String {
+    select(&all_pending("$10", "$11"))
+}
+
+/// Every pending proposal in `$1` whose receipt is live and belongs to the current GitHub
+/// installation.
+fn all_pending(org_rules_param: &str, installation_param: &str) -> String {
     format!(
         "FROM check_exception_proposals p
          LEFT JOIN check_exception_decisions d
@@ -47,16 +57,26 @@ fn candidates(org_rules_param: &str, installation_param: &str) -> String {
               (p.workspace_id,p.check_id,p.evidence_revision_digest)
           AND receipt.tombstoned_at IS NULL
          WHERE p.workspace_id=$1 AND ({EXCEPTION_STATE})='pending'
-           AND p.owner_member_id<>$2 AND p.proposed_by_member_id<>$2
-           AND {current_org}
-           AND NOT {owns}",
-        owns = owns_control("$2", "p.check_id", "p.compensating_control_id"),
+           AND {current_org}",
         current_org = github_inventory::current_organization_check(
             "p.workspace_id",
             "p.check_id",
             org_rules_param,
             installation_param,
         ),
+    )
+}
+
+/// The pending proposals the member would be asked to decide, before those that can no longer be
+/// decided are left out. `$1` is the workspace ID and `$2` the member ID; `org_rules_param` and
+/// `installation_param` scope GitHub organization checks to the current installation.
+fn candidates(org_rules_param: &str, installation_param: &str) -> String {
+    format!(
+        "{pending}
+           AND p.owner_member_id<>$2 AND p.proposed_by_member_id<>$2
+           AND NOT {owns}",
+        pending = all_pending(org_rules_param, installation_param),
+        owns = owns_control("$2", "p.check_id", "p.compensating_control_id"),
     )
 }
 

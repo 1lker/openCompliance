@@ -20,105 +20,31 @@ import { sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineRow } from "../ui/layout";
+import { ContentStack, Facts } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
-import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
-import { lacksViewCapability } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
+import { workRowHref, type WorkItem } from "./transport";
 import {
-  isGroupedRow,
-  workRowHref,
-  type WorkGroupKey,
-  type WorkItem,
-  type WorkKind,
-} from "./transport";
+  hasReason,
+  isPeekableWorkItem,
+  kindLabels,
+  opensTaskInPlace,
+  Why,
+  type OpenItem,
+  type OpenMode,
+  type QueueRow,
+} from "./WorkTable";
 
-export const kindLabels: Record<WorkKind, string> = {
-  control_review: "Control review",
-  evidence_request: "Evidence request",
-  remediation_task: "Remediation",
-  exception_decision: "Exception decision",
-  expired_exception: "Expired exception",
-  policy_acknowledgement: "Policy acknowledgement",
-  finding: "External finding",
-  engagement: "Audit engagement",
-  vendor_review: "Vendor review",
-  vendor_certificate: "Vendor certificate",
-  failed_check: "Check",
-  insufficient_evidence: "Check",
-  policy_approval: "Policy approval",
-  control_owner: "Control",
-  risk_owner: "Risk",
-  connector_attention: "Connection",
-  risk_acceptance_decision: "Risk acceptance",
-  risk_acceptance_review: "Risk acceptance review",
-  risk_owner_acceptance: "Residual risk acceptance",
-  management_review: "Management review",
-  internal_audit: "Internal audit",
-  corrective_action: "Corrective action",
-  review_follow_up: "Auditor follow-up",
-  setup_evidence: "Required evidence",
-  setup_policy: "Required policy",
-  setup_step: "Setup step",
-  processing_activity: "Processing activity",
-  data_subject_request: "Data subject request",
-  vulnerability: "Vulnerability",
-  change_record: "Change record",
-  security_incident: "Security incident",
-  incident_follow_up: "Incident follow-up",
-};
-
-/** One row of a queue, with the group the server placed it in. */
-export type QueueRow = WorkItem & { rowKey: string; group: WorkGroupKey };
-
-/** How a queue row opens: read-only record peek over the list, or direct transient form drawer. */
-export type OpenMode = "peek" | "action";
-
-/** Opens a queue row in place — either in a read-only peek (`"peek"`) or its direct form drawer (`"action"`). */
-export type OpenItem = (item: WorkItem, mode?: OpenMode) => void;
+export { isPeekableWorkItem, kindLabels, opensTaskInPlace, Why, type OpenItem, type OpenMode, type QueueRow };
 
 /** Stable URL `?peek=` identifier for one work-list item (`<kind>:<id>`). */
 export function workItemPeekKey(item: Pick<WorkItem, "kind" | "id">): string {
   return `${item.kind}:${item.id}`;
-}
-
-/** The view a remediation task's record opens in: its check's, its DSR's, its control's (a control review names a revision), its vendor's or a finding's. */
-function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "findings" | "data-subject-requests" {
-  if (item.checkId) return "evidence";
-  if (!item.parentId) return "findings";
-  if (item.parentId.startsWith("dsr:")) return "data-subject-requests";
-  return item.revision !== null ? "controls" : "vendors";
-}
-
-/**
- * The member's own task on a check, external finding, or vendor finding, or a recorded fix on one
- * that waits for their verification, is done in a drawer over the queue: it shows the check or
- * links to the finding or vendor, takes the assignee's fix (or replacement), and takes program
- * management's verification or send-back. A task without an owner opens its record view, where it
- * is reassigned. Any other task (such as a control review, which carries a non-null revision) opens
- * its record, unless the member cannot open it.
- */
-export function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess): boolean {
-  if (item.kind !== "remediation_task" || isGroupedRow(item)) return false;
-  const opensForFixFlow = Boolean(item.checkId) || !item.parentId || item.revision === null;
-  if (opensForFixFlow && (item.primaryAction === "open_check" || item.primaryAction === "verify_fix")) return true;
-  return lacksViewCapability(access, taskRecordView(item));
-}
-
-/**
- * True when a work-list row represents one record that opens in a read-only side peek (`?peek=`)
- * over the list. Grouped rows, setup steps, and remediation tasks handled directly in the
- * transient `RemediationTaskDrawer` form are excluded from URL-backed peeks.
- */
-export function isPeekableWorkItem(item: WorkItem, access: WorkspaceAccess): boolean {
-  return !isGroupedRow(item) && item.kind !== "setup_step" && !opensTaskInPlace(item, access);
 }
 
 /** Updates only the `?peek=` parameter on a canonical view search string. */
@@ -128,46 +54,6 @@ export function workPeekSearch(currentSearch: string, nextPeek: string | null): 
   else params.delete("peek");
   const query = params.toString();
   return query ? `?${query}` : "";
-}
-
-/** A check's result with the day it was checked: "Failed · checked 3 Dec 2026". */
-function CheckWhy({ item }: { item: WorkItem }) {
-  return (
-    <InlineRow>
-      <CheckResultBadge result={item.kind === "failed_check" ? "failed" : "insufficient_evidence"} />
-      <Text color="secondary">checked <DateText value={item.waitingSince ?? ""} /></Text>
-    </InlineRow>
-  );
-}
-
-/** Why a row needs the member: its result, health or owner, else its governing date in the group the server chose. */
-export function Why({ item, asOf }: { item: QueueRow; asOf: string }) {
-  switch (item.kind) {
-    case "failed_check":
-    case "insufficient_evidence":
-      return <CheckWhy item={item} />;
-    case "connector_attention":
-      return <ConnectorHealthText state="degraded" reason={<>since <DateText value={item.waitingSince ?? ""} /></>} />;
-    case "control_owner":
-    case "risk_owner":
-      return <Person person={null} />;
-    default:
-      break;
-  }
-  // A record whose owner can no longer act is waiting for an owner, whatever its date.
-  if (item.primaryAction === "assign_owner") return <Person person={null} />;
-  switch (item.group) {
-    case "overdue":
-      return <DueText date={item.dueOn} state="overdue" asOf={asOf} />;
-    case "dueSoon":
-      return <DueText date={item.dueOn} state="due_soon" />;
-    case "upcoming":
-      return <DueText date={item.dueOn} state="none" prefix="Due" />;
-    case "waiting":
-      return <DueText date={item.waitingSince} state="waiting" />;
-    case "noDate":
-      return <DueText date={null} state="none" />;
-  }
 }
 
 function ControlWorkItemPeek({
@@ -307,7 +193,8 @@ function EvidenceRequestPeek({
   const failed = query.isError && !unavailable;
   const loading = query.isPending && !request;
   const canOpen = !isRoleRestricted(access, "controls");
-  const canUpload = item.primaryAction === "upload_evidence" && Boolean(request && awaitsSubmission(request));
+  const isOwnRequest = item.owner === undefined || item.owner === null || item.owner.id === access.memberId;
+  const canUpload = item.primaryAction === "upload_evidence" && isOwnRequest && Boolean(request && awaitsSubmission(request));
 
   const subtitle = request
     ? (request.controlTitle === item.title
@@ -416,6 +303,8 @@ function WorkItemSummaryPeek({
   const mark = item.kind === "connector_attention" && isConnectorProvider(item.id)
     ? { kind: "connector" as const, id: item.id }
     : undefined;
+  const hasOwnerFact = item.owner !== undefined && (item.owner !== null || item.ownerActive === false);
+  const showStatusFact = !hasOwnerFact || item.group !== "noDate" || hasReason(item, true);
 
   return (
     <PeekPanel
@@ -438,9 +327,16 @@ function WorkItemSummaryPeek({
       <ContentStack>
         <Facts placement="peek">
           <MetadataListItem label="Type">{kindLabels[item.kind]}</MetadataListItem>
-          <MetadataListItem label="Status">
-            <Why item={item} asOf={asOf} />
-          </MetadataListItem>
+          {hasOwnerFact && (
+            <MetadataListItem label="Owner">
+              <Person person={item.owner ?? null} operator={item.ownerActive ?? undefined} />
+            </MetadataListItem>
+          )}
+          {showStatusFact && (
+            <MetadataListItem label="Status">
+              <Why item={item} asOf={asOf} showOwner={hasOwnerFact} />
+            </MetadataListItem>
+          )}
           {item.dueOn && (
             <MetadataListItem label="Due">
               <DateText value={item.dueOn} />

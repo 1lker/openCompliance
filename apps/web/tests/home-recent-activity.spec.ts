@@ -862,3 +862,32 @@ test("the control evidence, GitHub coverage and GitHub schedule share Home's one
   expect(reads.coverage - before.coverage).toBe(1);
   expect(reads.schedule - before.schedule).toBe(1);
 });
+
+test("labels an initial example sign-in as signed in and a subsequent example role switch as switched example role", async ({ page }) => {
+  await routeHomeBase(page, operator);
+  await page.route("**/api/workspace/activity*", (route) => route.fulfill({
+    json: {
+      access: operator,
+      events: [
+        {
+          ...baseEvent("93", "example_role_switched", "2026-12-03T09:05:00Z", priya, priya.id),
+          previousMemberId: null,
+          previousMember: null,
+        },
+        {
+          ...baseEvent("92", "example_role_switched", "2026-12-03T09:00:00Z", daniel, daniel.id),
+          previousMemberId: priya.id,
+          previousMember: priya,
+        },
+      ],
+      nextBefore: null,
+    },
+  }));
+
+  await page.goto("/");
+  const rows = page.getByRole("region", { name: "Recent activity", exact: true }).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("Priya Shah signed in");
+  await expect(rows.nth(0)).not.toContainText("switched example role");
+  await expect(rows.nth(1)).toContainText("Daniel Okafor switched example role");
+});
