@@ -218,3 +218,23 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'scope_entry_first_day_corrected',
     'snyk_collected', 'snyk_schedule_configured'
 ));
+
+-- Record scanner upstream ignore state (e.g. Snyk attributes.ignored and
+-- relationships.ignore.data.id) as informational audit state without turning an
+-- upstream ignore into an Open Compliance disposition, and allow append-only
+-- vulnerability history to record upstream ignore and un-ignore transitions.
+ALTER TABLE vulnerabilities
+    ADD COLUMN upstream_ignored boolean NOT NULL DEFAULT false,
+    ADD COLUMN upstream_ignore_id text CHECK (upstream_ignore_id IS NULL OR length(upstream_ignore_id) BETWEEN 1 AND 160);
+
+-- Restate vulnerability_history_kind_check as a strict superset of 0156_vulnerabilities.sql
+-- adding 'upstream_ignored' and 'upstream_unignored'.
+ALTER TABLE vulnerability_history DROP CONSTRAINT vulnerability_history_kind_check;
+ALTER TABLE vulnerability_history ADD CONSTRAINT vulnerability_history_kind_check CHECK (kind IN (
+    'created', 'updated', 'fixed', 'reopened',
+    'acceptance_proposed', 'acceptance_approved', 'acceptance_rejected', 'acceptance_expired',
+    'false_positive_proposed', 'false_positive_confirmed', 'false_positive_rejected',
+    'imported_created', 'imported_updated', 'imported_closed_fixed',
+    'reviewer_selected', 'reviewer_unselected',
+    'upstream_ignored', 'upstream_unignored'
+));
