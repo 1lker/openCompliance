@@ -435,6 +435,7 @@ mod tests {
         // A check that evidences no requirement of a shipped pack supports none. Where Defender
         // for Cloud emails its alerts is not monitoring: that is whether its plans run.
         assert!(mappings().of("azure-defender-security-contact").is_empty());
+        assert!(mappings().of("aws-account-security-contact").is_empty());
         assert!(
             mappings()
                 .of("azure-defender-alert-notifications")
@@ -2040,6 +2041,17 @@ mod tests {
             ("aws-cloudwatch-app-control-event-logging", &["ISM-1660"]),
             ("aws-s3-object-lock-compliance", &["ISM-1708"]),
             ("aws-unsupported-online-service-runtimes", &["ISM-1905"]),
+            ("aws-cloudtrail-log-protection", &["ISM-1815"]),
+            ("aws-cloudwatch-log-group-protection", &["ISM-1815"]),
+            (
+                "aws-cloudwatch-server-log-forwarding-and-alerts",
+                &["ISM-1906", "ISM-1907"],
+            ),
+            (
+                "aws-guardduty-runtime-and-server-coverage",
+                &["ISM-1906", "ISM-1907"],
+            ),
+            ("aws-security-findings-timely-triage", &["ISM-1228"]),
             (
                 "google-cloud.backupdr-vault-iam-controls",
                 &[
@@ -2111,7 +2123,31 @@ mod tests {
             assert_eq!(actual, want, "{rule}");
             aws_gcp_e8.extend(actual);
         }
-        assert_eq!(aws_gcp_e8.len(), 31, "{aws_gcp_e8:?}");
+        assert_eq!(aws_gcp_e8.len(), 35, "{aws_gcp_e8:?}");
+
+        assert_eq!(
+            direct_codes("aws-security-findings-timely-triage"),
+            codes(&[("au-essential-eight", "ISM-1228")])
+        );
+        assert!(
+            !direct_codes("aws-security-findings-timely-triage")
+                .contains(&("aicpa-soc2-security".to_owned(), "CC7.3".to_owned()))
+        );
+        for log_protection_rule in [
+            "aws-cloudtrail-log-protection",
+            "aws-cloudwatch-log-group-protection",
+        ] {
+            assert_eq!(
+                codes_in(log_protection_rule, "aicpa-soc2-security"),
+                BTreeSet::from(["CC6.1".to_owned()]),
+                "{log_protection_rule}"
+            );
+            assert_eq!(
+                codes_in(log_protection_rule, "eu-nis2"),
+                BTreeSet::from(["CIR-11.3.2".to_owned()]),
+                "{log_protection_rule}"
+            );
+        }
 
         // GCP OS Config inventory does not expose Windows Optional Features like PowerShell 2.0.
         assert!(
@@ -2275,6 +2311,7 @@ mod tests {
             .map(str::to_owned)
             .collect();
         for rule in [
+            "aws-inspector-scanning-coverage",
             "azure-defender-vulnerability-scanning-coverage",
             "google-cloud.vulnerability-scanning-cadence",
         ] {

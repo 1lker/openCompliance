@@ -609,6 +609,15 @@
       ]
     },
     {
+      "rule": "aws-account-security-contact",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-account-security-contact"
+      },
+      "review": "Evidences that an AWS Account Management SECURITY alternate contact is configured with populated fields (and matches approved_security_contacts when configured). Like azure-defender-security-contact, inbound AWS-to-customer security notification routing is pinned to the incident-response starter control rather than directly mapped to ISM-0123 (formal executive/CISO governance responsibility) or shipped compliance controls.",
+      "mappings": []
+    },
+    {
       "rule": "aws-backup-plan-coverage-and-jobs",
       "source": {
         "file": "tests-aws.json",
@@ -1001,6 +1010,76 @@
       ]
     },
     {
+      "rule": "aws-cloudtrail-log-protection",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-cloudtrail-log-protection"
+      },
+      "review": "Evidences that active CloudTrail trails enforce log file integrity validation and deliver to non-public versioned S3 buckets protected by Object Lock in COMPLIANCE mode meeting the workspace retention period, with CloudTrail and log-bucket tamper/delete IAM permissions restricted to approved log administrators. Directly evidences Essential Eight ISM-1815, SOC 2 CC6.1 (logical access protection on log stores; CC7.2 stays unmapped because this check verifies log immutability and access restriction rather than anomaly monitoring), ISO/IEC 27001 A.8.2 and A.8.15, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, NIS2 privileged-access restriction (CIR-11.3.2; CIR-3.2.1 stays unmapped because this check verifies log protection rather than event monitoring or detection), and DORA logging and privileged-access protection (RTS-1774-ART-12, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-34).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.15"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1815"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-12",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-cloudwatch-app-control-event-logging",
       "source": {
         "file": "tests-aws.json",
@@ -1028,6 +1107,94 @@
           "requirements": [
             "RTS-1774-ART-12",
             "RTS-1774-ART-34"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-cloudwatch-log-group-protection",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-cloudwatch-log-group-protection"
+      },
+      "review": "Evidences that in-scope security CloudWatch Log Groups (configured prefixes and CloudTrail-linked log groups) enforce deletionProtectionEnabled, meet the workspace retention policy, and restrict CloudWatch Logs deletion, retention-weakening, and deletion-protection modification IAM actions to approved log administrators. Directly evidences Essential Eight ISM-1815, SOC 2 CC6.1 (logical access protection on log groups; CC7.2 stays unmapped because this check verifies log immutability and access restriction rather than anomaly monitoring), ISO/IEC 27001 A.8.2 and A.8.15, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, NIS2 privileged-access restriction (CIR-11.3.2; CIR-3.2.1 stays unmapped because this check verifies log protection rather than event monitoring or detection), and DORA logging and privileged-access protection (RTS-1774-ART-12, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-34).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.15"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1815"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-12",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-cloudwatch-server-log-forwarding-and-alerts",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-cloudwatch-server-log-forwarding-and-alerts"
+      },
+      "review": "Provides partial automated AWS evidence for ISM-1906 (internet-facing servers) and ISM-1907 (non-internet-facing servers) by verifying that running EC2 server populations ship logs to retained CloudWatch Log Groups via healthy AmazonCloudWatch-ManageAgent SSM associations (unless an alternate shipper is declared) and wire each log group either to an approved SIEM subscription filter destination or to enabled CloudWatch metric-filter security alarms. External SIEM correlation quality and human SOC response remain outside automated connector scope.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1906",
+            "ISM-1907"
           ]
         }
       ]
@@ -1866,6 +2033,24 @@
       ]
     },
     {
+      "rule": "aws-guardduty-runtime-and-server-coverage",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-guardduty-runtime-and-server-coverage"
+      },
+      "review": "Provides partial automated AWS evidence for ISM-1906 (internet-facing servers) and ISM-1907 (non-internet-facing servers) by verifying that enabled Amazon GuardDuty detectors activate VPC Flow Logs, DNS Query Logs, and Runtime Monitoring (with EC2 agent management) and report HEALTHY runtime coverage across running internet-facing and non-internet-facing EC2 servers (plus EKS/ECS clusters) in every selected Region. Non-AWS servers and SIEM/SOC investigation remain outside connector scope.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1906",
+            "ISM-1907"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-iam-admin-users-mfa",
       "source": {
         "file": "tests-aws.json",
@@ -2246,7 +2431,7 @@
         "file": "tests-aws.json",
         "test": "aws-inspector-scanning-coverage"
       },
-      "review": "Evidences that Amazon Inspector actively scans internet-facing EC2 servers, Lambda functions, and continuously rescanned ECR repositories at least every 24 hours and internal EC2 servers at least every 14 days. For the EU and UK packs, automated recurring vulnerability scans across servers, containers and serverless workloads directly evidence NIS2 technical vulnerability handling (CIR-6.10.1) and DORA automated vulnerability scanning (RTS-1774-ART-10, RTS-1774-ART-34).",
+      "review": "Evidences that Amazon Inspector actively scans internet-facing EC2 servers, Lambda functions, and continuously rescanned ECR repositories at least every 24 hours and internal EC2 servers at least every 14 days, and inspects ec2Configuration.scanModeState against the optional require_ec2_hybrid_discovery setting. For the EU and UK packs, automated recurring vulnerability scans across servers, containers and serverless workloads directly evidence NIS2 technical vulnerability handling (CIR-6.10.1) and DORA automated vulnerability scanning (RTS-1774-ART-10, RTS-1774-ART-34). Essential Eight cross-cutting controls ISM-1807 and ISM-1808 stay unmapped because the check passes by default under EC2_SSM_AGENT_BASED without automated agentless discovery, ECR/Lambda-only Regions do not verify EC2 scan mode, rule mappings span version 1 receipts, and Amazon Inspector exposes no vulnerability database version or currency timestamp.",
       "mappings": [
         {
           "framework": "au-essential-eight",
@@ -3504,6 +3689,23 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-security-findings-timely-triage",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-security-findings-timely-triage"
+      },
+      "review": "Provides partial automated AWS evidence for ISM-1228 by verifying that unarchived Amazon GuardDuty findings and active NEW AWS Security Hub threat findings do not exceed the workspace's configured per-severity triage SLAs in any selected Region. External SIEM/SOAR workflows and analyst investigation quality remain outside automated connector scope.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1228"
           ]
         }
       ]

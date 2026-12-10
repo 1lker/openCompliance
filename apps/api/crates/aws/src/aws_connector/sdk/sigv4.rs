@@ -7,17 +7,48 @@
 //! codes strictly: expired credentials never read as a missing permission, and unknown error
 //! codes never grant a permission.
 
+use std::{future::Future, time::Duration};
+
 use chrono::{DateTime, Utc};
 use hmac::{Hmac, Mac};
 use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
 use sha2::{Digest, Sha256};
 use url::Url;
 
-use super::DENIED;
+use super::{DENIED, Session};
 use crate::{
-    aws_connector::source::{CallError, Page, S3Bucket, S3ObjectLock},
+    aws_connector::{
+        REPORT_BACKOFF_BASE, REPORT_BACKOFF_MAX,
+        source::{CallError, Page, S3Bucket, S3ObjectLock},
+    },
     oidc_provider::REQUEST_TIMEOUT,
 };
+
+/// AWS SDK standard retry mode maximum attempts (1 initial + 2 retries).
+/// Source: https://docs.aws.amazon.com/sdkref/latest/guide/feature-retry-behavior.html
+pub(super) const AWS_SDK_STANDARD_MAX_ATTEMPTS: u32 = 3;
+
+/// AWS SDK documented exponential backoff with full jitter:
+/// `random(0, 1) * min(20s, 1s * 2^retry)`.
+/// Source: https://docs.aws.amazon.com/sdkref/latest/guide/feature-retry-behavior.html
+pub(super) fn retry_backoff(retry: u32) -> Duration {
+    let ceiling = REPORT_BACKOFF_BASE
+        .checked_mul(2_u32.saturating_pow(retry))
+        .map_or(REPORT_BACKOFF_MAX, |delay| delay.min(REPORT_BACKOFF_MAX));
+    let fraction = getrandom::u32().map_or(1.0, |value| f64::from(value) / f64::from(u32::MAX));
+    ceiling.mul_f64(fraction)
+}
+
+pub(super) fn is_valid_s3_bucket_name(bucket: &str) -> bool {
+    let bytes = bucket.as_bytes();
+    (3..=63).contains(&bytes.len())
+        && bytes[0].is_ascii_alphanumeric()
+        && bytes[bytes.len() - 1].is_ascii_alphanumeric()
+        && !bucket.contains("..")
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-' || *b == b'.')
+}
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -103,6 +134,63 @@ pub(super) fn is_valid_aws_region(region: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
 }
 
+/// Builds the regional CloudWatch Logs HTTPS endpoint URL (`https://logs.<region>.<suffix>/`).
+pub(super) fn logs_url(region: &str) -> Result<Url, CallError> {
+    if !is_valid_aws_region(region) {
+        return Err(CallError::Unavailable);
+    }
+    Url::parse(&format!("https://logs.{region}.{}/", dns_suffix(region)))
+        .map_err(|_| CallError::Unavailable)
+}
+
+/// Builds the HTTPS URL for an S3 bucket subresource (`object-lock`, `versioning`,
+/// `publicAccessBlock`, `policyStatus`, or `policy`), using virtual-hosted style when the bucket
+/// name contains no dots and path style otherwise so TLS certificate hostname validation succeeds.
+///
+/// Source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/VirtualHosting.html
+pub(super) fn s3_subresource_url(
+    bucket: &str,
+    region: &str,
+    subresource: &str,
+) -> Result<Url, CallError> {
+    if !is_valid_aws_region(region) || !is_valid_s3_bucket_name(bucket) {
+        return Err(CallError::Unavailable);
+    }
+    let suffix = dns_suffix(region);
+    if !bucket.contains('.') {
+        Url::parse(&format!(
+            "https://{bucket}.s3.{region}.{suffix}/?{subresource}"
+        ))
+        .map_err(|_| CallError::Unavailable)
+    } else {
+        let mut url = Url::parse(&format!("https://s3.{region}.{suffix}/"))
+            .map_err(|_| CallError::Unavailable)?;
+        {
+            let mut segments = url
+                .path_segments_mut()
+                .map_err(|()| CallError::Unavailable)?;
+            segments.push(bucket);
+        }
+        url.set_query(Some(subresource));
+        Ok(url)
+    }
+}
+
+/// Strips the account-bearing prefix from an AWS ARN so observations record only the short
+/// resource identifier. Non-ARN identifiers are returned trimmed as-is.
+pub(super) fn short_arn_id(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.starts_with("arn:") {
+        trimmed
+            .rsplit(['/', ':'])
+            .next()
+            .unwrap_or(trimmed)
+            .to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
 fn hex_lower(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(bytes.len() * 2);
@@ -127,7 +215,7 @@ fn hmac_sha256(key: &[u8], data: &[u8]) -> Vec<u8> {
 
 /// AWS SigV4 URI encoding: unreserved characters stay literal; `/` stays literal when
 /// `encode_slash` is false; every other byte becomes uppercase `%XX`.
-fn aws_uri_encode(input: &str, encode_slash: bool) -> String {
+pub(super) fn aws_uri_encode(input: &str, encode_slash: bool) -> String {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     let mut out = String::with_capacity(input.len());
     for byte in input.bytes() {
@@ -382,6 +470,173 @@ pub(super) fn classify_http_error(status: u16, code: Option<&str>) -> CallError 
     }
 }
 
+/// Maps a SigV4 HTTP error for a permission probe: returns `Ok(())` only when AWS reports one of
+/// the documented `not_found` error codes (and the error is not a credential/signing failure or
+/// access denial), otherwise returns `Err(err.classify())`.
+pub(super) fn http_granted_or_not_found(
+    err: &AwsHttpError,
+    not_found: &[&str],
+) -> Result<(), CallError> {
+    match err.classify() {
+        CallError::Unavailable
+            if err
+                .code
+                .as_deref()
+                .is_some_and(|code| not_found.contains(&code)) =>
+        {
+            Ok(())
+        }
+        other => Err(other),
+    }
+}
+
+/// Returns true iff an HTTP error from AWS is retryable under AWS SDK standard retry mode:
+/// throttling (429 / throttling error codes), 5xx server errors, `InternalServerException`, or
+/// transient transport errors (`status == 0 && code.is_none()`).
+/// Never retries IAM denials, expired credentials, or non-throttling 4xx client errors.
+pub(super) fn is_retryable_http_error(error: &AwsHttpError) -> bool {
+    error.classify() == CallError::Throttled
+        || error.status >= 500
+        || error.code.as_deref() == Some("InternalServerException")
+        || (error.status == 0 && error.code.is_none())
+}
+
+/// Runs a SigV4 HTTPS operation with bounded AWS SDK standard retries (`max_attempts = 3`,
+/// exponential backoff with full jitter) on [`is_retryable_http_error`] responses only.
+pub(super) async fn execute_with_retry<T, F, Fut, S, SFut>(
+    mut call: F,
+    mut sleep: S,
+) -> Result<T, AwsHttpError>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<T, AwsHttpError>>,
+    S: FnMut(Duration) -> SFut,
+    SFut: Future<Output = ()>,
+{
+    let mut attempt: u32 = 0;
+    loop {
+        match call().await {
+            Ok(value) => return Ok(value),
+            Err(err)
+                if is_retryable_http_error(&err)
+                    && attempt.saturating_add(1) < AWS_SDK_STANDARD_MAX_ATTEMPTS =>
+            {
+                sleep(retry_backoff(attempt)).await;
+                attempt = attempt.saturating_add(1);
+            }
+            Err(err) => return Err(err),
+        }
+    }
+}
+
+/// Extracts a valid differing target Region from S3's `x-amz-bucket-region` response header on
+/// HTTP 301 (`PermanentRedirect`), 307 (`TemporaryRedirect`), or 400
+/// (`AuthorizationHeaderMalformed` / wrong-Region SigV4).
+///
+/// Sources:
+/// - https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingRouting.html
+/// - https://docs.aws.amazon.com/AmazonS3/latest/API/ErrorResponses.html
+pub(super) fn extract_bucket_region_redirect(
+    err: &AwsHttpError,
+    headers: &HeaderMap,
+    current_region: &str,
+) -> Option<String> {
+    if !matches!(err.status, 301 | 307 | 400) {
+        return None;
+    }
+    let candidate = headers
+        .get("x-amz-bucket-region")
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)?;
+    if candidate != current_region && is_valid_aws_region(candidate) {
+        Some(candidate.to_owned())
+    } else {
+        None
+    }
+}
+
+/// Runs an S3 bucket-subresource `GET` with at most one Region redirect (`x-amz-bucket-region` on
+/// HTTP 301/307/400) and bounded retries (`AWS_SDK_STANDARD_MAX_ATTEMPTS = 3`) on
+/// [`is_retryable_http_error`] responses.
+pub(super) async fn s3_get_subresource_with<F, Fut, S, SFut>(
+    bucket: &str,
+    initial_region: &str,
+    subresource: &str,
+    mut call: F,
+    mut sleep: S,
+) -> Result<String, AwsHttpError>
+where
+    F: FnMut(Url, String) -> Fut,
+    Fut: Future<Output = Result<String, (AwsHttpError, HeaderMap)>>,
+    S: FnMut(Duration) -> SFut,
+    SFut: Future<Output = ()>,
+{
+    let mut region = initial_region.to_owned();
+    let mut redirected = false;
+    let mut attempt: u32 = 0;
+
+    loop {
+        let url = s3_subresource_url(bucket, &region, subresource).map_err(|_| AwsHttpError {
+            status: 0,
+            code: None,
+        })?;
+        match call(url, region.clone()).await {
+            Ok(body) => return Ok(body),
+            Err((err, headers)) => {
+                if !redirected
+                    && let Some(target_region) =
+                        extract_bucket_region_redirect(&err, &headers, &region)
+                {
+                    region = target_region;
+                    redirected = true;
+                    continue;
+                }
+                if is_retryable_http_error(&err)
+                    && attempt.saturating_add(1) < AWS_SDK_STANDARD_MAX_ATTEMPTS
+                {
+                    sleep(retry_backoff(attempt)).await;
+                    attempt = attempt.saturating_add(1);
+                    continue;
+                }
+                return Err(err);
+            }
+        }
+    }
+}
+
+/// Sends a SigV4-signed S3 `GET` for one bucket subresource with at most one Region redirect
+/// (`x-amz-bucket-region`) and bounded retries up to [`AWS_SDK_STANDARD_MAX_ATTEMPTS`].
+pub(super) async fn s3_get_subresource(
+    session: &Session,
+    bucket: &str,
+    bucket_region: Option<&str>,
+    subresource: &str,
+) -> Result<String, AwsHttpError> {
+    let creds = session
+        .signing_credentials()
+        .await
+        .map_err(|_| AwsHttpError {
+            status: 0,
+            code: None,
+        })?;
+    let initial_region = bucket_region
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+        .unwrap_or_else(|| session.home_region());
+    let client = session.http();
+    let creds_ref = &creds;
+    s3_get_subresource_with(
+        bucket,
+        initial_region,
+        subresource,
+        |url, region| async move {
+            get_text_with_headers(client, &url, &region, "s3", creds_ref).await
+        },
+        tokio::time::sleep,
+    )
+    .await
+}
+
 /// Sends a signed JSON `POST` request (REST-JSON for Inspector2, or AWS JSON 1.1 with
 /// `X-Amz-Target` for CloudWatch Logs).
 pub(super) async fn post_json(
@@ -438,14 +693,15 @@ pub(super) async fn post_json(
     serde_json::from_str(&text).map_err(|_| AwsHttpError { status, code: None })
 }
 
-/// Sends a signed `GET` request (S3 REST-XML APIs) and returns the raw response body.
-pub(super) async fn get_text(
+/// Sends a signed `GET` request (S3 REST-XML APIs) and returns the raw response body, or the
+/// HTTP error alongside response headers (e.g. `x-amz-bucket-region` on 301/400 redirects).
+pub(super) async fn get_text_with_headers(
     client: &reqwest::Client,
     url: &Url,
     region: &str,
     service: &str,
     creds: &SigningCredentials,
-) -> Result<String, AwsHttpError> {
+) -> Result<String, (AwsHttpError, HeaderMap)> {
     let sign_input = SignInput {
         method: "GET",
         url,
@@ -454,13 +710,91 @@ pub(super) async fn get_text(
         body: b"",
         extra_headers: &[],
     };
+    let headers = sign_headers(&sign_input, creds, Utc::now()).map_err(|_| {
+        (
+            AwsHttpError {
+                status: 0,
+                code: None,
+            },
+            HeaderMap::new(),
+        )
+    })?;
+    let response = client
+        .get(url.clone())
+        .headers(headers)
+        .send()
+        .await
+        .map_err(|_| {
+            (
+                AwsHttpError {
+                    status: 0,
+                    code: None,
+                },
+                HeaderMap::new(),
+            )
+        })?;
+    let status = response.status().as_u16();
+    let resp_headers = response.headers().clone();
+    let text = response
+        .text()
+        .await
+        .map_err(|_| (AwsHttpError { status, code: None }, resp_headers.clone()))?;
+    if !(200..300).contains(&status) {
+        return Err((
+            AwsHttpError {
+                status,
+                code: extract_error_code(&resp_headers, &text),
+            },
+            resp_headers,
+        ));
+    }
+    Ok(text)
+}
+
+/// Sends a signed `GET` request (S3 REST-XML APIs) and returns the raw response body.
+pub(super) async fn get_text(
+    client: &reqwest::Client,
+    url: &Url,
+    region: &str,
+    service: &str,
+    creds: &SigningCredentials,
+) -> Result<String, AwsHttpError> {
+    get_text_with_headers(client, url, region, service, creds)
+        .await
+        .map_err(|(err, _)| err)
+}
+
+/// Sends a signed AWS Query `POST` request (`application/x-www-form-urlencoded; charset=utf-8`)
+/// and returns the raw XML response body (for services such as CloudWatch `DescribeAlarms`).
+pub(super) async fn post_form(
+    client: &reqwest::Client,
+    url: &Url,
+    region: &str,
+    service: &str,
+    form_body: &str,
+    creds: &SigningCredentials,
+) -> Result<String, AwsHttpError> {
+    let payload = form_body.as_bytes();
+    let extra = [(
+        CONTENT_TYPE.as_str(),
+        "application/x-www-form-urlencoded; charset=utf-8",
+    )];
+    let sign_input = SignInput {
+        method: "POST",
+        url,
+        region,
+        service,
+        body: payload,
+        extra_headers: &extra,
+    };
     let headers = sign_headers(&sign_input, creds, Utc::now()).map_err(|_| AwsHttpError {
         status: 0,
         code: None,
     })?;
     let response = client
-        .get(url.clone())
+        .post(url.clone())
         .headers(headers)
+        .body(payload.to_vec())
         .send()
         .await
         .map_err(|_| AwsHttpError {
@@ -482,6 +816,50 @@ pub(super) async fn get_text(
     Ok(text)
 }
 
+/// Sends a signed JSON `POST` request using the active [`Session`]'s credentials with bounded
+/// AWS SDK standard retries (`max_attempts = 3`, exponential backoff with full jitter).
+pub(super) async fn post_json_with_retry(
+    session: &Session,
+    request: &JsonPost<'_>,
+    payload: &serde_json::Value,
+) -> Result<serde_json::Value, AwsHttpError> {
+    let creds = session
+        .signing_credentials()
+        .await
+        .map_err(|_| AwsHttpError {
+            status: 0,
+            code: None,
+        })?;
+    execute_with_retry(
+        || post_json(session.http(), request, payload, &creds),
+        tokio::time::sleep,
+    )
+    .await
+}
+
+/// Sends a signed AWS Query form `POST` request using the active [`Session`]'s credentials with
+/// bounded AWS SDK standard retries (`max_attempts = 3`, exponential backoff with full jitter).
+pub(super) async fn post_form_with_retry(
+    session: &Session,
+    url: &Url,
+    region: &str,
+    service: &str,
+    form_body: &str,
+) -> Result<String, AwsHttpError> {
+    let creds = session
+        .signing_credentials()
+        .await
+        .map_err(|_| AwsHttpError {
+            status: 0,
+            code: None,
+        })?;
+    execute_with_retry(
+        || post_form(session.http(), url, region, service, form_body, &creds),
+        tokio::time::sleep,
+    )
+    .await
+}
+
 /// Decodes the five standard XML character entities.
 fn xml_unescape(text: &str) -> String {
     text.replace("&lt;", "<")
@@ -493,7 +871,7 @@ fn xml_unescape(text: &str) -> String {
 
 /// Finds all inner slices bounded by `<tag ...>...</tag>` (ignoring optional namespace
 /// prefixes such as `<s3:Bucket>`). Returns `Err(())` if an opening tag is never closed.
-fn xml_blocks<'a>(xml: &'a str, tag: &str) -> Result<Vec<&'a str>, ()> {
+pub(super) fn xml_blocks<'a>(xml: &'a str, tag: &str) -> Result<Vec<&'a str>, ()> {
     let mut blocks = Vec::new();
     let mut cursor = 0;
     let bytes = xml.as_bytes();
@@ -543,7 +921,7 @@ fn xml_blocks<'a>(xml: &'a str, tag: &str) -> Result<Vec<&'a str>, ()> {
     Ok(blocks)
 }
 
-fn xml_first_text(xml: &str, tag: &str) -> Option<String> {
+pub(super) fn xml_first_text(xml: &str, tag: &str) -> Option<String> {
     xml_blocks(xml, tag)
         .ok()?
         .into_iter()
@@ -596,14 +974,19 @@ pub(super) fn parse_s3_object_lock_xml(xml: &str) -> Result<S3ObjectLock, CallEr
 
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
+
     use chrono::{TimeZone, Utc};
     use reqwest::header::{HeaderMap, HeaderValue};
     use url::Url;
 
     use super::{
-        SignInput, SigningCredentials, aws_uri_encode, canonical_query, canonical_uri,
-        canonical_uri_path, classify_http_error, extract_error_code, parse_s3_buckets_xml,
-        parse_s3_object_lock_xml, sign_headers,
+        AWS_SDK_STANDARD_MAX_ATTEMPTS, AwsHttpError, SignInput, SigningCredentials, aws_uri_encode,
+        canonical_query, canonical_uri, canonical_uri_path, classify_http_error,
+        execute_with_retry, extract_bucket_region_redirect, extract_error_code,
+        http_granted_or_not_found, is_retryable_http_error, logs_url, parse_s3_buckets_xml,
+        parse_s3_object_lock_xml, s3_get_subresource_with, s3_subresource_url, short_arn_id,
+        sign_headers,
     };
     use crate::aws_connector::source::{CallError, S3Bucket, S3ObjectLock};
 
@@ -821,5 +1204,477 @@ mod tests {
         );
         let url = Url::parse("https://example.com/a/b%2fc+d").unwrap();
         assert_eq!(canonical_uri(&url), "/a/b%2Fc%2Bd");
+    }
+
+    #[test]
+    fn shared_url_arn_and_probe_helpers_validate_inputs() {
+        assert_eq!(
+            logs_url("ap-southeast-2").unwrap().as_str(),
+            "https://logs.ap-southeast-2.amazonaws.com/"
+        );
+        assert_eq!(
+            logs_url("cn-northwest-1").unwrap().as_str(),
+            "https://logs.cn-northwest-1.amazonaws.com.cn/"
+        );
+        assert_eq!(logs_url("bad region"), Err(CallError::Unavailable));
+
+        assert_eq!(
+            s3_subresource_url("northwind-logs", "us-east-1", "object-lock")
+                .unwrap()
+                .as_str(),
+            "https://northwind-logs.s3.us-east-1.amazonaws.com/?object-lock"
+        );
+        assert_eq!(
+            s3_subresource_url("logs.northwind.example", "ap-southeast-2", "versioning")
+                .unwrap()
+                .as_str(),
+            "https://s3.ap-southeast-2.amazonaws.com/logs.northwind.example?versioning"
+        );
+        assert_eq!(
+            s3_subresource_url("bad..bucket", "us-east-1", "object-lock"),
+            Err(CallError::Unavailable)
+        );
+
+        assert_eq!(
+            short_arn_id("arn:aws:inspector2:ap-southeast-2:111122223333:finding/abc123"),
+            "abc123"
+        );
+        assert_eq!(
+            short_arn_id("arn:aws:lambda:us-east-1:111122223333:function:my-fn"),
+            "my-fn"
+        );
+        assert_eq!(
+            short_arn_id("  i-0123456789abcdef0  "),
+            "i-0123456789abcdef0"
+        );
+
+        assert!(is_retryable_http_error(&AwsHttpError {
+            status: 429,
+            code: Some("ThrottlingException".to_owned()),
+        }));
+        assert!(is_retryable_http_error(&AwsHttpError {
+            status: 500,
+            code: None,
+        }));
+        assert!(is_retryable_http_error(&AwsHttpError {
+            status: 400,
+            code: Some("InternalServerException".to_owned()),
+        }));
+        assert!(is_retryable_http_error(&AwsHttpError {
+            status: 0,
+            code: None,
+        }));
+        assert!(!is_retryable_http_error(&AwsHttpError {
+            status: 403,
+            code: Some("AccessDeniedException".to_owned()),
+        }));
+        assert!(!is_retryable_http_error(&AwsHttpError {
+            status: 400,
+            code: Some("ValidationException".to_owned()),
+        }));
+
+        let not_found = &["NoSuchBucket", "ResourceNotFoundException"];
+        assert_eq!(
+            http_granted_or_not_found(
+                &AwsHttpError {
+                    status: 404,
+                    code: Some("NoSuchBucket".to_owned()),
+                },
+                not_found
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            http_granted_or_not_found(
+                &AwsHttpError {
+                    status: 403,
+                    code: Some("AccessDenied".to_owned()),
+                },
+                not_found
+            ),
+            Err(CallError::Denied)
+        );
+        assert_eq!(
+            http_granted_or_not_found(
+                &AwsHttpError {
+                    status: 403,
+                    code: Some("ExpiredToken".to_owned()),
+                },
+                not_found
+            ),
+            Err(CallError::Unavailable)
+        );
+    }
+
+    #[tokio::test]
+    async fn execute_with_retry_recovers_mid_budget_exhausts_at_three_and_skips_403() {
+        // Mid-budget recovery on attempt 2 (429 -> Ok).
+        let mut seq = VecDeque::from(vec![
+            Err(AwsHttpError {
+                status: 429,
+                code: Some("ThrottlingException".to_owned()),
+            }),
+            Ok("ok-attempt-2"),
+        ]);
+        let mut attempts = 0usize;
+        let mut sleeps = 0usize;
+        let recovered_2 = execute_with_retry(
+            || {
+                attempts += 1;
+                let next = seq.pop_front().expect("next scripted response");
+                async move { next }
+            },
+            |_| {
+                sleeps += 1;
+                async {}
+            },
+        )
+        .await;
+        assert_eq!(recovered_2, Ok("ok-attempt-2"));
+        assert_eq!(attempts, 2);
+        assert_eq!(sleeps, 1);
+
+        // Mid-budget recovery on attempt 3 (429 -> 503 -> Ok).
+        let mut seq = VecDeque::from(vec![
+            Err(AwsHttpError {
+                status: 429,
+                code: Some("TooManyRequestsException".to_owned()),
+            }),
+            Err(AwsHttpError {
+                status: 503,
+                code: Some("ServiceUnavailable".to_owned()),
+            }),
+            Ok("ok-attempt-3"),
+        ]);
+        let mut attempts = 0usize;
+        let mut sleeps = 0usize;
+        let recovered_3 = execute_with_retry(
+            || {
+                attempts += 1;
+                let next = seq.pop_front().expect("next scripted response");
+                async move { next }
+            },
+            |_| {
+                sleeps += 1;
+                async {}
+            },
+        )
+        .await;
+        assert_eq!(recovered_3, Ok("ok-attempt-3"));
+        assert_eq!(attempts, 3);
+        assert_eq!(sleeps, 2);
+
+        // Exhaustion after exactly 3 attempts on 429, 5xx, and transport errors.
+        for retryable in [
+            AwsHttpError {
+                status: 429,
+                code: Some("ThrottlingException".to_owned()),
+            },
+            AwsHttpError {
+                status: 500,
+                code: Some("InternalServerException".to_owned()),
+            },
+            AwsHttpError {
+                status: 0,
+                code: None,
+            },
+        ] {
+            let mut attempts = 0usize;
+            let mut sleeps = 0usize;
+            let expected = retryable.clone();
+            let result: Result<(), AwsHttpError> = execute_with_retry(
+                || {
+                    attempts += 1;
+                    let err = retryable.clone();
+                    async move { Err(err) }
+                },
+                |_| {
+                    sleeps += 1;
+                    async {}
+                },
+            )
+            .await;
+            assert_eq!(result, Err(expected));
+            assert_eq!(attempts, AWS_SDK_STANDARD_MAX_ATTEMPTS as usize);
+            assert_eq!(sleeps, (AWS_SDK_STANDARD_MAX_ATTEMPTS - 1) as usize);
+        }
+
+        // Zero retries on HTTP 403 AccessDenied and non-redirect HTTP 400 client errors.
+        for non_retryable in [
+            AwsHttpError {
+                status: 403,
+                code: Some("AccessDeniedException".to_owned()),
+            },
+            AwsHttpError {
+                status: 400,
+                code: Some("ValidationException".to_owned()),
+            },
+            AwsHttpError {
+                status: 400,
+                code: Some("ExpiredTokenException".to_owned()),
+            },
+        ] {
+            let mut attempts = 0usize;
+            let mut sleeps = 0usize;
+            let expected = non_retryable.clone();
+            let result: Result<(), AwsHttpError> = execute_with_retry(
+                || {
+                    attempts += 1;
+                    let err = non_retryable.clone();
+                    async move { Err(err) }
+                },
+                |_| {
+                    sleeps += 1;
+                    async {}
+                },
+            )
+            .await;
+            assert_eq!(result, Err(expected));
+            assert_eq!(attempts, 1);
+            assert_eq!(sleeps, 0);
+        }
+    }
+
+    #[tokio::test]
+    async fn s3_get_subresource_follows_single_region_redirect_and_retries_throttling() {
+        let mut redirect_headers = HeaderMap::new();
+        redirect_headers.insert("x-amz-bucket-region", HeaderValue::from_static("eu-west-1"));
+
+        // Follows 1-hop x-amz-bucket-region redirect on 301, 307, and 400, re-targeting URL and
+        // signing region.
+        for (status, code) in [
+            (301_u16, "PermanentRedirect"),
+            (307_u16, "TemporaryRedirect"),
+            (400_u16, "AuthorizationHeaderMalformed"),
+        ] {
+            let mut seen = Vec::new();
+            let mut sleeps = 0usize;
+            let mut seq = VecDeque::from(vec![
+                Err((
+                    AwsHttpError {
+                        status,
+                        code: Some(code.to_owned()),
+                    },
+                    redirect_headers.clone(),
+                )),
+                Ok("<ObjectLockConfiguration/>".to_owned()),
+            ]);
+            let body = s3_get_subresource_with(
+                "northwind-cloudtrail-logs",
+                "us-east-1",
+                "object-lock",
+                |url, region| {
+                    seen.push((url.to_string(), region));
+                    let next = seq.pop_front().expect("next scripted response");
+                    async move { next }
+                },
+                |_| {
+                    sleeps += 1;
+                    async {}
+                },
+            )
+            .await
+            .expect("1-hop redirect should recover");
+            assert_eq!(body, "<ObjectLockConfiguration/>");
+            assert_eq!(sleeps, 0);
+            assert_eq!(
+                seen,
+                vec![
+                    (
+                        "https://northwind-cloudtrail-logs.s3.us-east-1.amazonaws.com/?object-lock"
+                            .to_owned(),
+                        "us-east-1".to_owned(),
+                    ),
+                    (
+                        "https://northwind-cloudtrail-logs.s3.eu-west-1.amazonaws.com/?object-lock"
+                            .to_owned(),
+                        "eu-west-1".to_owned(),
+                    ),
+                ],
+                "status {status} ({code}) must redirect URL and signing region once"
+            );
+        }
+
+        // Stops after at most 1 redirect hop (never loops on repeated 301 redirects).
+        let mut second_hop_headers = HeaderMap::new();
+        second_hop_headers.insert(
+            "x-amz-bucket-region",
+            HeaderValue::from_static("ap-southeast-2"),
+        );
+        let mut loop_seen = Vec::new();
+        let mut loop_sleeps = 0usize;
+        let mut loop_seq = VecDeque::from(vec![
+            Err((
+                AwsHttpError {
+                    status: 301,
+                    code: Some("PermanentRedirect".to_owned()),
+                },
+                redirect_headers.clone(),
+            )),
+            Err((
+                AwsHttpError {
+                    status: 301,
+                    code: Some("PermanentRedirect".to_owned()),
+                },
+                second_hop_headers,
+            )),
+        ]);
+        let loop_err = s3_get_subresource_with(
+            "northwind-cloudtrail-logs",
+            "us-east-1",
+            "versioning",
+            |url, region| {
+                loop_seen.push((url.to_string(), region));
+                let next = loop_seq.pop_front().expect("next scripted response");
+                async move { next }
+            },
+            |_| {
+                loop_sleeps += 1;
+                async {}
+            },
+        )
+        .await;
+        assert_eq!(
+            loop_err,
+            Err(AwsHttpError {
+                status: 301,
+                code: Some("PermanentRedirect".to_owned()),
+            })
+        );
+        assert_eq!(loop_seen.len(), 2);
+        assert_eq!(loop_sleeps, 0);
+
+        // Retries throttling, 5xx, and transport errors (including after a redirect) up to 3
+        // attempts.
+        let versioning_xml =
+            "<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>";
+        let mut combo_seen = Vec::new();
+        let mut combo_sleeps = 0usize;
+        let mut combo_seq = VecDeque::from(vec![
+            Err((
+                AwsHttpError {
+                    status: 301,
+                    code: Some("PermanentRedirect".to_owned()),
+                },
+                redirect_headers.clone(),
+            )),
+            Err((
+                AwsHttpError {
+                    status: 503,
+                    code: Some("SlowDown".to_owned()),
+                },
+                HeaderMap::new(),
+            )),
+            Err((
+                AwsHttpError {
+                    status: 0,
+                    code: None,
+                },
+                HeaderMap::new(),
+            )),
+            Ok(versioning_xml.to_owned()),
+        ]);
+        let recovered = s3_get_subresource_with(
+            "northwind-cloudtrail-logs",
+            "us-east-1",
+            "versioning",
+            |url, region| {
+                combo_seen.push((url.to_string(), region));
+                let next = combo_seq.pop_front().expect("next scripted response");
+                async move { next }
+            },
+            |_| {
+                combo_sleeps += 1;
+                async {}
+            },
+        )
+        .await
+        .expect("redirect + 2 transient errors should recover on 3rd attempt");
+        assert!(recovered.contains("<Status>Enabled</Status>"));
+        assert_eq!(combo_seen.len(), 4);
+        assert_eq!(combo_seen[1].1, "eu-west-1");
+        assert_eq!(combo_seen[3].1, "eu-west-1");
+        assert_eq!(combo_sleeps, 2);
+
+        // Exhausts after 3 throttled attempts with 2 sleeps.
+        let mut throttled_attempts = 0usize;
+        let mut throttled_sleeps = 0usize;
+        let throttled = s3_get_subresource_with(
+            "northwind-cloudtrail-logs",
+            "us-east-1",
+            "policy",
+            |_, _| {
+                throttled_attempts += 1;
+                async {
+                    Err((
+                        AwsHttpError {
+                            status: 503,
+                            code: Some("SlowDown".to_owned()),
+                        },
+                        HeaderMap::new(),
+                    ))
+                }
+            },
+            |_| {
+                throttled_sleeps += 1;
+                async {}
+            },
+        )
+        .await;
+        assert_eq!(
+            throttled.as_ref().map_err(AwsHttpError::classify),
+            Err(CallError::Throttled)
+        );
+        assert_eq!(throttled_attempts, AWS_SDK_STANDARD_MAX_ATTEMPTS as usize);
+        assert_eq!(
+            throttled_sleeps,
+            (AWS_SDK_STANDARD_MAX_ATTEMPTS - 1) as usize
+        );
+
+        // Zero retries and no redirect on HTTP 403 AccessDenied (even if region header is set) or
+        // non-redirect HTTP 400.
+        for (err, hdrs) in [
+            (
+                AwsHttpError {
+                    status: 403,
+                    code: Some("AccessDenied".to_owned()),
+                },
+                redirect_headers.clone(),
+            ),
+            (
+                AwsHttpError {
+                    status: 400,
+                    code: Some("InvalidRequest".to_owned()),
+                },
+                HeaderMap::new(),
+            ),
+        ] {
+            assert_eq!(
+                extract_bucket_region_redirect(&err, &hdrs, "us-east-1"),
+                None
+            );
+            let mut attempts = 0usize;
+            let mut sleeps = 0usize;
+            let expected = err.clone();
+            let result = s3_get_subresource_with(
+                "northwind-cloudtrail-logs",
+                "us-east-1",
+                "object-lock",
+                |_, _| {
+                    attempts += 1;
+                    let e = err.clone();
+                    let h = hdrs.clone();
+                    async move { Err((e, h)) }
+                },
+                |_| {
+                    sleeps += 1;
+                    async {}
+                },
+            )
+            .await;
+            assert_eq!(result, Err(expected));
+            assert_eq!(attempts, 1);
+            assert_eq!(sleeps, 0);
+        }
     }
 }
