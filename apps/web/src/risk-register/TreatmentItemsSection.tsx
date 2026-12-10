@@ -27,7 +27,7 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
+import { lacksViewCapability, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { focusFirstInvalid } from "./AcceptanceProposalForm";
 import {
   riskRegisterKeys,
@@ -273,6 +273,7 @@ export default function TreatmentItemsSection({
   onAccessError: (failure: unknown) => void;
 }) {
   const canManage = meets(access, MANAGE_CONTROL_REQUIRES);
+  const canOpenControls = !lacksViewCapability(access, "controls");
   const toast = useActionToast();
   const [drawerState, setDrawerState] = useState<{ open: true; editing: RiskTreatmentItem | null } | { open: false }>({
     open: false,
@@ -448,9 +449,13 @@ export default function TreatmentItemsSection({
       header: "Linked control",
       width: proportional(1.6, { minWidth: 0 }),
       renderCell: (item) => item.controlId ? (
-        <Link href={controlHref(item.controlId)} hasUnderline>
-          {item.controlTitle ?? "Control"}
-        </Link>
+        canOpenControls ? (
+          <Link href={controlHref(item.controlId)} hasUnderline>
+            {item.controlTitle ?? "Control"}
+          </Link>
+        ) : (
+          <Text>{item.controlTitle ?? "Control"}</Text>
+        )
       ) : (
         <Text color="secondary">None</Text>
       ),
@@ -505,9 +510,13 @@ export default function TreatmentItemsSection({
               {item.description}
               {item.description && item.controlId ? " · " : null}
               {item.controlId && (
-                <Link href={controlHref(item.controlId)} hasUnderline>
-                  {item.controlTitle ?? "Control"}
-                </Link>
+                canOpenControls ? (
+                  <Link href={controlHref(item.controlId)} hasUnderline>
+                    {item.controlTitle ?? "Control"}
+                  </Link>
+                ) : (
+                  item.controlTitle ?? "Control"
+                )
               )}
             </Text>
           ) : undefined}
@@ -578,7 +587,9 @@ export default function TreatmentItemsSection({
                 isCompact
                 headingLevel={3}
                 title="No treatment plan items yet"
-                description="Add a treatment item to assign an owner, due date and target control for this risk."
+                description={canManage
+                  ? "Add a treatment item to assign an owner, due date and target control for this risk."
+                  : "No treatment plan items have been recorded for this risk."}
               />
             )}
           />

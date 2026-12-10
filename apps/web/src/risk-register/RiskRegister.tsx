@@ -11,6 +11,7 @@ import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { ContentStack, Page } from "../ui/layout";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { riskRegisterKeys } from "./queries";
 import RiskForm from "./RiskForm";
@@ -30,18 +31,26 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
 }) {
   const vm = useRiskRegister(access, onAccessChange);
   const { records } = vm;
+  const canManage = reachesSection(access, "manageRisks");
+  const canDecideAcceptance = reachesSection(access, "decideRiskAcceptance");
+  const canReadHistory = reachesSection(access, "riskHistory");
   const route = useMemo(() => parseRiskRoute(search), [search]);
   const openerId = useRef<string | undefined>(undefined);
   const previouslyOpen = useRef(false);
   const savedHeading = useRef<HTMLHeadingElement>(null);
   const wasReceipt = useRef(false);
-  const formOpen = vm.form !== undefined;
+  const formOpen = canManage && vm.form !== undefined;
   const receiving = vm.receipt !== undefined;
   const [staleTreatmentPins, setStaleTreatmentPins] = useState<Set<string>>(() => new Set());
   const loading = records.status === "loading";
   const cursor = records.page?.nextBefore ?? null;
   const acceptanceHost: AcceptanceHost = {
-    mutationSignal: records.mutationSignal, withdrawScope: records.withdrawScope, rejectScope: records.rejectScope, remember: vm.remember, reloadRisk: vm.reloadRisk,
+    mutationSignal: records.mutationSignal,
+    withdrawScope: records.withdrawScope,
+    rejectScope: records.rejectScope,
+    remember: vm.remember,
+    forget: vm.forget,
+    reloadRisk: vm.reloadRisk,
   };
 
   const activeId = route.riskId ?? route.peekId;
@@ -195,6 +204,8 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
           status={detailStatus}
           isOpen
           disabled={loading}
+          canManage={canManage}
+          canReadHistory={canReadHistory}
           focusKey={route.peekId}
           onClose={closePeek}
           onPrevious={previousRisk ? () => stepPeek(previousRisk.id) : undefined}
@@ -214,7 +225,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   return (
     <Page
       type="register"
-      primaryAction={records.page ? (
+      primaryAction={canManage && records.page ? (
         <Button id="add-risk" label="Add risk" variant="primary" isDisabled={loading || formOpen}
           onClick={() => edit("new", "add-risk")} />
       ) : undefined}
@@ -225,8 +236,15 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
       ) : (
         <ContentStack>
           {records.page && (
-            <EmptyState title="No risks yet" headingLevel={2}
-              description="Add a risk with its owner, likelihood, impact and how it is treated." />
+            <EmptyState
+              title={canManage ? "No risks yet" : canDecideAcceptance ? "No risks waiting for you" : "No risks assigned to you"}
+              headingLevel={2}
+              description={canManage
+                ? "Add a risk with its owner, likelihood, impact and how it is treated."
+                : canDecideAcceptance
+                  ? "Risks with acceptance proposals or where you are named as the risk owner appear here."
+                  : "Risks where you are named as the risk owner appear here."}
+            />
           )}
           {pageActions}
         </ContentStack>

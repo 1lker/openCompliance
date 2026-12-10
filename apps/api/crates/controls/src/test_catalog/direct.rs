@@ -778,7 +778,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 188);
+        assert_eq!(count, 189);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub, Microsoft 365 Secure Score and Supabase Security Advisor
         // carry uk-gdpr ART-32, and all twenty AWS, Google Cloud, Azure and Microsoft Entra ID
@@ -1880,6 +1880,15 @@ mod tests {
             ("azure-backup-vault-immutability-lock", &["ISM-1708"]),
             ("azure-backup-vault-security-and-resilience", &["ISM-1811"]),
             ("azure-unsupported-online-service-runtimes", &["ISM-1905"]),
+            ("azure-defender-alerts-timely-triage", &["ISM-1228"]),
+            (
+                "azure-event-log-immutability-and-access-protection",
+                &["ISM-1815"],
+            ),
+            (
+                "azure-monitor-server-log-collection-and-alerts",
+                &["ISM-1906", "ISM-1907"],
+            ),
             (
                 "microsoft-entra-id-backup-role-assignment-controls",
                 &[
@@ -1923,15 +1932,34 @@ mod tests {
             let want: BTreeSet<&str> = ism_codes.iter().copied().collect();
             assert_eq!(actual, want, "{rule}");
         }
+        assert_eq!(
+            direct_codes("azure-defender-alerts-timely-triage"),
+            codes(&[("au-essential-eight", "ISM-1228")])
+        );
+        assert!(
+            !direct_codes("azure-defender-alerts-timely-triage")
+                .contains(&("aicpa-soc2-security".to_owned(), "CC7.3".to_owned()))
+        );
 
-        // Excluded manual/non-automatable ISM controls and remaining manual E8-CC controls must
-        // not be directly mapped by any shipped test.
-        let forbidden: BTreeSet<&str> = [
-            "ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703", "ISM-0109", "ISM-0123",
-            "ISM-0140", "ISM-1819",
+        // Excluded manual/non-automatable ISM controls and unautomated E8-CC cross-cutting
+        // controls must not be directly mapped by any shipped test.
+        let pack = catalogue::find("au-essential-eight", "2023-11-ism-2026.09.4").unwrap();
+        let automated_e8_cc: BTreeSet<&str> = [
+            "ISM-1228", "ISM-1807", "ISM-1808", "ISM-1815", "ISM-1906", "ISM-1907",
         ]
         .into_iter()
         .collect();
+        let mut forbidden: BTreeSet<&str> =
+            ["ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703"]
+                .into_iter()
+                .collect();
+        for requirement in &pack.file.requirements {
+            if requirement.parent.as_deref() == Some("E8-CC")
+                && !automated_e8_cc.contains(requirement.identifier.as_str())
+            {
+                forbidden.insert(requirement.identifier.as_str());
+            }
+        }
         let mut e8_covered = BTreeSet::new();
         for rule in SHIPPED {
             for supported in mappings().of(rule.rule.id) {
@@ -2085,7 +2113,7 @@ mod tests {
         );
 
         // Total tested Essential Eight requirements across AWS, Google Cloud, Azure, Entra ID,
-        // Google Workspace, and existing MFA checks reaches 49 (including 6 automated E8-CC AWS
+        // Google Workspace, and existing MFA checks reaches 49 (including 6 automated E8-CC
         // checks).
         let tested_e8: BTreeSet<String> = SHIPPED
             .iter()
@@ -2096,7 +2124,7 @@ mod tests {
         assert_eq!(tested_e8.len(), 49, "{tested_e8:?}");
 
         // Manual-only and out-of-scope controls (ISM-1810, ISM-1582, ISM-1676, ISM-1890,
-        // ISM-1703, and remaining manual E8-CC controls) remain unmapped.
+        // ISM-1703, and unautomated E8-CC controls) remain unmapped.
         for excluded in [
             "ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703", "ISM-0109", "ISM-0123",
             "ISM-0140", "ISM-1819",

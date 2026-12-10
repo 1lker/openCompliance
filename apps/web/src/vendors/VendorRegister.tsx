@@ -3,6 +3,7 @@ import { useMemo, useRef, useState, type MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { buildVendorSearch, parseVendorRoute, type VendorRoute } from "./route";
 import { useVendors } from "./useVendors";
@@ -50,7 +51,8 @@ export default function VendorRegister({
   const vm = useVendors(waitingForSession ? null : route, onAccessChange);
   const [task, setTask] = useState<VendorTask | null>(null);
   const toast = useActionToast();
-  const operator = access.role === "operator";
+  const canManage = reachesSection(access, "manageVendors");
+  const canApprove = reachesSection(access, "approveVendor");
   const navigate = (next: Partial<VendorRoute>, replace = false) =>
     onNavigateSearch(buildVendorSearch({ ...route, ...next }), { replace, settled: replace });
 
@@ -80,6 +82,7 @@ export default function VendorRegister({
   const drawer = task && (() => {
     const props = { access, onClose: () => setTask(null), onAccessChange };
     if (task === "add") {
+      if (!canManage) return null;
       return (
         <VendorFormDrawer {...props} vendor={null} onSaved={(id, message) => saved(message, id)}
           onOpenExisting={(existing) => saved(`${existing.name} is already in the register.`, existing.id)} />
@@ -89,15 +92,15 @@ export default function VendorRegister({
     const vendor = detail.vendor;
     const done = (message: string) => saved(message);
     switch (task) {
-      case "edit": return <VendorFormDrawer {...props} vendor={vendor} onSaved={(_, message) => done(message)} />;
-      case "tier": return <TierDrawer {...props} vendor={vendor} tiering={detail.tiering} onSaved={done} />;
-      case "approve": return <ApproveDrawer {...props} vendor={vendor} today={todayUtc()} onSaved={done} />;
-      case "use": return <StartUseDrawer {...props} vendor={vendor} onSaved={done} />;
-      case "review": return (
+      case "edit": return canManage ? <VendorFormDrawer {...props} vendor={vendor} onSaved={(_, message) => done(message)} /> : null;
+      case "tier": return canManage ? <TierDrawer {...props} vendor={vendor} tiering={detail.tiering} onSaved={done} /> : null;
+      case "approve": return canApprove ? <ApproveDrawer {...props} vendor={vendor} today={todayUtc()} onSaved={done} /> : null;
+      case "use": return canManage ? <StartUseDrawer {...props} vendor={vendor} onSaved={done} /> : null;
+      case "review": return canManage ? (
         <ReviewDrawer {...props} vendor={vendor} rule={detail.tiering.tiers.find((rule) => rule.id === vendor.tier)}
           today={todayUtc()} onSaved={done} />
-      );
-      case "offboard": return <OffboardDrawer {...props} vendor={vendor} today={todayUtc()} onSaved={done} />;
+      ) : null;
+      case "offboard": return canManage ? <OffboardDrawer {...props} vendor={vendor} today={todayUtc()} onSaved={done} /> : null;
       default: return null;
     }
   })();
@@ -133,7 +136,8 @@ export default function VendorRegister({
           route={route}
           summary={peekSummary}
           state={vm.detail}
-          operator={operator}
+          canManage={canManage}
+          canApprove={canApprove}
           previousId={previousPeekId}
           nextId={nextPeekId}
           onClose={closePeek}
@@ -151,9 +155,10 @@ export default function VendorRegister({
     <VendorList
       route={route}
       state={vm.page}
-      operator={operator}
+      canManage={canManage}
+      isReviewer={access.role === "reviewer"}
       description={VENDORS_DESCRIPTION}
-      primaryAction={operator
+      primaryAction={canManage
         ? <Button id="add-vendor" label="Add vendor" variant="primary" onClick={() => setTask("add")} />
         : undefined}
       overlays={overlays}

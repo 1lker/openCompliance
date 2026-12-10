@@ -868,7 +868,9 @@ async fn aws_run_now_resolves_postgres_identity_center_settings_per_workspace_an
             !raw_b.contains(expected_marker),
             "{rule_id}: workspace B exported check must not inherit workspace A's setting ({expected_marker})"
         );
-        exported_pairs.push((rule_id, check_a, digest_a, bytes_a, check_b, digest_b, bytes_b));
+        exported_pairs.push((
+            rule_id, check_a, digest_a, bytes_a, check_b, digest_b, bytes_b,
+        ));
     }
 
     // Mutate workspace A's settings in Postgres after the run and prove offline replay stays valid.

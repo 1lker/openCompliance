@@ -50,7 +50,8 @@ import { CertificateText, ReviewDue, VendorOwner, VendorStatusText } from "./Ven
 export function VendorList({
   route,
   state,
-  operator,
+  canManage,
+  isReviewer,
   description,
   primaryAction,
   overlays,
@@ -60,7 +61,8 @@ export function VendorList({
 }: {
   route: VendorRoute;
   state: Loaded<VendorPage>;
-  operator: boolean;
+  canManage: boolean;
+  isReviewer: boolean;
   description?: string;
   primaryAction?: ReactNode;
   overlays?: ReactNode;
@@ -283,8 +285,12 @@ export function VendorList({
             title={route.view === "subprocessors" ? "No subprocessors in use" : "No vendors yet"}
             description={route.view === "subprocessors"
               ? "Vendors marked as subprocessors appear here once they are in use."
-              : operator ? "Add the vendors you depend on." : "Vendors selected in your audit engagements appear here."}
-            actions={operator && route.view === "all"
+              : canManage
+                ? "Add the vendors you depend on."
+                : isReviewer
+                  ? "Vendors selected in your audit engagements appear here."
+                  : "Vendors added to the register appear here."}
+            actions={canManage && route.view === "all"
               ? <Button label="Add vendor" variant="secondary" onClick={onAdd} />
               : undefined}
           />

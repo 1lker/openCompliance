@@ -436,18 +436,17 @@ pub(crate) async fn read<S: Source>(
                                     )
                                     .await;
 
-                                    let is_full_admin = managed_policies.as_ref().is_ok_and(
-                                        |policies| {
+                                    let is_full_admin =
+                                        managed_policies.as_ref().is_ok_and(|policies| {
                                             policies.iter().any(|policy| {
                                                 policy.arn.ends_with(iam::ADMINISTRATOR_ACCESS)
                                             })
-                                        },
-                                    ) || inline_policy
-                                        .as_ref()
-                                        .ok()
-                                        .and_then(Option::as_deref)
-                                        .and_then(iam::full_admin_statements)
-                                        .is_some_and(|stmts| !stmts.is_empty());
+                                        }) || inline_policy
+                                            .as_ref()
+                                            .ok()
+                                            .and_then(Option::as_deref)
+                                            .and_then(iam::full_admin_statements)
+                                            .is_some_and(|stmts| !stmts.is_empty());
                                     let has_cm_refs = customer_managed_refs
                                         .as_ref()
                                         .is_ok_and(|refs| !refs.is_empty());
@@ -1740,7 +1739,11 @@ pub(crate) fn leavers_deactivated(
         } else if emailless_enabled_count > 0 {
             format!(
                 "{emailless_enabled_count} enabled AWS Identity Store user{} {} no email address, so leaver deactivation could not be proven.",
-                if emailless_enabled_count == 1 { "" } else { "s" },
+                if emailless_enabled_count == 1 {
+                    ""
+                } else {
+                    "s"
+                },
                 if emailless_enabled_count == 1 {
                     "has"
                 } else {
@@ -1750,7 +1753,11 @@ pub(crate) fn leavers_deactivated(
         } else {
             format!(
                 "{emailless_unknown_count} AWS Identity Store user{} without an email address reported an omitted or unrecognized account status, so leavers with no matched account could not be proven deactivated.",
-                if emailless_unknown_count == 1 { "" } else { "s" }
+                if emailless_unknown_count == 1 {
+                    ""
+                } else {
+                    "s"
+                }
             )
         };
         unproven_text.push(message);

@@ -606,7 +606,12 @@ fn evaluate_inputs(
         (Severity::Low, &inputs.low),
     ] {
         if severity.meets_threshold(min_sev)
-            && bucket_violates(bucket, cfg.sla_for(severity), cfg.max_in_progress, finished_at)?
+            && bucket_violates(
+                bucket,
+                cfg.sla_for(severity),
+                cfg.max_in_progress,
+                finished_at,
+            )?
         {
             any_violation = true;
         }

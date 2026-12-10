@@ -321,11 +321,8 @@ impl Session {
         let Some(probe) = identity_center::IdentityCenterProbe::of(action) else {
             return Some(CallError::Unavailable);
         };
-        let target = identity_center::probe_target_for_region(
-            region,
-            instance_arn,
-            identity_store_id,
-        );
+        let target =
+            identity_center::probe_target_for_region(region, instance_arn, identity_store_id);
         identity_center::probe_for_target(self, probe, &target)
             .await
             .err()
