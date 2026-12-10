@@ -7,7 +7,8 @@ use axum::{
         Path, Query, State,
         rejection::{JsonRejection, QueryRejection},
     },
-    http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderName, HeaderValue, StatusCode},
+    response::Response,
 };
 
 use super::{
@@ -34,27 +35,6 @@ use crate::{
 
 fn due_soon_days(window: Option<Extension<DueSoonWindow>>) -> Option<i32> {
     window.map(|Extension(w)| i32::from(w.days()))
-}
-
-type Attachment = ([(HeaderName, HeaderValue); 3], Vec<u8>);
-
-fn attachment_response(
-    content_type: &'static str,
-    filename: &str,
-    digest: &str,
-    bytes: Vec<u8>,
-) -> Result<Attachment, AppError> {
-    let disposition = HeaderValue::from_str(&format!("attachment; filename=\"{filename}\""))
-        .map_err(|_| invalid())?;
-    let digest_value = HeaderValue::from_str(digest).map_err(|_| invalid())?;
-    Ok((
-        [
-            (header::CONTENT_TYPE, HeaderValue::from_static(content_type)),
-            (header::CONTENT_DISPOSITION, disposition),
-            (HeaderName::from_static("x-content-digest"), digest_value),
-        ],
-        bytes,
-    ))
 }
 
 #[utoipa::path(
@@ -646,7 +626,7 @@ pub async fn direct_export(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<DirectExportQuery>, QueryRejection>,
-) -> Result<Attachment, AppError> {
+) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let cutoff = query
@@ -675,12 +655,13 @@ pub async fn direct_export(
         query.processing_role.as_str(),
         query.format.extension()
     );
-    attachment_response(
+    let digest = HeaderValue::from_str(&rendered.content_digest).map_err(|_| invalid())?;
+    Ok(open_compliance_core::attachment::response_with_headers(
         query.format.content_type(),
         &filename,
-        &rendered.content_digest,
         rendered.bytes,
-    )
+        [(HeaderName::from_static("x-content-digest"), digest)],
+    ))
 }
 
 #[utoipa::path(
@@ -772,7 +753,7 @@ pub async fn download_export(
     State(state): State<AppState>,
     Path(export_id): Path<String>,
     headers: HeaderMap,
-) -> Result<Attachment, AppError> {
+) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let export_id = positive_id(&export_id)?;
     let stored = store::load_saved_export(&mut tx, &member.workspace_id, export_id).await?;
@@ -783,12 +764,13 @@ pub async fn download_export(
         stored.id,
         stored.format.extension()
     );
-    attachment_response(
+    let digest = HeaderValue::from_str(&stored.content_digest).map_err(|_| invalid())?;
+    Ok(open_compliance_core::attachment::response_with_headers(
         stored.format.content_type(),
         &filename,
-        &stored.content_digest,
         stored.content_bytes,
-    )
+        [(HeaderName::from_static("x-content-digest"), digest)],
+    ))
 }
 
 #[utoipa::path(
@@ -916,7 +898,7 @@ pub async fn download_engagement_export(
     State(state): State<AppState>,
     Path((id, export_id)): Path<(String, String)>,
     headers: HeaderMap,
-) -> Result<Attachment, AppError> {
+) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let export_id = positive_id(&export_id)?;
     let stored = store::download_engagement_export(&mut tx, &member, &id, export_id).await?;
@@ -927,10 +909,11 @@ pub async fn download_engagement_export(
         stored.id,
         stored.format.extension()
     );
-    attachment_response(
+    let digest = HeaderValue::from_str(&stored.content_digest).map_err(|_| invalid())?;
+    Ok(open_compliance_core::attachment::response_with_headers(
         stored.format.content_type(),
         &filename,
-        &stored.content_digest,
         stored.content_bytes,
-    )
+        [(HeaderName::from_static("x-content-digest"), digest)],
+    ))
 }

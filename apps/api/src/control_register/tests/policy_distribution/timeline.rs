@@ -315,7 +315,9 @@ async fn policy_timeline_point_in_time_and_period_and_dated_roster_accuracy() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         leg_headers[header::CONTENT_DISPOSITION],
-        format!("attachment; filename=\"policy-{policy_id}-r1-roster-2026-01-04.csv\"")
+        format!(
+            "attachment; filename=\"policy-{policy_id}-r1-roster-2026-01-04.csv\"; filename*=UTF-8''policy-{policy_id}-r1-roster-2026-01-04.csv"
+        )
     );
 
     // 2b. Point-in-time roster as of 2026-03-15 (governed by Round 1): omitted and explicit
@@ -404,7 +406,9 @@ async fn policy_timeline_point_in_time_and_period_and_dated_roster_accuracy() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         json_headers[header::CONTENT_DISPOSITION],
-        format!("attachment; filename=\"policy-{policy_id}-r1-roster-2026-03-15-round-1.json\"")
+        format!(
+            "attachment; filename=\"policy-{policy_id}-r1-roster-2026-03-15-round-1.json\"; filename*=UTF-8''policy-{policy_id}-r1-roster-2026-03-15-round-1.json"
+        )
     );
     let exported_json: Value = serde_json::from_slice(&json_bytes).unwrap();
     assert_eq!(exported_json["rosterDigest"], expected_digest);
@@ -419,7 +423,9 @@ async fn policy_timeline_point_in_time_and_period_and_dated_roster_accuracy() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         csv_headers[header::CONTENT_DISPOSITION],
-        format!("attachment; filename=\"policy-{policy_id}-r1-roster-2026-03-15-round-1.csv\"")
+        format!(
+            "attachment; filename=\"policy-{policy_id}-r1-roster-2026-03-15-round-1.csv\"; filename*=UTF-8''policy-{policy_id}-r1-roster-2026-03-15-round-1.csv"
+        )
     );
     let csv_text = String::from_utf8(csv_bytes).unwrap();
     assert!(csv_text.contains(expected_digest), "{csv_text}");

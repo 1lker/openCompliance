@@ -2174,7 +2174,7 @@ async fn multi_round_rosters_future_as_of_refusal_and_round_id_validation() {
         assert_eq!(
             hdrs[header::CONTENT_DISPOSITION],
             format!(
-                "attachment; filename=\"policy-{policy_id}-r1-roster-{today_str}-round-{round_num}.csv\""
+                "attachment; filename=\"policy-{policy_id}-r1-roster-{today_str}-round-{round_num}.csv\"; filename*=UTF-8''policy-{policy_id}-r1-roster-{today_str}-round-{round_num}.csv"
             )
         );
     }
@@ -2294,7 +2294,9 @@ async fn multi_round_rosters_future_as_of_refusal_and_round_id_validation() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         leg_hdrs[header::CONTENT_DISPOSITION],
-        format!("attachment; filename=\"policy-{policy_id}-r1-roster-{legacy_day_str}.csv\"")
+        format!(
+            "attachment; filename=\"policy-{policy_id}-r1-roster-{legacy_day_str}.csv\"; filename*=UTF-8''policy-{policy_id}-r1-roster-{legacy_day_str}.csv"
+        )
     );
 
     // 6. Creating an engagement with BOTH rounds simultaneously succeeds and exports deterministic

@@ -22,7 +22,7 @@ mod upload;
 
 pub use ingest::{
     bind_request, configured, read_limited, receive, same_document_upload, unsafe_file_name_char,
-    verify_import_file,
+    validate_file_name, verify_import_file,
 };
 pub use storage::{
     attachment, deny, discard_unreferenced_object, documents_operator, lock_evidence_object_shared,

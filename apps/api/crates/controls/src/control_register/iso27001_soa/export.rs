@@ -4,6 +4,7 @@ use axum::{
     Json,
     extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, HeaderValue, header},
+    response::Response,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -71,7 +72,7 @@ pub async fn download(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ExportIso27001SoaRequest>, JsonRejection>,
-) -> Result<([(header::HeaderName, HeaderValue); 3], Vec<u8>), AppError> {
+) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(binding) = payload.map_err(|_| invalid())?;
@@ -90,11 +91,7 @@ pub async fn download(
         .ok_or_else(|| AppError::internal(ErrorCode::ExportUnavailable))?;
     let digest_header = HeaderValue::from_str(digest)
         .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
-    let filename = HeaderValue::from_str(&format!(
-        "attachment; filename=iso-27001-soa-v{}.json",
-        snapshot.version.version_number
-    ))
-    .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
+    let file_name = format!("iso-27001-soa-v{}.json", snapshot.version.version_number);
     let bytes = serde_json::to_vec(&snapshot)
         .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
     if bytes.len() > MAX_DOWNLOAD_BYTES {
@@ -104,15 +101,10 @@ pub async fn download(
     record_event(&mut tx, &member, "iso27001_soa_exported", id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
 
-    Ok((
-        [
-            (
-                header::CONTENT_TYPE,
-                HeaderValue::from_static("application/json"),
-            ),
-            (header::CONTENT_DISPOSITION, filename),
-            (CONTENT_DIGEST_HEADER, digest_header),
-        ],
+    Ok(open_compliance_core::attachment::response_with_headers(
+        "application/json",
+        &file_name,
         bytes,
+        [(CONTENT_DIGEST_HEADER, digest_header)],
     ))
 }

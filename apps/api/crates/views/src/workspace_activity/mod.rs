@@ -1,7 +1,8 @@
 use axum::{
     Json,
     extract::{Query, State, rejection::QueryRejection},
-    http::{HeaderMap, HeaderName, HeaderValue, header},
+    http::{HeaderMap, HeaderName, HeaderValue},
+    response::Response,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_core::{
@@ -30,8 +31,6 @@ pub use labels::{EVENT_LABELS, VIEWED_EVENT_KINDS, event_label, is_known_kind};
 
 const PAGE_SIZE: usize = 30;
 const EXPORT_BATCH_SIZE: i64 = 1000;
-
-type Attachment = ([(HeaderName, HeaderValue); 5], Vec<u8>);
 
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -877,7 +876,7 @@ pub async fn export(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ActivityExportQuery>, QueryRejection>,
-) -> Result<Attachment, AppError> {
+) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| errors::invalid())?;
     let filters = ParsedActivityFilters::parse(RawActivityFilterParams {
@@ -920,29 +919,19 @@ pub async fn export(
     tx.commit().await.map_err(errors::database_unavailable)?;
 
     let rendered = encoder.finish()?;
-    let disposition =
-        HeaderValue::from_str(&format!("attachment; filename=\"{}\"", rendered.filename))
-            .map_err(|_| errors::invalid())?;
     let digest_value =
         HeaderValue::from_str(&rendered.content_digest).map_err(|_| errors::invalid())?;
-    Ok((
+    Ok(open_compliance_core::attachment::response_with_headers(
+        query.format.content_type(),
+        &rendered.filename,
+        rendered.bytes,
         [
-            (
-                header::CONTENT_TYPE,
-                HeaderValue::from_static(query.format.content_type()),
-            ),
-            (header::CONTENT_DISPOSITION, disposition),
             (HeaderName::from_static("x-content-digest"), digest_value),
             (
                 HeaderName::from_static("x-activity-notice"),
                 HeaderValue::from_static(export::AUDITOR_NOTICE),
             ),
-            (
-                header::X_CONTENT_TYPE_OPTIONS,
-                HeaderValue::from_static("nosniff"),
-            ),
         ],
-        rendered.bytes,
     ))
 }
 

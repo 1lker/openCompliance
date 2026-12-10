@@ -33,8 +33,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode, access, aws_connector,
     errors::{self, invalid},
     evidence_documents::{
-        FILE_NAME_LIMIT, attachment, discard_unreferenced_object, lock_evidence_object_shared,
-        unsafe_file_name_char,
+        attachment, discard_unreferenced_object, lock_evidence_object_shared, validate_file_name,
     },
     evidence_store,
     validation::positive_id,
@@ -649,16 +648,7 @@ fn normalize_file_name(raw: Option<&str>) -> Result<String, AppError> {
     let Some(raw) = raw else {
         return Ok(DEFAULT_REPORT_FILE_NAME.to_owned());
     };
-    let trimmed = raw.trim();
-    if trimmed.is_empty()
-        || trimmed.chars().count() > FILE_NAME_LIMIT
-        || trimmed.contains('/')
-        || trimmed.contains('\\')
-        || trimmed.chars().any(unsafe_file_name_char)
-    {
-        return Err(invalid());
-    }
-    Ok(trimmed.to_owned())
+    validate_file_name(raw).map_err(|_| invalid())
 }
 
 fn validate_json_content_type(headers: &HeaderMap) -> Result<(), AppError> {

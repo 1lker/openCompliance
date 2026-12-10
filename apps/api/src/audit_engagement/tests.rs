@@ -599,7 +599,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     assert_eq!(exported.headers()[header::CACHE_CONTROL], "no-store");
     assert_eq!(
         exported.headers()[header::CONTENT_DISPOSITION],
-        "attachment; filename=open-compliance-audit-handoff.zip"
+        "attachment; filename=\"open-compliance-audit-handoff.zip\"; filename*=UTF-8''open-compliance-audit-handoff.zip"
     );
     let bytes = to_bytes(exported.into_body(), 128 * 1024).await.unwrap();
     let handoff = crate::handoff_package::test_support::unpack(&bytes);
