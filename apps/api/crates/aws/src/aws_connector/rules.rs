@@ -582,6 +582,21 @@ pub const BACKUP_VAULT_ACCESS_CONTROLS_V1: RuleIdentity = identity(
 
 pub(crate) const INSPECTOR_SCANNING_COVERAGE: RuleIdentity = identity(
     "aws-inspector-scanning-coverage",
+    "aws-inspector-scanning-coverage@2",
+    "aws-inspector-scanning-coverage",
+    &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeInstances",
+        "inspector2:BatchGetAccountStatus",
+        "inspector2:ListCoverage",
+        "inspector2:GetConfiguration",
+    ],
+    "Amazon Inspector vulnerability scanning cadence and EC2 discovery",
+    "Amazon Inspector actively scans internet-facing servers and online services at least every 24 hours and internal servers at least every 14 days, with continuous ECR rescanning and verified EC2 discovery mode.",
+);
+
+pub const INSPECTOR_SCANNING_COVERAGE_V1: RuleIdentity = identity(
+    "aws-inspector-scanning-coverage",
     "aws-inspector-scanning-coverage@1",
     "aws-inspector-scanning-coverage",
     &[
@@ -861,6 +876,98 @@ pub(crate) const UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: RuleIdentity = identity(
     "No active AWS Security Hub CSPM finding reports an unsupported Lambda runtime (Lambda.2) or unsupported EKS Kubernetes version (EKS.2, EKS.9) in any selected Region.",
 );
 
+pub(crate) const ACCOUNT_SECURITY_CONTACT: RuleIdentity = identity(
+    "aws-account-security-contact",
+    "aws-account-security-contact@1",
+    "aws-account-security-contact",
+    &["account:GetAlternateContact"],
+    "AWS account security alternate contact",
+    "The connected AWS account has a populated SECURITY alternate contact matching any configured approved security contact list.",
+);
+
+pub(crate) const CLOUDTRAIL_LOG_PROTECTION: RuleIdentity = identity(
+    "aws-cloudtrail-log-protection",
+    "aws-cloudtrail-log-protection@1",
+    "aws-cloudtrail-log-protection",
+    &[
+        "ec2:DescribeRegions",
+        "cloudtrail:DescribeTrails",
+        "cloudtrail:GetTrailStatus",
+        "s3:ListAllMyBuckets",
+        "s3:GetBucketObjectLockConfiguration",
+        "s3:GetBucketVersioning",
+        "s3:GetBucketPublicAccessBlock",
+        "s3:GetBucketPolicyStatus",
+        "s3:GetBucketPolicy",
+        "iam:GetAccountAuthorizationDetails",
+    ],
+    "CloudTrail log integrity and WORM protection",
+    "Active CloudTrail trails enable log file validation, deliver to non-public S3 buckets locked in Object Lock COMPLIANCE mode with Versioning, and restrict trail and log deletion permissions to approved log administrators.",
+);
+
+pub(crate) const CLOUDWATCH_LOG_GROUP_PROTECTION: RuleIdentity = identity(
+    "aws-cloudwatch-log-group-protection",
+    "aws-cloudwatch-log-group-protection@1",
+    "aws-cloudwatch-log-group-protection",
+    &[
+        "ec2:DescribeRegions",
+        "cloudtrail:DescribeTrails",
+        "logs:DescribeLogGroups",
+        "iam:GetAccountAuthorizationDetails",
+    ],
+    "CloudWatch Log Group deletion protection and IAM guard",
+    "Security CloudWatch Log Groups enforce deletion protection, meet the configured retention policy, and restrict log-deletion and deletion-protection modification permissions to approved log administrators.",
+);
+
+pub(crate) const CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS: RuleIdentity = identity(
+    "aws-cloudwatch-server-log-forwarding-and-alerts",
+    "aws-cloudwatch-server-log-forwarding-and-alerts@1",
+    "aws-cloudwatch-server-log-forwarding-and-alerts",
+    &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeInstances",
+        "logs:DescribeLogGroups",
+        "logs:DescribeMetricFilters",
+        "logs:DescribeSubscriptionFilters",
+        "cloudwatch:DescribeAlarms",
+        "ssm:ListAssociations",
+    ],
+    "CloudWatch server log forwarding and security alert wiring",
+    "Configured server CloudWatch Log Groups retain logs, ship via healthy CloudWatch Agent associations where required, and export to an approved SIEM pipeline or enabled CloudWatch metric-filter security alarms.",
+);
+
+pub(crate) const GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE: RuleIdentity = identity(
+    "aws-guardduty-runtime-and-server-coverage",
+    "aws-guardduty-runtime-and-server-coverage@1",
+    "aws-guardduty-runtime-and-server-coverage",
+    &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeInstances",
+        "guardduty:ListDetectors",
+        "guardduty:GetDetector",
+        "guardduty:ListCoverage",
+    ],
+    "GuardDuty Runtime Monitoring and server coverage",
+    "Enabled GuardDuty detectors activate VPC Flow Logs, DNS Query Logs, and Runtime Monitoring (with EC2 agent management) and report HEALTHY coverage across every running server in every selected Region.",
+);
+
+pub(crate) const SECURITY_FINDINGS_TIMELY_TRIAGE: RuleIdentity = identity(
+    "aws-security-findings-timely-triage",
+    "aws-security-findings-timely-triage@1",
+    "aws-security-findings-timely-triage",
+    &[
+        "ec2:DescribeRegions",
+        "guardduty:ListDetectors",
+        "guardduty:GetDetector",
+        "guardduty:ListFindings",
+        "guardduty:GetFindings",
+        "securityhub:DescribeHub",
+        "securityhub:GetFindings",
+    ],
+    "GuardDuty and Security Hub threat findings timely triage",
+    "Unarchived Amazon GuardDuty findings and active NEW AWS Security Hub threat findings do not exceed the workspace's configured triage SLA for their severity band in any selected Region.",
+);
+
 pub(crate) const IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED: RuleIdentity = identity(
     "aws-identity-center-privileged-access-approved",
     "aws-identity-center-privileged-access-approved@1",
@@ -913,7 +1020,7 @@ pub(crate) const IDENTITY_CENTER_SESSION_DURATION: RuleIdentity = identity(
 );
 
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 59] = [
+pub const ALL: [RuleIdentity; 65] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -970,15 +1077,22 @@ pub const ALL: [RuleIdentity; 59] = [
     CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
     S3_OBJECT_LOCK_COMPLIANCE,
     UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    ACCOUNT_SECURITY_CONTACT,
+    CLOUDTRAIL_LOG_PROTECTION,
+    CLOUDWATCH_LOG_GROUP_PROTECTION,
+    CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
+    GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
+    SECURITY_FINDINGS_TIMELY_TRIAGE,
     IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
     IDENTITY_CENTER_LEAVERS_DEACTIVATED,
     IDENTITY_CENTER_SESSION_DURATION,
 ];
 
-/// Historical `@1` versions of the nine parameterized AWS Essential Eight rules, kept so older
+/// Historical `@1` versions of the ten parameterized AWS Essential Eight rules, kept so older
 /// recorded checks continue to replay offline.
-pub const ESSENTIAL_EIGHT_V1: [RuleIdentity; 9] = [
+pub const ESSENTIAL_EIGHT_V1: [RuleIdentity; 10] = [
     BACKUP_VAULT_ACCESS_CONTROLS_V1,
+    INSPECTOR_SCANNING_COVERAGE_V1,
     SSM_APP_CONTROL_COMPLIANCE_V1,
     SSM_OS_VERSION_AND_EOL_V1,
     BACKUP_PLAN_COVERAGE_AND_JOBS_V1,
@@ -1663,14 +1777,23 @@ pub const CATALOG_BACKUP_VAULT_ACCESS_CONTROLS: CatalogRule = catalog(
 pub const CATALOG_INSPECTOR_SCANNING_COVERAGE: CatalogRule = catalog(
     INSPECTOR_SCANNING_COVERAGE,
     REGION_SCOPE,
-    "Enable Amazon Inspector scanning for EC2, ECR (continuous rescanning), and Lambda in every selected Region and ensure all running EC2 instances report active package scanning within 24 hours (internet-facing) or 14 days (internal).",
-    &[RuleVersion {
-        version: "aws-inspector-scanning-coverage@1",
-        checks: "Amazon Inspector v2 BatchGetAccountStatus, GetConfiguration, and ListCoverage joined with running EC2 instances from DescribeInstances in each selected Region against the Essential Eight scanning cadences: 24 hours for online services and internet-facing EC2 instances (ISM-1698, ISM-1701) and 14 days for internal EC2 instances (ISM-1700, ISM-1702).",
-        passes_when: "Amazon Inspector is enabled in every selected Region, ECR scanning is not limited to scan-on-push when ECR scanning is active, and every running EC2 instance and covered ECR/Lambda resource has ACTIVE scan status with lastScannedAt within 24 hours (internet-facing/online services) or 14 days (internal EC2).",
-        fails_when: "ECR scanning is set to scan-on-push only, a running EC2 instance is uncovered or INACTIVE, a covered resource is INACTIVE, or lastScannedAt exceeds 24 hours (internet-facing/online services) or 14 days (internal EC2).",
-        insufficient_when: "Amazon Inspector is disabled in a selected Region (paid service), an active covered resource omits lastScannedAt or reports a future timestamp, or an Inspector or EC2 call could not be read to its last page.",
-    }],
+    "Enable Amazon Inspector scanning for EC2 (in EC2_HYBRID automatic discovery mode), ECR (continuous rescanning), and Lambda in every selected Region, ensure all running EC2 instances report active package scanning within 24 hours (internet-facing) or 14 days (internal), and optionally enable require_ec2_hybrid_discovery on this test's Settings page.",
+    &[
+        RuleVersion {
+            version: "aws-inspector-scanning-coverage@2",
+            checks: "Amazon Inspector vulnerability scanning coverage and EC2 discovery mode across each selected Region. Reads Inspector v2 BatchGetAccountStatus, GetConfiguration (ec2Configuration.scanModeState and ecrConfiguration.rescanDuration), and ListCoverage joined with running EC2 instances from DescribeInstances against the 24-hour and 14-day scanning cadences (ISM-1698, ISM-1700, ISM-1701, ISM-1702) and the optional require_ec2_hybrid_discovery setting.",
+            passes_when: "Amazon Inspector is enabled in every selected Region, ECR scanning is not limited to scan-on-push when ECR scanning is active, EC2 scanning reports scanModeStatus SUCCESS (with EC2_HYBRID when require_ec2_hybrid_discovery is true or any running EC2 instance would otherwise be uncovered), and every running EC2 instance and covered ECR/Lambda resource has ACTIVE scan status with lastScannedAt within 24 hours (internet-facing/online services) or 14 days (internal EC2).",
+            fails_when: "ECR scanning is set to scan-on-push only, EC2 scanMode is EC2_SSM_AGENT_BASED while running EC2 instances are uncovered or require_ec2_hybrid_discovery is true, a running EC2 instance is uncovered or INACTIVE, a covered resource is INACTIVE, or lastScannedAt exceeds 24 hours (internet-facing/online services) or 14 days (internal EC2).",
+            insufficient_when: "Amazon Inspector is disabled in a selected Region (paid service), EC2 scanning is active while scanModeStatus is PENDING or scanModeState is omitted or undocumented, an active covered resource omits lastScannedAt or reports a future timestamp, or an Inspector or EC2 call could not be read to its last page.",
+        },
+        RuleVersion {
+            version: "aws-inspector-scanning-coverage@1",
+            checks: "Amazon Inspector v2 BatchGetAccountStatus, GetConfiguration, and ListCoverage joined with running EC2 instances from DescribeInstances in each selected Region against the Essential Eight scanning cadences: 24 hours for online services and internet-facing EC2 instances (ISM-1698, ISM-1701) and 14 days for internal EC2 instances (ISM-1700, ISM-1702).",
+            passes_when: "Amazon Inspector is enabled in every selected Region, ECR scanning is not limited to scan-on-push when ECR scanning is active, and every running EC2 instance and covered ECR/Lambda resource has ACTIVE scan status with lastScannedAt within 24 hours (internet-facing/online services) or 14 days (internal EC2).",
+            fails_when: "ECR scanning is set to scan-on-push only, a running EC2 instance is uncovered or INACTIVE, a covered resource is INACTIVE, or lastScannedAt exceeds 24 hours (internet-facing/online services) or 14 days (internal EC2).",
+            insufficient_when: "Amazon Inspector is disabled in a selected Region (paid service), an active covered resource omits lastScannedAt or reports a future timestamp, or an Inspector or EC2 call could not be read to its last page.",
+        },
+    ],
 );
 
 pub const CATALOG_SSM_WINDOWS_FEATURE_INVENTORY: CatalogRule = catalog(
@@ -1885,6 +2008,84 @@ pub const CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: CatalogRule = catalog(
         passes_when: "Security Hub CSPM is enabled with a ready standard and Lambda.2, EKS.2, and EKS.9 enabled in every selected Region, and zero active non-suppressed findings for those controls report FAILED, WARNING, or NOT_AVAILABLE.",
         fails_when: "Any active non-suppressed Security Hub finding for Lambda.2, EKS.2, or EKS.9 reports FAILED.",
         insufficient_when: "Security Hub CSPM is not enabled or has no ready standard in a selected Region (paid service), any of Lambda.2, EKS.2, or EKS.9 is disabled or cannot be verified as enabled, any active finding reports WARNING or NOT_AVAILABLE or an undocumented status, or a Security Hub call could not be read to its last page.",
+    }],
+);
+
+pub const CATALOG_ACCOUNT_SECURITY_CONTACT: CatalogRule = catalog(
+    ACCOUNT_SECURITY_CONTACT,
+    ACCOUNT_SCOPE,
+    "Configure a SECURITY alternate contact in AWS Account Management with a security distribution email address, name, title, and phone number, and optionally set approved_security_contacts on this test's Settings page.",
+    &[RuleVersion {
+        version: "aws-account-security-contact@1",
+        checks: "Whether the AWS account has a populated security alternate contact and matches your allowlist. Reads AWS Account Management GetAlternateContact (Security Hub Account.1 / CIS AWS 1.2) against optional approved_security_contacts set on this test's Settings page; evidences inbound AWS-to-customer security notification routing only, and never stores raw personal phone numbers or names in logs or receipts.",
+        passes_when: "A SECURITY alternate contact is configured with non-empty EmailAddress, Name, PhoneNumber, and Title, and EmailAddress matches approved_security_contacts when configured.",
+        fails_when: "No SECURITY alternate contact is set (HTTP 404 ResourceNotFoundException), any required field (EmailAddress, Name, PhoneNumber, or Title) is blank, or EmailAddress does not match approved_security_contacts when configured.",
+        insufficient_when: "GetAlternateContact returned HTTP 403 AccessDeniedException, HTTP 429 TooManyRequestsException past the retry budget, HTTP 500 InternalServerException, or an AWS Organizations trusted-access refusal.",
+    }],
+);
+
+pub const CATALOG_CLOUDTRAIL_LOG_PROTECTION: CatalogRule = catalog(
+    CLOUDTRAIL_LOG_PROTECTION,
+    REGION_SCOPE,
+    "Enable CloudTrail log file validation, store trail logs in non-public versioned S3 buckets with Object Lock in COMPLIANCE mode meeting min_retention_days, set approved_log_admin_principals and min_retention_days on this test's Settings page, and remove trail/log delete and modification permissions from unapproved IAM principals.",
+    &[RuleVersion {
+        version: "aws-cloudtrail-log-protection@1",
+        checks: "CloudTrail log file validation, immutable S3 log storage, and log-admin access controls in each Region. Inspects active covering trails (LogFileValidationEnabled, S3BucketName), destination S3 bucket Object Lock in COMPLIANCE mode against min_retention_days, Versioning, Block Public Access, bucket policy status and delete statements, and account IAM GetAccountAuthorizationDetails against approved_log_admin_principals (ISM-1815).",
+        passes_when: "approved_log_admin_principals and min_retention_days are set on this test's Settings page, every selected Region has an active covering trail with LogFileValidationEnabled true delivering to a non-public versioned S3 bucket with Object Lock in COMPLIANCE mode meeting min_retention_days, no bucket policy grants unapproved log deletion, and no IAM principal outside approved_log_admin_principals holds trail or log modification/deletion permissions.",
+        fails_when: "Any active trail has LogFileValidationEnabled false, any destination S3 bucket lacks Object Lock COMPLIANCE mode (including GOVERNANCE mode) or Versioning or Block Public Access or has retention below min_retention_days or is public, a bucket policy grants s3:DeleteObject* to unapproved callers, or an IAM principal outside approved_log_admin_principals holds trail/log modification or deletion permissions.",
+        insufficient_when: "approved_log_admin_principals or min_retention_days is unset on this test's Settings page (while no unconditional failure is found), a selected Region has no active covering trail, a trail delivers to an unreadable cross-account S3 bucket (403 AccessDenied, named in the result), a policy document cannot be parsed, or any CloudTrail, S3, or IAM call failed or truncated pagination.",
+    }],
+);
+
+pub const CATALOG_CLOUDWATCH_LOG_GROUP_PROTECTION: CatalogRule = catalog(
+    CLOUDWATCH_LOG_GROUP_PROTECTION,
+    REGION_SCOPE,
+    "Enable deletion protection on every security CloudWatch Log Group, configure retention meeting min_retention_days, set security_log_group_prefixes, min_retention_days, allow_never_expire, and approved_log_admin_principals on this test's Settings page, and restrict CloudWatch Logs deletion and deletion-protection modification permissions to approved log administrators.",
+    &[RuleVersion {
+        version: "aws-cloudwatch-log-group-protection@1",
+        checks: "Deletion protection, retention policies, and log-admin access controls for security CloudWatch log groups. Inspects CloudWatch Log Groups matching security_log_group_prefixes and CloudTrail CloudWatchLogsLogGroupArn targets via DescribeLogGroups (deletionProtectionEnabled, retentionInDays, kmsKeyId) cross-checked against IAM GetAccountAuthorizationDetails and workspace settings (ISM-1815).",
+        passes_when: "approved_log_admin_principals and min_retention_days are set on this test's Settings page, at least one in-scope security log group is found, every in-scope log group has deletionProtectionEnabled true and compliant retentionInDays (or never-expire when allow_never_expire is true), and no IAM principal outside approved_log_admin_principals holds logs:DeleteLogGroup, logs:DeleteLogStream, logs:PutLogGroupDeletionProtection, logs:PutRetentionPolicy, or logs:DeleteRetentionPolicy.",
+        fails_when: "Any in-scope security log group has deletionProtectionEnabled false or omitted, has retentionInDays below min_retention_days (or never-expire when allow_never_expire is false), or any IAM principal outside approved_log_admin_principals holds CloudWatch Logs deletion, retention-modification, or deletion-protection-modification permissions.",
+        insufficient_when: "No security_log_group_prefixes are configured and no CloudTrail-linked log group is found, approved_log_admin_principals or min_retention_days is unset (or allow_never_expire is unset while an in-scope log group omits retentionInDays), an IAM policy cannot be parsed, or any CloudWatch Logs, CloudTrail, or IAM call failed or truncated pagination.",
+    }],
+);
+
+pub const CATALOG_CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS: CatalogRule = catalog(
+    CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
+    REGION_SCOPE,
+    "Set server_log_groups and either siem_destination_arns or required_metric_filter_alarms on this test's Settings page, retain each configured server log group, keep AmazonCloudWatch-ManageAgent healthy (or set verify_ssm_manage_agent to false for an alternate shipper), and wire every log group to an approved SIEM subscription filter or enabled metric-filter CloudWatch alarms.",
+    &[RuleVersion {
+        version: "aws-cloudwatch-server-log-forwarding-and-alerts@1",
+        checks: "Whether server CloudWatch log groups retain logs and route events to a SIEM or enabled security alarms. Inspects configured server_log_groups (retentionInDays), subscription filters (destinationArn), metric filters and linked CloudWatch metric alarms (ActionsEnabled, AlarmActions, matching dimensions), AmazonCloudWatch-ManageAgent SSM associations, and running EC2 server exposure (ISM-1906, ISM-1907).",
+        passes_when: "server_log_groups and at least one of siem_destination_arns or required_metric_filter_alarms are set on this test's Settings page, every configured server log group exists in each Region with running EC2 servers (and at least one configured log group exists across the selected Regions; idle Regions with zero running EC2 servers do not fail for absent log groups), every matched log group has positive retentionInDays and either an approved SIEM subscription filter or all required metric filters wired to enabled CloudWatch Alarms with matching dimensions and non-empty AlarmActions, and SSM ManageAgent association is healthy in every Region with running EC2 servers (unless verify_ssm_manage_agent is false).",
+        fails_when: "Any configured server log group is missing in a Region with running EC2 servers (or zero configured server log groups match across all selected Regions), any matched server log group has no retentionInDays, SSM ManageAgent association is missing or failed in a Region with running EC2 servers (when verified), or a matched log group lacks both an approved SIEM subscription filter and enabled metric-filter CloudWatch Alarms with matching dimensions and non-empty AlarmActions (or server_log_groups is confirmed none while running EC2 servers exist).",
+        insufficient_when: "server_log_groups is unset or both siem_destination_arns and required_metric_filter_alarms are unset on this test's Settings page (while no unconditional failure is found), or any CloudWatch Logs, CloudWatch Alarms, SSM, or EC2 call failed, throttled past retry budget, or truncated pagination.",
+    }],
+);
+
+pub const CATALOG_GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE: CatalogRule = catalog(
+    GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
+    REGION_SCOPE,
+    "Enable Amazon GuardDuty with VPC Flow Logs, DNS Query Logs, and Runtime Monitoring (including automated agent management) in every selected Region and remediate any UNHEALTHY or uncovered running servers.",
+    &[RuleVersion {
+        version: "aws-guardduty-runtime-and-server-coverage@1",
+        checks: "GuardDuty runtime monitoring, network log sources, and healthy server coverage across selected Regions. Inspects GuardDuty GetDetector features (FLOW_LOGS, DNS_LOGS, RUNTIME_MONITORING, EC2_AGENT_MANAGEMENT, EKS_ADDON_MANAGEMENT, and ECS_FARGATE_AGENT_MANAGEMENT for Fargate clusters) and ListCoverage resource health joined with running internet-facing (ISM-1906) and internal (ISM-1907) EC2 instances and EKS/ECS clusters.",
+        passes_when: "Every selected Region has an ENABLED GuardDuty detector; every Region with running EC2 instances or EKS/ECS clusters enables FLOW_LOGS, DNS_LOGS, and RUNTIME_MONITORING with the matching automated agent management (EC2_AGENT_MANAGEMENT for running EC2, EKS_ADDON_MANAGEMENT for EKS clusters, and ECS_FARGATE_AGENT_MANAGEMENT for Fargate ECS clusters) and reports coverageStatus HEALTHY for every in-scope running EC2 instance and EKS/ECS workload; and enabled detectors in Regions with confirmed zero running EC2, EKS, and ECS workloads do not fail disabled runtime or network log features.",
+        fails_when: "GuardDuty is enabled in a Region with running EC2 instances or EKS/ECS clusters, and a required feature (FLOW_LOGS, DNS_LOGS, RUNTIME_MONITORING, EC2_AGENT_MANAGEMENT for running EC2, EKS_ADDON_MANAGEMENT for EKS clusters, or ECS_FARGATE_AGENT_MANAGEMENT for Fargate ECS clusters) is DISABLED, or any in-scope running EC2 instance or EKS/ECS workload is UNHEALTHY or absent from ListCoverage.",
+        insufficient_when: "No GuardDuty detector is enabled in a selected Region (paid service), workload presence cannot be read in a Region with no observed workloads, an EC2 instance's exposure or coverage status cannot be classified, or any GuardDuty or EC2 call failed, throttled past retry budget, or truncated pagination.",
+    }],
+);
+
+pub const CATALOG_SECURITY_FINDINGS_TIMELY_TRIAGE: CatalogRule = catalog(
+    SECURITY_FINDINGS_TIMELY_TRIAGE,
+    REGION_SCOPE,
+    "Set min_severity and per-severity triage SLA hours on this test's Settings page, ensure GuardDuty or Security Hub is active in every selected Region, and triage or resolve overdue security findings within SLA.",
+    &[RuleVersion {
+        version: "aws-security-findings-timely-triage@1",
+        checks: "Whether active GuardDuty and Security Hub threat findings stay within your triage SLA windows. Evaluates unarchived GuardDuty findings (service.archived == false) and active NEW Security Hub threat findings (excluding CSPM posture controls) across every selected Region against min_severity, per-severity triage SLA hours, and optional securityhub_threat_products (ISM-1228).",
+        passes_when: "min_severity and triage SLA hours for every in-scope severity band are set on this test's Settings page, at least one threat-detection service (GuardDuty or Security Hub) is active in every selected Region, and zero unarchived GuardDuty or ACTIVE NEW Security Hub threat findings exceed their severity band's triage SLA.",
+        fails_when: "Any unarchived GuardDuty finding or ACTIVE NEW Security Hub threat finding in scope exceeds the configured triage SLA for its severity band.",
+        insufficient_when: "min_severity or any in-scope severity band's triage SLA is unset on this test's Settings page (while no already-configured band is overdue), neither GuardDuty nor Security Hub is active in a selected Region, a finding has an unclassified severity or missing/future/corrupt createdAt timestamp, or any GuardDuty or Security Hub call failed, throttled past retry budget, or truncated pagination.",
     }],
 );
 

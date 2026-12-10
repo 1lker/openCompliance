@@ -26,6 +26,7 @@ import {
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -459,23 +460,25 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
 
   const overlays = (
     <>
-      {connectMode !== null && (
-        <ConnectDrawer
-          key={`${connectMode}-${connectAttempt}`}
-          isOpen
-          mode={connectMode}
-          defaultOrgId={connection.defaultOrgId}
-          currentOrgId={details?.orgId ?? null}
-          currentClientId={details?.clientId ?? null}
-          secretReference={details?.secretReference || connection.secretReference}
-          busy={connecting}
-          error={connectError}
-          onSave={(input) => submitConnect(input, connectMode === "update" ? details : null)}
-          onClose={() => { setConnectMode(null); setConnectError(""); }}
-        />
-      )}
+      <OverlayPresence value={connectMode}>
+        {(activeMode) => (
+          <ConnectDrawer
+            key={`${activeMode}-${connectAttempt}`}
+            isOpen
+            mode={activeMode}
+            defaultOrgId={connection.defaultOrgId}
+            currentOrgId={details?.orgId ?? null}
+            currentClientId={details?.clientId ?? null}
+            secretReference={details?.secretReference || connection.secretReference}
+            busy={connecting}
+            error={connectError}
+            onSave={(input) => submitConnect(input, activeMode === "update" ? details : null)}
+            onClose={() => { setConnectMode(null); setConnectError(""); }}
+          />
+        )}
+      </OverlayPresence>
 
-      {editingSchedule && (
+      <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}
           intervalHours={intervalHours}
@@ -485,9 +488,9 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
-      )}
+      </OverlayPresence>
 
-      {confirmingDisconnect && (
+      <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title={`Disconnect ${details?.orgName || "MongoDB Atlas"}?`}
@@ -498,7 +501,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
         />
-      )}
+      </OverlayPresence>
     </>
   );
 

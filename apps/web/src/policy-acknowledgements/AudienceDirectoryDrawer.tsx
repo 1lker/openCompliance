@@ -35,6 +35,7 @@ import {
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { INACTIVE_PERSON_LABEL, Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -180,6 +181,10 @@ export default function AudienceDirectoryDrawer({
   const recordExclusionBtnRef = useRef<HTMLButtonElement | null>(null);
   const groupAddBtnsRef = useRef(new Map<string, HTMLElement>());
   const personMenuBtnsRef = useRef(new Map<string, HTMLElement>());
+  const isOpenRef = useRef(isOpen);
+  isOpenRef.current = isOpen;
+  const dialogRef = useRef(dialog);
+  dialogRef.current = dialog;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const onScopeErrorRef = useRef(onScopeError);
@@ -408,22 +413,16 @@ export default function AudienceDirectoryDrawer({
     if (!hadDialog || dialog !== null || !isOpen) return;
     const target = subOpenerRef.current;
     subOpenerRef.current = null;
-    const frame = window.requestAnimationFrame(() => {
-      if (target && target.isConnected) {
-        target.focus();
-        return;
-      }
-      const fallback =
-        tab === "groups"
-          ? newGroupBtnRef.current
-          : tab === "people"
-            ? addPersonBtnRef.current
-            : recordExclusionBtnRef.current;
-      if (fallback && fallback.isConnected) {
-        fallback.focus();
-      }
+    const tabFallbackBtn =
+      tab === "groups"
+        ? newGroupBtnRef
+        : tab === "people"
+          ? addPersonBtnRef
+          : recordExclusionBtnRef;
+    return focusAfterClosingModals(() => {
+      if (!isOpenRef.current || dialogRef.current !== null) return null;
+      return target?.isConnected ? target : tabFallbackBtn.current;
     });
-    return () => window.cancelAnimationFrame(frame);
   }, [dialog, isOpen, tab]);
 
   function goToGroupsPage(target: number) {
@@ -1247,9 +1246,10 @@ export default function AudienceDirectoryDrawer({
         </PeekBlock>
       </InfoDrawer>
 
-      {dialog?.kind === "new_group" && (
+      <OverlayPresence value={dialog?.kind === "new_group"}>
         <FormDrawer
           title="New audience group"
+          size="wide"
           isOpen
           onClose={closeDialog}
           onSubmit={() => void submitDialog()}
@@ -1330,81 +1330,83 @@ export default function AudienceDirectoryDrawer({
             )}
           </TightStack>
         </FormDrawer>
-      )}
+      </OverlayPresence>
 
-      {dialog?.kind === "add_members" && (
-        <FormDialog
-          title={`Add members to ${dialog.group.name}`}
-          isOpen
-          onClose={closeDialog}
-          onSubmit={() => void submitDialog()}
-          submitLabel="Add members"
-          isSubmitting={dialogSubmitting}
-          disabledReason={pickedPersonIds.length === 0 ? "Select at least one person to add." : undefined}
-          error={dialogError || undefined}
-        >
-          <Text color="secondary">
-            New members are automatically added to open distribution rounds of in-force policies that target this group,
-            with their own due date.
-          </Text>
-          <TightStack>
-            {showDialogPeopleSearch && (
-              <TextInput
-                label="Search directory people"
-                isOptional
-                type="search"
-                startIcon="search"
-                hasClear
-                placeholder="Search directory by name, email, or department"
-                value={dialogPeoplePicker.searchQuery}
-                isDisabled={dialogSubmitting}
-                onChange={dialogPeoplePicker.setSearchQuery}
-              />
-            )}
-            <MultiSelector
-              label="People to add"
-              placeholder={!dialogPeoplePicker.hasLoaded && dialogPeoplePicker.loading ? "Loading people" : "Select people"}
-              options={addMemberCandidates}
-              value={pickedPersonIds}
-              onChange={setPickedPersonIds}
-              hasSearch
-              searchPlaceholder="Search people"
-              hasClear
-              emptyText={
-                dialogPeoplePicker.hasMore
-                  ? "Loaded people are already in this group. Search or load more people."
-                  : "All active people are already in this group"
-              }
-              isLoading={dialogPeoplePicker.loading}
-              isDisabled={dialogSubmitting}
-            />
-            {dialogPeoplePicker.error && (
-              <Banner
-                status="error"
-                role="alert"
-                title={dialogPeoplePicker.error}
-                endContent={
-                  <Button type="button" label="Retry" variant="secondary" onClick={dialogPeoplePicker.retry} />
-                }
-              />
-            )}
-            {dialogPeoplePicker.hasMore && (
-              <Actions>
-                <Button
-                  type="button"
-                  label="Load more people"
-                  variant="ghost"
-                  isLoading={dialogPeoplePicker.loadingMore}
+      <OverlayPresence value={dialog?.kind === "add_members" ? dialog.group : null}>
+        {(activeGroup) => (
+          <FormDialog
+            title={`Add members to ${activeGroup.name}`}
+            isOpen
+            onClose={closeDialog}
+            onSubmit={() => void submitDialog()}
+            submitLabel="Add members"
+            isSubmitting={dialogSubmitting}
+            disabledReason={pickedPersonIds.length === 0 ? "Select at least one person to add." : undefined}
+            error={dialogError || undefined}
+          >
+            <Text color="secondary">
+              New members are automatically added to open distribution rounds of in-force policies that target this group,
+              with their own due date.
+            </Text>
+            <TightStack>
+              {showDialogPeopleSearch && (
+                <TextInput
+                  label="Search directory people"
+                  isOptional
+                  type="search"
+                  startIcon="search"
+                  hasClear
+                  placeholder="Search directory by name, email, or department"
+                  value={dialogPeoplePicker.searchQuery}
                   isDisabled={dialogSubmitting}
-                  onClick={dialogPeoplePicker.loadMore}
+                  onChange={dialogPeoplePicker.setSearchQuery}
                 />
-              </Actions>
-            )}
-          </TightStack>
-        </FormDialog>
-      )}
+              )}
+              <MultiSelector
+                label="People to add"
+                placeholder={!dialogPeoplePicker.hasLoaded && dialogPeoplePicker.loading ? "Loading people" : "Select people"}
+                options={addMemberCandidates}
+                value={pickedPersonIds}
+                onChange={setPickedPersonIds}
+                hasSearch
+                searchPlaceholder="Search people"
+                hasClear
+                emptyText={
+                  dialogPeoplePicker.hasMore
+                    ? "Loaded people are already in this group. Search or load more people."
+                    : "All active people are already in this group"
+                }
+                isLoading={dialogPeoplePicker.loading}
+                isDisabled={dialogSubmitting}
+              />
+              {dialogPeoplePicker.error && (
+                <Banner
+                  status="error"
+                  role="alert"
+                  title={dialogPeoplePicker.error}
+                  endContent={
+                    <Button type="button" label="Retry" variant="secondary" onClick={dialogPeoplePicker.retry} />
+                  }
+                />
+              )}
+              {dialogPeoplePicker.hasMore && (
+                <Actions>
+                  <Button
+                    type="button"
+                    label="Load more people"
+                    variant="ghost"
+                    isLoading={dialogPeoplePicker.loadingMore}
+                    isDisabled={dialogSubmitting}
+                    onClick={dialogPeoplePicker.loadMore}
+                  />
+                </Actions>
+              )}
+            </TightStack>
+          </FormDialog>
+        )}
+      </OverlayPresence>
 
-      {dialog?.kind === "new_person" && (
+      <OverlayPresence value={dialog?.kind === "new_person"}>
         <FormDrawer
           title="Add directory person"
           isOpen
@@ -1460,53 +1462,56 @@ export default function AudienceDirectoryDrawer({
             onEntryErrorChange={(entry) => setPersonJoinedRejected(entry !== null)}
           />
         </FormDrawer>
-      )}
+      </OverlayPresence>
 
-      {dialog?.kind === "mark_left" && (
-        <FormDialog
-          title={`Mark ${dialog.person.displayName} as left`}
-          isOpen
-          onClose={closeDialog}
-          onSubmit={() => void submitDialog()}
-          submitLabel="Mark as left"
-          submitVariant="destructive"
-          isSubmitting={dialogSubmitting}
-          disabledReason={
-            leftOnRejected
-              ? "Enter a valid UTC leave date, or leave it empty."
-              : leftOn && leftOn > todayUtcIso()
-                ? "Leave date cannot be in the future (UTC)."
-                : undefined
-          }
-          error={dialogError || undefined}
-        >
-          <Text color="secondary">
-            Any open unacknowledged entries for this person close as not required and are excluded from overdue counts.
-            Previously recorded acknowledgements stay untouched.
-          </Text>
-          <DateField
-            label="Left on (UTC)"
-            isOptional
-            presentation="popover"
-            value={leftOn}
-            isDisabled={dialogSubmitting}
-            onChange={setLeftOn}
-            onEntryErrorChange={(entry) => setLeftOnRejected(entry !== null)}
-          />
-          <TextInput
-            label="Reason"
-            isOptional
-            placeholder="Person left the workspace"
-            value={leaveReason}
-            isDisabled={dialogSubmitting}
-            onChange={setLeaveReason}
-          />
-        </FormDialog>
-      )}
+      <OverlayPresence value={dialog?.kind === "mark_left" ? dialog.person : null}>
+        {(activePerson) => (
+          <FormDialog
+            title={`Mark ${activePerson.displayName} as left`}
+            isOpen
+            onClose={closeDialog}
+            onSubmit={() => void submitDialog()}
+            submitLabel="Mark as left"
+            submitVariant="destructive"
+            isSubmitting={dialogSubmitting}
+            disabledReason={
+              leftOnRejected
+                ? "Enter a valid UTC leave date, or leave it empty."
+                : leftOn && leftOn > todayUtcIso()
+                  ? "Leave date cannot be in the future (UTC)."
+                  : undefined
+            }
+            error={dialogError || undefined}
+          >
+            <Text color="secondary">
+              Any open unacknowledged entries for this person close as not required and are excluded from overdue counts.
+              Previously recorded acknowledgements stay untouched.
+            </Text>
+            <DateField
+              label="Left on (UTC)"
+              isOptional
+              presentation="popover"
+              value={leftOn}
+              isDisabled={dialogSubmitting}
+              onChange={setLeftOn}
+              onEntryErrorChange={(entry) => setLeftOnRejected(entry !== null)}
+            />
+            <TextInput
+              label="Reason"
+              isOptional
+              placeholder="Person left the workspace"
+              value={leaveReason}
+              isDisabled={dialogSubmitting}
+              onChange={setLeaveReason}
+            />
+          </FormDialog>
+        )}
+      </OverlayPresence>
 
-      {dialog?.kind === "new_exclusion" && (
+      <OverlayPresence value={dialog?.kind === "new_exclusion"}>
         <FormDrawer
           title="Record exclusion"
+          size="wide"
           isOpen
           onClose={closeDialog}
           onSubmit={() => void submitDialog()}
@@ -1587,7 +1592,7 @@ export default function AudienceDirectoryDrawer({
             onChange={setExcludeReason}
           />
         </FormDrawer>
-      )}
+      </OverlayPresence>
     </>
   );
 }

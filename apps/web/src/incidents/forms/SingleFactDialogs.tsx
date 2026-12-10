@@ -12,6 +12,7 @@ import type { AuditEngagement } from "../../audit-engagements/types";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { formatDate } from "../../ui/format";
 import { FormDialog } from "../../ui/overlay/Dialogs";
+import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { CSF_FUNCTION_LABELS, INCIDENT_STATE_LABELS } from "../display";
@@ -578,52 +579,62 @@ export function SingleFactDialogs({
   onSaved,
   onAccessChange,
 }: SingleFactDialogsProps) {
-  if (!action || !incident) return null;
-  switch (action) {
-    case "owner":
-      return (
-        <ChangeOwnerDialog
-          key={`owner:${incident.id}`}
-          access={access}
-          incident={incident}
-          onClose={onClose}
-          onSaved={onSaved}
-          onAccessChange={onAccessChange}
-        />
-      );
-    case "severity":
-      return (
-        <ChangeSeverityDialog
-          key={`severity:${incident.id}`}
-          access={access}
-          incident={incident}
-          settings={settings}
-          onClose={onClose}
-          onSaved={onSaved}
-          onAccessChange={onAccessChange}
-        />
-      );
-    case "state":
-      return (
-        <ChangeStateDialog
-          key={`state:${incident.id}`}
-          access={access}
-          incident={incident}
-          onClose={onClose}
-          onSaved={onSaved}
-          onAccessChange={onAccessChange}
-        />
-      );
-    case "engagement":
-      return (
-        <PinEngagementDialog
-          key={`engagement:${incident.id}`}
-          access={access}
-          incident={incident}
-          onClose={onClose}
-          onSaved={onSaved}
-          onAccessChange={onAccessChange}
-        />
-      );
-  }
+  const activeDialog = useMemo(
+    () => (action && incident ? { action, incident } : null),
+    [action, incident],
+  );
+
+  return (
+    <OverlayPresence value={activeDialog}>
+      {(active) => {
+        switch (active.action) {
+          case "owner":
+            return (
+              <ChangeOwnerDialog
+                key={`owner:${active.incident.id}`}
+                access={access}
+                incident={active.incident}
+                onClose={onClose}
+                onSaved={onSaved}
+                onAccessChange={onAccessChange}
+              />
+            );
+          case "severity":
+            return (
+              <ChangeSeverityDialog
+                key={`severity:${active.incident.id}`}
+                access={access}
+                incident={active.incident}
+                settings={settings}
+                onClose={onClose}
+                onSaved={onSaved}
+                onAccessChange={onAccessChange}
+              />
+            );
+          case "state":
+            return (
+              <ChangeStateDialog
+                key={`state:${active.incident.id}`}
+                access={access}
+                incident={active.incident}
+                onClose={onClose}
+                onSaved={onSaved}
+                onAccessChange={onAccessChange}
+              />
+            );
+          case "engagement":
+            return (
+              <PinEngagementDialog
+                key={`engagement:${active.incident.id}`}
+                access={access}
+                incident={active.incident}
+                onClose={onClose}
+                onSaved={onSaved}
+                onAccessChange={onAccessChange}
+              />
+            );
+        }
+      }}
+    </OverlayPresence>
+  );
 }

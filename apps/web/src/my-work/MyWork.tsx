@@ -25,6 +25,7 @@ import {
   SelectionToolbarFrame,
   SelectionToolbarSlot,
 } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
@@ -522,6 +523,12 @@ export default function MyWork({
     () => visibleViews.flatMap(({ key, view }) => queueRows(view.group.items, key)),
     [visibleViews],
   );
+  const evidenceRequest = useMemo(
+    () => (opened?.kind === "evidence_request" && opened.parentId
+      ? { id: opened.id, parentId: opened.parentId }
+      : null),
+    [opened],
+  );
 
   // Prune selection when visible rows change (for example after paging or refreshing).
   useEffect(() => {
@@ -851,52 +858,63 @@ export default function MyWork({
     />
   );
 
+  const remediationTask = opened?.kind === "remediation_task" ? opened : null;
+  const assignDialog = dialog?.kind === "assign" ? dialog : null;
+  const dueDialog = dialog?.kind === "due" ? dialog : null;
   const overlays = (
     <>
-      {opened?.kind === "remediation_task" && (
-        <RemediationTaskDrawer
-          access={access}
-          taskId={opened.id}
-          onClose={() => setOpened(undefined)}
-          onAccessError={onAccessError}
-          onFixed={(message) => { setOpened(undefined); toast.done(message); void retry(); }}
-        />
-      )}
-      {opened?.kind === "evidence_request" && opened.parentId && (
-        <RequestSubmissionDrawer
-          access={access}
-          controlId={opened.parentId}
-          requestId={opened.id}
-          onClose={() => setOpened(undefined)}
-          onAccessError={onAccessError}
-          onSubmitted={(message) => { setOpened(undefined); toast.done(message); void retry(); }}
-        />
-      )}
-      {dialog?.kind === "assign" && (
-        <BulkAssignOwnerDialog
-          access={access}
-          items={dialog.items}
-          totalSelectedCount={dialog.totalSelectedCount}
-          busy={bulkMutation.isPending}
-          error={bulkError}
-          returnFocusFallbackRef={headingRef}
-          onCancel={closeBulkDialog}
-          onConfirm={({ ownerMemberId, reason }) => submitBulk({ kind: "assign", ownerMemberId, reason })}
-          onAuthFailure={onAccessError}
-        />
-      )}
-      {dialog?.kind === "due" && (
-        <BulkDueDateDialog
-          items={dialog.items}
-          totalSelectedCount={dialog.totalSelectedCount}
-          asOf={data?.asOf ?? ""}
-          busy={bulkMutation.isPending}
-          error={bulkError}
-          returnFocusFallbackRef={headingRef}
-          onCancel={closeBulkDialog}
-          onConfirm={({ dueOn, reason }) => submitBulk({ kind: "due", dueOn, reason })}
-        />
-      )}
+      <OverlayPresence value={remediationTask}>
+        {(activeItem) => (
+          <RemediationTaskDrawer
+            access={access}
+            taskId={activeItem.id}
+            onClose={() => setOpened(undefined)}
+            onAccessError={onAccessError}
+            onFixed={(message) => { setOpened(undefined); toast.done(message); void retry(); }}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={evidenceRequest}>
+        {(activeItem) => (
+          <RequestSubmissionDrawer
+            access={access}
+            controlId={activeItem.parentId}
+            requestId={activeItem.id}
+            onClose={() => setOpened(undefined)}
+            onAccessError={onAccessError}
+            onSubmitted={(message) => { setOpened(undefined); toast.done(message); void retry(); }}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={assignDialog}>
+        {(activeDialog) => (
+          <BulkAssignOwnerDialog
+            access={access}
+            items={activeDialog.items}
+            totalSelectedCount={activeDialog.totalSelectedCount}
+            busy={bulkMutation.isPending}
+            error={bulkError}
+            returnFocusFallbackRef={headingRef}
+            onCancel={closeBulkDialog}
+            onConfirm={({ ownerMemberId, reason }) => submitBulk({ kind: "assign", ownerMemberId, reason })}
+            onAuthFailure={onAccessError}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={dueDialog}>
+        {(activeDialog) => (
+          <BulkDueDateDialog
+            items={activeDialog.items}
+            totalSelectedCount={activeDialog.totalSelectedCount}
+            asOf={data?.asOf ?? ""}
+            busy={bulkMutation.isPending}
+            error={bulkError}
+            returnFocusFallbackRef={headingRef}
+            onCancel={closeBulkDialog}
+            onConfirm={({ dueOn, reason }) => submitBulk({ kind: "due", dueOn, reason })}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 

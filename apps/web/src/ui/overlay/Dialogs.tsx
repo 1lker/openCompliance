@@ -7,12 +7,108 @@ import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useRef, type ReactNode, type RefObject, type SyntheticEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type RefObject,
+  type SyntheticEvent,
+} from "react";
+import { createPortal } from "react-dom";
 import { Actions } from "../layout/Actions";
 import "../ui.css";
+import {
+  getOverlayPortalContainer,
+  OverlayPresenceReset,
+  useOverlayPresence,
+  useRetainedWhileOpen,
+  type OverlayPresenceRegistry,
+} from "./OverlayPresence";
+import { useDialogExitTransition } from "./useDialogExitTransition";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 
 const DIALOG_WIDTH = 480;
+
+function useManagedDialog(
+  effectiveOpen: boolean,
+  presence: OverlayPresenceRegistry | null,
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>,
+): {
+  renderedOpen: boolean;
+  isClosing: boolean;
+  setDialogNode: (dialog: HTMLDialogElement | null) => void;
+} {
+  const dialogElRef = useRef<HTMLDialogElement | null>(null);
+  const registeredDialogRef = useRef<HTMLDialogElement | null>(null);
+  const lastRegisteredDialogRef = useRef<HTMLDialogElement | null>(null);
+  const renderedOpenRef = useRef(effectiveOpen);
+
+  const handleExited = useCallback(() => {
+    const dialog = lastRegisteredDialogRef.current ?? dialogElRef.current;
+    lastRegisteredDialogRef.current = null;
+    presence?.notifyClosed(dialog);
+  }, [presence]);
+
+  const { renderedOpen, isClosing } = useDialogExitTransition(effectiveOpen, dialogElRef, handleExited);
+  renderedOpenRef.current = renderedOpen;
+  useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
+
+  const setDialogNode = useCallback((dialog: HTMLDialogElement | null) => {
+    const previous = dialogElRef.current;
+    if (previous && previous !== dialog && registeredDialogRef.current === previous) {
+      presence?.unregisterDialog(previous);
+      registeredDialogRef.current = null;
+    }
+    dialogElRef.current = dialog;
+    if (dialog && renderedOpenRef.current && registeredDialogRef.current !== dialog) {
+      if (registeredDialogRef.current) {
+        presence?.unregisterDialog(registeredDialogRef.current);
+      }
+      if (presence) {
+        presence.registerDialog(dialog, { managedExit: true });
+        registeredDialogRef.current = dialog;
+        lastRegisteredDialogRef.current = dialog;
+      }
+    }
+  }, [presence]);
+
+  useLayoutEffect(() => {
+    const registered = registeredDialogRef.current;
+    if (!renderedOpen) {
+      if (registered) {
+        presence?.unregisterDialog(registered);
+        registeredDialogRef.current = null;
+      }
+      return;
+    }
+    const dialog = dialogElRef.current;
+    if (dialog && dialog !== registered) {
+      if (registered) {
+        presence?.unregisterDialog(registered);
+      }
+      if (presence) {
+        presence.registerDialog(dialog, { managedExit: true });
+        registeredDialogRef.current = dialog;
+        lastRegisteredDialogRef.current = dialog;
+      }
+    }
+  }, [renderedOpen, presence]);
+
+  useEffect(() => {
+    return () => {
+      const dialog = registeredDialogRef.current ?? lastRegisteredDialogRef.current;
+      if (dialog) {
+        presence?.unregisterDialog(dialog);
+      }
+      registeredDialogRef.current = null;
+      lastRegisteredDialogRef.current = null;
+    };
+  }, [presence]);
+
+  return { renderedOpen, isClosing, setDialogNode };
+}
 
 export type FormDialogProps = {
   title: string;
@@ -43,7 +139,7 @@ export type FormDialogProps = {
 /**
  * Standard form dialog (LAYOUT-SPEC §2 and §3, [B:DialogFormDialog:38, 56, 68, 77]):
  * `Dialog purpose="form" width={480}`, `Layout` with `DialogHeader`, `LayoutContent` (`gap={4}` + `FormLayout`),
- * and `LayoutFooter` holding end-aligned `Actions`.
+ * and `LayoutFooter` holding end-aligned `Actions`. Keeps content visible through its exit transition.
  */
 export function FormDialog({
   title,
@@ -66,44 +162,67 @@ export function FormDialog({
   returnFocusFallbackRef,
   children,
 }: FormDialogProps) {
-  const dialogElRef = useRef<HTMLDialogElement | null>(null);
-  useRestoreOverlayFocus(isOpen, returnFocusFallbackRef, dialogElRef);
-  const setFormNode = useCallback((node: HTMLFormElement | null) => {
-    if (formRef) formRef.current = node;
-    dialogElRef.current = node?.closest<HTMLDialogElement>("dialog") ?? null;
-  }, [formRef]);
-  const blocked = Boolean(disabledReason) || isSubmitDisabled;
-  const close = (open: boolean) => { if (!open && !isSubmitting) onClose(); };
+  const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
+  const { renderedOpen, isClosing, setDialogNode } = useManagedDialog(
+    effectiveOpen,
+    presence,
+    returnFocusFallbackRef,
+  );
+
+  const retained = useRetainedWhileOpen(
+    effectiveOpen,
+    {
+      title,
+      subtitle,
+      submitLabel,
+      submitVariant,
+      cancelLabel,
+      disabledReason,
+      error,
+      footer,
+      secondaryActions,
+      formAriaLabel,
+      useFormLayout,
+      children,
+      hasSubmit: Boolean(onSubmit),
+    },
+    renderedOpen,
+  );
+
+  const blocked = Boolean(retained.disabledReason) || isSubmitDisabled;
+  const close = (open: boolean) => { if (!open && !isSubmitting && !isClosing) onClose(); };
 
   function handleSubmit(event: SyntheticEvent) {
     event.preventDefault();
-    if (!isSubmitting && !blocked) onSubmit?.();
+    if (!isSubmitting && !isClosing && !blocked) onSubmit?.();
   }
 
   const body = (
     <VStack gap={4}>
-      {error && <Banner status="error" role="alert" title={error} />}
-      {useFormLayout ? <FormLayout defaultOptionality="required">{children}</FormLayout> : children}
+      {retained.error && <Banner status="error" role="alert" title={retained.error} />}
+      {retained.useFormLayout
+        ? <FormLayout defaultOptionality="required">{retained.children}</FormLayout>
+        : retained.children}
     </VStack>
   );
 
-  const hasCustomFooter = footer !== undefined;
-  const footerSlot = hasCustomFooter && !footer ? undefined : (
+  const hasCustomFooter = retained.footer !== undefined;
+  const footerSlot = hasCustomFooter && !retained.footer ? undefined : (
     <LayoutFooter hasDivider>
       <VStack gap={2}>
-        {disabledReason && <Text type="supporting" role="status">{disabledReason}</Text>}
+        {retained.disabledReason && <Text type="supporting" role="status">{retained.disabledReason}</Text>}
         <Actions align="end">
-          {hasCustomFooter ? footer : (
+          {hasCustomFooter ? retained.footer : (
             <>
-              <Button label={cancelLabel} variant="ghost" isDisabled={isSubmitting} onClick={() => close(false)} />
-              {secondaryActions}
-              {onSubmit && submitLabel && (
+              <Button label={retained.cancelLabel} variant="ghost" isDisabled={isSubmitting || isClosing} onClick={() => close(false)} />
+              {retained.secondaryActions}
+              {retained.hasSubmit && retained.submitLabel && (
                 <Button
                   type="submit"
-                  label={submitLabel}
-                  variant={submitVariant}
+                  label={retained.submitLabel}
+                  variant={retained.submitVariant}
                   isLoading={isSubmitting}
-                  isDisabled={blocked}
+                  isDisabled={blocked || isClosing}
                 />
               )}
             </>
@@ -114,28 +233,32 @@ export function FormDialog({
   );
 
   const layout = (
-    <Layout
-      header={<DialogHeader title={title} subtitle={subtitle} hasDivider onOpenChange={isSubmitting ? undefined : close} />}
-      content={<LayoutContent>{body}</LayoutContent>}
-      footer={footerSlot}
-    />
+    <OverlayPresenceReset>
+      <Layout
+        header={<DialogHeader title={retained.title} subtitle={retained.subtitle} hasDivider onOpenChange={isSubmitting || isClosing ? undefined : close} />}
+        content={<LayoutContent>{body}</LayoutContent>}
+        footer={footerSlot}
+      />
+    </OverlayPresenceReset>
   );
 
   return (
-    <Dialog isOpen={isOpen} onOpenChange={close} purpose="form" width={DIALOG_WIDTH}>
-      {onSubmit ? (
-        <form
-          className="oc-dialog-form"
-          ref={setFormNode}
-          aria-label={formAriaLabel}
-          onSubmit={handleSubmit}
-          noValidate
-        >
-          {layout}
-        </form>
-      ) : (
-        <div className="oc-dialog-form">{layout}</div>
-      )}
+    <Dialog ref={setDialogNode} isOpen={effectiveOpen} onOpenChange={close} purpose="form" width={DIALOG_WIDTH}>
+      {renderedOpen ? (
+        retained.hasSubmit ? (
+          <form
+            className="oc-dialog-form"
+            ref={formRef}
+            aria-label={retained.formAriaLabel}
+            onSubmit={handleSubmit}
+            noValidate
+          >
+            {layout}
+          </form>
+        ) : (
+          <div className="oc-dialog-form">{layout}</div>
+        )
+      ) : null}
     </Dialog>
   );
 }
@@ -174,20 +297,36 @@ export function ConfirmDialog({
   returnFocusFallbackRef,
   onConfirm,
 }: ConfirmDialogProps) {
-  useRestoreOverlayFocus(isOpen, returnFocusFallbackRef);
-  return (
+  const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
+  const { renderedOpen, isClosing, setDialogNode } = useManagedDialog(
+    effectiveOpen,
+    presence,
+    returnFocusFallbackRef,
+  );
+
+  const retained = useRetainedWhileOpen(
+    effectiveOpen,
+    { title, description, actionLabel, actionVariant, cancelLabel, error },
+    renderedOpen,
+  );
+
+  const alertNode = (
     <AlertDialog
-      isOpen={isOpen}
-      onOpenChange={(open) => { if (!open && !isBusy) onClose(); }}
-      title={title}
-      description={error ? `${error} ${description}` : description}
-      actionLabel={actionLabel}
-      actionVariant={actionVariant}
-      cancelLabel={cancelLabel}
+      ref={setDialogNode}
+      isOpen={effectiveOpen}
+      onOpenChange={(open) => { if (!open && !isBusy && !isClosing) onClose(); }}
+      title={retained.title}
+      description={retained.error ? `${retained.error} ${retained.description}` : retained.description}
+      actionLabel={retained.actionLabel}
+      actionVariant={retained.actionVariant}
+      cancelLabel={retained.cancelLabel}
       isActionLoading={isBusy}
-      onAction={onConfirm}
+      onAction={() => { if (!isClosing) onConfirm(); }}
     />
   );
+
+  const portalTarget = getOverlayPortalContainer();
+  return portalTarget ? createPortal(alertNode, portalTarget) : alertNode;
 }
 
 export type ReasonDialogProps = {
@@ -305,32 +444,52 @@ export function InfoDialog({
   returnFocusFallbackRef,
   children,
 }: InfoDialogProps) {
-  useRestoreOverlayFocus(isOpen, returnFocusFallbackRef);
-  const close = (open: boolean) => { if (!open) onClose(); };
-  return (
-    <Dialog isOpen={isOpen} onOpenChange={close} purpose={purpose} width={DIALOG_WIDTH}>
-      <Layout
-        header={(
-          <DialogHeader
-            title={title}
-            subtitle={subtitle}
-            hasDivider
-            onOpenChange={hasHeaderClose ? close : undefined}
+  const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
+  const { renderedOpen, isClosing, setDialogNode } = useManagedDialog(
+    effectiveOpen,
+    presence,
+    returnFocusFallbackRef,
+  );
+
+  const retained = useRetainedWhileOpen(
+    effectiveOpen,
+    { title, subtitle, purpose, closeLabel, hasHeaderClose, footer, children },
+    renderedOpen,
+  );
+
+  const close = (open: boolean) => { if (!open && !isClosing) onClose(); };
+
+  const infoNode = (
+    <Dialog ref={setDialogNode} isOpen={effectiveOpen} onOpenChange={close} purpose={retained.purpose} width={DIALOG_WIDTH}>
+      {renderedOpen ? (
+        <OverlayPresenceReset>
+          <Layout
+            header={(
+              <DialogHeader
+                title={retained.title}
+                subtitle={retained.subtitle}
+                hasDivider
+                onOpenChange={retained.hasHeaderClose && !isClosing ? close : undefined}
+              />
+            )}
+            content={(
+              <LayoutContent>
+                <VStack gap={4}>{retained.children}</VStack>
+              </LayoutContent>
+            )}
+            footer={(
+              <LayoutFooter hasDivider>
+                <Actions align="end">
+                  {retained.footer ?? <Button label={retained.closeLabel} variant="secondary" isDisabled={isClosing} onClick={() => close(false)} />}
+                </Actions>
+              </LayoutFooter>
+            )}
           />
-        )}
-        content={(
-          <LayoutContent>
-            <VStack gap={4}>{children}</VStack>
-          </LayoutContent>
-        )}
-        footer={(
-          <LayoutFooter hasDivider>
-            <Actions align="end">
-              {footer ?? <Button label={closeLabel} variant="secondary" onClick={onClose} />}
-            </Actions>
-          </LayoutFooter>
-        )}
-      />
+        </OverlayPresenceReset>
+      ) : null}
     </Dialog>
   );
+
+  const portalTarget = getOverlayPortalContainer();
+  return portalTarget ? createPortal(infoNode, portalTarget) : infoNode;
 }

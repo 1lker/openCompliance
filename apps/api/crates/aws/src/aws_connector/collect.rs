@@ -3,7 +3,7 @@
 //! pass.
 
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashSet, btree_map::Entry},
     future::Future,
     time::Duration,
 };
@@ -13,13 +13,17 @@ use tokio::time::Instant;
 
 use super::{
     PasswordStandard, REPORT_BACKOFF_BASE, REPORT_BACKOFF_MAX,
-    essential_eight_settings::{EssentialEightSettings, unreadable_judged},
+    essential_eight_settings::{
+        CW_APP_CONTROL_PARAMETER, CW_SECURITY_LOG_GROUP_PREFIXES, CloudTrailLogProtectionInputs,
+        CloudWatchLogGroupProtectionInputs, EssentialEightSettings, JudgedPayload,
+        SERVER_LOG_GROUPS, to_judged_value, unreadable_judged,
+    },
     identity_center_settings::{self, IdentityCenterSettings},
     rules::{self},
     source::{
         AccountSummary, AnalyzerKind, AnalyzerStatus, CallError, ConfigState, ConsolePasswords,
-        CredentialReport, Page, PasswordPolicy, RecorderLastStatus, Source, StandardStatus, Trail,
-        TrailStatus,
+        CredentialReport, Ec2Instance, GuardDutyDetector, LogGroup, Page, PasswordPolicy,
+        RecorderLastStatus, S3Bucket, Source, SsmAssociation, StandardStatus, Trail, TrailStatus,
     },
 };
 use crate::{
@@ -28,22 +32,227 @@ use crate::{
         RuleIdentity, Target, portable,
     },
     hr_roster,
-    test_settings::Settings,
+    test_settings::{Settings, State},
 };
 
+mod account_security_contact;
+mod cloudtrail_log_protection;
+mod cloudwatch_log_group_protection;
+mod cloudwatch_server_logs;
 mod ec2;
 mod essential_eight;
 mod essential_eight_backup;
+mod guardduty_runtime;
 mod iam;
 pub(super) mod identity_center;
+mod log_iam_guard;
 mod policy;
 mod public;
 mod rds;
 mod redshift;
+mod security_findings_triage;
 mod storage;
 
 pub(crate) use essential_eight::cloudwatch_app_control_log_groups;
 use iam::Authorizations;
+
+/// Exposure classification for a running EC2 server (`ISM-1906` internet-facing vs `ISM-1907`
+/// non-internet-facing), derived from `ec2:DescribeInstances` `public_ip`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ec2Exposure {
+    InternetFacing,
+    NonInternetFacing,
+}
+
+/// Classifies one EC2 instance's exposure from `DescribeInstances`.
+pub(crate) fn classify_ec2_exposure(instance: &Ec2Instance) -> Ec2Exposure {
+    if instance.public_ip {
+        Ec2Exposure::InternetFacing
+    } else {
+        Ec2Exposure::NonInternetFacing
+    }
+}
+
+/// Counts running `(internet_facing, non_internet_facing)` EC2 instances in one Region.
+pub(crate) fn count_running_ec2_by_exposure(instances: &[Ec2Instance]) -> (usize, usize) {
+    let mut internet_facing = 0usize;
+    let mut non_internet_facing = 0usize;
+    for inst in instances.iter().filter(|i| i.running) {
+        match classify_ec2_exposure(inst) {
+            Ec2Exposure::InternetFacing => internet_facing += 1,
+            Ec2Exposure::NonInternetFacing => non_internet_facing += 1,
+        }
+    }
+    (internet_facing, non_internet_facing)
+}
+
+pub(crate) type RegionalTrails = Vec<(String, Result<Vec<Trail>, CallError>)>;
+pub(crate) type TrailStatuses = BTreeMap<String, Result<TrailStatus, CallError>>;
+pub(crate) type RegionalLogGroups = Vec<(String, Result<Vec<LogGroup>, CallError>)>;
+pub(crate) type RegionalGuardDutyDetectors = Vec<(String, Result<Vec<String>, CallError>)>;
+pub(crate) type RegionalSecurityHub = Vec<(String, Result<bool, CallError>)>;
+pub(crate) type RegionalSsmAssociationsCache =
+    BTreeMap<String, Result<Vec<SsmAssociation>, CallError>>;
+
+/// Hoisted GuardDuty detector IDs per Region and `guardduty:GetDetector` details cached once per
+/// unique `(region, detector_id)` for reuse across GuardDuty checks.
+pub(crate) struct RegionalGuardDutyState {
+    pub(crate) detectors_by_region: RegionalGuardDutyDetectors,
+    /// Cached `guardduty:GetDetector` keyed by `(region, detector_id)`.
+    pub(crate) detector_details: BTreeMap<(String, String), Result<GuardDutyDetector, CallError>>,
+}
+
+/// Reads CloudTrail trails once per selected Region for reuse across CloudTrail and CloudWatch
+/// log-group protection checks.
+pub(crate) async fn read_trails<S: Source>(
+    source: &S,
+    regions: &[String],
+    deadline: Instant,
+) -> RegionalTrails {
+    let mut out = Vec::with_capacity(regions.len());
+    for region in regions {
+        let trails = by(deadline, source.trails(region)).await;
+        out.push((region.clone(), trails));
+    }
+    out
+}
+
+/// Reads `cloudtrail:GetTrailStatus` once per unique trail ARN across all listed Regions for reuse
+/// across CloudTrail baseline and CloudTrail log-protection checks.
+pub(crate) async fn read_trail_statuses<S: Source>(
+    source: &S,
+    trails_by_region: &RegionalTrails,
+    deadline: Instant,
+) -> TrailStatuses {
+    let mut statuses = BTreeMap::new();
+    for (region, trails_res) in trails_by_region {
+        let Ok(trails) = trails_res else {
+            continue;
+        };
+        for trail in trails {
+            if statuses.contains_key(&trail.arn) {
+                continue;
+            }
+            let status = by(deadline, source.trail_status(region, &trail.arn)).await;
+            statuses.insert(trail.arn.clone(), status);
+        }
+    }
+    statuses
+}
+
+/// Reads CloudWatch log groups once per selected Region for reuse across log-group protection,
+/// application control logging, and server log forwarding checks.
+pub(crate) async fn read_log_groups<S: Source>(
+    source: &S,
+    regions: &[String],
+    deadline: Instant,
+) -> RegionalLogGroups {
+    let mut out = Vec::with_capacity(regions.len());
+    for region in regions {
+        let groups = by(
+            deadline,
+            all_pages(|token| source.log_groups(region, token)),
+        )
+        .await;
+        out.push((region.clone(), groups));
+    }
+    out
+}
+
+/// Reads GuardDuty detector IDs once per selected Region for reuse across GuardDuty checks.
+pub(crate) async fn read_guardduty_detectors<S: Source>(
+    source: &S,
+    regions: &[String],
+    deadline: Instant,
+) -> RegionalGuardDutyDetectors {
+    let mut out = Vec::with_capacity(regions.len());
+    for region in regions {
+        let detectors = by(
+            deadline,
+            all_pages(|token| source.guardduty_detectors(region, token)),
+        )
+        .await;
+        out.push((region.clone(), detectors));
+    }
+    out
+}
+
+/// Reads GuardDuty detector IDs once per selected Region and `guardduty:GetDetector` once per
+/// unique `(region, detector_id)` for reuse across baseline GuardDuty, runtime coverage, and
+/// timely triage checks.
+pub(crate) async fn read_guardduty_state<S: Source>(
+    source: &S,
+    regions: &[String],
+    deadline: Instant,
+) -> RegionalGuardDutyState {
+    let detectors_by_region = read_guardduty_detectors(source, regions, deadline).await;
+    let mut detector_details = BTreeMap::new();
+    for (region, detectors_res) in &detectors_by_region {
+        let Ok(detector_ids) = detectors_res else {
+            continue;
+        };
+        for detector_id in detector_ids {
+            let key = (region.clone(), detector_id.clone());
+            if detector_details.contains_key(&key) {
+                continue;
+            }
+            let detail = by(deadline, source.guardduty_detector(region, detector_id)).await;
+            detector_details.insert(key, detail);
+        }
+    }
+    RegionalGuardDutyState {
+        detectors_by_region,
+        detector_details,
+    }
+}
+
+/// Reads Security Hub enablement once per selected Region for reuse across baseline Security Hub,
+/// unsupported runtime checks, and timely triage checks.
+pub(crate) async fn read_security_hub<S: Source>(
+    source: &S,
+    regions: &[String],
+    deadline: Instant,
+) -> RegionalSecurityHub {
+    let mut out = Vec::with_capacity(regions.len());
+    for region in regions {
+        let enabled = by(deadline, source.security_hub(region)).await;
+        out.push((region.clone(), enabled));
+    }
+    out
+}
+
+/// Reads `s3:ListAllMyBuckets` at most once per run, memoizing the result in `cache`.
+pub(crate) async fn cached_s3_buckets<'a, S: Source>(
+    source: &S,
+    cache: &'a mut Option<Result<Vec<S3Bucket>, CallError>>,
+    deadline: Instant,
+) -> &'a Result<Vec<S3Bucket>, CallError> {
+    if cache.is_none() {
+        let listing = by(deadline, all_pages(|token| source.s3_buckets(token))).await;
+        *cache = Some(listing);
+    }
+    cache.as_ref().expect("s3_buckets cache populated")
+}
+
+/// Reads `ssm:ListAssociations` at most once per Region per run, memoizing the result in `cache`.
+pub(crate) async fn cached_ssm_associations<'a, S: Source>(
+    source: &S,
+    cache: &'a mut RegionalSsmAssociationsCache,
+    region: &str,
+    deadline: Instant,
+) -> &'a Result<Vec<SsmAssociation>, CallError> {
+    match cache.entry(region.to_owned()) {
+        Entry::Occupied(entry) => entry.into_mut(),
+        Entry::Vacant(entry) => {
+            let listing = by(
+                deadline,
+                all_pages(|token| source.ssm_associations(region, token)),
+            )
+            .await;
+            entry.insert(listing)
+        }
+    }
+}
 
 const COLLECTOR_VERSION: &str = "aws-collector@1";
 /// The AWS Config service-linked role every recorder must use while the role check is on.
@@ -534,29 +743,44 @@ impl TrailFacts {
     }
 }
 
-pub(crate) async fn cloudtrail<S: Source>(source: &S, regions: &[String]) -> Evaluation {
+pub(crate) async fn cloudtrail_from_reads<S: Source>(
+    source: &S,
+    trails_by_region: &RegionalTrails,
+    trail_statuses: &TrailStatuses,
+    deadline: Instant,
+) -> Evaluation {
     const LIST: &str = "CloudTrail DescribeTrails";
     const SOURCE: &str = "AWS CloudTrail DescribeTrails, GetTrailStatus and GetEventSelectors";
-    let mut listed: Vec<(String, Result<Vec<String>, CallError>)> = Vec::new();
+    let mut listed: Vec<(String, Result<Vec<String>, CallError>)> =
+        Vec::with_capacity(trails_by_region.len());
     let mut trails: BTreeMap<String, TrailFacts> = BTreeMap::new();
-    for region in regions {
-        match source.trails(region).await {
-            Err(error) => listed.push((region.clone(), Err(error))),
+    for (region, trails_res) in trails_by_region {
+        match trails_res {
+            Err(error) => listed.push((region.clone(), Err(*error))),
             Ok(found) => {
-                let mut arns = Vec::new();
+                let mut arns = Vec::with_capacity(found.len());
                 for trail in found {
                     arns.push(trail.arn.clone());
                     if trails.contains_key(&trail.arn) {
                         continue;
                     }
-                    let read = match source.trail_status(region, &trail.arn).await {
-                        Err(error) => Err((error, "CloudTrail GetTrailStatus")),
-                        Ok(status) => match source.management_events(region, &trail.arn).await {
-                            Err(error) => Err((error, "CloudTrail GetEventSelectors")),
-                            Ok(events) => Ok((status, events.all_read_write)),
-                        },
+                    let read = match trail_statuses.get(&trail.arn) {
+                        Some(Err(error)) => Err((*error, "CloudTrail GetTrailStatus")),
+                        Some(Ok(status)) => {
+                            match by(deadline, source.management_events(region, &trail.arn)).await {
+                                Err(error) => Err((error, "CloudTrail GetEventSelectors")),
+                                Ok(events) => Ok((status.clone(), events.all_read_write)),
+                            }
+                        }
+                        None => Err((CallError::Unavailable, "CloudTrail GetTrailStatus")),
                     };
-                    trails.insert(trail.arn.clone(), TrailFacts { trail, read });
+                    trails.insert(
+                        trail.arn.clone(),
+                        TrailFacts {
+                            trail: trail.clone(),
+                            read,
+                        },
+                    );
                 }
                 listed.push((region.clone(), Ok(arns)));
             }
@@ -634,6 +858,14 @@ pub(crate) async fn cloudtrail<S: Source>(source: &S, regions: &[String]) -> Eva
         }
     }
     evaluation
+}
+
+#[cfg(test)]
+pub(crate) async fn cloudtrail<S: Source>(source: &S, regions: &[String]) -> Evaluation {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let trails_by_region = read_trails(source, regions, deadline).await;
+    let trail_statuses = read_trail_statuses(source, &trails_by_region, deadline).await;
+    cloudtrail_from_reads(source, &trails_by_region, &trail_statuses, deadline).await
 }
 
 /// The credential report, account summary and authorization details, read once for the IAM
@@ -859,25 +1091,34 @@ pub(crate) fn password_policy(
     )
 }
 
-pub(crate) async fn guardduty<S: Source>(source: &S, regions: &[String]) -> Evaluation {
-    let mut verdicts = Vec::new();
-    for region in regions {
-        let verdict = match all_pages(|token| source.guardduty_detectors(region, token)).await {
-            Err(error) => RegionVerdict::Unread(error, "GuardDuty ListDetectors".to_owned()),
+pub(crate) fn guardduty_from_reads(state: &RegionalGuardDutyState) -> Evaluation {
+    let mut verdicts = Vec::with_capacity(state.detectors_by_region.len());
+    for (region, detectors_res) in &state.detectors_by_region {
+        let verdict = match detectors_res {
+            Err(error) => RegionVerdict::Unread(*error, "GuardDuty ListDetectors".to_owned()),
             Ok(detectors) if detectors.is_empty() => {
                 RegionVerdict::Insufficient("GuardDuty has no detector in this Region.".to_owned())
             }
             Ok(detectors) => {
                 let mut enabled = None;
                 let mut failed = None;
-                for detector in &detectors {
-                    match source.guardduty_detector_enabled(region, detector).await {
-                        Ok(true) => {
-                            enabled = Some(detector.clone());
+                for detector in detectors {
+                    match state
+                        .detector_details
+                        .get(&(region.clone(), detector.clone()))
+                    {
+                        Some(Ok(det))
+                            if det
+                                .status
+                                .as_deref()
+                                .is_some_and(|s| s.trim().eq_ignore_ascii_case("ENABLED")) =>
+                        {
+                            enabled = Some(detector.as_str());
                             break;
                         }
-                        Ok(false) => {}
-                        Err(error) => failed = Some(error),
+                        Some(Ok(_)) => {}
+                        Some(Err(error)) => failed = Some(*error),
+                        None => failed = Some(CallError::Unavailable),
                     }
                 }
                 match (enabled, failed) {
@@ -1011,35 +1252,35 @@ pub(crate) async fn config_recorder<S: Source>(source: &S, regions: &[String]) -
     )
 }
 
-pub(crate) async fn security_hub<S: Source>(source: &S, regions: &[String]) -> Evaluation {
-    let mut verdicts = Vec::new();
-    for region in regions {
-        let verdict = match source.security_hub(region).await {
-            Err(error) => RegionVerdict::Unread(error, "Security Hub DescribeHub".to_owned()),
+pub(crate) async fn security_hub_from_reads<S: Source>(
+    source: &S,
+    security_hub_by_region: &RegionalSecurityHub,
+    deadline: Instant,
+) -> Evaluation {
+    let mut verdicts = Vec::with_capacity(security_hub_by_region.len());
+    for (region, hub_res) in security_hub_by_region {
+        let verdict = match hub_res {
+            Err(error) => RegionVerdict::Unread(*error, "Security Hub DescribeHub".to_owned()),
             Ok(false) => RegionVerdict::Insufficient(
                 "Security Hub CSPM is not enabled in this Region.".to_owned(),
             ),
-            Ok(true) => match all_pages(|token| source.enabled_standards(region, token)).await {
+            Ok(true) => match by(
+                deadline,
+                all_pages(|token| source.enabled_standards(region, token)),
+            )
+            .await
+            {
                 Err(error) => {
                     RegionVerdict::Unread(error, "Security Hub GetEnabledStandards".to_owned())
                 }
                 Ok(standards) if standards.contains(&StandardStatus::Ready) => {
+                    let ready = standards
+                        .iter()
+                        .filter(|status| **status == StandardStatus::Ready)
+                        .count();
                     RegionVerdict::Pass(format!(
-                        "Security Hub CSPM is enabled with {} ready standard{}.",
-                        standards
-                            .iter()
-                            .filter(|status| **status == StandardStatus::Ready)
-                            .count(),
-                        if standards
-                            .iter()
-                            .filter(|status| **status == StandardStatus::Ready)
-                            .count()
-                            == 1
-                        {
-                            ""
-                        } else {
-                            "s"
-                        }
+                        "Security Hub CSPM is enabled with {ready} ready standard{}.",
+                        if ready == 1 { "" } else { "s" }
                     ))
                 }
                 Ok(_) => RegionVerdict::Insufficient(
@@ -1098,12 +1339,16 @@ pub(crate) async fn run_all<S: Source>(
 ) -> (Vec<(RuleIdentity, Evaluation)>, DateTime<Utc>) {
     let requested = by(deadline, source.request_credential_report()).await;
     let s3 = test_by(deadline, s3_public_access(source)).await;
-    let trails = test_by(deadline, cloudtrail(source, regions)).await;
-    let guardduty = test_by(deadline, guardduty(source, regions)).await;
+    let regional_trails = read_trails(source, regions, deadline).await;
+    let trail_statuses = read_trail_statuses(source, &regional_trails, deadline).await;
+    let trails = cloudtrail_from_reads(source, &regional_trails, &trail_statuses, deadline).await;
+    let regional_guardduty = read_guardduty_state(source, regions, deadline).await;
+    let guardduty = guardduty_from_reads(&regional_guardduty);
     let ebs = test_by(deadline, ebs_encryption(source, regions)).await;
     let analyzer = test_by(deadline, access_analyzer(source, regions)).await;
     let recorder = test_by(deadline, config_recorder(source, regions)).await;
-    let hub = test_by(deadline, security_hub(source, regions)).await;
+    let regional_security_hub = read_security_hub(source, regions, deadline).await;
+    let hub = security_hub_from_reads(source, &regional_security_hub, deadline).await;
     let group_rules = ec2::group_rules(source, regions, deadline).await;
     let admin_ports = test_by(deadline, ec2::admin_ports(source, &group_rules)).await;
     let high_risk_ports = ec2::high_risk_ports(&group_rules);
@@ -1167,6 +1412,7 @@ pub(crate) async fn run_all<S: Source>(
         source,
         &ec2_instances,
         &inspector_status,
+        &essential_eight.inspector_scanning_coverage,
         deadline,
     )
     .await;
@@ -1177,10 +1423,13 @@ pub(crate) async fn run_all<S: Source>(
         deadline,
     )
     .await;
+    let mut ssm_associations_cache: RegionalSsmAssociationsCache = BTreeMap::new();
+    let mut s3_buckets_cache: Option<Result<Vec<S3Bucket>, CallError>> = None;
     let ssm_app_control = essential_eight::ssm_app_control_compliance(
         source,
         &ec2_instances,
         &managed_instances,
+        &mut ssm_associations_cache,
         &essential_eight.ssm_app_control,
         deadline,
     )
@@ -1197,21 +1446,100 @@ pub(crate) async fn run_all<S: Source>(
         deadline,
     )
     .await;
+    let need_log_groups = essential_eight
+        .cw_app_control_logging
+        .label(CW_APP_CONTROL_PARAMETER.key)
+        .as_deref()
+        .map(str::trim)
+        .is_some_and(|s| !s.is_empty())
+        || matches!(
+            essential_eight
+                .cw_server_log_forwarding
+                .get(SERVER_LOG_GROUPS.key)
+                .map(|s| &s.state),
+            Some(State::Operator { .. })
+        )
+        || essential_eight
+            .cw_log_group_protection
+            .names(CW_SECURITY_LOG_GROUP_PREFIXES.key)
+            .is_some_and(|v| !v.is_empty())
+        || regional_trails.iter().any(|(_, res)| {
+            res.as_ref().is_ok_and(|trails| {
+                trails.iter().any(|t| {
+                    t.cloudwatch_logs_log_group_arn
+                        .as_deref()
+                        .is_some_and(|a| !a.trim().is_empty())
+                })
+            })
+        });
+    let regional_log_groups = if need_log_groups {
+        Some(read_log_groups(source, regions, deadline).await)
+    } else {
+        None
+    };
     let cw_app_control_logs = essential_eight::cloudwatch_app_control_event_logging(
         source,
         regions,
+        regional_log_groups.as_ref(),
+        &mut ssm_associations_cache,
         &essential_eight.cw_app_control_logging,
         deadline,
     )
     .await;
     let s3_object_lock = essential_eight_backup::s3_object_lock_compliance(
         source,
+        &mut s3_buckets_cache,
         &essential_eight.s3_object_lock,
         deadline,
     )
     .await;
-    let unsupported_runtimes =
-        essential_eight::unsupported_online_service_runtimes(source, regions, deadline).await;
+    let unsupported_runtimes = essential_eight::unsupported_online_service_runtimes(
+        source,
+        &regional_security_hub,
+        deadline,
+    )
+    .await;
+    let account_security_contact_eval = account_security_contact::account_security_contact(
+        source,
+        &essential_eight.account_security_contact,
+        deadline,
+    )
+    .await;
+    let cloudtrail_log_protection_eval = cloudtrail_log_protection::cloudtrail_log_protection(
+        source,
+        &regional_trails,
+        &trail_statuses,
+        &mut s3_buckets_cache,
+        &authorization,
+        &essential_eight.cloudtrail_log_protection,
+        deadline,
+    )
+    .await;
+    let cw_server_log_forwarding_eval =
+        cloudwatch_server_logs::cloudwatch_server_log_forwarding_and_alerts(
+            source,
+            &ec2_instances,
+            regional_log_groups.as_ref(),
+            &mut ssm_associations_cache,
+            &essential_eight.cw_server_log_forwarding,
+            deadline,
+        )
+        .await;
+    let guardduty_runtime_eval = guardduty_runtime::guardduty_runtime_and_server_coverage(
+        source,
+        &ec2_instances,
+        &regional_guardduty,
+        deadline,
+    )
+    .await;
+    let triage_read = security_findings_triage::read_security_findings_triage(
+        source,
+        &regional_guardduty,
+        &regional_security_hub,
+        &essential_eight.security_findings_triage,
+        deadline,
+    )
+    .await;
     let identity_center_reads = identity_center::read(source, regions, deadline).await;
     let iam = IamFacts {
         report: report_when_ready(source, requested, deadline).await,
@@ -1219,6 +1547,19 @@ pub(crate) async fn run_all<S: Source>(
         authorization,
     };
     let finished_at = source.utc_now().max(started_at);
+    let cw_log_group_protection_eval =
+        cloudwatch_log_group_protection::cloudwatch_log_group_protection(
+            source.account_id(),
+            &regional_trails,
+            regional_log_groups.as_ref(),
+            &iam.authorization,
+            &essential_eight.cw_log_group_protection,
+        );
+    let security_findings_triage_eval = security_findings_triage::evaluate_security_findings_triage(
+        &triage_read,
+        &essential_eight.security_findings_triage,
+        finished_at,
+    );
     let backup_vault_access = essential_eight_backup::backup_vault_access_controls(
         source.account_id(),
         &vault_details,
@@ -1350,6 +1691,30 @@ pub(crate) async fn run_all<S: Source>(
                 unsupported_runtimes,
             ),
             (
+                rules::ACCOUNT_SECURITY_CONTACT,
+                account_security_contact_eval,
+            ),
+            (
+                rules::CLOUDTRAIL_LOG_PROTECTION,
+                cloudtrail_log_protection_eval,
+            ),
+            (
+                rules::CLOUDWATCH_LOG_GROUP_PROTECTION,
+                cw_log_group_protection_eval,
+            ),
+            (
+                rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
+                cw_server_log_forwarding_eval,
+            ),
+            (
+                rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
+                guardduty_runtime_eval,
+            ),
+            (
+                rules::SECURITY_FINDINGS_TIMELY_TRIAGE,
+                security_findings_triage_eval,
+            ),
+            (
                 rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
                 identity_center_privileged_access,
             ),
@@ -1455,94 +1820,167 @@ pub(crate) fn recorded(
     };
 
     let trimmed = fit_observations(&evaluation, None);
-    if portable::fits(workspace, &trimmed)
-        || rule.id != rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED.id
-    {
+    if portable::fits(workspace, &trimmed) {
         return trimmed;
     }
 
-    // Even after observation trimming, thousands of full-admin principal digests in
-    // `JudgedPrivilegedAccess` can exceed `portable::MAX_BYTES` (64 KiB). Binary-search the
-    // largest prefix `k >= 1` (keeping unapproved witnesses first) that fits within
-    // `portable::MAX_BYTES` while preserving essential observations (every distinct failed API
-    // call plus each fact's first sentence of each weight), setting
-    // `omitted_admin_principals = total - k` with checked arithmetic. If the uncompacted outcome
-    // was `Passed`, fail closed to `InsufficientEvidence` because offline replay cannot verify
-    // omitted principals.
+    // Even after observation trimming, thousands of recorded principals in judged payloads can
+    // exceed `portable::MAX_BYTES` (64 KiB). Binary-search the largest prefix `k >= 1` (keeping
+    // unapproved witnesses first) that fits within `portable::MAX_BYTES` while preserving
+    // essential observations (every distinct failed API call plus each fact's first sentence of
+    // each weight), recording the omitted count with checked arithmetic. If the uncompacted
+    // outcome was `Passed`, fail closed to `InsufficientEvidence` because offline replay cannot
+    // verify omitted principals.
     let Some(raw_judged) = evaluation.judged.clone() else {
         return trimmed;
     };
-    let Ok(parsed) =
-        serde_json::from_value::<identity_center_settings::JudgedPrivilegedAccess>(raw_judged)
-    else {
-        return trimmed;
-    };
-    let total = parsed.admin_principals.len();
-    if total <= 1 {
-        return trimmed;
-    }
-    let with_prefix = |keep: usize| -> Option<Evaluation> {
-        let omitted = total
-            .checked_sub(keep)
-            .and_then(|delta| parsed.omitted_admin_principals.checked_add(delta))?;
-        let mut compacted = parsed.clone();
-        compacted.admin_principals.truncate(keep);
-        compacted.omitted_admin_principals = omitted;
-        let mut eval = evaluation.clone();
-        eval.judged = Some(
-            serde_json::to_value(&compacted).expect("compacted JudgedPrivilegedAccess serializes"),
-        );
-        if omitted > 0 && eval.outcome == Outcome::Passed {
-            eval.outcome = Outcome::InsufficientEvidence;
-            eval.facts.push(fact(
-                "judged-principals-compacted",
-                "Offline replay export limit",
-                format!(
-                    "{omitted} additional administrator principals were omitted from the judged payload to fit the 64 KiB portable export limit, so offline replay cannot verify all approved principals."
+
+    let compact_with = |trimmed: CheckResult,
+                        total: usize,
+                        with_prefix: &dyn Fn(usize) -> Option<Evaluation>| {
+        if total <= 1 {
+            return trimmed;
+        }
+        let essential_kept = Trim::new(&evaluation.facts).essential;
+        let empty_kept = HashSet::new();
+        let fits_prefix = |keep: usize, kept: &HashSet<(usize, usize)>| {
+            let Some(candidate) = with_prefix(keep) else {
+                return false;
+            };
+            portable::fits(
+                workspace,
+                &build(
+                    account,
+                    regions,
+                    rule,
+                    &candidate,
+                    Some(kept),
+                    started_at,
+                    finished_at,
                 ),
-                "Open Compliance portable export",
-            ));
-        }
-        Some(eval)
-    };
-    let essential_kept = Trim::new(&evaluation.facts).essential;
-    let empty_kept = HashSet::new();
-    let fits_prefix = |keep: usize, kept: &HashSet<(usize, usize)>| {
-        let Some(candidate) = with_prefix(keep) else {
-            return false;
+            )
         };
-        portable::fits(
-            workspace,
-            &build(
-                account,
-                regions,
-                rule,
-                &candidate,
-                Some(kept),
-                started_at,
-                finished_at,
-            ),
-        )
-    };
-    let floor = if fits_prefix(1, &essential_kept) {
-        &essential_kept
-    } else if fits_prefix(1, &empty_kept) {
-        &empty_kept
-    } else {
-        return with_prefix(1).map_or(trimmed, |candidate| fit_observations(&candidate, None));
-    };
-    let (mut fitting, mut over) = (1usize, total);
-    while over - fitting > 1 {
-        let middle = fitting + (over - fitting) / 2;
-        if fits_prefix(middle, floor) {
-            fitting = middle;
+        let floor = if fits_prefix(1, &essential_kept) {
+            &essential_kept
+        } else if fits_prefix(1, &empty_kept) {
+            &empty_kept
         } else {
-            over = middle;
+            return with_prefix(1).map_or(trimmed, |candidate| fit_observations(&candidate, None));
+        };
+        let (mut fitting, mut over) = (1usize, total);
+        while over - fitting > 1 {
+            let middle = fitting + (over - fitting) / 2;
+            if fits_prefix(middle, floor) {
+                fitting = middle;
+            } else {
+                over = middle;
+            }
         }
+        with_prefix(fitting).map_or(trimmed, |candidate| {
+            fit_observations(&candidate, Some(floor))
+        })
+    };
+
+    if rule.id == rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED.id {
+        let Ok(parsed) =
+            serde_json::from_value::<identity_center_settings::JudgedPrivilegedAccess>(raw_judged)
+        else {
+            return trimmed;
+        };
+        let total = parsed.admin_principals.len();
+        let with_prefix = |keep: usize| -> Option<Evaluation> {
+            let omitted = total
+                .checked_sub(keep)
+                .and_then(|delta| parsed.omitted_admin_principals.checked_add(delta))?;
+            let mut compacted = parsed.clone();
+            compacted.admin_principals.truncate(keep);
+            compacted.omitted_admin_principals = omitted;
+            let mut eval = evaluation.clone();
+            eval.judged = Some(
+                serde_json::to_value(&compacted)
+                    .expect("compacted JudgedPrivilegedAccess serializes"),
+            );
+            if omitted > 0 && eval.outcome == Outcome::Passed {
+                eval.outcome = Outcome::InsufficientEvidence;
+                eval.facts.push(fact(
+                    "judged-principals-compacted",
+                    "Offline replay export limit",
+                    format!(
+                        "{omitted} additional administrator principals were omitted from the judged payload to fit the 64 KiB portable export limit, so offline replay cannot verify all approved principals."
+                    ),
+                    "Open Compliance portable export",
+                ));
+            }
+            Some(eval)
+        };
+        return compact_with(trimmed, total, &with_prefix);
     }
-    with_prefix(fitting).map_or(trimmed, |candidate| {
-        fit_observations(&candidate, Some(floor))
-    })
+
+    if rule.id == rules::CLOUDTRAIL_LOG_PROTECTION.id {
+        let Ok(JudgedPayload::Evaluated(parsed)) =
+            serde_json::from_value::<JudgedPayload<CloudTrailLogProtectionInputs>>(raw_judged)
+        else {
+            return trimmed;
+        };
+        let total = parsed.iam_holders.len();
+        let with_prefix = |keep: usize| -> Option<Evaluation> {
+            let omitted = total
+                .checked_sub(keep)
+                .and_then(|delta| parsed.omitted_iam_holders.checked_add(delta))?;
+            let mut compacted = parsed.clone();
+            compacted.iam_holders.truncate(keep);
+            compacted.omitted_iam_holders = omitted;
+            let mut eval = evaluation.clone();
+            eval.judged = Some(to_judged_value(compacted));
+            if omitted > 0 && eval.outcome == Outcome::Passed {
+                eval.outcome = Outcome::InsufficientEvidence;
+                eval.facts.push(fact(
+                    "judged-iam-holders-compacted",
+                    "Offline replay export limit",
+                    format!(
+                        "{omitted} additional IAM log-administrator principals were omitted from the judged payload to fit the 64 KiB portable export limit, so offline replay cannot verify all approved principals."
+                    ),
+                    "Open Compliance portable export",
+                ));
+            }
+            Some(eval)
+        };
+        return compact_with(trimmed, total, &with_prefix);
+    }
+
+    if rule.id == rules::CLOUDWATCH_LOG_GROUP_PROTECTION.id {
+        let Ok(JudgedPayload::Evaluated(parsed)) =
+            serde_json::from_value::<JudgedPayload<CloudWatchLogGroupProtectionInputs>>(raw_judged)
+        else {
+            return trimmed;
+        };
+        let total = parsed.iam_holders.len();
+        let with_prefix = |keep: usize| -> Option<Evaluation> {
+            let omitted = total
+                .checked_sub(keep)
+                .and_then(|delta| parsed.omitted_iam_holders.checked_add(delta))?;
+            let mut compacted = parsed.clone();
+            compacted.iam_holders.truncate(keep);
+            compacted.omitted_iam_holders = omitted;
+            let mut eval = evaluation.clone();
+            eval.judged = Some(to_judged_value(compacted));
+            if omitted > 0 && eval.outcome == Outcome::Passed {
+                eval.outcome = Outcome::InsufficientEvidence;
+                eval.facts.push(fact(
+                    "judged-iam-holders-compacted",
+                    "Offline replay export limit",
+                    format!(
+                        "{omitted} additional IAM log-administrator principals were omitted from the judged payload to fit the 64 KiB portable export limit, so offline replay cannot verify all approved principals."
+                    ),
+                    "Open Compliance portable export",
+                ));
+            }
+            Some(eval)
+        };
+        return compact_with(trimmed, total, &with_prefix);
+    }
+
+    trimmed
 }
 
 /// What a result says in place of the sentences it left out.

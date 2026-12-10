@@ -13,6 +13,7 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, Facts, InlineFacts, InlineRow, Region, Rows, TightStack } from "../ui/layout";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { ExceptionStateText, expiryLabel } from "../ui/status/ExceptionStateText";
@@ -261,11 +262,14 @@ export default function ExceptionGovernance({
   });
 
   useLayoutEffect(() => {
-    if (opened.current && !showingForm) {
-      const trigger = lastOpener.current === "menu" ? menuOpener.current : opener.current;
-      (conflictAction.current ?? trigger ?? opener.current ?? document.getElementById(headingId))?.focus();
-    }
+    const wasOpen = opened.current;
     opened.current = Boolean(showingForm);
+    if (wasOpen && !showingForm) {
+      const trigger = lastOpener.current === "menu" ? menuOpener : opener;
+      return focusAfterClosingModals(
+        () => conflictAction.current ?? trigger.current ?? opener.current ?? document.getElementById(headingId),
+      );
+    }
   }, [headingId, showingForm]);
 
   return (
@@ -331,20 +335,24 @@ export default function ExceptionGovernance({
             item.id !== vm.data?.coveredBy?.exceptionId && item.id !== vm.pendingElsewhere?.id)}
           proposeTarget={vm.canPropose ? vm.replacedByProposal : undefined} onAccessError={vm.ownerAccessError} />
       )}
-      {showingForm && mode === "retest" && proposal && (
-        <VerifiedRetestPicker access={access} checkId={checkId} busy={vm.saving} error={vm.error}
-          onAccessError={vm.ownerAccessError} onCancel={vm.closeForm}
-          onLink={(remediation) => void vm.save({ kind: "retest", exception: proposal, remediation })} />
-      )}
-      {showingForm && mode === "decision" && proposal && (
-        <ExceptionDecisionForm proposal={proposal} notIndependent={vm.notIndependent} busy={vm.saving} error={vm.error}
-          approverError={vm.approverError} save={(draft) => void vm.save(draft)} cancel={vm.closeForm} />
-      )}
-      {showingForm && mode === "proposal" && (
+      <OverlayPresence value={showingForm && mode === "retest" && proposal ? proposal : null}>
+        {(activeProposal) => (
+          <VerifiedRetestPicker access={access} checkId={checkId} busy={vm.saving} error={vm.error}
+            onAccessError={vm.ownerAccessError} onCancel={vm.closeForm}
+            onLink={(remediation) => void vm.save({ kind: "retest", exception: activeProposal, remediation })} />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={showingForm && mode === "decision" && proposal ? proposal : null}>
+        {(activeProposal) => (
+          <ExceptionDecisionForm proposal={activeProposal} notIndependent={vm.notIndependent} busy={vm.saving} error={vm.error}
+            approverError={vm.approverError} save={(draft) => void vm.save(draft)} cancel={vm.closeForm} />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={showingForm && mode === "proposal"}>
         <ExceptionForm access={access} renewsExceptionId={vm.renewsExceptionId}
           latestExpiresAt={vm.data?.latestExpiresAt} maximumMonths={vm.data?.maximumMonths} busy={vm.saving} error={vm.error}
           onOwnerAccessError={vm.ownerAccessError} save={(draft) => void vm.save(draft)} cancel={vm.closeForm} />
-      )}
+      </OverlayPresence>
     </Region>
   );
 }

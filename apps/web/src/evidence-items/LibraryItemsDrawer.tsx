@@ -39,6 +39,7 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
     <FormDrawer
       title="Starter library items"
       subtitle={hasOffers ? "Choose the items this control should list. The rest stay offered here." : undefined}
+      size="wide"
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={hasOffers ? () => onApply(chosen) : undefined}

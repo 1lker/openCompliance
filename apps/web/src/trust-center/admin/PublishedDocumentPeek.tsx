@@ -8,6 +8,7 @@ import { workspaceHref } from "../../routes/paths";
 import { DateText } from "../../ui/DateText";
 import { Identifier } from "../../ui/Identifier";
 import { ContentStack, Facts, InlineRow, TightStack } from "../../ui/layout";
+import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../../ui/overlay/PeekBlock";
 import { PeekPanel } from "../../ui/overlay/PeekPanel";
 import { Person } from "../../ui/Person";
@@ -45,9 +46,52 @@ export default function PublishedDocumentPeek({
   onClose: () => void;
   onRequestWithdraw: (document: TrustCenterDocument) => void;
 }) {
-  const isOpen = document !== undefined || notFound;
-  if (!isOpen) return null;
+  const active = document !== undefined || notFound
+    ? { documentId, document, notFound }
+    : null;
+  return (
+    <OverlayPresence value={active}>
+      {(current) => (
+        <PublishedDocumentPeekBody
+          slug={slug}
+          documentId={current.documentId}
+          document={current.document}
+          notFound={current.notFound}
+          isBusy={isBusy}
+          hasNavigation={hasNavigation}
+          onPrevious={onPrevious}
+          onNext={onNext}
+          onClose={onClose}
+          onRequestWithdraw={onRequestWithdraw}
+        />
+      )}
+    </OverlayPresence>
+  );
+}
 
+function PublishedDocumentPeekBody({
+  slug,
+  documentId,
+  document,
+  notFound,
+  isBusy,
+  hasNavigation,
+  onPrevious,
+  onNext,
+  onClose,
+  onRequestWithdraw,
+}: {
+  slug: string;
+  documentId: string | null;
+  document: TrustCenterDocument | undefined;
+  notFound: boolean;
+  isBusy: boolean;
+  hasNavigation?: boolean;
+  onPrevious?: () => void;
+  onNext?: () => void;
+  onClose: () => void;
+  onRequestWithdraw: (document: TrustCenterDocument) => void;
+}) {
   const activeDocument = notFound ? undefined : document;
   const published = activeDocument?.status === "published";
   const statusTimestamp = activeDocument

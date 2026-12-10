@@ -50,6 +50,7 @@ export function ConsentDrawer({
       isOpen={isOpen}
       title={reconnecting ? "Reconnect Google Workspace" : "Connect Google Workspace"}
       subtitle="Google asks you to approve read-only access, then the first collection runs."
+      size="wide"
       submitLabel="Continue to Google"
       isSubmitting={busy}
       isDirty={false}
@@ -170,6 +171,7 @@ export function RosterDecisionDrawer({
       subtitle={returning
         ? "Later collections check this administrator again. The decision is kept and recorded in Activity."
         : "Saves a roster decision, keeps it and records it in Activity."}
+      size="wide"
       submitLabel={returning ? "Return to roster" : "Save decision"}
       isSubmitting={busy}
       error={error || undefined}

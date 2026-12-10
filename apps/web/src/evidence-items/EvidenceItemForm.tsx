@@ -74,6 +74,7 @@ export function EvidenceItemFormDrawer({ isOpen, item, busy, error, onSave, onCl
     <FormDrawer
       title={item ? "Edit evidence item" : "Add evidence item"}
       subtitle={item ? "Saving records a new revision. Earlier revisions stay in the item's history." : undefined}
+      size="wide"
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={save}

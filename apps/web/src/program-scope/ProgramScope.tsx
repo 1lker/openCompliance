@@ -11,6 +11,8 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import { ContentStack, FilterBar, Page } from "../ui/layout";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import CorrectScopeFirstDayDialog from "./CorrectScopeFirstDayDialog";
@@ -63,6 +65,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   const [openWork, setOpenWork] = useState<ScopeOpenWork | "loading" | "error">("loading");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(filter);
   const [lastSelectedId, setLastSelectedId] = useState<string | null>(selectedId);
   if (selectedId !== lastSelectedId) {
     setLastSelectedId(selectedId);
@@ -193,11 +196,11 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       const target = selected;
       void write(`edit:${target.id}:${target.revision}:${JSON.stringify(input)}`,
         (requestId, signal) => reviseScopeEntry(access, target, input, requestId, signal),
-        (entry) => { records.remember(entry); setForm(null); toast.done("Revision saved."); void loadDetail(entry.id); });
+        (entry) => { records.remember(entry); markSaved(entry.id); setForm(null); toast.done("Revision saved."); void loadDetail(entry.id); });
     } else {
       void write(`create:${JSON.stringify({ ...input, inScopeFrom })}`,
         (requestId, signal) => createScopeEntry(access, input, requestId, signal, inScopeFrom),
-        (entry) => { records.remember(entry); setForm(null); openEntry(entry, "active"); toast.done("Scope entry saved."); });
+        (entry) => { records.remember(entry); markSaved(entry.id, "active"); setForm(null); openEntry(entry, "active"); toast.done("Scope entry saved."); });
     }
   }
 
@@ -225,8 +228,12 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       (entry) => {
         setCorrectingFirstDay(false);
         toast.done(`First day in scope updated to ${formatDate(input.inScopeFrom)}.`);
-        if ((entry.status === "retired") === (filter === "retired")) records.remember(entry);
-        else void records.load(null);
+        if ((entry.status === "retired") === (filter === "retired")) {
+          records.remember(entry);
+          markSaved(entry.id);
+        } else {
+          void records.load(null);
+        }
         void loadDetail(entry.id);
       });
   }
@@ -263,6 +270,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       (requestId, signal) => retireScopeEntry(access, target, input, requestId, signal),
       (entry) => {
         setRetiring(false);
+        if (entry.status !== "retired" || filter === "retired") markSaved(entry.id);
         toast.done(entry.status === "retired" ? `${entry.name} is retired.` : `${entry.name} retires on ${formatDate(input.retiredOn)}.`);
         records.remember(entry);
         void loadDetail(entry.id);
@@ -315,43 +323,47 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
 
   const overlays = (
     <>
-      {!form && (
-        <ScopeEntryDetail
-          isOpen={Boolean(selectedId)}
-          focusKey={selectedId}
-          state={activeDetail}
-          preview={preview}
-          busy={busy}
-          onClose={closePeek}
-          onPrevious={previousId ? () => stepEntry(previousId) : undefined}
-          onNext={nextId ? () => stepEntry(nextId) : undefined}
-          hasNavigation={peekIndex >= 0 && items.length > 1}
-          onRetry={() => { if (selectedId) void loadDetail(selectedId); }}
-          onEdit={() => { setError(""); setForm("edit"); }}
-          onCorrectFirstDay={openCorrectFirstDay}
-          onRetire={openRetire}
-        />
-      )}
-      {form && (
-        <ScopeEntryForm key={form === "edit" ? `edit-${selected?.id}` : "create"} editing={form === "edit" ? selected : undefined}
-          busy={busy} error={error} save={save} close={() => setForm(null)} />
-      )}
-      {selected && firstPeriod && (
-        <CorrectScopeFirstDayDialog
-          key={`${selected.id}-${firstPeriod.id}`}
-          isOpen={correctingFirstDay}
-          entry={selected}
-          firstPeriod={firstPeriod}
-          busy={busy}
-          error={error}
-          confirm={correctFirstDay}
-          close={closeCorrectFirstDay}
-        />
-      )}
-      {selected && (
-        <RetireScopeDialog key={selected.id} isOpen={retiring} entry={selected} openWork={openWork} busy={busy} error={error}
-          confirm={retire} close={closeRetire} />
-      )}
+      <ScopeEntryDetail
+        isOpen={Boolean(selectedId) && !form}
+        focusKey={selectedId}
+        state={activeDetail}
+        preview={preview}
+        busy={busy}
+        onClose={closePeek}
+        onPrevious={previousId ? () => stepEntry(previousId) : undefined}
+        onNext={nextId ? () => stepEntry(nextId) : undefined}
+        hasNavigation={peekIndex >= 0 && items.length > 1}
+        onRetry={() => { if (selectedId) void loadDetail(selectedId); }}
+        onEdit={() => { setError(""); setForm("edit"); }}
+        onCorrectFirstDay={openCorrectFirstDay}
+        onRetire={openRetire}
+      />
+      <OverlayPresence value={form ? { form, editing: form === "edit" ? selected : undefined } : null}>
+        {(active) => (
+          <ScopeEntryForm key={active.form === "edit" ? `edit-${active.editing?.id}` : "create"} editing={active.editing}
+            busy={busy} error={error} save={save} close={() => setForm(null)} />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={selected && firstPeriod && correctingFirstDay ? { entry: selected, firstPeriod } : null}>
+        {(active) => (
+          <CorrectScopeFirstDayDialog
+            key={`${active.entry.id}-${active.firstPeriod.id}`}
+            isOpen
+            entry={active.entry}
+            firstPeriod={active.firstPeriod}
+            busy={busy}
+            error={error}
+            confirm={correctFirstDay}
+            close={closeCorrectFirstDay}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={selected && retiring ? selected : null}>
+        {(activeSelected) => (
+          <RetireScopeDialog key={activeSelected.id} isOpen entry={activeSelected} openWork={openWork} busy={busy} error={error}
+            confirm={retire} close={closeRetire} />
+        )}
+      </OverlayPresence>
     </>
   );
 
@@ -367,7 +379,14 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       overlays={overlays}
     >
       {items.length > 0 ? (
-        <ScopeTable entries={items} filter={filter} selectedId={selectedId} pagination={pageActions} />
+        <ScopeTable
+          entries={items}
+          filter={filter}
+          selectedId={selectedId}
+          pagination={pageActions}
+          recentlySavedRowId={recentlySavedRowId}
+          onRecentlySavedEnd={clearSaved}
+        />
       ) : (
         <ContentStack>
           {records.page && (

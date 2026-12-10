@@ -16,7 +16,7 @@ use serde_json::{Map, Value};
 use tokio::time::Instant;
 
 use super::{
-    Evaluation, Gap, RegionVerdict, all_pages, by,
+    Evaluation, Gap, RegionVerdict, all_pages, by, cached_s3_buckets,
     essential_eight::{downgrade_empty_pass, downgrade_missing_setting, settle_region},
     fact,
     iam::Authorizations,
@@ -46,7 +46,7 @@ use crate::{
         rules,
         source::{
             BackupJob, BackupPlan, BackupSelection, BackupVaultDetails, CallError, Principal,
-            ProtectedResource, RestoreJob, S3ObjectLockRead, Source,
+            ProtectedResource, RestoreJob, S3Bucket, S3ObjectLockRead, Source,
         },
     },
     connector_contract::{Coverage, Outcome},
@@ -2671,6 +2671,7 @@ pub(crate) async fn backup_vault_security_and_resilience<S: Source>(
 /// #12 `aws-s3-object-lock-compliance` (`ISM-1708`).
 pub(crate) async fn s3_object_lock_compliance<S: Source>(
     source: &S,
+    s3_buckets: &mut Option<Result<Vec<S3Bucket>, CallError>>,
     settings: &Settings,
     deadline: Instant,
 ) -> Evaluation {
@@ -2710,20 +2711,20 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
             );
         }
     };
-    let listed = match by(deadline, all_pages(|token| source.s3_buckets(token))).await {
-        Ok(buckets) => buckets,
-        Err(error) => {
-            return Evaluation::unreadable(S3_LIST_BUCKETS_CALL, error).with_judging(
-                settings.clone(),
-                unreadable_judged(rules::S3_OBJECT_LOCK_COMPLIANCE.id, S3_LIST_BUCKETS_CALL)
-                    .expect("S3_OBJECT_LOCK_COMPLIANCE is a judged rule"),
-            );
-        }
-    };
-    let by_name: BTreeMap<String, Option<String>> = listed
-        .into_iter()
-        .map(|b| (normalize_token(&b.name), b.region))
-        .collect();
+    let by_name: BTreeMap<String, Option<String>> =
+        match cached_s3_buckets(source, s3_buckets, deadline).await {
+            Ok(buckets) => buckets
+                .iter()
+                .map(|b| (normalize_token(&b.name), b.region.clone()))
+                .collect(),
+            Err(error) => {
+                return Evaluation::unreadable(S3_LIST_BUCKETS_CALL, *error).with_judging(
+                    settings.clone(),
+                    unreadable_judged(rules::S3_OBJECT_LOCK_COMPLIANCE.id, S3_LIST_BUCKETS_CALL)
+                        .expect("S3_OBJECT_LOCK_COMPLIANCE is a judged rule"),
+                );
+            }
+        };
     let min_retention_days = settings.days(S3_OBJECT_LOCK_MIN_RETENTION_DAYS.key);
 
     let mut failures = Vec::new();
