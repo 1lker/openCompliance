@@ -1,7 +1,7 @@
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 use axum::{
@@ -2388,11 +2388,25 @@ fn queries_matching<'a>(queries: &'a [String], needle: &str) -> Vec<&'a str> {
         .collect()
 }
 
+fn ensure_multi_dispatch() {
+    // Keep two live scoped dispatchers so tracing-core exits its `has_just_one` fast path;
+    // otherwise a concurrent test thread without a subscriber can register sqlx's `event!`
+    // callsite for the first time as `Interest::never()` while a scoped counter is active.
+    static ANCHOR: OnceLock<[tracing::Dispatch; 2]> = OnceLock::new();
+    ANCHOR.get_or_init(|| {
+        [
+            tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()),
+            tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()),
+        ]
+    });
+}
+
 async fn call_counting_sql(
     app: &Router,
     path: &str,
     cookie: &str,
 ) -> (StatusCode, Value, Vec<String>) {
+    ensure_multi_dispatch();
     let counter = SqlQueryCounter::default();
     let subscriber = tracing_subscriber::registry().with(counter.clone());
     let (status, body) = call(app, path, Some(cookie), None)
@@ -2512,6 +2526,7 @@ async fn pack_list_computes_readiness_for_all_active_packs_in_one_batched_pass()
     const EU_AI_ACT: (&str, &str) = ("eu-ai-act", "2024-1689-2026-07-27");
     const EU_NIS2: (&str, &str) = ("eu-nis2", "2022-2555-2024-2690");
 
+    ensure_multi_dispatch();
     let f = fixture().await;
     let today = f.today().await;
 
@@ -2703,6 +2718,7 @@ async fn pack_list_computes_readiness_for_all_active_packs_in_one_batched_pass()
 async fn requirement_page_shares_one_read_between_gap_view_and_readiness() {
     const EU_AI_ACT: (&str, &str) = ("eu-ai-act", "2024-1689-2026-07-27");
 
+    ensure_multi_dispatch();
     let f = fixture().await;
     let today = f.today().await;
     f.activate_shipped(EU_AI_ACT.0, EU_AI_ACT.1, "activate-ai")
@@ -2909,6 +2925,7 @@ async fn batched_and_shared_readiness_match_single_pack_figures_across_seeded_pa
     const EU_AI_ACT: (&str, &str) = ("eu-ai-act", "2024-1689-2026-07-27");
     const EU_NIS2: (&str, &str) = ("eu-nis2", "2022-2555-2024-2690");
 
+    ensure_multi_dispatch();
     let f = fixture().await;
     let today = f.today().await;
 

@@ -88,7 +88,7 @@ export default function RequirementLevels({ requirement }: { requirement: Requir
   if (facts.length === 0) return null;
   return (
     <Facts
-      placement="peek"
+      placement="stack"
       aria-label="Requirement levels"
       items={facts}
     />
