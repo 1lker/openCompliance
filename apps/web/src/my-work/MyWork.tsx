@@ -676,6 +676,7 @@ export default function MyWork({
     inflightRef.current?.abort();
     const controller = new AbortController();
     inflightRef.current = controller;
+    setBulkError("");
     bulkMutation.mutate({
       input,
       items: dialog.items,
