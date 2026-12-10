@@ -1,12 +1,13 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Heading } from "@astryxdesign/core/Heading";
-import { ListItem } from "@astryxdesign/core/List";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, Facts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, DividerRows, Facts, InlineRow, ItemLines, PageFailure, RegisterTable, TightStack } from "../ui/layout";
 import { Person, type PersonRecord } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import {
@@ -22,15 +23,28 @@ import {
 import { VendorStatusText } from "./VendorFacts";
 
 /** One recorded fact of a vendor. `read` is the plain value revisions are compared by; `show` is how it reads. */
-interface FieldRow {
+type FieldRow = {
   key: string;
   label: string;
   read: (vendor: Vendor) => string | null;
   show: (vendor: Vendor) => ReactNode;
-}
+};
+
+type ChangeRow = {
+  key: string;
+  row: FieldRow;
+};
 
 function textRow(label: string, read: (vendor: Vendor) => string | null): FieldRow {
-  return { key: label, label, read, show: read };
+  return {
+    key: label,
+    label,
+    read,
+    show: (vendor) => {
+      const value = read(vendor);
+      return value && <WrittenText>{value}</WrittenText>;
+    },
+  };
 }
 
 /** A web address: wraps cleanly inside its column at every width, including segments longer than the line. */
@@ -155,39 +169,71 @@ function Absent() {
 function Revision({ revision, previous, rows }: { revision: Vendor; previous: Vendor | undefined; rows: FieldRow[] }) {
   const changed = previous ? rows.filter((row) => row.read(revision) !== row.read(previous)) : [];
   const unchanged = rows.filter((row) => !changed.includes(row) && row.read(revision) !== null);
+  const changeRows: ChangeRow[] = changed.map((row) => ({ key: row.key, row }));
+  const changeColumns: TableColumn<ChangeRow>[] = previous
+    ? [
+      {
+        key: "field",
+        header: "Field",
+        width: proportional(1.4, { minWidth: 0 }),
+        renderCell: ({ row }) => <Text color="secondary">{row.label}</Text>,
+      },
+      {
+        key: "was",
+        header: "Was",
+        width: proportional(1.3, { minWidth: 0 }),
+        renderCell: ({ row }) => (row.read(previous) === null ? <Absent /> : row.show(previous)),
+      },
+      {
+        key: "now",
+        header: "Now",
+        width: proportional(1.8, { minWidth: 0 }),
+        renderCell: ({ row }) => (row.read(revision) === null ? <Absent /> : row.show(revision)),
+      },
+    ]
+    : [];
+  const narrowChangeColumns: TableColumn<ChangeRow>[] = previous
+    ? [{
+      key: "field",
+      header: "Changes",
+      width: proportional(1, { minWidth: 0 }),
+      renderCell: ({ row }) => (
+        <ItemLines lead={<Text type="supporting" color="secondary">{row.label}</Text>}>
+          <InlineRow vAlign="start">
+            {row.read(previous) === null ? <Absent /> : row.show(previous)}
+            <Text as="span" color="secondary" aria-hidden="true">→</Text>
+            <VisuallyHidden>changed to</VisuallyHidden>
+            {row.read(revision) === null ? <Absent /> : row.show(revision)}
+          </InlineRow>
+        </ItemLines>
+      ),
+    }]
+    : [];
+
   return (
-    <ListItem
-      label={<Heading level={2}>Revision {revision.revision} · {changeLabels[revision.change]}</Heading>}
-      description={(
-        <ContentStack>
-          <Person person={revision.revisedBy} secondary={<DateText value={revision.revisedAt} withTime />} inline />
-          {previous && changed.length > 0 && (
-            <Facts
-              placement="stack"
-              items={changed.map((row) => ({
-                label: row.label,
-                value: (
-                  <InlineRow vAlign="start">
-                    <TightStack>
-                      <Text type="supporting" color="secondary">Was</Text>
-                      {row.read(previous) === null ? <Absent /> : row.show(previous)}
-                    </TightStack>
-                    <TightStack>
-                      <Text type="supporting" color="secondary">Now</Text>
-                      {row.read(revision) === null ? <Absent /> : row.show(revision)}
-                    </TightStack>
-                  </InlineRow>
-                ),
-              }))}
-            />
-          )}
-          {unchanged.length > 0 && (
-            <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show full revision</Text>}>
-              <RevisionFacts vendor={revision} rows={unchanged} />
-            </Collapsible>
-          )}
-        </ContentStack>
-      )} />
+    <ContentStack>
+      <TightStack>
+        <Heading level={2}>Revision {revision.revision} · {changeLabels[revision.change]}</Heading>
+        <Person person={revision.revisedBy} secondary={<DateText value={revision.revisedAt} withTime />} inline />
+      </TightStack>
+      {previous && changeRows.length > 0 && (
+        <RegisterTable
+          kind="log"
+          aria-label={`Changes in revision ${revision.revision}`}
+          hasHover={false}
+          verticalAlign="top"
+          data={changeRows}
+          idKey="key"
+          columns={changeColumns}
+          narrowColumns={narrowChangeColumns}
+        />
+      )}
+      {unchanged.length > 0 && (
+        <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show full revision</Text>}>
+          <RevisionFacts vendor={revision} rows={unchanged} />
+        </Collapsible>
+      )}
+    </ContentStack>
   );
 }
 
@@ -207,12 +253,12 @@ export function History({ vendorId, revisions, nextBefore, tiering, onAccessChan
   ].sort((a, b) => b.revision - a.revision), [revisions, older.revisions]);
   return (
     <ContentStack>
-      <Rows aria-label="Revisions">
+      <DividerRows aria-label="Revisions">
         {all.map((revision) => (
           <Revision key={revision.revision} revision={revision} rows={rows}
             previous={all.find(({ revision: number }) => number === revision.revision - 1)} />
         ))}
-      </Rows>
+      </DividerRows>
       {older.failed && (
         <PageFailure
           kind="load"

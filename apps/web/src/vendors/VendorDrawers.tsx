@@ -7,8 +7,10 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
+import { packsQuery } from "../framework-packs/queries";
 import { listRisks, type Risk } from "../risk-register/transport";
 import { ApiError } from "../shared/apiError";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
@@ -19,10 +21,12 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
+import { reachesSection } from "../workspace-session/capabilities";
 import { characterCount, isHttpsLink } from "./catalog";
 import { CatalogFacts } from "./CatalogFacts";
 import { DocumentField } from "./DocumentField";
 import type { ReviewFindingDraft } from "./questionnaireRules";
+import { activeTierQuestionReferences } from "./tierQuestionReferences";
 import {
   changeVendor,
   createVendor,
@@ -324,6 +328,14 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
 }) {
   const [answers, setAnswers] = useState<Record<string, string>>(() => ({ ...(vendor.tierAnswers ?? {}) }));
   const write = useWrite(onAccessChange);
+  const packs = useQuery({
+    ...packsQuery(access),
+    enabled: access.workspaceId !== "demo" && reachesSection(access, "frameworks"),
+  });
+  const activePacks = useMemo(
+    () => (packs.data ?? []).filter((pack) => pack.active),
+    [packs.data],
+  );
   const missing = tiering.questions.some((question) => !answers[question.id]) ? "Answer every question." : null;
   const isDirty = tiering.questions.some((question) => (answers[question.id] ?? "") !== (vendor.tierAnswers?.[question.id] ?? ""));
   return (
@@ -333,13 +345,22 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
       <Text color="secondary">
         The tier is the highest of the data shared and your answers. It sets the review interval and what a review must examine.
       </Text>
-      {tiering.questions.map((question) => (
-        <RadioList key={question.id} label={question.text} description={question.source}
-          value={answers[question.id] ?? ""} isDisabled={write.busy}
-          onChange={(value) => setAnswers((previous) => ({ ...previous, [question.id]: value }))}>
-          {question.options.map((option) => <RadioListItem key={option.id} value={option.id} label={option.label} />)}
-        </RadioList>
-      ))}
+      {tiering.questions.map((question) => {
+        const help = question.help?.trim() || undefined;
+        const references = activeTierQuestionReferences(question.source, activePacks);
+        return (
+          <TightStack key={question.id}>
+            <RadioList label={question.text} description={help}
+              value={answers[question.id] ?? ""} isDisabled={write.busy}
+              onChange={(value) => setAnswers((previous) => ({ ...previous, [question.id]: value }))}>
+              {question.options.map((option) => <RadioListItem key={option.id} value={option.id} label={option.label} />)}
+            </RadioList>
+            {references && (
+              <Text type="supporting" color="secondary">{references}</Text>
+            )}
+          </TightStack>
+        );
+      })}
     </Shell>
   );
 }

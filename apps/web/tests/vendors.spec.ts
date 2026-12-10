@@ -461,14 +461,16 @@ test("history shows only the fields each revision changed with old and new value
   const items = page.getByRole("list").getByRole("listitem").filter({ hasText: /^Revision/ });
   await expect(items).toHaveCount(2);
   const edited = items.filter({ hasText: "Revision 4" });
-  await expect(edited.getByRole("term")).toHaveCount(2);
-  await expect(edited.getByText("DPA-2026-04")).toBeVisible();
-  await expect(edited.getByText("Standard contractual clauses cover the transfer.")).toBeVisible();
+  const editedChanges = edited.getByRole("table", { name: "Changes in revision 4" });
+  await expect(editedChanges.getByRole("row")).toHaveCount(3);
+  await expect(editedChanges.getByText("DPA-2026-04")).toBeVisible();
+  await expect(editedChanges.getByText("Standard contractual clauses cover the transfer.")).toBeVisible();
   await expect(edited.getByRole("button", { name: "Show full revision" })).toBeVisible();
   await edited.getByRole("button", { name: "Show full revision" }).click();
   expect(await edited.getByRole("term").count()).toBeGreaterThan(2);
 
   const oldest = items.filter({ hasText: "Revision 3" });
+  await expect(oldest.getByRole("table")).toHaveCount(0);
   await expect(oldest.getByRole("term")).toHaveCount(0);
   await expect(oldest.getByRole("button", { name: "Show full revision" })).toBeVisible();
   expect(requests).toEqual([]);
@@ -476,8 +478,9 @@ test("history shows only the fields each revision changed with old and new value
   await expect(items).toHaveCount(4);
   expect(requests).toEqual(["cursor-2"]);
   await expect(page.getByRole("button", { name: "Show earlier revisions" })).toHaveCount(0);
-  await expect(items.filter({ hasText: "Revision 3" }).getByRole("term")).toHaveCount(1);
+  await expect(items.filter({ hasText: "Revision 3" }).getByRole("table", { name: "Changes in revision 3" }).getByRole("row")).toHaveCount(2);
   const first = items.filter({ hasText: "Revision 1" });
+  await expect(first.getByRole("table")).toHaveCount(0);
   await expect(first.getByRole("term")).toHaveCount(0);
   await expect(first.getByRole("button", { name: "Show full revision" })).toBeVisible();
   await expectNoViolations(page);
