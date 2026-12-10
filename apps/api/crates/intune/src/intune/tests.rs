@@ -6461,7 +6461,8 @@ async fn defender_tamper_protection_rejects_future_and_unparseable_sync_and_repo
             .defender_tamper_protection,
         Some(Outcome::InsufficientEvidence)
     );
-    let checks_future_sync = rules::results("acme", &receipt_future_sync, &settings, fixed_observed);
+    let checks_future_sync =
+        rules::results("acme", &receipt_future_sync, &settings, fixed_observed);
     let bundle_future_sync =
         portable::export("acme", &checks_future_sync.defender_tamper_protection).unwrap();
     assert_eq!(
