@@ -197,10 +197,10 @@ test(
 
     await page.goto(`/external-findings?finding=${unnamedFinding.id}`);
     const record = page.locator("#finding-detail");
-    const unnamedSelf = record.locator(".oc-person-text").filter({ hasText: "Unknown member" });
+    const unnamedSelf = record.locator("dd").filter({ hasText: "Unknown member" });
     await expect(unnamedSelf).toHaveCount(1);
-    await expect(unnamedSelf.locator(".oc-fact")).toHaveCount(1);
     await expectOneLineWithoutLiteralSeparator(unnamedSelf, ["Unknown member", "You"]);
+    await expect(unnamedSelf.locator(".oc-fact")).toHaveCount(1);
 
     // Part B: Relationship + "You" (named and unnamed) on Activity via useMemberPeople(member, "Member").
     await page.route(/\/api\/workspace\/activity(?:\?|$)/, (route) => route.fulfill({
@@ -252,16 +252,18 @@ test(
     const rows = table.getByRole("row");
 
     const namedRow = rows.filter({ hasText: "Priya Shah" });
-    const namedPerson = namedRow.locator(".oc-person-text").filter({ hasText: "Priya Shah" });
+    const namedPerson = namedRow.locator(".oc-person").filter({ hasText: "Priya Shah" });
     await expect(namedPerson).toHaveCount(1);
-    await expect(namedPerson.locator(".oc-fact")).toHaveCount(2);
     await expectOneLineWithoutLiteralSeparator(namedPerson, ["Priya Shah", "Member", "You"]);
+    await expect(namedPerson.locator(".oc-fact")).toHaveCount(2);
 
     const unnamedRow = rows.filter({ hasText: "Unknown member" });
-    const unnamedPerson = unnamedRow.locator(".oc-person-text").filter({ hasText: "Unknown member" });
-    await expect(unnamedPerson).toHaveCount(1);
-    await expect(unnamedPerson.locator(".oc-fact")).toHaveCount(2);
-    await expectOneLineWithoutLiteralSeparator(unnamedPerson, ["Unknown member", "Member", "You"]);
+    const unnamedTarget = page.viewportSize()!.width >= 640
+      ? unnamedRow.getByRole("cell").last()
+      : unnamedRow.getByRole("cell").first();
+    await expect(unnamedTarget).toBeVisible();
+    await expectOneLineWithoutLiteralSeparator(unnamedTarget, ["Unknown member", "Member", "You"]);
+    await expect(unnamedTarget.locator(".oc-person-text .oc-fact")).toHaveCount(2);
   },
 );
 
@@ -348,19 +350,17 @@ test(
 
     // Inline MemberPerson with secondary="Assignee" and operator={false} (no person object).
     await page.goto("/controls/17");
-    const assignee = page
-      .locator(".oc-person-text")
-      .filter({ hasText: "Unknown member" })
-      .filter({ hasText: "Assignee" });
-    await expect(assignee).toHaveCount(1);
-    await expect(assignee.locator(".oc-fact")).toHaveCount(2);
-    await expectOneLineWithoutLiteralSeparator(assignee, ["Unknown member", "Assignee", "No longer an operator"]);
+    const requestBlock = page.getByText(request.prompt).locator("..").locator("..");
+    const assigneeLine = requestBlock.locator(".oc-facts-line").first();
+    await expect(assigneeLine).toBeVisible();
+    await expectOneLineWithoutLiteralSeparator(assigneeLine, ["Unknown member", "Assignee", "No longer an operator"]);
+    await expect(assigneeLine.locator(".oc-person-text .oc-fact")).toHaveCount(2);
 
     // Stacked MemberPerson on Controls register with operator={false} (no person object).
     await page.goto("/controls");
     const row = page.getByRole("table", { name: "Control definitions", exact: true }).getByRole("row").filter({ hasText: control.title });
-    const ownerCell = row.locator(".oc-person-text").filter({ hasText: "Unknown member" });
-    await expect(ownerCell).toBeVisible();
+    const ownerCell = row.getByRole("cell").nth(1);
+    await expect(ownerCell).toContainText("Unknown member");
     await expect(ownerCell.locator(".oc-fact")).toHaveCount(1);
     const selected = await selectElementText(ownerCell);
     expect(selected).toContain("Unknown member");
