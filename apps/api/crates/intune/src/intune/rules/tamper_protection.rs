@@ -21,7 +21,8 @@ use super::{
     INCLUDED_OWNER_TYPES_RESEARCH_NAME, MAX_DAYS_SINCE_LAST_SYNC,
     MAX_DAYS_SINCE_LAST_SYNC_RESEARCH_NAME, Outcome, SOURCE, checked_increment,
     defender::DefenderStanding, fit_check_result, is_within_window, missing_parameter_observation,
-    normalized_ids, rebuilt_coverage, source_error_observation, when,
+    normalized_ids, protection_state_error_observation, rebuilt_coverage,
+    scoped_protection_state_errors, source_error_observation, when,
 };
 use crate::{
     connector_contract::{
@@ -59,7 +60,7 @@ pub const CATALOG_DEFENDER_TAMPER_PROTECTION: CatalogRule = CatalogRule {
     how_to_fix: "Enable Microsoft Defender Tamper Protection for managed Windows devices through Intune (Endpoint security > Antivirus > Windows Security experience > Tamper protection = On) or the Microsoft Defender portal. When evidence is insufficient, grant DeviceManagementManagedDevices.Read.All with admin consent and set Last-sync window and Owner types in scope in this test's Settings section (devices without Defender telemetry or running third-party anti-malware that replaces Defender stay undecided here). Verify Windows Event Log ACLs (ChannelAccess / wevtutil) and centralised SIEM or archive immutability separately.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
-        checks: "Reuses Microsoft Graph v1.0 managedDevices and per-device windowsProtectionState reads under DeviceManagementManagedDevices.Read.All to verify tamperProtectionEnabled = true alongside fresh managedDevice.lastSyncDateTime and windowsProtectionState.lastReportedDateTime within the operator's last-sync window. Verifies Microsoft Defender Tamper Protection preventing local tampering with Defender security and telemetry settings; does not verify Windows Event Log ACLs (ChannelAccess / wevtutil) or centralised SIEM or archive immutability.",
+        checks: "Checks that managed Windows computers in scope have Microsoft Defender Tamper Protection enabled. Reads Microsoft Graph v1.0 managedDevices and per-device windowsProtectionState under DeviceManagementManagedDevices.Read.All to verify tamperProtectionEnabled = true with fresh lastSyncDateTime and lastReportedDateTime within the operator's last-sync window. Verifies local protection of Defender settings and telemetry only; does not verify Windows Event Log ACLs (ChannelAccess / wevtutil) or centralised SIEM or archive immutability.",
         passes_when: "All required parameters are set, managedDevices and in-scope per-device windowsProtectionState reads completed in full, at least one Windows computer is in scope, and every Windows computer in scope reports tamperProtectionEnabled = true with both lastSyncDateTime and lastReportedDateTime within the operator's last-sync window.",
         fails_when: "Any Windows computer in scope reports tamperProtectionEnabled = false with fresh lastSyncDateTime and lastReportedDateTime within the operator's last-sync window.",
         insufficient_when: "maxDaysSinceLastSync or includedOwnerTypes is unset, DeviceManagementManagedDevices.Read.All is missing, credentials expired, Microsoft Graph returned HTTP 429 or incomplete @odata.nextLink pagination or a failed per-device read, no Windows computers are in scope, or any Windows computer in scope has missing/empty windowsProtectionState, null tamperProtectionEnabled, stale/missing/invalid lastSyncDateTime or lastReportedDateTime, or unknown owner type/platform.",
@@ -296,7 +297,7 @@ fn evaluate_device(
         return (
             DefenderStanding::PlatformUnknown,
             format!(
-                "Windows device '{label}' ({}) returned an empty or unrecognized operatingSystem.",
+                "Managed device '{label}' ({}) returned an empty or unrecognized operatingSystem.",
                 device.id
             ),
         );
@@ -424,17 +425,6 @@ pub fn assess(
     inputs: &Snapshot,
     parameters: &DefenderTamperParameters,
 ) -> DefenderTamperAssessment {
-    let mut coverage = Coverage::complete();
-    if let Some(error) = inputs.managed_devices_error {
-        coverage = coverage.and(!inputs.managed_devices.is_empty(), error.coverage_reason());
-    }
-    if let Some(error) = inputs.protection_states_error {
-        coverage = coverage.and(
-            !inputs.protection_states.is_empty() || !inputs.managed_devices.is_empty(),
-            error.coverage_reason(),
-        );
-    }
-
     let excluded: BTreeSet<String> = normalized_ids(&parameters.excluded_device_ids)
         .into_iter()
         .collect();
@@ -474,6 +464,25 @@ pub fn assess(
         .collect();
     devices.sort_by(|a, b| (&a.serial_number, &a.id).cmp(&(&b.serial_number, &b.id)));
 
+    let in_scope_ids: BTreeSet<&str> = devices
+        .iter()
+        .filter(|device| device.standing != DefenderStanding::OutOfScope)
+        .map(|device| device.id.as_str())
+        .collect();
+    let scoped_errors = scoped_protection_state_errors(
+        inputs,
+        parameters.included_owner_types.as_deref(),
+        &in_scope_ids,
+    );
+    let mut coverage = Coverage::complete();
+    if let Some(error) = inputs.managed_devices_error {
+        coverage = coverage.and(!inputs.managed_devices.is_empty(), error.coverage_reason());
+    }
+    let observed_any = !inputs.protection_states.is_empty() || !inputs.managed_devices.is_empty();
+    for reason in &scoped_errors.reasons {
+        coverage = coverage.and(observed_any, *reason);
+    }
+
     let mut protected: u32 = 0;
     let mut unprotected: u32 = 0;
     let mut undecided: u32 = 0;
@@ -500,11 +509,9 @@ pub fn assess(
     let missing_parameters = parameters.missing();
     let missing_managed_devices_perm = inputs.managed_devices_error
         == Some(SourceError::MissingPermission)
-        || inputs.protection_states_error == Some(SourceError::MissingPermission)
-        || inputs
-            .missing_permissions
-            .iter()
-            .any(|perm| perm == MANAGED_DEVICES_READ);
+        || scoped_errors
+            .reasons
+            .contains(&CoverageReason::MissingPermission);
 
     let (outcome, reason) = if overflow {
         (
@@ -808,9 +815,14 @@ fn device_observation(
         .as_deref()
         .or(device.serial_number.as_deref())
         .unwrap_or(&device.id);
+    let prefix = if device.standing == DefenderStanding::PlatformUnknown {
+        "Managed device"
+    } else {
+        "Windows device"
+    };
     Observation {
         key: format!("device-{}", device.id),
-        label: format!("Windows device {label}"),
+        label: format!("{prefix} {label}"),
         detail: format!(
             "ID {}; deviceName {}; serial {}; osVersion {}; lastSync={}; lastReported={}; tamperProtectionEnabled={}. {}",
             device.id,
@@ -874,34 +886,19 @@ pub fn result(
             finished_at,
         ));
     }
-    if let Some(error) = inputs.protection_states_error {
-        let endpoint = if inputs.protection_state_errors.is_empty() {
-            "GET /v1.0/deviceManagement/managedDevices/{id}/windowsProtectionState".to_owned()
-        } else {
-            let total = inputs.protection_state_errors.len();
-            let sample: Vec<&str> = inputs
-                .protection_state_errors
-                .keys()
-                .take(5)
-                .map(String::as_str)
-                .collect();
-            let suffix = if total > sample.len() {
-                format!(", and {} more", total - sample.len())
-            } else {
-                String::new()
-            };
-            format!(
-                "GET /v1.0/deviceManagement/managedDevices/{{id}}/windowsProtectionState ({total} device(s) not read: {}{suffix})",
-                sample.join(", ")
-            )
-        };
-        facts.push(source_error_observation(
-            "source-windows-protection-state".to_owned(),
-            &endpoint,
-            MANAGED_DEVICES_READ,
-            error,
-            finished_at,
-        ));
+    let in_scope_ids: BTreeSet<&str> = assessment
+        .devices
+        .iter()
+        .filter(|device| device.standing != DefenderStanding::OutOfScope)
+        .map(|device| device.id.as_str())
+        .collect();
+    let scoped_errors = scoped_protection_state_errors(
+        inputs,
+        parameters.included_owner_types.as_deref(),
+        &in_scope_ids,
+    );
+    if let Some(observation) = protection_state_error_observation(&scoped_errors, finished_at) {
+        facts.push(observation);
     }
     for name in &assessment.missing_parameters {
         facts.push(missing_parameter_observation(name, finished_at));
