@@ -2332,12 +2332,14 @@ mod tests {
 
         // Healthy machines + omitted CVE updatedOn -> InsufficientEvidence.
         let mut healthy_and_invalid = healthy_inputs(observed_at);
-        healthy_and_invalid.vulnerabilities.push(VulnerabilityEntry {
-            id: "CVE-2026-41101".to_owned(),
-            published_on: Some(observed_at - Duration::days(1)),
-            updated_on: None,
-            updated_on_invalid: false,
-        });
+        healthy_and_invalid
+            .vulnerabilities
+            .push(VulnerabilityEntry {
+                id: "CVE-2026-41101".to_owned(),
+                published_on: Some(observed_at - Duration::days(1)),
+                updated_on: None,
+                updated_on_invalid: false,
+            });
         verify_portable_round_trip(&healthy_and_invalid, &ts, Outcome::InsufficientEvidence);
     }
 

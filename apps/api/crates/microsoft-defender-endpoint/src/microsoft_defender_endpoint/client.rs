@@ -211,7 +211,8 @@ fn parse_timestamp(value: Option<String>) -> Option<DateTime<Utc>> {
 }
 
 /// Parses an optional JSON timestamp field, returning `(timestamp, unparseable)` where
-/// `unparseable` is true whenever a non-null value is not a valid RFC 3339 timestamp string.
+/// `unparseable` is true whenever a non-null value is neither a valid RFC 3339 timestamp nor a
+/// Microsoft space-separated UTC datetime (`%Y-%m-%d %H:%M:%S%.f`).
 fn parse_optional_timestamp_field(value: Option<&Value>) -> (Option<DateTime<Utc>>, bool) {
     match value {
         None | Some(Value::Null) => (None, false),
@@ -583,14 +584,16 @@ impl DefenderClient {
                 retries += 1;
                 continue;
             }
-            let body_cap = if status == StatusCode::OK {
-                max_body_bytes
-            } else {
+            let truncate = status != StatusCode::OK;
+            let body_cap = if truncate {
                 ERROR_MAX_BODY_BYTES
+            } else {
+                max_body_bytes
             };
-            if response
-                .content_length()
-                .is_some_and(|len| u64::try_from(body_cap).is_ok_and(|cap| len > cap))
+            if !truncate
+                && response
+                    .content_length()
+                    .is_some_and(|len| u64::try_from(body_cap).is_ok_and(|cap| len > cap))
             {
                 return Err(SourceError::Unavailable);
             }
@@ -612,10 +615,18 @@ impl DefenderClient {
                 let Some(chunk) = chunk else {
                     break;
                 };
-                if bytes.len().saturating_add(chunk.len()) > body_cap {
+                let remaining = body_cap.saturating_sub(bytes.len());
+                if chunk.len() > remaining {
+                    if truncate {
+                        bytes.extend_from_slice(&chunk[..remaining]);
+                        break;
+                    }
                     return Err(SourceError::Unavailable);
                 }
                 bytes.extend_from_slice(&chunk);
+                if truncate && bytes.len() >= body_cap {
+                    break;
+                }
             }
             match status {
                 StatusCode::OK => return Ok(bytes),
@@ -1009,9 +1020,7 @@ impl DefenderClient {
         if skip == 0 {
             url.set_query(Some(&format!("$top={SCAN_HISTORY_PAGE_SIZE}")));
         } else {
-            url.set_query(Some(&format!(
-                "$top={SCAN_HISTORY_PAGE_SIZE}&$skip={skip}"
-            )));
+            url.set_query(Some(&format!("$top={SCAN_HISTORY_PAGE_SIZE}&$skip={skip}")));
         }
         url.set_fragment(None);
         url

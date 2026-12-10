@@ -703,8 +703,9 @@ fn classify_alert(alert: &SecurityAlert, observed_at: DateTime<Utc>) -> Classifi
     if alert.created_date_time_unparseable {
         return ClassifiedAlert::CorruptTimestamp {
             severity,
-            reason: "Active Defender for Endpoint alert has an unparseable createdDateTime timestamp."
-                .to_owned(),
+            reason:
+                "Active Defender for Endpoint alert has an unparseable createdDateTime timestamp."
+                    .to_owned(),
         };
     }
 
@@ -2666,20 +2667,19 @@ mod tests {
         }
 
         // All 11 verified Microsoft Learn non-MDE serviceSource members are ignored cleanly.
-        let non_mde_alerts: Vec<SecurityAlert> =
-            super::super::rules::KNOWN_NON_MDE_SERVICE_SOURCES
-                .iter()
-                .enumerate()
-                .map(|(index, source)| {
-                    alert(
-                        &format!("alert-non-mde-{index}"),
-                        Some(source),
-                        Some("high"),
-                        Some("new"),
-                        Some(observed - ChronoDuration::hours(100)),
-                    )
-                })
-                .collect();
+        let non_mde_alerts: Vec<SecurityAlert> = super::super::rules::KNOWN_NON_MDE_SERVICE_SOURCES
+            .iter()
+            .enumerate()
+            .map(|(index, source)| {
+                alert(
+                    &format!("alert-non-mde-{index}"),
+                    Some(source),
+                    Some("high"),
+                    Some("new"),
+                    Some(observed - ChronoDuration::hours(100)),
+                )
+            })
+            .collect();
         let non_mde_inputs = Inputs {
             observed_at: observed,
             alerts: non_mde_alerts,

@@ -935,9 +935,6 @@ fn classify_mde_scope(incident: &SecurityIncident, alerts_expanded: bool) -> Mde
     if !alerts_expanded {
         return MdeScopeBucket::All;
     }
-    if incident.alerts_truncated {
-        return MdeScopeBucket::UnknownSource;
-    }
     let Some(sources) = incident.alert_service_sources.as_ref() else {
         return MdeScopeBucket::UnknownSource;
     };
@@ -952,7 +949,7 @@ fn classify_mde_scope(incident: &SecurityIncident, alerts_expanded: bool) -> Mde
             ServiceSourceClass::Unknown => saw_unknown = true,
         }
     }
-    if saw_unknown {
+    if saw_unknown || incident.alerts_truncated {
         MdeScopeBucket::UnknownSource
     } else {
         MdeScopeBucket::NonMde
@@ -2806,7 +2803,13 @@ mod tests {
             "futureDefenderWorkload",
             "customSecurityProduct",
         ] {
-            let mut inc = incident("inc-future-src", Some("high"), Some("active"), None, Some(20));
+            let mut inc = incident(
+                "inc-future-src",
+                Some("high"),
+                Some("active"),
+                None,
+                Some(20),
+            );
             inc.alert_service_sources = Some(vec![unrecognized.to_owned()]);
             let inputs = Inputs {
                 observed_at: now(),
@@ -2853,8 +2856,13 @@ mod tests {
         let s_mde = configured_test_settings("high", "4", "24", Some("true"));
 
         // Empty expanded alerts (`alerts: []`) must fail closed as UnknownSource, never NonMde.
-        let mut empty_alerts =
-            incident("inc-empty-alerts", Some("high"), Some("active"), None, Some(20));
+        let mut empty_alerts = incident(
+            "inc-empty-alerts",
+            Some("high"),
+            Some("active"),
+            None,
+            Some(20),
+        );
         empty_alerts.alert_service_sources = Some(Vec::new());
         let empty_inputs = Inputs {
             observed_at: now(),
@@ -2870,8 +2878,13 @@ mod tests {
 
         // Truncated expanded alerts (`alerts@odata.nextLink` present -> `alerts_truncated: true`)
         // with only non-MDE alerts on page 1 must fail closed as UnknownSource, never NonMde.
-        let mut truncated =
-            incident("inc-truncated-alerts", Some("high"), Some("active"), None, Some(20));
+        let mut truncated = incident(
+            "inc-truncated-alerts",
+            Some("high"),
+            Some("active"),
+            None,
+            Some(20),
+        );
         truncated.alert_service_sources = Some(vec!["microsoftDefenderForOffice365".to_owned()]);
         truncated.alerts_truncated = true;
         let truncated_inputs = Inputs {
@@ -2885,6 +2898,61 @@ mod tests {
             verify_replay(&truncated_inputs, &s_mde, Outcome::InsufficientEvidence);
         assert_eq!(truncated_assessment.undecided, 1);
         assert_eq!(truncated_assessment.out_of_scope_non_mde, 0);
+    }
+
+    #[test]
+    fn truncated_expanded_alerts_with_confirmed_mde_alert_still_fails() {
+        let s_mde = configured_test_settings("high", "4", "24", Some("true"));
+
+        // Paginated `$expand=alerts` (`alerts_truncated: true`) that already includes a confirmed
+        // MDE alert on page 1 must classify as Mde and fail on SLA breach rather than being masked
+        // as InsufficientEvidence.
+        let mut mixed_mde = incident(
+            "inc-truncated-mde-mixed",
+            Some("high"),
+            Some("active"),
+            None,
+            Some(20),
+        );
+        mixed_mde.alert_service_sources = Some(vec![
+            "microsoftDefenderForOffice365".to_owned(),
+            "microsoftDefenderForEndpoint".to_owned(),
+        ]);
+        mixed_mde.alerts_truncated = true;
+        let mixed_inputs = Inputs {
+            observed_at: now(),
+            incidents: vec![mixed_mde],
+            incidents_error: None,
+            alerts_expanded: true,
+            missing_permissions: Vec::new(),
+        };
+        let (mixed_assessment, _, _) = verify_replay(&mixed_inputs, &s_mde, Outcome::Failed);
+        assert_eq!(mixed_assessment.breaching_incidents, 1);
+        assert_eq!(mixed_assessment.undecided, 0);
+        assert_eq!(mixed_assessment.out_of_scope_non_mde, 0);
+
+        // Single confirmed MDE alert on page 1 with `alerts_truncated: true` must also fail and
+        // pass portable judged replay.
+        let mut single_mde = incident(
+            "inc-truncated-mde-only",
+            Some("high"),
+            Some("active"),
+            None,
+            Some(20),
+        );
+        single_mde.alert_service_sources = Some(vec!["microsoftDefenderForEndpoint".to_owned()]);
+        single_mde.alerts_truncated = true;
+        let single_inputs = Inputs {
+            observed_at: now(),
+            incidents: vec![single_mde],
+            incidents_error: None,
+            alerts_expanded: true,
+            missing_permissions: Vec::new(),
+        };
+        let (single_assessment, _, _) = verify_replay(&single_inputs, &s_mde, Outcome::Failed);
+        assert_eq!(single_assessment.breaching_incidents, 1);
+        assert_eq!(single_assessment.undecided, 0);
+        assert_eq!(single_assessment.out_of_scope_non_mde, 0);
     }
 
     #[test]

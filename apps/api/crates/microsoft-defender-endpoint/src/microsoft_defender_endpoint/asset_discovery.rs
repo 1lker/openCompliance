@@ -448,10 +448,26 @@ fn classify_scan_status(raw: Option<&str>) -> ScanRunKind {
     let lower = trimmed.to_ascii_lowercase();
     match lower.as_str() {
         "completed" | "succeeded" | "success" => ScanRunKind::Completed,
-        "fail" | "failed" | "error" | "cancelled" | "canceled" | "inprogress" | "in_progress"
-        | "running" | "pending" | "queued" | "scheduled" | "timeout" | "timedout"
-        | "partiallycompleted" | "partially completed" | "partially_completed" | "partial"
-        | "partial success" | "partial_success" | "partialsuccess" => ScanRunKind::NotCompleted,
+        "fail"
+        | "failed"
+        | "error"
+        | "cancelled"
+        | "canceled"
+        | "inprogress"
+        | "in_progress"
+        | "running"
+        | "pending"
+        | "queued"
+        | "scheduled"
+        | "timeout"
+        | "timedout"
+        | "partiallycompleted"
+        | "partially completed"
+        | "partially_completed"
+        | "partial"
+        | "partial success"
+        | "partial_success"
+        | "partialsuccess" => ScanRunKind::NotCompleted,
         _ => ScanRunKind::Unknown,
     }
 }
