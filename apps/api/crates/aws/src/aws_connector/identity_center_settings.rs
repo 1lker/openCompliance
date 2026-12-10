@@ -70,7 +70,9 @@ pub fn valid_identity_center_principal(value: &str) -> bool {
 /// Validates a whole-hour `max_session_duration_hours` label within AWS IAM Identity Center's
 /// documented `PermissionSet.SessionDuration` range of `1..=12` hours (`PT1H` to `PT12H`).
 ///
-/// Source: <https://docs.aws.amazon.com/singlesignon/latest/APIReference/API_PermissionSet.html>
+/// Sources:
+/// - <https://docs.aws.amazon.com/singlesignon/latest/userguide/howtosessionduration.html>
+/// - <https://docs.aws.amazon.com/singlesignon/latest/APIReference/API_PermissionSet.html>
 pub fn valid_session_duration_hours(value: &str) -> bool {
     !value.is_empty()
         && !value.starts_with('0')
@@ -109,26 +111,26 @@ pub(crate) fn principal_token_digest(normalized: &str) -> String {
 pub const APPROVED_ADMIN_PRINCIPALS: Parameter = Parameter {
     key: "approved_admin_principals",
     label: "Approved administrator principals",
-    description: "Workforce user IDs, usernames, or email addresses approved to hold administrator permission sets in AWS IAM Identity Center. Confirm none if no workforce user is approved for full administrator access.",
+    description: "User IDs, usernames, or email addresses allowed to hold administrator permission sets.",
     kind: Kind::Names,
     default: None,
     valid_name: valid_identity_center_principal,
-    name_hint: "Identity Store user ID, username, or email address (1 to 254 chars, no whitespace)",
+    name_hint: "user ID, username, or email address",
     ignore_case: true,
 };
 
 pub const LEAVER_GRACE_DAYS: Parameter = leavers::grace_days_parameter(
-    "Days after a person's end date in the HR roster by which their AWS IAM Identity Center account must be disabled or removed.",
+    "Days after a person's end date by which their Identity Center account must be disabled or removed.",
 );
 
 pub const MAX_SESSION_DURATION_HOURS: Parameter = Parameter {
     key: "max_session_duration_hours",
     label: "Maximum session duration (hours)",
-    description: "Maximum allowed AWS IAM Identity Center permission set session duration in whole hours (1 to 12, matching AWS's PT1H to PT12H range).",
+    description: "Longest session a permission set may allow, in whole hours (1 to 12).",
     kind: Kind::Label,
     default: None,
     valid_name: valid_session_duration_hours,
-    name_hint: "whole number of hours from 1 to 12 (AWS PermissionSet SessionDuration range)",
+    name_hint: "whole number of hours from 1 to 12",
     ignore_case: false,
 };
 

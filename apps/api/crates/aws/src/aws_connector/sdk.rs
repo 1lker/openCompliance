@@ -41,8 +41,8 @@ use super::{
         ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
         DbInstance, DbResource, Domain, Ec2Instance, FileSystem, FunctionUrl,
         IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup,
-        IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterManagedPolicy,
-        IdentityCenterPermissionSet, IdentityCenterUser, InlinePolicy, InspectorAccountStatus,
+        IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceDetails,
+        IdentityCenterManagedPolicy, IdentityCenterPermissionSet, IdentityCenterUser, InlinePolicy, InspectorAccountStatus,
         InspectorConfiguration, InspectorCoveredResource, InspectorFinding, LogEventsPage,
         LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents, NetworkInterface, Page,
         PasswordPolicy, PolicyRead, PolicyResource, Principal, ProtectedResource,
@@ -280,19 +280,47 @@ impl Session {
         &self.home_region
     }
 
-    pub(super) fn cached_identity_center_probe_target(
-        &self,
-        region: &str,
-    ) -> Option<identity_center::ProbeTarget> {
-        self.identity_center_probe_targets.get(region)
+    pub(super) fn identity_center_probe_cache(&self) -> &ProbeTargetCache {
+        &self.identity_center_probe_targets
     }
 
-    pub(super) fn cache_identity_center_probe_target(
+    /// Discovers IAM Identity Center instances across all Regions (`RegionScope: "ALL_REGIONS"`).
+    pub(crate) async fn probe_sso_list_instances(
         &self,
         region: &str,
-        target: identity_center::ProbeTarget,
-    ) {
-        self.identity_center_probe_targets.insert(region, target);
+    ) -> Result<Vec<IdentityCenterInstance>, CallError> {
+        identity_center::sso_instances_all_regions(self, region).await
+    }
+
+    /// Probes `sso:DescribeInstance` against a live IAM Identity Center instance in `region`.
+    pub(crate) async fn probe_sso_describe_instance(
+        &self,
+        region: &str,
+        instance_arn: &str,
+    ) -> Result<IdentityCenterInstanceDetails, CallError> {
+        identity_center::sso_describe_instance(self, region, instance_arn).await
+    }
+
+    /// Probes one parameterized IAM Identity Center or Identity Store action against a live
+    /// instance/store in its authoritative Region (`PrimaryRegion`).
+    pub(crate) async fn probe_identity_center_action(
+        &self,
+        action: &str,
+        region: &str,
+        instance_arn: &str,
+        identity_store_id: &str,
+    ) -> Option<CallError> {
+        let Some(probe) = identity_center::IdentityCenterProbe::of(action) else {
+            return Some(CallError::Unavailable);
+        };
+        let target = identity_center::probe_target_for_region(
+            region,
+            instance_arn,
+            identity_store_id,
+        );
+        identity_center::probe_for_target(self, probe, &target)
+            .await
+            .err()
     }
 
     async fn signing_credentials(&self) -> Result<sigv4::SigningCredentials, CallError> {
@@ -2224,6 +2252,14 @@ impl Source for Session {
         identity_center::sso_instances(self, region, token).await
     }
 
+    async fn sso_describe_instance(
+        &self,
+        region: &str,
+        instance_arn: &str,
+    ) -> Result<IdentityCenterInstanceDetails, CallError> {
+        identity_center::sso_describe_instance(self, region, instance_arn).await
+    }
+
     async fn sso_permission_sets(
         &self,
         region: &str,
@@ -3717,12 +3753,14 @@ false,true,priya,false,arn:aws:iam::111122223333:user/priya,false\n",
         assert_eq!(cache.get("us-east-1"), None);
 
         let us_target = identity_center::ProbeTarget {
+            region: "us-east-1".to_owned(),
             instance_arn: "arn:aws:sso:::instance/ssoins-1234567890abcdef".to_owned(),
             permission_set_arn:
                 "arn:aws:sso:::permissionSet/ssoins-1234567890abcdef/ps-0000000000000000".to_owned(),
             identity_store_id: "d-1234567890".to_owned(),
         };
         let eu_target = identity_center::ProbeTarget {
+            region: "eu-west-1".to_owned(),
             instance_arn: "arn:aws:sso:::instance/ssoins-0000000000000000".to_owned(),
             permission_set_arn:
                 "arn:aws:sso:::permissionSet/ssoins-0000000000000000/ps-0000000000000000".to_owned(),

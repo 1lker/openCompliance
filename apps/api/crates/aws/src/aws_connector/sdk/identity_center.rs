@@ -5,18 +5,21 @@
 //! - `sso-admin`: <https://docs.aws.amazon.com/singlesignon/latest/APIReference/API_Operations.html>
 //! - `identitystore`: <https://docs.aws.amazon.com/singlesignon/latest/IdentityStoreAPIReference/API_Operations.html>
 
+use std::collections::BTreeSet;
+
 use serde_json::{Map, Value, json};
 use url::Url;
 
 use super::{
-    Session,
+    ProbeTargetCache, Session,
     sigv4::{self, AwsHttpError, JsonPost},
 };
 use crate::aws_connector::source::{
     CallError, IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef,
     IdentityCenterGroup, IdentityCenterGroupMembership, IdentityCenterInstance,
-    IdentityCenterInstanceStatus, IdentityCenterManagedPolicy, IdentityCenterPermissionSet,
-    IdentityCenterPrincipalType, IdentityCenterUser, IdentityCenterUserStatus, Page,
+    IdentityCenterInstanceDetails, IdentityCenterInstanceRegion, IdentityCenterInstanceStatus,
+    IdentityCenterManagedPolicy, IdentityCenterPermissionSet, IdentityCenterPrincipalType,
+    IdentityCenterUser, IdentityCenterUserStatus, Page,
 };
 
 /// AWS JSON 1.1 content type required by both `sso-admin` and `identitystore`.
@@ -41,10 +44,11 @@ const PROBE_IDENTITY_STORE_ID: &str = "d-0000000000";
 /// Syntactically valid UUID group ID used by the `identitystore:ListGroupMemberships` probe.
 const PROBE_GROUP_ID: &str = "00000000-0000-0000-0000-000000000000";
 
-/// Harmless read probe for each of the 11 AWS IAM Identity Center and Identity Store actions.
+/// Harmless read probe for each of the 12 AWS IAM Identity Center and Identity Store actions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum IdentityCenterProbe {
     ListInstances,
+    DescribeInstance,
     ListPermissionSets,
     DescribePermissionSet,
     ListManagedPoliciesInPermissionSet,
@@ -61,6 +65,7 @@ impl IdentityCenterProbe {
     pub(super) fn of(action: &str) -> Option<Self> {
         Some(match action {
             "sso:ListInstances" => Self::ListInstances,
+            "sso:DescribeInstance" => Self::DescribeInstance,
             "sso:ListPermissionSets" => Self::ListPermissionSets,
             "sso:DescribePermissionSet" => Self::DescribePermissionSet,
             "sso:ListManagedPoliciesInPermissionSet" => Self::ListManagedPoliciesInPermissionSet,
@@ -88,21 +93,12 @@ enum Service {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ProbeTarget {
+    /// Authoritative Region to target: the live instance's `PrimaryRegion` (falling back to the
+    /// discovery Region when omitted) or the discovery Region for fallback placeholders.
+    pub(super) region: String,
     pub(super) instance_arn: String,
     pub(super) permission_set_arn: String,
     pub(super) identity_store_id: String,
-}
-
-fn is_valid_aws_region(region: &str) -> bool {
-    let bytes = region.as_bytes();
-    !bytes.is_empty()
-        && bytes.len() <= 32
-        && bytes[0].is_ascii_lowercase()
-        && bytes[bytes.len() - 1].is_ascii_alphanumeric()
-        && region.contains('-')
-        && bytes
-            .iter()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
 }
 
 /// AWS partition identifier for a Region, matching every partition in `sigv4::dns_suffix`.
@@ -125,7 +121,7 @@ fn aws_partition(region: &str) -> &'static str {
 }
 
 fn sso_admin_url(region: &str) -> Result<Url, CallError> {
-    if !is_valid_aws_region(region) {
+    if !sigv4::is_valid_aws_region(region) {
         return Err(CallError::Unavailable);
     }
     Url::parse(&format!(
@@ -136,7 +132,7 @@ fn sso_admin_url(region: &str) -> Result<Url, CallError> {
 }
 
 fn identity_store_url(region: &str) -> Result<Url, CallError> {
-    if !is_valid_aws_region(region) {
+    if !sigv4::is_valid_aws_region(region) {
         return Err(CallError::Unavailable);
     }
     Url::parse(&format!(
@@ -187,17 +183,36 @@ fn probe_permission_set_arn_for_instance(region: &str, instance_arn: &str) -> St
 
 fn fallback_probe_target(region: &str) -> ProbeTarget {
     ProbeTarget {
+        region: region.to_owned(),
         instance_arn: probe_instance_arn(region),
         permission_set_arn: probe_permission_set_arn(region),
         identity_store_id: PROBE_IDENTITY_STORE_ID.to_owned(),
     }
 }
 
-fn probe_target_from_instance(region: &str, instance: &IdentityCenterInstance) -> ProbeTarget {
+pub(super) fn probe_target_from_instance(
+    fallback_region: &str,
+    instance: &IdentityCenterInstance,
+) -> ProbeTarget {
+    let target_region = instance.primary_region.as_deref().unwrap_or(fallback_region);
     ProbeTarget {
+        region: target_region.to_owned(),
         instance_arn: instance.arn.clone(),
-        permission_set_arn: probe_permission_set_arn_for_instance(region, &instance.arn),
+        permission_set_arn: probe_permission_set_arn_for_instance(target_region, &instance.arn),
         identity_store_id: instance.identity_store_id.clone(),
+    }
+}
+
+pub(super) fn probe_target_for_region(
+    region: &str,
+    instance_arn: &str,
+    identity_store_id: &str,
+) -> ProbeTarget {
+    ProbeTarget {
+        region: region.to_owned(),
+        instance_arn: instance_arn.to_owned(),
+        permission_set_arn: probe_permission_set_arn_for_instance(region, instance_arn),
+        identity_store_id: identity_store_id.to_owned(),
     }
 }
 
@@ -208,12 +223,16 @@ fn pick_live_instance(instances: &[IdentityCenterInstance]) -> Option<&IdentityC
 }
 
 fn resolve_probe_target_payload() -> Value {
-    json!({ "MaxResults": SSO_ADMIN_PAGE })
+    json!({
+        "MaxResults": SSO_ADMIN_PAGE,
+        "RegionScope": "ALL_REGIONS",
+    })
 }
 
 fn probe_service_action(probe: IdentityCenterProbe) -> (Service, &'static str) {
     match probe {
         IdentityCenterProbe::ListInstances => (Service::SsoAdmin, "ListInstances"),
+        IdentityCenterProbe::DescribeInstance => (Service::SsoAdmin, "DescribeInstance"),
         IdentityCenterProbe::ListPermissionSets => (Service::SsoAdmin, "ListPermissionSets"),
         IdentityCenterProbe::DescribePermissionSet => (Service::SsoAdmin, "DescribePermissionSet"),
         IdentityCenterProbe::ListManagedPoliciesInPermissionSet => {
@@ -242,9 +261,13 @@ fn probe_service_action(probe: IdentityCenterProbe) -> (Service, &'static str) {
 
 fn probe_payload(probe: IdentityCenterProbe, target: &ProbeTarget, account_id: &str) -> Value {
     match probe {
-        IdentityCenterProbe::ListInstances => {
-            json!({ "MaxResults": IDENTITY_CENTER_PROBE_PAGE })
-        }
+        IdentityCenterProbe::ListInstances => json!({
+            "MaxResults": IDENTITY_CENTER_PROBE_PAGE,
+            "RegionScope": "ALL_REGIONS",
+        }),
+        IdentityCenterProbe::DescribeInstance => json!({
+            "InstanceArn": target.instance_arn,
+        }),
         IdentityCenterProbe::ListPermissionSets => json!({
             "InstanceArn": target.instance_arn,
             "MaxResults": IDENTITY_CENTER_PROBE_PAGE,
@@ -414,6 +437,62 @@ fn parse_user_status(value: Option<&Value>) -> Result<IdentityCenterUserStatus, 
     }
 }
 
+fn optional_bool(obj: &Map<String, Value>, key: &str) -> Result<Option<bool>, CallError> {
+    match obj.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Bool(flag)) => Ok(Some(*flag)),
+        _ => Err(CallError::Unavailable),
+    }
+}
+
+fn parse_instance_status(raw_status: String) -> IdentityCenterInstanceStatus {
+    match raw_status.as_str() {
+        "ACTIVE" => IdentityCenterInstanceStatus::Active,
+        "CREATE_IN_PROGRESS" => IdentityCenterInstanceStatus::CreateInProgress,
+        "CREATE_FAILED" => IdentityCenterInstanceStatus::CreateFailed,
+        "DELETE_IN_PROGRESS" => IdentityCenterInstanceStatus::DeleteInProgress,
+        _ => IdentityCenterInstanceStatus::Other(raw_status),
+    }
+}
+
+fn parse_instance_regions(
+    obj: &Map<String, Value>,
+) -> Result<Vec<IdentityCenterInstanceRegion>, CallError> {
+    let list = optional_array(obj, "Regions")?;
+    let mut regions = Vec::with_capacity(list.len());
+    for entry in list {
+        let entry = require_object(entry)?;
+        let region_name = require_non_empty_string(entry, "RegionName")?;
+        if !sigv4::is_valid_aws_region(&region_name) {
+            return Err(CallError::Unavailable);
+        }
+        let is_primary_region = optional_bool(entry, "IsPrimaryRegion")?.unwrap_or(false);
+        let status = optional_string(entry, "Status")?;
+        regions.push(IdentityCenterInstanceRegion {
+            region_name,
+            is_primary_region,
+            status,
+        });
+    }
+    Ok(regions)
+}
+
+fn resolve_primary_region(
+    obj: &Map<String, Value>,
+    regions: &[IdentityCenterInstanceRegion],
+) -> Result<Option<String>, CallError> {
+    if let Some(primary) = optional_string(obj, "PrimaryRegion")? {
+        if !sigv4::is_valid_aws_region(&primary) {
+            return Err(CallError::Unavailable);
+        }
+        return Ok(Some(primary));
+    }
+    Ok(regions
+        .iter()
+        .find(|entry| entry.is_primary_region)
+        .map(|entry| entry.region_name.clone()))
+}
+
 fn parse_instances_page(body: &Value) -> Result<Page<IdentityCenterInstance>, CallError> {
     let obj = require_object(body)?;
     let list = optional_array(obj, "Instances")?;
@@ -423,24 +502,39 @@ fn parse_instances_page(body: &Value) -> Result<Page<IdentityCenterInstance>, Ca
         let arn = require_non_empty_string(entry, "InstanceArn")?;
         let identity_store_id = require_non_empty_string(entry, "IdentityStoreId")?;
         let name = optional_string(entry, "Name")?;
-        let raw_status = require_non_empty_string(entry, "Status")?;
-        let status = match raw_status.as_str() {
-            "ACTIVE" => IdentityCenterInstanceStatus::Active,
-            "CREATE_IN_PROGRESS" => IdentityCenterInstanceStatus::CreateInProgress,
-            "CREATE_FAILED" => IdentityCenterInstanceStatus::CreateFailed,
-            "DELETE_IN_PROGRESS" => IdentityCenterInstanceStatus::DeleteInProgress,
-            _ => IdentityCenterInstanceStatus::Other(raw_status),
-        };
+        let status = parse_instance_status(require_non_empty_string(entry, "Status")?);
+        let regions = parse_instance_regions(entry)?;
+        let primary_region = resolve_primary_region(entry, &regions)?;
         items.push(IdentityCenterInstance {
             arn,
             identity_store_id,
             name,
             status,
+            primary_region,
+            regions,
         });
     }
     Ok(Page {
         items,
         next: parse_next_token(obj)?,
+    })
+}
+
+fn parse_describe_instance(body: &Value) -> Result<IdentityCenterInstanceDetails, CallError> {
+    let obj = require_object(body)?;
+    let arn = require_non_empty_string(obj, "InstanceArn")?;
+    let identity_store_id = require_non_empty_string(obj, "IdentityStoreId")?;
+    let status = parse_instance_status(require_non_empty_string(obj, "Status")?);
+    let permission_sets_enabled = optional_bool(obj, "PermissionSetsEnabled")?;
+    let regions = parse_instance_regions(obj)?;
+    let primary_region = resolve_primary_region(obj, &regions)?;
+    Ok(IdentityCenterInstanceDetails {
+        arn,
+        identity_store_id,
+        status,
+        permission_sets_enabled,
+        primary_region,
+        regions,
     })
 }
 
@@ -632,6 +726,45 @@ pub(super) async fn sso_instances(
         .await
         .map_err(|err| err.classify())?;
     parse_instances_page(&body)
+}
+
+/// Lists IAM Identity Center instances across all Regions (`RegionScope: "ALL_REGIONS"`),
+/// reading every page to completion and failing closed on repeating `NextToken`.
+pub(super) async fn sso_instances_all_regions(
+    session: &Session,
+    region: &str,
+) -> Result<Vec<IdentityCenterInstance>, CallError> {
+    let mut items = Vec::new();
+    let mut seen_tokens = BTreeSet::new();
+    let mut token: Option<String> = None;
+    loop {
+        let mut payload = resolve_probe_target_payload();
+        if let Some(next) = token.take() {
+            payload["NextToken"] = Value::String(next);
+        }
+        let body = post_sso_admin(session, region, "ListInstances", &payload)
+            .await
+            .map_err(|err| err.classify())?;
+        let page = parse_instances_page(&body)?;
+        items.extend(page.items);
+        match page.next {
+            None => return Ok(items),
+            Some(next) if seen_tokens.insert(next.clone()) => token = Some(next),
+            Some(_) => return Err(CallError::Unavailable),
+        }
+    }
+}
+
+pub(super) async fn sso_describe_instance(
+    session: &Session,
+    region: &str,
+    instance_arn: &str,
+) -> Result<IdentityCenterInstanceDetails, CallError> {
+    let payload = json!({ "InstanceArn": instance_arn });
+    let body = post_sso_admin(session, region, "DescribeInstance", &payload)
+        .await
+        .map_err(|err| err.classify())?;
+    parse_describe_instance(&body)
 }
 
 pub(super) async fn sso_permission_sets(
@@ -845,24 +978,58 @@ pub(super) async fn identity_store_group_memberships(
     parse_group_memberships_page(&body)
 }
 
-async fn resolve_probe_target(session: &Session, region: &str) -> ProbeTarget {
-    if let Some(cached) = session.cached_identity_center_probe_target(region) {
-        return cached;
+async fn resolve_probe_target_with<F, Fut>(
+    cache: &ProbeTargetCache,
+    region: &str,
+    list_instances: F,
+) -> Result<ProbeTarget, CallError>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<Vec<IdentityCenterInstance>, CallError>>,
+{
+    if let Some(cached) = cache.get(region) {
+        return Ok(cached);
     }
-    let payload = resolve_probe_target_payload();
-    let live = post_sso_admin(session, region, "ListInstances", &payload)
-        .await
-        .ok()
-        .and_then(|body| parse_instances_page(&body).ok());
-    let target = match live
-        .as_ref()
-        .and_then(|page| pick_live_instance(&page.items))
-    {
+    // Fail closed without poisoning the cache if `ListInstances` fails transiently or is denied.
+    let instances = list_instances().await?;
+    let target = match pick_live_instance(&instances) {
         Some(instance) => probe_target_from_instance(region, instance),
         None => fallback_probe_target(region),
     };
-    session.cache_identity_center_probe_target(region, target.clone());
-    target
+    cache.insert(region, target.clone());
+    Ok(target)
+}
+
+async fn resolve_probe_target(session: &Session, region: &str) -> Result<ProbeTarget, CallError> {
+    resolve_probe_target_with(session.identity_center_probe_cache(), region, || {
+        sso_instances_all_regions(session, region)
+    })
+    .await
+}
+
+/// Probes one IAM Identity Center or Identity Store permission against an explicit [`ProbeTarget`],
+/// targeting `target.region` (the instance's `PrimaryRegion`).
+pub(super) async fn probe_for_target(
+    session: &Session,
+    probe: IdentityCenterProbe,
+    target: &ProbeTarget,
+) -> Result<(), CallError> {
+    if !sigv4::is_valid_aws_region(&target.region) {
+        return Err(CallError::Unavailable);
+    }
+    let (service, action) = probe_service_action(probe);
+    let payload = probe_payload(probe, target, session.account());
+    let answer = match service {
+        Service::SsoAdmin => post_sso_admin(session, &target.region, action, &payload).await,
+        Service::IdentityStore => {
+            post_identity_store(session, &target.region, action, &payload).await
+        }
+    };
+    if probe == IdentityCenterProbe::ListInstances {
+        classify_list_instances_probe(answer)
+    } else {
+        classify_parameterized_probe(answer)
+    }
 }
 
 /// Probes one IAM Identity Center or Identity Store permission with a harmless, bounded read.
@@ -871,22 +1038,15 @@ pub(super) async fn probe(
     probe: IdentityCenterProbe,
     region: &str,
 ) -> Result<(), CallError> {
-    if !is_valid_aws_region(region) {
+    if !sigv4::is_valid_aws_region(region) {
         return Err(CallError::Unavailable);
     }
-    let (service, action) = probe_service_action(probe);
     if probe == IdentityCenterProbe::ListInstances {
-        let payload = json!({ "MaxResults": IDENTITY_CENTER_PROBE_PAGE });
-        let answer = post_sso_admin(session, region, action, &payload).await;
-        return classify_list_instances_probe(answer);
+        let target = fallback_probe_target(region);
+        return probe_for_target(session, probe, &target).await;
     }
-    let target = resolve_probe_target(session, region).await;
-    let payload = probe_payload(probe, &target, session.account());
-    let answer = match service {
-        Service::SsoAdmin => post_sso_admin(session, region, action, &payload).await,
-        Service::IdentityStore => post_identity_store(session, region, action, &payload).await,
-    };
-    classify_parameterized_probe(answer)
+    let target = resolve_probe_target(session, region).await?;
+    probe_for_target(session, probe, &target).await
 }
 
 #[cfg(test)]
@@ -896,21 +1056,23 @@ mod tests {
     use super::{
         AMZ_JSON_1_1, AwsHttpError, IDENTITY_CENTER_PROBE_PAGE, IDENTITY_STORE_PAGE,
         IDENTITY_STORE_SERVICE, IdentityCenterProbe, PROBE_GROUP_ID, PROBE_IDENTITY_STORE_ID,
-        SSO_ADMIN_PAGE, SSO_ADMIN_SERVICE, Service, aws_partition, classify_list_instances_probe,
-        classify_parameterized_probe, fallback_probe_target, identity_store_target,
-        identity_store_url, parse_account_assignments_page,
-        parse_customer_managed_policy_refs_page, parse_group_memberships_page, parse_groups_page,
-        parse_inline_policy, parse_instances_page, parse_managed_policies_page,
-        parse_permission_set, parse_permission_sets_page, parse_provisioned_accounts_page,
-        parse_users_page, pick_live_instance, probe_instance_arn, probe_payload,
-        probe_permission_set_arn, probe_permission_set_arn_for_instance, probe_service_action,
-        probe_target_from_instance, resolve_probe_target_payload, sso_admin_target, sso_admin_url,
+        ProbeTargetCache, SSO_ADMIN_PAGE, SSO_ADMIN_SERVICE, Service, aws_partition,
+        classify_list_instances_probe, classify_parameterized_probe, fallback_probe_target,
+        identity_store_target, identity_store_url, parse_account_assignments_page,
+        parse_customer_managed_policy_refs_page, parse_describe_instance,
+        parse_group_memberships_page, parse_groups_page, parse_inline_policy,
+        parse_instances_page, parse_managed_policies_page, parse_permission_set,
+        parse_permission_sets_page, parse_provisioned_accounts_page, parse_users_page,
+        pick_live_instance, probe_instance_arn, probe_payload, probe_permission_set_arn,
+        probe_permission_set_arn_for_instance, probe_service_action, probe_target_from_instance,
+        resolve_probe_target_payload, resolve_probe_target_with, sso_admin_target, sso_admin_url,
     };
     use crate::aws_connector::source::{
         CallError, IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef,
         IdentityCenterGroup, IdentityCenterGroupMembership, IdentityCenterInstance,
-        IdentityCenterInstanceStatus, IdentityCenterManagedPolicy, IdentityCenterPermissionSet,
-        IdentityCenterPrincipalType, IdentityCenterUser, IdentityCenterUserStatus, Page,
+        IdentityCenterInstanceDetails, IdentityCenterInstanceRegion, IdentityCenterInstanceStatus,
+        IdentityCenterManagedPolicy, IdentityCenterPermissionSet, IdentityCenterPrincipalType,
+        IdentityCenterUser, IdentityCenterUserStatus, Page,
     };
 
     #[test]
@@ -1017,6 +1179,12 @@ mod tests {
                 "SWBExternalService.ListInstances",
             ),
             (
+                "sso:DescribeInstance",
+                IdentityCenterProbe::DescribeInstance,
+                Service::SsoAdmin,
+                "SWBExternalService.DescribeInstance",
+            ),
+            (
                 "sso:ListPermissionSets",
                 IdentityCenterProbe::ListPermissionSets,
                 Service::SsoAdmin,
@@ -1107,24 +1275,43 @@ mod tests {
             identity_store_id: "d-1111111111".to_owned(),
             name: Some("Pending".to_owned()),
             status: IdentityCenterInstanceStatus::CreateInProgress,
+            primary_region: Some("us-east-1".to_owned()),
+            regions: Vec::new(),
         };
         let failed = IdentityCenterInstance {
             arn: "arn:aws:sso:::instance/ssoins-2222222222222222".to_owned(),
             identity_store_id: "d-2222222222".to_owned(),
             name: Some("Failed".to_owned()),
             status: IdentityCenterInstanceStatus::CreateFailed,
+            primary_region: Some("us-east-1".to_owned()),
+            regions: Vec::new(),
         };
         let deleting = IdentityCenterInstance {
             arn: "arn:aws:sso:::instance/ssoins-3333333333333333".to_owned(),
             identity_store_id: "d-3333333333".to_owned(),
             name: Some("Deleting".to_owned()),
             status: IdentityCenterInstanceStatus::DeleteInProgress,
+            primary_region: Some("us-east-1".to_owned()),
+            regions: Vec::new(),
         };
         let active = IdentityCenterInstance {
             arn: "arn:aws:sso:::instance/ssoins-1234567890abcdef".to_owned(),
             identity_store_id: "d-1234567890".to_owned(),
             name: Some("Primary".to_owned()),
             status: IdentityCenterInstanceStatus::Active,
+            primary_region: Some("us-east-1".to_owned()),
+            regions: vec![
+                IdentityCenterInstanceRegion {
+                    region_name: "us-east-1".to_owned(),
+                    is_primary_region: true,
+                    status: Some("ACTIVE".to_owned()),
+                },
+                IdentityCenterInstanceRegion {
+                    region_name: "eu-west-1".to_owned(),
+                    is_primary_region: false,
+                    status: Some("ACTIVE".to_owned()),
+                },
+            ],
         };
 
         assert_eq!(pick_live_instance(&[]), None);
@@ -1142,11 +1329,18 @@ mod tests {
         );
         assert_eq!(
             resolve_probe_target_payload(),
-            json!({ "MaxResults": SSO_ADMIN_PAGE }),
-            "target resolution lists up to SSO_ADMIN_PAGE so non-active items cannot mask an active instance"
+            json!({
+                "MaxResults": SSO_ADMIN_PAGE,
+                "RegionScope": "ALL_REGIONS",
+            }),
+            "target resolution lists across ALL_REGIONS with MaxResults=SSO_ADMIN_PAGE"
         );
 
-        let live_target = probe_target_from_instance("us-east-1", &active);
+        let live_target = probe_target_from_instance("eu-west-1", &active);
+        assert_eq!(
+            live_target.region, "us-east-1",
+            "live probe target must route to PrimaryRegion rather than replicated home Region"
+        );
         assert_eq!(
             live_target.instance_arn,
             "arn:aws:sso:::instance/ssoins-1234567890abcdef"
@@ -1174,6 +1368,7 @@ mod tests {
         }
 
         let fallback = fallback_probe_target("eu-isoe-west-1");
+        assert_eq!(fallback.region, "eu-isoe-west-1");
         assert_eq!(
             fallback.instance_arn,
             "arn:aws-iso-e:sso:::instance/ssoins-0000000000000000"
@@ -1190,7 +1385,20 @@ mod tests {
                 &live_target,
                 "111122223333"
             ),
-            json!({ "MaxResults": 1 })
+            json!({
+                "MaxResults": 1,
+                "RegionScope": "ALL_REGIONS",
+            })
+        );
+        assert_eq!(
+            probe_payload(
+                IdentityCenterProbe::DescribeInstance,
+                &live_target,
+                "111122223333"
+            ),
+            json!({
+                "InstanceArn": live_target.instance_arn,
+            })
         );
         assert_eq!(
             probe_payload(
@@ -1382,12 +1590,32 @@ mod tests {
                     "InstanceArn": "arn:aws:sso:::instance/ssoins-1000000000000001",
                     "IdentityStoreId": "d-1000000001",
                     "Name": "OrgInstance",
-                    "Status": "ACTIVE"
+                    "Status": "ACTIVE",
+                    "PrimaryRegion": "us-east-1",
+                    "Regions": [
+                        {
+                            "RegionName": "us-east-1",
+                            "IsPrimaryRegion": true,
+                            "Status": "ACTIVE"
+                        },
+                        {
+                            "RegionName": "eu-west-1",
+                            "IsPrimaryRegion": false,
+                            "Status": "ADDING"
+                        }
+                    ]
                 },
                 {
                     "InstanceArn": "arn:aws:sso:::instance/ssoins-1000000000000002",
                     "IdentityStoreId": "d-1000000002",
-                    "Status": "CREATE_IN_PROGRESS"
+                    "Status": "CREATE_IN_PROGRESS",
+                    "Regions": [
+                        {
+                            "RegionName": "ap-southeast-2",
+                            "IsPrimaryRegion": true,
+                            "Status": "ACTIVE"
+                        }
+                    ]
                 },
                 {
                     "InstanceArn": "arn:aws:sso:::instance/ssoins-1000000000000003",
@@ -1418,30 +1646,55 @@ mod tests {
                         identity_store_id: "d-1000000001".to_owned(),
                         name: Some("OrgInstance".to_owned()),
                         status: IdentityCenterInstanceStatus::Active,
+                        primary_region: Some("us-east-1".to_owned()),
+                        regions: vec![
+                            IdentityCenterInstanceRegion {
+                                region_name: "us-east-1".to_owned(),
+                                is_primary_region: true,
+                                status: Some("ACTIVE".to_owned()),
+                            },
+                            IdentityCenterInstanceRegion {
+                                region_name: "eu-west-1".to_owned(),
+                                is_primary_region: false,
+                                status: Some("ADDING".to_owned()),
+                            },
+                        ],
                     },
                     IdentityCenterInstance {
                         arn: "arn:aws:sso:::instance/ssoins-1000000000000002".to_owned(),
                         identity_store_id: "d-1000000002".to_owned(),
                         name: None,
                         status: IdentityCenterInstanceStatus::CreateInProgress,
+                        primary_region: Some("ap-southeast-2".to_owned()),
+                        regions: vec![IdentityCenterInstanceRegion {
+                            region_name: "ap-southeast-2".to_owned(),
+                            is_primary_region: true,
+                            status: Some("ACTIVE".to_owned()),
+                        }],
                     },
                     IdentityCenterInstance {
                         arn: "arn:aws:sso:::instance/ssoins-1000000000000003".to_owned(),
                         identity_store_id: "d-1000000003".to_owned(),
                         name: None,
                         status: IdentityCenterInstanceStatus::CreateFailed,
+                        primary_region: None,
+                        regions: Vec::new(),
                     },
                     IdentityCenterInstance {
                         arn: "arn:aws:sso:::instance/ssoins-1000000000000004".to_owned(),
                         identity_store_id: "d-1000000004".to_owned(),
                         name: None,
                         status: IdentityCenterInstanceStatus::DeleteInProgress,
+                        primary_region: None,
+                        regions: Vec::new(),
                     },
                     IdentityCenterInstance {
                         arn: "arn:aws:sso:::instance/ssoins-1000000000000005".to_owned(),
                         identity_store_id: "d-1000000005".to_owned(),
                         name: None,
                         status: IdentityCenterInstanceStatus::Other("SUSPENDED".to_owned()),
+                        primary_region: None,
+                        regions: Vec::new(),
                     },
                 ],
                 next: Some("inst-page-2".to_owned()),
@@ -1475,12 +1728,316 @@ mod tests {
             json!({ "Instances": [{ "InstanceArn": "arn:aws:sso:::instance/ssoins-1", "IdentityStoreId": "d-1000000001" }] }),
             json!({ "Instances": [{ "InstanceArn": "arn:aws:sso:::instance/ssoins-1", "IdentityStoreId": "d-1000000001", "Status": "   " }] }),
             json!({ "Instances": [{ "InstanceArn": "arn:aws:sso:::instance/ssoins-1", "IdentityStoreId": "d-1000000001", "Status": "ACTIVE", "Name": 123 }] }),
+            json!({ "Instances": [{ "InstanceArn": "arn:aws:sso:::instance/ssoins-1", "IdentityStoreId": "d-1000000001", "Status": "ACTIVE", "PrimaryRegion": "evil.example#" }] }),
+            json!({ "Instances": [{ "InstanceArn": "arn:aws:sso:::instance/ssoins-1", "IdentityStoreId": "d-1000000001", "Status": "ACTIVE", "Regions": [{ "RegionName": "US-EAST-1", "IsPrimaryRegion": true }] }] }),
+            json!({ "Instances": [{ "InstanceArn": "arn:aws:sso:::instance/ssoins-1", "IdentityStoreId": "d-1000000001", "Status": "ACTIVE", "Regions": [{ "RegionName": "us-east-1", "IsPrimaryRegion": "yes" }] }] }),
         ] {
             assert_eq!(
                 parse_instances_page(&invalid),
                 Err(CallError::Unavailable),
                 "{invalid}"
             );
+        }
+    }
+
+    #[test]
+    fn parse_describe_instance_decodes_permission_sets_enabled_and_fails_closed() {
+        let org = parse_describe_instance(&json!({
+            "InstanceArn": "arn:aws:sso:::instance/ssoins-1000000000000001",
+            "IdentityStoreId": "d-1000000001",
+            "Status": "ACTIVE",
+            "PermissionSetsEnabled": true,
+            "PrimaryRegion": "us-east-1",
+            "Regions": [
+                {
+                    "RegionName": "us-east-1",
+                    "IsPrimaryRegion": true,
+                    "Status": "ACTIVE"
+                }
+            ]
+        }))
+        .unwrap();
+        assert_eq!(
+            org,
+            IdentityCenterInstanceDetails {
+                arn: "arn:aws:sso:::instance/ssoins-1000000000000001".to_owned(),
+                identity_store_id: "d-1000000001".to_owned(),
+                status: IdentityCenterInstanceStatus::Active,
+                permission_sets_enabled: Some(true),
+                primary_region: Some("us-east-1".to_owned()),
+                regions: vec![IdentityCenterInstanceRegion {
+                    region_name: "us-east-1".to_owned(),
+                    is_primary_region: true,
+                    status: Some("ACTIVE".to_owned()),
+                }],
+            }
+        );
+
+        let account_instance = parse_describe_instance(&json!({
+            "InstanceArn": "arn:aws:sso:::instance/ssoins-2000000000000002",
+            "IdentityStoreId": "d-2000000002",
+            "Status": "ACTIVE",
+            "PermissionSetsEnabled": false
+        }))
+        .unwrap();
+        assert_eq!(account_instance.permission_sets_enabled, Some(false));
+        assert_eq!(account_instance.primary_region, None);
+
+        let legacy_omitted = parse_describe_instance(&json!({
+            "InstanceArn": "arn:aws:sso:::instance/ssoins-3000000000000003",
+            "IdentityStoreId": "d-3000000003",
+            "Status": "ACTIVE"
+        }))
+        .unwrap();
+        assert_eq!(legacy_omitted.permission_sets_enabled, None);
+
+        for invalid in [
+            json!(null),
+            json!({}),
+            json!({ "InstanceArn": "arn:aws:sso:::instance/ssoins-1", "IdentityStoreId": "d-1", "Status": "ACTIVE", "PermissionSetsEnabled": "false" }),
+            json!({ "InstanceArn": "arn:aws:sso:::instance/ssoins-1", "IdentityStoreId": "d-1", "Status": "ACTIVE", "PrimaryRegion": "bad/region" }),
+        ] {
+            assert_eq!(
+                parse_describe_instance(&invalid),
+                Err(CallError::Unavailable),
+                "{invalid}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn resolve_probe_target_does_not_poison_cache_on_transient_list_instances_error() {
+        let cache = ProbeTargetCache::default();
+        let failed = resolve_probe_target_with(&cache, "eu-west-1", || async {
+            Err(CallError::Throttled)
+        })
+        .await;
+        assert_eq!(failed, Err(CallError::Throttled));
+        assert_eq!(
+            cache.get("eu-west-1"),
+            None,
+            "transient ListInstances failure must never poison ProbeTargetCache"
+        );
+
+        // A subsequent retry succeeds, resolves PrimaryRegion ("us-east-1"), and caches it.
+        let live = IdentityCenterInstance {
+            arn: "arn:aws:sso:::instance/ssoins-1234567890abcdef".to_owned(),
+            identity_store_id: "d-1234567890".to_owned(),
+            name: Some("Org".to_owned()),
+            status: IdentityCenterInstanceStatus::Active,
+            primary_region: Some("us-east-1".to_owned()),
+            regions: Vec::new(),
+        };
+        let resolved = resolve_probe_target_with(&cache, "eu-west-1", || async { Ok(vec![live]) })
+            .await
+            .unwrap();
+        assert_eq!(resolved.region, "us-east-1");
+        assert_eq!(
+            resolved.instance_arn,
+            "arn:aws:sso:::instance/ssoins-1234567890abcdef"
+        );
+        assert_eq!(cache.get("eu-west-1"), Some(resolved));
+    }
+
+    #[tokio::test]
+    async fn sigv4_http_errors_keep_credentials_tokens_and_external_id_out_of_errors_and_exports() {
+        use std::sync::{Arc, Mutex};
+
+        use axum::{
+            Router,
+            extract::State,
+            http::{HeaderMap, StatusCode},
+            response::IntoResponse,
+            routing::post,
+        };
+        use chrono::TimeZone as _;
+        use tokio::net::TcpListener;
+
+        use super::super::sigv4::{JsonPost, SigningCredentials, http_client, post_json};
+        use crate::{
+            aws_connector::{
+                collect::{self, identity_center as collect_idc},
+                identity_center_settings::IdentityCenterSettings,
+                rules,
+            },
+            connector_contract::portable,
+            hr_roster,
+        };
+
+        const ACCESS_KEY: &str = "ASIATESTSYNTHETICKEY1";
+        const SECRET_KEY: &str = "SYNTHETIC-SECRET-ACCESS-KEY-DO-NOT-LEAK";
+        const SESSION_TOKEN: &str = "IQoJb3JpZ2luX2VjECSYNTHETICTOKEN";
+        const EXTERNAL_ID: &str = "SYNTHETIC-EXTERNAL-ID-9999";
+
+        #[derive(Clone, Default)]
+        struct Capture {
+            headers: Arc<Mutex<Vec<(String, String)>>>,
+        }
+
+        async fn echo_error(
+            State(capture): State<Capture>,
+            headers: HeaderMap,
+        ) -> impl IntoResponse {
+            let mut recorded = capture.headers.lock().unwrap();
+            for name in ["authorization", "x-amz-security-token", "x-amz-target"] {
+                if let Some(val) = headers.get(name).and_then(|v| v.to_str().ok()) {
+                    recorded.push((name.to_owned(), val.to_owned()));
+                }
+            }
+            let body = json!({
+                "__type": "com.amazonaws.sso#AccessDeniedException",
+                "message": format!(
+                    "User with {ACCESS_KEY} / {SECRET_KEY} / {SESSION_TOKEN} / {EXTERNAL_ID} is not authorized"
+                ),
+            })
+            .to_string();
+            (
+                StatusCode::FORBIDDEN,
+                [(
+                    "x-amzn-errortype",
+                    format!("AccessDeniedException:http://leaked/{SECRET_KEY}/{EXTERNAL_ID}"),
+                )],
+                body,
+            )
+        }
+
+        async fn echo_500() -> impl IntoResponse {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("internal failure {ACCESS_KEY} {SECRET_KEY} {SESSION_TOKEN} {EXTERNAL_ID}"),
+            )
+        }
+
+        let capture = Capture::default();
+        let app = Router::new()
+            .route("/denied", post(echo_error))
+            .route("/server-error", post(echo_500))
+            .with_state(capture.clone());
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let client = http_client().unwrap();
+        let creds = SigningCredentials {
+            access_key_id: ACCESS_KEY.to_owned(),
+            secret_access_key: SECRET_KEY.to_owned(),
+            session_token: Some(SESSION_TOKEN.to_owned()),
+        };
+        let target = sso_admin_target("ListInstances");
+
+        let denied_url = url::Url::parse(&format!("http://{addr}/denied")).unwrap();
+        let denied_err = post_json(
+            &client,
+            &JsonPost {
+                url: &denied_url,
+                region: "us-east-1",
+                service: SSO_ADMIN_SERVICE,
+                content_type: AMZ_JSON_1_1,
+                amz_target: Some(&target),
+            },
+            &json!({ "MaxResults": 100 }),
+            &creds,
+        )
+        .await
+        .expect_err("HTTP 403 must return AwsHttpError");
+
+        // Prove the live SigV4 request actually carried synthetic credentials on the wire.
+        let seen = capture.headers.lock().unwrap().clone();
+        assert!(
+            seen.iter()
+                .any(|(k, v)| k == "authorization" && v.contains(ACCESS_KEY)),
+            "request must be signed with synthetic access key: {seen:?}"
+        );
+        assert!(
+            seen.iter()
+                .any(|(k, v)| k == "x-amz-security-token" && v == SESSION_TOKEN),
+            "request must carry synthetic session token: {seen:?}"
+        );
+        assert_eq!(denied_err.status, 403);
+        assert_eq!(denied_err.code.as_deref(), Some("AccessDeniedException"));
+        assert_eq!(denied_err.classify(), CallError::Denied);
+
+        let err_500_url = url::Url::parse(&format!("http://{addr}/server-error")).unwrap();
+        let err_500 = post_json(
+            &client,
+            &JsonPost {
+                url: &err_500_url,
+                region: "us-east-1",
+                service: SSO_ADMIN_SERVICE,
+                content_type: AMZ_JSON_1_1,
+                amz_target: Some(&target),
+            },
+            &json!({ "MaxResults": 100 }),
+            &creds,
+        )
+        .await
+        .expect_err("HTTP 500 must return AwsHttpError");
+        assert_eq!(err_500.classify(), CallError::Unavailable);
+        server.abort();
+
+        // Feed the classified live errors into all 3 Identity Center evaluators + portable export.
+        let now = chrono::Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap();
+        let reads = collect_idc::IdentityCenterReads {
+            regions: vec![
+                collect_idc::RegionRead {
+                    region: "eu-west-1".to_owned(),
+                    instances_list: Err(denied_err.classify()),
+                    replicated_instances: Vec::new(),
+                    non_active_instances: Vec::new(),
+                    primary_region_unselected: Vec::new(),
+                },
+                collect_idc::RegionRead {
+                    region: "us-east-1".to_owned(),
+                    instances_list: Err(err_500.classify()),
+                    replicated_instances: Vec::new(),
+                    non_active_instances: Vec::new(),
+                    primary_region_unselected: Vec::new(),
+                },
+            ],
+        };
+        let settings = IdentityCenterSettings::defaults();
+        let evals = [
+            (
+                rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
+                collect_idc::privileged_access_approved(&reads, &settings.privileged_access),
+            ),
+            (
+                rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+                collect_idc::leavers_deactivated(
+                    &reads,
+                    &hr_roster::Latest::None,
+                    &settings.leavers,
+                    now,
+                ),
+            ),
+            (
+                rules::IDENTITY_CENTER_SESSION_DURATION,
+                collect_idc::session_duration(&reads, &settings.session_duration),
+            ),
+        ];
+        let mut surfaces = vec![format!("{denied_err:?}"), format!("{err_500:?}")];
+        for (rule, eval) in evals {
+            let check = collect::recorded(
+                "northwind",
+                "111122223333",
+                &["eu-west-1".to_owned(), "us-east-1".to_owned()],
+                rule,
+                eval,
+                now,
+                now,
+            );
+            let bundle = portable::export("northwind", &check).unwrap();
+            surfaces.push(serde_json::to_string(&bundle).unwrap());
+        }
+        for surface in &surfaces {
+            for secret in [ACCESS_KEY, SECRET_KEY, SESSION_TOKEN, EXTERNAL_ID] {
+                assert!(
+                    !surface.contains(secret),
+                    "secret {secret} must never leak into error or exported bundle: {surface}"
+                );
+            }
         }
     }
 

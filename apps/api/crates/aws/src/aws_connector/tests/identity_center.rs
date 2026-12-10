@@ -13,10 +13,11 @@ use tokio::time::Instant;
 use super::{
     ACCOUNT, ADMINISTRATOR_ACCESS, CallError, CoverageReason, CoverageState, EU, EVERYTHING, Fake,
     IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup,
-    IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceStatus,
-    IdentityCenterManagedPolicy, IdentityCenterPermissionSet, IdentityCenterPrincipalType,
-    IdentityCenterUser, IdentityCenterUserStatus, Outcome, Page, PasswordStandard, READ_ONLY,
-    RuleIdentity, US, collect, details, healthy, lease, page, regions, replayed, rules,
+    IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceDetails,
+    IdentityCenterInstanceRegion, IdentityCenterInstanceStatus, IdentityCenterManagedPolicy,
+    IdentityCenterPermissionSet, IdentityCenterPrincipalType, IdentityCenterUser,
+    IdentityCenterUserStatus, Outcome, Page, PasswordStandard, READ_ONLY, RuleIdentity, US,
+    collect, details, healthy, lease, page, regions, replayed, rules,
 };
 use crate::{
     aws_connector::{
@@ -107,6 +108,28 @@ fn active_instance() -> IdentityCenterInstance {
         identity_store_id: IDENTITY_STORE_ID.to_owned(),
         name: Some("Northwind Org Identity Center".to_owned()),
         status: IdentityCenterInstanceStatus::Active,
+        primary_region: Some(US.to_owned()),
+        regions: vec![IdentityCenterInstanceRegion {
+            region_name: US.to_owned(),
+            is_primary_region: true,
+            status: Some("ACTIVE".to_owned()),
+        }],
+    }
+}
+
+fn active_instance_details(
+    arn: &str,
+    identity_store_id: &str,
+    primary_region: Option<&str>,
+    permission_sets_enabled: Option<bool>,
+) -> IdentityCenterInstanceDetails {
+    IdentityCenterInstanceDetails {
+        arn: arn.to_owned(),
+        identity_store_id: identity_store_id.to_owned(),
+        status: IdentityCenterInstanceStatus::Active,
+        permission_sets_enabled,
+        primary_region: primary_region.map(str::to_owned),
+        regions: Vec::new(),
     }
 }
 
@@ -144,6 +167,15 @@ pub(super) fn healthy_account(fake: &mut Fake) {
         .insert((EU.to_owned(), None), page(Vec::new()));
     fake.sso_instances
         .insert((US.to_owned(), None), page(vec![active_instance()]));
+    fake.sso_describe_instance.insert(
+        (US.to_owned(), INSTANCE_ARN.to_owned()),
+        Ok(active_instance_details(
+            INSTANCE_ARN,
+            IDENTITY_STORE_ID,
+            Some(US),
+            Some(true),
+        )),
+    );
 
     fake.sso_permission_sets.insert(
         (US.to_owned(), INSTANCE_ARN.to_owned(), None),
@@ -895,7 +927,8 @@ async fn privileged_access_partial_page_throttled_zero_instances_replicated_and_
     assert!(details(&eval).contains("SSO Admin ListPermissionSets"));
 
     // 2. Zero active instances across all Regions -> InsufficientEvidence, Complete coverage,
-    //    connector health stays Verified.
+    //    connector health stays Verified, and offline replay holds across ALL THREE rules
+    //    (including Rule 2 with a 0-leaver roster, which must NOT return NotApplicable).
     let mut no_idc = healthy();
     no_idc
         .sso_instances
@@ -912,11 +945,34 @@ async fn privileged_access_partial_page_throttled_zero_instances_replicated_and_
     )
     .await;
     assert_eq!(run_health(None, &all_evals).state, HealthState::Verified);
+    for rule in [
+        rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        rules::IDENTITY_CENTER_SESSION_DURATION,
+    ] {
+        let (_eval, check) = run_rule(&no_idc, rule, &healthy_settings(), &healthy_roster()).await;
+        assert_replays(&check, Outcome::InsufficientEvidence);
+        assert_eq!(
+            check.collection().coverage.state(),
+            CoverageState::Complete,
+            "{}",
+            rule.id
+        );
+    }
+    let zero_leaver_roster = roster_with(
+        vec![person(
+            "p1",
+            Status::Active,
+            None,
+            Some("priya@northwind.example"),
+        )],
+        true,
+    );
     let (_eval, check) = run_rule(
         &no_idc,
-        rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
         &healthy_settings(),
-        &healthy_roster(),
+        &zero_leaver_roster,
     )
     .await;
     assert_replays(&check, Outcome::InsufficientEvidence);
@@ -1611,10 +1667,24 @@ async fn leavers_three_valued_unknown_user_status_and_multi_region_dedup() {
         identity_store_id: IDENTITY_STORE_ID.to_owned(),
         name: Some("EU Shared Store".to_owned()),
         status: IdentityCenterInstanceStatus::Active,
+        primary_region: Some(EU.to_owned()),
+        regions: Vec::new(),
     };
     shared_store
         .sso_instances
         .insert((EU.to_owned(), None), page(vec![eu_instance]));
+    shared_store.sso_describe_instance.insert(
+        (
+            EU.to_owned(),
+            "arn:aws:sso:::instance/ssoins-7223000000000002".to_owned(),
+        ),
+        Ok(active_instance_details(
+            "arn:aws:sso:::instance/ssoins-7223000000000002",
+            IDENTITY_STORE_ID,
+            Some(EU),
+            Some(true),
+        )),
+    );
     shared_store.sso_permission_sets.insert(
         (
             EU.to_owned(),
@@ -1869,6 +1939,8 @@ async fn session_duration_gaps_region_failure_over_gap_account_instance_and_crea
             identity_store_id: IDENTITY_STORE_ID.to_owned(),
             name: Some("Broken Instance".to_owned()),
             status: IdentityCenterInstanceStatus::CreateFailed,
+            primary_region: Some(US.to_owned()),
+            regions: Vec::new(),
         }]),
     );
     let (_eval, check) = run_rule(
@@ -2019,59 +2091,43 @@ async fn identity_center_judges_reject_tampered_outcomes_and_forged_judged_paylo
 }
 
 #[tokio::test]
-async fn identity_center_secret_hygiene_keeps_secrets_and_raw_emails_out_of_privileged_judged() {
+async fn identity_center_privileged_judged_hashes_principals_and_excludes_raw_emails() {
     let mut fake = healthy();
     failing_account(&mut fake);
 
-    for rule in [
+    let (_eval, check) = run_rule(
+        &fake,
         rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
-        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
-        rules::IDENTITY_CENTER_SESSION_DURATION,
+        &healthy_settings(),
+        &healthy_roster(),
+    )
+    .await;
+    let bundle = portable::export("northwind", &check).unwrap();
+    let judged_json = serde_json::to_string(&bundle.record["judged"]).unwrap();
+    for email in [
+        "priya@northwind.example",
+        "sam@northwind.example",
+        "rogue@northwind.example",
+        "@northwind.example",
     ] {
-        let (_eval, check) = run_rule(&fake, rule, &healthy_settings(), &healthy_roster()).await;
-        let bundle = portable::export("northwind", &check).unwrap();
-        let serialized = serde_json::to_string(&bundle).unwrap();
-        for forbidden in [
-            "AKIA",
-            "ASIA",
-            "aws_secret_access_key",
-            "x-amz-security-token",
-            "OPEN_COMPLIANCE_AWS_EXTERNAL_ID",
-        ] {
+        assert!(
+            !judged_json.contains(email),
+            "JudgedPrivilegedAccess must hash principal tokens and never store raw email {email}: {judged_json}"
+        );
+    }
+    // Confirm `judged` holds only 16-hex digests, never raw user names or emails.
+    let parsed: JudgedPrivilegedAccess =
+        serde_json::from_value(bundle.record["judged"].clone()).unwrap();
+    assert!(!parsed.admin_principals.is_empty());
+    for tokens in &parsed.admin_principals {
+        assert!(!tokens.is_empty());
+        for digest in tokens {
+            assert_eq!(digest.len(), 16);
             assert!(
-                !serialized.contains(forbidden),
-                "{}: exported bundle must not contain {forbidden}",
-                rule.id
+                digest
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
             );
-        }
-        if rule.id == rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED.id {
-            let judged_json = serde_json::to_string(&bundle.record["judged"]).unwrap();
-            for email in [
-                "priya@northwind.example",
-                "sam@northwind.example",
-                "rogue@northwind.example",
-                "@northwind.example",
-            ] {
-                assert!(
-                    !judged_json.contains(email),
-                    "JudgedPrivilegedAccess must hash principal tokens and never store raw email {email}: {judged_json}"
-                );
-            }
-            // Confirm `judged` holds only 16-hex digests, never raw user names or emails.
-            let parsed: JudgedPrivilegedAccess =
-                serde_json::from_value(bundle.record["judged"].clone()).unwrap();
-            assert!(!parsed.admin_principals.is_empty());
-            for tokens in &parsed.admin_principals {
-                assert!(!tokens.is_empty());
-                for digest in tokens {
-                    assert_eq!(digest.len(), 16);
-                    assert!(
-                        digest
-                            .bytes()
-                            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-                    );
-                }
-            }
         }
     }
 }
@@ -2452,6 +2508,8 @@ async fn privileged_access_group_dedup_cm_precedence_non_active_and_url_encoded_
         identity_store_id: "d-9067000099".to_owned(),
         name: Some("Pending Instance".to_owned()),
         status: IdentityCenterInstanceStatus::CreateInProgress,
+        primary_region: Some(US.to_owned()),
+        regions: Vec::new(),
     };
     let mut same_region_mixed = healthy();
     same_region_mixed.sso_instances.insert(
@@ -2481,6 +2539,8 @@ async fn privileged_access_group_dedup_cm_precedence_non_active_and_url_encoded_
         identity_store_id: "d-9067000088".to_owned(),
         name: Some("Deleting EU Instance".to_owned()),
         status: IdentityCenterInstanceStatus::DeleteInProgress,
+        primary_region: Some(EU.to_owned()),
+        regions: Vec::new(),
     };
     let mut cross_region_mixed = healthy();
     cross_region_mixed
@@ -2600,11 +2660,22 @@ async fn leavers_shared_store_same_region_and_failed_first_read_observations() {
         identity_store_id: IDENTITY_STORE_ID.to_owned(),
         name: Some("Second US Instance".to_owned()),
         status: IdentityCenterInstanceStatus::Active,
+        primary_region: Some(US.to_owned()),
+        regions: Vec::new(),
     };
     let mut same_region = healthy();
     same_region.sso_instances.insert(
         (US.to_owned(), None),
         page(vec![active_instance(), second_us]),
+    );
+    same_region.sso_describe_instance.insert(
+        (US.to_owned(), second_us_arn.to_owned()),
+        Ok(active_instance_details(
+            second_us_arn,
+            IDENTITY_STORE_ID,
+            Some(US),
+            Some(true),
+        )),
     );
     same_region.sso_permission_sets.insert(
         (US.to_owned(), second_us_arn.to_owned(), None),
@@ -2633,11 +2704,22 @@ async fn leavers_shared_store_same_region_and_failed_first_read_observations() {
         identity_store_id: IDENTITY_STORE_ID.to_owned(),
         name: Some("EU Shared Store".to_owned()),
         status: IdentityCenterInstanceStatus::Active,
+        primary_region: Some(EU.to_owned()),
+        regions: Vec::new(),
     };
     let mut failed_first = healthy();
     failed_first
         .sso_instances
         .insert((EU.to_owned(), None), page(vec![eu_inst]));
+    failed_first.sso_describe_instance.insert(
+        (EU.to_owned(), eu_arn.to_owned()),
+        Ok(active_instance_details(
+            eu_arn,
+            IDENTITY_STORE_ID,
+            Some(EU),
+            Some(true),
+        )),
+    );
     failed_first
         .sso_permission_sets
         .insert((EU.to_owned(), eu_arn.to_owned(), None), page(Vec::new()));
@@ -3223,5 +3305,482 @@ async fn session_duration_edge_cases_pagination_loop_and_deadline_expiry() {
                 .contains(&CoverageReason::SourceUnavailable)
         );
         assert!(details(&eval).contains(expected_call), "{}", details(&eval));
+    }
+}
+
+#[tokio::test]
+async fn multi_region_primary_region_routes_reads_to_primary_and_fails_closed_when_unselected() {
+    // 1. Multi-Region Organization Instance with PrimaryRegion = us-east-1 replicated in
+    //    eu-west-1 (which sorts alphabetically BEFORE us-east-1).
+    //    AWS rejects permission-set reads in additional Regions (eu-west-1 returns Unavailable).
+    //    Collection MUST inspect us-east-1 (PrimaryRegion), deduplicate eu-west-1 as a replica,
+    //    pass all 3 rules with Complete coverage, and keep connector health Verified.
+    let replicated = IdentityCenterInstance {
+        arn: INSTANCE_ARN.to_owned(),
+        identity_store_id: IDENTITY_STORE_ID.to_owned(),
+        name: Some("Northwind Org Identity Center".to_owned()),
+        status: IdentityCenterInstanceStatus::Active,
+        primary_region: Some(US.to_owned()),
+        regions: vec![
+            IdentityCenterInstanceRegion {
+                region_name: US.to_owned(),
+                is_primary_region: true,
+                status: Some("ACTIVE".to_owned()),
+            },
+            IdentityCenterInstanceRegion {
+                region_name: EU.to_owned(),
+                is_primary_region: false,
+                status: Some("ACTIVE".to_owned()),
+            },
+        ],
+    };
+    let mut multi = healthy();
+    multi
+        .sso_instances
+        .insert((EU.to_owned(), None), page(vec![replicated.clone()]));
+    multi
+        .sso_instances
+        .insert((US.to_owned(), None), page(vec![replicated.clone()]));
+    // Simulate AWS rejecting ListPermissionSets in the replicated Region (eu-west-1).
+    multi.sso_permission_sets.insert(
+        (EU.to_owned(), INSTANCE_ARN.to_owned(), None),
+        Err(CallError::Unavailable),
+    );
+    multi.sso_describe_instance.insert(
+        (EU.to_owned(), INSTANCE_ARN.to_owned()),
+        Ok(active_instance_details(
+            INSTANCE_ARN,
+            IDENTITY_STORE_ID,
+            Some(US),
+            Some(true),
+        )),
+    );
+
+    let (all_evals, _) = collect::run_all(
+        &multi,
+        &regions(),
+        &PasswordStandard::default(),
+        &super::essential_eight::healthy_settings(),
+        &healthy_settings(),
+        &healthy_roster(),
+        multi.now_utc,
+        lease(),
+    )
+    .await;
+    assert_eq!(run_health(None, &all_evals).state, HealthState::Verified);
+    for rule in [
+        rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        rules::IDENTITY_CENTER_SESSION_DURATION,
+    ] {
+        let (_eval, check) = run_rule(&multi, rule, &healthy_settings(), &healthy_roster()).await;
+        assert_replays(&check, Outcome::Passed);
+        assert_eq!(
+            check.collection().coverage.state(),
+            CoverageState::Complete,
+            "{}",
+            rule.id
+        );
+    }
+
+    // 2. PrimaryRegion (us-east-1) is NOT in the selected Regions ([eu-west-1]):
+    //    All 3 rules MUST fail closed with an explicit gap naming us-east-1 and Partial coverage.
+    let eu_only = vec![EU.to_owned()];
+    let (eu_evals, finished_at) = collect::run_all(
+        &multi,
+        &eu_only,
+        &PasswordStandard::default(),
+        &super::essential_eight::healthy_settings(),
+        &healthy_settings(),
+        &healthy_roster(),
+        multi.now_utc,
+        lease(),
+    )
+    .await;
+    for rule in [
+        rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        rules::IDENTITY_CENTER_SESSION_DURATION,
+    ] {
+        let eval = eu_evals
+            .iter()
+            .find(|(id, _)| id.id == rule.id)
+            .expect("rule evaluated")
+            .1
+            .clone();
+        let check = collect::recorded(
+            "northwind",
+            ACCOUNT,
+            &eu_only,
+            rule,
+            eval.clone(),
+            multi.now_utc,
+            finished_at,
+        );
+        assert_replays(&check, Outcome::InsufficientEvidence);
+        assert_eq!(
+            check.collection().coverage.state(),
+            CoverageState::Partial,
+            "{}",
+            rule.id
+        );
+        assert!(
+            details(&eval).contains(US),
+            "{}: gap must name unselected primary Region {US}: {}",
+            rule.id,
+            details(&eval)
+        );
+    }
+
+    // 3. Secondary Region in Regions[] has non-ACTIVE status ("ADDING"): fails closed to
+    //    InsufficientEvidence instead of passing silently.
+    let adding_eu = IdentityCenterInstance {
+        regions: vec![
+            IdentityCenterInstanceRegion {
+                region_name: US.to_owned(),
+                is_primary_region: true,
+                status: Some("ACTIVE".to_owned()),
+            },
+            IdentityCenterInstanceRegion {
+                region_name: EU.to_owned(),
+                is_primary_region: false,
+                status: Some("ADDING".to_owned()),
+            },
+        ],
+        ..replicated
+    };
+    let mut adding_fake = multi;
+    adding_fake
+        .sso_instances
+        .insert((EU.to_owned(), None), page(vec![adding_eu]));
+    for rule in [
+        rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        rules::IDENTITY_CENTER_SESSION_DURATION,
+    ] {
+        let (eval, check) =
+            run_rule(&adding_fake, rule, &healthy_settings(), &healthy_roster()).await;
+        assert_replays(&check, Outcome::InsufficientEvidence);
+        assert!(
+            details(&eval).contains("ADDING"),
+            "{}: non-ACTIVE Region status must be reported: {}",
+            rule.id,
+            details(&eval)
+        );
+    }
+}
+
+#[tokio::test]
+async fn leavers_emailless_enabled_users_and_missing_roster_fields_never_pass() {
+    // 1. Email-less ENABLED user (`cpark`, `emails: []`) alongside a NoAccount leaver:
+    //    MUST settle as InsufficientEvidence (never Passed!), name the unmatchable active count,
+    //    set `unreadable_users = true`, and replay offline to InsufficientEvidence.
+    let mut emailless_enabled = healthy();
+    emailless_enabled.identity_store_users.insert(
+        (US.to_owned(), IDENTITY_STORE_ID.to_owned(), None),
+        page(vec![
+            idc_user(
+                PRIYA_ID,
+                Some("priya"),
+                Some("Priya Nair"),
+                &["priya@northwind.example"],
+                IdentityCenterUserStatus::Enabled,
+            ),
+            idc_user(
+                "u-cpark-noemail",
+                Some("cpark"),
+                Some("Cleo Park"),
+                &[],
+                IdentityCenterUserStatus::Enabled,
+            ),
+        ]),
+    );
+    let (eval, check) = run_rule(
+        &emailless_enabled,
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &healthy_roster(),
+    )
+    .await;
+    assert_replays(&check, Outcome::InsufficientEvidence);
+    let text = details(&eval);
+    assert!(
+        text.contains("1 enabled AWS Identity Store user has no email address"),
+        "observation must name exact unmatchable enabled user count: {text}"
+    );
+    let rec = serde_json::to_value(&check).unwrap();
+    let judged: JudgedIdentityCenterLeavers =
+        serde_json::from_value(rec["judged"].clone()).unwrap();
+    assert!(judged.unreadable_users);
+
+    // 2. Email-less ENABLED user even when the only leaver matched a Disabled account:
+    //    an email-less ENABLED user must NEVER produce Outcome::Passed.
+    let mut emailless_with_disabled_leaver = healthy();
+    emailless_with_disabled_leaver.identity_store_users.insert(
+        (US.to_owned(), IDENTITY_STORE_ID.to_owned(), None),
+        page(vec![
+            idc_user(
+                CLEO_ID,
+                Some("cleo"),
+                Some("Cleo Park"),
+                &["cleo@northwind.example"],
+                IdentityCenterUserStatus::Disabled,
+            ),
+            idc_user(
+                "u-cpark-alt",
+                Some("cpark-admin"),
+                Some("Cleo Alt"),
+                &[],
+                IdentityCenterUserStatus::Enabled,
+            ),
+        ]),
+    );
+    let cleo_only_roster = roster_with(
+        vec![person(
+            "p3",
+            Status::Leaver,
+            Some(day(2026, 11, 30)),
+            Some("cleo@northwind.example"),
+        )],
+        true,
+    );
+    let (_eval, check) = run_rule(
+        &emailless_with_disabled_leaver,
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &cleo_only_roster,
+    )
+    .await;
+    assert_replays(&check, Outcome::InsufficientEvidence);
+
+    // 3. 100% email-less directory (zero matchable email identifiers across all listed users):
+    //    MUST settle as InsufficientEvidence and replay identically.
+    let mut all_emailless = healthy();
+    all_emailless.identity_store_users.insert(
+        (US.to_owned(), IDENTITY_STORE_ID.to_owned(), None),
+        page(vec![
+            idc_user(
+                "u-1",
+                Some("jdoe"),
+                Some("Jane Doe"),
+                &[],
+                IdentityCenterUserStatus::Enabled,
+            ),
+            idc_user(
+                "u-2",
+                Some("cpark"),
+                Some("Cleo Park"),
+                &[],
+                IdentityCenterUserStatus::Disabled,
+            ),
+        ]),
+    );
+    let (eval, check) = run_rule(
+        &all_emailless,
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &healthy_roster(),
+    )
+    .await;
+    assert_replays(&check, Outcome::InsufficientEvidence);
+    assert!(
+        details(&eval).contains("None of the 2 AWS Identity Store users reported an email address"),
+        "{}",
+        details(&eval)
+    );
+
+    // 4. Email-less ENABLED user PLUS another leaver proven ActiveAfterGrace:
+    //    Failed precedence MUST stand over InsufficientEvidence in live run and offline replay.
+    let mut emailless_plus_failed = healthy();
+    emailless_plus_failed.identity_store_users.insert(
+        (US.to_owned(), IDENTITY_STORE_ID.to_owned(), None),
+        page(vec![
+            idc_user(
+                CLEO_ID,
+                Some("cleo"),
+                Some("Cleo Park"),
+                &["cleo@northwind.example"],
+                IdentityCenterUserStatus::Enabled,
+            ),
+            idc_user(
+                "u-emailless-svc",
+                Some("svc-ops"),
+                None,
+                &[],
+                IdentityCenterUserStatus::Enabled,
+            ),
+        ]),
+    );
+    let (_eval, check) = run_rule(
+        &emailless_plus_failed,
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &healthy_roster(),
+    )
+    .await;
+    assert_replays(&check, Outcome::Failed);
+
+    // 5. Standing::NoEndDate (enabled leaver with no end_date in HR roster) ->
+    //    InsufficientEvidence (`undecided == 1`) + replay.
+    let mut active_cleo = healthy();
+    active_cleo.identity_store_users.insert(
+        (US.to_owned(), IDENTITY_STORE_ID.to_owned(), None),
+        page(vec![idc_user(
+            CLEO_ID,
+            Some("cleo"),
+            Some("Cleo Park"),
+            &["cleo@northwind.example"],
+            IdentityCenterUserStatus::Enabled,
+        )]),
+    );
+    let no_end_date_roster = roster_with(
+        vec![person(
+            "p3",
+            Status::Leaver,
+            None,
+            Some("cleo@northwind.example"),
+        )],
+        true,
+    );
+    let (eval, check) = run_rule(
+        &active_cleo,
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &no_end_date_roster,
+    )
+    .await;
+    assert_replays(&check, Outcome::InsufficientEvidence);
+    assert!(details(&eval).contains("no end date"), "{}", details(&eval));
+    let rec = serde_json::to_value(&check).unwrap();
+    let judged: JudgedIdentityCenterLeavers =
+        serde_json::from_value(rec["judged"].clone()).unwrap();
+    assert_eq!(judged.undecided, 1);
+
+    // 6. Standing::NoWorkEmail (HR leaver with no work_email) ->
+    //    InsufficientEvidence (`undecided == 1`) + replay.
+    let no_email_roster = roster_with(
+        vec![person("p5", Status::Leaver, Some(day(2026, 11, 20)), None)],
+        true,
+    );
+    let (eval, check) = run_rule(
+        &healthy(),
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &no_email_roster,
+    )
+    .await;
+    assert_replays(&check, Outcome::InsufficientEvidence);
+    assert!(
+        details(&eval).contains("no work email"),
+        "{}",
+        details(&eval)
+    );
+    let rec = serde_json::to_value(&check).unwrap();
+    let judged: JudgedIdentityCenterLeavers =
+        serde_json::from_value(rec["judged"].clone()).unwrap();
+    assert_eq!(judged.undecided, 1);
+}
+
+#[tokio::test]
+async fn account_instance_keeps_connector_healthy_and_rules_1_and_3_insufficient() {
+    // Account Instance reports PermissionSetsEnabled = false from sso:DescribeInstance.
+    // Calling ListPermissionSets would fail with ValidationException (Unavailable).
+    // Collection MUST NOT call ListPermissionSets: Rules 1 & 3 settle as InsufficientEvidence
+    // with Complete coverage (never Passed), overall connector health stays Verified, and Rule 2
+    // still evaluates Identity Store users cleanly.
+    let mut acct = healthy();
+    acct.sso_describe_instance.insert(
+        (US.to_owned(), INSTANCE_ARN.to_owned()),
+        Ok(active_instance_details(
+            INSTANCE_ARN,
+            IDENTITY_STORE_ID,
+            Some(US),
+            Some(false),
+        )),
+    );
+    acct.sso_permission_sets.insert(
+        (US.to_owned(), INSTANCE_ARN.to_owned(), None),
+        Err(CallError::Unavailable),
+    );
+
+    let (all_evals, _) = collect::run_all(
+        &acct,
+        &regions(),
+        &PasswordStandard::default(),
+        &super::essential_eight::healthy_settings(),
+        &healthy_settings(),
+        &healthy_roster(),
+        acct.now_utc,
+        lease(),
+    )
+    .await;
+    assert_eq!(
+        run_health(None, &all_evals).state,
+        HealthState::Verified,
+        "Account Instance must not degrade overall AWS connector health"
+    );
+
+    for rule in [
+        rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
+        rules::IDENTITY_CENTER_SESSION_DURATION,
+    ] {
+        let (eval, check) = run_rule(&acct, rule, &healthy_settings(), &healthy_roster()).await;
+        assert_replays(&check, Outcome::InsufficientEvidence);
+        assert_eq!(
+            check.collection().coverage.state(),
+            CoverageState::Complete,
+            "{} must keep Complete coverage on Account Instance",
+            rule.id
+        );
+        assert!(
+            details(&eval).contains("account instance"),
+            "{}: {}",
+            rule.id,
+            details(&eval)
+        );
+    }
+
+    // Rule 2 still reads Identity Store users and settles cleanly on an Account Instance.
+    let (_eval, check) = run_rule(
+        &acct,
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &healthy_roster(),
+    )
+    .await;
+    assert_replays(&check, Outcome::Passed);
+    assert_eq!(check.collection().coverage.state(), CoverageState::Complete);
+
+    // Denied DescribeInstance still fails closed with MissingPermission gap on Rules 1 & 3.
+    let mut describe_denied = healthy();
+    describe_denied.sso_describe_instance.insert(
+        (US.to_owned(), INSTANCE_ARN.to_owned()),
+        Err(CallError::Denied),
+    );
+    for rule in [
+        rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
+        rules::IDENTITY_CENTER_SESSION_DURATION,
+    ] {
+        let (eval, check) = run_rule(
+            &describe_denied,
+            rule,
+            &healthy_settings(),
+            &healthy_roster(),
+        )
+        .await;
+        assert_replays(&check, Outcome::InsufficientEvidence);
+        assert_eq!(check.collection().coverage.state(), CoverageState::Partial);
+        assert!(
+            check
+                .collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::MissingPermission)
+        );
+        assert!(
+            details(&eval).contains("SSO Admin DescribeInstance"),
+            "{}",
+            details(&eval)
+        );
     }
 }

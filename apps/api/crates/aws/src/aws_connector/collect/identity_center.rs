@@ -39,6 +39,7 @@ use crate::{
 };
 
 const LIST_INSTANCES_CALL: &str = "SSO Admin ListInstances";
+const DESCRIBE_INSTANCE_CALL: &str = "SSO Admin DescribeInstance";
 const LIST_PERMISSION_SETS_CALL: &str = "SSO Admin ListPermissionSets";
 const DESCRIBE_PERMISSION_SET_CALL: &str = "SSO Admin DescribePermissionSet";
 const LIST_MANAGED_POLICIES_CALL: &str = "SSO Admin ListManagedPoliciesInPermissionSet";
@@ -67,12 +68,28 @@ pub(crate) struct RegionRead {
     pub(crate) instances_list: Result<Vec<InstanceRead>, CallError>,
     pub(crate) replicated_instances: Vec<String>,
     pub(crate) non_active_instances: Vec<(String, IdentityCenterInstanceStatus)>,
+    /// Active instances observed in this replicated Region whose authoritative `PrimaryRegion` is
+    /// outside the selected Regions (or missing from its primary Region's listing).
+    pub(crate) primary_region_unselected: Vec<(String, String)>,
+}
+
+/// Result of inspecting permission sets on one active IAM Identity Center instance.
+#[derive(Clone, Debug)]
+pub(crate) enum PermissionSetsRead {
+    /// Permission sets are supported and were queried in the instance's primary Region.
+    Listed(Result<Vec<PermissionSetRead>, CallError>),
+    /// `sso:DescribeInstance` reported `PermissionSetsEnabled == false` (Account Instance);
+    /// permission sets are not supported, so Rules 1 and 3 record `insufficient_evidence` without
+    /// degrading AWS connector health.
+    NotEnabled,
+    /// `sso:DescribeInstance` failed, so permission-set support could not be verified.
+    DescribeError(CallError),
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct InstanceRead {
     pub(crate) instance: IdentityCenterInstance,
-    pub(crate) permission_sets: Result<Vec<PermissionSetRead>, CallError>,
+    pub(crate) permission_sets: PermissionSetsRead,
     /// Populated on the first active instance referencing `identity_store_id` globally.
     pub(crate) users: Option<Result<Vec<IdentityCenterUser>, CallError>>,
     /// Populated once per unique `identity_store_id` when a privileged permission set has a
@@ -201,9 +218,38 @@ fn sentences_fact(
     }
 }
 
+fn region_replication_non_active_status(
+    instance: &IdentityCenterInstance,
+    region: &str,
+) -> Option<String> {
+    instance
+        .regions
+        .iter()
+        .find(|entry| entry.region_name == region)
+        .and_then(|entry| entry.status.as_deref())
+        .filter(|status| *status != "ACTIVE")
+        .map(str::to_owned)
+}
+
+fn instance_primary_region<'a>(instance: &'a IdentityCenterInstance, current_region: &'a str) -> &'a str {
+    instance
+        .primary_region
+        .as_deref()
+        .or_else(|| {
+            instance
+                .regions
+                .iter()
+                .find(|entry| entry.is_primary_region)
+                .map(|entry| entry.region_name.as_str())
+        })
+        .unwrap_or(current_region)
+}
+
 /// Reads AWS IAM Identity Center instances, permission sets, assignments, and Identity Store
-/// directories across `regions` in deterministic sorted order with global cross-Region
-/// deduplication by `instance_arn` and `identity_store_id`.
+/// directories across `regions` in two passes: first discovering instances in every selected
+/// Region so multi-Region permission-set and assignment reads always execute against each
+/// instance's authoritative `PrimaryRegion`, then deduplicating secondary replicas against that
+/// primary Region and failing closed when `PrimaryRegion` is outside the selected Regions.
 pub(crate) async fn read<S: Source>(
     source: &S,
     regions: &[String],
@@ -213,19 +259,49 @@ pub(crate) async fn read<S: Source>(
     sorted_regions.sort();
     sorted_regions.dedup();
 
+    // Pass 1: discover instances across all selected Regions before choosing primary owners.
+    let mut listed_by_region: Vec<(String, Result<Vec<IdentityCenterInstance>, CallError>)> =
+        Vec::with_capacity(sorted_regions.len());
+    let mut primary_present: BTreeSet<String> = BTreeSet::new();
+    let mut failed_regions: BTreeSet<String> = BTreeSet::new();
+    let selected_set: BTreeSet<String> = sorted_regions.iter().cloned().collect();
+
+    for region in &sorted_regions {
+        let listed = by(
+            deadline,
+            all_pages(|token| source.sso_instances(region, token)),
+        )
+        .await;
+        match listed {
+            Ok(mut instances) => {
+                instances.sort_by(|a, b| a.arn.cmp(&b.arn));
+                for instance in &instances {
+                    if instance.status == IdentityCenterInstanceStatus::Active
+                        && region_replication_non_active_status(instance, region).is_none()
+                        && instance_primary_region(instance, region) == region.as_str()
+                    {
+                        primary_present.insert(instance.arn.clone());
+                    }
+                }
+                listed_by_region.push((region.clone(), Ok(instances)));
+            }
+            Err(error) => {
+                failed_regions.insert(region.clone());
+                listed_by_region.push((region.clone(), Err(error)));
+            }
+        }
+    }
+
     let mut seen_instances = BTreeSet::new();
     let mut seen_user_stores = BTreeSet::new();
     let mut seen_group_stores = BTreeSet::new();
     let mut seen_group_memberships: BTreeSet<(String, String)> = BTreeSet::new();
-    let mut region_reads = Vec::with_capacity(sorted_regions.len());
+    let mut region_reads = Vec::with_capacity(listed_by_region.len());
 
-    for region in sorted_regions {
-        let listed = by(
-            deadline,
-            all_pages(|token| source.sso_instances(&region, token)),
-        )
-        .await;
-        let mut instances = match listed {
+    // Pass 2: inspect each active instance in its PrimaryRegion only, deduplicating secondary
+    // replicas against the primary Region and skipping ListPermissionSets on Account Instances.
+    for (region, listed) in listed_by_region {
+        let instances = match listed {
             Ok(instances) => instances,
             Err(error) => {
                 region_reads.push(RegionRead {
@@ -233,144 +309,215 @@ pub(crate) async fn read<S: Source>(
                     instances_list: Err(error),
                     replicated_instances: Vec::new(),
                     non_active_instances: Vec::new(),
+                    primary_region_unselected: Vec::new(),
                 });
                 continue;
             }
         };
-        instances.sort_by(|a, b| a.arn.cmp(&b.arn));
 
         let mut active_reads = Vec::new();
         let mut replicated_instances = Vec::new();
         let mut non_active_instances = Vec::new();
+        let mut primary_region_unselected = Vec::new();
 
         for instance in instances {
             if instance.status != IdentityCenterInstanceStatus::Active {
                 non_active_instances.push((instance_label(&instance), instance.status));
                 continue;
             }
+            if let Some(region_status) = region_replication_non_active_status(&instance, &region) {
+                non_active_instances.push((
+                    instance_label(&instance),
+                    IdentityCenterInstanceStatus::Other(region_status),
+                ));
+                continue;
+            }
+
+            let primary_region = instance_primary_region(&instance, &region);
+            if primary_region != region.as_str() {
+                if selected_set.contains(primary_region) {
+                    if primary_present.contains(&instance.arn)
+                        || failed_regions.contains(primary_region)
+                    {
+                        replicated_instances.push(instance_label(&instance));
+                    } else {
+                        primary_region_unselected
+                            .push((instance_label(&instance), primary_region.to_owned()));
+                    }
+                } else {
+                    primary_region_unselected
+                        .push((instance_label(&instance), primary_region.to_owned()));
+                }
+                continue;
+            }
+
             if !seen_instances.insert(instance.arn.clone()) {
                 replicated_instances.push(instance_label(&instance));
                 continue;
             }
 
             let mut referenced_group_ids = BTreeSet::new();
-            let permission_sets = match by(
+            let described_instance = by(
                 deadline,
-                all_pages(|token| source.sso_permission_sets(&region, &instance.arn, token)),
+                source.sso_describe_instance(&region, &instance.arn),
             )
-            .await
-            {
-                Err(error) => Err(error),
-                Ok(mut arns) => {
-                    arns.sort();
-                    arns.dedup();
-                    let mut ps_reads = Vec::with_capacity(arns.len());
-                    for ps_arn in arns {
-                        let described = by(
-                            deadline,
-                            source.sso_permission_set(&region, &instance.arn, &ps_arn),
-                        )
-                        .await;
-                        let managed_policies = by(
+            .await;
+
+            let permission_sets = match described_instance {
+                Err(error) => PermissionSetsRead::DescribeError(error),
+                Ok(details) => {
+                    if let Some(desc_primary) = details.primary_region.as_deref()
+                        && desc_primary != region.as_str()
+                    {
+                        seen_instances.remove(&instance.arn);
+                        if selected_set.contains(desc_primary)
+                            && (primary_present.contains(&instance.arn)
+                                || failed_regions.contains(desc_primary))
+                        {
+                            replicated_instances.push(instance_label(&instance));
+                        } else {
+                            primary_region_unselected
+                                .push((instance_label(&instance), desc_primary.to_owned()));
+                        }
+                        continue;
+                    }
+                    if details.permission_sets_enabled == Some(false) {
+                        PermissionSetsRead::NotEnabled
+                    } else {
+                        let listed_sets = match by(
                             deadline,
                             all_pages(|token| {
-                                source.sso_managed_policies(&region, &instance.arn, &ps_arn, token)
+                                source.sso_permission_sets(&region, &instance.arn, token)
                             }),
                         )
-                        .await;
-                        let inline_policy = by(
-                            deadline,
-                            source.sso_inline_policy(&region, &instance.arn, &ps_arn),
-                        )
-                        .await;
-                        let customer_managed_refs = by(
-                            deadline,
-                            all_pages(|token| {
-                                source.sso_customer_managed_policy_refs(
-                                    &region,
-                                    &instance.arn,
-                                    &ps_arn,
-                                    token,
-                                )
-                            }),
-                        )
-                        .await;
-
-                        let is_full_admin = managed_policies.as_ref().is_ok_and(|policies| {
-                            policies
-                                .iter()
-                                .any(|policy| policy.arn.ends_with(iam::ADMINISTRATOR_ACCESS))
-                        }) || inline_policy
-                            .as_ref()
-                            .ok()
-                            .and_then(Option::as_deref)
-                            .and_then(iam::full_admin_statements)
-                            .is_some_and(|stmts| !stmts.is_empty());
-                        let has_cm_refs = customer_managed_refs
-                            .as_ref()
-                            .is_ok_and(|refs| !refs.is_empty());
-
-                        let mut provisioned_accounts = None;
-                        let mut assignments = BTreeMap::new();
-                        if is_full_admin || has_cm_refs {
-                            let prov = by(
-                                deadline,
-                                all_pages(|token| {
-                                    source.sso_provisioned_accounts(
-                                        &region,
-                                        &instance.arn,
-                                        &ps_arn,
-                                        token,
+                        .await
+                        {
+                            Err(error) => Err(error),
+                            Ok(mut arns) => {
+                                arns.sort();
+                                arns.dedup();
+                                let mut ps_reads = Vec::with_capacity(arns.len());
+                                for ps_arn in arns {
+                                    let described = by(
+                                        deadline,
+                                        source.sso_permission_set(&region, &instance.arn, &ps_arn),
                                     )
-                                }),
-                            )
-                            .await;
-                            if let Ok(mut accounts) = prov {
-                                accounts.sort();
-                                accounts.dedup();
-                                for account_id in &accounts {
-                                    let listed_assignments = by(
+                                    .await;
+                                    let managed_policies = by(
                                         deadline,
                                         all_pages(|token| {
-                                            source.sso_account_assignments(
+                                            source.sso_managed_policies(
                                                 &region,
                                                 &instance.arn,
-                                                account_id,
                                                 &ps_arn,
                                                 token,
                                             )
                                         }),
                                     )
                                     .await;
-                                    if is_full_admin && let Ok(items) = &listed_assignments {
-                                        for assignment in items {
-                                            if assignment.principal_type
-                                                == IdentityCenterPrincipalType::Group
-                                            {
-                                                referenced_group_ids
-                                                    .insert(assignment.principal_id.clone());
+                                    let inline_policy = by(
+                                        deadline,
+                                        source.sso_inline_policy(&region, &instance.arn, &ps_arn),
+                                    )
+                                    .await;
+                                    let customer_managed_refs = by(
+                                        deadline,
+                                        all_pages(|token| {
+                                            source.sso_customer_managed_policy_refs(
+                                                &region,
+                                                &instance.arn,
+                                                &ps_arn,
+                                                token,
+                                            )
+                                        }),
+                                    )
+                                    .await;
+
+                                    let is_full_admin = managed_policies.as_ref().is_ok_and(
+                                        |policies| {
+                                            policies.iter().any(|policy| {
+                                                policy.arn.ends_with(iam::ADMINISTRATOR_ACCESS)
+                                            })
+                                        },
+                                    ) || inline_policy
+                                        .as_ref()
+                                        .ok()
+                                        .and_then(Option::as_deref)
+                                        .and_then(iam::full_admin_statements)
+                                        .is_some_and(|stmts| !stmts.is_empty());
+                                    let has_cm_refs = customer_managed_refs
+                                        .as_ref()
+                                        .is_ok_and(|refs| !refs.is_empty());
+
+                                    let mut provisioned_accounts = None;
+                                    let mut assignments = BTreeMap::new();
+                                    if is_full_admin || has_cm_refs {
+                                        let prov = by(
+                                            deadline,
+                                            all_pages(|token| {
+                                                source.sso_provisioned_accounts(
+                                                    &region,
+                                                    &instance.arn,
+                                                    &ps_arn,
+                                                    token,
+                                                )
+                                            }),
+                                        )
+                                        .await;
+                                        if let Ok(mut accounts) = prov {
+                                            accounts.sort();
+                                            accounts.dedup();
+                                            for account_id in &accounts {
+                                                let listed_assignments = by(
+                                                    deadline,
+                                                    all_pages(|token| {
+                                                        source.sso_account_assignments(
+                                                            &region,
+                                                            &instance.arn,
+                                                            account_id,
+                                                            &ps_arn,
+                                                            token,
+                                                        )
+                                                    }),
+                                                )
+                                                .await;
+                                                if is_full_admin
+                                                    && let Ok(items) = &listed_assignments
+                                                {
+                                                    for assignment in items {
+                                                        if assignment.principal_type
+                                                            == IdentityCenterPrincipalType::Group
+                                                        {
+                                                            referenced_group_ids.insert(
+                                                                assignment.principal_id.clone(),
+                                                            );
+                                                        }
+                                                    }
+                                                }
+                                                assignments
+                                                    .insert(account_id.clone(), listed_assignments);
                                             }
+                                            provisioned_accounts = Some(Ok(accounts));
+                                        } else {
+                                            provisioned_accounts = Some(prov);
                                         }
                                     }
-                                    assignments.insert(account_id.clone(), listed_assignments);
-                                }
-                                provisioned_accounts = Some(Ok(accounts));
-                            } else {
-                                provisioned_accounts = Some(prov);
-                            }
-                        }
 
-                        ps_reads.push(PermissionSetRead {
-                            arn: ps_arn,
-                            described,
-                            managed_policies,
-                            inline_policy,
-                            customer_managed_refs,
-                            provisioned_accounts,
-                            assignments,
-                        });
+                                    ps_reads.push(PermissionSetRead {
+                                        arn: ps_arn,
+                                        described,
+                                        managed_policies,
+                                        inline_policy,
+                                        customer_managed_refs,
+                                        provisioned_accounts,
+                                        assignments,
+                                    });
+                                }
+                                Ok(ps_reads)
+                            }
+                        };
+                        PermissionSetsRead::Listed(listed_sets)
                     }
-                    Ok(ps_reads)
                 }
             };
 
@@ -443,6 +590,7 @@ pub(crate) async fn read<S: Source>(
             instances_list: Ok(active_reads),
             replicated_instances,
             non_active_instances,
+            primary_region_unselected,
         });
     }
 
@@ -540,6 +688,7 @@ pub(crate) fn privileged_access_approved(
     }
 
     let mut has_active_instance = false;
+    let mut has_permission_sets_instance = false;
     let mut read_incomplete = false;
     let mut unproven = false;
     let mut non_active_count = 0usize;
@@ -571,9 +720,18 @@ pub(crate) fn privileged_access_approved(
                 format_instance_status(status)
             ));
         }
+        for (label, primary_region) in &region_read.primary_region_unselected {
+            read_incomplete = true;
+            region_gaps.push(Gap::unreadable_for(
+                LIST_INSTANCES_CALL,
+                format!(
+                    "IAM Identity Center instance {label} has primary Region {primary_region}, which is outside the selected Regions; add {primary_region} to read permission sets and account assignments."
+                ),
+            ));
+        }
         for replicated in &region_read.replicated_instances {
             region_info.push(format!(
-                "IAM Identity Center instance {replicated} was already inspected in another Region."
+                "IAM Identity Center instance {replicated} was inspected in its primary Region."
             ));
         }
 
@@ -598,7 +756,20 @@ pub(crate) fn privileged_access_approved(
             }
 
             let permission_sets = match &inst.permission_sets {
-                Err(error) => {
+                PermissionSetsRead::NotEnabled => {
+                    unproven = true;
+                    region_unproven.push(format!(
+                        "IAM Identity Center instance {inst_label} does not have permission sets enabled (account instance)."
+                    ));
+                    continue;
+                }
+                PermissionSetsRead::DescribeError(error) => {
+                    read_incomplete = true;
+                    region_gaps.push(Gap::call_for(DESCRIBE_INSTANCE_CALL, &inst_label, *error));
+                    continue;
+                }
+                PermissionSetsRead::Listed(Err(error)) => {
+                    has_permission_sets_instance = true;
                     read_incomplete = true;
                     region_gaps.push(Gap::call_for(
                         LIST_PERMISSION_SETS_CALL,
@@ -607,7 +778,10 @@ pub(crate) fn privileged_access_approved(
                     ));
                     continue;
                 }
-                Ok(permission_sets) => permission_sets,
+                PermissionSetsRead::Listed(Ok(permission_sets)) => {
+                    has_permission_sets_instance = true;
+                    permission_sets
+                }
             };
 
             let mut admin_ps_count = 0usize;
@@ -949,7 +1123,7 @@ pub(crate) fn privileged_access_approved(
         Outcome::Passed
     };
 
-    if approved_setting.is_none() && has_active_instance && !read_incomplete {
+    if approved_setting.is_none() && has_permission_sets_instance && !read_incomplete {
         evaluation = evaluation.setting_not_set(true, [APPROVED_ADMIN_PRINCIPALS.key]);
     }
 
@@ -1171,9 +1345,18 @@ pub(crate) fn leavers_deactivated(
                 format_instance_status(status)
             ));
         }
+        for (label, primary_region) in &region_read.primary_region_unselected {
+            read_incomplete = true;
+            region_gaps.push(Gap::unreadable_for(
+                LIST_INSTANCES_CALL,
+                format!(
+                    "IAM Identity Center instance {label} has primary Region {primary_region}, which is outside the selected Regions; add {primary_region} to read Identity Center in full."
+                ),
+            ));
+        }
         for replicated in &region_read.replicated_instances {
             region_info.push(format!(
-                "IAM Identity Center instance {replicated} was already inspected in another Region."
+                "IAM Identity Center instance {replicated} was inspected in its primary Region."
             ));
         }
 
@@ -1259,13 +1442,21 @@ pub(crate) fn leavers_deactivated(
 
     let mut known_accounts: Vec<IdentityStoreAccount> = Vec::new();
     let mut unknown_by_email: BTreeMap<String, Vec<&IdentityCenterUser>> = BTreeMap::new();
-    let mut any_emailless_unknown = false;
+    let mut emailless_enabled_count = 0usize;
+    let mut emailless_unknown_count = 0usize;
+    let mut any_email = false;
     let users_listed = dedup_users.len();
 
     for ((store_id, user_id), user) in dedup_users {
         let emails = normalized_user_emails(user);
+        if !emails.is_empty() {
+            any_email = true;
+        }
         match &user.status {
             IdentityCenterUserStatus::Enabled => {
+                if emails.is_empty() {
+                    emailless_enabled_count += 1;
+                }
                 known_accounts.push(IdentityStoreAccount {
                     key: format!("{store_id}:{user_id}"),
                     user_id,
@@ -1283,7 +1474,7 @@ pub(crate) fn leavers_deactivated(
             }
             IdentityCenterUserStatus::Unknown(_) => {
                 if emails.is_empty() {
-                    any_emailless_unknown = true;
+                    emailless_unknown_count += 1;
                 } else {
                     for email in emails {
                         unknown_by_email.entry(email).or_default().push(user);
@@ -1391,7 +1582,7 @@ pub(crate) fn leavers_deactivated(
     let mut passed = 0usize;
     let mut undecided = 0usize;
     let mut still_active: BTreeMap<NaiveDate, usize> = BTreeMap::new();
-    let mut unreadable_users = false;
+    let mut any_no_account = false;
     let mut any_failed = false;
     let mut any_grace_not_set = false;
     let mut failures_text: Vec<String> = Vec::new();
@@ -1426,7 +1617,7 @@ pub(crate) fn leavers_deactivated(
             if !unknown_matches.is_empty() {
                 let ids: Vec<&str> = unknown_matches.iter().map(|u| u.user_id.as_str()).collect();
                 sentence.push_str(&format!(
-                    " Additional Identity Store user(s) {} with omitted or undocumented UserStatus also matched this email.",
+                    " Additional Identity Store user(s) {} with an omitted or unrecognized account status also matched this email.",
                     ids.join(", ")
                 ));
             }
@@ -1438,7 +1629,7 @@ pub(crate) fn leavers_deactivated(
             undecided += 1;
             let ids: Vec<&str> = unknown_matches.iter().map(|u| u.user_id.as_str()).collect();
             let mut sentence = format!(
-                "{label}: matched AWS Identity Store user(s) {} whose UserStatus was omitted or undocumented, so account deactivation could not be proven.",
+                "{label}: matched AWS Identity Store user(s) {} whose account status was omitted or unrecognized, so account deactivation could not be proven.",
                 ids.join(", ")
             );
             if let Some(known) = leaver.account {
@@ -1454,9 +1645,7 @@ pub(crate) fn leavers_deactivated(
         match leaver.standing {
             Standing::NoAccount => {
                 passed += 1;
-                if any_emailless_unknown {
-                    unreadable_users = true;
-                }
+                any_no_account = true;
                 info_text.push(format!(
                     "{label}: no AWS Identity Store account matches this work email."
                 ));
@@ -1504,7 +1693,7 @@ pub(crate) fn leavers_deactivated(
                     .unwrap_or_else(|| "unknown date".to_owned());
                 unproven_text.push(format!(
                     "{label}: AWS Identity Store user {account_id} is still enabled past end date {end_text}, and {} is not set.",
-                    LEAVER_GRACE_DAYS.key
+                    LEAVER_GRACE_DAYS.label
                 ));
             }
             Standing::NoEndDate => {
@@ -1533,11 +1722,35 @@ pub(crate) fn leavers_deactivated(
         }
     }
 
+    let emailless_unknown_blocks = any_no_account && emailless_unknown_count > 0;
+    let unreadable_users = !any_email || emailless_enabled_count > 0 || emailless_unknown_blocks;
     if unreadable_users {
-        unproven_text.push(
-            "One or more AWS Identity Store users omitted email identifiers and reported an omitted or unrecognized UserStatus, so leavers with no matched account could not be proven deactivated."
-                .to_owned(),
-        );
+        let message = if !any_email {
+            format!(
+                "None of the {users_listed} AWS Identity Store user{} reported an email address, so leavers could not be matched by work email.",
+                if users_listed == 1 { "" } else { "s" }
+            )
+        } else if emailless_enabled_count > 0 && emailless_unknown_blocks {
+            format!(
+                "{emailless_enabled_count} enabled and {emailless_unknown_count} unknown-status AWS Identity Store users have no email address, so leaver deactivation could not be proven."
+            )
+        } else if emailless_enabled_count > 0 {
+            format!(
+                "{emailless_enabled_count} enabled AWS Identity Store user{} {} no email address, so leaver deactivation could not be proven.",
+                if emailless_enabled_count == 1 { "" } else { "s" },
+                if emailless_enabled_count == 1 {
+                    "has"
+                } else {
+                    "have"
+                }
+            )
+        } else {
+            format!(
+                "{emailless_unknown_count} AWS Identity Store user{} without an email address reported an omitted or unrecognized account status, so leavers with no matched account could not be proven deactivated.",
+                if emailless_unknown_count == 1 { "" } else { "s" }
+            )
+        };
+        unproven_text.push(message);
     }
 
     let sentences: Vec<Sentence> = failures_text
@@ -1671,9 +1884,18 @@ pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings)
                 format_instance_status(status)
             ));
         }
+        for (label, primary_region) in &region_read.primary_region_unselected {
+            read_incomplete = true;
+            region_gaps.push(Gap::unreadable_for(
+                LIST_INSTANCES_CALL,
+                format!(
+                    "IAM Identity Center instance {label} has primary Region {primary_region}, which is outside the selected Regions; add {primary_region} to read permission sets."
+                ),
+            ));
+        }
         for replicated in &region_read.replicated_instances {
             region_info.push(format!(
-                "IAM Identity Center instance {replicated} was already inspected in another Region."
+                "IAM Identity Center instance {replicated} was inspected in its primary Region."
             ));
         }
 
@@ -1681,7 +1903,19 @@ pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings)
             has_active_instance = true;
             let inst_label = instance_label(&inst.instance);
             let permission_sets = match &inst.permission_sets {
-                Err(error) => {
+                PermissionSetsRead::NotEnabled => {
+                    unproven = true;
+                    region_unproven.push(format!(
+                        "IAM Identity Center instance {inst_label} does not have permission sets enabled (account instance)."
+                    ));
+                    continue;
+                }
+                PermissionSetsRead::DescribeError(error) => {
+                    read_incomplete = true;
+                    region_gaps.push(Gap::call_for(DESCRIBE_INSTANCE_CALL, &inst_label, *error));
+                    continue;
+                }
+                PermissionSetsRead::Listed(Err(error)) => {
                     read_incomplete = true;
                     region_gaps.push(Gap::call_for(
                         LIST_PERMISSION_SETS_CALL,
@@ -1690,7 +1924,7 @@ pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings)
                     ));
                     continue;
                 }
-                Ok(permission_sets) => permission_sets,
+                PermissionSetsRead::Listed(Ok(permission_sets)) => permission_sets,
             };
 
             if permission_sets.is_empty() {
@@ -1718,14 +1952,14 @@ pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings)
                     None => {
                         unproven = true;
                         region_unproven.push(format!(
-                            "Permission set {ps_label} omitted SessionDuration."
+                            "Permission set {ps_label} omitted its session duration."
                         ));
                     }
                     Some(raw) => match parse_iso8601_duration_secs(raw) {
                         None => {
                             unproven = true;
                             region_unproven.push(format!(
-                                "Permission set {ps_label} reported unparseable SessionDuration {raw}."
+                                "Permission set {ps_label} reported an unreadable session duration ({raw})."
                             ));
                         }
                         Some(secs) => {
@@ -1795,7 +2029,7 @@ pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings)
             "No active AWS IAM Identity Center instance was found in the selected Regions.",
             SESSION_SOURCE,
         ));
-    } else if has_active_instance && permission_set_count == 0 && !read_incomplete {
+    } else if has_active_instance && permission_set_count == 0 && !read_incomplete && !unproven {
         evaluation.facts.push(fact(
             "identity-center-empty-permission-sets",
             "AWS IAM Identity Center permission sets",

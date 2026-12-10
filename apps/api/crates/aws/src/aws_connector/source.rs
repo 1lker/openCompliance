@@ -702,6 +702,16 @@ pub(crate) enum IdentityCenterInstanceStatus {
     Other(String),
 }
 
+/// One AWS Region entry reported on an IAM Identity Center instance
+/// (`InstanceMetadata.Regions[]` / `DescribeInstance.Regions[]`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct IdentityCenterInstanceRegion {
+    pub(crate) region_name: String,
+    pub(crate) is_primary_region: bool,
+    /// Per-Region status (`ACTIVE`, `ADDING`, `REMOVING`, etc.) when reported by AWS.
+    pub(crate) status: Option<String>,
+}
+
 /// One AWS IAM Identity Center instance listed by `sso:ListInstances`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct IdentityCenterInstance {
@@ -709,6 +719,25 @@ pub(crate) struct IdentityCenterInstance {
     pub(crate) identity_store_id: String,
     pub(crate) name: Option<String>,
     pub(crate) status: IdentityCenterInstanceStatus,
+    /// Primary AWS Region of the instance (`InstanceMetadata.PrimaryRegion`), or inferred from
+    /// `Regions[]` where `IsPrimaryRegion == true` when omitted.
+    pub(crate) primary_region: Option<String>,
+    /// Multi-Region replication entries (`InstanceMetadata.Regions[]`) when reported by AWS.
+    pub(crate) regions: Vec<IdentityCenterInstanceRegion>,
+}
+
+/// Details of one AWS IAM Identity Center instance (`sso:DescribeInstance`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct IdentityCenterInstanceDetails {
+    pub(crate) arn: String,
+    pub(crate) identity_store_id: String,
+    pub(crate) status: IdentityCenterInstanceStatus,
+    /// Whether permission sets are enabled (`DescribeInstance.PermissionSetsEnabled`).
+    /// `Some(false)` identifies an Account Instance (or instance without permission sets);
+    /// `Some(true)` confirms permission sets are enabled; `None` means AWS omitted the field.
+    pub(crate) permission_sets_enabled: Option<bool>,
+    pub(crate) primary_region: Option<String>,
+    pub(crate) regions: Vec<IdentityCenterInstanceRegion>,
 }
 
 /// Metadata of one AWS IAM Identity Center permission set (`sso:DescribePermissionSet`).
@@ -1205,6 +1234,13 @@ pub(crate) trait Source: Sync {
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<IdentityCenterInstance>, CallError>> + Send;
+    /// Details of one AWS IAM Identity Center instance (`sso:DescribeInstance`), including
+    /// `PermissionSetsEnabled` to distinguish Account Instances from Organization Instances.
+    fn sso_describe_instance(
+        &self,
+        region: &str,
+        instance_arn: &str,
+    ) -> impl Future<Output = Result<IdentityCenterInstanceDetails, CallError>> + Send;
     /// One page of permission set ARNs in an IAM Identity Center instance
     /// (`sso:ListPermissionSets`).
     fn sso_permission_sets(

@@ -7,12 +7,16 @@
 
 /// Minimum AWS IAM Identity Center permission set `SessionDuration` in whole hours (`PT1H`).
 ///
-/// Source: <https://docs.aws.amazon.com/singlesignon/latest/APIReference/API_PermissionSet.html>
+/// Sources:
+/// - <https://docs.aws.amazon.com/singlesignon/latest/userguide/howtosessionduration.html>
+/// - <https://docs.aws.amazon.com/singlesignon/latest/APIReference/API_PermissionSet.html>
 pub(crate) const IDENTITY_CENTER_MIN_SESSION_HOURS: u32 = 1;
 
 /// Maximum AWS IAM Identity Center permission set `SessionDuration` in whole hours (`PT12H`).
 ///
-/// Source: <https://docs.aws.amazon.com/singlesignon/latest/APIReference/API_PermissionSet.html>
+/// Sources:
+/// - <https://docs.aws.amazon.com/singlesignon/latest/userguide/howtosessionduration.html>
+/// - <https://docs.aws.amazon.com/singlesignon/latest/APIReference/API_PermissionSet.html>
 pub(crate) const IDENTITY_CENTER_MAX_SESSION_HOURS: u32 = 12;
 
 /// Standard clock unit conversions used only with checked arithmetic.
