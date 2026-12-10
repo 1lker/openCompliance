@@ -6,12 +6,13 @@ import { isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
+import { clearToasts } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
+import { REASON_DESCRIPTION } from "./EngagementCommandDialogs";
 import { restrictedExportClassLabel } from "./helpers";
 import { updateAuditEngagementExportRestrictions } from "./transport";
 import { EngagementApiError, type AuditEngagement, type RestrictedExportClass } from "./types";
 
-const MAX_REASON_CHARS = TEXT_MAX;
 const EXPORT_CLASSES: readonly RestrictedExportClass[] = ["document_versions", "check_receipts"];
 
 /**
@@ -35,27 +36,38 @@ export function ExportRestrictionsDialog({
 }) {
   const [classes, setClasses] = useState<RestrictedExportClass[]>(engagement.restrictedExportClasses ?? []);
   const [reason, setReason] = useState("");
+  const [reasonTouched, setReasonTouched] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const controllerRef = useRef<AbortController | null>(null);
 
+  const openKey = isOpen ? engagement.id : null;
+  const [lastOpenKey, setLastOpenKey] = useState(openKey);
+  if (openKey !== lastOpenKey) {
+    setLastOpenKey(openKey);
+    if (openKey !== null) {
+      setClasses(engagement.restrictedExportClasses ?? []);
+      setReason("");
+      setReasonTouched(false);
+      setSubmitted(false);
+      setError("");
+    }
+  }
+
   useEffect(() => {
-    if (!isOpen) return;
-    setClasses(engagement.restrictedExportClasses ?? []);
-    setReason("");
-    setSubmitted(false);
-    setError("");
-  }, [isOpen, engagement.id, engagement.restrictedExportClasses]);
+    if (isOpen) clearToasts();
+  }, [isOpen]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
 
   const trimmedReason = reason.trim();
   const reasonError = !trimmedReason
-    ? "Enter a reason for updating export restrictions."
-    : codePointLength(trimmedReason) > MAX_REASON_CHARS
-      ? `Use up to ${MAX_REASON_CHARS.toLocaleString("en")} characters.`
+    ? "Enter the reason."
+    : codePointLength(trimmedReason) > TEXT_MAX
+      ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.`
       : "";
+  const disabledReason = reasonError || undefined;
 
   async function submit() {
     setSubmitted(true);
@@ -100,13 +112,17 @@ export function ExportRestrictionsDialog({
       onSubmit={() => void submit()}
       submitLabel="Save export restrictions"
       isSubmitting={busy}
+      disabledReason={disabledReason}
       error={error || undefined}
     >
       <CheckboxList
         label="Restrict to redacted derivatives"
         description="Selected record types are served and exported as redacted derivatives only. Unredacted originals are refused for reviewers."
         value={classes}
-        onChange={(values) => setClasses(values as RestrictedExportClass[])}
+        onChange={(values) => {
+          setClasses(values as RestrictedExportClass[]);
+          if (error) setError("");
+        }}
         isDisabled={busy}
       >
         {EXPORT_CLASSES.map((item) => (
@@ -116,15 +132,17 @@ export function ExportRestrictionsDialog({
 
       <TextArea
         label="Reason"
-        description="Recorded in Activity with your name and timestamp."
+        description={REASON_DESCRIPTION}
         value={reason}
         onChange={(value) => {
           setReason(value);
+          setReasonTouched(true);
           if (error) setError("");
         }}
+        onBlur={() => setReasonTouched(true)}
         rows={3}
-        maxLength={MAX_REASON_CHARS}
-        status={submitted && reasonError ? { type: "error", message: reasonError } : undefined}
+        maxLength={TEXT_MAX}
+        status={(submitted || reasonTouched) && reasonError ? { type: "error", message: reasonError } : undefined}
         isDisabled={busy}
       />
     </FormDialog>
