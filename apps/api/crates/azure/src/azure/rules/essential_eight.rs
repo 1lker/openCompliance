@@ -22,7 +22,7 @@ use super::{Evaluation, PRICINGS_READ, properties, rule, version};
 use crate::test_settings::Value as SettingValue;
 use crate::{
     azure::{
-        collect::{Snapshot, resource_name},
+        collect::{Snapshot, normalize_arm_id, resource_name},
         constants,
         groups::{GroupMemberKind, GroupResolutionError},
         routes::action_matches,
@@ -2791,7 +2791,7 @@ pub(super) fn parse_rfc3339(value: &Value) -> Option<DateTime<Utc>> {
         .map(|dt| dt.with_timezone(&Utc))
 }
 
-fn checked_inc(count: &mut usize) -> bool {
+pub(super) fn checked_inc(count: &mut usize) -> bool {
     match count.checked_add(1) {
         Some(next) => {
             *count = next;
@@ -3794,14 +3794,14 @@ pub(crate) fn classify_role(role_definition_id: &str, definitions: &[Value]) -> 
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum TenantGroupReadError {
+pub(super) enum TenantGroupReadError {
     PermissionDenied,
     CredentialExpired,
     RateLimited,
 }
 
 impl TenantGroupReadError {
-    fn from_source(error: SourceError) -> Option<Self> {
+    pub(super) fn from_source(error: SourceError) -> Option<Self> {
         match error {
             SourceError::PermissionDenied => Some(Self::PermissionDenied),
             SourceError::CredentialExpired => Some(Self::CredentialExpired),
@@ -3810,24 +3810,32 @@ impl TenantGroupReadError {
         }
     }
 
-    fn key(self) -> &'static str {
+    pub(super) fn key(self) -> &'static str {
         match self {
             Self::PermissionDenied => "gap-entra-groups-permission-denied",
             Self::CredentialExpired => "gap-entra-groups-credential-expired",
             Self::RateLimited => "gap-entra-groups-rate-limited",
         }
     }
+
+    pub(super) fn log_key(self) -> &'static str {
+        match self {
+            Self::PermissionDenied => "gap-log-entra-groups-permission-denied",
+            Self::CredentialExpired => "gap-log-entra-groups-credential-expired",
+            Self::RateLimited => "gap-log-entra-groups-rate-limited",
+        }
+    }
 }
 
-struct CollapsedEntraGroupGap {
-    error: SourceError,
-    count: usize,
-    first_vault: String,
-    first_group_id: String,
-    first_role_name: String,
+pub(super) struct CollapsedEntraGroupGap {
+    pub(super) error: SourceError,
+    pub(super) count: usize,
+    pub(super) first_target: String,
+    pub(super) first_group_id: String,
+    pub(super) first_role_name: String,
 }
 
-fn describe_entra_group_error(error: SourceError) -> &'static str {
+pub(super) fn describe_entra_group_error(error: SourceError) -> &'static str {
     match error {
         SourceError::PermissionDenied => {
             "Microsoft Entra ID refused to read group members (missing GroupMember.ReadBasic.All permission)"
@@ -3922,10 +3930,36 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, settings: &Settings) -> Evalu
         )
         .collect();
 
-    let any_group_read = snapshot
-        .entra_group_members
-        .values()
-        .any(|group| group.error.is_none() || !group.members.is_empty());
+    let backup_group_ids: HashSet<String> = vaults
+        .iter()
+        .flat_map(|(_, _, _, assignments)| assignments.items.iter())
+        .filter_map(|assignment| {
+            let props = properties(assignment);
+            let is_group = props["principalType"]
+                .as_str()
+                .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("Group"));
+            if !is_group {
+                return None;
+            }
+            let role_def_id = props["roleDefinitionId"].as_str().unwrap_or_default();
+            if !matches!(
+                classify_role(role_def_id, &snapshot.role_definitions.items),
+                RoleAccess::Privileged(_)
+            ) {
+                return None;
+            }
+            props["principalId"]
+                .as_str()
+                .map(normalize)
+                .filter(|pid| !pid.is_empty())
+        })
+        .collect();
+    let any_group_read = backup_group_ids.iter().any(|group_id| {
+        snapshot
+            .entra_group_members
+            .get(group_id)
+            .is_some_and(|group| group.error.is_none() || !group.members.is_empty())
+    });
     let any_direct_assignment = vaults.iter().any(|(_, _, _, assignments)| {
         assignments.items.iter().any(|assignment| {
             let props = properties(assignment);
@@ -4110,7 +4144,7 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, settings: &Settings) -> Evalu
                                                 .or_insert_with(|| CollapsedEntraGroupGap {
                                                     error: *err,
                                                     count: 1,
-                                                    first_vault: vault_name.clone(),
+                                                    first_target: vault_name.clone(),
                                                     first_group_id: principal_id.clone(),
                                                     first_role_name: role_name.clone(),
                                                 });
@@ -4235,12 +4269,12 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, settings: &Settings) -> Evalu
         let detail = if gap.count == 1 {
             format!(
                 "{}: Group {} holds {}; {reason}.",
-                gap.first_vault, gap.first_group_id, gap.first_role_name
+                gap.first_target, gap.first_group_id, gap.first_role_name
             )
         } else {
             format!(
                 "{}: Group {} holds {} (and {} other group assignment(s)); {reason}.",
-                gap.first_vault,
+                gap.first_target,
                 gap.first_group_id,
                 gap.first_role_name,
                 gap.count - 1
@@ -4711,7 +4745,7 @@ pub(super) fn is_windows_vm(vm: &Value) -> bool {
     props["osProfile"]["windowsConfiguration"].is_object()
 }
 
-pub(super) fn dcr_routed_streams(dcr: &Value) -> HashSet<String> {
+fn dcr_routed_streams(dcr: &Value) -> HashSet<String> {
     let props = properties(dcr);
     let law_destinations: HashSet<String> = props["destinations"]["logAnalytics"]
         .as_array()
@@ -5210,7 +5244,13 @@ fn monitor_dcr_windows_event_logging(snapshot: &Snapshot) -> Evaluation {
         .data_collection_rules
         .items
         .iter()
-        .filter_map(|dcr| dcr["id"].as_str().map(|id| (normalize(id), dcr)))
+        .filter_map(|dcr| {
+            dcr["id"]
+                .as_str()
+                .map(normalize_arm_id)
+                .filter(|id| !id.is_empty())
+                .map(|id| (id, dcr))
+        })
         .collect();
     let mut gapped_remote_dcrs: HashSet<String> = HashSet::new();
 
@@ -5247,7 +5287,10 @@ fn monitor_dcr_windows_event_logging(snapshot: &Snapshot) -> Evaluation {
             else {
                 continue;
             };
-            let dcr_id = normalize(raw_dcr_id);
+            let dcr_id = normalize_arm_id(raw_dcr_id);
+            if dcr_id.is_empty() {
+                continue;
+            }
             if let Some(dcr) = dcr_by_id.get(&dcr_id) {
                 routed_xpaths.extend(dcr_routed_xpaths(dcr));
                 has_transcript_log_file |= dcr_routes_powershell_transcripts(dcr);

@@ -414,12 +414,28 @@ fn percent_encode(raw: &str) -> String {
 /// control characters — so raw interpolation would truncate child paths and `api-version` queries.
 /// See Microsoft Learn, Naming rules and restrictions for Azure resources:
 /// https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/resource-name-rules#microsoftsql
-fn encode_resource_id(resource_id: &str) -> String {
+pub(crate) fn encode_resource_id(resource_id: &str) -> String {
     resource_id
         .split('/')
         .map(percent_encode)
         .collect::<Vec<_>>()
         .join("/")
+}
+
+/// Normalizes an Azure Resource Manager ID or scope for case-insensitive comparison.
+pub(crate) fn normalize_arm_id(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed == "/" {
+        return "/".to_owned();
+    }
+    let stripped = trimmed
+        .trim_end_matches(|ch: char| ch == '/' || ch.is_whitespace())
+        .to_ascii_lowercase();
+    if stripped.is_empty() && trimmed.starts_with('/') {
+        "/".to_owned()
+    } else {
+        stripped
+    }
 }
 
 /// URL for listing Recovery Services Restore jobs with RFC 3986 percent-encoded OData `$filter`
@@ -445,10 +461,13 @@ pub fn recovery_restore_jobs_url(
 }
 
 fn valid_dcr_resource_id(raw: &str) -> Option<&str> {
-    let trimmed = raw.trim();
+    let trimmed = raw
+        .trim()
+        .trim_end_matches(|ch: char| ch == '/' || ch.is_whitespace());
     let lower = trimmed.to_ascii_lowercase();
     let valid = lower.starts_with("/subscriptions/")
         && lower.contains("/providers/microsoft.insights/datacollectionrules/")
+        && !lower.ends_with("/providers/microsoft.insights/datacollectionrules")
         && !trimmed.contains('?')
         && !trimmed.contains('#')
         && !trimmed.contains("..")
@@ -590,6 +609,30 @@ pub(crate) async fn snapshot_with_groups(
     as_of: DateTime<Utc>,
     groups: GroupContext<'_>,
 ) -> Snapshot {
+    snapshot_with_subscriptions(
+        fetch,
+        id,
+        tenant,
+        e8_settings,
+        as_of,
+        groups,
+        &[id.to_owned()],
+    )
+    .await
+}
+
+/// Reads every listing for a single subscription while informing cross-subscription collectors of
+/// all subscriptions connected on the same Azure connector.
+#[cfg(test)]
+pub(crate) async fn snapshot_with_subscriptions(
+    fetch: &impl Fetch,
+    id: &str,
+    tenant: &str,
+    e8_settings: &EssentialEightSettings,
+    as_of: DateTime<Utc>,
+    groups: GroupContext<'_>,
+    connected_subscriptions: &[String],
+) -> Snapshot {
     let mut graph_cache = GraphUserCache::default();
     let mut group_run = GroupRun::new(groups);
     snapshot_for_run(
@@ -600,6 +643,7 @@ pub(crate) async fn snapshot_with_groups(
         as_of,
         &mut graph_cache,
         &mut group_run,
+        connected_subscriptions,
     )
     .await
 }
@@ -607,6 +651,7 @@ pub(crate) async fn snapshot_with_groups(
 /// Reads every listing the shipped tests evaluate for one subscription within a run, reusing
 /// `graph_cache` for Microsoft Graph user lookups and `group_run` for Entra ID group resolution
 /// across subscriptions in the same run.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn snapshot_for_run(
     fetch: &impl Fetch,
     id: &str,
@@ -615,6 +660,7 @@ pub(crate) async fn snapshot_for_run(
     as_of: DateTime<Utc>,
     graph_cache: &mut GraphUserCache,
     group_run: &mut GroupRun<'_>,
+    connected_subscriptions: &[String],
 ) -> Snapshot {
     let (subscription, refusal) = subscription(fetch, id, tenant).await;
     if let Some(refusal) = refusal {
@@ -766,7 +812,12 @@ pub(crate) async fn snapshot_for_run(
     let local_dcr_ids: HashSet<String> = data_collection_rules
         .items
         .iter()
-        .filter_map(|dcr| dcr["id"].as_str().map(|id| id.trim().to_ascii_lowercase()))
+        .filter_map(|dcr| {
+            dcr["id"]
+                .as_str()
+                .map(normalize_arm_id)
+                .filter(|id| !id.is_empty())
+        })
         .collect();
     let mut referenced_dcrs = HashMap::new();
     for associations in &dcr_associations {
@@ -778,8 +829,11 @@ pub(crate) async fn snapshot_for_run(
             else {
                 continue;
             };
-            let norm = raw_id.to_ascii_lowercase();
-            if local_dcr_ids.contains(&norm) || referenced_dcrs.contains_key(&norm) {
+            let norm = normalize_arm_id(raw_id);
+            if norm.is_empty()
+                || local_dcr_ids.contains(&norm)
+                || referenced_dcrs.contains_key(&norm)
+            {
                 continue;
             }
             let fetched = match valid_dcr_resource_id(raw_id) {
@@ -816,6 +870,7 @@ pub(crate) async fn snapshot_for_run(
         &data_collection_rules,
         &referenced_dcrs,
         &e8_settings.event_log_immutability,
+        connected_subscriptions,
     )
     .await;
 
@@ -1696,6 +1751,7 @@ mod tests {
             now,
             &mut cache,
             &mut group_run,
+            &[SUB_1.to_owned()],
         )
         .await;
         assert_eq!(fetch.graph_requests().len(), 2);
@@ -1708,6 +1764,7 @@ mod tests {
             now,
             &mut cache,
             &mut group_run,
+            &[SUB_2.to_owned()],
         )
         .await;
         assert_eq!(
@@ -1771,6 +1828,7 @@ mod tests {
             now,
             &mut abort_cache,
             &mut abort_groups,
+            &[SUB_1.to_owned()],
         )
         .await;
         assert_eq!(abort_fetch.graph_requests().len(), 2);
@@ -1783,6 +1841,7 @@ mod tests {
             now,
             &mut abort_cache,
             &mut abort_groups,
+            &[SUB_2.to_owned()],
         )
         .await;
         assert_eq!(abort_fetch.graph_requests().len(), 2);

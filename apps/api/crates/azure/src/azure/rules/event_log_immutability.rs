@@ -21,14 +21,20 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{Evaluation, properties, rule, version};
+use super::{
+    Evaluation,
+    essential_eight::{
+        CollapsedEntraGroupGap, TenantGroupReadError, checked_inc, describe_entra_group_error,
+        is_non_empty_lowercase, normalize, strictly_sorted_unique, to_judged_value,
+    },
+    properties, rule, version,
+};
 use crate::{
     azure::{
-        collect::{Snapshot, resource_name},
+        collect::{Snapshot, normalize_arm_id, resource_name},
         collect_immutability::{
             ADDITIONAL_LOG_RESOURCE_IDS_KEY, LogRoleAccess, assignment_scope_targets,
-            classify_log_role, container_arm_id, container_is_system, normalize_arm_id,
-            valid_log_resource_id,
+            classify_log_role, container_arm_id, container_is_system, valid_log_resource_id,
         },
         groups::{GroupMemberKind, GroupResolutionError},
         source::SourceError,
@@ -81,7 +87,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Lock time-based WORM immutability (state Locked) with allowProtectedAppendWrites (or allowProtectedAppendWritesAll) enabled and compliant retention on every event log blob container, set Log Analytics workspace retentionInDays to at least the required minimum with immediatePurgeDataOn30Days disabled, apply a CanNotDelete or ReadOnly management lock covering every log storage account and Log Analytics workspace, and restrict Data Purger, Log Analytics Contributor, Monitoring Contributor, Contributor, Owner, User Access Administrator, Storage Account Contributor, Storage Blob Data Owner/Contributor, and custom log-purge/delete RBAC roles to Approved log admin principals. Configure Minimum event log retention (min_retention_days), Approved log admin principals (approved_log_admin_principals), and any optional Additional event log resource IDs (additional_log_resource_ids) on this test's Settings page.",
     versions: &[version(
         RULE,
-        "Discovers event log Storage Accounts and Log Analytics workspaces from subscription diagnostic settings, Azure Monitor Data Collection Rules, and optional Additional event log resource IDs (additional_log_resource_ids). Checks that each log Storage Account blob container enforces a Locked WORM immutability policy (immutabilityPolicies/default) with allowProtectedAppendWrites or allowProtectedAppendWritesAll enabled and retention meeting Minimum event log retention (min_retention_days), that each Log Analytics workspace meets min_retention_days with immediatePurgeDataOn30Days disabled, that a CanNotDelete or ReadOnly management lock covers every log resource, and that only Approved log admin principals (approved_log_admin_principals) — including transitive Microsoft Entra ID group members when Entra ID is connected — hold purge, delete, lock-modification, or diagnostic-setting modification RBAC roles (ISM-1815). Records settings and judged inputs for offline replay.",
+        "Checks that Azure event log stores enforce locked retention, deletion locks, and approved log admins. Discovers event log Storage Accounts and Log Analytics workspaces from subscription diagnostic settings, Azure Monitor Data Collection Rules, and optional Additional event log resource IDs (additional_log_resource_ids). Checks that each log Storage Account blob container enforces a Locked WORM immutability policy (immutabilityPolicies/default) with allowProtectedAppendWrites or allowProtectedAppendWritesAll enabled and retention meeting Minimum event log retention (min_retention_days), that each Log Analytics workspace meets min_retention_days with immediatePurgeDataOn30Days disabled, that a CanNotDelete or ReadOnly management lock covers every log resource, and that only Approved log admin principals (approved_log_admin_principals) — including transitive Microsoft Entra ID group members when Entra ID is connected — hold purge, delete, lock-modification, or diagnostic-setting modification RBAC roles (ISM-1815). Records settings and judged inputs for offline replay.",
         "At least one in-subscription event log Storage Account or Log Analytics workspace is verified, every log container enforces Locked WORM immutability with protected append writes and retention at or above min_retention_days, every Log Analytics workspace meets min_retention_days without immediatePurgeDataOn30Days, every log resource is covered by a CanNotDelete or ReadOnly management lock, and only approved_log_admin_principals hold privileged purge/delete/modify RBAC roles with zero unexpanded groups.",
         "Any log blob container has an Unlocked or absent immutability policy, lacks allowProtectedAppendWrites/allowProtectedAppendWritesAll, or has retention below min_retention_days; any Log Analytics workspace enables immediatePurgeDataOn30Days or has retention below min_retention_days; any log resource lacks a CanNotDelete or ReadOnly management lock; or any unapproved principal holds purge, delete, lock, or diagnostic-setting modification RBAC privileges.",
         "Either min_retention_days or approved_log_admin_principals is unset on this test's Settings page, no active diagnostic settings or log resources are configured in the subscription, a diagnostic setting or DCR points to a cross-subscription destination, an unexpanded Entra ID group or ForeignGroup holds a privileged log role, a custom role definition could not be resolved, or any ARM listing or read failed (403, 401, 429 beyond retry budget, or incomplete nextLink pagination).",
@@ -157,32 +163,6 @@ pub(crate) fn approved_log_admins_configured(settings: &Settings) -> bool {
         .is_some_and(|setting| !matches!(setting.state, State::Unset))
 }
 
-fn to_judged_value<T: Serialize>(value: &T) -> Value {
-    serde_json::to_value(value).unwrap_or(Value::Null)
-}
-
-fn strictly_sorted_unique<T: Ord>(items: &[T]) -> bool {
-    items.windows(2).all(|pair| pair[0] < pair[1])
-}
-
-fn is_non_empty_lowercase(value: &str) -> bool {
-    !value.is_empty() && !value.bytes().any(|byte| byte.is_ascii_uppercase())
-}
-
-fn checked_inc(count: &mut usize) -> bool {
-    match count.checked_add(1) {
-        Some(next) => {
-            *count = next;
-            true
-        }
-        None => false,
-    }
-}
-
-fn normalize_lower(raw: &str) -> String {
-    raw.trim().to_ascii_lowercase()
-}
-
 fn non_empty_str(value: &Value) -> Option<&str> {
     value.as_str().map(str::trim).filter(|s| !s.is_empty())
 }
@@ -238,6 +218,13 @@ impl EventLogImmutabilityInputs {
                 && !self.has_unidentified_direct_principal
                 && !self.has_unresolved_rbac;
         }
+        let has_retention_or_blocker = self.min_observed_retention_days.is_some()
+            || self.any_missing_retention_days
+            || self.has_unconditional_failure
+            || self.has_unconditional_undecided;
+        if !has_retention_or_blocker {
+            return false;
+        }
         let principals_valid = strictly_sorted_unique(&self.privileged_principals)
             && self
                 .privileged_principals
@@ -292,15 +279,12 @@ fn judge_event_log_immutability(judged: &Judged<'_>) -> Option<Outcome> {
 
     match judged.settings.names(APPROVED_LOG_ADMIN_PRINCIPALS.key) {
         Some(approved) => {
-            let approved_set: HashSet<String> = approved
-                .into_iter()
-                .map(|id| normalize_lower(&id))
-                .collect();
+            let approved: HashSet<String> = approved.into_iter().map(|p| normalize(&p)).collect();
             if inputs.has_unidentified_direct_principal
                 || inputs
                     .privileged_principals
                     .iter()
-                    .any(|pid| !approved_set.contains(pid))
+                    .any(|pid| !approved.contains(pid))
             {
                 failed = true;
             }
@@ -416,64 +400,12 @@ fn describe_account_versioned_immutability(account: &Value) -> String {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum TenantGroupReadError {
-    PermissionDenied,
-    CredentialExpired,
-    RateLimited,
-}
-
-impl TenantGroupReadError {
-    fn from_source(error: SourceError) -> Option<Self> {
-        match error {
-            SourceError::PermissionDenied => Some(Self::PermissionDenied),
-            SourceError::CredentialExpired => Some(Self::CredentialExpired),
-            SourceError::RateLimited => Some(Self::RateLimited),
-            _ => None,
-        }
-    }
-
-    fn key(self) -> &'static str {
-        match self {
-            Self::PermissionDenied => "gap-log-entra-groups-permission-denied",
-            Self::CredentialExpired => "gap-log-entra-groups-credential-expired",
-            Self::RateLimited => "gap-log-entra-groups-rate-limited",
-        }
-    }
-}
-
-struct CollapsedEntraGroupGap {
-    error: SourceError,
-    count: usize,
-    first_scope: String,
-    first_group_id: String,
-    first_role_name: String,
-}
-
-fn describe_entra_group_error(error: SourceError) -> &'static str {
-    match error {
-        SourceError::PermissionDenied => {
-            "Microsoft Entra ID refused to read group members (missing GroupMember.ReadBasic.All permission)"
-        }
-        SourceError::NotFound => "the group was not found in Microsoft Entra ID",
-        SourceError::CredentialExpired => {
-            "the Microsoft Entra ID credential expired or was invalid"
-        }
-        SourceError::RateLimited => "Microsoft Graph rate-limited the group member read",
-        SourceError::PaginationGap => {
-            "the Microsoft Entra ID transitive member listing was incomplete"
-        }
-        SourceError::Unavailable => {
-            "Microsoft Entra ID could not be reached or returned an unexpected response while reading group members"
-        }
-        SourceError::ProviderNotRegistered => {
-            "Microsoft Entra ID group member reads are not available for this tenant"
-        }
-    }
-}
-
 fn record_min_retention(slot: &mut Option<u32>, days: u32) {
     *slot = Some(slot.map_or(days, |current| current.min(days)));
+}
+
+fn is_inactive_policy_state(state: &str) -> bool {
+    state.eq_ignore_ascii_case("Deleted") || state.eq_ignore_ascii_case("Disabled")
 }
 
 #[derive(Clone, Copy)]
@@ -520,10 +452,6 @@ fn evaluate_immutability_policy_props(
         allow_append_all.map_or("not set", |b| if b { "true" } else { "false" }),
     );
 
-    if let Some(days) = period_opt {
-        record_min_retention(&mut state.min_observed_retention_days, days);
-    }
-
     match state_raw {
         Some(st) if st.eq_ignore_ascii_case("Locked") => {
             let mut failed_here = false;
@@ -538,6 +466,7 @@ fn evaluate_immutability_policy_props(
             }
             match period_opt {
                 Some(days) => {
+                    record_min_retention(&mut state.min_observed_retention_days, days);
                     if let Some(min_days) = ctx.min_retention
                         && days < u32::from(min_days)
                     {
@@ -604,6 +533,22 @@ fn evaluate_immutability_policy_props(
                     ctx.container_name,
                     ctx.container_display_id,
                     ctx.sa_iswv_desc,
+                    ctx.lock_summary,
+                ),
+            ));
+        }
+        Some(st) if is_inactive_policy_state(st) => {
+            state.has_unconditional_failure = true;
+            eval.fail();
+            state.failing_rows.push((
+                ctx.obs_key.to_owned(),
+                "Missing log container immutability".to_owned(),
+                format!(
+                    "{} ({}, {}): {policy_summary} — time-based WORM immutability policy is {st} and not active (storage account {}). Locks: {}.",
+                    ctx.container_name,
+                    ctx.container_display_id,
+                    ctx.sa_iswv_desc,
+                    ctx.sa_display,
                     ctx.lock_summary,
                 ),
             ));
@@ -727,6 +672,7 @@ pub(super) fn evaluate(
             && data.malformed_destinations.is_empty()
             && snapshot.diagnostic_settings.gap.is_none()
             && snapshot.data_collection_rules.gap.is_none()
+            && state.undecided_rows.is_empty()
         {
             eval.fact(
                 "no-log-resources".to_owned(),
@@ -942,7 +888,9 @@ pub(super) fn evaluate(
                 match sc.immutability_policies.get(&cid_key) {
                     Some(Ok(policy_val)) => {
                         let p_props = properties(policy_val);
-                        if non_empty_str(&p_props["state"]).is_none()
+                        let p_state = non_empty_str(&p_props["state"]);
+                        let policy_inactive = p_state.is_none_or(is_inactive_policy_state);
+                        if policy_inactive
                             && has_policy_flag == Some(false)
                             && container_versioning_enabled
                             && account_iswv_enabled
@@ -1176,7 +1124,7 @@ pub(super) fn evaluate(
     if let Some(approved_list) = &approved_admins {
         let approved_set: HashSet<String> = approved_list
             .iter()
-            .map(|principal| normalize_lower(principal))
+            .map(|principal| normalize(principal))
             .collect();
 
         for (a_idx, assignment) in snapshot
@@ -1207,7 +1155,7 @@ pub(super) fn evaluate(
 
             let principal_id = props["principalId"]
                 .as_str()
-                .map(normalize_lower)
+                .map(normalize)
                 .unwrap_or_default();
             let principal_type = non_empty_str(&props["principalType"]).unwrap_or("Unknown");
             let role_def_id = props["roleDefinitionId"].as_str().unwrap_or_default();
@@ -1323,7 +1271,7 @@ pub(super) fn evaluate(
                                                 .or_insert_with(|| CollapsedEntraGroupGap {
                                                     error: *err,
                                                     count: 1,
-                                                    first_scope: scope.to_owned(),
+                                                    first_target: scope.to_owned(),
                                                     first_group_id: principal_id.clone(),
                                                     first_role_name: role_name.clone(),
                                                 });
@@ -1351,7 +1299,7 @@ pub(super) fn evaluate(
                                 } else {
                                     let mut group_had_approved = false;
                                     for (m_idx, member) in group.members.iter().enumerate() {
-                                        let member_id_norm = normalize_lower(&member.id);
+                                        let member_id_norm = normalize(&member.id);
                                         let key_id = if member_id_norm.is_empty() {
                                             "unknown"
                                         } else {
@@ -1453,19 +1401,19 @@ pub(super) fn evaluate(
         let detail = if gap.count == 1 {
             format!(
                 "Group {} holds {} at scope {}; {reason}.",
-                gap.first_group_id, gap.first_role_name, gap.first_scope
+                gap.first_group_id, gap.first_role_name, gap.first_target
             )
         } else {
             format!(
                 "Group {} holds {} at scope {} (and {} other group assignment(s)); {reason}.",
                 gap.first_group_id,
                 gap.first_role_name,
-                gap.first_scope,
+                gap.first_target,
                 gap.count.saturating_sub(1)
             )
         };
         eval.fact(
-            kind.key().to_owned(),
+            kind.log_key().to_owned(),
             "Unexpanded group role assignment",
             detail,
         );
@@ -1536,6 +1484,7 @@ mod tests {
     use std::collections::{BTreeMap, HashMap, HashSet};
 
     use chrono::{TimeZone, Utc};
+    use reqwest::StatusCode;
     use serde_json::{Value, json};
 
     use super::*;
@@ -1551,7 +1500,7 @@ mod tests {
                 GroupMembers, GroupResolutionError,
             },
             rules::{self, EssentialEightSettings},
-            source::{Fetch, RESOURCE_MANAGER, SourceError},
+            source::{self, Fetch, RESOURCE_MANAGER, SourceError},
         },
         connector_contract::{CheckResult, CoverageReason, CoverageState, Outcome, portable},
         test_settings::{Settings, Value as SettingValue},
@@ -2285,6 +2234,15 @@ mod tests {
             ),
         ] {
             for target_url in [
+                sub_provider_url(
+                    "Microsoft.Insights/diagnosticSettings",
+                    collect::DIAGNOSTIC_SETTINGS_API,
+                ),
+                sub_provider_url(
+                    "Microsoft.Insights/dataCollectionRules",
+                    collect::MONITOR_DCR_API,
+                ),
+                sub_provider_url("Microsoft.Storage/storageAccounts", collect::STORAGE_API),
                 workspaces_url(SUB),
                 locks_url(SUB),
                 blob_containers_url(SA_ID),
@@ -2315,6 +2273,53 @@ mod tests {
                 );
                 assert_replays(&check);
             }
+
+            // VM-associated cross-subscription DCR read error -> InsufficientEvidence.
+            let mut fetch = compliant_fetch();
+            let vm_id = format!(
+                "/subscriptions/{SUB}/resourceGroups/rg-logs/providers/Microsoft.Compute/virtualMachines/vm-logs"
+            );
+            let remote_dcr_id = format!(
+                "/subscriptions/{OTHER_SUB}/resourceGroups/rg-central/providers/Microsoft.Insights/dataCollectionRules/dcr-central"
+            );
+            let dcr_api = collect::MONITOR_DCR_API;
+            fetch.list(
+                "Microsoft.Compute/virtualMachines",
+                collect::COMPUTE_API,
+                json!([{ "id": vm_id, "name": "vm-logs" }]),
+            );
+            fetch.set(
+                format!(
+                    "{RESOURCE_MANAGER}{vm_id}/providers/Microsoft.Insights/dataCollectionRuleAssociations?api-version={dcr_api}"
+                ),
+                Ok(json!({
+                    "value": [{
+                        "id": format!("{vm_id}/providers/Microsoft.Insights/dataCollectionRuleAssociations/assoc-central"),
+                        "name": "assoc-central",
+                        "properties": { "dataCollectionRuleId": remote_dcr_id }
+                    }]
+                })),
+            );
+            fetch.set(
+                format!("{RESOURCE_MANAGER}{remote_dcr_id}?api-version={dcr_api}"),
+                Err(err),
+            );
+            let check = run_check(&fetch, compliant_settings(), GroupContext::NotConfigured).await;
+            assert_eq!(
+                check.outcome(),
+                Outcome::InsufficientEvidence,
+                "{err:?} on referenced DCR must never pass"
+            );
+            assert!(
+                check
+                    .collection()
+                    .coverage
+                    .reasons()
+                    .contains(&expected_reason),
+                "{err:?} on referenced DCR expected reason {expected_reason:?}, got {:?}",
+                check.collection().coverage.reasons()
+            );
+            assert_replays(&check);
         }
 
         // Truncated nextLink (repeated link => PaginationGap) on workspaces -> InsufficientEvidence.
@@ -2683,6 +2688,26 @@ mod tests {
         };
         assert_eq!(judge_event_log_immutability(&unsorted), None);
 
+        // Missing minObservedRetentionDays with all failure/undecided flags false must be rejected.
+        let missing_retention = Judged {
+            settings: settings.clone(),
+            judged: &json!({
+                "kind": "evaluated",
+                "data": {
+                    "logResourcesPresent": true,
+                    "hasUnconditionalFailure": false,
+                    "hasUnconditionalUndecided": false,
+                    "minObservedRetentionDays": null,
+                    "anyMissingRetentionDays": false,
+                    "privilegedPrincipals": [ADMIN_1],
+                    "hasUnidentifiedDirectPrincipal": false,
+                    "hasUnresolvedRbac": false
+                }
+            }),
+            finished_at: fixed_now(),
+        };
+        assert_eq!(judge_event_log_immutability(&missing_retention), None);
+
         // Changing min_retention_days in replayed settings re-judges accurately.
         let stricter = Settings::defaults(PARAMETERS.parameters)
             .with_for(
@@ -2726,5 +2751,810 @@ mod tests {
             }),
             Some(Outcome::Failed)
         );
+    }
+
+    #[tokio::test]
+    async fn deleted_disabled_account_iswv_and_unknown_state_replay_parity() {
+        // Case A: container hasImmutabilityPolicy=false and immutabilityPolicies/default returns
+        // HTTP 200 state="Deleted", period=0 with no account-level ISWV policy -> Failed + replays.
+        let mut fetch_deleted = compliant_fetch();
+        fetch_deleted.set(
+            blob_containers_url(SA_ID),
+            Ok(json!({
+                "value": [{
+                    "id": CONTAINER_ID,
+                    "name": "insights-activity-logs",
+                    "properties": { "hasImmutabilityPolicy": false }
+                }]
+            })),
+        );
+        fetch_deleted.set(
+            container_immutability_policy_url(CONTAINER_ID),
+            Ok(json!({
+                "id": format!("{CONTAINER_ID}/immutabilityPolicies/default"),
+                "name": "default",
+                "properties": {
+                    "state": "Deleted",
+                    "immutabilityPeriodSinceCreationInDays": 0
+                }
+            })),
+        );
+        let check_deleted = run_check(
+            &fetch_deleted,
+            compliant_settings(),
+            GroupContext::NotConfigured,
+        )
+        .await;
+        assert_eq!(check_deleted.outcome(), Outcome::Failed);
+        assert_replays(&check_deleted);
+
+        // Case B: account-level ISWV policy state="Disabled", period=0 -> Failed + replays.
+        let mut fetch_disabled = compliant_fetch();
+        fetch_disabled.list(
+            "Microsoft.Storage/storageAccounts",
+            collect::STORAGE_API,
+            json!([{
+                "id": SA_ID,
+                "name": "nwlogarchive",
+                "properties": {
+                    "immutableStorageWithVersioning": {
+                        "enabled": true,
+                        "immutabilityPolicy": {
+                            "state": "Disabled",
+                            "immutabilityPeriodSinceCreationInDays": 0
+                        }
+                    }
+                }
+            }]),
+        );
+        fetch_disabled.set(
+            blob_containers_url(SA_ID),
+            Ok(json!({
+                "value": [{
+                    "id": CONTAINER_ID,
+                    "name": "insights-activity-logs",
+                    "properties": {
+                        "hasImmutabilityPolicy": false,
+                        "immutableStorageWithVersioning": { "enabled": true }
+                    }
+                }]
+            })),
+        );
+        fetch_disabled.set(
+            container_immutability_policy_url(CONTAINER_ID),
+            Ok(json!({
+                "id": format!("{CONTAINER_ID}/immutabilityPolicies/default"),
+                "name": "default",
+                "properties": {}
+            })),
+        );
+        let check_disabled = run_check(
+            &fetch_disabled,
+            compliant_settings(),
+            GroupContext::NotConfigured,
+        )
+        .await;
+        assert_eq!(check_disabled.outcome(), Outcome::Failed);
+        assert_replays(&check_disabled);
+
+        // Case C: container policy state="Deleted" with hasImmutabilityPolicy=false falls back to
+        // locked account-level ISWV policy -> Passed + replays.
+        let mut fetch_fallback = compliant_fetch();
+        fetch_fallback.list(
+            "Microsoft.Storage/storageAccounts",
+            collect::STORAGE_API,
+            json!([{
+                "id": SA_ID,
+                "name": "nwlogarchive",
+                "properties": {
+                    "immutableStorageWithVersioning": {
+                        "enabled": true,
+                        "immutabilityPolicy": {
+                            "state": "Locked",
+                            "immutabilityPeriodSinceCreationInDays": 365,
+                            "allowProtectedAppendWrites": true
+                        }
+                    }
+                }
+            }]),
+        );
+        fetch_fallback.set(
+            blob_containers_url(SA_ID),
+            Ok(json!({
+                "value": [{
+                    "id": CONTAINER_ID,
+                    "name": "insights-activity-logs",
+                    "properties": {
+                        "hasImmutabilityPolicy": false,
+                        "immutableStorageWithVersioning": { "enabled": true }
+                    }
+                }]
+            })),
+        );
+        fetch_fallback.set(
+            container_immutability_policy_url(CONTAINER_ID),
+            Ok(json!({
+                "id": format!("{CONTAINER_ID}/immutabilityPolicies/default"),
+                "name": "default",
+                "properties": {
+                    "state": "Deleted",
+                    "immutabilityPeriodSinceCreationInDays": 0
+                }
+            })),
+        );
+        let check_fallback = run_check(
+            &fetch_fallback,
+            compliant_settings(),
+            GroupContext::NotConfigured,
+        )
+        .await;
+        assert_eq!(check_fallback.outcome(), Outcome::Passed);
+        assert_replays(&check_fallback);
+
+        // Case D: unrecognized state with period=0 < min_retention_days -> live and replay both
+        // stay InsufficientEvidence (min_observed_retention_days must not be poisoned).
+        let mut fetch_unknown = compliant_fetch();
+        fetch_unknown.set(
+            container_immutability_policy_url(CONTAINER_ID),
+            Ok(json!({
+                "id": format!("{CONTAINER_ID}/immutabilityPolicies/default"),
+                "name": "default",
+                "properties": {
+                    "state": "PendingExternalReview",
+                    "immutabilityPeriodSinceCreationInDays": 0
+                }
+            })),
+        );
+        let check_unknown = run_check(
+            &fetch_unknown,
+            compliant_settings(),
+            GroupContext::NotConfigured,
+        )
+        .await;
+        assert_eq!(check_unknown.outcome(), Outcome::InsufficientEvidence);
+        assert_replays(&check_unknown);
+    }
+
+    #[tokio::test]
+    async fn storage_account_contributor_fails_workspace_only_subscription_and_resolves_entra_group()
+     {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        const STORAGE_ACCOUNT_CONTRIB_GUID: &str = "17d1049b-9a84-46fb-8f53-869881c3d3ab";
+
+        struct CountingGroups {
+            calls: AtomicUsize,
+            groups: HashMap<String, GroupMembers>,
+        }
+
+        impl CountingGroups {
+            fn new() -> Self {
+                Self {
+                    calls: AtomicUsize::new(0),
+                    groups: HashMap::new(),
+                }
+            }
+
+            fn set(&mut self, group_id: &str, members: GroupMembers) {
+                self.groups
+                    .insert(group_id.trim().to_ascii_lowercase(), members);
+            }
+
+            fn calls(&self) -> usize {
+                self.calls.load(Ordering::SeqCst)
+            }
+        }
+
+        impl GroupDirectory for CountingGroups {
+            fn tenant_for(&self, _workspace: &str) -> Option<&str> {
+                Some(TENANT)
+            }
+
+            fn resolve_groups<'a>(
+                &'a self,
+                _workspace: &'a str,
+                group_ids: &'a [String],
+            ) -> BoxFuture<'a, BTreeMap<String, GroupMembers>> {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                let mut out = BTreeMap::new();
+                for id in group_ids {
+                    let norm = id.trim().to_ascii_lowercase();
+                    if let Some(members) = self.groups.get(&norm) {
+                        out.insert(norm, members.clone());
+                    }
+                }
+                Box::pin(async move { out })
+            }
+        }
+
+        // Workspace-only diagnostic setting (no storageAccountId).
+        let mut fetch = compliant_fetch();
+        fetch.list(
+            "Microsoft.Insights/diagnosticSettings",
+            collect::DIAGNOSTIC_SETTINGS_API,
+            json!([{
+                "name": "export-ws-only",
+                "properties": {
+                    "workspaceId": WS_ID,
+                    "logs": [{ "categoryGroup": "allLogs", "enabled": true }]
+                }
+            }]),
+        );
+
+        // Case A: direct Storage Account Contributor at subscription scope -> Failed.
+        fetch.set(
+            collect::subscription_all_role_assignments_url(SUB),
+            Ok(json!({
+                "value": [
+                    role_assignment(
+                        "a-ok",
+                        ADMIN_1,
+                        "User",
+                        OWNER_GUID,
+                        &format!("/subscriptions/{SUB}"),
+                    ),
+                    role_assignment(
+                        "a-sac",
+                        UNAPPROVED,
+                        "User",
+                        STORAGE_ACCOUNT_CONTRIB_GUID,
+                        &format!("/subscriptions/{SUB}"),
+                    )
+                ]
+            })),
+        );
+        let check_direct =
+            run_check(&fetch, compliant_settings(), GroupContext::NotConfigured).await;
+        assert_eq!(check_direct.outcome(), Outcome::Failed);
+        assert_replays(&check_direct);
+
+        // Case B: Entra group holding Storage Account Contributor at subscription scope ->
+        // group is resolved and unapproved member fails.
+        fetch.set(
+            collect::subscription_all_role_assignments_url(SUB),
+            Ok(json!({
+                "value": [
+                    role_assignment(
+                        "a-ok",
+                        ADMIN_1,
+                        "User",
+                        OWNER_GUID,
+                        &format!("/subscriptions/{SUB}"),
+                    ),
+                    role_assignment(
+                        "a-sac-grp",
+                        GROUP_1,
+                        "Group",
+                        STORAGE_ACCOUNT_CONTRIB_GUID,
+                        &format!("/subscriptions/{SUB}"),
+                    )
+                ]
+            })),
+        );
+        let mut dir = CountingGroups::new();
+        dir.set(
+            GROUP_1,
+            GroupMembers::resolved(vec![GroupMember {
+                id: UNAPPROVED.to_owned(),
+                kind: GroupMemberKind::User,
+                display_name: Some("Unauthorized Storage Admin".to_owned()),
+            }]),
+        );
+        let check_group = run_check(
+            &fetch,
+            compliant_settings(),
+            GroupContext::Connected {
+                directory: &dir,
+                workspace: "northwind",
+            },
+        )
+        .await;
+        assert_eq!(check_group.outcome(), Outcome::Failed);
+        assert_eq!(dir.calls(), 1);
+        assert_replays(&check_group);
+
+        // Case C (negative control): Storage Account Contributor scoped strictly to WS_ID
+        // (no storage or diagnosticSettings target) -> Passed.
+        fetch.set(
+            collect::subscription_all_role_assignments_url(SUB),
+            Ok(json!({
+                "value": [
+                    role_assignment(
+                        "a-ok",
+                        ADMIN_1,
+                        "User",
+                        OWNER_GUID,
+                        &format!("/subscriptions/{SUB}"),
+                    ),
+                    role_assignment(
+                        "a-sac-ws",
+                        UNAPPROVED,
+                        "User",
+                        STORAGE_ACCOUNT_CONTRIB_GUID,
+                        WS_ID,
+                    )
+                ]
+            })),
+        );
+        let check_ws_scope =
+            run_check(&fetch, compliant_settings(), GroupContext::NotConfigured).await;
+        assert_eq!(check_ws_scope.outcome(), Outcome::Passed);
+        assert_replays(&check_ws_scope);
+    }
+
+    #[tokio::test]
+    async fn storage_sas_blob_services_write_and_super_user_rbac_actions_fail() {
+        const DATA_SHARE_CONTRIB_GUID: &str = "35c49d44-ccc1-4b18-8267-cfb3bacdd396";
+        const CUSTOM_SAS_GUID: &str = "11111111-aaaa-4bbb-8ccc-000000000001";
+        const CUSTOM_BLOB_SVC_GUID: &str = "11111111-aaaa-4bbb-8ccc-000000000002";
+        const CUSTOM_IMMUTABLE_SU_GUID: &str = "11111111-aaaa-4bbb-8ccc-000000000003";
+        const CUSTOM_BLOB_SU_GUID: &str = "11111111-aaaa-4bbb-8ccc-000000000004";
+
+        let cases = [
+            (
+                "Storage DataShare Contributor",
+                DATA_SHARE_CONTRIB_GUID,
+                "BuiltInRole",
+                json!({
+                    "actions": [
+                        "Microsoft.Storage/storageAccounts/listAccountSas/action",
+                        "Microsoft.Storage/storageAccounts/listServiceSas/action"
+                    ],
+                    "notActions": [],
+                    "dataActions": [],
+                    "notDataActions": []
+                }),
+            ),
+            (
+                "Custom Service SAS Minter",
+                CUSTOM_SAS_GUID,
+                "CustomRole",
+                json!({
+                    "actions": ["Microsoft.Storage/storageAccounts/listServiceSas/action"],
+                    "notActions": [],
+                    "dataActions": [],
+                    "notDataActions": []
+                }),
+            ),
+            (
+                "Custom Blob Service Writer",
+                CUSTOM_BLOB_SVC_GUID,
+                "CustomRole",
+                json!({
+                    "actions": ["Microsoft.Storage/storageAccounts/blobServices/write"],
+                    "notActions": [],
+                    "dataActions": [],
+                    "notDataActions": []
+                }),
+            ),
+            (
+                "Custom Immutable SuperUser",
+                CUSTOM_IMMUTABLE_SU_GUID,
+                "CustomRole",
+                json!({
+                    "actions": [],
+                    "notActions": [],
+                    "dataActions": [
+                        "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/immutableStorage/runAsSuperUser/action"
+                    ],
+                    "notDataActions": []
+                }),
+            ),
+            (
+                "Custom Blob SuperUser",
+                CUSTOM_BLOB_SU_GUID,
+                "CustomRole",
+                json!({
+                    "actions": [],
+                    "notActions": [],
+                    "dataActions": [
+                        "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/runAsSuperUser/action"
+                    ],
+                    "notDataActions": []
+                }),
+            ),
+        ];
+
+        for (role_name, role_guid, role_type, permission) in cases {
+            let mut fetch = compliant_fetch();
+            fetch.list(
+                "Microsoft.Authorization/roleDefinitions",
+                collect::PERMISSIONS_API,
+                json!([{
+                    "id": format!("/subscriptions/{SUB}/providers/Microsoft.Authorization/roleDefinitions/{role_guid}"),
+                    "name": role_guid,
+                    "properties": {
+                        "roleName": role_name,
+                        "type": role_type,
+                        "permissions": [permission]
+                    }
+                }]),
+            );
+            fetch.set(
+                collect::subscription_all_role_assignments_url(SUB),
+                Ok(json!({
+                    "value": [
+                        role_assignment("a-ok", ADMIN_1, "User", OWNER_GUID, &format!("/subscriptions/{SUB}")),
+                        role_assignment("a-bad", UNAPPROVED, "User", role_guid, SA_ID)
+                    ]
+                })),
+            );
+            let check = run_check(&fetch, compliant_settings(), GroupContext::NotConfigured).await;
+            assert_eq!(check.outcome(), Outcome::Failed, "{role_name} must fail");
+            assert_replays(&check);
+        }
+    }
+
+    #[tokio::test]
+    async fn additional_log_resource_ids_unconnected_sub_is_undecided_and_connected_sub_defers() {
+        let other_sa = format!(
+            "/subscriptions/{OTHER_SUB}/resourceGroups/rg-entra/providers/Microsoft.Storage/storageAccounts/entraarchive"
+        );
+        let settings = compliant_settings().with_for(
+            PARAMETERS.parameters,
+            ADDITIONAL_LOG_RESOURCE_IDS.key,
+            SettingValue::Names {
+                names: vec![other_sa],
+            },
+        );
+        let fetch = compliant_fetch();
+
+        // Case A: single connected subscription [SUB] -> InsufficientEvidence naming the setting
+        // and target subscription.
+        let check_unconnected =
+            run_check(&fetch, settings.clone(), GroupContext::NotConfigured).await;
+        assert_eq!(check_unconnected.outcome(), Outcome::InsufficientEvidence);
+        assert!(check_unconnected.observations().iter().any(|obs| {
+            obs.detail.contains(ADDITIONAL_LOG_RESOURCE_IDS.key) && obs.detail.contains(OTHER_SUB)
+        }));
+        assert_replays(&check_unconnected);
+
+        // Case B: multi-subscription connector with [SUB, OTHER_SUB] -> SUB defers OTHER_SUB
+        // resource and passes.
+        let mut e8 = EssentialEightSettings::defaults();
+        e8.event_log_immutability = settings;
+        let connected = [SUB.to_owned(), OTHER_SUB.to_owned()];
+        let snap = collect::snapshot_with_subscriptions(
+            &fetch,
+            SUB,
+            TENANT,
+            &e8,
+            fixed_now(),
+            GroupContext::NotConfigured,
+            &connected,
+        )
+        .await;
+        let results = rules::results(
+            "northwind",
+            &snap,
+            &Parameters::default(),
+            &e8,
+            fixed_now(),
+            fixed_now(),
+        );
+        let check_connected = results
+            .into_iter()
+            .find(|r| r.collection().rule.id == RULE.id)
+            .expect("event_log_immutability result present");
+        assert_eq!(check_connected.outcome(), Outcome::Passed);
+        assert_replays(&check_connected);
+    }
+
+    #[tokio::test]
+    async fn inactive_diagnostic_settings_and_unrouted_dcrs_are_not_active_destinations() {
+        // Diagnostic setting with logs: [] or omitted logs is not active.
+        for diag_setting in [
+            json!({
+                "name": "empty-logs",
+                "properties": {
+                    "workspaceId": WS_ID,
+                    "logs": []
+                }
+            }),
+            json!({
+                "name": "omitted-logs",
+                "properties": {
+                    "workspaceId": WS_ID
+                }
+            }),
+        ] {
+            let mut fetch = compliant_fetch();
+            fetch.list(
+                "Microsoft.Insights/diagnosticSettings",
+                collect::DIAGNOSTIC_SETTINGS_API,
+                json!([diag_setting]),
+            );
+            let check = run_check(&fetch, compliant_settings(), GroupContext::NotConfigured).await;
+            assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+            assert!(
+                check
+                    .observations()
+                    .iter()
+                    .any(|obs| obs.key == "no-log-resources")
+            );
+            assert_replays(&check);
+        }
+
+        // DCR with dataFlows: [], omitted dataFlows, or unnamed destination is not active.
+        for dcr in [
+            json!({
+                "id": format!("/subscriptions/{SUB}/resourceGroups/rg-logs/providers/Microsoft.Insights/dataCollectionRules/dcr-empty-flows"),
+                "name": "dcr-empty-flows",
+                "properties": {
+                    "destinations": {
+                        "logAnalytics": [{ "name": "law-dest", "workspaceResourceId": WS_ID }]
+                    },
+                    "dataFlows": []
+                }
+            }),
+            json!({
+                "id": format!("/subscriptions/{SUB}/resourceGroups/rg-logs/providers/Microsoft.Insights/dataCollectionRules/dcr-no-flows"),
+                "name": "dcr-no-flows",
+                "properties": {
+                    "destinations": {
+                        "logAnalytics": [{ "name": "law-dest", "workspaceResourceId": WS_ID }]
+                    }
+                }
+            }),
+            json!({
+                "id": format!("/subscriptions/{SUB}/resourceGroups/rg-logs/providers/Microsoft.Insights/dataCollectionRules/dcr-unnamed-dest"),
+                "name": "dcr-unnamed-dest",
+                "properties": {
+                    "destinations": {
+                        "logAnalytics": [{ "workspaceResourceId": WS_ID }]
+                    },
+                    "dataFlows": [{
+                        "streams": ["Microsoft-Event"],
+                        "destinations": ["law-dest"]
+                    }]
+                }
+            }),
+        ] {
+            let mut fetch = compliant_fetch();
+            fetch.list(
+                "Microsoft.Insights/diagnosticSettings",
+                collect::DIAGNOSTIC_SETTINGS_API,
+                json!([]),
+            );
+            fetch.list(
+                "Microsoft.Insights/dataCollectionRules",
+                collect::MONITOR_DCR_API,
+                json!([dcr]),
+            );
+            let check = run_check(&fetch, compliant_settings(), GroupContext::NotConfigured).await;
+            assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+            assert!(
+                check
+                    .observations()
+                    .iter()
+                    .any(|obs| obs.key == "no-log-resources")
+            );
+            assert_replays(&check);
+        }
+    }
+
+    #[tokio::test]
+    async fn unset_approved_log_admins_skips_entra_group_resolution() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct UncalledGroups {
+            calls: AtomicUsize,
+        }
+
+        impl UncalledGroups {
+            fn calls(&self) -> usize {
+                self.calls.load(Ordering::SeqCst)
+            }
+        }
+
+        impl GroupDirectory for UncalledGroups {
+            fn tenant_for(&self, _workspace: &str) -> Option<&str> {
+                Some(TENANT)
+            }
+
+            fn resolve_groups<'a>(
+                &'a self,
+                _workspace: &'a str,
+                _group_ids: &'a [String],
+            ) -> BoxFuture<'a, BTreeMap<String, GroupMembers>> {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async { BTreeMap::new() })
+            }
+        }
+
+        let mut fetch = compliant_fetch();
+        fetch.set(
+            collect::subscription_all_role_assignments_url(SUB),
+            Ok(json!({
+                "value": [role_assignment("a-grp", GROUP_1, "Group", DATA_PURGER_GUID, WS_ID)]
+            })),
+        );
+        let dir = UncalledGroups {
+            calls: AtomicUsize::new(0),
+        };
+        let unset_admins = Settings::defaults(PARAMETERS.parameters).with_for(
+            PARAMETERS.parameters,
+            MIN_RETENTION_DAYS.key,
+            SettingValue::Days { days: 90 },
+        );
+
+        let check = run_check(
+            &fetch,
+            unset_admins,
+            GroupContext::Connected {
+                directory: &dir,
+                workspace: "northwind",
+            },
+        )
+        .await;
+
+        assert_eq!(dir.calls(), 0);
+        assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(
+            check.collection().coverage.reasons(),
+            &[CoverageReason::SettingNotSet]
+        );
+        assert_replays(&check);
+    }
+
+    #[tokio::test]
+    async fn storage_not_found_arm_codes_classify_as_not_found_and_fail_missing_worm_policy() {
+        let policy_not_found = source::classify(
+            StatusCode::NOT_FOUND,
+            &json!({ "error": { "code": "ImmutabilityPolicyNotFound" } }),
+        );
+        assert_eq!(policy_not_found, SourceError::NotFound);
+
+        let container_not_found = source::classify(
+            StatusCode::NOT_FOUND,
+            &json!({ "error": { "code": "ContainerNotFound" } }),
+        );
+        assert_eq!(container_not_found, SourceError::NotFound);
+
+        let unknown_404 = source::classify(
+            StatusCode::NOT_FOUND,
+            &json!({ "error": { "code": "UnknownStorageNotFoundCode" } }),
+        );
+        assert_eq!(unknown_404, SourceError::Unavailable);
+
+        // Feeding classified ImmutabilityPolicyNotFound into immutabilityPolicies/default with
+        // hasImmutabilityPolicy=false confirms the missing WORM policy fails and replays.
+        let mut fetch = compliant_fetch();
+        fetch.set(
+            blob_containers_url(SA_ID),
+            Ok(json!({
+                "value": [{
+                    "id": CONTAINER_ID,
+                    "name": "insights-activity-logs",
+                    "properties": { "hasImmutabilityPolicy": false }
+                }]
+            })),
+        );
+        fetch.set(
+            container_immutability_policy_url(CONTAINER_ID),
+            Err(policy_not_found),
+        );
+        let check_failed =
+            run_check(&fetch, compliant_settings(), GroupContext::NotConfigured).await;
+        assert_eq!(check_failed.outcome(), Outcome::Failed);
+        assert_replays(&check_failed);
+
+        // An unrecognized 404 error code stays SourceError::Unavailable -> InsufficientEvidence.
+        fetch.set(
+            container_immutability_policy_url(CONTAINER_ID),
+            Err(unknown_404),
+        );
+        let check_unknown =
+            run_check(&fetch, compliant_settings(), GroupContext::NotConfigured).await;
+        assert_eq!(check_unknown.outcome(), Outcome::InsufficientEvidence);
+        assert_replays(&check_unknown);
+    }
+
+    #[tokio::test]
+    async fn log_analytics_contributor_on_dcr_only_passes_and_dcr_403_omits_no_log_resources() {
+        // (a) Log Analytics Contributor scoped strictly to an in-subscription DCR stays ReadOnly.
+        let mut fetch = compliant_fetch();
+        let dcr_id = format!(
+            "/subscriptions/{SUB}/resourceGroups/rg-logs/providers/Microsoft.Insights/dataCollectionRules/dcr-logs"
+        );
+        fetch.list(
+            "Microsoft.Insights/dataCollectionRules",
+            collect::MONITOR_DCR_API,
+            json!([{
+                "id": dcr_id,
+                "name": "dcr-logs",
+                "properties": {
+                    "destinations": {
+                        "logAnalytics": [{ "name": "law-dest", "workspaceResourceId": WS_ID }]
+                    },
+                    "dataFlows": [{
+                        "streams": ["Microsoft-Event"],
+                        "destinations": ["law-dest"]
+                    }]
+                }
+            }]),
+        );
+        fetch.set(
+            collect::subscription_all_role_assignments_url(SUB),
+            Ok(json!({
+                "value": [
+                    role_assignment(
+                        "a-ok",
+                        ADMIN_1,
+                        "User",
+                        OWNER_GUID,
+                        &format!("/subscriptions/{SUB}"),
+                    ),
+                    role_assignment(
+                        "a-law-contrib-dcr",
+                        UNAPPROVED,
+                        "User",
+                        LOG_ANALYTICS_CONTRIB_GUID,
+                        &dcr_id,
+                    )
+                ]
+            })),
+        );
+        let check_dcr_only =
+            run_check(&fetch, compliant_settings(), GroupContext::NotConfigured).await;
+        assert_eq!(check_dcr_only.outcome(), Outcome::Passed);
+        assert_replays(&check_dcr_only);
+
+        // (b) No active diagnostic settings + VM referencing a cross-sub DCR returning 403 ->
+        // emits "Referenced DCR not read" and must NOT emit "no-log-resources".
+        let mut fetch_403 = compliant_fetch();
+        fetch_403.list(
+            "Microsoft.Insights/diagnosticSettings",
+            collect::DIAGNOSTIC_SETTINGS_API,
+            json!([]),
+        );
+        let vm_id = format!(
+            "/subscriptions/{SUB}/resourceGroups/rg-logs/providers/Microsoft.Compute/virtualMachines/vm-logs"
+        );
+        let remote_dcr_id = format!(
+            "/subscriptions/{OTHER_SUB}/resourceGroups/rg-central/providers/Microsoft.Insights/dataCollectionRules/dcr-central"
+        );
+        let dcr_api = collect::MONITOR_DCR_API;
+        fetch_403.list(
+            "Microsoft.Compute/virtualMachines",
+            collect::COMPUTE_API,
+            json!([{ "id": vm_id, "name": "vm-logs" }]),
+        );
+        fetch_403.set(
+            format!(
+                "{RESOURCE_MANAGER}{vm_id}/providers/Microsoft.Insights/dataCollectionRuleAssociations?api-version={dcr_api}"
+            ),
+            Ok(json!({
+                "value": [{
+                    "id": format!("{vm_id}/providers/Microsoft.Insights/dataCollectionRuleAssociations/assoc-central"),
+                    "name": "assoc-central",
+                    "properties": { "dataCollectionRuleId": remote_dcr_id }
+                }]
+            })),
+        );
+        fetch_403.set(
+            format!("{RESOURCE_MANAGER}{remote_dcr_id}?api-version={dcr_api}"),
+            Err(SourceError::PermissionDenied),
+        );
+        let check_403 = run_check(
+            &fetch_403,
+            compliant_settings(),
+            GroupContext::NotConfigured,
+        )
+        .await;
+        assert_eq!(check_403.outcome(), Outcome::InsufficientEvidence);
+        assert!(
+            check_403
+                .observations()
+                .iter()
+                .any(|obs| obs.label == "Referenced DCR not read")
+        );
+        assert!(
+            !check_403
+                .observations()
+                .iter()
+                .any(|obs| obs.key == "no-log-resources")
+        );
+        assert_replays(&check_403);
     }
 }

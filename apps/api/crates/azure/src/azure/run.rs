@@ -118,7 +118,7 @@ pub async fn collect_with_settings(
     .await
 }
 
-/// Resolves all 8 parameterized Azure Essential Eight rules' test settings once before network
+/// Resolves all 12 parameterized Azure Essential Eight rules' test settings once before network
 /// calls start, releasing the database connection immediately afterward.
 async fn resolve_e8_settings(
     pool: &PgPool,
@@ -149,6 +149,7 @@ async fn collect_with(
             started_at,
             &mut graph_cache,
             &mut group_run,
+            &config.subscriptions,
         )
         .await;
         results.extend(rules::results(

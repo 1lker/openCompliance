@@ -11,15 +11,12 @@
 //! All list calls follow `nextLink` via [`list_all`] until exhausted and inherit W17-I's HTTP 429
 //! `Retry-After` / exponential-backoff retry handling in [`super::source::Arm`].
 
-use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet, btree_map::Entry},
-    fmt::Write,
-};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, btree_map::Entry};
 
 use serde_json::Value;
 
 use super::{
-    collect::STORAGE_API,
+    collect::{STORAGE_API, encode_resource_id, normalize_arm_id},
     routes::action_matches,
     source::{Fetch, Listing, RESOURCE_MANAGER, SourceError, list_all},
     valid_guid,
@@ -90,57 +87,33 @@ const WORKSPACE_ACTIONS: &[&str] = &[
     "Microsoft.OperationalInsights/workspaces/sharedKeys/action",
 ];
 
-/// Control-plane actions that delete or modify log Storage Accounts, access keys, blob containers,
-/// or container WORM immutability policies.
+/// Control-plane actions that delete or modify log Storage Accounts, access keys, SAS tokens,
+/// blob services/containers, or container WORM immutability policies.
 const STORAGE_CONTROL_ACTIONS: &[&str] = &[
     "Microsoft.Storage/storageAccounts/delete",
     "Microsoft.Storage/storageAccounts/write",
     "Microsoft.Storage/storageAccounts/listKeys/action",
     "Microsoft.Storage/storageAccounts/regenerateKey/action",
+    "Microsoft.Storage/storageAccounts/listAccountSas/action",
+    "Microsoft.Storage/storageAccounts/listServiceSas/action",
+    "Microsoft.Storage/storageAccounts/blobServices/write",
     "Microsoft.Storage/storageAccounts/blobServices/containers/delete",
     "Microsoft.Storage/storageAccounts/blobServices/containers/write",
     "Microsoft.Storage/storageAccounts/blobServices/containers/immutabilityPolicies/write",
     "Microsoft.Storage/storageAccounts/blobServices/containers/immutabilityPolicies/delete",
 ];
 
-/// Data-plane actions (`dataActions`) that write, modify, or delete blobs in log containers.
+/// Data-plane actions (`dataActions`) that write, modify, or delete blobs in log containers,
+/// including WORM super-user overrides.
 const STORAGE_DATA_ACTIONS: &[&str] = &[
     "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/delete",
     "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write",
     "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/add/action",
     "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/permanentDelete/action",
     "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/modifyPermissions/action",
+    "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/immutableStorage/runAsSuperUser/action",
+    "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/runAsSuperUser/action",
 ];
-
-fn percent_encode(raw: &str) -> String {
-    let mut encoded = String::with_capacity(raw.len());
-    for byte in raw.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
-            encoded.push(char::from(byte));
-        } else {
-            let _ = write!(encoded, "%{byte:02X}");
-        }
-    }
-    encoded
-}
-
-fn encode_resource_id(resource_id: &str) -> String {
-    resource_id
-        .split('/')
-        .map(percent_encode)
-        .collect::<Vec<_>>()
-        .join("/")
-}
-
-/// Normalizes an Azure Resource Manager ID or scope for case-insensitive comparison.
-pub(crate) fn normalize_arm_id(raw: &str) -> String {
-    let trimmed = raw.trim().to_ascii_lowercase();
-    if trimmed == "/" {
-        trimmed
-    } else {
-        trimmed.trim_end_matches('/').to_owned()
-    }
-}
 
 /// URL for listing all Log Analytics workspaces in a subscription.
 /// https://learn.microsoft.com/en-us/rest/api/loganalytics/workspaces/list
@@ -415,7 +388,11 @@ pub(crate) fn classify_log_role(
     if guid.eq_ignore_ascii_case("92aaf0da-9dab-42b6-94a3-d43ce8d16293") {
         // Log Analytics Contributor grants Microsoft.OperationalInsights/*,
         // Microsoft.Insights/diagnosticSettings/*, and Microsoft.Storage/storageAccounts/listKeys/action.
-        return LogRoleAccess::Privileged("Log Analytics Contributor".to_owned());
+        return if targets.diagnostic_settings || targets.workspaces || targets.storage {
+            LogRoleAccess::Privileged("Log Analytics Contributor".to_owned())
+        } else {
+            LogRoleAccess::ReadOnly
+        };
     }
     if guid.eq_ignore_ascii_case("150f5e0c-0603-4f03-8c7f-cf70034c4e90") {
         return if targets.workspaces {
@@ -432,7 +409,9 @@ pub(crate) fn classify_log_role(
         };
     }
     if guid.eq_ignore_ascii_case("17d1049b-9a84-46fb-8f53-869881c3d3ab") {
-        return if targets.storage {
+        // Storage Account Contributor grants Microsoft.Storage/storageAccounts/* and
+        // Microsoft.Insights/diagnosticSettings/*.
+        return if targets.storage || targets.diagnostic_settings {
             LogRoleAccess::Privileged("Storage Account Contributor".to_owned())
         } else {
             LogRoleAccess::ReadOnly
@@ -591,22 +570,16 @@ pub(crate) fn privileged_log_group_ids(
 }
 
 fn diagnostic_setting_is_active(setting: &Value) -> bool {
-    let Some(logs) = setting["properties"]["logs"].as_array() else {
-        return true;
-    };
-    if logs.is_empty() {
-        return true;
-    }
-    logs.iter().any(|log| log["enabled"] == Value::Bool(true))
+    setting["properties"]["logs"]
+        .as_array()
+        .is_some_and(|logs| logs.iter().any(|log| log["enabled"] == Value::Bool(true)))
 }
 
-fn routed_dcr_destination_names(dcr: &Value) -> Option<HashSet<String>> {
-    let flows = dcr["properties"]["dataFlows"].as_array()?;
-    if flows.is_empty() {
-        return None;
-    }
-    let names: HashSet<String> = flows
-        .iter()
+fn routed_dcr_destination_names(dcr: &Value) -> HashSet<String> {
+    dcr["properties"]["dataFlows"]
+        .as_array()
+        .into_iter()
+        .flatten()
         .flat_map(|flow| {
             flow["destinations"]
                 .as_array()
@@ -616,22 +589,15 @@ fn routed_dcr_destination_names(dcr: &Value) -> Option<HashSet<String>> {
                 .map(|name| name.trim().to_ascii_lowercase())
                 .filter(|name| !name.is_empty())
         })
-        .collect();
-    (!names.is_empty()).then_some(names)
+        .collect()
 }
 
-fn dcr_destination_routed(dest: &Value, routed: Option<&HashSet<String>>) -> bool {
-    let Some(routed) = routed else {
-        return true;
-    };
-    match dest["name"]
+fn dcr_destination_routed(dest: &Value, routed: &HashSet<String>) -> bool {
+    dest["name"]
         .as_str()
         .map(|name| name.trim().to_ascii_lowercase())
         .filter(|name| !name.is_empty())
-    {
-        Some(name) => routed.contains(&name),
-        None => true,
-    }
+        .is_some_and(|name| routed.contains(&name))
 }
 
 fn non_empty_trimmed(value: &Value) -> Option<&str> {
@@ -720,6 +686,7 @@ impl DestinationCollector<'_> {
 /// Discovers event log destinations from subscription diagnostic settings, Data Collection Rules,
 /// and optional `additional_log_resource_ids`, then collects Log Analytics workspaces, management
 /// locks, and per-log-storage-account blob containers and WORM immutability policies.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn collect(
     fetch: &impl Fetch,
     subscription_id: &str,
@@ -728,8 +695,15 @@ pub(crate) async fn collect(
     data_collection_rules: &Listing,
     referenced_dcrs: &HashMap<String, Result<Value, SourceError>>,
     settings: &Settings,
+    connected_subscriptions: &[String],
 ) -> EventLogImmutabilityData {
     let sub_norm = subscription_id.trim().to_ascii_lowercase();
+    let connected_subs: HashSet<String> = connected_subscriptions
+        .iter()
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+        .chain(std::iter::once(sub_norm.clone()))
+        .collect();
     let mut data = EventLogImmutabilityData::default();
     let mut cross_sub: BTreeSet<DiscoveredDestination> = BTreeSet::new();
     let mut malformed: BTreeSet<DiscoveredDestination> = BTreeSet::new();
@@ -793,7 +767,7 @@ pub(crate) async fn collect(
 
             if let Some(law_dests) = destinations["logAnalytics"].as_array() {
                 for dest in law_dests {
-                    if !dcr_destination_routed(dest, routed.as_ref()) {
+                    if !dcr_destination_routed(dest, &routed) {
                         continue;
                     }
                     if let Some(ws_id) = non_empty_trimmed(&dest["workspaceResourceId"]) {
@@ -811,7 +785,7 @@ pub(crate) async fn collect(
             for field in ["storageAccounts", "storageBlobsDirect"] {
                 if let Some(sa_dests) = destinations[field].as_array() {
                     for dest in sa_dests {
-                        if !dcr_destination_routed(dest, routed.as_ref()) {
+                        if !dcr_destination_routed(dest, &routed) {
                             continue;
                         }
                         if let Some(sa_id) = non_empty_trimmed(&dest["storageAccountResourceId"]) {
@@ -854,9 +828,15 @@ pub(crate) async fn collect(
                             .or_insert(parsed.display);
                     }
                 },
-                // Additional resources in another subscription are evaluated when that
-                // subscription runs, keeping multi-subscription workspaces clean.
-                Some(_) => {}
+                // Defer only when the target subscription is also connected on this connector.
+                Some(parsed) if connected_subs.contains(&parsed.subscription_id) => {}
+                Some(parsed) => {
+                    cross_sub.insert(DiscoveredDestination {
+                        resource_id: parsed.normalized,
+                        display_id: parsed.display,
+                        source: format!("setting {ADDITIONAL_LOG_RESOURCE_IDS_KEY}"),
+                    });
+                }
                 None => {
                     malformed.insert(DiscoveredDestination {
                         resource_id: normalize_arm_id(&raw),
