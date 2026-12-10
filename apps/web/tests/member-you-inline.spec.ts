@@ -31,7 +31,9 @@ async function measureTextOrder(
       if ((text.nodeValue ?? "").trim().length > 0) nodes.push(text);
     }
     return wanted.map((label) => {
-      for (const node of nodes) {
+      const exact = nodes.find((node) => (node.nodeValue ?? "").trim() === label);
+      const candidates = exact ? [exact] : nodes;
+      for (const node of candidates) {
         const value = node.nodeValue ?? "";
         const offset = value.indexOf(label);
         if (offset < 0) continue;
@@ -226,7 +228,7 @@ test(
           },
           {
             id: "100",
-            kind: "member_added",
+            kind: "access_issued",
             memberId: operator.memberId,
             member: null,
             actorMemberId: omar.id,
@@ -354,7 +356,9 @@ test(
     const assigneeLine = requestBlock.locator(".oc-facts-line").first();
     await expect(assigneeLine).toBeVisible();
     await expectOneLineWithoutLiteralSeparator(assigneeLine, ["Unknown member", "Assignee", "No longer an operator"]);
-    await expect(assigneeLine.locator(".oc-person-text .oc-fact")).toHaveCount(2);
+    await expect(
+      assigneeLine.locator(".oc-person-text").filter({ hasText: "Unknown member" }).locator(".oc-fact"),
+    ).toHaveCount(2);
 
     // Stacked MemberPerson on Controls register with operator={false} (no person object).
     await page.goto("/controls");
