@@ -16,7 +16,8 @@ import type {
 
 /**
  * The Microsoft Defender for Endpoint Entra app registration details (drawn once here, never
- * duplicated in page Facts) and the WindowsDefenderATP application permission required by the connector.
+ * duplicated in page Facts) and the read-only WindowsDefenderATP and Microsoft Graph application
+ * permissions used by the connector.
  */
 export default function MicrosoftDefenderEndpointAccessRegion({
   permissions,
@@ -53,12 +54,18 @@ export default function MicrosoftDefenderEndpointAccessRegion({
       {permissions.length > 0 && (
         <Rows aria-label="Microsoft Defender for Endpoint permissions">
           {permissions.map((item) => {
-            const status = (
-              <LifecycleText
-                kind="connector_scope"
-                state={item.granted === null ? "unchecked" : item.granted ? "granted" : "missing"}
-              />
-            );
+            const status = item.optional
+              ? item.granted === null
+                ? <LifecycleText kind="connector_scope" state="unchecked" detail="Optional" />
+                : item.granted
+                  ? <LifecycleText kind="connector_scope" state="granted" detail="Optional" />
+                  : <Text color="secondary">Optional · Not granted</Text>
+              : (
+                <LifecycleText
+                  kind="connector_scope"
+                  state={item.granted === null ? "unchecked" : item.granted ? "granted" : "missing"}
+                />
+              );
             return (
               <ListItem
                 key={item.permission}
