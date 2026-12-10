@@ -4,6 +4,8 @@
 import http.server
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -250,6 +252,159 @@ class PnpmLockfileAuditTests(unittest.TestCase):
             },
         )
         self.assertNotIn("normal-pkg@1.2.3", report["missing_integrity_entries"])
+
+
+class CheckToolsTests(unittest.TestCase):
+    SCRIPT_PATH = os.path.abspath(
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "security-scan.sh")
+    )
+
+    @staticmethod
+    def _write_exec(path, body):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("#!/bin/sh\n" + body + "\n")
+        os.chmod(path, 0o755)
+
+    @staticmethod
+    def _git_env(fake_home):
+        env = os.environ.copy()
+        for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):
+            env.pop(key, None)
+        env["HOME"] = fake_home
+        env["GIT_CONFIG_GLOBAL"] = os.devnull
+        env["GIT_CONFIG_NOSYSTEM"] = "1"
+        return env
+
+    @classmethod
+    def _init_git_repo(cls, repo_dir, fake_home):
+        git_env = cls._git_env(fake_home)
+        os.makedirs(repo_dir, exist_ok=True)
+        subprocess.run(["git", "init", "-q", repo_dir], check=True, env=git_env)
+        readme = os.path.join(repo_dir, "README.md")
+        with open(readme, "w", encoding="utf-8") as fh:
+            fh.write("stub\n")
+        subprocess.run(["git", "-C", repo_dir, "add", "README.md"], check=True, env=git_env)
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                repo_dir,
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=test@example.com",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--no-verify",
+                "-q",
+                "-m",
+                "init",
+            ],
+            check=True,
+            env=git_env,
+        )
+
+    def _create_stub_env(self, root):
+        tools_dir = os.path.join(root, "tools")
+        stub_bin = os.path.join(root, "stub-bin")
+        fake_home = os.path.join(root, "home")
+        os.makedirs(fake_home, exist_ok=True)
+
+        ok_tools = [
+            "bin/cargo-audit",
+            "bin/cargo-deny",
+            "bin/osv-scanner",
+            "bin/trivy",
+            "venvs/semgrep/bin/semgrep",
+            "bin/gitleaks",
+            "bin/trufflehog",
+            "bin/hadolint",
+            "venvs/checkov/bin/checkov",
+            "jre/bin/java",
+            "fuzz-cargo/bin/cargo-fuzz",
+        ]
+        for rel in ok_tools:
+            self._write_exec(os.path.join(tools_dir, rel), 'echo "stub 1.0"')
+        self._write_exec(os.path.join(tools_dir, "bin/shellcheck"), 'echo "version: 0.12.0"')
+
+        self._init_git_repo(os.path.join(tools_dir, "advisory-db"), fake_home)
+        self._init_git_repo(os.path.join(tools_dir, "rules", "semgrep-rules"), fake_home)
+
+        os.makedirs(os.path.join(tools_dir, "fuzz-rustup"), exist_ok=True)
+        os.makedirs(
+            os.path.join(tools_dir, "cargo", "advisory-dbs", "advisory-db-stub", "crates"),
+            exist_ok=True,
+        )
+        for rel in (
+            "zap/zap-2.17.1.jar",
+            "cache/trivy/db/trivy.db",
+            "cache/osv-scanner/osv-scalibr/crates.io/all.zip",
+            "cache/osv-scanner/osv-scalibr/npm/all.zip",
+        ):
+            full = os.path.join(tools_dir, rel)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "wb") as fh:
+                fh.write(b"stub")
+
+        self._write_exec(os.path.join(stub_bin, "rustup"), 'echo "rustc 1.102.0-nightly"')
+        for sys_tool in ("cargo", "rustc", "node", "pnpm"):
+            self._write_exec(os.path.join(stub_bin, sys_tool), f'echo "{sys_tool} 1.0"')
+
+        env = os.environ.copy()
+        env["HOME"] = fake_home
+        env["PATH"] = stub_bin + os.pathsep + env.get("PATH", "")
+        return tools_dir, env
+
+    def _run_check_tools(self, tools_dir, env):
+        return subprocess.run(
+            ["bash", self.SCRIPT_PATH, "--tools-dir", tools_dir, "--check-tools"],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+
+    def test_check_tool_file_fails_when_verification_command_exits_nonzero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tools_dir, env = self._create_stub_env(tmp)
+
+            healthy = self._run_check_tools(tools_dir, env)
+            self.assertEqual(
+                healthy.returncode,
+                0,
+                msg=f"expected healthy stub tools dir to pass:\n{healthy.stdout}\n{healthy.stderr}",
+            )
+
+            advisory_db = os.path.join(tools_dir, "advisory-db")
+            shutil.rmtree(advisory_db)
+            os.makedirs(advisory_db)
+            empty_db = self._run_check_tools(tools_dir, env)
+            self.assertNotEqual(
+                empty_db.returncode,
+                0,
+                msg="expected empty advisory-db dir to fail --check-tools",
+            )
+
+            self._init_git_repo(advisory_db, env["HOME"])
+            trivy_bin = os.path.join(tools_dir, "bin", "trivy")
+            self._write_exec(trivy_bin, 'echo "broken binary" >&2; exit 1')
+            broken_tool = self._run_check_tools(tools_dir, env)
+            self.assertNotEqual(
+                broken_tool.returncode,
+                0,
+                msg="expected failing verification command to fail --check-tools",
+            )
+
+            self._write_exec(trivy_bin, 'echo "stub 1.0"')
+            shellcheck_bin = os.path.join(tools_dir, "bin", "shellcheck")
+            self._write_exec(shellcheck_bin, 'echo "broken shellcheck" >&2; exit 1')
+            broken_shellcheck = self._run_check_tools(tools_dir, env)
+            self.assertNotEqual(
+                broken_shellcheck.returncode,
+                0,
+                msg="expected failing shellcheck binary to fail --check-tools",
+            )
 
 
 if __name__ == "__main__":

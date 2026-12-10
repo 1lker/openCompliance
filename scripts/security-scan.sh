@@ -174,12 +174,14 @@ cleanup_on_exit() {
   stop_fuzzers_if_running
   shutdown_zap_if_running
   cleanup_zap_session_data
-  local p
-  for p in "${CLEANUP_PATHS[@]}"; do
-    if [[ -n "$p" ]] && [[ -e "$p" ]]; then
-      rm -rf "$p"
-    fi
-  done
+  if [[ "${#CLEANUP_PATHS[@]}" -gt 0 ]]; then
+    local p
+    for p in "${CLEANUP_PATHS[@]}"; do
+      if [[ -n "$p" ]] && [[ -e "$p" ]]; then
+        rm -rf "$p"
+      fi
+    done
+  fi
 }
 
 on_signal() {
@@ -354,15 +356,22 @@ check_tool_file() {
   local label="$1"
   local path="$2"
   shift 2
-  local ver=""
+  local raw="" ver=""
   if [[ -x "$path" ]] || [[ -f "$path" ]] || [[ -d "$path" ]]; then
     if [[ $# -gt 0 ]]; then
-      ver="$("$@" </dev/null 2>&1 | grep -v '^Picked up JAVA_TOOL_OPTIONS:' | head -n 1 || true)"
-      printf '  [OK]      %-26s %s (%s)\n' "$label" "$path" "$ver"
+      if raw="$("$@" </dev/null 2>&1)"; then
+        ver="$(printf '%s\n' "$raw" | grep -v '^Picked up JAVA_TOOL_OPTIONS:' | head -n 1 || true)"
+        printf '  [OK]      %-26s %s (%s)\n' "$label" "$path" "$ver"
+        return 0
+      else
+        ver="$(printf '%s\n' "$raw" | head -n 1 || true)"
+        printf '  [FAILED]  %-26s %s (%s)\n' "$label" "$path" "$ver"
+        return 1
+      fi
     else
       printf '  [OK]      %-26s %s\n' "$label" "$path"
+      return 0
     fi
-    return 0
   else
     printf '  [MISSING] %-26s %s\n' "$label" "$path"
     return 1
@@ -404,9 +413,15 @@ check_tools() {
   check_tool_file "hadolint" "$TOOLS_DIR/bin/hadolint" "$TOOLS_DIR/bin/hadolint" --version || missing=$((missing + 1))
   check_tool_file "checkov" "$TOOLS_DIR/venvs/checkov/bin/checkov" "$TOOLS_DIR/venvs/checkov/bin/checkov" --version || missing=$((missing + 1))
   if [[ -x "$TOOLS_DIR/bin/shellcheck" ]]; then
-    local sc_ver
-    sc_ver="$("$TOOLS_DIR/bin/shellcheck" --version 2>&1 | grep '^version:' || true)"
-    printf '  [OK]      %-26s %s (%s)\n' "shellcheck" "$TOOLS_DIR/bin/shellcheck" "$sc_ver"
+    local sc_raw="" sc_ver=""
+    if sc_raw="$("$TOOLS_DIR/bin/shellcheck" --version </dev/null 2>&1)"; then
+      sc_ver="$(printf '%s\n' "$sc_raw" | grep '^version:' | head -n 1 || true)"
+      printf '  [OK]      %-26s %s (%s)\n' "shellcheck" "$TOOLS_DIR/bin/shellcheck" "$sc_ver"
+    else
+      sc_ver="$(printf '%s\n' "$sc_raw" | head -n 1 || true)"
+      printf '  [FAILED]  %-26s %s (%s)\n' "shellcheck" "$TOOLS_DIR/bin/shellcheck" "$sc_ver"
+      missing=$((missing + 1))
+    fi
   else
     printf '  [MISSING] %-26s %s\n' "shellcheck" "$TOOLS_DIR/bin/shellcheck"
     missing=$((missing + 1))
@@ -474,7 +489,7 @@ check_tools() {
   done
 
   if [[ "$missing" -gt 0 ]]; then
-    die "$missing required tool(s), offline database(s), or config(s) missing"
+    die "$missing required tool(s), offline database(s), or config(s) missing or failed"
   fi
   log "All tools, offline databases, and baseline configs verified."
 }
@@ -1015,10 +1030,12 @@ run_area6() {
   log "=== Area 6: Parser Fuzzing (isolated fuzz-rustup/fuzz-cargo, ${FUZZ_SECONDS}s/target) ==="
 
   local fuzz_dir="$TOOLS_DIR/fuzz-run"
-  mkdir -p "$fuzz_dir/fuzz_targets" "$fuzz_dir/corpus"
-  register_cleanup "$fuzz_dir/target"
+  local fuzz_work
+  fuzz_work="$(mktemp -d "$TOOLS_DIR/fuzz-work.XXXXXX")"
+  register_cleanup "$fuzz_work"
+  mkdir -p "$fuzz_work/fuzz_targets" "$fuzz_dir/corpus"
 
-  python3 - "$HELPER_DIR/fuzz/Cargo.toml.in" "$fuzz_dir/Cargo.toml" "$SRC_DIR" <<'PY'
+  python3 - "$HELPER_DIR/fuzz/Cargo.toml.in" "$fuzz_work/Cargo.toml" "$SRC_DIR" <<'PY'
 import sys
 tmpl_path, out_path, src_dir = sys.argv[1:4]
 with open(tmpl_path, "r", encoding="utf-8") as fh:
@@ -1027,7 +1044,10 @@ escaped = src_dir.replace("\\", "\\\\").replace('"', '\\"')
 with open(out_path, "w", encoding="utf-8") as fh:
     fh.write(content.replace("@SRC_DIR@", escaped))
 PY
-  cp "$HELPER_DIR/fuzz/fuzz_targets/"*.rs "$fuzz_dir/fuzz_targets/"
+  cp "$HELPER_DIR/fuzz/fuzz_targets/"*.rs "$fuzz_work/fuzz_targets/"
+  if [[ -f "$fuzz_dir/Cargo.lock" ]]; then
+    cp "$fuzz_dir/Cargo.lock" "$fuzz_work/Cargo.lock"
+  fi
 
   local fuzz_triple
   fuzz_triple="$(
@@ -1040,12 +1060,12 @@ PY
 
   log "Area 6: sequential cargo +nightly --offline fuzz build (target=$fuzz_triple)"
   (
-    cd "$fuzz_dir"
+    cd "$fuzz_work"
     CARGO_NET_OFFLINE=true \
     RUSTUP_HOME="$TOOLS_DIR/fuzz-rustup" \
     CARGO_HOME="$TOOLS_DIR/fuzz-cargo" \
     PATH="$TOOLS_DIR/fuzz-cargo/bin:$HOME/.cargo/bin:$PATH" \
-      cargo +nightly --offline fuzz build --fuzz-dir "$fuzz_dir"
+      cargo +nightly --offline fuzz build --fuzz-dir "$fuzz_work"
   ) > "$dir/logs/build.log" 2>&1
 
   local targets=(prowler_json uploaded_evidence csv_redaction csv_change_records_public migration_archives)
@@ -1053,7 +1073,7 @@ PY
   local t bin
   for t in "${targets[@]}"; do
     mkdir -p "$fuzz_dir/corpus/$t"
-    bin="$fuzz_dir/target/$fuzz_triple/release/$t"
+    bin="$fuzz_work/target/$fuzz_triple/release/$t"
     [[ -x "$bin" ]] || die "expected compiled fuzz binary missing: $bin"
     log "Area 6: launching $t (${FUZZ_SECONDS}s, max_len=65536, rss=2048 MiB)"
     "$bin" \
@@ -1074,9 +1094,9 @@ PY
   done
   FUZZ_PIDS=()
 
-  # Always reclaim 10+ GiB fuzz target artifacts immediately after writing logs.
-  rm -rf "$fuzz_dir/target"
-  log "Area 6 complete (target/ reclaimed) -> $dir"
+  # Always reclaim 10+ GiB fuzz target artifacts and per-run scratch harness immediately after writing logs.
+  rm -rf "$fuzz_work"
+  log "Area 6 complete (scratch harness reclaimed) -> $dir"
 }
 
 main() {
