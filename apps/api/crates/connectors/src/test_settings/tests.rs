@@ -1073,6 +1073,42 @@ fn release_currency_overrides_enforce_allowed_values_formatting_and_unique_keys(
 }
 
 #[test]
+fn fixed_hours_default_resolves_as_label_and_conforms() {
+    const HOURS: Parameter = Parameter {
+        key: "max_age_hours",
+        label: "Maximum age (hours)",
+        description: "Whole hours allowed before failure.",
+        kind: Kind::Label,
+        default: Some(Sourced {
+            value: Fixed::Hours(24),
+            source: "A published baseline",
+            version: "v1",
+        }),
+        valid_name: valid_positive_hours,
+        name_hint: "positive whole hours",
+        ignore_case: false,
+    };
+
+    let defaults = Settings::defaults(&[HOURS]);
+    assert!(defaults.conforms(&[HOURS]));
+    assert_eq!(
+        defaults.get(HOURS.key).unwrap().state,
+        State::Default {
+            value: Value::Label {
+                label: "24".to_owned(),
+            },
+            source: "A published baseline".to_owned(),
+            version: "v1".to_owned(),
+        }
+    );
+    assert_eq!(defaults.label(HOURS.key).as_deref(), Some("24"));
+    assert_eq!(
+        setting_text(defaults.get(HOURS.key).unwrap()),
+        "24, default (A published baseline, v1)"
+    );
+}
+
+#[test]
 fn fixed_hours_default_serializes_as_label() {
     const SOURCED_HOURS: Parameter = Parameter {
         key: "internet_facing_max_scan_hours",

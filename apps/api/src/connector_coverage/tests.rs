@@ -2656,6 +2656,7 @@ async fn a_requirement_lists_the_tests_of_its_mapped_controls_that_do_not_count_
         "microsoft-entra-id-device-os-release-currency",
         "ado-advsec-scanning-enabled",
         "ado-advsec-secret-alerts-resolved",
+        "crowdstrike-falcon-discover-asset-discovery",
     ];
     assert_eq!(listed_rules(&view), non_cc71);
     let entry = library.entry("vulnerability-management").unwrap();
@@ -2680,6 +2681,7 @@ async fn a_requirement_lists_the_tests_of_its_mapped_controls_that_do_not_count_
         "github.dependabot-high-within-sla",
         "github.dependabot-medium-low-within-sla",
         "github.code-scanning-critical-high-within-sla",
+        "crowdstrike-falcon-spotlight-scanner-active",
     ] {
         assert!(direct.supports(rule, SOC2.0, SOC2.1, "CC7.1"), "{rule}");
     }

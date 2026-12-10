@@ -1947,8 +1947,8 @@ mod tests {
         // Excluded manual/non-automatable ISM controls and still-manual E8-CC cross-cutting
         // controls (ISM-0123, ISM-0140) must not be directly mapped by any shipped test. The
         // eight automated E8-CC controls (ISM-0109, ISM-1228, ISM-1807, ISM-1808, ISM-1815,
-        // ISM-1819, ISM-1906, ISM-1907) are directly mapped by the Azure and Microsoft Defender
-        // for Endpoint checks.
+        // ISM-1819, ISM-1906, ISM-1907) are directly mapped by the Azure, CrowdStrike Falcon,
+        // and Microsoft Defender for Endpoint checks.
         let pack = catalogue::find("au-essential-eight", "2023-11-ism-2026.09.4").unwrap();
         let automated_e8_cc: BTreeSet<&str> = [
             "ISM-0109", "ISM-1228", "ISM-1807", "ISM-1808", "ISM-1815", "ISM-1819", "ISM-1906",
@@ -1966,6 +1966,12 @@ mod tests {
             {
                 forbidden.insert(requirement.identifier.as_str());
             }
+        }
+        for unmapped in ["ISM-0123", "ISM-0140"] {
+            assert!(
+                forbidden.contains(unmapped),
+                "{unmapped} must remain in forbidden E8-CC codes"
+            );
         }
         let mut e8_covered = BTreeSet::new();
         for rule in SHIPPED {
@@ -2107,8 +2113,8 @@ mod tests {
         );
 
         // Total tested Essential Eight requirements across AWS, Google Cloud, Azure, Entra ID,
-        // Google Workspace, Microsoft Defender for Endpoint (E8-CC), and existing MFA checks
-        // reaches 51.
+        // Google Workspace, CrowdStrike Falcon, Microsoft Defender for Endpoint (E8-CC), and
+        // existing MFA checks reaches 51.
         let tested_e8: BTreeSet<String> = SHIPPED
             .iter()
             .flat_map(|rule| mappings().of(rule.rule.id))
@@ -2285,6 +2291,74 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn crowdstrike_falcon_essential_eight_checks_have_strict_direct_mappings() {
+        assert_eq!(
+            direct_codes("crowdstrike-falcon-alerts-triaged"),
+            codes(&[("au-essential-eight", "ISM-1228")])
+        );
+        assert!(
+            !direct_codes("crowdstrike-falcon-alerts-triaged")
+                .contains(&("aicpa-soc2-security".to_owned(), "CC7.3".to_owned()))
+        );
+
+        assert_eq!(
+            direct_codes("crowdstrike-falcon-discover-asset-discovery"),
+            codes(&[("au-essential-eight", "ISM-1807")])
+        );
+        for omitted in [("iso-iec-27001", "A.5.9"), ("eu-nis2", "CIR-12.4.1")] {
+            let pair = (omitted.0.to_owned(), omitted.1.to_owned());
+            assert!(
+                !direct_codes("crowdstrike-falcon-discover-asset-discovery").contains(&pair),
+                "crowdstrike-falcon-discover-asset-discovery must not map {pair:?}"
+            );
+        }
+
+        assert!(
+            mappings()
+                .of("crowdstrike-falcon-edr-telemetry-coverage")
+                .is_empty()
+        );
+        assert!(direct_codes("crowdstrike-falcon-edr-telemetry-coverage").is_empty());
+        for omitted in ["ISM-0109", "ISM-1906", "ISM-1907"] {
+            let pair = ("au-essential-eight".to_owned(), omitted.to_owned());
+            assert!(
+                !direct_codes("crowdstrike-falcon-edr-telemetry-coverage").contains(&pair),
+                "crowdstrike-falcon-edr-telemetry-coverage must not map {pair:?}"
+            );
+        }
+
+        assert!(
+            mappings()
+                .of("crowdstrike-falcon-sensor-uninstall-protection")
+                .is_empty()
+        );
+        assert!(direct_codes("crowdstrike-falcon-sensor-uninstall-protection").is_empty());
+        for omitted in [
+            ("au-essential-eight", "ISM-1815"),
+            ("aicpa-soc2-security", "CC6.8"),
+            ("iso-iec-27001", "A.8.7"),
+        ] {
+            let pair = (omitted.0.to_owned(), omitted.1.to_owned());
+            assert!(
+                !direct_codes("crowdstrike-falcon-sensor-uninstall-protection").contains(&pair),
+                "crowdstrike-falcon-sensor-uninstall-protection must not map {pair:?}"
+            );
+        }
+
+        assert_eq!(
+            direct_codes("crowdstrike-falcon-spotlight-scanner-active"),
+            codes(&[
+                ("aicpa-soc2-security", "CC7.1"),
+                ("iso-iec-27001", "A.8.8"),
+                ("au-essential-eight", "ISM-1808"),
+                ("eu-nis2", "CIR-6.10.1"),
+                ("eu-dora", "RTS-1774-ART-10"),
+                ("eu-dora", "RTS-1774-ART-34"),
+            ])
+        );
     }
 
     #[test]
