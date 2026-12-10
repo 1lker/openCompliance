@@ -2680,3 +2680,136 @@ fn rule_scope_decided_replays_and_invalidates_on_tightened_settings_and_changed_
         "tightening scan_window_days after a Failed run introducing newly stale repos must invalidate coverage"
     );
 }
+
+#[test]
+fn self_managed_gitlab_url_override_isolates_provider_and_preserves_subpath() {
+    let now = Utc::now();
+    let fresh = now - ChronoDuration::hours(2);
+    let self_managed_expected = vec![ExpectedRepository {
+        provider: "gitlab".to_owned(),
+        canonical_slug: "platform/web-portal".to_owned(),
+        display_name: "platform/web-portal".to_owned(),
+        web_url: Some("https://git.corp.example/gitlab/platform/web-portal".to_owned()),
+        host: Some("git.corp.example".to_owned()),
+        base_path: Some("gitlab".to_owned()),
+    }];
+
+    // 1. Self-managed GitLab URL override with `/gitlab` base path must inherit GitLab ScmFamily
+    //    from `unique_expected`, rejecting a live `url: None` GitHub target with the same slug.
+    let with_subpath = configured_settings(
+        Some(7),
+        Some(14),
+        Some(30),
+        Some(vec!["https://git.corp.example/gitlab/platform/web-portal"]),
+    );
+    let github_spoof = Receipt::new(Inputs {
+        region: Region::Us01,
+        configured_org_id: None,
+        observed_at: now,
+        parameters: with_subpath.parameters(),
+        expected_repositories: self_managed_expected.clone(),
+        register_dispositions: Vec::new(),
+        missing_permissions: Vec::new(),
+        orgs_error: None,
+        orgs: vec![minimal_org()],
+        targets: vec![SnykTarget {
+            id: TARGET_PAYMENTS_ID.to_owned(),
+            org_id: ORG_NORTHWIND_ID.to_owned(),
+            display_name: "platform/web-portal".to_owned(),
+            url: None,
+            is_private: true,
+            integration_type: Some("github-cloud-app".to_owned()),
+            created_at: Some(fresh),
+        }],
+        projects: vec![minimal_project(
+            PROJECT_PAYMENTS_NPM_ID,
+            TARGET_PAYMENTS_ID,
+            "platform/web-portal:package.json",
+            "active",
+            Some(fresh),
+        )],
+        issues: Vec::new(),
+        org_errors: Vec::new(),
+    });
+    assert_eq!(github_spoof.monitored.scope_source, ScopeSource::Parameter);
+    assert_eq!(github_spoof.monitored.outcome, Outcome::Failed);
+    assert_eq!(github_spoof.monitored.never_scanned, 1);
+    assert_eq!(
+        github_spoof.monitored.repositories[0].standing,
+        RepositoryStanding::NeverScanned
+    );
+    assert!(github_spoof.monitored.repositories[0].target_ids.is_empty());
+
+    // 2. Self-managed GitLab URL override omitting `/gitlab` preserves `base_path = Some("gitlab")`
+    //    so a Snyk GitLab target at `https://git.corp.example/gitlab/platform/web-portal` matches,
+    //    while still ignoring the live `url: None` GitHub target.
+    let without_subpath = configured_settings(
+        Some(7),
+        Some(14),
+        Some(30),
+        Some(vec!["https://git.corp.example/platform/web-portal"]),
+    );
+    let gitlab_matched = Receipt::new(Inputs {
+        region: Region::Us01,
+        configured_org_id: None,
+        observed_at: now,
+        parameters: without_subpath.parameters(),
+        expected_repositories: self_managed_expected,
+        register_dispositions: Vec::new(),
+        missing_permissions: Vec::new(),
+        orgs_error: None,
+        orgs: vec![minimal_org()],
+        targets: vec![
+            SnykTarget {
+                id: TARGET_PAYMENTS_ID.to_owned(),
+                org_id: ORG_NORTHWIND_ID.to_owned(),
+                display_name: "platform/web-portal".to_owned(),
+                url: None,
+                is_private: true,
+                integration_type: Some("github-cloud-app".to_owned()),
+                created_at: Some(fresh),
+            },
+            SnykTarget {
+                id: TARGET_WEB_ID.to_owned(),
+                org_id: ORG_NORTHWIND_ID.to_owned(),
+                display_name: "platform/web-portal".to_owned(),
+                url: Some("https://git.corp.example/gitlab/platform/web-portal".to_owned()),
+                is_private: true,
+                integration_type: Some("gitlab".to_owned()),
+                created_at: Some(fresh),
+            },
+        ],
+        projects: vec![
+            minimal_project(
+                PROJECT_PAYMENTS_NPM_ID,
+                TARGET_PAYMENTS_ID,
+                "gh-web-portal:package.json",
+                "active",
+                Some(fresh),
+            ),
+            minimal_project(
+                PROJECT_PAYMENTS_CODE_ID,
+                TARGET_WEB_ID,
+                "gl-web-portal:package.json",
+                "active",
+                Some(fresh),
+            ),
+        ],
+        issues: Vec::new(),
+        org_errors: Vec::new(),
+    });
+    assert_eq!(
+        gitlab_matched.monitored.scope_source,
+        ScopeSource::Parameter
+    );
+    assert_eq!(gitlab_matched.monitored.outcome, Outcome::Passed);
+    assert_eq!(gitlab_matched.monitored.monitored_recent, 1);
+    assert_eq!(
+        gitlab_matched.monitored.repositories[0].standing,
+        RepositoryStanding::MonitoredRecent
+    );
+    assert_eq!(
+        gitlab_matched.monitored.repositories[0].target_ids,
+        vec![TARGET_WEB_ID]
+    );
+}

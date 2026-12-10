@@ -994,11 +994,18 @@ fn resolve_scope(
 
                 let unique_expected = (matching_expected.len() == 1)
                     .then(|| matching_expected[0]);
-                let (effective_slug, base_path) = if let Some(exp) = unique_expected
+                let family = family.or_else(|| {
+                    host.as_ref()?;
+                    unique_expected
+                        .map(|exp| scm_family_from_provider(&exp.provider))
+                        .filter(|fam| *fam != ScmFamily::Unknown)
+                });
+                let (effective_slug, base_path) = if host.is_some()
+                    && let Some(exp) = unique_expected
                     && let Some(bp) = exp.base_path.as_deref()
-                    && host.is_some()
                     && let Some(exp_slug) = expected_repo_slug(exp)
-                    && slug.strip_prefix(&format!("{bp}/")) == Some(exp_slug.as_str())
+                    && (slug == exp_slug
+                        || slug.strip_prefix(&format!("{bp}/")) == Some(exp_slug.as_str()))
                 {
                     (exp_slug, Some(bp.to_owned()))
                 } else {
