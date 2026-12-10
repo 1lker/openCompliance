@@ -336,7 +336,7 @@ test("reloads the starter set and starts a new request when the selection is out
   expect(requestIds[1]).not.toBe(requestIds[0]);
 });
 
-function adoptedSoc2Library(overrideEntries?: Entry[]): Library {
+function adoptedSoc2Library(overrideEntries?: Entry[], allActive = false): Library {
   const allAdopted = overrideEntries ?? entries.map((item) => ({ ...item, status: "adopted" as const, controlId: item.controlId ?? "41" }));
   return {
     access: operator,
@@ -345,37 +345,57 @@ function adoptedSoc2Library(overrideEntries?: Entry[]): Library {
     note: "Written by the Open Compliance project.",
     packs: [
       { framework: soc2.framework, edition: soc2.edition, name: soc2.name, active: true },
-      { framework: iso.framework, edition: iso.edition, name: iso.name, active: false },
+      { framework: iso.framework, edition: iso.edition, name: iso.name, active: allActive },
     ],
     entries: allAdopted,
     mappingUpdates: [],
   };
 }
 
-test("opening ?starter=owner with all active starter controls adopted redirects to Controls, disables bulk actions, and never enables Create 0 controls", async ({ page }) => {
+test("Step 2 with no remaining starter controls hides selection controls, never enables Create 0 controls, and offers Choose frameworks or Close", async ({ page }) => {
   await mockWorkspace(page);
   await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, controls: [], nextBefore: null } }));
-  await page.route("**/api/starter-controls", (route) => route.fulfill({ json: adoptedSoc2Library() }));
+  let allActive = false;
+  await page.route("**/api/starter-controls", (route) => route.fulfill({ json: adoptedSoc2Library(undefined, allActive) }));
   const writes: unknown[] = [];
   await page.route("**/api/starter-controls/adoptions", (route) => {
     writes.push(route.request().postDataJSON());
     return route.fulfill({ status: 400, json: { error: "empty_selection" } });
   });
 
+  // Unchosen frameworks remain: ?starter=owner redirects to Step 2 with Choose frameworks as the main action.
   await page.goto("/controls?starter=owner");
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
   await expect(drawer).toBeVisible();
   await expect(drawer.getByRole("heading", { name: "Nothing left to add" })).toBeVisible();
   await expect(drawer.getByRole("button", { name: /^Create 0 controls/ })).toHaveCount(0);
-  await expect(drawer.getByRole("button", { name: "Select all", exact: true })).toBeDisabled();
-  await expect(drawer.getByRole("button", { name: "Clear", exact: true })).toBeDisabled();
-  await expect(drawer.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
-  await expect(drawer.getByRole("button", { name: "Back", exact: true })).toBeEnabled();
-  await expect(drawer.getByText("Select at least one control.")).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Select all", exact: true })).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Clear", exact: true })).toHaveCount(0);
+  await expect(drawer.getByRole("status")).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Continue", exact: true })).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Choose frameworks", exact: true })).toBeEnabled();
   expect(writes).toHaveLength(0);
 
-  await drawer.getByRole("button", { name: "Back", exact: true }).click();
+  await drawer.getByRole("button", { name: "Choose frameworks", exact: true }).click();
   await expect(drawer.getByRole("group", { name: "Frameworks" })).toBeVisible();
+
+  // Every framework is already chosen: ?starter=controls shows Close as the only footer action.
+  allActive = true;
+  await page.goto("/controls?starter=controls");
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "Nothing left to add" })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Select all", exact: true })).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Clear", exact: true })).toHaveCount(0);
+  await expect(drawer.getByRole("status")).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Continue", exact: true })).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Choose frameworks", exact: true })).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
+  await drawer.getByRole("button", { name: "Close", exact: true }).filter({ hasText: "Close" }).click();
+  await expect(drawer).toBeHidden();
+  await expect(page.getByRole("alertdialog", { name: "Discard changes?" })).toHaveCount(0);
+  expect(writes).toHaveLength(0);
 });
 
 test("opening ?starter=owner when offered controls are all previously not adopted lands on Controls and stays there while selecting", async ({ page }) => {
@@ -401,21 +421,38 @@ test("opening ?starter=owner when offered controls are all previously not adopte
   await expect(drawer.getByRole("button", { name: "Create 1 control", exact: true })).toBeEnabled();
 });
 
-test("Step 2 with zero remaining starter controls disables Select all and Clear and replaces the selection prompt in the footer", async ({ page }) => {
+test("refreshing a stale library on ?starter=owner to only not-adopted controls persists Step 2 so checking a control does not jump ahead", async ({ page }) => {
   await mockWorkspace(page);
   await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, controls: [], nextBefore: null } }));
-  await page.route("**/api/starter-controls", (route) => route.fulfill({ json: adoptedSoc2Library() }));
+  const availableEntries = entries.slice(0, 2).map((item) => ({ ...item, status: "available" as const, controlId: null }));
+  const skippedEntries = entries.slice(0, 2).map((item) => ({ ...item, status: "not_adopted" as const, controlId: null }));
+  let reads = 0;
+  await page.route("**/api/starter-controls", (route) => {
+    reads += 1;
+    return route.fulfill({ json: adoptedSoc2Library(reads === 1 ? availableEntries : skippedEntries) });
+  });
 
-  await page.goto("/controls?starter=controls");
+  await page.goto("/controls?starter=owner");
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
-  await expect(drawer.getByRole("heading", { name: "Nothing left to add" })).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Select all", exact: true })).toBeDisabled();
-  await expect(drawer.getByRole("button", { name: "Clear", exact: true })).toBeDisabled();
+  await expect(drawer.getByRole("button", { name: "Create 2 controls", exact: true })).toBeEnabled();
+  expect(reads).toBe(1);
+
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(() => reads).toBe(2);
+  await expect(drawer.getByText("0 of 2 selected")).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
-  await expect(drawer.getByText("Select at least one control.")).toHaveCount(0);
+
+  await drawer.getByRole("checkbox", { name: "Independent approval of production changes" }).check();
+  await expect(drawer.getByText("1 of 2 selected")).toBeVisible();
+  await expect(drawer.getByRole("checkbox", { name: "Periodic access review" })).not.toBeChecked();
+  await expect(drawer.getByRole("button", { name: "Continue", exact: true })).toBeEnabled();
+  await expect(drawer.getByRole("button", { name: /^Create / })).toHaveCount(0);
+
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(drawer.getByRole("button", { name: "Create 1 control", exact: true })).toBeEnabled();
 });
 
-test("control list import uses singular wording for 1 problem and clears the attached file when switching CSV and JSON formats", async ({ page }) => {
+test("control list import reports 1 problem in singular form and clears the attached file when switching CSV and JSON formats", async ({ page }) => {
   await mockWorkspace(page);
   await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, controls: [], nextBefore: null } }));
   const imports: Record<string, unknown>[] = [];
@@ -443,8 +480,11 @@ test("control list import uses singular wording for 1 problem and clears the att
   await drawer.getByRole("button", { name: "Import controls", exact: true }).click();
 
   const alert = drawer.getByRole("alert");
-  await expect(alert).toContainText("1 problem found. Nothing was imported.");
-  await expect(alert).not.toContainText("1 problems found");
+  await expect(alert).toContainText(/\b1 problem\b/);
+  await expect(alert).not.toContainText(/\b1 problems\b/);
+  const problems = drawer.getByRole("list", { name: "Problems" });
+  await expect(problems.getByRole("listitem")).toHaveCount(1);
+  await expect(problems.getByText("Line 2 · fortnightly")).toBeVisible();
   expect(imports).toHaveLength(1);
 
   await drawer.getByRole("radio", { name: "JSON", exact: true }).click();
