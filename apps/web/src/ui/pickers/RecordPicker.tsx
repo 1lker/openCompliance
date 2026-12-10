@@ -5,7 +5,9 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { Table, type TableColumn } from "@astryxdesign/core/Table";
+import {
+  proportional, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, type TableColumn,
+} from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Token } from "@astryxdesign/core/Token";
@@ -68,9 +70,9 @@ export type TrayItem = {
   onRemove: () => void;
 };
 
-/** `3 of 50 selected`: the count against the documented limit. */
-export function selectionCountText(count: number, limit: number): string {
-  return `${count} of ${limit} selected`;
+/** `3 of 50 selected` against a documented limit, or `3 selected` when unbounded. */
+export function selectionCountText(count: number, limit?: number): string {
+  return limit === undefined ? `${count} selected` : `${count} of ${limit} selected`;
 }
 
 /** Why a record cannot be ticked once the limit is reached. */
@@ -94,6 +96,7 @@ const LOADING_ROWS = ["first", "second", "third"] as const;
 export function RecordPicker({
   label,
   columns,
+  resultKind = "status",
   records,
   selectedKeys,
   pendingKeys,
@@ -120,12 +123,14 @@ export function RecordPicker({
   label: string;
   /** Domain-specific headings for the table columns; omitted fields default to Record, Result, Date. */
   columns?: PickerColumns;
+  /** Content kind of the second column (`record.result`). Default `"status"` sizes status and date columns to their content; `"prose"` gives a descriptive second column balanced width alongside the title. */
+  resultKind?: "status" | "prose";
   records: readonly PickerRecord[];
   selectedKeys: ReadonlySet<string>;
   /** Rows whose choice is still being confirmed by the server. */
   pendingKeys?: ReadonlySet<string>;
   count: number;
-  limit: number;
+  limit?: number;
   onToggle: (record: PickerRecord, checked: boolean) => void;
   onToggleAll: (records: PickerRecord[], checked: boolean) => void;
   search: string;
@@ -147,7 +152,7 @@ export function RecordPicker({
   const isNarrow = useMediaQuery(NARROW_QUERY);
   useEffect(() => setDraft(search), [search]);
   const noun = label.toLowerCase();
-  const atLimit = count >= limit;
+  const atLimit = limit !== undefined && count >= limit;
   // A row the server is still confirming reads as ticked, so a tick never seems to be lost.
   const isChosen = (key: string) => selectedKeys.has(key) || (pendingKeys?.has(key) ?? false);
   const selectable = records.filter((record) => isChosen(record.key) || record.disabledReason === undefined);
@@ -166,7 +171,7 @@ export function RecordPicker({
   const shownSelected = chosenOnPage.length;
   const totalSelectable = shownSelected + addable.length;
   const allShown = totalSelectable > 0 && addable.length === 0;
-  const roomLeft = Math.max(limit - count, 0);
+  const roomLeft = limit === undefined ? Number.POSITIVE_INFINITY : Math.max(limit - count, 0);
   // The box adds the selectable unticked rows shown when they all fit; otherwise it clears the ticked ones.
   const canAddAll = addable.length > 0 && addable.length <= roomLeft;
   const narrowed = search.trim() !== "" || filters.some((filter) => filter.value.length > 0);
@@ -178,7 +183,7 @@ export function RecordPicker({
     const checked = isChosen(record.key);
     const visibleReason = !checked ? record.disabledReason : undefined;
     const rowDisabledReason = !checked
-      ? (record.disabledReason ?? (atLimit ? limitReason(limit) : undefined))
+      ? (record.disabledReason ?? (atLimit && limit !== undefined ? limitReason(limit) : undefined))
       : undefined;
     const metadata = [record.kind, record.reference].filter(Boolean).join(" · ");
     const description = [metadata, visibleReason].filter(Boolean).join(" · ") || undefined;
@@ -195,11 +200,19 @@ export function RecordPicker({
     );
   };
   // On a narrow screen the result and the date wrap under the title instead of squeezing it.
+  // On wide screens:
+  // - default ("status") composes Astryx Table in children mode (table-layout: auto) so the status
+  //   and date columns size to their content (badges and periods never clip) and the title takes the
+  //   remaining width;
+  // - "prose" (e.g. ScopeEntryPicker register mode's Description column) uses Astryx proportional
+  //   columns so both the name and prose description read cleanly while the date stays compact.
+  const useContentSizedColumns = !isNarrow && resultKind === "status";
   const tableColumns: TableColumn<PickerRecord>[] = [];
   if (isNarrow) {
     tableColumns.push({
       key: "title",
       header: recordHeader,
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (record) => (
         <VStack gap={1}>
           {choose(record)}
@@ -209,13 +222,28 @@ export function RecordPicker({
         </VStack>
       ),
     });
-  } else {
-    tableColumns.push({ key: "title", header: recordHeader, renderCell: choose });
+  } else if (!useContentSizedColumns) {
+    tableColumns.push({
+      key: "title",
+      header: recordHeader,
+      width: proportional(2, { minWidth: 0 }),
+      renderCell: choose,
+    });
     if (resultHeader !== null) {
-      tableColumns.push({ key: "result", header: resultHeader, renderCell: (record) => record.result });
+      tableColumns.push({
+        key: "result",
+        header: resultHeader,
+        width: proportional(2, { minWidth: 0 }),
+        renderCell: (record) => record.result,
+      });
     }
     if (dateHeader !== null) {
-      tableColumns.push({ key: "date", header: dateHeader, renderCell: (record) => record.date });
+      tableColumns.push({
+        key: "date",
+        header: dateHeader,
+        width: proportional(1, { minWidth: 0 }),
+        renderCell: (record) => record.date,
+      });
     }
   }
 
@@ -273,13 +301,13 @@ export function RecordPicker({
         !error && <Text as="p" color="secondary">{narrowed ? noMatchText : emptyText}</Text>
       ) : (
         <>
-          {limit > 1 && totalSelectable > 0 && (
+          {(limit === undefined || limit > 1) && totalSelectable > 0 && (
             <CheckboxInput
               className="oc-picker-checkbox"
               label={`Select all ${totalSelectable} shown`}
               value={allShown ? true : shownSelected > 0 ? "indeterminate" : false}
               isDisabled={isDisabled || (shownSelected === 0 && !canAddAll)}
-              disabledMessage={shownSelected === 0 && !canAddAll && addable.length > 0
+              disabledMessage={shownSelected === 0 && !canAddAll && addable.length > 0 && limit !== undefined
                 ? (roomLeft === 0 ? limitReason(limit) : roomReason(roomLeft, limit))
                 : undefined}
               onChange={() => {
@@ -288,19 +316,48 @@ export function RecordPicker({
               }}
             />
           )}
-          <Table
-            aria-label={label}
-            data={[...records]}
-            columns={tableColumns}
-            idKey="key"
-            density="compact"
-            dividers="rows"
-            hasHover
-            verticalAlign="middle"
-          />
+          <div className="oc-whole-times">
+            {useContentSizedColumns ? (
+              <Table
+                aria-label={label}
+                density="compact"
+                dividers="rows"
+                hasHover
+                verticalAlign="middle"
+              >
+                <TableHeader>
+                  <TableRow isHeaderRow>
+                    <TableHeaderCell scope="col">{recordHeader}</TableHeaderCell>
+                    {resultHeader !== null && <TableHeaderCell scope="col">{resultHeader}</TableHeaderCell>}
+                    {dateHeader !== null && <TableHeaderCell scope="col">{dateHeader}</TableHeaderCell>}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {records.map((record) => (
+                    <TableRow key={record.key}>
+                      <TableCell>{choose(record)}</TableCell>
+                      {resultHeader !== null && <TableCell>{record.result}</TableCell>}
+                      {dateHeader !== null && <TableCell>{record.date}</TableCell>}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ) : (
+              <Table
+                aria-label={label}
+                data={[...records]}
+                columns={tableColumns}
+                idKey="key"
+                density="compact"
+                dividers="rows"
+                hasHover
+                verticalAlign="middle"
+              />
+            )}
+          </div>
         </>
       )}
-      {atLimit && <Text as="p" type="supporting" color="secondary">{limitReason(limit)}</Text>}
+      {atLimit && limit !== undefined && <Text as="p" type="supporting" color="secondary">{limitReason(limit)}</Text>}
       {hasMore && !loading && (
         <Button
           label={`Load more ${noun}`}
@@ -330,7 +387,7 @@ export function SelectionTray({
 }: {
   items: readonly TrayItem[];
   count: number;
-  limit: number;
+  limit?: number;
   note?: string;
   isDisabled?: boolean;
 }) {

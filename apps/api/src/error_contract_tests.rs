@@ -12,6 +12,7 @@ use axum::{
     http::{Method, Request, StatusCode, header},
 };
 use chrono::{Datelike, Days, NaiveDate};
+use open_compliance_core::scratch_database::{ScratchDatabase, ScratchPool};
 use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt;
@@ -59,6 +60,29 @@ impl<'a> MakeWriter<'a> for LogBuffer {
     fn make_writer(&'a self) -> Self::Writer {
         LogWriter(Arc::clone(&self.0))
     }
+}
+
+fn error_log_subscriber(logs: LogBuffer) -> tracing::Dispatch {
+    // Keep one dormant Dispatch registered so tracing_core never uses its single-dispatcher
+    // fast path (where another thread with NoSubscriber can cache Interest::never() on a newly
+    // hit callsite while a scoped `.with_subscriber(...)` is active).
+    static MULTI_DISPATCH_SENTINEL: std::sync::OnceLock<tracing::Dispatch> =
+        std::sync::OnceLock::new();
+    let _ = MULTI_DISPATCH_SENTINEL.get_or_init(|| {
+        tracing::Dispatch::new(
+            tracing_subscriber::fmt()
+                .with_writer(io::sink)
+                .with_max_level(tracing_subscriber::filter::LevelFilter::OFF)
+                .finish(),
+        )
+    });
+    tracing::Dispatch::new(
+        tracing_subscriber::fmt()
+            .with_writer(logs)
+            .with_ansi(false)
+            .with_max_level(tracing::Level::ERROR)
+            .finish(),
+    )
 }
 
 fn walk_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -924,7 +948,7 @@ async fn db_pool() -> PgPool {
         .expect("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL must be set");
     let pool = PgPoolOptions::new()
         .max_connections(5)
-        .connect(&url)
+        .connect_with(crate::test_support::test_connect_options(&url))
         .await
         .unwrap();
     crate::test_support::migrate_once(&url, &pool).await;
@@ -1071,7 +1095,14 @@ struct TestHarness {
 
 impl TestHarness {
     async fn new() -> Self {
-        let pool = db_pool().await;
+        Self::from_pool(db_pool().await).await
+    }
+
+    async fn from_scratch(scratch: &ScratchPool) -> Self {
+        Self::from_pool(scratch.pool().clone()).await
+    }
+
+    async fn from_pool(pool: PgPool) -> Self {
         let dates = FixtureDates::from_pool(&pool).await;
         let store_dir = tempfile::tempdir().unwrap();
         let store = EvidenceStore::create(store_dir.path().join("evidence")).unwrap();
@@ -1322,7 +1353,7 @@ struct ConstraintCase<'a> {
 }
 
 async fn assert_custom_check_constraint_returns_400(
-    pool: &PgPool,
+    pool: &ScratchPool,
     workspace: &str,
     app: &Router,
     cookie: &str,
@@ -1335,7 +1366,7 @@ async fn assert_custom_check_constraint_returns_400(
         "ALTER TABLE {} ADD CONSTRAINT {constraint} CHECK ({check_expr}) NOT VALID",
         case.table
     ))
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     let (status, answer) = send_request(app, case.method, case.path, cookie, case.body).await;
@@ -1343,7 +1374,7 @@ async fn assert_custom_check_constraint_returns_400(
         "ALTER TABLE {} DROP CONSTRAINT IF EXISTS {constraint}",
         case.table
     ))
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_eq!(
@@ -1356,7 +1387,7 @@ async fn assert_custom_check_constraint_returns_400(
 }
 
 async fn assert_check_constraint_returns_400(
-    pool: &PgPool,
+    pool: &ScratchPool,
     workspace: &str,
     app: &Router,
     cookie: &str,
@@ -1379,7 +1410,7 @@ struct InternalConstraintCase<'a> {
 }
 
 async fn assert_constraint_returns_500_and_logs(
-    pool: &PgPool,
+    pool: &ScratchPool,
     workspace: &str,
     app: &Router,
     case: InternalConstraintCase<'_>,
@@ -1390,15 +1421,11 @@ async fn assert_constraint_returns_500_and_logs(
         "ALTER TABLE {} ADD CONSTRAINT {constraint} CHECK ({}) NOT VALID",
         case.table, case.check_expr
     ))
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     let logs = LogBuffer::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(logs.clone())
-        .with_ansi(false)
-        .with_max_level(tracing::Level::ERROR)
-        .finish();
+    let subscriber = error_log_subscriber(logs.clone());
     let (status, answer) = send_request(app, case.method, case.path, case.cookie, case.body)
         .with_subscriber(subscriber)
         .await;
@@ -1406,7 +1433,7 @@ async fn assert_constraint_returns_500_and_logs(
         "ALTER TABLE {} DROP CONSTRAINT IF EXISTS {constraint}",
         case.table
     ))
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_eq!(
@@ -1426,11 +1453,27 @@ async fn assert_constraint_returns_500_and_logs(
     );
 }
 
+async fn run_input_constraint_violations_return_4xx_across_modules() {
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    ScratchDatabase::run_scratch_pool(&url, "oc_err_4xx", 5, |scratch| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(scratch.pool())
+            .await
+            .unwrap();
+        input_constraint_violations_return_4xx_across_modules_in_scratch(scratch).await;
+    })
+    .await;
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn input_constraint_violations_return_4xx_across_modules() {
-    let harness = TestHarness::new().await;
-    let pool = &harness.pool;
+    run_input_constraint_violations_return_4xx_across_modules().await;
+}
+
+async fn input_constraint_violations_return_4xx_across_modules_in_scratch(scratch: ScratchPool) {
+    let harness = TestHarness::from_scratch(&scratch).await;
+    let pool = &scratch;
     let app = &harness.app;
     let workspace = &harness.workspace;
     let operator = &harness.operator;
@@ -1541,7 +1584,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
             "ALTER TABLE evidence_documents ADD CONSTRAINT {constraint}
              CHECK (workspace_id <> '{workspace}') NOT VALID"
         ))
-        .execute(pool)
+        .execute(pool.pool())
         .await
         .unwrap();
         let path = format!(
@@ -1561,7 +1604,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
         sqlx::query(&format!(
             "ALTER TABLE evidence_documents DROP CONSTRAINT IF EXISTS {constraint}"
         ))
-        .execute(pool)
+        .execute(pool.pool())
         .await
         .unwrap();
         assert_eq!(
@@ -1946,7 +1989,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     .bind(workspace)
     .bind(&[7u8; 32][..])
     .bind(&check_digest)
-    .fetch_one(pool)
+    .fetch_one(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -1959,7 +2002,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     .bind(workspace)
     .bind(draft_id)
     .bind(&[7u8; 32][..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     let draft_decision_path = format!("/api/checks/constraint-check/drafts/{draft_id}/decisions");
@@ -2054,7 +2097,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
                  statement_timestamp() + interval '24 hours')",
     )
     .bind(workspace)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_check_constraint_returns_400(
@@ -2147,7 +2190,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     )
     .bind(workspace)
     .bind(&b"fixture-sealed"[..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -2158,7 +2201,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     )
     .bind(workspace)
     .bind(&b"fixture-sealed"[..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -2169,7 +2212,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     )
     .bind(workspace)
     .bind(&b"fixture-sealed"[..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -2180,7 +2223,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     )
     .bind(workspace)
     .bind(&b"fixture-sealed"[..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     for (module, table, path) in [
@@ -2422,7 +2465,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     )
     .bind(workspace)
     .bind(sealed_placeholder)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_check_constraint_returns_400(
@@ -2451,7 +2494,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     )
     .bind(workspace)
     .bind(sealed_placeholder)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_check_constraint_returns_400(
@@ -2480,7 +2523,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     )
     .bind(workspace)
     .bind(sealed_placeholder)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_check_constraint_returns_400(
@@ -2570,7 +2613,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     )
     .bind(workspace)
     .bind(sealed_placeholder)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_check_constraint_returns_400(
@@ -2621,7 +2664,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
             "CREATE UNIQUE INDEX {index} ON program_controls (workspace_id)
              WHERE workspace_id = '{workspace}'"
         ))
-        .execute(pool)
+        .execute(pool.pool())
         .await
         .unwrap();
         let (dup_status, dup_body) = send_json(
@@ -2633,7 +2676,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
         )
         .await;
         sqlx::query(&format!("DROP INDEX IF EXISTS {index}"))
-            .execute(pool)
+            .execute(pool.pool())
             .await
             .unwrap();
         assert_eq!(
@@ -2644,10 +2687,26 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     }
 }
 
+async fn run_not_null_violation_returns_500_and_logs_error() {
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    ScratchDatabase::run_scratch_pool(&url, "oc_err_notnull", 5, |scratch| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(scratch.pool())
+            .await
+            .unwrap();
+        not_null_violation_returns_500_and_logs_error_in_scratch(scratch).await;
+    })
+    .await;
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn not_null_violation_returns_500_and_logs_error() {
-    let harness = TestHarness::new().await;
+    run_not_null_violation_returns_500_and_logs_error().await;
+}
+
+async fn not_null_violation_returns_500_and_logs_error_in_scratch(scratch: ScratchPool) {
+    let harness = TestHarness::from_scratch(&scratch).await;
     let pool = &harness.pool;
     let workspace = &harness.workspace;
     let tag = &workspace[..12];
@@ -2679,11 +2738,7 @@ async fn not_null_violation_returns_500_and_logs_error() {
     .unwrap();
 
     let logs = LogBuffer::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(logs.clone())
-        .with_ansi(false)
-        .with_max_level(tracing::Level::ERROR)
-        .finish();
+    let subscriber = error_log_subscriber(logs.clone());
     let (status, answer) = send_json(
         &harness.app,
         Method::POST,
@@ -2730,11 +2785,29 @@ async fn not_null_violation_returns_500_and_logs_error() {
     );
 }
 
+async fn run_internal_write_and_read_constraint_failures_return_500_and_log() {
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    ScratchDatabase::run_scratch_pool(&url, "oc_err_500", 5, |scratch| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(scratch.pool())
+            .await
+            .unwrap();
+        internal_write_and_read_constraint_failures_return_500_and_log_in_scratch(scratch).await;
+    })
+    .await;
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn internal_write_and_read_constraint_failures_return_500_and_log() {
-    let harness = TestHarness::new().await;
-    let pool = &harness.pool;
+    run_internal_write_and_read_constraint_failures_return_500_and_log().await;
+}
+
+async fn internal_write_and_read_constraint_failures_return_500_and_log_in_scratch(
+    scratch: ScratchPool,
+) {
+    let harness = TestHarness::from_scratch(&scratch).await;
+    let pool = &scratch;
     let app = &harness.app;
     let workspace = &harness.workspace;
     let operator = &harness.operator;
@@ -2804,7 +2877,7 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
                  statement_timestamp() + interval '24 hours')",
     )
     .bind(workspace)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -2815,7 +2888,7 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
                  '1', 'failed', true)",
     )
     .bind(workspace)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -2825,7 +2898,7 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
     )
     .bind(workspace)
     .bind(&gh_check_id)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -2834,7 +2907,7 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
     )
     .bind(workspace)
     .bind(&gh_check_id)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_constraint_returns_500_and_logs(
@@ -3024,18 +3097,14 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
         )
         .bind(workspace)
         .bind(control_id_num)
-        .execute(pool)
+        .execute(pool.pool())
         .await
         .unwrap()
         .rows_affected();
         assert_eq!(updated, 1);
 
         let logs = LogBuffer::default();
-        let subscriber = tracing_subscriber::fmt()
-            .with_writer(logs.clone())
-            .with_ansi(false)
-            .with_max_level(tracing::Level::ERROR)
-            .finish();
+        let subscriber = error_log_subscriber(logs.clone());
         let period_path = format!("/api/controls/{control_id}/evidence-periods");
         let (status, answer) = send_json(
             app,
@@ -3230,7 +3299,7 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
          ON CONFLICT (workspace_id, provider) DO NOTHING",
     )
     .bind(workspace)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_constraint_returns_500_and_logs(
@@ -3358,7 +3427,7 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
          SET interval_hours = 24, next_due_at = statement_timestamp() + interval '24 hours'",
     )
     .bind(workspace)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_constraint_returns_500_and_logs(
@@ -3614,7 +3683,7 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
     )
     .bind(workspace)
     .bind(&b"fixture-sealed"[..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -3625,7 +3694,7 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
     )
     .bind(workspace)
     .bind(&b"fixture-sealed"[..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -3636,7 +3705,7 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
     )
     .bind(workspace)
     .bind(&b"fixture-sealed"[..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -3647,7 +3716,7 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
     )
     .bind(workspace)
     .bind(&b"fixture-sealed"[..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     for (label, table, path) in [
@@ -3815,7 +3884,7 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
     )
     .bind(workspace)
     .bind(&b"fixture-sealed"[..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_constraint_returns_500_and_logs(
@@ -3847,7 +3916,7 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
     .bind(workspace)
     .bind(&[8u8; 32][..])
     .bind(&check_digest)
-    .fetch_one(pool)
+    .fetch_one(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -3860,7 +3929,7 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
     .bind(workspace)
     .bind(draft_id)
     .bind(&[8u8; 32][..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     let draft_decision_path = format!("/api/checks/constraint-check/drafts/{draft_id}/decisions");
@@ -3922,7 +3991,7 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
     )
     .bind(workspace)
     .bind(dsr_id_num)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     let (set_status, set_body) = send_json(
@@ -4009,7 +4078,7 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
         )
         .bind(workspace)
         .bind(vuln_id_num)
-        .execute(pool)
+        .execute(pool.pool())
         .await
         .unwrap();
 
@@ -4068,10 +4137,26 @@ async fn send_token_upload(
     (status, json)
 }
 
+async fn run_evidence_upload_preserves_non_idempotency_409_conflicts() {
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    ScratchDatabase::run_scratch_pool(&url, "oc_err_upload", 5, |scratch| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(scratch.pool())
+            .await
+            .unwrap();
+        evidence_upload_preserves_non_idempotency_409_conflicts_in_scratch(scratch).await;
+    })
+    .await;
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn evidence_upload_preserves_non_idempotency_409_conflicts() {
-    let harness = TestHarness::new().await;
+    run_evidence_upload_preserves_non_idempotency_409_conflicts().await;
+}
+
+async fn evidence_upload_preserves_non_idempotency_409_conflicts_in_scratch(scratch: ScratchPool) {
+    let harness = TestHarness::from_scratch(&scratch).await;
     let pool = &harness.pool;
     let app = &harness.app;
     let workspace = &harness.workspace;
@@ -4790,11 +4875,7 @@ async fn slack_connector_real_router_error_paths() {
 
     let state_oversized_team = start_oauth().await;
     let logs = LogBuffer::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(logs.clone())
-        .with_ansi(false)
-        .with_max_level(tracing::Level::ERROR)
-        .finish();
+    let subscriber = error_log_subscriber(logs.clone());
     let (status, location) = send_form_redirect(
         &oauth_app,
         "/api/connectors/slack/complete",
@@ -4851,11 +4932,7 @@ async fn slack_connector_real_router_error_paths() {
     );
     let token_file_app = harness.app.clone().layer(Extension(token_file_config));
     let logs = LogBuffer::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(logs.clone())
-        .with_ansi(false)
-        .with_max_level(tracing::Level::ERROR)
-        .finish();
+    let subscriber = error_log_subscriber(logs.clone());
     let (status, body) = send_json(
         &token_file_app,
         Method::POST,
@@ -4879,4 +4956,63 @@ async fn slack_connector_real_router_error_paths() {
             .await
             .unwrap();
     assert_eq!(stored, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn ddl_isolation_error_contract_4xx_does_not_block_shared_main_readers() {
+    crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
+        "audit_engagements",
+        run_input_constraint_violations_return_4xx_across_modules,
+        "SELECT count(*) FROM pg_constraint con
+         JOIN pg_class c ON c.oid = con.conrelid
+         WHERE c.relnamespace = 'public'::regnamespace
+           AND c.relname = 'audit_engagements'
+           AND con.conname LIKE 'fixture_reject_%'",
+    )
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn ddl_isolation_error_contract_not_null_does_not_block_shared_main_readers() {
+    crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
+        "program_controls",
+        run_not_null_violation_returns_500_and_logs_error,
+        "SELECT count(*) FROM pg_trigger t
+         JOIN pg_class c ON c.oid = t.tgrelid
+         WHERE c.relnamespace = 'public'::regnamespace
+           AND c.relname = 'program_controls'
+           AND t.tgname LIKE 'fixture_null_title_trg_%'",
+    )
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn ddl_isolation_error_contract_500_does_not_block_shared_main_readers() {
+    crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
+        "access_events",
+        run_internal_write_and_read_constraint_failures_return_500_and_log,
+        "SELECT count(*) FROM pg_constraint con
+         JOIN pg_class c ON c.oid = con.conrelid
+         WHERE c.relnamespace = 'public'::regnamespace
+           AND c.relname = 'access_events'
+           AND con.conname LIKE 'fixture_500_%'",
+    )
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn ddl_isolation_error_contract_upload_conflict_does_not_block_shared_main_readers() {
+    crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
+        "evidence_documents",
+        run_evidence_upload_preserves_non_idempotency_409_conflicts,
+        "SELECT count(*) FROM pg_indexes
+         WHERE schemaname = 'public'
+           AND tablename = 'evidence_documents'
+           AND indexname LIKE 'fixture_unique_ev_docs_%'",
+    )
+    .await;
 }

@@ -2206,7 +2206,12 @@ async fn paused_live_check_preserves_workspace_scoping_and_invalid_config_failur
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn live_check_fails_closed_on_missing_pool_db_error_pre_0157_pending_restore_and_drift() {
-    with_isolated_db(|pool| async move {
+    let base_url = std::env::var(MAIN_DATABASE).unwrap();
+    ScratchDatabase::run(&base_url, "oc_ian87", |pool| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let workspace = access::random_token().unwrap();
         sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
             .bind(&workspace)

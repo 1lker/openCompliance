@@ -262,6 +262,7 @@ export const connections = {
         { ruleId: "microsoft-intune.disk-encryption", title: "Disk encryption on Intune managed devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
         { ruleId: "microsoft-intune.antimalware-policy", title: "Anti-malware compliance policy on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All", "DeviceManagementConfiguration.Read.All"] },
         { ruleId: "microsoft-intune.defender-protection-state", title: "Microsoft Defender protection state on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
+        { ruleId: "microsoft-intune.defender-tamper-protection", title: "Microsoft Defender Tamper Protection on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
       ],
       permissions: [
         { permission: "DeviceManagementManagedDevices.Read.All", unlocks: "Managed devices, disk encryption state and Windows Defender protection state", licence: "Microsoft Intune", granted: null },
@@ -271,6 +272,7 @@ export const connections = {
         diskEncryption: { excludedDeviceIds: [], includedOwnerTypes: null, includedPlatforms: null, maxDaysSinceLastSync: null },
         antimalwarePolicy: { excludedDeviceIds: [], includedOwnerTypes: null, maxDaysSinceLastSync: null, selectedCompliancePolicyIds: null },
         defenderProtectionState: { excludedDeviceIds: [], includedOwnerTypes: null, maxDaysSinceLastSync: null },
+        defenderTamperProtection: { excludedDeviceIds: [], includedOwnerTypes: null, maxDaysSinceLastSync: null },
       },
       latestRun: null,
     },
@@ -285,6 +287,7 @@ export const connections = {
         { ruleId: "microsoft-intune.disk-encryption", title: "Disk encryption on Intune managed devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
         { ruleId: "microsoft-intune.antimalware-policy", title: "Anti-malware compliance policy on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All", "DeviceManagementConfiguration.Read.All"] },
         { ruleId: "microsoft-intune.defender-protection-state", title: "Microsoft Defender protection state on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
+        { ruleId: "microsoft-intune.defender-tamper-protection", title: "Microsoft Defender Tamper Protection on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
       ],
       permissions: [
         { permission: "DeviceManagementManagedDevices.Read.All", unlocks: "Managed devices, disk encryption state and Windows Defender protection state", licence: "Microsoft Intune", granted: true },
@@ -294,6 +297,7 @@ export const connections = {
         diskEncryption: { excludedDeviceIds: [], includedOwnerTypes: ["company"], includedPlatforms: ["windows", "macos"], maxDaysSinceLastSync: 7 },
         antimalwarePolicy: { excludedDeviceIds: [], includedOwnerTypes: ["company"], maxDaysSinceLastSync: 7, selectedCompliancePolicyIds: ["policy-av-1"] },
         defenderProtectionState: { excludedDeviceIds: [], includedOwnerTypes: ["company"], maxDaysSinceLastSync: 7 },
+        defenderTamperProtection: { excludedDeviceIds: [], includedOwnerTypes: ["company"], maxDaysSinceLastSync: 7 },
       },
       latestRun: {
         checkId: "check-intune-disk-encryption",
@@ -316,6 +320,11 @@ export const connections = {
         defenderProtectionState: {
           outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
           inScope: 1, protected: 1, unprotected: 0, undecided: 0, reason: "All in-scope devices are protected.",
+          devices: [],
+        },
+        defenderTamperProtection: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          inScope: 1, protected: 1, unprotected: 0, undecided: 0, reason: "All in-scope devices have Tamper Protection enabled.",
           devices: [],
         },
       },
@@ -543,7 +552,8 @@ export const connections = {
           granted: null,
         },
       ],
-      parameters: { leaverGraceDays: null },
+      parameters: { leaverGraceDays: null, approvedUnmatchedAccounts: null },
+      mfaParameters: { ssoEnforced: null },
       latestRun: null,
     },
     connected: {
@@ -562,7 +572,8 @@ export const connections = {
           granted: true,
         },
       ],
-      parameters: { leaverGraceDays: 7 },
+      parameters: { leaverGraceDays: 7, approvedUnmatchedAccounts: [] },
+      mfaParameters: { ssoEnforced: false },
       latestRun: {
         trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
         outcome: "passed", failure: null, checkId: "check-onepassword-1",
@@ -572,7 +583,17 @@ export const connections = {
           lookbackDays: 120, eventsScanned: 12, mfaEventsTotal: 2, signInEventsTotal: 10, accountMfaDisabledEvents: 0,
           activePeople: 1, activeEnrolled: 1, activeMissingOrSuspended: 0,
           leaversTotal: 0, leaversSatisfied: 0, leaversActivePastGrace: 0, leaversWithinGrace: 0,
-          undecided: 0, unmatchedAccountsCount: 0, people: [], unmatchedAccounts: [],
+          undecided: 0, unmatchedAccountsCount: 0,
+          unmatchedActiveApproved: 0, unmatchedActiveUnapproved: 0, unmatchedWaitingApproval: 0,
+          people: [], unmatchedAccounts: [],
+        },
+        mfaCheckId: "check-onepassword-mfa-1",
+        mfaAssessment: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          scimUnsupported: false, lookbackDays: 120, eventsScanned: 12, mfaEventsTotal: 2,
+          accountMfaDisabledEvents: 0, unattributedUserMfaDisableEvents: 0,
+          activeAccounts: 1, suspendedAccounts: 0, activeClean: 1, activeReenrolled: 0,
+          activeMfaDisabled: 0, undecided: 0, accounts: [],
         },
       },
     },

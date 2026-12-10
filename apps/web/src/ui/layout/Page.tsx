@@ -337,7 +337,20 @@ export function Page({
   const resolvedActions = hasExplicitActions ? actions : (isRecord ? undefined : shell?.header?.actions);
 
   const showHeader = !hideHeader && resolvedTitle !== undefined;
-  const { headingId: resolvedHeadingId, areas, areaRefs } = useHeaderAreasController(headingId, showHeader);
+  const shellHeader = !isRecord ? shell?.header : undefined;
+  const shellHeadingId =
+    shellHeader?.headingId !== undefined
+    && (title === undefined || title === shellHeader.title)
+      ? shellHeader.headingId
+      : undefined;
+  const effectiveHeadingId = shellHeadingId ?? headingId;
+  const aliasedHeadingId =
+    shellHeadingId !== undefined && headingId && headingId !== shellHeadingId ? headingId : undefined;
+  const { headingId: resolvedHeadingId, areas, areaRefs } = useHeaderAreasController(
+    effectiveHeadingId,
+    showHeader,
+    aliasedHeadingId,
+  );
   const contentWidth = CONTENT_WIDTH_BY_TYPE[type];
   const hasTabs = Boolean(tabs);
 

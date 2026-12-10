@@ -1,10 +1,13 @@
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { buildEngagementsSearch } from "../audit-engagements/helpers";
+import { changeRecordHref } from "../change-records/route";
 import { controlRecordHref } from "../controls/links";
 import { reviewFilterHref } from "../controls/reviewFilter";
+import { dsrDetailHref } from "../data-subject-requests/route";
 import { buildFindingsSearch } from "../external-findings/helpers";
 import { packKey, parsePackKey } from "../framework-packs/transport";
 import type { components } from "../generated/schema";
+import { incidentDetailHref } from "../incidents/route";
 import {
   governanceHref,
   internalAuditHref,
@@ -13,12 +16,15 @@ import {
 } from "../internal-audits/route";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { buildRecordHref as processingActivityHref } from "../processing-activities/route";
+import { riskRecordHref } from "../risk-register/route";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 import { scopedControlHref } from "../scoped-control-evidence/transport";
 import { sameMemberScope } from "../shared/access";
 import { ApiError } from "../shared/apiError";
 import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
 import { vendorHref } from "../vendors/route";
+import { vulnerabilityFullRecordHref } from "../vulnerabilities/route";
 import { views } from "../workspace-nav";
 
 type Schemas = components["schemas"];
@@ -48,6 +54,7 @@ const workActions: readonly WorkAction[] = [
   "verify_fix",
   "decide_risk_acceptance",
   "review_risk_acceptance",
+  "accept_residual_risk",
   "open_management_review",
   "open_internal_audit",
   "open_corrective_action",
@@ -55,6 +62,12 @@ const workActions: readonly WorkAction[] = [
   "collect_evidence",
   "publish_policy",
   "complete_setup",
+  "open_processing_activity",
+  "open_data_subject_request",
+  "open_vulnerability",
+  "open_change_record",
+  "open_incident",
+  "open_incident_follow_up",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueSoon", "upcoming"];
@@ -91,6 +104,7 @@ const workKinds: readonly WorkKind[] = [
   "connector_attention",
   "risk_acceptance_decision",
   "risk_acceptance_review",
+  "risk_owner_acceptance",
   "management_review",
   "internal_audit",
   "corrective_action",
@@ -98,6 +112,12 @@ const workKinds: readonly WorkKind[] = [
   "setup_evidence",
   "setup_policy",
   "setup_step",
+  "processing_activity",
+  "data_subject_request",
+  "vulnerability",
+  "change_record",
+  "security_incident",
+  "incident_follow_up",
 ];
 
 /** The page of each connection whose health can ask an operator to act. */
@@ -327,9 +347,11 @@ export function workItemHref(item: WorkItem): string {
     case "evidence_request":
       return item.parentId ? evidenceRequestHref(item.parentId, item.id) : views.controls.href;
     case "remediation_task":
-      // A control review's item names its control, with the revision to open; a vendor finding's
-      // names its vendor; a task with neither check nor parent belongs to an external finding.
+      // A control review's item names its control, with the revision to open; a DSR item names
+      // its request as `dsr:<id>`; a vendor finding's names its vendor; a task with neither check
+      // nor parent belongs to an external finding.
       if (item.checkId) return evidenceHref(item.checkId);
+      if (item.parentId?.startsWith("dsr:")) return dsrDetailHref(item.parentId.slice(4));
       if (item.parentId && item.revision !== null) return scopedControlHref(item.parentId, item.revision);
       return item.parentId ? vendorHref(item.parentId, item.id) : views.findings.href;
     case "exception_decision":
@@ -352,13 +374,15 @@ export function workItemHref(item: WorkItem): string {
     case "insufficient_evidence":
       return item.checkId ? evidenceHref(item.checkId) : views.evidence.href;
     case "policy_approval":
-      return views.policies.href;
+      return workspaceHref("policies", { policy: item.id });
     case "control_owner":
       return scopedControlHref(item.id, item.revision ?? 1);
     case "risk_owner":
-    case "risk_acceptance_decision":
     case "risk_acceptance_review":
       return views["risk-register"].href;
+    case "risk_acceptance_decision":
+    case "risk_owner_acceptance":
+      return riskRecordHref(item.id, "acceptance");
     case "connector_attention": {
       const view = Object.hasOwn(connectionViews, item.id)
         ? connectionViews[item.id as ConnectorProvider]
@@ -383,5 +407,19 @@ export function workItemHref(item: WorkItem): string {
       return views.policies.href;
     case "setup_step":
       return setupStepHref(item);
+    case "processing_activity":
+      return processingActivityHref(item.id);
+    case "data_subject_request":
+      return dsrDetailHref(item.id);
+    case "vulnerability":
+      return vulnerabilityFullRecordHref(item.id);
+    case "change_record":
+      return changeRecordHref(item.id);
+    case "security_incident":
+      return incidentDetailHref(item.id, { tab: "breach" });
+    case "incident_follow_up":
+      return item.parentId
+        ? incidentDetailHref(item.parentId, { tab: "details" })
+        : views.incidents.href;
   }
 }

@@ -305,7 +305,7 @@ async fn schema(pool: &PgPool) -> Value {
 #[ignore = "requires OPEN_COMPLIANCE_DEPLOYMENT_TEST_DATABASE_URL pointing to a blank, disposable PostgreSQL DB"]
 async fn deployment_diagnostics_check_the_actual_migration_ledger_without_changes() {
     let url = std::env::var("OPEN_COMPLIANCE_DEPLOYMENT_TEST_DATABASE_URL").unwrap();
-    let pool = PgPool::connect(&url).await.unwrap();
+    let pool = open_compliance_core::test_support::connect_test_pool(&url).await;
     let read = |expected, exit| {
         let (status, report) = check(Some(&url), &[]);
         assert_eq!(status, exit, "{report}");
@@ -723,7 +723,7 @@ async fn the_container_healthcheck_follows_the_health_endpoint() {
 #[ignore = "requires OPEN_COMPLIANCE_PREFLIGHT_TEST_DATABASE_URL pointing to a blank, disposable PostgreSQL DB"]
 async fn live_preflight_is_green_on_a_working_install_and_names_each_broken_dependency() {
     let url = std::env::var("OPEN_COMPLIANCE_PREFLIGHT_TEST_DATABASE_URL").unwrap();
-    let pool = PgPool::connect(&url).await.unwrap();
+    let pool = open_compliance_core::test_support::connect_test_pool(&url).await;
     open_compliance_migrations::MIGRATOR
         .run(&pool)
         .await

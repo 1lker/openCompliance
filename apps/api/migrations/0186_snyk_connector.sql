@@ -215,5 +215,6 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'evidence_redacted', 'audit_export_restriction_updated',
     'audit_record_withdrawn', 'audit_record_access_denied',
     'dsr_erasure_executed',
+    'scope_entry_first_day_corrected',
     'snyk_collected', 'snyk_schedule_configured'
 ));

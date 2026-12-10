@@ -1,7 +1,7 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
     control_register::{date_overdue, member_admitted},
-    route_guard::{APPROVE, MANAGE_PROGRAM},
+    route_guard::{ANY_INTERNAL_MEMBER, APPROVE, MANAGE_PROGRAM},
 };
 
 /// SQL: each risk's newest acceptance of its current revision, with its decision, the risk's
@@ -51,6 +51,17 @@ pub(super) const REVIEWS: Source = Source {
     items: reviews,
 };
 
+/// Risks whose current treatment is "accept" and whose current revision has not yet been accepted
+/// by the risk owner. Any internal member who owns the risk is asked; the work has no deadline and
+/// is dated by the day that revision was recorded.
+pub(super) const OWNER_ACCEPTANCES: Source = Source {
+    kind: WorkKind::RiskOwnerAcceptance,
+    action: WorkAction::AcceptResidualRisk,
+    asks: ANY_INTERNAL_MEMBER,
+    grouped: false,
+    items: owner_acceptances,
+};
+
 fn decisions() -> String {
     format!(
         "SELECT current.risk_id::text AS id,current.acceptance_id::text AS parent_id,current.revision AS revision,
@@ -75,4 +86,27 @@ fn reviews() -> String {
         overdue = date_overdue("current.review_on"),
         follows_up = member_admitted(MANAGE_PROGRAM),
     )
+}
+
+fn owner_acceptances() -> String {
+    "SELECT risk.id::text AS id,NULL::text AS parent_id,head.revision AS revision,
+            NULL::text AS check_id,NULL::text AS evidence_revision_digest,head.title AS title,
+            NULL::text AS detail,NULL::date AS due_on,
+            (head.revised_at AT TIME ZONE 'UTC')::date AS waiting_since
+     FROM program_risks risk
+     JOIN LATERAL (
+         SELECT revision,title,owner_member_id,treatment_strategy,revised_at
+         FROM program_risk_snapshots snapshot
+         WHERE (snapshot.workspace_id,snapshot.risk_id)=(risk.workspace_id,risk.id)
+         ORDER BY revision DESC LIMIT 1
+     ) head ON TRUE
+     WHERE risk.workspace_id=$1
+       AND head.owner_member_id=$2
+       AND head.treatment_strategy='accept'
+       AND NOT EXISTS (
+           SELECT 1 FROM program_risk_owner_acceptances owner_acceptance
+           WHERE (owner_acceptance.workspace_id,owner_acceptance.risk_id,owner_acceptance.risk_revision)
+                 =(risk.workspace_id,risk.id,head.revision)
+       )"
+    .to_owned()
 }

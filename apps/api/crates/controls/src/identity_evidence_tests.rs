@@ -214,6 +214,8 @@ fn entra_snapshot(
         secure_score: entra_read_ok(None),
         secure_score_profiles: entra_read_ok(EntraSecureScoreProfiles::default()),
         audit_log_activity: entra_read_ok(EntraAuditLogActivityCollection::default()),
+        risk_detections: entra_read_ok(Vec::new()),
+        risk_detections_unfinished: Vec::new(),
     }
 }
 

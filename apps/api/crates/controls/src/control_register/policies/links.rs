@@ -845,42 +845,6 @@ pub async fn unlink(
     }))
 }
 
-/// Policies currently linked to the controls mapped to each requirement of a pack, by
-/// requirement row ID, each policy once.
-pub(crate) async fn for_requirements(
-    connection: &mut PgConnection,
-    member: &Member,
-    pack: i64,
-) -> Result<HashMap<i64, Vec<PolicyStanding>>, AppError> {
-    let pairs = sqlx::query_as::<_, (i64, i64)>(
-        "SELECT DISTINCT m.requirement_id, link.policy_id
-         FROM framework_requirement_mappings m
-         JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
-         JOIN program_policy_control_links link
-           ON (link.workspace_id, link.control_id) = (m.workspace_id, m.control_id) AND link.unlinked_at IS NULL
-         JOIN program_policies policy
-           ON (policy.workspace_id, policy.id) = (link.workspace_id, link.policy_id) AND policy.retired_at IS NULL
-         WHERE m.workspace_id = $1 AND r.pack_id = $2
-         ORDER BY m.requirement_id, link.policy_id",
-    )
-    .bind(&member.workspace_id)
-    .bind(pack)
-    .fetch_all(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?;
-    let standings = standings(connection, member, pairs.iter().map(|(_, policy)| *policy)).await?;
-    let mut by_requirement: HashMap<i64, Vec<PolicyStanding>> = HashMap::new();
-    for (requirement, policy) in pairs {
-        if let Some(standing) = standings.get(&policy) {
-            by_requirement
-                .entry(requirement)
-                .or_default()
-                .push(standing.clone());
-        }
-    }
-    Ok(by_requirement)
-}
-
 /// Policies currently linked to each of `controls`, by control ID, each with where it stands
 /// today. An ended link or a retired policy is left out, as on the requirement view.
 pub(crate) async fn for_controls(

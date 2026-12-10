@@ -17,7 +17,6 @@ use futures_util::FutureExt;
 use open_compliance_core::{access, evidence_store::EvidenceStore};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use sqlx::PgPool;
 use url::Url;
 
 const TEST_DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
@@ -44,7 +43,7 @@ impl ScratchPair {
         let dst_name = format!("oc_ian87_dst_{suffix}");
         let prod_dst_name = format!("oc_ian87_prod_{suffix}");
 
-        let admin_pool = PgPool::connect(&admin_url).await.unwrap();
+        let admin_pool = open_compliance_core::test_support::connect_test_pool(&admin_url).await;
         for name in [&src_name, &dst_name, &prod_dst_name] {
             sqlx::query(&format!(r#"CREATE DATABASE "{name}""#))
                 .execute(&admin_pool)
@@ -72,7 +71,9 @@ impl ScratchPair {
     }
 
     async fn drop_all(self) {
-        if let Ok(admin_pool) = PgPool::connect(&self.admin_url).await {
+        if let Ok(admin_pool) =
+            open_compliance_core::test_support::connect_test_pool_result(&self.admin_url).await
+        {
             for name in [&self.src_name, &self.dst_name, &self.prod_dst_name] {
                 let _ = sqlx::query(
                     "SELECT pg_terminate_backend(pid)
@@ -178,7 +179,7 @@ async fn external_postgres_recovery_manifest_secrets_pause_and_cli_confirmation(
     let result = AssertUnwindSafe(async move {
         // Seed source database with migrations, a workspace, a check, an external evidence object,
         // a connector_inventory secret_reference, and a transient session that backup must exclude.
-        let src_pool = PgPool::connect(&src_url).await.unwrap();
+        let src_pool = open_compliance_core::test_support::connect_test_pool(&src_url).await;
         open_compliance_migrations::MIGRATOR
             .run(&src_pool)
             .await
@@ -378,7 +379,8 @@ async fn external_postgres_recovery_manifest_secrets_pause_and_cli_confirmation(
             stderr.contains("missing a database-referenced object"),
             "expected missing referenced object refusal on stderr, got: {stderr}"
         );
-        let dst_check_pool = PgPool::connect(&dst_url).await.unwrap();
+        let dst_check_pool =
+            open_compliance_core::test_support::connect_test_pool(&dst_url).await;
         let dst_empty: bool = sqlx::query_scalar(
             "SELECT NOT EXISTS (SELECT FROM pg_catalog.pg_class WHERE relnamespace = 'public'::regnamespace)",
         )

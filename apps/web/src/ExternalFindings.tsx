@@ -1,7 +1,5 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import type { ApiError, WorkspaceAccess } from "./api";
 import { CreateFindingForm } from "./external-findings/CreateFindingForm";
 import { FindingDetailSheet } from "./external-findings/FindingDetailSheet";
@@ -12,9 +10,8 @@ import { buildFindingsRouteSearch, filterFindings } from "./external-findings/he
 import { RecordReportDrawer } from "./external-findings/RecordReportDrawer";
 import { useExternalFindings } from "./external-findings/useExternalFindings";
 import { hrefForViewSearch } from "./routes/paths";
-import { Page } from "./ui/layout";
+import { Page, PageFailure } from "./ui/layout";
 import type { NavigateSearchOptions } from "./workspace-session/useWorkspaceNavigation";
-import { CheckTimestamp } from "./WorkspaceOverview";
 
 const FINDINGS_DESCRIPTION = "Findings from external testers, with their reports and retests.";
 
@@ -86,12 +83,11 @@ export default function ExternalFindings({
   // Full finding record page (`/external-findings?finding=<id>`).
   if (vm.route.findingId !== null) {
     const staleBanner = vm.detailState.kind === "ready" && vm.detailState.stale ? (
-      <Banner
-        status="warning"
-        role="status"
+      <PageFailure
+        kind="refresh"
         title="Finding could not be refreshed"
-        description={<>Showing results loaded at <CheckTimestamp value={vm.detailState.loadedAt} />.</>}
-        endContent={<Button label="Retry" onClick={vm.retryRefresh} />}
+        loadedAt={vm.detailState.loadedAt}
+        onRetry={vm.retryRefresh}
       />
     ) : undefined;
     return (
@@ -128,10 +124,11 @@ export default function ExternalFindings({
   if (vm.listState.kind === "unavailable") {
     return (
       <Page type="register" description={FINDINGS_DESCRIPTION}>
-        <EmptyState
-          title="External findings unavailable"
-          description="External findings are not available in your current workspace scope."
+        <PageFailure
+          kind="denied"
           headingLevel={2}
+          title="External findings unavailable"
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       </Page>
     );
@@ -140,12 +137,12 @@ export default function ExternalFindings({
   if (vm.listState.kind === "error") {
     return (
       <Page type="register" description={FINDINGS_DESCRIPTION}>
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load external findings</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load external findings"
           description="The findings could not be retrieved. Try again."
-          endContent={<Button label="Retry" onClick={vm.retryList} />}
+          onRetry={vm.retryList}
         />
       </Page>
     );
@@ -179,12 +176,11 @@ export default function ExternalFindings({
   ) : undefined;
 
   const notice = showStaleBanner ? (
-    <Banner
-      status="warning"
-      role="status"
+    <PageFailure
+      kind="refresh"
       title="Findings could not be refreshed"
-      description={<>Showing results loaded at <CheckTimestamp value={staleLoadedAt} />.</>}
-      endContent={<Button label="Retry" onClick={vm.retryRefresh} />}
+      loadedAt={staleLoadedAt}
+      onRetry={vm.retryRefresh}
     />
   ) : undefined;
 

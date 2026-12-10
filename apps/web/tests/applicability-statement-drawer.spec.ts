@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { waitForFiniteAnimations } from "./support/animations";
 import { discardDialog, expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
@@ -99,12 +100,12 @@ function trayLocator(drawer: Locator) {
 }
 
 function trayCount(drawer: Locator) {
-  return trayLocator(drawer).getByRole("status").filter({ hasText: /\d+ of \d+ selected$/ });
+  return trayLocator(drawer).getByRole("status").filter({ hasText: /^\d+ selected$/ });
 }
 
 async function showTrayItems(drawer: Locator) {
-  await expect(trayCount(drawer)).not.toHaveText(/^0 of /);
-  const toggle = trayLocator(drawer).getByRole("button", { name: /^\d+ of \d+ selected$/ });
+  await expect(trayCount(drawer)).not.toHaveText(/^0 selected$/);
+  const toggle = trayLocator(drawer).getByRole("button", { name: /^\d+ selected$/ });
   if ((await toggle.count()) > 0 && (await toggle.getAttribute("aria-expanded")) === "false") {
     await toggle.click();
   }
@@ -222,7 +223,7 @@ test("opens a two-step drawer, filters controls with the record picker, preserve
   await expect(back).toBeVisible();
   await expect(save).toBeVisible();
   await expect(save).toBeDisabled();
-  await expect(trayCount(drawer)).toContainText("0 of 250 selected");
+  await expect(trayCount(drawer)).toContainText("0 selected");
 
   const table = drawer.getByRole("table");
   const accessCheckbox = table.getByRole("checkbox", { name: revisedControl.title, exact: true });
@@ -236,7 +237,7 @@ test("opens a two-step drawer, filters controls with the record picker, preserve
   await expect(table.getByRole("checkbox")).toHaveCount(1);
   const excludedCheckbox = table.getByRole("checkbox", { name: excludedControl.title, exact: true });
   await excludedCheckbox.check();
-  await expect(trayCount(drawer)).toContainText("1 of 250 selected");
+  await expect(trayCount(drawer)).toContainText("1 selected");
 
   await search.fill("");
   await drawer.getByRole("combobox", { name: "Applicability" }).click();
@@ -244,7 +245,7 @@ test("opens a two-step drawer, filters controls with the record picker, preserve
   await page.keyboard.press("Escape");
   await expect(table.getByRole("checkbox", { name: excludedControl.title, exact: true })).toHaveCount(0);
   await accessCheckbox.check();
-  await expect(trayCount(drawer)).toContainText("2 of 250 selected");
+  await expect(trayCount(drawer)).toContainText("2 selected");
 
   await showTrayItems(drawer);
   await expect(trayLocator(drawer).getByRole("listitem")).toHaveCount(2);
@@ -257,12 +258,12 @@ test("opens a two-step drawer, filters controls with the record picker, preserve
   await expect(drawer.getByRole("textbox", { name: /^Title/ })).toHaveValue(`  ${createdHeader.title}  `);
   await drawer.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(drawer).toContainText("Step 2 of 2");
-  await expect(trayCount(drawer)).toContainText("2 of 250 selected");
+  await expect(trayCount(drawer)).toContainText("2 selected");
 
   // Removing a token from the tray unselects that control.
   await showTrayItems(drawer);
   await trayLocator(drawer).getByRole("button", { name: new RegExp(excludedControl.title) }).click();
-  await expect(trayCount(drawer)).toContainText("1 of 250 selected");
+  await expect(trayCount(drawer)).toContainText("1 selected");
 
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
@@ -299,11 +300,11 @@ test("supports paging, bulk select, earlier revision pinning, and per-control ra
   await page.getByRole("option", { name: "Not implemented", exact: true }).click();
 
   await drawer.getByRole("checkbox", { name: /^Select all 30 shown$/ }).check();
-  await expect(trayCount(drawer)).toContainText("30 of 250 selected");
+  await expect(trayCount(drawer)).toContainText("30 selected");
   await drawer.getByRole("button", { name: "Load more controls", exact: true }).click();
   await expect(table.getByRole("checkbox")).toHaveCount(35);
   await drawer.getByRole("checkbox", { name: /^Select all 35 shown$/ }).check();
-  await expect(trayCount(drawer)).toContainText("35 of 250 selected");
+  await expect(trayCount(drawer)).toContainText("35 selected");
 
   await drawer.getByRole("button", { name: "Save statement", exact: true }).click();
   await expect(drawer).toBeHidden();
@@ -347,7 +348,7 @@ test("uses the shared discard prompt when closing with unsaved changes on Step 1
   await prompt.getByRole("button", { name: "Keep editing", exact: true }).click();
   await expect(prompt).toBeHidden();
   await expect(drawer).toContainText("Step 2 of 2");
-  await expect(trayCount(drawer)).toContainText("1 of 250 selected");
+  await expect(trayCount(drawer)).toContainText("1 selected");
 
   await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await prompt.getByRole("button", { name: "Discard changes", exact: true }).click();
@@ -409,4 +410,59 @@ test("names the control picker columns for controls rather than generic Record, 
   for (const generic of ["Record", "Result", "Date"]) {
     expect(headers).not.toContain(generic);
   }
+});
+
+test("gives the record picker title column most of the table width without horizontal scroll", { tag: "@tablet" }, async ({ page }) => {
+  await routeWorkspace(page);
+  const drawer = await openDrawer(page);
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill(createdHeader.title);
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+
+  const table = drawer.getByRole("table", { name: "Controls", exact: true });
+  await expect(table.getByRole("checkbox", { name: revisedControl.title, exact: true })).toBeVisible();
+  await waitForFiniteAnimations(page);
+
+  const headers = table.getByRole("columnheader");
+  await expect(headers).toHaveCount(3);
+  const [titleBox, statusBox, dateBox] = await Promise.all([
+    headers.nth(0).boundingBox(),
+    headers.nth(1).boundingBox(),
+    headers.nth(2).boundingBox(),
+  ]);
+  expect(titleBox).not.toBeNull();
+  expect(statusBox).not.toBeNull();
+  expect(dateBox).not.toBeNull();
+  expect(titleBox!.width).toBeGreaterThan(statusBox!.width);
+  expect(titleBox!.width).toBeGreaterThan(dateBox!.width);
+  expect(titleBox!.width).toBeGreaterThan(statusBox!.width + dateBox!.width);
+
+  // Status and date cells stay readable without clipping or collapsing, and neither the table nor the drawer scrolls sideways.
+  const layout = await table.evaluate((element) => {
+    const dialog = element.closest("dialog");
+    const firstRowCells = [...element.querySelectorAll("tbody tr:first-child td")];
+    const clippedCells = firstRowCells.filter((cell) =>
+      [cell, ...cell.querySelectorAll("*")].some(
+        (node) => node.clientWidth > 1 && node.scrollWidth > node.clientWidth + 1,
+      )).length;
+    const cellWidths = firstRowCells.map((cell) => cell.getBoundingClientRect().width);
+    const scrollingAncestors: string[] = [];
+    for (let node: Element | null = element; node && node !== document.body; node = node.parentElement) {
+      if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX !== "visible") {
+        scrollingAncestors.push(node.tagName);
+      }
+      if (node === dialog) break;
+    }
+    return {
+      clippedCells,
+      cellWidths,
+      scrollingAncestors,
+      dialogOverflow: dialog ? dialog.scrollWidth - dialog.clientWidth : 0,
+    };
+  });
+  expect(layout.clippedCells).toBe(0);
+  expect(layout.cellWidths).toHaveLength(3);
+  expect(layout.cellWidths[1]!).toBeGreaterThan(0);
+  expect(layout.cellWidths[2]!).toBeGreaterThan(0);
+  expect(layout.scrollingAncestors).toEqual([]);
+  expect(layout.dialogOverflow).toBeLessThanOrEqual(0);
 });
