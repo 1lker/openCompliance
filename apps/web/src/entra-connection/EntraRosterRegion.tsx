@@ -262,7 +262,7 @@ function DifferencesRegion({
   const columns: TableColumn<DifferenceRow>[] = [
     { key: "account", header: "Account", width: proportional(1.6, { minWidth: 0 }), renderCell: accountCell },
     { key: "difference", header: "Difference", width: proportional(1.2, { minWidth: 0 }), renderCell: differenceCell },
-    { key: "actions", header: "Actions", width: pixel(72), renderCell: menuCell },
+    { key: "actions", header: "Actions", width: pixel(96), align: "end", renderCell: menuCell },
   ];
 
   return (
@@ -403,7 +403,7 @@ function RosterTable({
     { key: "account", header: "Account", width: proportional(1.5, { minWidth: 0 }), renderCell: accountCell },
     { key: "status", header: "Status", width: proportional(1.2, { minWidth: 0 }), renderCell: statusCell },
     { key: "decision", header: "Decision", width: proportional(1.6, { minWidth: 0 }), renderCell: decisionCell },
-    { key: "actions", header: "Actions", width: pixel(72), renderCell: menuCell },
+    { key: "actions", header: "Actions", width: pixel(96), align: "end", renderCell: menuCell },
   ];
 
   return (

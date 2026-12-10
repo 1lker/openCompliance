@@ -483,7 +483,7 @@ test("removes a roster entry from Differences and from the roster table, and sho
 
   // Carried-over entry shows its reason cleanly without a fake actor person.
   const samirRow = rowWith(rosterTable(page), "Samir Patel");
-  const priyaRow = rowWith(rosterTable(page), "Priya Shah");
+  const priyaRow = rowWith(rosterTable(page), "priya.shah@northwind.example");
   await expect(samirRow).toBeVisible();
   await expect(samirRow).toContainText("Carried over from the server setting");
   await expect(samirRow.locator(".oc-person")).toHaveCount(1);
@@ -502,10 +502,10 @@ test("removes a roster entry from Differences and from the roster table, and sho
 
   // Confirmed entry can also be removed directly from the Administrator roster table.
   await dismissToasts(page);
-  await openRowActions(rosterTable(page), "Priya Shah");
+  await openRowActions(rosterTable(page), "priya.shah@northwind.example");
   await page.getByRole("menuitem", { name: "Remove from roster", exact: true }).click();
 
-  await expect(rowWith(rosterTable(page), "Priya Shah")).toHaveCount(0);
+  await expect(rowWith(rosterTable(page), "priya.shah@northwind.example")).toHaveCount(0);
   await expect(connectionRegion(page)).toContainText("1 account");
   await expect.poll(() => posts.length).toBe(2);
   expect(posts[1]!.pathname).toBe(`/api/connectors/entra/roster/${PRIYA_ID}`);
@@ -586,7 +586,7 @@ test("preserves drawer input on 500 and 409 failures, toasts menu 409 without ra
   await submitButton(drawer).click();
   expect((await serverErrorResponse).status()).toBe(500);
   await expect(drawer).toBeVisible();
-  const drawerAlert = drawer.getByRole("alert");
+  const drawerAlert = drawer.locator('.astryx-banner-message[role="alert"]');
   await expect(drawerAlert).toBeVisible();
   const serverErrorText = await drawerAlert.innerText();
   await expect(drawer.getByLabel(/Reason/)).toHaveValue("Keep this draft explanation");

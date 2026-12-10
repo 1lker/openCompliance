@@ -187,6 +187,18 @@ pub(crate) fn tenant() -> Recorded {
     recorded
 }
 
+/// A tenant where Priya is the sole member role holder, so `config(&[PRIYA])` has a fully
+/// confirmed roster with zero differences and `CoverageState::Complete`.
+pub(crate) fn single_admin_tenant() -> Recorded {
+    let mut recorded = tenant();
+    recorded.set(
+        collect::active_url(),
+        Ok(json!({ "value": [assignment(PRIYA, "user", "Priya Shah", GLOBAL_ADMIN)] })),
+    );
+    recorded.set(collect::eligible_url(), Ok(json!({ "value": [] })));
+    recorded
+}
+
 async fn evaluated(
     fetch: &Recorded,
     accounts: &[&str],
