@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
@@ -127,6 +128,11 @@ export type HeldEvidence = {
   internalAuditIds?: readonly string[];
   managementReviewIds?: readonly string[];
   nonconformityIds?: readonly string[];
+  checkIds?: readonly string[];
+  reportKeys?: readonly string[];
+  manualEvidenceKeys?: readonly string[];
+  prowlerEvidenceKeys?: readonly string[];
+  applicabilityStatementId?: string | null;
 };
 
 const CREATE_TYPE_OPTIONS: readonly { value: EvidenceCandidateFilterKind; label: string }[] = [
@@ -143,8 +149,13 @@ const CREATE_TYPE_OPTIONS: readonly { value: EvidenceCandidateFilterKind; label:
 ];
 
 const ADD_TYPE_OPTIONS: readonly { value: EvidenceCandidateFilterKind; label: string }[] = [
-  { value: "policy", label: "Policy" },
+  { value: "check", label: "Check" },
+  { value: "report", label: "External report" },
+  { value: "manual_evidence", label: "Manual evidence" },
   { value: "document_version", label: "Document version" },
+  { value: "prowler", label: "Prowler result" },
+  { value: "policy", label: "Policy" },
+  { value: "applicability_statement", label: "Applicability statement" },
   { value: "risk", label: "Risk" },
   { value: "internal_audit", label: "Internal audit" },
   { value: "management_review", label: "Management review" },
@@ -374,7 +385,7 @@ function documentPinKey(controlId: string, pinId: string): string {
   return `${controlId}:${pinId}`;
 }
 
-function manualKey(controlId: string, manualEvidenceId: string): string {
+export function manualKey(controlId: string, manualEvidenceId: string): string {
   return `${controlId}:${manualEvidenceId}`;
 }
 
@@ -400,6 +411,7 @@ export function EngagementEvidencePicker({
   extraTrayItems = [],
   replacementCount = 0,
   trayExtraNote,
+  policyVersionsSlot,
   submitting,
   onChangeBundle,
   onAddSelection,
@@ -425,6 +437,8 @@ export function EngagementEvidencePicker({
   replacementCount?: number;
   /** Optional extra note appended to the selection tray status line. */
   trayExtraNote?: string;
+  /** Optional embedded frozen policy version and acknowledgement roster controls inside the single Evidence section. */
+  policyVersionsSlot?: ReactNode;
   submitting: boolean;
   onChangeBundle: (updater: (prev: EvidenceSelectionBundle) => EvidenceSelectionBundle) => void;
   onAddSelection?: (selection: AuditSelection, label?: string) => void;
@@ -444,10 +458,10 @@ export function EngagementEvidencePicker({
   const [manualError, setManualError] = useState("");
 
   const typeOptions = useMemo(() => {
-    if (mode === "add") return ADD_TYPE_OPTIONS;
+    const base = mode === "add" ? ADD_TYPE_OPTIONS : CREATE_TYPE_OPTIONS;
     return access.workspaceId === "demo"
-      ? CREATE_TYPE_OPTIONS.filter((option) => option.value !== "prowler")
-      : CREATE_TYPE_OPTIONS;
+      ? base.filter((option) => option.value !== "prowler")
+      : base;
   }, [access.workspaceId, mode]);
 
   const allowedKindSet = useMemo(
@@ -459,8 +473,8 @@ export function EngagementEvidencePicker({
     () => (selectedKinds.length > 0 ? selectedKinds : allowedKinds),
     [allowedKinds, selectedKinds],
   );
-  const supportsResultFilter = mode === "create"
-    && (selectedKinds.length === 0 || selectedKinds.includes("check") || selectedKinds.includes("prowler"));
+  const supportsResultFilter =
+    selectedKinds.length === 0 || selectedKinds.includes("check") || selectedKinds.includes("prowler");
   const effectiveResults = useMemo(
     () => (supportsResultFilter ? selectedResults : []),
     [selectedResults, supportsResultFilter],
@@ -509,6 +523,11 @@ export function EngagementEvidencePicker({
   const heldInternalAuditSet = useMemo(() => new Set(held?.internalAuditIds ?? []), [held?.internalAuditIds]);
   const heldManagementReviewSet = useMemo(() => new Set(held?.managementReviewIds ?? []), [held?.managementReviewIds]);
   const heldNonconformitySet = useMemo(() => new Set(held?.nonconformityIds ?? []), [held?.nonconformityIds]);
+  const heldCheckIdSet = useMemo(() => new Set(held?.checkIds ?? []), [held?.checkIds]);
+  const heldReportKeySet = useMemo(() => new Set(held?.reportKeys ?? []), [held?.reportKeys]);
+  const heldManualKeySet = useMemo(() => new Set(held?.manualEvidenceKeys ?? []), [held?.manualEvidenceKeys]);
+  const heldProwlerKeySet = useMemo(() => new Set(held?.prowlerEvidenceKeys ?? []), [held?.prowlerEvidenceKeys]);
+  const heldStatementId = held?.applicabilityStatementId ?? null;
 
   const [tablePinnedCheckDigests, setTablePinnedCheckDigests] = useState<Record<string, string>>({});
   const scopeSession = sessionScopeKey(access).join("|");
@@ -737,6 +756,25 @@ export function EngagementEvidencePicker({
     let disabledReason: string | undefined;
     let conflictGroup: string | undefined;
     switch (detail.kind) {
+      case "check":
+      case "prowler_finding":
+        if (heldCheckIdSet.has(detail.checkId)) disabledReason = "Already in this engagement.";
+        break;
+      case "report":
+        if (heldReportKeySet.has(`${detail.findingId}:${detail.reportId}`)) {
+          disabledReason = "Already in this engagement.";
+        }
+        break;
+      case "manual_evidence":
+        if (heldManualKeySet.has(manualKey(detail.controlId, detail.manualEvidenceId))) {
+          disabledReason = "Already in this engagement.";
+        }
+        break;
+      case "prowler_evidence":
+        if (heldProwlerKeySet.has(prowlerRecordKey(detail.controlId, detail.prowlerEvidenceId))) {
+          disabledReason = "Already in this engagement.";
+        }
+        break;
       case "document_version": {
         const verKey = documentVersionKey(detail.documentId, detail.version);
         conflictGroup = `document_version:${verKey}`;
@@ -764,11 +802,13 @@ export function EngagementEvidencePicker({
         break;
       case "applicability_statement":
         conflictGroup = "applicability_statement";
-        if (!checked && bundle.statement !== undefined) {
+        if (heldStatementId !== null) {
+          disabledReason = detail.statementId === heldStatementId
+            ? "Already in this engagement."
+            : "This engagement already holds an applicability statement.";
+        } else if (!checked && bundle.statement !== undefined) {
           disabledReason = "An engagement can include only one applicability statement.";
         }
-        break;
-      default:
         break;
     }
 
@@ -795,12 +835,17 @@ export function EngagementEvidencePicker({
     bundle.statement,
     candidates.items,
     candidates.pendingRowKeys,
+    heldCheckIdSet,
     heldDocumentSet,
     heldInternalAuditSet,
     heldManagementReviewSet,
+    heldManualKeySet,
     heldNonconformitySet,
     heldPolicySet,
+    heldProwlerKeySet,
+    heldReportKeySet,
     heldRiskSet,
+    heldStatementId,
     preview,
     refusals,
     selectedCheckSelectionKeys,
@@ -813,21 +858,27 @@ export function EngagementEvidencePicker({
     const checkTargets: CheckResolutionTarget[] = [];
     const checkIdsToRemove: string[] = [];
     const immediate: EvidenceCandidate[] = [];
+    const plannedReportKeys = new Set(selectedReportKeys);
     let reportAdds = 0;
 
     for (const item of rows) {
       const { detail } = item;
       if (detail.kind === "check" || detail.kind === "prowler_finding") {
         if (checked) {
-          checkTargets.push({ rowKey: candidateRowKey(item), checkId: detail.checkId, title: item.title });
+          if (!heldCheckIdSet.has(detail.checkId)) {
+            checkTargets.push({ rowKey: candidateRowKey(item), checkId: detail.checkId, title: item.title });
+          }
         } else {
           checkIdsToRemove.push(detail.checkId);
         }
       } else if (detail.kind === "report") {
+        const reportKey = `${detail.findingId}:${detail.reportId}`;
         const selection: AuditSelection = { kind: "report", findingId: detail.findingId, reportId: detail.reportId };
         if (checked) {
-          if (!selectedReportKeys.has(`${detail.findingId}:${detail.reportId}`)
+          if (!heldReportKeySet.has(reportKey)
+            && !plannedReportKeys.has(reportKey)
             && totalCount + reportAdds < MAX_ENGAGEMENT_SELECTIONS) {
+            plannedReportKeys.add(reportKey);
             reportAdds += 1;
             onAddSelection?.(
               selection,
@@ -859,21 +910,21 @@ export function EngagementEvidencePicker({
         const plannedAudits = new Set(selectedInternalAuditIds);
         const plannedReviews = new Set(selectedManagementReviewIds);
         const plannedNonconformities = new Set(selectedNonconformityIds);
-        let plannedStatement = bundle.statement !== undefined;
+        let plannedStatement = bundle.statement !== undefined || heldStatementId !== null;
         for (const item of immediate) {
           if (immediateAdded >= room) break;
           const { detail } = item;
           switch (detail.kind) {
             case "manual_evidence": {
               const key = manualKey(detail.controlId, detail.manualEvidenceId);
-              if (plannedManual.has(key)) break;
+              if (plannedManual.has(key) || heldManualKeySet.has(key)) break;
               plannedManual.add(key);
               immediateAdded += 1;
               break;
             }
             case "prowler_evidence": {
               const key = prowlerRecordKey(detail.controlId, detail.prowlerEvidenceId);
-              if (plannedProwler.has(key)) break;
+              if (plannedProwler.has(key) || heldProwlerKeySet.has(key)) break;
               plannedProwler.add(key);
               immediateAdded += 1;
               break;
@@ -949,7 +1000,7 @@ export function EngagementEvidencePicker({
             switch (detail.kind) {
               case "manual_evidence": {
                 const key = manualKey(detail.controlId, detail.manualEvidenceId);
-                if (seenManual.has(key)) break;
+                if (seenManual.has(key) || heldManualKeySet.has(key)) break;
                 seenManual.add(key);
                 manualEvidence.push({
                   controlId: detail.controlId,
@@ -963,7 +1014,7 @@ export function EngagementEvidencePicker({
               }
               case "prowler_evidence": {
                 const key = prowlerRecordKey(detail.controlId, detail.prowlerEvidenceId);
-                if (seenProwler.has(key)) break;
+                if (seenProwler.has(key) || heldProwlerKeySet.has(key)) break;
                 seenProwler.add(key);
                 prowlerEvidence.push({
                   controlId: detail.controlId,
@@ -1028,7 +1079,7 @@ export function EngagementEvidencePicker({
                 added += 1;
                 break;
               case "applicability_statement":
-                if (statement !== undefined) break;
+                if (statement !== undefined || heldStatementId !== null) break;
                 statement = { id: detail.statementId, title: item.title, entryCount: detail.entryCount };
                 added += 1;
                 break;
@@ -1339,8 +1390,8 @@ export function EngagementEvidencePicker({
         </Heading>
         <Text color="secondary">
           {mode === "create"
-            ? "Search and filter across checks, reports, documents, policies, statements and governance records. Selecting a record pins its current revision."
-            : "Search and filter across policies, document versions, risks and governance records. Records already in this engagement cannot be added again."}
+            ? "Selecting a record pins its revision for this engagement."
+            : "Records already in this engagement are disabled."}
         </Text>
       </TightStack>
 
@@ -1368,9 +1419,7 @@ export function EngagementEvidencePicker({
         search={search}
         onSearch={setSearch}
         searchLabel="Search evidence"
-        searchDescription={mode === "add"
-          ? "Matches title, control, file name or identifier. Press Enter to search."
-          : "Matches title, control, repository, file name or identifier. Press Enter to search."}
+        searchDescription="Matches title, control, repository, file, or ID. Press Enter to search."
         filters={filters}
         loading={candidates.loading}
         error={candidates.error}
@@ -1423,7 +1472,7 @@ export function EngagementEvidencePicker({
                   />
                   <TextInput
                     label="Evidence revision fingerprint"
-                    description="Must start with sha256: followed by 64 lowercase hex characters."
+                    description="Paste the sha256: fingerprint from the check receipt."
                     value={manualDigest}
                     onChange={setManualDigest}
                     autoCapitalize="none"
@@ -1461,6 +1510,13 @@ export function EngagementEvidencePicker({
             </ContentStack>
           )}
         </ContentStack>
+      )}
+
+      {policyVersionsSlot && (
+        <>
+          <Divider />
+          {policyVersionsSlot}
+        </>
       )}
 
       <FormDrawerFooterContent>

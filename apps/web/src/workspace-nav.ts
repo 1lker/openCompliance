@@ -146,7 +146,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   bitbucket: "What Open Compliance reads from Bitbucket Cloud, when it runs and how its tests ran.",
   gitlab: "What Open Compliance reads from GitLab, when it runs and how its tests ran.",
   "crowdstrike-falcon": "What Open Compliance reads from CrowdStrike Falcon, when it runs and how its test ran.",
-  "microsoft-defender-endpoint": "What Open Compliance reads from Microsoft Defender for Endpoint, when it runs and how its test ran.",
+  "microsoft-defender-endpoint": "What Open Compliance reads from Microsoft Defender for Endpoint, when it runs and how its tests ran.",
   datadog: "What Open Compliance reads from Datadog, when it runs and how its test ran.",
   knowbe4: "What Open Compliance reads from KnowBe4, when it runs and how its test ran.",
   onepassword: "What Open Compliance reads from 1Password, when it runs and how its test ran.",

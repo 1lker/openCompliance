@@ -23,6 +23,7 @@ export type MicrosoftDefenderEndpointConnection = Schemas["MicrosoftDefenderEndp
 export type MicrosoftDefenderEndpointRun = Schemas["MicrosoftDefenderEndpointRun"];
 export type MicrosoftDefenderEndpointRunFailure = Schemas["MicrosoftDefenderEndpointRunFailure"];
 export type MicrosoftDefenderEndpointRunTrigger = Schemas["MicrosoftDefenderEndpointRunTrigger"];
+export type MicrosoftDefenderEndpointSourceError = Schemas["MicrosoftDefenderEndpointSourceError"];
 export type MicrosoftDefenderEndpointOutcome = Schemas["MicrosoftDefenderEndpointOutcome"];
 export type MicrosoftDefenderEndpointCredentialSource = Schemas["MicrosoftDefenderEndpointCredentialSource"];
 export type MicrosoftDefenderEndpointSchedule = Schemas["MicrosoftDefenderEndpointSchedule"];
@@ -60,6 +61,20 @@ const RUN_FAILURES: ReadonlySet<MicrosoftDefenderEndpointRunFailure> = new Set([
   "token_refused",
   "rate_limited",
   "token_unavailable",
+]);
+const SOURCE_ERRORS: ReadonlySet<MicrosoftDefenderEndpointSourceError> = new Set([
+  "authentication",
+  "consent_missing",
+  "unauthorized",
+  "permission_denied",
+  "wrong_audience",
+  "no_machines_in_retention",
+  "out_of_licence",
+  "endpoint_not_found",
+  "rate_limited",
+  "pagination_gap",
+  "unavailable",
+  "invalid_response",
 ]);
 const PLATFORMS: ReadonlySet<DeviceRosterPlatform> = new Set([
   "macos",
@@ -102,6 +117,7 @@ function isPermission(value: unknown): value is MicrosoftDefenderEndpointPermiss
   return isRecord(value)
     && typeof value.permission === "string"
     && typeof value.purpose === "string"
+    && typeof value.optional === "boolean"
     && isNullableBoolean(value.granted);
 }
 
@@ -174,6 +190,8 @@ function isRun(value: unknown): value is MicrosoftDefenderEndpointRun {
     && isTimestamp(value.finishedAt)
     && isOneOf(OUTCOMES, value.outcome)
     && (value.failure === null || isOneOf(RUN_FAILURES, value.failure))
+    && (value.graphFailure === null || isOneOf(RUN_FAILURES, value.graphFailure))
+    && (value.machinesError === null || isOneOf(SOURCE_ERRORS, value.machinesError))
     && typeof value.checkId === "string"
     && isAssessment(value.assessment);
 }

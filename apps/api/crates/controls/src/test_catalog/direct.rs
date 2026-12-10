@@ -1906,6 +1906,7 @@ mod tests {
                 "microsoft-entra-id-m365-backup-restore-sessions",
                 &["ISM-1515"],
             ),
+            ("microsoft-entra-id-risk-detections-triaged", &["ISM-1228"]),
             (
                 "google-workspace.chrome-browser-policies",
                 &["ISM-1412", "ISM-1485", "ISM-1486", "ISM-1585"],
@@ -1939,12 +1940,18 @@ mod tests {
                 .contains(&("aicpa-soc2-security".to_owned(), "CC7.3".to_owned()))
         );
 
-        // Excluded manual/non-automatable ISM controls and unautomated E8-CC cross-cutting
-        // controls must not be directly mapped by any shipped test.
+        // Excluded manual/non-automatable ISM controls and still-manual E8-CC cross-cutting
+        // controls (ISM-0123, ISM-0140) must not be directly mapped by any shipped test. The
+        // eight automated E8-CC controls (ISM-0109, ISM-1228, ISM-1807, ISM-1808, ISM-1815,
+        // ISM-1819, ISM-1906, ISM-1907) are directly mapped by the Azure and Microsoft Defender
+        // for Endpoint checks.
         let pack = catalogue::find("au-essential-eight", "2023-11-ism-2026.09.4").unwrap();
-        let automated_e8_cc: BTreeSet<&str> = ["ISM-1228", "ISM-1815", "ISM-1906", "ISM-1907"]
-            .into_iter()
-            .collect();
+        let automated_e8_cc: BTreeSet<&str> = [
+            "ISM-0109", "ISM-1228", "ISM-1807", "ISM-1808", "ISM-1815", "ISM-1819", "ISM-1906",
+            "ISM-1907",
+        ]
+        .into_iter()
+        .collect();
         let mut forbidden: BTreeSet<&str> =
             ["ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703"]
                 .into_iter()
@@ -1970,7 +1977,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(e8_covered.len(), 47, "{e8_covered:?}");
+        assert_eq!(e8_covered.len(), 51, "{e8_covered:?}");
 
         // Keep requirements.json strictly ordered by rule identifier so each connector's entries
         // remain within its own block for clean merges.
@@ -2131,21 +2138,20 @@ mod tests {
         );
 
         // Total tested Essential Eight requirements across AWS, Google Cloud, Azure, Entra ID,
-        // Google Workspace, and existing MFA checks reaches 47 (including 4 automated E8-CC
-        // checks).
+        // Google Workspace, Microsoft Defender for Endpoint (E8-CC), and existing MFA checks
+        // reaches 51.
         let tested_e8: BTreeSet<String> = SHIPPED
             .iter()
             .flat_map(|rule| mappings().of(rule.rule.id))
             .filter(|supported| supported.framework == E8)
             .map(|supported| supported.identifier.to_owned())
             .collect();
-        assert_eq!(tested_e8.len(), 47, "{tested_e8:?}");
+        assert_eq!(tested_e8.len(), 51, "{tested_e8:?}");
 
         // Manual-only and out-of-scope controls (ISM-1810, ISM-1582, ISM-1676, ISM-1890,
-        // ISM-1703, and unautomated E8-CC controls) remain unmapped.
+        // ISM-1703, and still-manual E8-CC controls ISM-0123, ISM-0140) remain unmapped.
         for excluded in [
-            "ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703", "ISM-0109", "ISM-0123",
-            "ISM-0140", "ISM-1807", "ISM-1808", "ISM-1819",
+            "ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703", "ISM-0123", "ISM-0140",
         ] {
             assert!(!tested_e8.contains(excluded), "{excluded} must stay manual");
         }
@@ -2459,5 +2465,53 @@ mod tests {
             !direct_codes(secure_score.rule.id).contains(&madde_12_3),
             "microsoft-entra-id-m365-secure-score-controls must not carry tr-kvkk MADDE-12-3"
         );
+    }
+
+    #[test]
+    fn entra_risk_detections_and_intune_tamper_protection_carry_only_direct_mappings() {
+        // Entra ID Protection risk-detection triage directly evidences Essential Eight ISM-1228
+        // only; it does not directly map SOC 2 CC7.3 (inherited through starter controls) because
+        // confirmedCompromised detections pass without verifying remediation action.
+        assert_eq!(
+            direct_codes("microsoft-entra-id-risk-detections-triaged"),
+            codes(&[("au-essential-eight", "ISM-1228")])
+        );
+        let risk_detections = SHIPPED
+            .iter()
+            .find(|rule| rule.rule.id == "microsoft-entra-id-risk-detections-triaged")
+            .expect("microsoft-entra-id-risk-detections-triaged missing from SHIPPED");
+        let cc7_3 = ("aicpa-soc2-security".to_owned(), "CC7.3".to_owned());
+        assert!(
+            inherited(risk_detections).contains(&cc7_3),
+            "expected starter controls to inherit SOC 2 CC7.3"
+        );
+        assert!(
+            !direct_codes(risk_detections.rule.id).contains(&cc7_3),
+            "microsoft-entra-id-risk-detections-triaged must not directly map SOC 2 CC7.3"
+        );
+
+        // Intune Defender Tamper Protection locks local Defender Antivirus settings only and
+        // verifies no Windows Event Log protection, SIEM/archive immutability, or vulnerability
+        // monitoring, so it carries no direct framework mappings (retaining starter-control links
+        // in library.json).
+        assert!(
+            mappings()
+                .of("microsoft-intune.defender-tamper-protection")
+                .is_empty()
+        );
+        let tamper = SHIPPED
+            .iter()
+            .find(|rule| rule.rule.id == "microsoft-intune.defender-tamper-protection")
+            .expect("microsoft-intune.defender-tamper-protection missing from SHIPPED");
+        for omitted in [
+            ("au-essential-eight", "ISM-1815"),
+            ("iso-iec-27001", "A.8.15"),
+        ] {
+            let pair = (omitted.0.to_owned(), omitted.1.to_owned());
+            assert!(
+                inherited(tamper).contains(&pair),
+                "expected logging-and-monitoring starter control to inherit {pair:?}"
+            );
+        }
     }
 }

@@ -21,7 +21,7 @@ use super::{
     Config, CredentialSource, Failure, Trigger,
     rules::{
         self, AllParameters, AntimalwarePolicyAssessment, DefenderProtectionAssessment,
-        DiskEncryptionAssessment, Outcome, Receipt, RuleSettings,
+        DefenderTamperAssessment, DiskEncryptionAssessment, Outcome, Receipt, RuleSettings,
     },
 };
 use crate::{
@@ -102,6 +102,8 @@ pub struct Run {
     disk_encryption: DiskEncryptionAssessment,
     antimalware_policy: AntimalwarePolicyAssessment,
     defender_protection_state: DefenderProtectionAssessment,
+    #[schema(required = true)]
+    defender_tamper_protection: Option<DefenderTamperAssessment>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -278,6 +280,7 @@ async fn read_connection(
                 disk_encryption: receipt.disk_encryption,
                 antimalware_policy: receipt.antimalware_policy,
                 defender_protection_state: receipt.defender_protection_state,
+                defender_tamper_protection: receipt.defender_tamper_protection,
             }
         },
     );

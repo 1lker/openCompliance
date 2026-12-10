@@ -19,6 +19,48 @@ import {
   type AuditSelection,
 } from "./types";
 
+const DETAIL_CACHE_MAX = 10;
+const detailCache = new Map<string, AuditEngagementDetail>();
+
+function detailScopePrefix(access: Pick<WorkspaceAccess, "workspaceId" | "memberId" | "role">): string {
+  return `${access.workspaceId}\0${access.memberId}\0${access.role}\0`;
+}
+
+function detailCacheKey(access: Pick<WorkspaceAccess, "workspaceId" | "memberId" | "role">, engagementId: string): string {
+  return `${detailScopePrefix(access)}${engagementId}`;
+}
+
+function pruneOtherScopes(access: Pick<WorkspaceAccess, "workspaceId" | "memberId" | "role">) {
+  const prefix = detailScopePrefix(access);
+  for (const key of detailCache.keys()) {
+    if (!key.startsWith(prefix)) detailCache.delete(key);
+  }
+}
+
+function setCachedEngagementDetail(access: WorkspaceAccess, detail: AuditEngagementDetail) {
+  pruneOtherScopes(access);
+  const key = detailCacheKey(access, detail.engagement.id);
+  detailCache.delete(key);
+  detailCache.set(key, detail);
+  while (detailCache.size > DETAIL_CACHE_MAX) {
+    const oldest = detailCache.keys().next().value;
+    if (oldest === undefined) break;
+    detailCache.delete(oldest);
+  }
+}
+
+function deleteCachedEngagementDetail(access: WorkspaceAccess, engagementId: string) {
+  detailCache.delete(detailCacheKey(access, engagementId));
+}
+
+/** Returns the last loaded detail for this engagement within the active session scope, if cached. */
+export function getCachedEngagementDetail(
+  access: WorkspaceAccess,
+  engagementId: string,
+): AuditEngagementDetail | undefined {
+  return detailCache.get(detailCacheKey(access, engagementId));
+}
+
 /** Owns engagement detail loading, pinned evidence reads and revocation. */
 export function useEngagementDetail({
   access,
@@ -66,6 +108,11 @@ export function useEngagementDetail({
   onEngagementMissingRef.current = onEngagementMissing;
 
   useEffect(() => {
+    pruneOtherScopes({
+      workspaceId: access.workspaceId,
+      memberId: access.memberId,
+      role: access.role,
+    });
     hasDetailRef.current = false;
     probedMissingKeyRef.current = undefined;
     setDetail(undefined);
@@ -96,10 +143,12 @@ export function useEngagementDetail({
       (nextDetail) => {
         if (controller.signal.aborted) return;
         if (!sameMemberScope(nextDetail.access, access)) {
+          detailCache.clear();
           onAuthFailureRef.current();
           return;
         }
         hasDetailRef.current = true;
+        setCachedEngagementDetail(access, nextDetail);
         setDetail(nextDetail);
         setDetailLoadedAt(new Date().toISOString());
         setDetailLoading(false);
@@ -107,16 +156,19 @@ export function useEngagementDetail({
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         if (failure instanceof ControlScopeError) {
+          deleteCachedEngagementDetail(access, engagementId);
           hasDetailRef.current = false;
           setDetail(undefined);
           onAuthFailureRef.current();
           return;
         }
         if (isAuthError(failure)) {
+          detailCache.clear();
           onAuthFailureRef.current(failure);
           return;
         }
         if (isNotFoundError(failure)) {
+          deleteCachedEngagementDetail(access, engagementId);
           hasDetailRef.current = false;
           setDetail(undefined);
           setDetailLoading(false);
@@ -189,6 +241,7 @@ export function useEngagementDetail({
         ).then((response) => {
           if (controller.signal.aborted) return;
           if (!sameMemberScope(response.access, access)) {
+            detailCache.clear();
             onAuthFailureRef.current();
             return;
           }
@@ -204,6 +257,7 @@ export function useEngagementDetail({
         ).then((response) => {
           if (controller.signal.aborted) return;
           if (!sameMemberScope(response.access, access)) {
+            detailCache.clear();
             onAuthFailureRef.current();
             return;
           }
@@ -233,6 +287,7 @@ export function useEngagementDetail({
         }
       }
       if (isAuthError(failure)) {
+        detailCache.clear();
         onAuthFailureRef.current(failure);
         return;
       }
@@ -289,12 +344,18 @@ export function useEngagementDetail({
       );
       if (signal.aborted) return;
       setRevokeOpen(false);
-      setDetail((prev) => (prev ? { ...prev, engagement: updated } : prev));
+      setDetail((prev) => {
+        if (!prev) return prev;
+        const next = { ...prev, engagement: updated };
+        setCachedEngagementDetail(access, next);
+        return next;
+      });
       onRevoked();
     } catch (failure: unknown) {
       if (signal.aborted) return;
       setRevokeOpen(false);
       if (isAuthError(failure)) {
+        detailCache.clear();
         onAuthFailure(failure);
         return;
       }
@@ -302,7 +363,7 @@ export function useEngagementDetail({
     } finally {
       if (!signal.aborted) setRevokeBusy(false);
     }
-  }, [access.memberId, access.workspaceId, engagementId, onAuthFailure, onRevoked, revokeBusy]);
+  }, [access, engagementId, onAuthFailure, onRevoked, revokeBusy]);
 
   return {
     detail,

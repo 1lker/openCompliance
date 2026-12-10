@@ -197,6 +197,7 @@ pub enum Fixed {
     Days(u16),
     Count(u32),
     Range(u16, u16),
+    Hours(u32),
 }
 
 impl Fixed {
@@ -205,6 +206,9 @@ impl Fixed {
             Self::Days(days) => Value::Days { days },
             Self::Count(count) => Value::Count { count },
             Self::Range(min, max) => Value::Range { min, max },
+            Self::Hours(hours) => Value::Label {
+                label: hours.to_string(),
+            },
         }
     }
 }

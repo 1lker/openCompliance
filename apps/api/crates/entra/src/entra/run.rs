@@ -9,7 +9,7 @@ use super::{
     auth::{self, AuthError},
     collect::{self, PopulateStop, Read, Snapshot},
     m365,
-    rules::{self, EssentialEightSettings, Evidence, M365Settings},
+    rules::{self, EssentialEightSettings, Evidence, IdentityProtectionSettings, M365Settings},
     schedule::{self, Claim, Renewal},
     source::{Fetch, Graph, SourceError},
 };
@@ -79,8 +79,8 @@ pub struct Lease<'a> {
 }
 
 /// All checks produced by one Microsoft Entra ID run: the primary Administrator MFA check
-/// (whose evidence sits on `entra_runs`) plus the additional Essential Eight and Microsoft 365
-/// checks.
+/// (whose evidence sits on `entra_runs`) plus the additional Essential Eight, Microsoft 365, and
+/// Entra ID Protection checks.
 pub struct RunResults {
     pub primary: (CheckResult, Evidence),
     pub additional: Vec<CheckResult>,
@@ -125,9 +125,10 @@ pub async fn collect_all(
     })
 }
 
-/// Collects one tenant snapshot (renewing the run lease between core Entra/Essential Eight reads
-/// and optional Microsoft 365 reads) and evaluates Administrator MFA, all five Essential Eight
-/// rules, and all shipped Microsoft 365 rules using resolved workspace test settings.
+/// Collects one tenant snapshot (renewing the run lease and HTTP client deadline between core
+/// Entra/Essential Eight reads and optional Microsoft 365 reads) and evaluates Administrator MFA,
+/// all five Essential Eight rules, and all shipped Microsoft 365 rules using resolved workspace
+/// test settings.
 pub async fn collect_all_with_m365(
     fetch: &impl Fetch,
     config: &Config,
@@ -140,7 +141,7 @@ pub async fn collect_all_with_m365(
     let mut disconnected = false;
     if let Some(lease) = lease {
         match schedule::renew_lease(lease.pool, &config.workspace, lease.claim).await? {
-            Renewal::Renewed => {}
+            Renewal::Renewed => fetch.renew_deadline(),
             Renewal::Disconnected => disconnected = true,
             Renewal::Closed => return Err(RunError::Closed),
         }
@@ -171,6 +172,97 @@ pub async fn collect_all_with_m365(
                 &snapshot,
                 config,
                 m365_settings,
+                started_at,
+                finished_at,
+            ))
+            .collect();
+    if !disconnected && let Some(lease) = lease {
+        match schedule::renew_lease(lease.pool, &config.workspace, lease.claim).await? {
+            Renewal::Renewed | Renewal::Disconnected => {}
+            Renewal::Closed => return Err(RunError::Closed),
+        }
+    }
+    Ok(RunResults {
+        primary,
+        additional,
+    })
+}
+
+/// Collects one tenant snapshot across core Entra, Essential Eight, Microsoft 365, and Entra ID
+/// Protection risk detections (renewing the run lease and HTTP client deadline across endpoints
+/// and pages) and evaluates every shipped Entra ID rule.
+pub async fn collect_all_rules(
+    fetch: &impl Fetch,
+    config: &Config,
+    settings: &EssentialEightSettings,
+    m365_settings: &M365Settings,
+    identity_protection_settings: &IdentityProtectionSettings,
+    lease: Option<Lease<'_>>,
+) -> Result<RunResults, RunError> {
+    let started_at = Utc::now();
+    let mut snapshot = collect::snapshot_core(fetch, config).await;
+    let mut disconnected = false;
+    if let Some(lease) = lease {
+        match schedule::renew_lease(lease.pool, &config.workspace, lease.claim).await? {
+            Renewal::Renewed => fetch.renew_deadline(),
+            Renewal::Disconnected => disconnected = true,
+            Renewal::Closed => return Err(RunError::Closed),
+        }
+    }
+    if !disconnected {
+        let required_workloads =
+            m365::parse_required_audit_workloads(&m365_settings.audit_log_activity);
+        match collect::populate_m365(
+            fetch,
+            &mut snapshot,
+            required_workloads.as_ref(),
+            lease.map(|lease| (config.workspace.as_str(), lease)),
+        )
+        .await
+        {
+            Ok(()) => {}
+            Err(PopulateStop::Disconnected) => disconnected = true,
+            Err(PopulateStop::Closed) => return Err(RunError::Closed),
+            Err(PopulateStop::Database(error)) => return Err(RunError::Database(error)),
+        }
+    }
+    if !disconnected && let Some(lease) = lease {
+        match schedule::renew_lease(lease.pool, &config.workspace, lease.claim).await? {
+            Renewal::Renewed => fetch.renew_deadline(),
+            Renewal::Disconnected => disconnected = true,
+            Renewal::Closed => return Err(RunError::Closed),
+        }
+    }
+    if !disconnected {
+        match collect::populate_identity_protection(
+            fetch,
+            &mut snapshot,
+            lease.map(|lease| (config.workspace.as_str(), lease)),
+        )
+        .await
+        {
+            Ok(()) => {}
+            Err(PopulateStop::Disconnected) => disconnected = true,
+            Err(PopulateStop::Closed) => return Err(RunError::Closed),
+            Err(PopulateStop::Database(error)) => return Err(RunError::Database(error)),
+        }
+    }
+    let finished_at = Utc::now();
+    let primary = rules::result(&snapshot, config, started_at, finished_at);
+    let additional =
+        rules::essential_eight_results(&snapshot, config, settings, started_at, finished_at)
+            .into_iter()
+            .chain(rules::m365_results(
+                &snapshot,
+                config,
+                m365_settings,
+                started_at,
+                finished_at,
+            ))
+            .chain(rules::identity_protection_results(
+                &snapshot,
+                config,
+                identity_protection_settings,
                 started_at,
                 finished_at,
             ))
@@ -232,6 +324,38 @@ pub fn results_of_all(
     }
 }
 
+/// All shipped Entra ID checks (Administrator MFA, five Essential Eight, four Microsoft 365, and
+/// Entra ID Protection risk detections) of an already read snapshot of the tenant.
+pub fn results_of_all_rules(
+    snapshot: &Snapshot,
+    config: &Config,
+    settings: &EssentialEightSettings,
+    m365_settings: &M365Settings,
+    identity_protection_settings: &IdentityProtectionSettings,
+) -> RunResults {
+    let now = Utc::now();
+    RunResults {
+        primary: rules::result(snapshot, config, now, now),
+        additional: rules::essential_eight_results(snapshot, config, settings, now, now)
+            .into_iter()
+            .chain(rules::m365_results(
+                snapshot,
+                config,
+                m365_settings,
+                now,
+                now,
+            ))
+            .chain(rules::identity_protection_results(
+                snapshot,
+                config,
+                identity_protection_settings,
+                now,
+                now,
+            ))
+            .collect(),
+    }
+}
+
 fn unread_snapshot(config: &Config, error: AuthError, now: chrono::DateTime<Utc>) -> Snapshot {
     let error = match error {
         AuthError::Refused => SourceError::NoToken,
@@ -269,6 +393,8 @@ fn unread_snapshot(config: &Config, error: AuthError, now: chrono::DateTime<Utc>
         secure_score: failed_read(error, now),
         secure_score_profiles: failed_read(error, now),
         audit_log_activity: failed_read(error, now),
+        risk_detections: failed_read(error, now),
+        risk_detections_unfinished: Vec::new(),
     }
 }
 
@@ -323,6 +449,39 @@ pub fn unread_all_with_m365(
     }
 }
 
+/// All shipped Entra ID checks (including Microsoft 365 and Entra ID Protection rules) of a run
+/// whose token could not be had.
+pub fn unread_all_rules(
+    config: &Config,
+    settings: &EssentialEightSettings,
+    m365_settings: &M365Settings,
+    identity_protection_settings: &IdentityProtectionSettings,
+    error: AuthError,
+) -> RunResults {
+    let now = Utc::now();
+    let snapshot = unread_snapshot(config, error, now);
+    RunResults {
+        primary: rules::result(&snapshot, config, now, now),
+        additional: rules::essential_eight_results(&snapshot, config, settings, now, now)
+            .into_iter()
+            .chain(rules::m365_results(
+                &snapshot,
+                config,
+                m365_settings,
+                now,
+                now,
+            ))
+            .chain(rules::identity_protection_results(
+                &snapshot,
+                config,
+                identity_protection_settings,
+                now,
+                now,
+            ))
+            .collect(),
+    }
+}
+
 fn failed_read<T>(error: SourceError, at: chrono::DateTime<Utc>) -> Read<T> {
     Read {
         value: Err(error),
@@ -341,23 +500,32 @@ pub async fn execute(
     let mut connection = pool.acquire().await?;
     let settings = EssentialEightSettings::resolve(&mut connection, &config.workspace).await?;
     let m365_settings = M365Settings::resolve(&mut connection, &config.workspace).await?;
+    let identity_protection_settings =
+        IdentityProtectionSettings::resolve(&mut connection, &config.workspace).await?;
     drop(connection);
     let lease = Lease { pool, claim };
     let (results, sign_in) = match auth::token(client, &config.tenant_id, &config.credentials).await
     {
         Ok(token) => (
-            collect_all_with_m365(
+            collect_all_rules(
                 &Graph::new(client.clone(), token),
                 config,
                 &settings,
                 &m365_settings,
+                &identity_protection_settings,
                 Some(lease),
             )
             .await?,
             None,
         ),
         Err(error) => (
-            unread_all_with_m365(config, &settings, &m365_settings, error),
+            unread_all_rules(
+                config,
+                &settings,
+                &m365_settings,
+                &identity_protection_settings,
+                error,
+            ),
             Some(error),
         ),
     };
@@ -376,8 +544,8 @@ pub async fn record_run(
     record_run_checks(pool, config, claim, primary, &[], sign_in).await
 }
 
-/// Stores the primary Administrator MFA check, every additional Essential Eight and Microsoft 365
-/// check, the run row, and connection health in one transaction.
+/// Stores the primary Administrator MFA check, every additional Essential Eight, Microsoft 365,
+/// and Entra ID Protection check, the run row, and connection health in one transaction.
 pub async fn record_run_all(
     pool: &PgPool,
     config: &Config,
@@ -424,7 +592,7 @@ async fn record_run_checks(
                 tracing::warn!(
                     rule = extra.collection().rule.id,
                     %error,
-                    "Entra Essential Eight or Microsoft 365 check was not stored"
+                    "Entra Essential Eight, Microsoft 365, or Entra ID Protection check was not stored"
                 );
             }
         }

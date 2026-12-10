@@ -14092,6 +14092,85 @@
       ]
     },
     {
+      "rule": "microsoft-defender-endpoint-alerts-triaged",
+      "source": {
+        "file": "tests-microsoft-defender-endpoint.json",
+        "test": "microsoft-defender-endpoint-alerts-triaged"
+      },
+      "review": "Evidences directly from Microsoft Graph GET /v1.0/security/alerts_v2 (strictly read-only SecurityAlert.Read.All) that unresolved Microsoft Defender for Endpoint alerts at or above the operator's minimum severity do not remain un-triaged (new, or inProgress beyond the optional investigation limit) past the configured per-severity SLA. Maps directly to AICPA SOC 2 CC7.3 (timely evaluation of detected security events) and provides partial automated evidence for Essential Eight ISM-1228 (cyber security events analysed in a timely manner to identify cyber security incidents); omits CC7.2 and A.8.16 because it checks triage timeliness rather than detection sensor configuration.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.3"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1228"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-defender-endpoint-asset-discovery-and-network-scanning",
+      "source": {
+        "file": "tests-microsoft-defender-endpoint.json",
+        "test": "microsoft-defender-endpoint-asset-discovery-and-network-scanning"
+      },
+      "review": "Evidences directly from Microsoft Defender for Endpoint /api/machines (across Onboarded and discovered unmanaged onboardingStatus values) and Authenticated Network Device Scan definitions and history (/api/DeviceAuthenticatedScanDefinitions and GetScanHistoryByScanDefinitionId) that automated internal asset discovery and network-device scanning run within the fortnightly (14-day / 336-hour) cadence. Maps directly to ISO/IEC 27001 A.5.9 (asset inventory), Essential Eight ISM-1807 (partial automated internal discovery feeding vulnerability scanning), and NIS2 CIR-12.4.1 (asset inventory); omits CC2.1, CC7.1, A.8.8, and DORA-ART-8(4)-(6) because asset discovery supports rather than performs vulnerability assessment.",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.9"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1807"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-12.4.1"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-defender-endpoint-incidents-handled",
+      "source": {
+        "file": "tests-microsoft-defender-endpoint.json",
+        "test": "microsoft-defender-endpoint-incidents-handled"
+      },
+      "review": "Evidences directly from Microsoft Graph GET /v1.0/security/incidents (strictly read-only SecurityIncident.Read.All with Prefer: include-unknown-enum-members) that correlated Defender XDR incidents at or above the operator's severity threshold are assigned within the initial response SLA and do not remain unresolved (active, inProgress, awaitingAction) past the resolution SLA. Maps directly to AICPA SOC 2 CC7.4 (responding to identified security incidents) and provides narrow supporting operational evidence for Essential Eight ISM-1819 inside Defender XDR only (does not prove a written IRP across non-Microsoft systems, offline containment, ISM-0140 reporting, or exercises); omits A.5.24 and A.5.26.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.4"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1819"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "microsoft-defender-endpoint-sensor-coverage",
       "source": {
         "file": "tests-microsoft-defender-endpoint.json",
@@ -14119,6 +14198,71 @@
           "edition": "1.1-2026-03",
           "requirements": [
             "3.1.5.1"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-defender-endpoint-telemetry-and-edr-coverage",
+      "source": {
+        "file": "tests-microsoft-defender-endpoint.json",
+        "test": "microsoft-defender-endpoint-telemetry-and-edr-coverage"
+      },
+      "review": "Evidences directly from Microsoft Defender for Endpoint GET /api/machines (joined with the composed fleet device roster when present, with explicit operator confirmation of MDE Plan 2 / Defender for Servers EDR licensing) that every managed workstation and server is Onboarded, reports Active sensor health, and streams recent OS/process telemetry within the configured staleness window, segmented across workstations (ISM-0109), internet-facing servers (ISM-1906), and non-internet-facing servers (ISM-1907). Provides partial automated evidence for ISM-0109, ISM-1906, and ISM-1907 (noting MDE throttles repeat events and is not a complete audit-logging solution); omits CC6.8, which sensor-coverage maps.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-0109",
+            "ISM-1906",
+            "ISM-1907"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-defender-endpoint-vulnerability-scanner-and-db-freshness",
+      "source": {
+        "file": "tests-microsoft-defender-endpoint.json",
+        "test": "microsoft-defender-endpoint-vulnerability-scanner-and-db-freshness"
+      },
+      "review": "Evidences directly from Microsoft Defender for Endpoint GET /api/machines, GET /api/machines/SoftwareVulnerabilitiesByMachine, and GET /api/vulnerabilities (updatedOn freshness) that onboarded endpoints are actively scanned within cadence and backed by an up-to-date Defender Vulnerability Management CVE database. Maps directly to AICPA SOC 2 CC7.1 (detecting vulnerabilities), ISO/IEC 27001 A.8.8 (technical vulnerability management), Essential Eight ISM-1808 (partial automated evidence for MDE-onboarded endpoints and configured authenticated SNMP targets), NIS2 CIR-6.10.1 (technical vulnerability handling), and DORA RTS-1774-ART-10 and RTS-1774-ART-34 (automated vulnerability scanning).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1808"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.10.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-10",
+            "RTS-1774-ART-34"
           ]
         }
       ]
@@ -14599,6 +14743,23 @@
       ]
     },
     {
+      "rule": "microsoft-entra-id-risk-detections-triaged",
+      "source": {
+        "file": "tests-microsoft-entra-id.json",
+        "test": "microsoft-entra-id-risk-detections-triaged"
+      },
+      "review": "Evidences that active Microsoft Entra ID Protection risk detections at or above the operator's configured minimum risk level are triaged within the workspace's configured SLA hours via Microsoft Graph GET /v1.0/identityProtection/riskDetections?$top=500. Provides partial automated evidence for Essential Eight ISM-1228 (timely analysis of cyber security events to identify incidents, ML2/ML3); covers Entra ID Protection identity risk detections only, does not cover non-Entra event sources, and does not directly evidence SOC 2 CC7.3 because triaging a detection as confirmedCompromised passes without verifying remediation action or broader security-event evaluation procedures.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1228"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "microsoft-intune.antimalware-policy",
       "source": {
         "file": "tests-microsoft-intune.json",
@@ -14685,6 +14846,15 @@
           ]
         }
       ]
+    },
+    {
+      "rule": "microsoft-intune.defender-tamper-protection",
+      "source": {
+        "file": "tests-microsoft-intune.json",
+        "test": "microsoft-intune-defender-tamper-protection"
+      },
+      "review": "Evidences from windowsProtectionState.tamperProtectionEnabled that every managed Windows computer in scope has Microsoft Defender Tamper Protection enabled with fresh device sync (lastSyncDateTime) and protection-state reporting (lastReportedDateTime). Carries no direct framework requirement mappings under the direct-evidence rule (while remaining attached as a supporting check on starter controls): Defender Tamper Protection locks local Defender Antivirus settings only and does not verify Windows Event Log protection or SIEM/archive immutability (Essential Eight ISM-1815), log production/storage/protection/analysis (ISO/IEC 27001 A.8.15), or configuration-change monitoring and vulnerability detection (SOC 2 CC7.1).",
+      "mappings": []
     },
     {
       "rule": "microsoft-intune.disk-encryption",
