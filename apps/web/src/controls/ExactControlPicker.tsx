@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
@@ -60,7 +59,7 @@ export default function ExactControlPicker({ access, disabled, onAccessError, ac
       {selected && (
         <ContentStack as="section" aria-label="Control preview">
           <TightStack>
-            <Heading level={5} id={titleId}>{selected.title}</Heading>
+            <Text type="label" id={titleId}>{selected.title}</Text>
             <Text as="p" id={revisionId} type="supporting">Control {selected.id} · Control revision {selected.revision}</Text>
           </TightStack>
           <Facts placement="stack">

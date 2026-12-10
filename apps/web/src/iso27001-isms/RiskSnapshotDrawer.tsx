@@ -3,10 +3,10 @@ import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, type RefObject } from "react";
+import type { RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { formatRatingPair } from "../risk-register/riskStatus";
-import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { isNotFoundError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
@@ -37,7 +37,6 @@ export default function RiskSnapshotDrawer({
   returnFocusFallbackRef,
   onExport,
   onClose,
-  onAccessChange,
 }: {
   access: WorkspaceAccess;
   snapshotId: string;
@@ -45,16 +44,8 @@ export default function RiskSnapshotDrawer({
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onExport: (id: string) => void;
   onClose: () => void;
-  onAccessChange: (error?: ApiError) => void;
 }) {
   const detailQuery = useQuery(riskAssessmentSnapshotDetailQuery(access, snapshotId));
-
-  useEffect(() => {
-    const err = detailQuery.error;
-    if (isAuthError(err)) {
-      onAccessChange(err);
-    }
-  }, [detailQuery.error, onAccessChange]);
 
   const snapshot = detailQuery.data?.snapshot;
   const isSnapshotNotFound = isNotFoundError(detailQuery.error);

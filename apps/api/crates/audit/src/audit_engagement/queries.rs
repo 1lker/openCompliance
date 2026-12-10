@@ -13,7 +13,10 @@ use super::{
     period::PERIOD_STATE_SQL, policies, policy_rosters, prowler, risk_snapshots, risks, team,
 };
 use crate::{
-    ApiError, AppError, AppState, access, errors,
+    ApiError, AppError, AppState,
+    access::{self, Member},
+    checks::NextAuditMilestone,
+    errors,
     page_cursor::{AfterQuery, after_cursor},
     people, vendors,
 };
@@ -82,6 +85,64 @@ async fn review_summary(
         .map_err(errors::database_unavailable)
 }
 
+/// The nearest upcoming date of an open audit engagement visible to `member`: `None` when the
+/// member cannot read engagements, or when no visible open engagement has an upcoming date.
+/// Completed and revoked engagements, and the open-ended access sentinel (`9999-12-31`), are
+/// ignored.
+pub async fn next_milestone(
+    connection: &mut PgConnection,
+    member: &Member,
+) -> Result<Option<NextAuditMilestone>, sqlx::Error> {
+    let (manages_program, reviewer) = if crate::route_guard::MANAGE_PROGRAM.admits(member) {
+        (true, "")
+    } else if let Some(reviewer) = member.reviewer_scope() {
+        (false, reviewer)
+    } else {
+        return Ok(None);
+    };
+    let query = format!(
+        "WITH today AS (
+             SELECT (now() AT TIME ZONE 'UTC')::date AS day
+         ),
+         open_engagements AS (
+             SELECT e.id, e.title, e.as_of_on, e.period_from, e.period_until,
+                    e.access_starts_on, e.access_ends_on
+             FROM audit_engagements e
+             WHERE {SCOPE}
+               AND e.completed_at IS NULL
+               AND e.revoked_at IS NULL
+         ),
+         candidates AS (
+             SELECT e.id AS engagement_id, e.title AS engagement_title, m.kind, m.date, m.priority
+             FROM open_engagements e
+             CROSS JOIN today
+             CROSS JOIN LATERAL (
+                 VALUES
+                     ('as_of'::text, e.as_of_on, 1),
+                     ('period_starts'::text, CASE WHEN e.as_of_on IS NULL THEN e.period_from END, 2),
+                     ('period_ends'::text, CASE WHEN e.as_of_on IS NULL THEN e.period_until END, 3),
+                     ('access_starts'::text, e.access_starts_on, 4),
+                     ('access_ends'::text, CASE WHEN e.access_ends_on < DATE '9999-12-31' THEN e.access_ends_on END, 5)
+             ) AS m(kind, date, priority)
+             WHERE m.date IS NOT NULL
+               AND (
+                   (m.kind IN ('as_of', 'access_ends') AND m.date >= today.day)
+                   OR (m.kind IN ('period_starts', 'period_ends', 'access_starts') AND m.date > today.day)
+               )
+         )
+         SELECT engagement_id, engagement_title, kind, date
+         FROM candidates
+         ORDER BY date ASC, priority ASC, engagement_id ASC
+         LIMIT 1"
+    );
+    sqlx::query_as::<_, NextAuditMilestone>(&query)
+        .bind(&member.workspace_id)
+        .bind(manages_program)
+        .bind(reviewer)
+        .fetch_optional(connection)
+        .await
+}
+
 #[utoipa::path(
     get, path = "/api/audit-engagements", operation_id = "listAuditEngagements",
     params(("after" = Option<String>, Query, description = "Use nextAfter from the preceding page")),
@@ -140,7 +201,7 @@ pub async fn list(
         (status = 200, description = "Engagement metadata, selected evidence identifiers and retained Prowler projections", body = AuditEngagementDetail),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
-        (status = 422, description = "The selected statement exceeds 250 entries or the engagement exceeds 50 selections", body = ApiError),
+        (status = 422, description = "The engagement exceeds 50 selections", body = ApiError),
         (status = 500, description = "Engagement or selected statement could not be read", body = ApiError)
     )
 )]

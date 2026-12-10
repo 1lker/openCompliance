@@ -27,6 +27,7 @@ import {
   reportFileDownloaded,
   reviewerEventKinds,
   riskAcceptanceEventLabels,
+  scopeFirstDayCorrected,
   statementExported,
   type ActivityEvent,
   type ApiTokenRefusal,
@@ -61,6 +62,7 @@ const labels = new Map<string, string>([
   ["policy_audience_group_updated", "Policy audience group updated"],
   [statementExported, "Statement exported"],
   [auditStatementRead, "Pinned statement viewed"],
+  [scopeFirstDayCorrected, "Scope entry first day corrected"],
   ["audit_github_window_sample_pinned", "Audit collection window pinned"],
   ["audit_check_read", "Pinned check viewed"],
   ["audit_engagement_created", "Audit engagement created"],
@@ -347,6 +349,7 @@ const targets = [
   ["Control", "controlId", true],
   ["Revision", "controlRevision", false],
   ["Statement", "applicabilityStatementId", true],
+  ["Scope entry", "scopeEntryId", true],
   ["Policy", "policyId", true],
   ["Revision", "policyRevision", false],
   ["Document", "documentId", true],
@@ -368,6 +371,7 @@ const changeRecordEvents: ReadonlySet<string> = new Set([
 ]);
 
 export const rosterDecisionKind = "google_roster_changed";
+export const oktaRosterDecisionKind = "okta_roster_changed";
 
 const rosterDecisionLabels: Record<GoogleRosterDecisionRecord, string> = {
   added: "Added to the roster",
@@ -623,6 +627,13 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
       link: recordLinkFor("statement", event.applicabilityStatementId, event),
     });
   }
+  if (event.scopeEntryName !== null) {
+    named.push({
+      label: "Scope entry",
+      value: event.scopeEntryName,
+      link: recordLinkFor("scope_entry", event.scopeEntryId, event),
+    });
+  }
   if (event.customRuleTitle !== null) {
     named.push({
       label: "Custom rule",
@@ -819,6 +830,7 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
   if (event.policyTitle !== null) { named.add("policyId"); named.add("policyRevision"); }
   if (event.documentTitle !== null) { named.add("documentId"); named.add("documentVersion"); }
   if (event.statementTitle !== null) named.add("applicabilityStatementId");
+  if (event.scopeEntryName !== null) named.add("scopeEntryId");
   if (event.incidentTitle !== null) named.add("incidentId");
   if (event.vulnerabilityTitle !== null) named.add("vulnerabilityId");
   if (event.customRuleTitle !== null) named.add("customRuleId");
@@ -840,6 +852,7 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
       if (changeRecordEvents.has(event.kind)) return [];
       if (reviewerEventKinds.has(event.kind)) return [];
       if (event.kind === rosterDecisionKind) return [];
+      if (event.kind === oktaRosterDecisionKind) return [];
       if (checkExceptionEventLabels.has(event.kind)) return [];
       if (riskAcceptanceEventLabels.has(event.kind)) return [];
       if (REVISION_FINGERPRINT.test(String(value))) return [];

@@ -67,6 +67,16 @@ pub(super) fn routes() -> ApiRoutes {
             )),
         )
         .route(
+            "/program/scope/{id}/first-day",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_scope::periods::correct_first_day,
+            )
+            .layer(DefaultBodyLimit::max(
+                control_register::program_scope::BODY_LIMIT,
+            )),
+        )
+        .route(
             "/program/scope/{id}/coverage",
             route_guard::get(
                 Members(MANAGE_PROGRAM),

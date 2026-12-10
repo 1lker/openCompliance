@@ -1128,10 +1128,15 @@ mod tests {
 
     const CSA_STAR_REGISTRY: &str = "cloudsecurityalliance.org";
 
-    /// Reviewed official public certification registries (non-PSL domains) that certification
-    /// `sourceUrl` links may cite directly alongside the vendor's own site.
-    const CERTIFICATION_REGISTRIES: &[&str] =
-        &["cloudsecurityalliance.org", "globalcbpr.org", "govramp.org"];
+    /// Reviewed official public certification registries and certification-body certificate
+    /// directories (non-PSL domains) that certification `sourceUrl` links may cite directly
+    /// alongside the vendor's own site.
+    const CERTIFICATION_REGISTRIES: &[&str] = &[
+        "cloudsecurityalliance.org",
+        "globalcbpr.org",
+        "govramp.org",
+        "schellman.com",
+    ];
 
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
     enum ReviewedSite<'a> {
@@ -1368,6 +1373,25 @@ mod tests {
                 true,
             ),
             Ok(ReviewedSite::CertificationRegistry("govramp.org"))
+        );
+        assert_eq!(
+            reviewed_site_for(
+                "cloudflare",
+                "cloudflare.com",
+                "https://integrator.schellman.com/public/v2/certificate/1188448-7/file",
+                true,
+            ),
+            Ok(ReviewedSite::CertificationRegistry("schellman.com"))
+        );
+        assert!(
+            reviewed_site_for(
+                "cloudflare",
+                "cloudflare.com",
+                "https://integrator.schellman.com/public/v2/certificate/1188448-7/file",
+                false,
+            )
+            .is_err(),
+            "the certificate directory must not be accepted for non-certification links"
         );
     }
 
@@ -2583,11 +2607,12 @@ mod tests {
         let catalog = parse(SHIPPED).unwrap();
         let research_date = NaiveDate::from_ymd_opt(2026, 12, 6).unwrap();
         let fix_date = NaiveDate::from_ymd_opt(2026, 12, 7).unwrap();
+        let audit_date = NaiveDate::from_ymd_opt(2026, 12, 9).unwrap();
 
         for (id, expected_last_checked) in [
             ("supabase", research_date),
             ("vercel", fix_date),
-            ("cloudflare", fix_date),
+            ("cloudflare", audit_date),
             ("netlify", fix_date),
             ("heroku", fix_date),
             ("render", fix_date),
@@ -2803,6 +2828,7 @@ mod tests {
         for required in [
             "SOC 2 Type II",
             "ISO/IEC 27001",
+            "ISO/IEC 27017",
             "ISO/IEC 27018",
             "ISO/IEC 27701",
             "PCI DSS (Level 1 Service Provider)",
@@ -2815,15 +2841,82 @@ mod tests {
             "Cyber Essentials",
             "ISMAP",
             "IRAP",
+            "CSA STAR (Level 1)",
         ] {
             assert!(cf_kinds.contains(required), "cloudflare missing {required}");
         }
-        for omitted in ["SOC 1 Type II", "SOC 3", "CSA STAR (Level 1)", "CSA STAR"] {
+        for omitted in ["SOC 1 Type II", "SOC 3", "CSA STAR"] {
             assert!(
                 !cf_kinds.contains(omitted),
                 "cloudflare must omit {omitted}"
             );
         }
+        // All four rows state facts of joint certificate #1188448-7, so each cites the public
+        // certificate file Schellman serves for it (it states the number, version, dates, SoA
+        // versions and in-scope location) and lists only the one in-scope location printed there.
+        for iso_kind in [
+            "ISO/IEC 27001",
+            "ISO/IEC 27017",
+            "ISO/IEC 27018",
+            "ISO/IEC 27701",
+        ] {
+            let cert = cert_by_kind(cloudflare, iso_kind);
+            assert_eq!(
+                cert.source_url,
+                "https://integrator.schellman.com/public/v2/certificate/1188448-7/file",
+                "cloudflare {iso_kind}"
+            );
+            assert_eq!(
+                cert.access,
+                Some(CertificationAccess::Public),
+                "cloudflare {iso_kind}"
+            );
+            assert_eq!(cert.date_read, audit_date, "cloudflare {iso_kind}");
+            let scope = cert.scope.as_deref().unwrap_or_default();
+            assert!(
+                scope.contains("1188448-7"),
+                "cloudflare {iso_kind} must cite joint certificate 1188448-7"
+            );
+            assert!(
+                scope.contains("101 Townsend St., San Francisco, CA"),
+                "cloudflare {iso_kind} must name the one in-scope location on the certificate"
+            );
+            assert!(
+                !scope.to_ascii_lowercase().contains("subsidiar"),
+                "cloudflare {iso_kind}: the certificate lists no subsidiary office in scope"
+            );
+            assert!(
+                cert.period_or_expiry
+                    .as_deref()
+                    .unwrap_or_default()
+                    .contains("2026-03-09 to 2028-04-09"),
+                "cloudflare {iso_kind} must match certificate validity"
+            );
+        }
+        assert!(
+            cert_by_kind(cloudflare, "ISO/IEC 27018")
+                .scope
+                .as_deref()
+                .unwrap_or_default()
+                .contains("27018:2025"),
+            "cloudflare ISO/IEC 27018 scope must reflect 27018:2025 edition"
+        );
+        let cf_csa = cert_by_kind(cloudflare, "CSA STAR (Level 1)");
+        assert_eq!(
+            cf_csa.source_url,
+            "https://cloudsecurityalliance.org/star/registry/cloudflare-inc/services/cloudflare-inc"
+        );
+        assert_eq!(cf_csa.access, Some(CertificationAccess::Public));
+        assert_eq!(cf_csa.date_read, audit_date);
+        assert!(
+            cf_csa
+                .scope
+                .as_deref()
+                .unwrap_or_default()
+                .to_ascii_lowercase()
+                .contains("deprecated"),
+            "cloudflare CSA STAR (Level 1) scope must note its deprecated registry listing"
+        );
         let cf_irap = cert_by_kind(cloudflare, "IRAP");
         assert_eq!(
             cf_irap.source_url,
@@ -3190,5 +3283,480 @@ mod tests {
             }),
             "mongodb-atlas must not assert unsubstantiated ITAR scope"
         );
+    }
+
+    /// Documented non-registry exception for deprecated CSA STAR rows: Auth0's docs link a 404
+    /// registry URL, so this row cites Auth0's compliance page and notes parent Okta's deprecated
+    /// Level 1 CAIQ in scope (pinned in `verified_csa_star_rows_cite_registry_status`).
+    const DEPRECATED_CSA_STAR_NON_REGISTRY_EXCEPTION: (&str, &str, &str) = (
+        "auth0",
+        "CSA STAR",
+        "https://auth0.com/docs/secure/data-privacy-and-compliance",
+    );
+
+    fn is_direct_csa_star_registry_page(source_url: &str) -> bool {
+        let Ok(url) = Url::parse(source_url) else {
+            return false;
+        };
+        let Some(host) = url.host_str() else {
+            return false;
+        };
+        if url.scheme() != "https"
+            || url.port().is_some()
+            || !host.eq_ignore_ascii_case(CSA_STAR_REGISTRY)
+            || url.query().is_some()
+            || url.fragment().is_some()
+        {
+            return false;
+        }
+        url.path()
+            .strip_prefix("/star/registry/")
+            .is_some_and(|rest| !rest.trim_matches('/').is_empty())
+    }
+
+    fn check_deprecated_csa_star_rows(catalog: &VendorCatalog) -> Result<(), String> {
+        let (exception_vendor, exception_kind, exception_url) =
+            DEPRECATED_CSA_STAR_NON_REGISTRY_EXCEPTION;
+        let mut saw_exception = false;
+
+        for vendor in &catalog.vendors {
+            for cert in &vendor.certifications {
+                if !cert.kind.to_ascii_lowercase().starts_with("csa star") {
+                    continue;
+                }
+                let period_deprecated = cert
+                    .period_or_expiry
+                    .as_deref()
+                    .unwrap_or_default()
+                    .to_ascii_lowercase()
+                    .contains("deprecated");
+                let scope_deprecated = cert
+                    .scope
+                    .as_deref()
+                    .unwrap_or_default()
+                    .to_ascii_lowercase()
+                    .contains("deprecated");
+
+                if period_deprecated && !scope_deprecated {
+                    return Err(format!(
+                        "{}: {} notes deprecated in periodOrExpiry but omits deprecated from scope",
+                        vendor.id, cert.kind
+                    ));
+                }
+                if !period_deprecated && !scope_deprecated {
+                    continue;
+                }
+
+                if vendor.id == exception_vendor
+                    && cert.kind == exception_kind
+                    && cert.source_url == exception_url
+                {
+                    if !cert
+                        .scope
+                        .as_deref()
+                        .unwrap_or_default()
+                        .to_ascii_lowercase()
+                        .contains("okta")
+                    {
+                        return Err(format!(
+                            "{}: {} exception must note parent Okta context in scope",
+                            vendor.id, cert.kind
+                        ));
+                    }
+                    saw_exception = true;
+                    continue;
+                }
+
+                if !is_direct_csa_star_registry_page(&cert.source_url) {
+                    return Err(format!(
+                        "{}: deprecated {} row must cite a direct CSA STAR Registry page, got {}",
+                        vendor.id, cert.kind, cert.source_url
+                    ));
+                }
+                if cert.access != Some(CertificationAccess::Public) {
+                    return Err(format!(
+                        "{}: deprecated {} row must have public access, got {:?}",
+                        vendor.id, cert.kind, cert.access
+                    ));
+                }
+            }
+        }
+
+        if !saw_exception {
+            return Err(format!(
+                "{exception_vendor}: documented non-registry CSA STAR exception ({exception_kind}) is no longer matched; remove it"
+            ));
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn deprecated_csa_star_level_1_rows_mark_deprecated_in_scope_and_cite_registry() {
+        let catalog = parse(SHIPPED).unwrap();
+
+        // Catalog-wide invariant: every deprecated CSA STAR row marks deprecated in scope, cites
+        // a direct CSA STAR Registry page (no ?search=), and has public access, except the one
+        // documented Auth0 row pinned in `verified_csa_star_rows_cite_registry_status`.
+        if let Err(err) = check_deprecated_csa_star_rows(&catalog) {
+            panic!("{err}");
+        }
+
+        // Every deprecated CSA STAR Level 1 row added or updated in the 9 Dec 2026 audit
+        // cites its direct CSA STAR Registry page with public access and marks deprecated in scope.
+        for (vendor_id, expected_kind, expected_url) in [
+            (
+                "1password",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/agilebits-inc/services/1password",
+            ),
+            (
+                "asana",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/asana-inc/services/asana",
+            ),
+            (
+                "bitbucket",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/atlassian/services/bitbucket",
+            ),
+            (
+                "calendly",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/calendly-llc/services/calendly",
+            ),
+            (
+                "chargebee",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/chargebee-inc/services/chargebee",
+            ),
+            (
+                "cloudflare",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/cloudflare-inc/services/cloudflare-inc",
+            ),
+            (
+                "deel",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/deel/services/deel",
+            ),
+            (
+                "hackerone",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/hackerone-inc/services/hackerone-inc",
+            ),
+            (
+                "hcp-terraform",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/hashicorp-inc/services/hashicorp-inc",
+            ),
+            (
+                "ironclad",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/ironclad-inc/services/ironclad",
+            ),
+            (
+                "jamf",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/jamf/services/jamf",
+            ),
+            (
+                "keeper-security",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/keeper-security-inc/services/keeper-security-inc",
+            ),
+            (
+                "lastpass",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/logmein/services/logmein-portfolio-of-solution",
+            ),
+            (
+                "loom",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/atlassian/services/loom",
+            ),
+            (
+                "lucid",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/lucid-software-inc/services/lucidsuite",
+            ),
+            (
+                "microsoft-365",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/microsoft/services/microsoft-office-365",
+            ),
+            (
+                "okta",
+                "CSA STAR (Level 1 and Level 2)",
+                "https://cloudsecurityalliance.org/star/registry/okta-inc/services/oktainc",
+            ),
+            (
+                "omni-analytics",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/omni-analytics-inc/services/omni-analytics-platform",
+            ),
+            (
+                "openai",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/openai/services/openai-api-chatgpt-enterprise-teams-dall-e",
+            ),
+            (
+                "outreach",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/outreach/services/outreach",
+            ),
+            (
+                "ovhcloud",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/ovh-us/services/ovh-us-llc-dba-ovhcloud",
+            ),
+            (
+                "ping-identity",
+                "CSA STAR (Level 1 and Level 2)",
+                "https://cloudsecurityalliance.org/star/registry/ping-identity/services/pingone-pingone-advanced-services",
+            ),
+            (
+                "postman",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/postman-inc/services/postman-inc",
+            ),
+            (
+                "redis-cloud",
+                "CSA STAR (Level 1 and Level 2)",
+                "https://cloudsecurityalliance.org/star/registry/redis/services/redis-cloud",
+            ),
+            (
+                "trello",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/atlassian/services/trello",
+            ),
+            (
+                "wiz",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/wiz/services/wiz",
+            ),
+            (
+                "zendesk",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/zendesk/services/zendesk",
+            ),
+            (
+                "zoom",
+                "CSA STAR (Level 1 and Level 2)",
+                "https://cloudsecurityalliance.org/star/registry/zoom-video-communications-inc/services/zoom-video-communications-inc",
+            ),
+            (
+                "zscaler",
+                "CSA STAR (Level 1 and Level 2)",
+                "https://cloudsecurityalliance.org/star/registry/zscaler/services/zscaler",
+            ),
+        ] {
+            let vendor = shipped_vendor(&catalog, vendor_id);
+            let cert = cert_by_kind(vendor, expected_kind);
+            assert_eq!(cert.source_url, expected_url, "{vendor_id}");
+            assert_eq!(
+                cert.access,
+                Some(CertificationAccess::Public),
+                "{vendor_id}"
+            );
+            assert!(
+                cert.scope
+                    .as_deref()
+                    .unwrap_or_default()
+                    .to_ascii_lowercase()
+                    .contains("deprecated"),
+                "{vendor_id}: {expected_kind} scope must mark its deprecated listing"
+            );
+        }
+
+        // Qualys: all 3 live registry listings are current; stale deprecated text is removed.
+        let qualys = cert_by_kind(
+            shipped_vendor(&catalog, "qualys"),
+            "CSA STAR (Level 1 and Level 2)",
+        );
+        assert_eq!(
+            qualys.source_url,
+            "https://cloudsecurityalliance.org/star/registry/qualys-inc"
+        );
+        assert_eq!(qualys.access, Some(CertificationAccess::Public));
+        assert!(
+            !qualys
+                .scope
+                .as_deref()
+                .unwrap_or_default()
+                .to_ascii_lowercase()
+                .contains("deprecated")
+                && !qualys
+                    .period_or_expiry
+                    .as_deref()
+                    .unwrap_or_default()
+                    .to_ascii_lowercase()
+                    .contains("deprecated"),
+            "qualys CSA STAR must not retain stale deprecated claims"
+        );
+
+        // Google Cloud: direct service page with deprecated Level 2 Attestation noted in scope.
+        let gcp = cert_by_kind(
+            shipped_vendor(&catalog, "google-cloud"),
+            "CSA STAR (Level 1 and Level 2)",
+        );
+        assert_eq!(
+            gcp.source_url,
+            "https://cloudsecurityalliance.org/star/registry/google/services/google-cloud"
+        );
+        assert_eq!(gcp.access, Some(CertificationAccess::Public));
+        assert!(
+            gcp.scope
+                .as_deref()
+                .unwrap_or_default()
+                .to_ascii_lowercase()
+                .contains("deprecated"),
+            "google-cloud CSA STAR scope must note its deprecated Level 2 Attestation"
+        );
+
+        // The 13 already-compliant deprecated Level 1 rows continue to mark deprecated in scope.
+        for (vendor_id, expected_kind) in [
+            ("algolia", "CSA STAR (Level 1)"),
+            ("atlassian-statuspage", "CSA STAR (Level 1)"),
+            ("auth0", "CSA STAR"),
+            ("digitalocean", "CSA STAR (Level 1)"),
+            ("fivetran", "CSA STAR (Level 1)"),
+            ("ibm-cloud", "CSA STAR (Level 1 and Level 2)"),
+            ("mailgun", "CSA STAR (Level 1)"),
+            ("new-relic", "CSA STAR (Level 1)"),
+            ("opsgenie", "CSA STAR (Level 1)"),
+            ("pagerduty", "CSA STAR (Level 1)"),
+            ("sigma-computing", "CSA STAR (Level 1)"),
+            ("sinch", "CSA STAR (Level 1)"),
+            ("sumo-logic", "CSA STAR (Level 1)"),
+        ] {
+            let vendor = shipped_vendor(&catalog, vendor_id);
+            let cert = cert_by_kind(vendor, expected_kind);
+            assert!(
+                cert.scope
+                    .as_deref()
+                    .unwrap_or_default()
+                    .to_ascii_lowercase()
+                    .contains("deprecated"),
+                "{vendor_id}: already-compliant {expected_kind} row must keep deprecated in scope"
+            );
+        }
+    }
+
+    #[test]
+    fn deprecated_csa_star_catalogue_check_refuses_search_urls_and_non_public_access() {
+        let base = parse(SHIPPED).unwrap();
+        assert_eq!(check_deprecated_csa_star_rows(&base), Ok(()));
+
+        type Case = (&'static str, &'static str, &'static str, fn(&mut CatalogCertification));
+        let cases: &[Case] = &[
+            (
+                "search URL on unlisted deprecated row",
+                "confluent-cloud",
+                "CSA STAR (Level 1 and Level 2)",
+                |cert| {
+                    cert.source_url =
+                        format!("https://{CSA_STAR_REGISTRY}/star/registry?search=confluent");
+                },
+            ),
+            (
+                "search URL with trailing slash on deprecated row",
+                "algolia",
+                "CSA STAR (Level 1)",
+                |cert| {
+                    cert.source_url =
+                        format!("https://{CSA_STAR_REGISTRY}/star/registry/?search=algolia");
+                },
+            ),
+            (
+                "registry root without listing slug",
+                "algolia",
+                "CSA STAR (Level 1)",
+                |cert| {
+                    cert.source_url = format!("https://{CSA_STAR_REGISTRY}/star/registry/");
+                },
+            ),
+            (
+                "non-registry URL on scope-only deprecated row",
+                "ibm-cloud",
+                "CSA STAR (Level 1 and Level 2)",
+                |cert| {
+                    cert.source_url = "https://www.ibm.com/cloud/compliance".to_owned();
+                },
+            ),
+            (
+                "non-public access on deprecated row",
+                "confluent-cloud",
+                "CSA STAR (Level 1 and Level 2)",
+                |cert| {
+                    cert.access = Some(CertificationAccess::OnRequest);
+                },
+            ),
+            (
+                "missing access on scope-only deprecated row",
+                "ibm-cloud",
+                "CSA STAR (Level 1 and Level 2)",
+                |cert| {
+                    cert.access = None;
+                },
+            ),
+            (
+                "deprecated periodOrExpiry missing deprecated from scope",
+                "confluent-cloud",
+                "CSA STAR (Level 1 and Level 2)",
+                |cert| {
+                    cert.scope = Some("Confluent Cloud".to_owned());
+                },
+            ),
+            (
+                "search URL on documented Auth0 exception",
+                "auth0",
+                "CSA STAR",
+                |cert| {
+                    cert.source_url =
+                        format!("https://{CSA_STAR_REGISTRY}/star/registry?search=auth0");
+                },
+            ),
+        ];
+
+        for &(label, vendor_id, kind, edit) in cases {
+            let mut mutated = base.clone();
+            let vendor = mutated
+                .vendors
+                .iter_mut()
+                .find(|vendor| vendor.id == vendor_id)
+                .unwrap_or_else(|| panic!("missing vendor {vendor_id}"));
+            let cert = vendor
+                .certifications
+                .iter_mut()
+                .find(|cert| cert.kind == kind)
+                .unwrap_or_else(|| panic!("{vendor_id}: missing certification {kind}"));
+            edit(cert);
+            assert!(
+                check_deprecated_csa_star_rows(&mutated).is_err(),
+                "catalogue-wide check must refuse: {label}"
+            );
+        }
+    }
+
+    #[test]
+    fn csa_star_level_2_in_type_is_reserved_for_ccm_star_level_2_listings() {
+        // The CSA STAR Registry pages of microsoft-365 and zendesk hold the same tiers: a
+        // current CCM STAR Level 1 CAIQ, a deprecated STAR for AI Level 1 self-assessment,
+        // and STAR for AI Level 2 with an ISO/IEC 42001 partner entry. Neither lists a CCM
+        // STAR Level 2 certification or attestation, and STAR for AI Level 2 is a different
+        // programme, so both carry the same Level 1 type.
+        let catalog = parse(SHIPPED).unwrap();
+        let csa_kinds = |vendor_id: &str| -> Vec<String> {
+            shipped_vendor(&catalog, vendor_id)
+                .certifications
+                .iter()
+                .filter(|cert| cert.kind.starts_with("CSA STAR"))
+                .map(|cert| cert.kind.clone())
+                .collect()
+        };
+        let expected = vec!["CSA STAR (Level 1)".to_owned()];
+        assert_eq!(csa_kinds("microsoft-365"), expected);
+        assert_eq!(csa_kinds("zendesk"), expected);
     }
 }

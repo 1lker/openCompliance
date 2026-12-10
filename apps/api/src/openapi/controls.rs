@@ -85,6 +85,7 @@ use crate::{
         control_register::program_scope::revisions::append,
         control_register::program_scope::periods::retire,
         control_register::program_scope::periods::reenter,
+        control_register::program_scope::periods::correct_first_day,
         control_register::program_scope::periods::coverage,
         control_register::program_scope::periods::open_work,
         control_register::program_risks::list,

@@ -1,4 +1,4 @@
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { useId, useState, type MouseEvent, type ReactNode } from "react";
 import AboutDialog from "./about/AboutDialog";
 import type { WorkspaceAccess } from "./api";
 import { AppearanceMenu, AppearanceMenuItems, useAppearance } from "./appearance";
@@ -121,7 +121,7 @@ export default function WorkspaceShell({
   onNavigate,
   children,
 }: {
-  view: View;
+  view?: View;
   access?: WorkspaceAccess;
   onSignOut?: () => void;
   signOutBusy?: boolean;
@@ -135,6 +135,7 @@ export default function WorkspaceShell({
   children: ReactNode;
 }) {
   const [aboutOpen, setAboutOpen] = useState(false);
+  const pageHeadingId = useId();
 
   const navGroups = access ? resolveWorkflowNavGroups(access, view) : [];
   const publicLinks = !access ? publicViewKeys.map((key) => ({
@@ -147,10 +148,10 @@ export default function WorkspaceShell({
   const roleLabel = access ? roleLabels[access.role] : undefined;
   const headingHref = access ? startHref(access) : "/";
 
-  const title = view === "github" ? "GitHub connection" : viewLabel(view, access);
+  const title = view === undefined ? "Page not found" : view === "github" ? "GitHub connection" : viewLabel(view, access);
   useDocumentTitle(title);
 
-  const provider = providerOfScreen(workspaceHref(view));
+  const provider = view === undefined ? undefined : providerOfScreen(workspaceHref(view));
   const mark: MarkRef | undefined = provider
     ? { kind: "connector", id: provider }
     : view === "prowler-scans"
@@ -180,7 +181,7 @@ export default function WorkspaceShell({
     >
       <ShellPageContext.Provider
         value={{
-          header: hasOwnHeader ? undefined : { title, mark, description, actions },
+          header: hasOwnHeader ? undefined : { title, headingId: pageHeadingId, mark, description, actions },
           banners,
         }}
       >

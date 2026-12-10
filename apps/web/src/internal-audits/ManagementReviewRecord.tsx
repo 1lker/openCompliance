@@ -76,13 +76,11 @@ function ManagementReviewHistory({
   review,
   pinned,
   revisionCount,
-  onAccessChange,
 }: {
   access: WorkspaceAccess;
   review: ManagementReview;
   pinned?: PinnedGovernanceRead;
   revisionCount: number;
-  onAccessChange: (error?: ApiError) => void;
 }) {
   const [page, setPage] = useState(1);
   const pinnedRevision = pinned?.revision;
@@ -109,7 +107,6 @@ function ManagementReviewHistory({
     readRevisions,
     totalCount: revisionCount,
     pageNumber: page,
-    onAccessChange,
   });
 
   return (
@@ -222,11 +219,6 @@ export default function ManagementReviewRecord({
   useEffect(() => () => mutationControllerRef.current?.abort(), []);
 
   const detailQuery = useQuery(managementReviewDetailQuery(access, reviewId, pinned));
-
-  useEffect(() => {
-    const err = detailQuery.error;
-    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onAccessChange(err);
-  }, [detailQuery.error, onAccessChange]);
 
   const detail = detailQuery.data;
   const review = detail?.review;
@@ -726,7 +718,6 @@ export default function ManagementReviewRecord({
                           <Button
                             label="Mark completed"
                             variant="ghost"
-                            size="sm"
                             isLoading={completingActionId === action.id}
                             onClick={() => void handleCompleteAction(detail, action.id)}
                           />
@@ -748,7 +739,6 @@ export default function ManagementReviewRecord({
           review={review}
           pinned={pinned}
           revisionCount={detail.revisionCount}
-          onAccessChange={onAccessChange}
         />
       )}
     </Page>

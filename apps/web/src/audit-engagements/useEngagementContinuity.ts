@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { sameMemberScope } from "../shared/access";
-import { isAuthError, type ApiError } from "../shared/apiError";
+import type { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { readContinuity, type EngagementContinuity } from "./continuityTransport";
 import { auditEngagementKeys } from "./queries";
@@ -40,11 +40,9 @@ export function useEngagementContinuity({ access, engagementId, loadedAt, onAuth
 
   const continuity = query.data;
   const otherScope = continuity !== undefined && !sameMemberScope(continuity.access, access);
-  const failure = query.error;
   useEffect(() => {
     if (otherScope) onAuthFailureRef.current();
-    else if (isAuthError(failure)) onAuthFailureRef.current(failure);
-  }, [failure, otherScope]);
+  }, [otherScope]);
 
   const load: ContinuityLoad = continuity && !otherScope
     ? { status: "ready", continuity }

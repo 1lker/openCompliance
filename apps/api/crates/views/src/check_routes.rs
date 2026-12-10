@@ -15,6 +15,7 @@ use sqlx::{Postgres, Transaction};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Role},
+    audit_engagement,
     checks::{
         self, Check, CheckCursor, CheckDetail, CheckSummaries, Overview,
         export::{ExportRequest, finish_export, scoped_export},
@@ -72,7 +73,7 @@ pub fn routes() -> ApiRoutes {
     path = "/api/overview",
     operation_id = "getWorkspaceOverview",
     responses(
-        (status = 200, description = "Totals for all authorized checks and up to five recent check summaries", body = Overview),
+        (status = 200, description = "Totals for all authorized checks, up to five recent check summaries, and the nearest open audit engagement milestone", body = Overview),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 500, description = "Overview could not be read", body = ApiError)
     )
@@ -85,6 +86,12 @@ pub async fn workspace_overview(
     let mut overview = checks::overview(&mut tx, member.as_ref())
         .await
         .map_err(errors::database_unavailable)?;
+    overview.next_audit_milestone = match member.as_ref() {
+        Some(member) => audit_engagement::next_milestone(&mut tx, member)
+            .await
+            .map_err(errors::database_unavailable)?,
+        None => None,
+    };
     finish_checks_read(tx, member.as_ref(), None).await?;
     overview.access = member;
     Ok(Json(overview))

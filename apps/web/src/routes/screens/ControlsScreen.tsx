@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ControlRegister from "../../controls/ControlRegister";
 import FocusedControl, { parseControlsRoute } from "../../controls/FocusedControl";
 import FocusedEvidenceRequest from "../../controls/FocusedEvidenceRequest";
@@ -10,10 +10,17 @@ import OverviewFallback from "./OverviewFallback";
 
 export default function ControlsScreen() {
   const { access, sessionKey, search, verifyingNavigation, overview, onNavigateSearch, onAccessChange } = useWorkspaceRoute();
-  const { controlCreateRequest } = useShellActions();
+  const { controlCreateRequested, onControlCreateHandled } = useShellActions();
   const isOperator = access?.role === "operator";
   const route = parseControlsRoute(search);
   const starter = useStarterFlow({ isEnabled: isOperator && route.kind === "catalogue", search, isVerifying: verifyingNavigation, onNavigateSearch });
+  const { close: closeStarter } = starter;
+  const prevSessionKey = useRef(sessionKey);
+  useEffect(() => {
+    if (prevSessionKey.current === sessionKey) return;
+    prevSessionKey.current = sessionKey;
+    closeStarter();
+  }, [sessionKey, closeStarter]);
   /** Counts the times the flow added controls, so the register loads them instead of showing what it had. */
   const [additions, setAdditions] = useState(0);
   if (!isOperator) return <OverviewFallback overview={overview} />;
@@ -25,12 +32,13 @@ export default function ControlsScreen() {
           access={access}
           search={search}
           verifyingNavigation={verifyingNavigation}
-          createRequest={controlCreateRequest}
+          createRequested={controlCreateRequested}
+          onCreateRequestHandled={onControlCreateHandled}
           onAddStarter={starter.open}
           onNavigateSearch={onNavigateSearch}
           onAccessChange={onAccessChange}
         />
-        {(!verifyingNavigation || starter.openOn !== undefined) && (
+        {starter.openOn !== undefined && (
           <StarterControlsDrawer key={sessionKey} access={access} search={search} openOn={starter.openOn}
             onClose={({ created }) => { starter.close(); if (created) setAdditions((count) => count + 1); }}
             onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />

@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { resolveInternalNavigationTarget } from "../workspace-session/selectors";
 
 /**
@@ -12,17 +12,31 @@ export function useLeaveOnceClosed({ isOpen, close, onNavigateSearch }: {
   onNavigateSearch: (nextSearch: string) => void;
 }) {
   const [destination, setDestination] = useState<string>();
+  const pending = useRef<string | undefined>(undefined);
+  const navigate = useRef(onNavigateSearch);
+  navigate.current = onNavigateSearch;
 
   useEffect(() => {
     if (isOpen || destination === undefined) return;
+    pending.current = undefined;
     setDestination(undefined);
-    onNavigateSearch(destination);
-  }, [isOpen, destination, onNavigateSearch]);
+    navigate.current(destination);
+  }, [isOpen, destination]);
+
+  // Callers that unmount the drawer as soon as it closes never re-render with `isOpen = false`;
+  // follow the chosen link once the unmounting drawer has returned the toast layer to the root.
+  useEffect(() => () => {
+    const next = pending.current;
+    if (next === undefined) return;
+    pending.current = undefined;
+    window.setTimeout(() => navigate.current(next), 0);
+  }, []);
 
   return (event: MouseEvent) => {
     const target = resolveInternalNavigationTarget(event, window.location.origin);
     if (!target) return;
     event.preventDefault();
+    pending.current = target.search;
     setDestination(target.search);
     close();
   };

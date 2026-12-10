@@ -549,12 +549,17 @@ test("reuses stable requestId across retries, rotates on target/success, separat
 
   const timelineItems = remediation.getByRole("list", { name: "Remediation timeline" }).getByRole("listitem");
   await expect(timelineItems).toHaveCount(4);
-  await expect(timelineItems.nth(0)).toContainText("Failed scheduled run recorded");
-  await expect(timelineItems.nth(1)).toContainText("Remediation opened and owner assigned");
-  await expect(timelineItems.nth(1)).toContainText("Priya Shah");
-  await expect(timelineItems.nth(2)).toContainText("Remediation owner assigned");
-  await expect(timelineItems.nth(2)).toContainText("Marco Alvarez");
-  await expect(timelineItems.nth(3)).toContainText("Later passing verification proof attached");
+  await expect(timelineItems.nth(0)).toContainText("Later passing verification proof attached");
+  await expect(timelineItems.nth(0)).toContainText("26 Nov 2026, 09:10 UTC");
+  await expect(timelineItems.nth(1)).toContainText("Remediation owner assigned");
+  await expect(timelineItems.nth(1)).toContainText("Marco Alvarez");
+  await expect(timelineItems.nth(1)).toContainText("25 Nov 2026, 03:00 UTC");
+  await expect(timelineItems.nth(1)).not.toContainText(/opened/i);
+  await expect(timelineItems.nth(2)).toContainText("Remediation opened and owner assigned");
+  await expect(timelineItems.nth(2)).toContainText("Priya Shah");
+  await expect(timelineItems.nth(2)).toContainText("25 Nov 2026, 02:15 UTC");
+  await expect(timelineItems.nth(3)).toContainText("Failed scheduled run recorded");
+  await expect(timelineItems.nth(3)).toContainText("25 Nov 2026, 01:03 UTC");
 
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
@@ -697,6 +702,12 @@ test("renders truncated history notice, retains history after owner removal, and
   await expect(remediation.getByText("Latest 30 entries shown", { exact: true })).toBeVisible();
   await expect(remediation.getByText("Showing the latest 30 remediation history entries")).toBeVisible();
   await expect(remediation.getByText("Dana Okafor").first()).toBeVisible();
+  const truncatedTimeline = remediation.getByRole("list", { name: "Remediation timeline" });
+  const truncatedItems = truncatedTimeline.getByRole("listitem");
+  await expect(truncatedItems).toHaveCount(31);
+  await expect(truncatedItems.nth(0)).toContainText("26 Nov 2026, 09:10 UTC");
+  await expect(truncatedItems.nth(30)).toContainText("25 Nov 2026, 01:03 UTC");
+  await expect(truncatedTimeline).not.toContainText(/opened/i);
 
   const proofLink = remediation.getByRole("group", { name: "Failure and verification comparison" })
     .getByRole("link", { name: laterPassedCheckId });
@@ -784,7 +795,7 @@ test("uses recorded checks outside the five recent checks and excludes unknown o
   } }));
 
   await page.goto("/");
-  await expect(page.getByText("Showing 5 of 8", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results").getByText(/\d+ of 8 checks/).first()).toBeVisible();
   const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
   await section.getByRole("button", { name: "Assign failed run" }).click();
   await section.getByRole("combobox", { name: "Failed scheduled run check" }).click();
@@ -1440,11 +1451,13 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
     });
   });
 
-  // 1. Overview initial lookup timeout -> spinner clears, timeout message renders, `Refresh` is enabled and recovers!
+  // 1. Overview initial lookup timeout -> skeleton clears, shared Home banner reports it with Retry, `Refresh` is enabled and recovers!
   await page.goto("/");
   const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
-  await expect(section.locator('.astryx-banner-message[role="alert"]'))
-    .toContainText("Remediation lookup timed out");
+  const overviewFailure = page.getByRole("alert").filter({ hasText: /GitHub remediations/ });
+  await expect(overviewFailure).toBeVisible();
+  await expect(section.getByRole("alert")).toHaveCount(0);
+  await expect(section.getByText("Not available", { exact: true })).toBeVisible();
   await expect(section.getByRole("status").filter({ hasText: "Loading GitHub remediations" })).toHaveCount(0);
   const overviewRefresh = section.getByRole("button", { name: "Refresh", exact: true });
   await expect(overviewRefresh).toBeEnabled();
@@ -1454,6 +1467,7 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
   });
   stallInitialRemediations = false;
   await overviewRefresh.click();
+  await expect(overviewFailure).toHaveCount(0);
   await expect(section.getByText("Task 201")).toBeVisible();
   await expect(overviewRefresh).toBeEnabled();
 

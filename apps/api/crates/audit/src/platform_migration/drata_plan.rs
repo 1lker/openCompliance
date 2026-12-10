@@ -2406,11 +2406,7 @@ pub(crate) fn plan_drata_with_snapshot(
             .as_deref()
             .map(humanize_drata_enum)
             .unwrap_or_else(|| "recorded".to_owned());
-        let test_source = test
-            .test_source
-            .as_deref()
-            .map(humanize_drata_enum)
-            .unwrap_or_else(|| "Drata".to_owned());
+        let test_source = monitoring_test_source_label(test.test_source.as_deref());
         let draft_suffix = if test.draft == Some(true) {
             " (draft)"
         } else {
@@ -2421,6 +2417,14 @@ pub(crate) fn plan_drata_with_snapshot(
             .as_deref()
             .and_then(parse_date_utc)
             .or_else(|| test.failed_since.as_deref().and_then(parse_date_utc));
+        let detail = match test_source {
+            Some(source) => format!(
+                "Drata {source} monitoring test result: {result_status}{draft_suffix}. Kept as provenance only."
+            ),
+            None => format!(
+                "Drata monitoring test result: {result_status}{draft_suffix}. Kept as provenance only."
+            ),
+        };
 
         push_finding(
             &mut provenance_only_items,
@@ -2431,9 +2435,7 @@ pub(crate) fn plan_drata_with_snapshot(
                 source_label: clamp_source_id(&test_label),
                 category: MigrationFindingCategory::NoInferredPass,
                 reason_code: "source_monitoring_test_not_imported".to_owned(),
-                detail: format!(
-                    "Drata {test_source} monitoring test result: {result_status}{draft_suffix}. Kept as provenance only."
-                ),
+                detail,
                 governing_date,
                 framework_key: None,
             },
@@ -2880,4 +2882,235 @@ fn humanize_drata_enum(raw: &str) -> String {
     sanitize_single_line(raw)
         .replace('_', " ")
         .to_ascii_lowercase()
+}
+
+fn monitoring_test_source_label(raw: Option<&str>) -> Option<String> {
+    let humanized = humanize_drata_enum(raw?);
+    let trimmed = humanized.trim();
+    let distinct = trimmed.strip_prefix("drata ").map_or(trimmed, str::trim);
+    if distinct.is_empty() || distinct == "drata" {
+        None
+    } else {
+        Some(distinct.to_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        access::Role,
+        evidence_documents::Classification,
+        platform_migration::{
+            drata_snapshot::parse_drata_snapshot, types::MigrationSourcePlatform,
+        },
+    };
+
+    use super::*;
+
+    #[test]
+    fn monitoring_test_provenance_detail_avoids_repeated_drata_source() {
+        let raw_snapshot = serde_json::to_vec(&json!({
+            "schemaVersion": 1,
+            "sourcePlatform": "drata",
+            "apiVersion": "v2",
+            "workspace": { "id": 101 },
+            "monitoringTests": [
+                {
+                    "testId": 9001,
+                    "name": "Built-in uppercase source",
+                    "checkResultStatus": "PASSED",
+                    "testSource": "DRATA"
+                },
+                {
+                    "testId": 9002,
+                    "name": "Built-in lowercase source",
+                    "checkResultStatus": "FAILED",
+                    "testSource": "drata"
+                },
+                {
+                    "testId": 9003,
+                    "name": "Built-in padded mixed-case draft source",
+                    "checkResultStatus": "PASSED",
+                    "testSource": " Drata ",
+                    "draft": true
+                },
+                {
+                    "testId": 9004,
+                    "name": "Unspecified source",
+                    "checkResultStatus": "PASSED"
+                },
+                {
+                    "testId": 9005,
+                    "name": "Empty source in snapshot JSON",
+                    "checkResultStatus": "ERROR",
+                    "testSource": ""
+                },
+                {
+                    "testId": 9006,
+                    "name": "Whitespace source directly in planner",
+                    "checkResultStatus": "PASSED"
+                },
+                {
+                    "testId": 9007,
+                    "name": "Empty source directly in planner",
+                    "checkResultStatus": "PASSED"
+                },
+                {
+                    "testId": 9008,
+                    "name": "Custom source",
+                    "checkResultStatus": "PASSED",
+                    "testSource": "CUSTOM"
+                },
+                {
+                    "testId": 9009,
+                    "name": "External source",
+                    "checkResultStatus": "FAILED",
+                    "testSource": "EXTERNAL"
+                },
+                {
+                    "testId": 9010,
+                    "name": "Drata library source",
+                    "checkResultStatus": "PASSED",
+                    "testSource": "DRATA_LIBRARY"
+                }
+            ]
+        }))
+        .unwrap();
+
+        let mut parsed = parse_drata_snapshot(&raw_snapshot).unwrap();
+        parsed
+            .snapshot
+            .monitoring_tests
+            .iter_mut()
+            .find(|test| test.test_id == 9006)
+            .unwrap()
+            .test_source = Some("   ".to_owned());
+        parsed
+            .snapshot
+            .monitoring_tests
+            .iter_mut()
+            .find(|test| test.test_id == 9007)
+            .unwrap()
+            .test_source = Some(String::new());
+
+        let snapshot = WorkspaceSnapshot {
+            existing_import_id: None,
+            owner_emails: HashMap::new(),
+            source_links: HashMap::new(),
+            document_digests: HashMap::new(),
+            existing_pins: HashMap::new(),
+            existing_req_mappings: HashMap::new(),
+            existing_policy_links: HashMap::new(),
+            pack_lookups: HashMap::new(),
+            pack_names: HashMap::new(),
+            active_custom_packs: Vec::new(),
+        };
+        let member = Member::new("ws-test", "priya", Role::Operator, &[]);
+        let limits = DocumentLimits::default();
+        let options = MigrationOptions {
+            source_platform: MigrationSourcePlatform::Drata,
+            archive_file_name: Some("drata-snapshot.json".to_owned()),
+            observation_period: None,
+            include_outside_period_evidence: false,
+            default_classification: Classification::Confidential,
+            default_next_review_on: NaiveDate::from_ymd_opt(2027, 3, 1).unwrap(),
+        };
+
+        let plan = match plan_drata_with_snapshot(&snapshot, &member, &limits, &parsed, &options) {
+            Ok(plan) => plan,
+            Err(error) => panic!("expected migration plan, got HTTP {}", error.status()),
+        };
+
+        let details_by_id: HashMap<&str, &str> = plan
+            .provenance_only_items
+            .iter()
+            .filter(|item| {
+                item.source_entity_type == "monitoring_test"
+                    && item.reason_code == "source_monitoring_test_not_imported"
+            })
+            .map(|item| (item.source_id.as_str(), item.detail.as_str()))
+            .collect();
+
+        let cases = [
+            ("9001", None, "passed", false),
+            ("9002", None, "failed", false),
+            ("9003", None, "passed", true),
+            ("9004", None, "passed", false),
+            ("9005", None, "error", false),
+            ("9006", None, "passed", false),
+            ("9007", None, "passed", false),
+            ("9008", Some("custom"), "passed", false),
+            ("9009", Some("external"), "failed", false),
+            ("9010", Some("library"), "passed", false),
+        ];
+
+        assert_eq!(details_by_id.len(), cases.len());
+        let mut baseline_heading: Option<&str> = None;
+        for (source_id, expected_source, expected_status, expect_draft) in cases {
+            let detail = details_by_id
+                .get(source_id)
+                .copied()
+                .unwrap_or_else(|| panic!("missing monitoring_test provenance item {source_id}"));
+            assert!(
+                !detail.contains("  "),
+                "unexpected double space in detail for testId {source_id}: {detail}"
+            );
+
+            let detail_lower = detail.to_ascii_lowercase();
+            assert!(
+                !detail_lower.contains("drata drata"),
+                "repeated Drata word in detail for testId {source_id}: {detail}"
+            );
+
+            let Some((heading, rest)) = detail.split_once(':') else {
+                panic!("missing outcome separator in detail for testId {source_id}: {detail}");
+            };
+            let drata_mentions = heading.to_ascii_lowercase().matches("drata").count();
+            assert_eq!(
+                drata_mentions, 1,
+                "expected one Drata mention in heading for testId {source_id}: {detail}"
+            );
+
+            let Some(after_drata) = heading.strip_prefix("Drata ") else {
+                panic!("expected Drata prefix in heading for testId {source_id}: {detail}");
+            };
+            let Some((before_monitoring, _)) = after_drata.split_once("monitoring test") else {
+                panic!("missing monitoring test label for testId {source_id}: {detail}");
+            };
+            let actual_source = if before_monitoring.is_empty() {
+                None
+            } else {
+                let Some(source) = before_monitoring.strip_suffix(' ') else {
+                    panic!("missing space before monitoring test for {source_id}: {detail}");
+                };
+                Some(source)
+            };
+            assert_eq!(
+                actual_source, expected_source,
+                "unexpected monitoring test source for testId {source_id}: {detail}"
+            );
+
+            if expected_source.is_none() {
+                if let Some(first) = baseline_heading {
+                    assert_eq!(
+                        heading, first,
+                        "source-free heading diverged for testId {source_id}: {detail}"
+                    );
+                } else {
+                    baseline_heading = Some(heading);
+                }
+            }
+
+            let outcome = rest.split_once('.').map_or(rest, |(first, _)| first).trim();
+            assert!(
+                outcome.split_whitespace().any(|t| t == expected_status),
+                "missing status {expected_status} in outcome for testId {source_id}: {detail}"
+            );
+            let has_draft = outcome.contains("(draft)");
+            assert_eq!(
+                has_draft, expect_draft,
+                "unexpected draft marker in outcome for testId {source_id}: {detail}"
+            );
+        }
+    }
 }

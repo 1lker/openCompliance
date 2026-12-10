@@ -51,6 +51,33 @@ pub struct ReenterScopeEntry {
     reason: String,
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CorrectScopeFirstDay {
+    workspace_id: String,
+    member_id: String,
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    request_id: String,
+    /// The entry's first in-scope period ID.
+    period_id: String,
+    /// The first period's current `inScopeFrom` day as observed before the correction.
+    expected_in_scope_from: NaiveDate,
+    /// Corrected first UTC day in scope. Must differ from the current first day, and when the
+    /// first period is retired must be on or before its retirement day.
+    in_scope_from: NaiveDate,
+    /// Up to 2,000 characters after trimming.
+    reason: String,
+}
+
+#[derive(FromRow)]
+struct FirstDayCorrectionRow {
+    scope_entry_id: i64,
+    period_id: i64,
+    previous_in_scope_from: NaiveDate,
+    in_scope_from: NaiveDate,
+    reason: String,
+}
+
 #[derive(FromRow)]
 struct PeriodRow {
     id: i64,
@@ -72,6 +99,23 @@ async fn latest_period(
     sqlx::query_as(&format!(
         "SELECT {PERIOD_FIELDS} FROM program_scope_periods
          WHERE workspace_id=$1 AND scope_entry_id=$2 ORDER BY id DESC LIMIT 1"
+    ))
+    .bind(&member.workspace_id)
+    .bind(entry_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)
+}
+
+async fn first_period(
+    connection: &mut PgConnection,
+    member: &Member,
+    entry_id: i64,
+) -> Result<PeriodRow, AppError> {
+    sqlx::query_as(&format!(
+        "SELECT {PERIOD_FIELDS} FROM program_scope_periods
+         WHERE workspace_id=$1 AND scope_entry_id=$2 ORDER BY id ASC LIMIT 1"
     ))
     .bind(&member.workspace_id)
     .bind(entry_id)
@@ -262,6 +306,130 @@ pub async fn reenter(
         .bind(&member.member_id)
         .bind(&reason)
         .bind(&input.request_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
+        StatusCode::CREATED
+    };
+    let entry = register_entry(&mut tx, &member, id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok((
+        status,
+        Json(ScopeEntryResponse {
+            access: member,
+            entry,
+        }),
+    ))
+}
+
+#[utoipa::path(
+    post, path = "/api/program/scope/{id}/first-day", operation_id = "correctProgramScopeFirstDay",
+    params(("id" = String, Path, description = "Scope entry ID")), request_body = CorrectScopeFirstDay,
+    responses(
+        (status = 200, description = "The original correction for an identical request by this operator", body = ScopeEntryResponse),
+        (status = 201, description = "First in-scope day corrected; the previous day and reason stay recorded on the entry and in Activity", body = ScopeEntryResponse),
+        (status = 400, description = "Missing reason, invalid date, unchanged first day, or a first day after the first period's retirement day", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, role or session binding refused", body = ApiError),
+        (status = 404, description = "Scope entry unavailable in this scope", body = ApiError),
+        (status = 409, description = "The first period changed or the request ID belongs to a different correction", body = ApiError),
+        (status = 500, description = "The correction could not be recorded", body = ApiError)
+    )
+)]
+pub async fn correct_first_day(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<CorrectScopeFirstDay>, JsonRejection>,
+) -> Result<(StatusCode, Json<ScopeEntryResponse>), AppError> {
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    let id = positive_id(&id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_session(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        &input.request_id,
+    )?;
+    let period_id = positive_id(&input.period_id)?;
+    let expected_in_scope_from = valid_day(input.expected_in_scope_from)?;
+    let in_scope_from = valid_day(input.in_scope_from)?;
+    let reason = reason(&input.reason)?;
+    lock_for_update(&mut tx, &member, id).await?;
+    let replay = sqlx::query_as::<_, FirstDayCorrectionRow>(
+        "SELECT scope_entry_id, period_id, previous_in_scope_from, in_scope_from, reason
+         FROM program_scope_first_day_corrections
+         WHERE workspace_id=$1 AND corrected_by_member_id=$2 AND request_id=$3",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let status = if let Some(saved) = replay {
+        if saved.scope_entry_id != id
+            || saved.period_id != period_id
+            || saved.previous_in_scope_from != expected_in_scope_from
+            || saved.in_scope_from != in_scope_from
+            || saved.reason != reason
+        {
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
+        }
+        StatusCode::OK
+    } else {
+        let first = first_period(&mut tx, &member, id).await?;
+        if first.id != period_id || first.in_scope_from != expected_in_scope_from {
+            return Err(errors::conflict(ErrorCode::PeriodChanged));
+        }
+        if in_scope_from == first.in_scope_from {
+            return Err(errors::invalid_code(ErrorCode::InScopeFromUnchanged));
+        }
+        if first
+            .retired_on
+            .is_some_and(|retired_on| in_scope_from > retired_on)
+        {
+            return Err(errors::invalid_code(ErrorCode::InScopeFromAfterRetirement));
+        }
+        sqlx::query(
+            "UPDATE program_scope_periods
+             SET in_scope_from=$4
+             WHERE workspace_id=$1 AND scope_entry_id=$2 AND id=$3",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(period_id)
+        .bind(in_scope_from)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
+        let correction_id: i64 = sqlx::query_scalar(
+            "INSERT INTO program_scope_first_day_corrections
+                 (workspace_id, scope_entry_id, period_id, previous_in_scope_from,
+                  in_scope_from, reason, corrected_by_member_id, request_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+             RETURNING id",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(period_id)
+        .bind(first.in_scope_from)
+        .bind(in_scope_from)
+        .bind(&reason)
+        .bind(&member.member_id)
+        .bind(&input.request_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
+        sqlx::query(
+            "INSERT INTO access_events
+                 (workspace_id, member_id, kind, scope_entry_id, scope_first_day_correction_id)
+             VALUES ($1, $2, 'scope_entry_first_day_corrected', $3, $4)",
+        )
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .bind(id)
+        .bind(correction_id)
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;

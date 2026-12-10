@@ -1,19 +1,15 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { CheckTimestamp } from "../WorkspaceOverview";
 import { coverageHref } from "../connector-coverage/display";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { controlHref } from "../controls/links";
 import { ControlScopeError } from "../controls/transport";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { DividerRows, Region, TightStack } from "../ui/layout";
+import { DividerRows, PageFailure, Region, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { packKeys } from "./queries";
 import { readControlTests, type PackKey } from "./transport";
@@ -63,9 +59,8 @@ export default function RequirementControlTests({
       void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
       queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
       onAccessChange();
-    } else if (sessionEnded) onAccessChange(failure);
-    else if (frameworkChanged) onFrameworkChanged();
-  }, [failure, frameworkChanged, keyHash, onAccessChange, onFrameworkChanged, queryClient, scopeChanged, sessionEnded]);
+    } else if (frameworkChanged) onFrameworkChanged();
+  }, [frameworkChanged, keyHash, onAccessChange, onFrameworkChanged, queryClient, scopeChanged]);
   // The page read the framework again after this section handed it over: read the tests again too.
   const { refetch, errorUpdatedAt } = query;
   useEffect(() => {
@@ -74,16 +69,22 @@ export default function RequirementControlTests({
   if (controlIds.length === 0 || outOfScope || scopeChanged || sessionEnded || frameworkChanged) return null;
   const tests = query.data?.length ? query.data : undefined;
   if (!tests && !failure) return null;
-  const retry = <Button label="Retry" variant="secondary" onClick={() => void query.refetch()} />;
   return (
     <Region title="Tests of mapped controls" level={3} headingId="framework-control-tests-heading"
       description="They check controls mapped here. They do not count as automated tests of this requirement.">
       {failure && (tests ? (
-        <Banner status="warning" role="status" title={<Heading level={4}>Could not refresh the tests of mapped controls.</Heading>}
-          description={<>Showing results loaded <CheckTimestamp value={new Date(query.dataUpdatedAt).toISOString()} />.</>}
-          endContent={retry} />
+        <PageFailure
+          kind="refresh"
+          title="Could not refresh the tests of mapped controls."
+          loadedAt={query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined}
+          onRetry={() => void query.refetch()}
+        />
       ) : (
-        <Banner status="error" role="alert" title={<Heading level={4}>Could not load the tests of mapped controls.</Heading>} endContent={retry} />
+        <PageFailure
+          kind="load"
+          title="Could not load the tests of mapped controls."
+          onRetry={() => void query.refetch()}
+        />
       ))}
       {tests && (
         <DividerRows>
