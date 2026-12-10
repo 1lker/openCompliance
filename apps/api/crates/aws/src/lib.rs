@@ -4,7 +4,7 @@
 pub mod aws_connector;
 
 use open_compliance_connectors::{
-    connector_contract, connector_inventory, lifecycle_catalog, test_settings,
+    connector_contract, connector_inventory, hr_roster, lifecycle_catalog, test_settings,
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, oidc_provider, valid_id,

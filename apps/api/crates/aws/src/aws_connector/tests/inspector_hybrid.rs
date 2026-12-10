@@ -63,6 +63,8 @@ async fn evaluate_inspector(
         &regions(),
         &PasswordStandard::default(),
         settings,
+        &super::identity_center::healthy_settings(),
+        &super::identity_center::healthy_roster(),
         fake.now_utc,
         lease(),
     )
@@ -702,10 +704,15 @@ async fn inspector_v2_replay_rejects_tampering_honors_recorded_settings_and_leak
 
     // 3. Unreadable account (`collect::not_read`) emits JudgedPayload::Unreadable and replays.
     let now = fixed_now();
-    let (_, not_read_eval) = collect::not_read(CallError::Denied, "EC2 DescribeRegions", &strict)
-        .into_iter()
-        .find(|(id, _)| id.id == rules::INSPECTOR_SCANNING_COVERAGE.id)
-        .unwrap();
+    let (_, not_read_eval) = collect::not_read(
+        CallError::Denied,
+        "EC2 DescribeRegions",
+        &strict,
+        &super::identity_center::healthy_settings(),
+    )
+    .into_iter()
+    .find(|(id, _)| id.id == rules::INSPECTOR_SCANNING_COVERAGE.id)
+    .unwrap();
     let not_read_check = collect::recorded(
         "northwind",
         ACCOUNT,

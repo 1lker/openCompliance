@@ -130,6 +130,8 @@ async fn evaluate(
         &regions(),
         &PasswordStandard::default(),
         settings,
+        &super::identity_center::healthy_settings(),
+        &super::identity_center::healthy_roster(),
         fake.now_utc,
         lease(),
     )
@@ -972,6 +974,7 @@ async fn receipts_replay_offline_reject_tampering_and_never_leak_credentials_or_
         "EC2 DescribeRegions",
         CallError::Denied,
         &siem_cfg,
+        &super::identity_center::healthy_settings(),
     );
     let unreadable_check = collect::recorded(
         "northwind",

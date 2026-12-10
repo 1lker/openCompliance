@@ -1,7 +1,10 @@
 //! The live [`Source`]: the official AWS SDK for Rust on rustls, reading with the role the
 //! run assumed. Only read calls are made.
 
-use std::collections::BTreeMap;
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::{Mutex, PoisonError},
+};
 
 use aws_config::{BehaviorVersion, Region, SdkConfig, timeout::TimeoutConfig};
 use aws_sdk_ec2::operation::{
@@ -38,7 +41,10 @@ use super::{
         BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError,
         CloudWatchMetricAlarm, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport,
         CredentialRow, DaxCluster, DbInstance, DbResource, Domain, Ec2Instance, FileSystem,
-        FunctionUrl, GuardDutyCoverageResource, GuardDutyDetector, GuardDutyFinding, InlinePolicy,
+        FunctionUrl, GuardDutyCoverageResource, GuardDutyDetector, GuardDutyFinding,
+        IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup,
+        IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceDetails,
+        IdentityCenterManagedPolicy, IdentityCenterPermissionSet, IdentityCenterUser, InlinePolicy,
         InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
         LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter, ManagedInstance,
         ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy, PolicyRead,
@@ -55,6 +61,7 @@ use crate::oidc_provider::REQUEST_TIMEOUT;
 mod account;
 mod cloudwatch_server_logs;
 mod essential_eight;
+mod identity_center;
 mod log_protection;
 mod resources;
 mod sigv4;
@@ -164,12 +171,35 @@ pub enum SessionError {
     AccountMismatch,
 }
 
+/// Per-Region cache of resolved IAM Identity Center probe targets on one [`Session`], avoiding
+/// redundant `sso:ListInstances` lookups across the 10 parameterized Identity Center probes.
+#[derive(Default)]
+struct ProbeTargetCache(Mutex<HashMap<String, identity_center::ProbeTarget>>);
+
+impl ProbeTargetCache {
+    fn get(&self, region: &str) -> Option<identity_center::ProbeTarget> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(region)
+            .cloned()
+    }
+
+    fn insert(&self, region: &str, target: identity_center::ProbeTarget) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(region.to_owned(), target);
+    }
+}
+
 /// Credentials of one run, checked against the configured account.
 pub struct Session {
     config: SdkConfig,
     account: String,
     home_region: String,
     http: reqwest::Client,
+    identity_center_probe_targets: ProbeTargetCache,
 }
 
 impl Session {
@@ -246,6 +276,7 @@ impl Session {
             account: config.account_id.clone(),
             home_region,
             http,
+            identity_center_probe_targets: ProbeTargetCache::default(),
         })
     }
 
@@ -255,6 +286,49 @@ impl Session {
 
     pub(super) fn home_region(&self) -> &str {
         &self.home_region
+    }
+
+    fn identity_center_probe_cache(&self) -> &ProbeTargetCache {
+        &self.identity_center_probe_targets
+    }
+
+    /// Discovers IAM Identity Center instances across all Regions (`RegionScope: "ALL_REGIONS"`).
+    pub(crate) async fn probe_sso_list_instances(
+        &self,
+        region: &str,
+    ) -> Result<Vec<IdentityCenterInstance>, CallError> {
+        identity_center::sso_instances_all_regions(self, region).await
+    }
+
+    /// Probes `sso:DescribeInstance` against a live IAM Identity Center instance in `region`.
+    pub(crate) async fn probe_sso_describe_instance(
+        &self,
+        region: &str,
+        instance_arn: &str,
+    ) -> Result<IdentityCenterInstanceDetails, CallError> {
+        identity_center::sso_describe_instance(self, region, instance_arn).await
+    }
+
+    /// Probes one parameterized IAM Identity Center or Identity Store action against a live
+    /// instance/store in its authoritative Region (`PrimaryRegion`).
+    pub(crate) async fn probe_identity_center_action(
+        &self,
+        action: &str,
+        region: &str,
+        instance_arn: &str,
+        identity_store_id: &str,
+    ) -> Option<CallError> {
+        let Some(probe) = identity_center::IdentityCenterProbe::of(action) else {
+            return Some(CallError::Unavailable);
+        };
+        let target = identity_center::probe_target_for_region(
+            region,
+            instance_arn,
+            identity_store_id,
+        );
+        identity_center::probe_for_target(self, probe, &target)
+            .await
+            .err()
     }
 
     async fn signing_credentials(&self) -> Result<sigv4::SigningCredentials, CallError> {
@@ -472,6 +546,7 @@ impl Session {
             Probe::GuardDutyGetFindings => {
                 threat_detection::probe_guardduty_get_findings(&config).await
             }
+            Probe::IdentityCenter(probe) => identity_center::probe(self, probe, region).await,
         };
         result.err()
     }
@@ -554,6 +629,8 @@ enum Probe {
     GuardDutyCoverage,
     GuardDutyListFindings,
     GuardDutyGetFindings,
+    /// A read of the IAM Identity Center tests.
+    IdentityCenter(identity_center::IdentityCenterProbe),
 }
 
 impl Probe {
@@ -610,6 +687,9 @@ impl Probe {
                     .or_else(|| storage::StorageProbe::of(action).map(Self::Storage))
                     .or_else(|| {
                         essential_eight::EssentialEightProbe::of(action).map(Self::EssentialEight)
+                    })
+                    .or_else(|| {
+                        identity_center::IdentityCenterProbe::of(action).map(Self::IdentityCenter)
                     });
             }
         })
@@ -2334,6 +2414,147 @@ impl Source for Session {
             .await
     }
 
+    async fn sso_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<IdentityCenterInstance>, CallError> {
+        identity_center::sso_instances(self, region, token).await
+    }
+
+    async fn sso_describe_instance(
+        &self,
+        region: &str,
+        instance_arn: &str,
+    ) -> Result<IdentityCenterInstanceDetails, CallError> {
+        identity_center::sso_describe_instance(self, region, instance_arn).await
+    }
+
+    async fn sso_permission_sets(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        identity_center::sso_permission_sets(self, region, instance_arn, token).await
+    }
+
+    async fn sso_permission_set(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+    ) -> Result<IdentityCenterPermissionSet, CallError> {
+        identity_center::sso_permission_set(self, region, instance_arn, permission_set_arn).await
+    }
+
+    async fn sso_managed_policies(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+        token: Option<String>,
+    ) -> Result<Page<IdentityCenterManagedPolicy>, CallError> {
+        identity_center::sso_managed_policies(self, region, instance_arn, permission_set_arn, token)
+            .await
+    }
+
+    async fn sso_inline_policy(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+    ) -> Result<Option<String>, CallError> {
+        identity_center::sso_inline_policy(self, region, instance_arn, permission_set_arn).await
+    }
+
+    async fn sso_customer_managed_policy_refs(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+        token: Option<String>,
+    ) -> Result<Page<IdentityCenterCustomerManagedPolicyRef>, CallError> {
+        identity_center::sso_customer_managed_policy_refs(
+            self,
+            region,
+            instance_arn,
+            permission_set_arn,
+            token,
+        )
+        .await
+    }
+
+    async fn sso_provisioned_accounts(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        identity_center::sso_provisioned_accounts(
+            self,
+            region,
+            instance_arn,
+            permission_set_arn,
+            token,
+        )
+        .await
+    }
+
+    async fn sso_account_assignments(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        account_id: &str,
+        permission_set_arn: &str,
+        token: Option<String>,
+    ) -> Result<Page<IdentityCenterAssignment>, CallError> {
+        identity_center::sso_account_assignments(
+            self,
+            region,
+            instance_arn,
+            account_id,
+            permission_set_arn,
+            token,
+        )
+        .await
+    }
+
+    async fn identity_store_users(
+        &self,
+        region: &str,
+        identity_store_id: &str,
+        token: Option<String>,
+    ) -> Result<Page<IdentityCenterUser>, CallError> {
+        identity_center::identity_store_users(self, region, identity_store_id, token).await
+    }
+
+    async fn identity_store_groups(
+        &self,
+        region: &str,
+        identity_store_id: &str,
+        token: Option<String>,
+    ) -> Result<Page<IdentityCenterGroup>, CallError> {
+        identity_center::identity_store_groups(self, region, identity_store_id, token).await
+    }
+
+    async fn identity_store_group_memberships(
+        &self,
+        region: &str,
+        identity_store_id: &str,
+        group_id: &str,
+        token: Option<String>,
+    ) -> Result<Page<IdentityCenterGroupMembership>, CallError> {
+        identity_center::identity_store_group_memberships(
+            self,
+            region,
+            identity_store_id,
+            group_id,
+            token,
+        )
+        .await
+    }
     fn account_id(&self) -> &str {
         &self.account
     }
@@ -2350,18 +2571,18 @@ mod tests {
     use super::{
         BlockPublicAccess, CallError, ConsolePasswords, DescribeImagesOutput,
         DescribeSnapshotsOutput, DescribeVolumesOutput, EC2_PAGE, NETWORK_INTERFACES_PAGE,
-        PROBE_NAME, Page, Probe, RDS_PAGE, RecorderLastStatus, SECURITY_GROUP_RULES_PAGE, Volume,
-        authorization_page, block_state, cluster_snapshot_restore,
-        db_cluster_snapshot_attributes_probe, db_cluster_snapshots_page,
+        PROBE_NAME, Page, Probe, ProbeTargetCache, RDS_PAGE, RecorderLastStatus,
+        SECURITY_GROUP_RULES_PAGE, Volume, authorization_page, block_state,
+        cluster_snapshot_restore, db_cluster_snapshot_attributes_probe, db_cluster_snapshots_page,
         db_cluster_snapshots_probe, db_clusters_page, db_clusters_probe, db_instances_page,
         db_instances_probe, db_snapshot_attributes_probe, db_snapshots_page, db_snapshots_probe,
         granted_by_dry_run, granted_by_not_found, group_interfaces_page, group_rule,
-        images_dry_run, last_status, listed_cluster, listed_cluster_snapshot, listed_instance,
-        listed_snapshot, listed_trail, listed_volume, network_interfaces_dry_run, parse_report,
-        public_images_listing, public_images_page, public_snapshots_listing, public_snapshots_page,
-        security_group_rules_dry_run, security_group_rules_page, snapshot_restore,
-        snapshots_dry_run, trail_status, url_decoded, volumes_dry_run, volumes_listing,
-        volumes_page,
+        identity_center, images_dry_run, last_status, listed_cluster, listed_cluster_snapshot,
+        listed_instance, listed_snapshot, listed_trail, listed_volume, network_interfaces_dry_run,
+        parse_report, public_images_listing, public_images_page, public_snapshots_listing,
+        public_snapshots_page, security_group_rules_dry_run, security_group_rules_page,
+        snapshot_restore, snapshots_dry_run, trail_status, url_decoded, volumes_dry_run,
+        volumes_listing, volumes_page,
     };
     use crate::aws_connector::{
         rules,
@@ -3693,5 +3914,34 @@ false,true,priya,false,arn:aws:iam::111122223333:user/priya,false\n",
         assert!(report.root.access_key_1_active);
         assert!(!report.root.access_key_2_active);
         assert_eq!(report.console_passwords, ConsolePasswords::Absent);
+    }
+
+    #[test]
+    fn identity_center_probe_target_cache_stores_and_isolates_regions() {
+        let cache = ProbeTargetCache::default();
+        assert_eq!(cache.get("us-east-1"), None);
+
+        let us_target = identity_center::ProbeTarget {
+            region: "us-east-1".to_owned(),
+            instance_arn: "arn:aws:sso:::instance/ssoins-1234567890abcdef".to_owned(),
+            permission_set_arn:
+                "arn:aws:sso:::permissionSet/ssoins-1234567890abcdef/ps-0000000000000000".to_owned(),
+            identity_store_id: "d-1234567890".to_owned(),
+        };
+        let eu_target = identity_center::ProbeTarget {
+            region: "eu-west-1".to_owned(),
+            instance_arn: "arn:aws:sso:::instance/ssoins-0000000000000000".to_owned(),
+            permission_set_arn:
+                "arn:aws:sso:::permissionSet/ssoins-0000000000000000/ps-0000000000000000".to_owned(),
+            identity_store_id: "d-0000000000".to_owned(),
+        };
+
+        cache.insert("us-east-1", us_target.clone());
+        assert_eq!(cache.get("us-east-1"), Some(us_target.clone()));
+        assert_eq!(cache.get("eu-west-1"), None);
+
+        cache.insert("eu-west-1", eu_target.clone());
+        assert_eq!(cache.get("us-east-1"), Some(us_target));
+        assert_eq!(cache.get("eu-west-1"), Some(eu_target));
     }
 }

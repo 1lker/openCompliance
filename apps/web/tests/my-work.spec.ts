@@ -60,6 +60,12 @@ const actions: Record<WorkKind, WorkAction> = {
   setup_evidence: "collect_evidence",
   setup_policy: "publish_policy",
   setup_step: "complete_setup",
+  processing_activity: "open_processing_activity",
+  data_subject_request: "open_data_subject_request",
+  vulnerability: "open_vulnerability",
+  change_record: "open_change_record",
+  security_incident: "open_incident",
+  incident_follow_up: "open_incident_follow_up",
 };
 
 function item(overrides: Partial<WorkItem> & Pick<WorkItem, "kind" | "id" | "title">): WorkItem {
@@ -906,4 +912,162 @@ test("shows role-appropriate setup items for a control owner, an administrator, 
       await expect(actionLink, `${scenario.access.memberId}: ${title}`).toHaveAttribute("href", href);
     }
   }
+});
+
+test("lists due, overdue, and undated items from all five registers and incident follow-ups on My work and Home", async ({ page }) => {
+  const registerKinds: readonly WorkKind[] = [
+    "processing_activity",
+    "data_subject_request",
+    "vulnerability",
+    "change_record",
+    "security_incident",
+    "incident_follow_up",
+  ];
+  const registerActions: readonly WorkAction[] = registerKinds.map((kind) => actions[kind]);
+  const registerQueue: MyWork = {
+    ...queue(operator, {
+      overdue: group([
+        item({
+          kind: "processing_activity",
+          id: "11",
+          revision: 2,
+          title: "Customer billing ledger processing",
+          dueOn: "2026-11-29",
+        }),
+        item({
+          kind: "data_subject_request",
+          id: "22",
+          title: "DSR-2026-041",
+          dueOn: "2026-12-01",
+        }),
+        item({
+          kind: "change_record",
+          id: "44",
+          title: "Emergency firewall egress rule update",
+          // Same UTC day as `asOf` when an emergency change approval window already lapsed.
+          dueOn: "2026-12-03",
+        }),
+        item({
+          kind: "security_incident",
+          id: "55",
+          title: "INC-0012 · Customer export bucket misconfiguration",
+          dueOn: "2026-12-02",
+        }),
+      ]),
+      dueSoon: group([
+        item({
+          kind: "vulnerability",
+          id: "33",
+          title: "Upgrade OpenSSL on billing gateway",
+          detail: "CVE-2026-4410",
+          dueOn: "2026-12-06",
+        }),
+        item({
+          kind: "incident_follow_up",
+          id: "91",
+          parentId: "55",
+          title: "INC-0012 · Rotate storage signing credentials",
+          detail: "Customer export bucket misconfiguration",
+          dueOn: "2026-12-07",
+        }),
+      ]),
+      noDate: group([
+        item({
+          kind: "incident_follow_up",
+          id: "92",
+          parentId: "56",
+          title: "INC-0013 · Document incident escalation runbook",
+          detail: "Webhook replay outage",
+        }),
+      ]),
+    }),
+    asked: [...registerKinds],
+  };
+
+  const expectedRows: ReadonlyArray<{
+    region: "Overdue" | "Due soon" | "No due date";
+    title: string;
+    href: string;
+    dueOn?: string;
+    detail?: string;
+  }> = [
+    {
+      region: "Overdue",
+      title: "Customer billing ledger processing",
+      href: "/processing-activities/11",
+      dueOn: "2026-11-29",
+    },
+    {
+      region: "Overdue",
+      title: "DSR-2026-041",
+      href: "/data-subject-requests?request=22",
+      dueOn: "2026-12-01",
+    },
+    {
+      region: "Overdue",
+      title: "Emergency firewall egress rule update",
+      href: "/changes/44",
+      dueOn: "2026-12-03",
+    },
+    {
+      region: "Overdue",
+      title: "INC-0012 · Customer export bucket misconfiguration",
+      href: "/incidents/55?tab=breach",
+      dueOn: "2026-12-02",
+    },
+    {
+      region: "Due soon",
+      title: "Upgrade OpenSSL on billing gateway",
+      href: "/vulnerabilities/33",
+      dueOn: "2026-12-06",
+      detail: "CVE-2026-4410",
+    },
+    {
+      region: "Due soon",
+      title: "INC-0012 · Rotate storage signing credentials",
+      href: "/incidents/55?tab=details",
+      dueOn: "2026-12-07",
+      detail: "Customer export bucket misconfiguration",
+    },
+    {
+      region: "No due date",
+      title: "INC-0013 · Document incident escalation runbook",
+      href: "/incidents/56?tab=details",
+      detail: "Webhook replay outage",
+    },
+  ];
+
+  await routeSession(page, operator, async () => ({ status: 200, json: registerQueue }));
+  await page.goto("/my-work");
+
+  const main = page.getByRole("main");
+  await expect(main.getByRole("row").filter({ has: page.getByRole("cell") })).toHaveCount(expectedRows.length);
+  for (const entry of expectedRows) {
+    const row = page.getByRole("region", { name: entry.region, exact: true })
+      .getByRole("row")
+      .filter({ hasText: entry.title });
+    await expect(row).toHaveCount(1);
+    await expect(row.locator(`a[href="${entry.href}"]`)).toHaveCount(2);
+    if (entry.dueOn) {
+      await expect(row.locator(`time[datetime="${entry.dueOn}"]`)).toBeVisible();
+    }
+    if (entry.detail) {
+      await expect(row).toContainText(entry.detail);
+    }
+  }
+  for (const slug of [...registerKinds, ...registerActions]) {
+    await expect(main.getByText(slug, { exact: true })).toHaveCount(0);
+  }
+  await expect(main.getByText(/\b0 days late\b/)).toHaveCount(0);
+  await expect(main.getByText(/\d{4}-\d{2}-\d{2}/)).toHaveCount(0);
+
+  // Home surfaces the same register rows inside Needs attention with their record links.
+  await page.goto("/");
+  const needsAttention = page.getByRole("region", { name: "Needs attention", exact: true });
+  await expect(needsAttention.getByRole("row").filter({ has: page.getByRole("cell") }))
+    .toHaveCount(expectedRows.length);
+  for (const entry of expectedRows) {
+    await expect(needsAttention.locator(`a[href="${entry.href}"]`).first()).toBeVisible();
+  }
+  await expect(needsAttention.getByText(/\b0 days late\b/)).toHaveCount(0);
 });

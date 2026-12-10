@@ -31,6 +31,8 @@ async fn evaluated(
         &regions(),
         &PasswordStandard::default(),
         settings,
+        &super::identity_center::healthy_settings(),
+        &super::identity_center::healthy_roster(),
         fake.now_utc,
         lease(),
     )

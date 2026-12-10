@@ -778,7 +778,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 187);
+        assert_eq!(count, 188);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub, Microsoft 365 Secure Score and Supabase Security Advisor
         // carry uk-gdpr ART-32, and all twenty AWS, Google Cloud, Azure and Microsoft Entra ID
@@ -907,6 +907,7 @@ mod tests {
             rules_with("uk-cyber-essentials", "CE-4.3"),
             rule_set(&[
                 "ado-users-linked-to-current-people",
+                "aws-identity-center-leavers-deactivated",
                 "bitbucket-accounts-linked-to-current-people",
                 "github.accounts-linked-to-current-people",
                 "google-workspace.leavers-suspended",
@@ -1106,6 +1107,7 @@ mod tests {
                 "digitalocean-database-logsink-and-audit-logging",
                 "mongodb-atlas-control-plane-events-no-unremediated-weakening",
                 "datadog-log-retention-archives-and-detection-rules",
+                "okta.log-streaming-enabled",
                 "microsoft-entra-id-m365-audit-log-activity",
             ])
         );
@@ -1236,6 +1238,7 @@ mod tests {
             rules_with("eu-nis2", "CIR-11.5.4"),
             rule_set(&[
                 "ado-users-linked-to-current-people",
+                "aws-identity-center-leavers-deactivated",
                 "bitbucket-accounts-linked-to-current-people",
                 "github.accounts-linked-to-current-people",
                 "google-workspace.leavers-suspended",
@@ -1566,6 +1569,7 @@ mod tests {
             rules_with("eu-dora", "RTS-1774-ART-20"),
             rule_set(&[
                 "ado-users-linked-to-current-people",
+                "aws-identity-center-leavers-deactivated",
                 "bitbucket-accounts-linked-to-current-people",
                 "github.accounts-linked-to-current-people",
                 "google-workspace.leavers-suspended",

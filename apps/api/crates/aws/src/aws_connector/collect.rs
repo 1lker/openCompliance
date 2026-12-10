@@ -14,6 +14,7 @@ use tokio::time::Instant;
 use super::{
     PasswordStandard, REPORT_BACKOFF_BASE, REPORT_BACKOFF_MAX,
     essential_eight_settings::{EssentialEightSettings, unreadable_judged},
+    identity_center_settings::{self, IdentityCenterSettings},
     rules::{self},
     source::{
         AccountSummary, AnalyzerKind, AnalyzerStatus, CallError, ConfigState, ConsolePasswords,
@@ -26,6 +27,7 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
         RuleIdentity, Target, portable,
     },
+    hr_roster,
     test_settings::Settings,
 };
 
@@ -38,6 +40,7 @@ mod essential_eight;
 mod essential_eight_backup;
 mod guardduty_runtime;
 mod iam;
+pub(super) mod identity_center;
 mod log_iam_guard;
 mod policy;
 mod public;
@@ -268,10 +271,15 @@ impl Evaluation {
         call: &str,
         error: CallError,
         essential_eight: &EssentialEightSettings,
+        identity_center: &IdentityCenterSettings,
     ) -> Self {
         let mut eval = Self::unreadable(call, error);
         if let Some(rule_settings) = essential_eight.for_rule(rule_id)
             && let Some(judged) = unreadable_judged(rule_id, call)
+        {
+            eval = eval.with_judging(rule_settings.clone(), judged);
+        } else if let Some(rule_settings) = identity_center.for_rule(rule_id)
+            && let Some(judged) = identity_center_settings::unreadable_judged(rule_id)
         {
             eval = eval.with_judging(rule_settings.clone(), judged);
         }
@@ -1171,11 +1179,14 @@ async fn test_by(deadline: Instant, test: impl Future<Output = Evaluation>) -> E
 /// time-sensitive evaluations and offline replay judges observe the exact same UTC instant.
 /// The credential report is requested first and read last, so IAM generates it while the
 /// other tests read.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn run_all<S: Source>(
     source: &S,
     regions: &[String],
     standard: &PasswordStandard,
     essential_eight: &EssentialEightSettings,
+    identity_center_settings: &IdentityCenterSettings,
+    hr_roster: &hr_roster::Latest,
     started_at: DateTime<Utc>,
     deadline: Instant,
 ) -> (Vec<(RuleIdentity, Evaluation)>, DateTime<Utc>) {
@@ -1337,6 +1348,7 @@ pub(crate) async fn run_all<S: Source>(
         deadline,
     )
     .await;
+    let identity_center_reads = identity_center::read(source, regions, deadline).await;
     let iam = IamFacts {
         report: report_when_ready(source, requested, deadline).await,
         summary,
@@ -1392,6 +1404,20 @@ pub(crate) async fn run_all<S: Source>(
         &vault_details,
         &essential_eight.backup_vault_lock,
         finished_at,
+    );
+    let identity_center_privileged_access = identity_center::privileged_access_approved(
+        &identity_center_reads,
+        &identity_center_settings.privileged_access,
+    );
+    let identity_center_leavers = identity_center::leavers_deactivated(
+        &identity_center_reads,
+        hr_roster,
+        &identity_center_settings.leavers,
+        finished_at,
+    );
+    let identity_center_session_duration = identity_center::session_duration(
+        &identity_center_reads,
+        &identity_center_settings.session_duration,
     );
     (
         vec![
@@ -1496,6 +1522,18 @@ pub(crate) async fn run_all<S: Source>(
                 rules::SECURITY_FINDINGS_TIMELY_TRIAGE,
                 security_findings_triage_eval,
             ),
+            (
+                rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
+                identity_center_privileged_access,
+            ),
+            (
+                rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+                identity_center_leavers,
+            ),
+            (
+                rules::IDENTITY_CENTER_SESSION_DURATION,
+                identity_center_session_duration,
+            ),
         ],
         finished_at,
     )
@@ -1506,13 +1544,14 @@ pub(crate) fn not_read(
     error: CallError,
     call: &str,
     essential_eight: &EssentialEightSettings,
+    identity_center: &IdentityCenterSettings,
 ) -> Vec<(RuleIdentity, Evaluation)> {
     rules::ALL
         .iter()
         .map(|rule| {
             (
                 *rule,
-                Evaluation::unreadable_for(rule.id, call, error, essential_eight),
+                Evaluation::unreadable_for(rule.id, call, error, essential_eight, identity_center),
             )
         })
         .collect()
@@ -1557,36 +1596,126 @@ pub(crate) fn recorded(
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
-    let keeping = |kept: Option<&HashSet<(usize, usize)>>| {
-        build(
-            account,
-            regions,
-            rule,
-            &evaluation,
-            kept,
-            started_at,
-            finished_at,
+    let fit_observations = |eval: &Evaluation, floor: Option<&HashSet<(usize, usize)>>| {
+        let keeping = |kept: Option<&HashSet<(usize, usize)>>| {
+            build(account, regions, rule, eval, kept, started_at, finished_at)
+        };
+        let whole = keeping(None);
+        let trim = Trim::new(&eval.facts);
+        if trim.order.is_empty() || portable::fits(workspace, &whole) {
+            return whole;
+        }
+        // The room the kept sentences and notes may take beyond a result that lists none. The
+        // choice for any room up to what the export leaves fits, and the choice for `over` never
+        // does, so the room found is at least what the export leaves: a sentence left out did not
+        // fit next to the more important ones kept.
+        let (mut fitting, mut over) = (0, trim.most);
+        while over - fitting > 1 {
+            let middle = fitting + (over - fitting) / 2;
+            if portable::fits(workspace, &keeping(Some(&trim.choice(middle)))) {
+                fitting = middle;
+            } else {
+                over = middle;
+            }
+        }
+        let chosen = trim.choice(fitting);
+        if let Some(required) = floor
+            && !required.is_subset(&chosen)
+        {
+            return keeping(Some(required));
+        }
+        keeping(Some(&chosen))
+    };
+
+    let trimmed = fit_observations(&evaluation, None);
+    if portable::fits(workspace, &trimmed)
+        || rule.id != rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED.id
+    {
+        return trimmed;
+    }
+
+    // Even after observation trimming, thousands of full-admin principal digests in
+    // `JudgedPrivilegedAccess` can exceed `portable::MAX_BYTES` (64 KiB). Binary-search the
+    // largest prefix `k >= 1` (keeping unapproved witnesses first) that fits within
+    // `portable::MAX_BYTES` while preserving essential observations (every distinct failed API
+    // call plus each fact's first sentence of each weight), setting
+    // `omitted_admin_principals = total - k` with checked arithmetic. If the uncompacted outcome
+    // was `Passed`, fail closed to `InsufficientEvidence` because offline replay cannot verify
+    // omitted principals.
+    let Some(raw_judged) = evaluation.judged.clone() else {
+        return trimmed;
+    };
+    let Ok(parsed) =
+        serde_json::from_value::<identity_center_settings::JudgedPrivilegedAccess>(raw_judged)
+    else {
+        return trimmed;
+    };
+    let total = parsed.admin_principals.len();
+    if total <= 1 {
+        return trimmed;
+    }
+    let with_prefix = |keep: usize| -> Option<Evaluation> {
+        let omitted = total
+            .checked_sub(keep)
+            .and_then(|delta| parsed.omitted_admin_principals.checked_add(delta))?;
+        let mut compacted = parsed.clone();
+        compacted.admin_principals.truncate(keep);
+        compacted.omitted_admin_principals = omitted;
+        let mut eval = evaluation.clone();
+        eval.judged = Some(
+            serde_json::to_value(&compacted).expect("compacted JudgedPrivilegedAccess serializes"),
+        );
+        if omitted > 0 && eval.outcome == Outcome::Passed {
+            eval.outcome = Outcome::InsufficientEvidence;
+            eval.facts.push(fact(
+                "judged-principals-compacted",
+                "Offline replay export limit",
+                format!(
+                    "{omitted} additional administrator principals were omitted from the judged payload to fit the 64 KiB portable export limit, so offline replay cannot verify all approved principals."
+                ),
+                "Open Compliance portable export",
+            ));
+        }
+        Some(eval)
+    };
+    let essential_kept = Trim::new(&evaluation.facts).essential;
+    let empty_kept = HashSet::new();
+    let fits_prefix = |keep: usize, kept: &HashSet<(usize, usize)>| {
+        let Some(candidate) = with_prefix(keep) else {
+            return false;
+        };
+        portable::fits(
+            workspace,
+            &build(
+                account,
+                regions,
+                rule,
+                &candidate,
+                Some(kept),
+                started_at,
+                finished_at,
+            ),
         )
     };
-    let whole = keeping(None);
-    let trim = Trim::new(&evaluation.facts);
-    if trim.order.is_empty() || portable::fits(workspace, &whole) {
-        return whole;
-    }
-    // The room the kept sentences and notes may take beyond a result that lists none. The
-    // choice for any room up to what the export leaves fits, and the choice for `over` never
-    // does, so the room found is at least what the export leaves: a sentence left out did not
-    // fit next to the more important ones kept.
-    let (mut fitting, mut over) = (0, trim.most);
+    let floor = if fits_prefix(1, &essential_kept) {
+        &essential_kept
+    } else if fits_prefix(1, &empty_kept) {
+        &empty_kept
+    } else {
+        return with_prefix(1).map_or(trimmed, |candidate| fit_observations(&candidate, None));
+    };
+    let (mut fitting, mut over) = (1usize, total);
     while over - fitting > 1 {
         let middle = fitting + (over - fitting) / 2;
-        if portable::fits(workspace, &keeping(Some(&trim.choice(middle)))) {
+        if fits_prefix(middle, floor) {
             fitting = middle;
         } else {
             over = middle;
         }
     }
-    keeping(Some(&trim.choice(fitting)))
+    with_prefix(fitting).map_or(trimmed, |candidate| {
+        fit_observations(&candidate, Some(floor))
+    })
 }
 
 /// What a result says in place of the sentences it left out.
@@ -1622,6 +1751,9 @@ struct Trim<'a> {
     /// that left gaps, with the Regions taking turns within a weight, so that one Region with
     /// many sentences leaves no other without any.
     order: Vec<(usize, usize)>,
+    /// Rank-0 distinct gap-call sentences plus rank-1 first sentences of each weight per fact,
+    /// kept as the observation floor when compacting oversized `judged` payloads.
+    essential: HashSet<(usize, usize)>,
     /// The length each sentence's text takes in an export, by fact and sentence.
     sizes: Vec<Vec<usize>>,
     /// The length each fact's detail takes in an export when it lists every sentence.
@@ -1683,12 +1815,18 @@ impl<'a> Trim<'a> {
                     + exported_len(&left_out(count))
             })
             .sum();
+        let essential: HashSet<(usize, usize)> = ranked
+            .iter()
+            .filter(|(rank, ..)| *rank <= 1)
+            .map(|(.., fact, sentence)| (*fact, *sentence))
+            .collect();
         Self {
             facts,
             order: ranked
                 .into_iter()
                 .map(|(.., fact, sentence)| (fact, sentence))
                 .collect(),
+            essential,
             sizes,
             whole,
             none,

@@ -22,6 +22,8 @@ async fn evaluated(fake: &Fake) -> (collect::Evaluation, DateTime<Utc>) {
         &regions(),
         &PasswordStandard::default(),
         &EssentialEightSettings::defaults(),
+        &super::identity_center::healthy_settings(),
+        &super::identity_center::healthy_roster(),
         fake.now_utc,
         lease(),
     )

@@ -231,18 +231,6 @@ pub(super) async fn ec2_instances(
     })
 }
 
-fn is_valid_aws_region(region: &str) -> bool {
-    let bytes = region.as_bytes();
-    !bytes.is_empty()
-        && bytes.len() <= 32
-        && bytes[0].is_ascii_lowercase()
-        && bytes[bytes.len() - 1].is_ascii_alphanumeric()
-        && region.contains('-')
-        && bytes
-            .iter()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
-}
-
 fn is_valid_s3_bucket_name(bucket: &str) -> bool {
     let bytes = bucket.as_bytes();
     (3..=63).contains(&bytes.len())
@@ -255,7 +243,7 @@ fn is_valid_s3_bucket_name(bucket: &str) -> bool {
 }
 
 fn inspector_url(region: &str, path: &str) -> Result<Url, CallError> {
-    if !is_valid_aws_region(region) {
+    if !sigv4::is_valid_aws_region(region) {
         return Err(CallError::Unavailable);
     }
     Url::parse(&format!(
@@ -966,7 +954,7 @@ pub(super) async fn probe_filter_log_events(
 }
 
 fn logs_url(region: &str) -> Result<Url, CallError> {
-    if !is_valid_aws_region(region) {
+    if !sigv4::is_valid_aws_region(region) {
         return Err(CallError::Unavailable);
     }
     Url::parse(&format!(
@@ -1081,7 +1069,7 @@ pub(super) async fn has_log_events(
 }
 
 fn s3_bucket_url(bucket: &str, region: &str) -> Result<Url, CallError> {
-    if !is_valid_aws_region(region) || !is_valid_s3_bucket_name(bucket) {
+    if !sigv4::is_valid_aws_region(region) || !is_valid_s3_bucket_name(bucket) {
         return Err(CallError::Unavailable);
     }
     let suffix = sigv4::dns_suffix(region);
