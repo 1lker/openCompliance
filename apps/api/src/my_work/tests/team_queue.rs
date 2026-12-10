@@ -299,7 +299,14 @@ async fn team_scopes_no_owner_overview_parity_filters_and_role_access() {
     let today = today(&pool).await;
 
     // Seed a second workspace with active and departed items to prove zero cross-workspace leakage.
-    let _foreign_op = sign_in(&pool, &app, &foreign_workspace, "foreign-op", Role::Operator).await;
+    let _foreign_op = sign_in(
+        &pool,
+        &app,
+        &foreign_workspace,
+        "foreign-op",
+        Role::Operator,
+    )
+    .await;
     let _foreign_departed = sign_in(
         &pool,
         &app,
@@ -836,7 +843,10 @@ async fn team_scopes_no_owner_overview_parity_filters_and_role_access() {
         let (st, page) = call(&app, &path, Some(&priya), None).await;
         assert_eq!(st, StatusCode::OK, "{path}: {page}");
         let items = page["group"]["items"].as_array().unwrap();
-        assert!(!items.iter().any(is_foreign), "foreign leak on {path}: {items:?}");
+        assert!(
+            !items.iter().any(is_foreign),
+            "foreign leak on {path}: {items:?}"
+        );
     }
     let marcus_ctrl_rows: Vec<Value> = items_in(&everyone, "overdue")
         .into_iter()
@@ -1327,7 +1337,10 @@ async fn bulk_assign_five_mixed_items_moves_them_to_new_owner_and_is_idempotent(
     assert_eq!(api_five_events[0]["controlId"], ctrl_id.to_string());
     assert_eq!(api_five_events[0]["controlRevision"], 2);
     assert!(api_five_events[0]["auditItemId"].is_null());
-    assert_eq!(api_five_events[1]["kind"], "control_evidence_request_reassigned");
+    assert_eq!(
+        api_five_events[1]["kind"],
+        "control_evidence_request_reassigned"
+    );
     assert_eq!(api_five_events[1]["controlId"], ctrl_id.to_string());
     assert_eq!(api_five_events[1]["controlRevision"], 1);
     assert!(api_five_events[1]["auditItemId"].is_null());
@@ -1335,11 +1348,26 @@ async fn bulk_assign_five_mixed_items_moves_them_to_new_owner_and_is_idempotent(
     assert_eq!(api_five_events[2]["auditItemId"], nc_id);
 
     // Record-history tables match single-item writes for every reassigned kind.
-    assert_eq!(count_where(&pool, CTRL_REVS_SQL, &workspace, ctrl_id).await, 1);
-    assert_eq!(count_where(&pool, ER_REASSIGNS_SQL, &workspace, er_id).await, 1);
-    assert_eq!(count_where(&pool, REM_HIST_SQL, &workspace, rem_id).await, 1);
-    assert_eq!(count_where(&pool, NC_REVS_SQL, &workspace, nc_id_i64).await, 2);
-    assert_eq!(count_where(&pool, VENDOR_REVS_SQL, &workspace, vendor_id).await, 2);
+    assert_eq!(
+        count_where(&pool, CTRL_REVS_SQL, &workspace, ctrl_id).await,
+        1
+    );
+    assert_eq!(
+        count_where(&pool, ER_REASSIGNS_SQL, &workspace, er_id).await,
+        1
+    );
+    assert_eq!(
+        count_where(&pool, REM_HIST_SQL, &workspace, rem_id).await,
+        1
+    );
+    assert_eq!(
+        count_where(&pool, NC_REVS_SQL, &workspace, nc_id_i64).await,
+        2
+    );
+    assert_eq!(
+        count_where(&pool, VENDOR_REVS_SQL, &workspace, vendor_id).await,
+        2
+    );
 
     // Exact retry returns 200 OK with the identical result and writes 0 new events or history.
     let events_after_five = max_activity_event_id(&pool, &workspace).await;
@@ -1347,12 +1375,31 @@ async fn bulk_assign_five_mixed_items_moves_them_to_new_owner_and_is_idempotent(
     assert_eq!(status, StatusCode::OK, "{replayed}");
     assert_eq!(replayed["updated"], created["updated"]);
     assert_eq!(replayed["skipped"], created["skipped"]);
-    assert!(activity_events_after(&pool, &workspace, events_after_five).await.is_empty());
-    assert_eq!(count_where(&pool, CTRL_REVS_SQL, &workspace, ctrl_id).await, 1);
-    assert_eq!(count_where(&pool, ER_REASSIGNS_SQL, &workspace, er_id).await, 1);
-    assert_eq!(count_where(&pool, REM_HIST_SQL, &workspace, rem_id).await, 1);
-    assert_eq!(count_where(&pool, NC_REVS_SQL, &workspace, nc_id_i64).await, 2);
-    assert_eq!(count_where(&pool, VENDOR_REVS_SQL, &workspace, vendor_id).await, 2);
+    assert!(
+        activity_events_after(&pool, &workspace, events_after_five)
+            .await
+            .is_empty()
+    );
+    assert_eq!(
+        count_where(&pool, CTRL_REVS_SQL, &workspace, ctrl_id).await,
+        1
+    );
+    assert_eq!(
+        count_where(&pool, ER_REASSIGNS_SQL, &workspace, er_id).await,
+        1
+    );
+    assert_eq!(
+        count_where(&pool, REM_HIST_SQL, &workspace, rem_id).await,
+        1
+    );
+    assert_eq!(
+        count_where(&pool, NC_REVS_SQL, &workspace, nc_id_i64).await,
+        2
+    );
+    assert_eq!(
+        count_where(&pool, VENDOR_REVS_SQL, &workspace, vendor_id).await,
+        2
+    );
 
     // Reusing requestId with a different payload returns 409 request_id_reused.
     let (status, reused) = call(
@@ -1390,7 +1437,11 @@ async fn bulk_assign_five_mixed_items_moves_them_to_new_owner_and_is_idempotent(
     .await;
     assert_eq!(status, StatusCode::CREATED, "{risk_assigned}");
     assert_eq!(risk_assigned["updated"].as_array().unwrap().len(), 1);
-    assert!(activity_events_after(&pool, &workspace, events_before_risk).await.is_empty());
+    assert!(
+        activity_events_after(&pool, &workspace, events_before_risk)
+            .await
+            .is_empty()
+    );
     let risk_revs = count_where(
         &pool,
         "SELECT COUNT(*) FROM program_risk_revisions
@@ -1495,9 +1546,19 @@ async fn bulk_assign_five_mixed_items_moves_them_to_new_owner_and_is_idempotent(
             {"kind": "evidence_request", "id": er_id.to_string(), "parentId": ctrl_id.to_string(), "reason": "not_open"},
         ])
     );
-    assert!(activity_events_after(&pool, &workspace, events_before_skips).await.is_empty());
-    assert_eq!(count_where(&pool, CTRL_REVS_SQL, &workspace, ctrl_id).await, 1);
-    assert_eq!(count_where(&pool, ER_REASSIGNS_SQL, &workspace, er_id).await, 1);
+    assert!(
+        activity_events_after(&pool, &workspace, events_before_skips)
+            .await
+            .is_empty()
+    );
+    assert_eq!(
+        count_where(&pool, CTRL_REVS_SQL, &workspace, ctrl_id).await,
+        1
+    );
+    assert_eq!(
+        count_where(&pool, ER_REASSIGNS_SQL, &workspace, er_id).await,
+        1
+    );
 }
 
 #[tokio::test]
@@ -1762,8 +1823,14 @@ async fn bulk_move_due_date_updates_movable_items_and_skips_fixed_schedules() {
     .unwrap();
     assert_eq!(due_change_ids.len(), 1);
     let change_id = due_change_ids[0];
-    assert_eq!(count_where(&pool, NC_REVS_SQL, &workspace, nc_id_i64).await, 2);
-    assert_eq!(count_where(&pool, CTRL_REVS_SQL, &workspace, movable_ctrl).await, 1);
+    assert_eq!(
+        count_where(&pool, NC_REVS_SQL, &workspace, nc_id_i64).await,
+        2
+    );
+    assert_eq!(
+        count_where(&pool, CTRL_REVS_SQL, &workspace, movable_ctrl).await,
+        1
+    );
     let skipped_ctrl_revs: i64 = sqlx::query_scalar(
         "SELECT COUNT(*)
          FROM program_control_revisions
@@ -1805,7 +1872,10 @@ async fn bulk_move_due_date_updates_movable_items_and_skips_fixed_schedules() {
     );
     let api_due_events = api_activity_after(&app, &priya, events_before_due).await;
     assert_eq!(api_due_events.len(), 3, "{api_due_events:?}");
-    assert_eq!(api_due_events[0]["kind"], "control_evidence_request_due_date_changed");
+    assert_eq!(
+        api_due_events[0]["kind"],
+        "control_evidence_request_due_date_changed"
+    );
     assert_eq!(api_due_events[0]["controlId"], movable_ctrl.to_string());
     assert_eq!(api_due_events[0]["controlRevision"], 1);
     assert_eq!(api_due_events[0]["auditItemId"], change_id.to_string());
@@ -1821,10 +1891,23 @@ async fn bulk_move_due_date_updates_movable_items_and_skips_fixed_schedules() {
     assert_eq!(status, StatusCode::OK, "{replayed}");
     assert_eq!(replayed["updated"], created["updated"]);
     assert_eq!(replayed["skipped"], created["skipped"]);
-    assert!(activity_events_after(&pool, &workspace, events_after_due).await.is_empty());
-    assert_eq!(count_where(&pool, ER_DUE_CHANGES_SQL, &workspace, er_id).await, 1);
-    assert_eq!(count_where(&pool, NC_REVS_SQL, &workspace, nc_id_i64).await, 2);
-    assert_eq!(count_where(&pool, CTRL_REVS_SQL, &workspace, movable_ctrl).await, 1);
+    assert!(
+        activity_events_after(&pool, &workspace, events_after_due)
+            .await
+            .is_empty()
+    );
+    assert_eq!(
+        count_where(&pool, ER_DUE_CHANGES_SQL, &workspace, er_id).await,
+        1
+    );
+    assert_eq!(
+        count_where(&pool, NC_REVS_SQL, &workspace, nc_id_i64).await,
+        2
+    );
+    assert_eq!(
+        count_where(&pool, CTRL_REVS_SQL, &workspace, movable_ctrl).await,
+        1
+    );
 
     // All-skipped due-date batch writes 0 new access_events or revision rows.
     let events_before_due_skips = max_activity_event_id(&pool, &workspace).await;
@@ -1854,8 +1937,15 @@ async fn bulk_move_due_date_updates_movable_items_and_skips_fixed_schedules() {
             {"kind": "control_review", "id": movable_ctrl.to_string(), "reason": "unchanged"},
         ])
     );
-    assert!(activity_events_after(&pool, &workspace, events_before_due_skips).await.is_empty());
-    assert_eq!(count_where(&pool, CTRL_REVS_SQL, &workspace, movable_ctrl).await, 1);
+    assert!(
+        activity_events_after(&pool, &workspace, events_before_due_skips)
+            .await
+            .is_empty()
+    );
+    assert_eq!(
+        count_where(&pool, CTRL_REVS_SQL, &workspace, movable_ctrl).await,
+        1
+    );
 
     let (status, reused) = call(
         &app,
@@ -2103,7 +2193,12 @@ async fn bulk_control_review_uses_effective_interval_and_strips_transient_keys()
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let rev3_e = control_rev_definition(&pool, &workspace, ctrl_e, 3).await;
-    assert!(rev3_e.as_object().unwrap().contains_key("previousReviewIntervalMonths"));
+    assert!(
+        rev3_e
+            .as_object()
+            .unwrap()
+            .contains_key("previousReviewIntervalMonths")
+    );
 
     // Check `canMoveDueDate` flags in `GET /api/my-work?scope=everyone`.
     let (status, queue_before) = call(
@@ -2154,7 +2249,10 @@ async fn bulk_control_review_uses_effective_interval_and_strips_transient_keys()
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{outcome}");
-    assert_eq!(outcome["updated"], json!([{"kind": "control_review", "id": ctrl_d.to_string()}]));
+    assert_eq!(
+        outcome["updated"],
+        json!([{"kind": "control_review", "id": ctrl_d.to_string()}])
+    );
     assert_eq!(
         outcome["skipped"],
         json!([{"kind": "control_review", "id": ctrl_c.to_string(), "reason": "not_movable"}])
@@ -2194,10 +2292,16 @@ async fn bulk_control_review_uses_effective_interval_and_strips_transient_keys()
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{assign_e}");
-    assert_eq!(assign_e["updated"], json!([{"kind": "control_review", "id": ctrl_e.to_string()}]));
+    assert_eq!(
+        assign_e["updated"],
+        json!([{"kind": "control_review", "id": ctrl_e.to_string()}])
+    );
     let rev4_e = control_rev_definition(&pool, &workspace, ctrl_e, 4).await;
     let rev4_e_obj = rev4_e.as_object().unwrap();
-    assert_eq!(rev4_e_obj.get("ownerMemberId"), Some(&json!("marcus-owner")));
+    assert_eq!(
+        rev4_e_obj.get("ownerMemberId"),
+        Some(&json!("marcus-owner"))
+    );
     assert_eq!(rev4_e_obj.get("reviewIntervalMonths"), Some(&json!(6)));
     assert!(!rev4_e_obj.contains_key("previousReviewIntervalMonths"));
 }
@@ -2262,8 +2366,9 @@ async fn bulk_assign_deduplicates_co_selected_vendor_and_control_rows() {
             )
         })
         .collect();
-    assert!(pairs.contains(&("vendor_review".to_owned(), vendor_id.to_string())));
-    assert!(pairs.contains(&("vendor_certificate".to_owned(), vendor_id.to_string())));
+    let vid = vendor_id.to_string();
+    assert!(pairs.contains(&("vendor_review".to_owned(), vid.clone())));
+    assert!(pairs.contains(&("vendor_certificate".to_owned(), vid)));
 
     // Submit both vendor rows and both control kinds in one batch -> 4 updated, 1 revision each.
     let items = json!([
@@ -2289,8 +2394,14 @@ async fn bulk_assign_deduplicates_co_selected_vendor_and_control_rows() {
     assert_eq!(status, StatusCode::CREATED, "{first}");
     assert_eq!(first["updated"], items);
     assert_eq!(first["skipped"], json!([]));
-    assert_eq!(count_where(&pool, VENDOR_REVS_SQL, &workspace, vendor_id).await, 2);
-    assert_eq!(count_where(&pool, CTRL_REVS_SQL, &workspace, ctrl_id).await, 1);
+    assert_eq!(
+        count_where(&pool, VENDOR_REVS_SQL, &workspace, vendor_id).await,
+        2
+    );
+    assert_eq!(
+        count_where(&pool, CTRL_REVS_SQL, &workspace, ctrl_id).await,
+        1
+    );
     assert_eq!(
         activity_events_after(&pool, &workspace, events_before).await,
         vec![(
@@ -2328,9 +2439,19 @@ async fn bulk_assign_deduplicates_co_selected_vendor_and_control_rows() {
             {"kind": "control_owner", "id": ctrl_id.to_string(), "reason": "unchanged"},
         ])
     );
-    assert!(activity_events_after(&pool, &workspace, events_before_repeat).await.is_empty());
-    assert_eq!(count_where(&pool, VENDOR_REVS_SQL, &workspace, vendor_id).await, 2);
-    assert_eq!(count_where(&pool, CTRL_REVS_SQL, &workspace, ctrl_id).await, 1);
+    assert!(
+        activity_events_after(&pool, &workspace, events_before_repeat)
+            .await
+            .is_empty()
+    );
+    assert_eq!(
+        count_where(&pool, VENDOR_REVS_SQL, &workspace, vendor_id).await,
+        2
+    );
+    assert_eq!(
+        count_where(&pool, CTRL_REVS_SQL, &workspace, ctrl_id).await,
+        1
+    );
 }
 
 #[tokio::test]
@@ -2404,7 +2525,13 @@ async fn no_owner_excludes_active_owners_for_setup_policy_risk_acceptance_and_ex
     .unwrap();
 
     // 2. Accepted risk past review date owned by active Administrator (`alex-admin`).
-    let risk_id = seed::risk(&pool, &workspace, "alex-admin", "Accepted active-owner risk").await;
+    let risk_id = seed::risk(
+        &pool,
+        &workspace,
+        "alex-admin",
+        "Accepted active-owner risk",
+    )
+    .await;
     let acceptance_id: i64 = sqlx::query_scalar(
         "INSERT INTO program_risk_acceptances
              (workspace_id, risk_id, risk_revision, reason_code, reason, review_on,
@@ -2579,7 +2706,10 @@ async fn bulk_assign_refuses_github_org_remediation_from_non_current_installatio
     .await
     .unwrap();
     assert_eq!(owner_after_refusal.as_deref(), Some("priya-shah"));
-    assert_eq!(count_where(&pool, REM_HIST_SQL, &workspace, task_id_i64).await, history_before);
+    assert_eq!(
+        count_where(&pool, REM_HIST_SQL, &workspace, task_id_i64).await,
+        history_before
+    );
 
     // On the matching installation 1001, bulk assignment succeeds and appends history.
     let (status, assigned) = call(
@@ -2596,7 +2726,10 @@ async fn bulk_assign_refuses_github_org_remediation_from_non_current_installatio
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{assigned}");
-    assert_eq!(assigned["updated"], json!([{"kind": "remediation_task", "id": task_id}]));
+    assert_eq!(
+        assigned["updated"],
+        json!([{"kind": "remediation_task", "id": task_id}])
+    );
     let owner_after_ok: Option<String> = sqlx::query_scalar(
         "SELECT owner_member_id FROM remediation_tasks WHERE workspace_id = $1 AND id = $2",
     )

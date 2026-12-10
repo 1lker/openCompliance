@@ -1679,9 +1679,13 @@ test("reuses requestId across transient retries, recovers from 409 conflict with
   const firstRequestId = assignWrites[0]!.requestId;
 
   assignOutcome = "409";
+  const conflictResponse = page.waitForResponse(
+    (res) => res.url().includes("/api/my-work/bulk/assign-owner") && res.status() === 409,
+  );
   await assignDialog.getByRole("button", { name: "Assign 1 item", exact: true }).click();
+  await conflictResponse;
   const conflictAlert = assignDialog.getByRole("alert");
-  await expect(conflictAlert).toBeVisible();
+  await expect(conflictAlert).toContainText(/conflicts/i);
   await expect(conflictAlert).not.toContainText(/request id/i);
   expect(assignWrites).toHaveLength(2);
   expect(assignWrites[1]!.requestId).toBe(firstRequestId);
