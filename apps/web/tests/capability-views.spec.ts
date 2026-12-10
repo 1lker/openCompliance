@@ -44,7 +44,9 @@ test("every view hides by the capability its route requires in the contract", ()
   expect(contractRequirement("POST /api/remediations/{id}/close")).toBe(sectionRequirements.assignRemediation.requires);
   // The check's verification bundle downloads beside its export, to the same members.
   expect(contractRequirement("POST /api/checks/{id}/bundle")).toBe(sectionRequirements.exportCheck.requires);
-  for (const route of ["PUT /api/connectors/entra/schedule", "POST /api/connectors/entra/runs"]) {
+  for (const route of [
+    "PUT /api/connectors/entra/schedule", "POST /api/connectors/entra/runs", "POST /api/connectors/entra/roster/{objectId}",
+  ]) {
     expect(contractRequirement(route), route).toBe(viewRequirements.entra?.requires);
   }
   for (const route of [

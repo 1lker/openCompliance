@@ -184,14 +184,14 @@ export const connections = {
       access: operator, configured: false,
       test: { ruleId: "microsoft-entra-id-admin-mfa", title: "Administrator MFA" },
       permissions: [], registrationLagHours: 36, tenantId: null, clientId: null, credentialSource: null,
-      selectedAccounts: 0, schedule: null, health: "not_configured", disconnected: false, lastRun: null, nextRunAt: null, result: null,
+      selectedAccounts: 0, roster: [], schedule: null, health: "not_configured", disconnected: false, lastRun: null, nextRunAt: null, result: null,
     },
     connected: {
       access: operator, configured: true,
       test: { ruleId: "microsoft-entra-id-admin-mfa", title: "Administrator MFA" },
       permissions: [{ permission: "RoleManagement.Read.Directory", unlocks: "Active directory role assignments", licence: null }],
       registrationLagHours: 36, tenantId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-      clientId: "12345678-90ab-cdef-1234-567890abcdef", credentialSource: "client_secret", selectedAccounts: 1,
+      clientId: "12345678-90ab-cdef-1234-567890abcdef", credentialSource: "client_secret", selectedAccounts: 1, roster: [],
       schedule: { enabled: true, intervalHours: 24 }, health: "verified", disconnected: false,
       lastRun: {
         startedAt: "2026-12-04T05:59:00Z", finishedAt: "2026-12-04T06:00:00Z", complete: true, coverage: "complete",
