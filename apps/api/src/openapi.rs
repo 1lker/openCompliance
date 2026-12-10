@@ -1,5 +1,45 @@
 //! Assembled OpenAPI specification and deterministic JSON formatting.
 
+macro_rules! define_openapi {
+    (
+        $vis:vis struct $name:ident ($spec:literal);
+        paths( $( $( $seg:ident )::+ ),* $(,)? )
+        $( , components(schemas( $( $( $schema_seg:ident )::+ ),* $(,)? )) )?
+        $( , info(title = $title:tt) )?
+        $(,)?
+    ) => {
+        #[derive(utoipa::OpenApi)]
+        #[openapi(
+            paths( $( $( $seg )::+ ),* )
+            $( , components(schemas( $( $( $schema_seg )::+ ),* )) )?
+            $( , info(title = $title) )?
+        )]
+        $vis struct $name;
+
+        #[cfg(test)]
+        impl $name {
+            pub(super) fn documented_routes() -> Vec<$crate::openapi::DocumentedRoute> {
+                let mut routes = Vec::new();
+                $(
+                    {
+                        #[derive(utoipa::OpenApi)]
+                        #[openapi(paths( $( $seg )::+ ))]
+                        struct Single;
+                        $crate::openapi::push_documented_routes(
+                            &mut routes,
+                            $spec,
+                            stringify!($( $seg )::+),
+                            $crate::openapi::handler_type_name(&$( $seg )::+),
+                            <Single as utoipa::OpenApi>::openapi(),
+                        );
+                    }
+                )*
+                routes
+            }
+        }
+    };
+}
+
 mod audit;
 mod connectors;
 mod controls;
@@ -70,4 +110,65 @@ pub(crate) fn format_contract_pretty(mut spec: utoipa::openapi::OpenApi) -> io::
         extensions: serde_json::Map<String, serde_json::Value>,
     }
     serde_json::to_string_pretty(&OrderedOpenApi { spec, extensions }).map_err(io::Error::other)
+}
+
+#[cfg(test)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DocumentedRoute {
+    pub(crate) spec: &'static str,
+    pub(crate) entry: &'static str,
+    pub(crate) handler: &'static str,
+    pub(crate) method: String,
+    pub(crate) path: String,
+}
+
+#[cfg(test)]
+fn handler_type_name<F>(_: &F) -> &'static str {
+    std::any::type_name::<F>()
+}
+
+#[cfg(test)]
+fn push_documented_routes(
+    out: &mut Vec<DocumentedRoute>,
+    spec: &'static str,
+    entry: &'static str,
+    handler: &'static str,
+    doc: utoipa::openapi::OpenApi,
+) {
+    let before = out.len();
+    for (path, item) in doc.paths.paths {
+        for (method, operation) in [
+            ("GET", &item.get),
+            ("POST", &item.post),
+            ("PUT", &item.put),
+            ("DELETE", &item.delete),
+            ("PATCH", &item.patch),
+        ] {
+            if operation.is_some() {
+                out.push(DocumentedRoute {
+                    spec,
+                    entry,
+                    handler,
+                    method: method.to_owned(),
+                    path: path.clone(),
+                });
+            }
+        }
+    }
+    assert!(
+        out.len() > before,
+        "{spec} OpenAPI entry `{entry}` ({handler}) produced no OpenAPI operations"
+    );
+}
+
+#[cfg(test)]
+pub(crate) fn documented_routes() -> Vec<DocumentedRoute> {
+    let mut routes = Vec::new();
+    routes.extend(system::SystemApi::documented_routes());
+    routes.extend(audit::AuditApi::documented_routes());
+    routes.extend(remediation::RemediationApi::documented_routes());
+    routes.extend(controls::ControlsApi::documented_routes());
+    routes.extend(views::ViewsApi::documented_routes());
+    routes.extend(connectors::ConnectorsApi::documented_routes());
+    routes
 }

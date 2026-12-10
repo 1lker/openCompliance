@@ -1,7 +1,5 @@
 //! OpenAPI paths for system, authentication, identity, and shared contract schemas.
 
-use utoipa::OpenApi;
-
 use crate::{
     ApiError, ErrorCode, access, api_tokens, approval_example, assignment_members,
     audit_engagement, control_register, evidence_retention, incidents, installation_identity,
@@ -9,8 +7,8 @@ use crate::{
     workspace_activity,
 };
 
-#[derive(OpenApi)]
-#[openapi(
+define_openapi! {
+    pub(super) struct SystemApi("system");
     paths(
         ops_health::health,
         ops_health::live,
@@ -57,5 +55,4 @@ use crate::{
         control_register::revisions::ControlOwnerSkipReason
     )),
     info(title = "Open Compliance API")
-)]
-pub(super) struct SystemApi;
+}

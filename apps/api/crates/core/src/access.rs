@@ -247,7 +247,7 @@ impl Member {
     }
 }
 
-pub(super) fn unauthorized() -> AppError {
+fn unauthorized() -> AppError {
     errors::unauthorized(ErrorCode::SignInRequired)
 }
 
@@ -323,7 +323,7 @@ async fn session_holder(
 
 /// The member's role is admitted by the route being served, and the member belongs to a private
 /// workspace. A role the route does not admit is refused with `route_guard::WRONG_ROLE`.
-pub(super) fn admitted(member: &Member, admission: Admission) -> Result<(), AppError> {
+fn admitted(member: &Member, admission: Admission) -> Result<(), AppError> {
     if member.workspace_id == DEMO_WORKSPACE {
         return Err(errors::not_found());
     }
@@ -333,7 +333,7 @@ pub(super) fn admitted(member: &Member, admission: Admission) -> Result<(), AppE
     Ok(())
 }
 
-pub(super) fn undeclared() -> AppError {
+fn undeclared() -> AppError {
     tracing::error!("A handler asked for access outside a declared route");
     AppError::internal(ErrorCode::AccessUnavailable)
 }
@@ -363,7 +363,7 @@ pub(crate) async fn admit(
     admitted(&member, admission)
 }
 
-pub(super) async fn transaction_member(
+async fn transaction_member(
     tx: &mut PgConnection,
     state: &AppState,
     headers: &HeaderMap,

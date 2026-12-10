@@ -1,7 +1,9 @@
 //! OpenAPI paths for cross-feature views and check summary/detail/export routes.
 
-use utoipa::OpenApi;
-
+#[cfg(test)]
+use crate::check_routes::{
+    check_detail, export_bundle, export_check, list_check_summaries, workspace_overview,
+};
 use crate::{
     check_routes::{
         __path_check_detail, __path_export_bundle, __path_export_check,
@@ -12,35 +14,36 @@ use crate::{
     workspace_activity,
 };
 
-#[derive(OpenApi)]
-#[openapi(paths(
-    workspace_overview,
-    list_check_summaries,
-    check_detail,
-    export_check,
-    export_bundle,
-    open_compliance_views::api_status::read,
-    open_compliance_views::custom_rule_view::catalog,
-    open_compliance_views::custom_rule_view::read,
-    workspace_activity::list,
-    workspace_activity::export,
-    policy_reminders::remind_round,
-    needs_attention::list,
-    setup_checklist::read,
-    my_work::list,
-    my_work::list_group,
-    connector_inventory_routes::list,
-    connector_inventory_routes::validate,
-    connector_inventory_routes::change_scope,
-    connector_inventory_routes::rotate_secret_reference,
-    connector_inventory_routes::disconnect,
-    connector_inventory_routes::reconnect,
-    notifications::routes::list,
-    notifications::routes::send_test,
-    test_catalog_routes::list,
-    test_catalog_routes::read,
-    test_settings_routes::change,
-    connector_coverage::routes::read,
-    iso27001_isms::read
-))]
-pub(super) struct ViewsApi;
+define_openapi! {
+    pub(super) struct ViewsApi("views");
+    paths(
+        workspace_overview,
+        list_check_summaries,
+        check_detail,
+        export_check,
+        export_bundle,
+        open_compliance_views::api_status::read,
+        open_compliance_views::custom_rule_view::catalog,
+        open_compliance_views::custom_rule_view::read,
+        workspace_activity::list,
+        workspace_activity::export,
+        policy_reminders::remind_round,
+        needs_attention::list,
+        setup_checklist::read,
+        my_work::list,
+        my_work::list_group,
+        connector_inventory_routes::list,
+        connector_inventory_routes::validate,
+        connector_inventory_routes::change_scope,
+        connector_inventory_routes::rotate_secret_reference,
+        connector_inventory_routes::disconnect,
+        connector_inventory_routes::reconnect,
+        notifications::routes::list,
+        notifications::routes::send_test,
+        test_catalog_routes::list,
+        test_catalog_routes::read,
+        test_settings_routes::change,
+        connector_coverage::routes::read,
+        iso27001_isms::read
+    )
+}

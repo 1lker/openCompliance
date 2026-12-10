@@ -226,21 +226,6 @@ impl ScratchDatabase {
         Self::try_create_with_pool_connector(admin, name, connect_pool).await
     }
 
-    #[cfg(test)]
-    async fn create_with_pool_connector<F, Fut>(
-        admin: PgConnectOptions,
-        name: String,
-        connect_pool: F,
-    ) -> Self
-    where
-        F: FnOnce(PgConnectOptions) -> Fut,
-        Fut: Future<Output = Result<PgPool, sqlx::Error>>,
-    {
-        Self::try_create_with_pool_connector(admin, name, connect_pool)
-            .await
-            .unwrap()
-    }
-
     async fn try_create_with_pool_connector<F, Fut>(
         admin: PgConnectOptions,
         name: String,
@@ -497,20 +482,41 @@ mod tests {
     async fn scratch_database_drops_cleanly_on_post_create_setup_failure() {
         let url = std::env::var(DATABASE).unwrap();
         let admin: PgConnectOptions = url.parse().unwrap();
-        let name = database_name("oc_scratch_fail");
-        let outcome = catch_unwind(ScratchDatabase::create_with_pool_connector(
-            admin.clone(),
-            name.clone(),
-            |_| async { Err(sqlx::Error::PoolTimedOut) },
-        ))
+        let created_name = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let recorded = created_name.clone();
+        let admin_for_check = admin.clone();
+
+        let prefix = "oc_scratch_fail";
+        let result = ScratchDatabase::create_with(&url, prefix, move |options| async move {
+            let name = options
+                .get_database()
+                .expect("scratch pool options must name the created database")
+                .to_owned();
+            assert!(
+                database_exists(&admin_for_check, &name).await,
+                "scratch database {name} must exist before pool connection fails"
+            );
+            *recorded.lock().unwrap() = name.clone();
+            let missing = format!("{name}_missing");
+            PgPoolOptions::new()
+                .max_connections(1)
+                .connect_with(options.database(&missing))
+                .await
+        })
         .await;
+
         assert!(
-            outcome.is_err(),
-            "post-CREATE DATABASE setup failure must propagate panic"
+            result.is_err(),
+            "pool connection failure must return an error"
+        );
+        let created_name = created_name.lock().unwrap().clone();
+        assert!(
+            created_name.starts_with("oc_scratch_fail_"),
+            "{created_name}"
         );
         assert!(
-            !database_exists(&admin, &name).await,
-            "scratch database {name} leaked after post-CREATE DATABASE setup failure"
+            !database_exists(&admin, &created_name).await,
+            "scratch database {created_name} leaked after post-CREATE DATABASE setup failure"
         );
     }
 
@@ -603,49 +609,6 @@ mod tests {
         assert!(
             !database_exists(&admin, &name).await,
             "scratch database {name} remained after all connections closed"
-        );
-    }
-
-    #[tokio::test]
-    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-    async fn create_drops_database_when_pool_connection_fails() {
-        let url = std::env::var(DATABASE).unwrap();
-        let admin: PgConnectOptions = url.parse().unwrap();
-        let created_name = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
-        let recorded = created_name.clone();
-        let admin_for_check = admin.clone();
-
-        let prefix = "oc_scratch_pool_fail";
-        let result = ScratchDatabase::create_with(&url, prefix, move |options| async move {
-            let name = options
-                .get_database()
-                .expect("scratch pool options must name the created database")
-                .to_owned();
-            assert!(
-                database_exists(&admin_for_check, &name).await,
-                "scratch database {name} must exist before pool connection fails"
-            );
-            *recorded.lock().unwrap() = name.clone();
-            let missing = format!("{name}_missing");
-            PgPoolOptions::new()
-                .max_connections(1)
-                .connect_with(options.database(&missing))
-                .await
-        })
-        .await;
-
-        assert!(
-            result.is_err(),
-            "pool connection failure must return an error"
-        );
-        let created_name = created_name.lock().unwrap().clone();
-        assert!(
-            created_name.starts_with("oc_scratch_pool_fail_"),
-            "{created_name}"
-        );
-        assert!(
-            !database_exists(&admin, &created_name).await,
-            "scratch database {created_name} remained after pool connection failed"
         );
     }
 
