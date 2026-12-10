@@ -2785,7 +2785,7 @@ Configure the three parameters for `knowbe4-training-completion@1` on the test's
 
 ## 1Password setup
 
-The 1Password connector lists active and suspended 1Password users and 120-day MFA and sign-in audit event metadata through a read-only OAuth 2.0 API client, joins them against the workspace's latest recorded HR people roster, and runs the **1Password workforce enrolment and leaver suspension** check (`onepassword-enrolment-and-leavers@1`). It requires **1Password Business** or **1Password Enterprise Password Manager** (not 1Password Teams), calls only read endpoints (`POST /v1/oauth/token`, `GET /v1/accounts/{account}/users`, and `GET /v3/accounts/{account}/audit-events`), and writes nothing to 1Password. **No vault item contents, concealed fields, or secrets are ever requested, read, or stored.** Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared sign-in and is unavailable in public demo mode.
+The 1Password connector lists active and suspended 1Password users and 120-day MFA and sign-in audit event metadata through a read-only OAuth 2.0 API client, joins them against the workspace's latest recorded HR people roster, and runs two checks: **1Password workforce enrolment and leaver suspension** (`onepassword-enrolment-and-leavers@2`) and **1Password active accounts have no unremediated MFA disable events** (`onepassword-mfa-not-disabled@1`). It requires **1Password Business** or **1Password Enterprise Password Manager** (not 1Password Teams), calls only read endpoints (`POST /v1/oauth/token`, `GET /v1/accounts/{account}/users`, and `GET /v3/accounts/{account}/audit-events`), and writes nothing to 1Password. **No vault item contents, concealed fields, or secrets are ever requested, read, or stored.** Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared sign-in and is unavailable in public demo mode.
 
 ### Create the OAuth 2.0 API client
 
@@ -2794,8 +2794,8 @@ The 1Password connector lists active and suspended 1Password users and 120-day M
 
    | Scope | UI label | What it lets the connector read |
    | --- | --- | --- |
-   | `users.view` | View users | Lists active and suspended 1Password users (`GET /v1/accounts/{account}/users`) to match active workforce enrolment and confirm leaver suspension against the HR people roster. |
-   | `audit-events.view` | View audit events | Reads 1Password audit events (`GET /v3/accounts/{account}/audit-events`, 120-day lookback) for per-person MFA and sign-in event metadata; no vault item contents or secrets are read or stored. |
+   | `users.view` | View users | Lists active and suspended 1Password users (`GET /v1/accounts/{account}/users`) to match active workforce enrolment, leaver suspension, unmatched accounts, and active-account MFA status. |
+   | `audit-events.view` | View audit events | Reads 1Password audit events (`GET /v3/accounts/{account}/audit-events`, 120-day lookback) to judge unremediated MFA-disable events and record sign-in metadata; no vault item contents or secrets are read or stored. |
 
    Never grant any user-management, group-management, or vault-item write or read scope.
 
@@ -2817,23 +2817,26 @@ An operator starts a manual run with `POST /api/connectors/onepassword/runs` and
 
 ### HR people roster prerequisite, SCIM caveat, and test settings
 
-This connector reads no HR system directly. Each run reads the latest HR people roster recorded for the same workspace by an HR connector such as Rippling (see [Rippling setup](#rippling-setup)). Without a recorded roster, or when the latest roster is incomplete, the run records insufficient evidence naming why while leaving 1Password connection health `verified`.
+This connector reads no HR system directly. For `onepassword-enrolment-and-leavers@2`, each run reads the latest HR people roster recorded for the same workspace by an HR connector such as Rippling (see [Rippling setup](#rippling-setup)); without a recorded roster, or when the latest roster is incomplete, `onepassword-enrolment-and-leavers@2` records insufficient evidence naming why while leaving 1Password connection health `verified`. `onepassword-mfa-not-disabled@1` does not require an HR people roster.
 
 - **SCIM automated provisioning caveat:** 1Password does not support the Users API (`GET /v1/accounts/{account}/users`) on accounts that use SCIM automated provisioning. When 1Password returns a SCIM/precondition refusal (`failed_precondition`, `unimplemented`, or a provisioning error), Open Compliance records `insufficient_evidence` explaining the SCIM limitation rather than passing or failing.
-- **Unmatched 1Password accounts and MFA-disable events:** 1Password accounts whose normalized email matches no HR roster entry and MFA-disable audit events are recorded transparently in the run receipt, check observations, and the 1Password connection screen for visibility only and do not change `@1` pass/fail.
+- **Unmatched 1Password accounts:** Active 1Password accounts whose normalized email matches no HR roster entry fail `onepassword-enrolment-and-leavers@2` unless the operator approves their email or 1Password user ID in `approved_unmatched_accounts` (suspended unmatched accounts do not fail).
+- **MFA-disable events and Unlock with SSO:** `onepassword-mfa-not-disabled@1` judges active 1Password accounts against 120-day `user.mfa.disable` and `account.mfa.disable` events when no later successful `user.mfa.create` event follows (without requiring an HR roster). Tenants that enforce Unlock with SSO set `sso_enforced` to `true`, reporting `not_applicable` so MFA is verified on the identity provider connector instead.
 
-Configure the operator parameter for `onepassword-enrolment-and-leavers@1` on the test's **Settings** page under **Tests**:
+Configure the operator parameters on each test's **Settings** page under **Tests**:
 
-| Setting | Parameter name | Meaning | Default |
-| --- | --- | --- | --- |
-| Leaver grace days | `leaverGraceDays` (`leaver_grace_days`) | Whole number of days after a leaver's HR end date before an active 1Password account fails this check. | None (unset until an operator sets it) |
+| Rule | Setting | Parameter name | Meaning | Default |
+| --- | --- | --- | --- | --- |
+| `onepassword-enrolment-and-leavers@2` | Leaver grace days | `leaverGraceDays` (`leaver_grace_days`) | Whole number of days after a leaver's HR end date before an active 1Password account fails this check. | None (unset until an operator sets it) |
+| `onepassword-enrolment-and-leavers@2` | Approved unmatched accounts | `approvedUnmatchedAccounts` (`approved_unmatched_accounts`) | 1Password account emails or user IDs approved to hold active access without matching a person on the HR people roster (set to confirmed none when zero unmatched accounts are approved). | None (unset until an operator sets it) |
+| `onepassword-mfa-not-disabled@1` | Unlock with SSO enforced | `ssoEnforced` (`sso_enforced`) | Whether this 1Password account enforces Unlock with SSO (`true` reports `not_applicable`; `false` judges active accounts for unremediated MFA-disable events). | None (unset until an operator sets it) |
 
 ### Errors, health and replay
 
 - Missing `users.view` or `audit-events.view` records insufficient evidence naming the missing scope and marks connection health degraded (`missing_permission`).
 - Invalid, expired, or revoked client credentials (HTTP `401`, OAuth `unauthorized_client`, or an empty-body HTTP `403` from Events API v3) mark connection health revoked and never report a missing permission.
 - HTTP `429` responses retry using `Retry-After` when present or exponential backoff within the run's retry budget; throttling beyond the budget, mid-pagination failures, repeated cursors, or empty `{}` user listings record insufficient evidence, never a pass.
-- Each run keeps a full receipt (including the HR people roster snapshot read when the run started and 120-day MFA and sign-in event metadata) and records a portable connector check mapped to the **Access removal for leavers and movers** (`leavers-and-movers`) starter control. Both replay offline to the same outcome (see [Replay a connector check](#replay-a-connector-check)).
+- Each run keeps a full receipt (including the HR people roster snapshot read when the run started and 120-day MFA and sign-in event metadata) and records portable connector checks mapped to **Access removal for leavers and movers** (`leavers-and-movers`) and **Authentication standard** (`authentication-standard`). Both replay offline to the same outcome (see [Replay a connector check](#replay-a-connector-check)).
 
 ## PagerDuty setup
 

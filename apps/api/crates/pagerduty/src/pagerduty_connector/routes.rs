@@ -37,9 +37,9 @@ use crate::{
     errors,
 };
 
-/// Every PagerDuty read-only scope (all seven core scopes plus optional plan-gated
-/// `audit_records.read`), its plain-English purpose, and whether the underlying API feature is
-/// gated by PagerDuty plan tier.
+/// Every PagerDuty read-only scope (the six core scopes plus optional plan-gated
+/// `incident_reviews.read` and `audit_records.read`), its plain-English purpose, and whether the
+/// underlying API feature is gated by PagerDuty plan tier.
 pub const SCOPE_PURPOSES: [(&str, &str, bool); 8] = [
     (
         SCOPE_SERVICES,
@@ -63,7 +63,7 @@ pub const SCOPE_PURPOSES: [(&str, &str, bool); 8] = [
     ),
     (
         SCOPE_USERS,
-        "Resolve responder names and details for active on-call assignments.",
+        "Resolve responder names for active on-call assignments.",
         false,
     ),
     (
