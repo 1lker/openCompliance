@@ -20,7 +20,9 @@ import {
   Page,
   RegisterTable,
 } from "../ui/layout";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { NO_OWNER_LABEL, Person } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -135,6 +137,7 @@ export default function ProcessingActivitiesPage({
   const route = useMemo(() => parseProcessingActivitiesRoute(search), [search]);
   const filters = useMemo(() => filtersFromRoute(route), [route]);
   const returnQuery = useMemo(() => serializeRegisterReturnQuery(route), [route]);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(returnQuery);
 
   const [overlay, setOverlay] = useState<ActiveOverlay>(null);
   const [exportOpen, setExportOpen] = useState(false);
@@ -216,6 +219,9 @@ export default function ProcessingActivitiesPage({
         requestId: createRequestId(),
       });
       setOverlay(null);
+      if (route.status === "all" || route.status === nextStatus) {
+        markSaved(target.id);
+      }
       toast.done(nextStatus === "retired" ? "Processing activity retired." : "Processing activity reactivated.");
     } catch (failure) {
       setStatusError(
@@ -365,6 +371,18 @@ export default function ProcessingActivitiesPage({
   ];
 
   const showPeek = route.peekId !== null && !isDrawerOverlay(overlay);
+  const activePeek = useMemo(
+    () => (showPeek && route.peekId
+      ? {
+        activityId: route.peekId,
+        listedActivity: listedPeekActivity,
+        hasNavigation: Boolean(previousActivity || nextActivity),
+        previousId: previousActivity?.id ?? null,
+        nextId: nextActivity?.id ?? null,
+      }
+      : null),
+    [listedPeekActivity, nextActivity?.id, previousActivity?.id, route.peekId, showPeek],
+  );
   const countStatus = hasLoaded
     ? activityCountText(activities.length, query.summary, isFiltered)
     : query.status === "error"
@@ -449,126 +467,166 @@ export default function ProcessingActivitiesPage({
 
   const overlays = (
     <>
-      {showPeek && route.peekId && (
-        <ProcessingActivityPeek
-          access={access}
-          activityId={route.peekId}
-          listedActivity={listedPeekActivity}
-          returnQuery={returnQuery}
-          hasNavigation={Boolean(previousActivity || nextActivity)}
-          onPrevious={previousActivity ? () => openPeek(previousActivity.id, true) : undefined}
-          onNext={nextActivity ? () => openPeek(nextActivity.id, true) : undefined}
-          onClose={closePeek}
-          onAction={handleAction}
-        />
-      )}
+      <OverlayPresence value={activePeek}>
+        {(active) => {
+          const { previousId, nextId } = active;
+          return (
+            <ProcessingActivityPeek
+              access={access}
+              activityId={active.activityId}
+              listedActivity={active.listedActivity}
+              returnQuery={returnQuery}
+              hasNavigation={active.hasNavigation}
+              onPrevious={previousId ? () => openPeek(previousId, true) : undefined}
+              onNext={nextId ? () => openPeek(nextId, true) : undefined}
+              onClose={closePeek}
+              onAction={handleAction}
+            />
+          );
+        }}
+      </OverlayPresence>
 
-      {(overlay?.kind === "create" || overlay?.kind === "edit") && (
-        <ProcessingActivityFormDrawer
-          access={access}
-          activity={overlay.kind === "edit" ? overlay.activity : null}
-          onClose={() => setOverlay(null)}
-          onSaved={(saved) => {
-            const wasCreate = overlay.kind === "create";
-            setOverlay(null);
-            if (wasCreate) {
-              openPeek(saved.id, route.peekId !== null);
+      <OverlayPresence value={overlay?.kind === "create" ? "create" : overlay?.kind === "edit" ? overlay.activity : null}>
+        {(active) => {
+          const activeActivity = typeof active === "string" ? null : active;
+          const isCreate = activeActivity === null;
+          return (
+            <ProcessingActivityFormDrawer
+              access={access}
+              activity={activeActivity}
+              onClose={() => setOverlay(null)}
+              onSaved={(saved) => {
+                setOverlay(null);
+                markSaved(saved.id);
+                if (isCreate) {
+                  openPeek(saved.id, route.peekId !== null);
+                }
+              }}
+              onAccessChange={onAccessChange}
+            />
+          );
+        }}
+      </OverlayPresence>
+
+      <OverlayPresence value={overlay?.kind === "screen" ? overlay : null}>
+        {(active) => (
+          <DpiaScreeningDrawer
+            access={access}
+            activity={active.detail?.activity ?? active.activity}
+            latestScreening={active.detail ? active.detail.latestScreening : undefined}
+            onClose={() => setOverlay(null)}
+            onSaved={() => {
+              setOverlay(null);
+              markSaved(active.activity.id);
+            }}
+            onAccessChange={onAccessChange}
+          />
+        )}
+      </OverlayPresence>
+
+      <OverlayPresence value={overlay?.kind === "dpia" ? overlay : null}>
+        {(active) => (
+          <DpiaRecordDrawer
+            access={access}
+            activity={active.detail?.activity ?? active.activity}
+            latestDpia={
+              active.detail
+                ? matchingCurrentDpia(active.detail.latestScreening, active.detail.latestDpia)
+                : undefined
             }
-          }}
-          onAccessChange={onAccessChange}
-        />
-      )}
+            onClose={() => setOverlay(null)}
+            onSaved={() => {
+              setOverlay(null);
+              markSaved(active.activity.id);
+            }}
+            onAccessChange={onAccessChange}
+          />
+        )}
+      </OverlayPresence>
 
-      {overlay?.kind === "screen" && (
-        <DpiaScreeningDrawer
-          access={access}
-          activity={overlay.detail?.activity ?? overlay.activity}
-          latestScreening={overlay.detail ? overlay.detail.latestScreening : undefined}
-          onClose={() => setOverlay(null)}
-          onSaved={() => setOverlay(null)}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <OverlayPresence value={overlay?.kind === "review" ? overlay.activity : null}>
+        {(activeActivity) => (
+          <MarkReviewedDialog
+            access={access}
+            activity={activeActivity}
+            onClose={() => setOverlay(null)}
+            onSaved={() => {
+              setOverlay(null);
+              markSaved(activeActivity.id);
+            }}
+            onAccessChange={onAccessChange}
+          />
+        )}
+      </OverlayPresence>
 
-      {overlay?.kind === "dpia" && (
-        <DpiaRecordDrawer
-          access={access}
-          activity={overlay.detail?.activity ?? overlay.activity}
-          latestDpia={
-            overlay.detail
-              ? matchingCurrentDpia(overlay.detail.latestScreening, overlay.detail.latestDpia)
-              : undefined
-          }
-          onClose={() => setOverlay(null)}
-          onSaved={() => setOverlay(null)}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <OverlayPresence value={overlay?.kind === "owner" ? overlay.activity : null}>
+        {(activeActivity) => (
+          <ChangeOwnerDialog
+            access={access}
+            activity={activeActivity}
+            onClose={() => setOverlay(null)}
+            onSaved={() => {
+              setOverlay(null);
+              markSaved(activeActivity.id);
+            }}
+            onAccessChange={onAccessChange}
+          />
+        )}
+      </OverlayPresence>
 
-      {overlay?.kind === "review" && (
-        <MarkReviewedDialog
-          access={access}
-          activity={overlay.activity}
-          onClose={() => setOverlay(null)}
-          onSaved={() => setOverlay(null)}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <OverlayPresence value={overlay?.kind === "interval" ? overlay.activity : null}>
+        {(activeActivity) => (
+          <ChangeReviewIntervalDialog
+            access={access}
+            activity={activeActivity}
+            onClose={() => setOverlay(null)}
+            onSaved={() => {
+              setOverlay(null);
+              markSaved(activeActivity.id);
+            }}
+            onAccessChange={onAccessChange}
+          />
+        )}
+      </OverlayPresence>
 
-      {overlay?.kind === "owner" && (
-        <ChangeOwnerDialog
-          access={access}
-          activity={overlay.activity}
-          onClose={() => setOverlay(null)}
-          onSaved={() => setOverlay(null)}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <OverlayPresence value={overlay?.kind === "retire" ? overlay.activity : null}>
+        {(activeActivity) => (
+          <ConfirmDialog
+            onClose={() => setOverlay(null)}
+            title={`Retire ${activeActivity.name}?`}
+            description="The activity moves to Retired status. All earlier revisions and DPIA history stay readable and included in historical as-of exports."
+            error={statusError || undefined}
+            actionLabel="Retire activity"
+            cancelLabel="Cancel"
+            isBusy={statusMutation.isPending}
+            onConfirm={() => void confirmStatusChange(activeActivity, "retired")}
+          />
+        )}
+      </OverlayPresence>
 
-      {overlay?.kind === "interval" && (
-        <ChangeReviewIntervalDialog
-          access={access}
-          activity={overlay.activity}
-          onClose={() => setOverlay(null)}
-          onSaved={() => setOverlay(null)}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <OverlayPresence value={overlay?.kind === "reactivate" ? overlay.activity : null}>
+        {(activeActivity) => (
+          <ConfirmDialog
+            onClose={() => setOverlay(null)}
+            title={`Reactivate ${activeActivity.name}?`}
+            description="The activity returns to Active status and is included in current Article 30 exports."
+            error={statusError || undefined}
+            actionLabel="Reactivate activity"
+            cancelLabel="Cancel"
+            isBusy={statusMutation.isPending}
+            onConfirm={() => void confirmStatusChange(activeActivity, "active")}
+          />
+        )}
+      </OverlayPresence>
 
-      {overlay?.kind === "retire" && (
-        <ConfirmDialog
-          onClose={() => setOverlay(null)}
-          title={`Retire ${overlay.activity.name}?`}
-          description="The activity moves to Retired status. All earlier revisions and DPIA history stay readable and included in historical as-of exports."
-          error={statusError || undefined}
-          actionLabel="Retire activity"
-          cancelLabel="Cancel"
-          isBusy={statusMutation.isPending}
-          onConfirm={() => void confirmStatusChange(overlay.activity, "retired")}
-        />
-      )}
-
-      {overlay?.kind === "reactivate" && (
-        <ConfirmDialog
-          onClose={() => setOverlay(null)}
-          title={`Reactivate ${overlay.activity.name}?`}
-          description="The activity returns to Active status and is included in current Article 30 exports."
-          error={statusError || undefined}
-          actionLabel="Reactivate activity"
-          cancelLabel="Cancel"
-          isBusy={statusMutation.isPending}
-          onConfirm={() => void confirmStatusChange(overlay.activity, "active")}
-        />
-      )}
-
-      {exportOpen && (
+      <OverlayPresence value={exportOpen}>
         <ProcessingActivityExportDialog
           access={access}
           initialRole={route.role ?? "controller"}
           onClose={() => setExportOpen(false)}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
     </>
   );
 
@@ -610,6 +668,8 @@ export default function ProcessingActivitiesPage({
           columns={desktopColumns}
           narrowColumns={narrowColumns}
           verticalAlign="middle"
+          recentlySavedRowId={recentlySavedRowId}
+          onRecentlySavedEnd={clearSaved}
           pagination={(route.before || query.nextBefore) ? (
             <Pagination
               variant="none"

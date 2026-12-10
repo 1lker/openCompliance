@@ -74,7 +74,7 @@ export function PolicyReviewForm({ revision, busy, error, refusal, onSave, onCan
 
   return (
     <>
-      <FormDrawer title="Review revision" subtitle={`Records a decision on revision ${revision.revision}`}
+      <FormDrawer title="Review revision" subtitle={`Records a decision on revision ${revision.revision}`} size="wide"
         submitLabel="Record review" isSubmitting={busy} error={error} disabledReason={disabledReason} onSubmit={submit} onClose={onCancel}
         isDirty={decision !== undefined || reason !== "" || effectiveFrom !== undefined || nextReviewOn !== undefined}>
         {refusal && (
@@ -117,22 +117,20 @@ export function PolicyReviewForm({ revision, busy, error, refusal, onSave, onCan
           </>
         )}
       </FormDrawer>
-      {confirming && approving && own && (
-        <ConfirmDialog
-          isOpen
-          onClose={() => { setConfirming(false); setConfirmFailed(false); }}
-          title={`Approve your own revision of ${revision.title}?`}
-          description={`You wrote revision ${revision.revision}. Approving without an independent approver marks it as a single-operator approval in every view and export, and cannot be undone.`}
-          error={confirmFailed ? error : undefined}
-          actionLabel={confirmFailed && error ? "Retry approval" : "Approve revision"}
-          isBusy={busy}
-          onConfirm={() => {
-            if (!normalized || !effectiveFrom || busy) return;
-            setConfirmFailed(false);
-            onSave({ decision: "approved", reason: normalized, effectiveFrom, nextReviewOn: nextReviewOn ?? null, singleOperator: true });
-          }}
-        />
-      )}
+      <ConfirmDialog
+        isOpen={confirming && approving && own}
+        onClose={() => { setConfirming(false); setConfirmFailed(false); }}
+        title={`Approve your own revision of ${revision.title}?`}
+        description={`You wrote revision ${revision.revision}. Approving without an independent approver marks it as a single-operator approval in every view and export, and cannot be undone.`}
+        error={confirmFailed ? error : undefined}
+        actionLabel={confirmFailed && error ? "Retry approval" : "Approve revision"}
+        isBusy={busy}
+        onConfirm={() => {
+          if (!normalized || !effectiveFrom || busy) return;
+          setConfirmFailed(false);
+          onSave({ decision: "approved", reason: normalized, effectiveFrom, nextReviewOn: nextReviewOn ?? null, singleOperator: true });
+        }}
+      />
     </>
   );
 }

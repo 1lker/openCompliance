@@ -26,6 +26,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -651,19 +652,21 @@ export function ProwlerFrameworkSuggestionsRegion({
         </>
       )}
 
-      {dialogTarget && (
-        <ProwlerSuggestionDecisionDialog
-          access={access}
-          target={dialogTarget}
-          isSubmitting={decideMutation.isPending}
-          error={decideMutation.isError ? decideMutation.error : undefined}
-          onClearError={() => decideMutation.reset()}
-          onAccessChange={onAccessChange}
-          onClose={closeDialog}
-          onConfirm={handleConfirm}
-          onDismiss={handleDismiss}
-        />
-      )}
+      <OverlayPresence value={dialogTarget}>
+        {(activeTarget) => (
+          <ProwlerSuggestionDecisionDialog
+            access={access}
+            target={activeTarget}
+            isSubmitting={decideMutation.isPending}
+            error={decideMutation.isError ? decideMutation.error : undefined}
+            onClearError={() => decideMutation.reset()}
+            onAccessChange={onAccessChange}
+            onClose={closeDialog}
+            onConfirm={handleConfirm}
+            onDismiss={handleDismiss}
+          />
+        )}
+      </OverlayPresence>
     </Region>
   );
 }

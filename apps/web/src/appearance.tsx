@@ -95,23 +95,42 @@ const badgeComponents = {
   },
 } as const;
 
-const appComponents = { ...progressBarComponents, ...badgeComponents };
+/** Loading skeletons render as static placeholders with no pulse or shimmer (DESIGN.md, IAN-251 G-010). */
+const skeletonComponents = {
+  skeleton: {
+    base: {
+      animation: "none",
+    },
+  },
+} as const;
+
+const appComponents = { ...progressBarComponents, ...badgeComponents, ...skeletonComponents };
+
+/** Astryx's documented "Extra rounded" radius scale (expandRadiusScale: inner 6px, element 12px, container 18px, page 42px). */
+const appRadius = { base: 4, multiplier: 1.5 } as const;
+
+/** Astryx's documented motion knobs: keeps Neutral's 125/300/700 ms duration scale at tempo 1 with crisp, non-overshooting entrances and moves. */
+const appMotion = { tempo: 1, character: "crisp" } as const;
 
 /**
- * A checkbox-selected table row takes the accent's muted fill in light mode (`var(--color-accent-muted)`). A peek-open
- * current row (`--oc-row-current-bg`, drawn by `RegisterTable` for rows carrying `aria-current="true"`) uses the calmer
- * 95 stop of the accent's light palette so tall rows and `Person` avatars stay readable and visually distinct from
- * checkbox selection while keeping secondary text well above 4.5:1 across all eight accents. In dark mode the muted
- * fill (the 25 stop, or 30 for monochrome) leaves secondary text below 4.5:1, so rows take the 20 stop of the same
- * hue there. Tables that select rows turn off the plugin's inline wash (`hasRowHighlight: false`) so this theme state
- * draws it.
+ * A checkbox-selected table row and a just-saved row highlight (`--oc-row-saved-bg`, animated by
+ * `oc-row-saved-highlight` in `src/ui/motion.css`) take the accent's muted fill in light mode
+ * (`var(--color-accent-muted)`). A peek-open current row (`--oc-row-current-bg`, drawn by `RegisterTable` for rows
+ * carrying `aria-current="true"`) uses the calmer 95 stop of the accent's light palette so tall rows and `Person`
+ * avatars stay readable and visually distinct from checkbox selection while keeping secondary text well above 4.5:1
+ * across all eight accents. In dark mode the muted fill (the 25 stop, or 30 for monochrome) leaves secondary text
+ * below 4.5:1, so selected, saved, and current rows all take the 20 stop of the same hue there. Tables that select
+ * rows turn off the plugin's inline wash (`hasRowHighlight: false`) so this theme state draws it.
  */
 function selectedRowComponents(palette: (typeof accents)[Accent]["palette"]) {
   const selectedFill = `light-dark(var(--color-accent-muted), ${palette.dark["20"]})`;
   const currentFill = `light-dark(${palette.light["95"]}, ${palette.dark["20"]})`;
   return {
     "table-row": {
-      base: { "--oc-row-current-bg": currentFill },
+      base: {
+        "--oc-row-current-bg": currentFill,
+        "--oc-row-saved-bg": selectedFill,
+      },
       "selected:selected": { backgroundColor: selectedFill },
     },
   } as const;
@@ -139,6 +158,8 @@ function accentColors(value: Accent): [string, string] {
 const monochromeTheme = defineTheme({
   name: "open-compliance-monochrome",
   extends: neutralTheme,
+  radius: appRadius,
+  motion: appMotion,
   tokens: {
     "--color-border-emphasized": emphasizedBorder,
     ...statusFills,
@@ -153,6 +174,8 @@ function accentTheme(value: Exclude<Accent, "monochrome">) {
   return defineTheme({
     name: `open-compliance-${value}`,
     extends: neutralTheme,
+    radius: appRadius,
+    motion: appMotion,
     tokens: {
       "--color-accent": accent,
       "--color-accent-muted": [palette.light["90"], palette.dark["25"]],

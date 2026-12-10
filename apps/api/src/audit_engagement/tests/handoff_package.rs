@@ -683,3 +683,144 @@ async fn the_package_carries_repository_coverage_without_membership_state() {
     assert_eq!(decided_by["displayName"], "Priya Shah", "{repositories}");
     assert!(decided_by.get("active").is_none(), "{decided_by}");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_package_carries_active_reports_without_membership_state() {
+    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
+    let workspace = access::random_token().unwrap();
+    let app = signed_app(state(&pool, None), Path::new("unused"));
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let auditor = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
+    let tester = sign_in(&app, &pool, &workspace, "tester", Role::Tester, None).await;
+    name(&pool, &workspace, "operator", "Priya Shah").await;
+    name(&pool, &workspace, "auditor", "Daniel Okafor").await;
+    name(&pool, &workspace, "tester", "Samira Patel").await;
+
+    let (status, finding) = call(
+        &app,
+        FINDINGS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "finding-1",
+            "title": "Synthetic external assessment",
+            "scope": "Fixture",
+            "testerMemberId": "tester",
+            "remediationOwnerMemberId": "operator",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{finding}");
+    let finding_id = finding["id"].as_str().unwrap();
+    let finding_path = format!("{FINDINGS}/{finding_id}");
+
+    let (status, report) = call(
+        &app,
+        &format!("{finding_path}/reports"),
+        &tester,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "tester",
+            "requestId": "report-1",
+            "assessedOn": "2026-01-10",
+            "outcome": "finding_confirmed",
+            "documentReference": "fixture-1.pdf",
+            "documentDigest": format!("sha256:{}", "a".repeat(64)),
+            "summary": "Synthetic report",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{report}");
+
+    let (status, created) = call(
+        &app,
+        ENGAGEMENTS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "northwind-report",
+            "title": "Northwind report handoff",
+            "reviewerMemberId": "auditor",
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-02-01",
+            "accessStartsOn": "2026-01-01",
+            "accessEndsOn": "2999-12-31",
+            "selections": [{
+                "kind": "report",
+                "findingId": finding_id,
+                "reportId": report["id"],
+            }],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let engagement = created["id"].as_str().unwrap().to_owned();
+    let (status, released) = call(
+        &app,
+        &format!("{ENGAGEMENTS}/{engagement}/release"),
+        &operator,
+        Some(json!({"workspaceId": workspace, "memberId": "operator"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{released}");
+
+    let f = Fixture {
+        app,
+        pool,
+        workspace,
+        operator,
+        auditor,
+        engagement,
+    };
+
+    let expected_recorder = json!({"id": "tester", "displayName": "Samira Patel"});
+    let assert_clean_package = |package: &[u8], fingerprint: &str| {
+        let verified = verify(&mut std::io::Cursor::new(package), Some(fingerprint));
+        assert!(verified.passed(), "{}", verified.render());
+        let (_, handoff) = files(package)
+            .into_iter()
+            .find(|(name, _)| name == HANDOFF_FILE)
+            .unwrap();
+        let handoff: Value = serde_json::from_slice(&handoff).unwrap();
+        let recorded_by = &handoff["reports"][0]["recordedBy"];
+        assert_eq!(recorded_by, &expected_recorder, "{handoff}");
+        assert!(recorded_by.get("active").is_none(), "{recorded_by}");
+        assert_eq!(handoff, crate::people::without_status(&handoff));
+    };
+
+    let (status, reviewer_package, _) = f.export(&f.auditor, "auditor").await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, history) = f.history(&f.auditor).await;
+    assert_eq!(status, StatusCode::OK, "{history}");
+    let fingerprint = history["signingFingerprint"].as_str().unwrap().to_owned();
+    assert_clean_package(&reviewer_package, &fingerprint);
+
+    let (status, operator_package, _) = f.export(&f.operator, "operator").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_clean_package(&operator_package, &fingerprint);
+
+    let removed = sqlx::query(
+        "DELETE FROM workspace_members
+         WHERE workspace_id = $1 AND member_id = 'tester'",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(removed.rows_affected(), 1);
+
+    let (status, live) = call(&f.app, &finding_path, &f.operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{live}");
+    assert_eq!(live["reports"][0]["recordedBy"]["active"], false);
+
+    let (status, after_removal, _) = f.export(&f.auditor, "auditor").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_clean_package(&after_removal, &fingerprint);
+
+    let (status, operator_after_removal, _) = f.export(&f.operator, "operator").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_clean_package(&operator_after_removal, &fingerprint);
+}

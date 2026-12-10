@@ -11,6 +11,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, InlineFacts, ItemLines, MachineText, Page, PageFailure, RegisterTable } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, personName } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
@@ -221,6 +222,7 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
   const [task, setTask] = useState<Task>();
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
   const seenRequest = useRef(createRequest);
+  const closeFocusCleanupRef = useRef<(() => void) | null>(null);
   const tokens = vm.register?.tokens;
 
   const canCreate = Boolean(vm.register) && vm.status !== "unavailable";
@@ -237,9 +239,21 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
     setCreating(true);
   }, [createRequest]);
 
+  useEffect(() => () => {
+    closeFocusCleanupRef.current?.();
+    closeFocusCleanupRef.current = null;
+  }, []);
+
   useEffect(() => {
-    if (!focusTarget || task || creating) return;
-    focusElement(focusTarget)?.focus();
+    if (task || creating) {
+      closeFocusCleanupRef.current?.();
+      closeFocusCleanupRef.current = null;
+      return;
+    }
+    if (!focusTarget) return;
+    const target = focusTarget;
+    closeFocusCleanupRef.current?.();
+    closeFocusCleanupRef.current = focusAfterClosingModals(() => focusElement(target));
     setFocusTarget(undefined);
   }, [focusTarget, task, creating, tokens]);
 
@@ -332,9 +346,11 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
       label="API token pages"
     />
   ) : undefined;
+  const revokeTask = task?.kind === "revoke" ? task : null;
+  const valueTask = task?.kind === "value" ? task : null;
   const overlays = (
     <>
-      {creating && (
+      <OverlayPresence value={creating}>
         <CreateApiTokenDrawer
           access={access}
           expiry={register.expiry}
@@ -344,25 +360,29 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
           onSubmit={(input) => void create(input)}
           onAccessChange={onAccessChange}
         />
-      )}
-      {task?.kind === "revoke" && (
-        <ConfirmDialog
-          onClose={() => closeTask({ kind: "menu", id: task.token.id })}
-          title={`Revoke ${task.token.name}?`}
-          description="Every request with it is refused from now on. What it did stays in Activity."
-          error={task.error}
-          actionLabel={task.error ? "Retry" : "Revoke API token"}
-          isBusy={vm.busy}
-          onConfirm={() => void revoke(task.token)}
-        />
-      )}
-      {task?.kind === "value" && (
-        <ApiTokenValueDialog
-          token={task.token}
-          value={task.value}
-          onClose={() => closeTask({ kind: "create" })}
-        />
-      )}
+      </OverlayPresence>
+      <OverlayPresence value={revokeTask}>
+        {(active) => (
+          <ConfirmDialog
+            onClose={() => closeTask({ kind: "menu", id: active.token.id })}
+            title={`Revoke ${active.token.name}?`}
+            description="Every request with it is refused from now on. What it did stays in Activity."
+            error={active.error}
+            actionLabel={active.error ? "Retry" : "Revoke API token"}
+            isBusy={vm.busy}
+            onConfirm={() => void revoke(active.token)}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={valueTask}>
+        {(active) => (
+          <ApiTokenValueDialog
+            token={active.token}
+            value={active.value}
+            onClose={() => closeTask({ kind: "create" })}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 

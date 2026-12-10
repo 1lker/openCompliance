@@ -37,6 +37,7 @@ import {
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
@@ -252,7 +253,7 @@ function todayUtc(): string {
 }
 
 function ExcludeDrawer({ account, current, busy, error, onSave, onClose }: {
-  account: Account | null;
+  account: Account;
   /** The exclusion in force, which the drawer changes. */
   current: OktaRosterEntry | undefined;
   busy: boolean;
@@ -269,17 +270,15 @@ function ExcludeDrawer({ account, current, busy, error, onSave, onClose }: {
     : !expiry ? "Choose the last day the exclusion covers."
       : expiry < todayUtc() ? "The exclusion must cover today or a later day." : undefined;
   return (
-    <FormDrawer isOpen={account !== null} title={current?.decision === "excluded" ? "Change exclusion" : "Exclude administrator"}
+    <FormDrawer isOpen title={current?.decision === "excluded" ? "Change exclusion" : "Exclude administrator"} size="wide"
       subtitle="The account is listed with your reason in every run until the end of the last day, UTC, and is not evaluated."
       submitLabel={current?.decision === "excluded" ? "Save exclusion" : "Exclude"} isSubmitting={busy}
       isDirty={reason.trim() !== (current?.reason ?? "") || expiry !== (current?.expiresOn ?? "")} error={error}
       disabledReason={disabledReason} onSubmit={() => onSave(reason.trim(), expiry)} onClose={onClose}>
-      {account && (
-        <TightStack>
-          <Text weight="semibold">{accountName(account)}</Text>
-          <Text type="supporting" color="secondary">{roleNames(account)}</Text>
-        </TightStack>
-      )}
+      <TightStack>
+        <Text weight="semibold">{accountName(account)}</Text>
+        <Text type="supporting" color="secondary">{roleNames(account)}</Text>
+      </TightStack>
       <TextArea label="Reason" value={reason} onChange={setReason} rows={3} maxLength={TEXT_MAX} isDisabled={busy} />
       <DateField label="Excluded until (UTC)" value={expiresOn} onChange={setExpiresOn} isDisabled={busy}
         min={todayUtc() as DateInputProps["min"]} />
@@ -658,7 +657,6 @@ export default function OktaConnection({ access }: {
   const missing = run?.receipt.inputs.missingScopes ?? [];
   const failure = run?.failure ? FAILURES[run.failure] : null;
   const differences = assessment?.differences.length ?? 0;
-  const excludedEntry = excluding ? connection.roster.find((entry) => entry.userId === excluding.userId) : undefined;
 
   const notice = (
     <PageNotice connection={connection} failure={failure} missing={missing} differences={differences}
@@ -688,14 +686,14 @@ export default function OktaConnection({ access }: {
 
   const overlays = (
     <>
-      {editingSchedule && (
+      <OverlayPresence value={editingSchedule}>
         <ScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}
           subtitle="Scheduled runs read the org at this interval, in UTC, until you turn the schedule off."
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)} />
-      )}
+      </OverlayPresence>
 
-      {confirmingDisconnect && (
+      <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title="Disconnect Okta?"
@@ -705,11 +703,21 @@ export default function OktaConnection({ access }: {
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
         />
-      )}
+      </OverlayPresence>
 
-      <ExcludeDrawer key={excluding?.userId ?? "closed"} account={excluding} current={excludedEntry} busy={deciding} error={excludeError}
-        onSave={(reason, expiresOn) => excluding && decide(excluding, "excluded", { reason, expiresOn })}
-        onClose={() => setExcluding(null)} />
+      <OverlayPresence value={excluding}>
+        {(activeAccount) => (
+          <ExcludeDrawer
+            key={activeAccount.userId}
+            account={activeAccount}
+            current={connection.roster.find((entry) => entry.userId === activeAccount.userId)}
+            busy={deciding}
+            error={excludeError}
+            onSave={(reason, expiresOn) => decide(activeAccount, "excluded", { reason, expiresOn })}
+            onClose={() => setExcluding(null)}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 

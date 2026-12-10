@@ -68407,7 +68407,7 @@ export interface operations {
                 /** @description Use nextBefore from the preceding page. */
                 before?: string;
                 /** @description Active when neither a status nor a period is given. */
-                status?: "active" | "retired";
+                status?: "active" | "retired" | "all";
                 /**
                  * @description With periodUntil and no status: the entries in scope on at least one day from this UTC
                  *     day up to the day before periodUntil, whatever their status today. This is the rule an
@@ -68427,7 +68427,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 active or retired scope entries, or entries in scope during a period, in the active operator workspace, newest first */
+            /** @description Up to 30 active, retired or all scope entries, or entries in scope during a period, in the active operator workspace, newest first */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -68456,15 +68456,6 @@ export interface operations {
             };
             /** @description The route does not admit the member's role */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Program scope unavailable for this role */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };

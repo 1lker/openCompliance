@@ -101,7 +101,7 @@ export default function AcceptanceProposalForm({ risk, busy, error, serverProble
   }
 
   return (
-    <FormDrawer title="Propose acceptance" subtitle={`Proposes accepting risk revision ${risk.revision} for an approver to decide`}
+    <FormDrawer title="Propose acceptance" subtitle={`Proposes accepting risk revision ${risk.revision} for an approver to decide`} size="wide"
       submitLabel="Propose acceptance" isSubmitting={busy} isSubmitDisabled={Boolean(conflict)} error={conflict ? "" : serverError.shown}
       onFormChange={serverError.edited} formRef={form}
       isDirty={reasonCode !== undefined || reason !== "" || reviewOn !== undefined || dateRejected} onSubmit={submit} onClose={cancel}>

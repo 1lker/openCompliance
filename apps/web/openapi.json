@@ -47895,7 +47895,8 @@
               "type": "string",
               "enum": [
                 "active",
-                "retired"
+                "retired",
+                "all"
               ]
             }
           },
@@ -47940,7 +47941,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 active or retired scope entries, or entries in scope during a period, in the active operator workspace, newest first",
+            "description": "Up to 30 active, retired or all scope entries, or entries in scope during a period, in the active operator workspace, newest first",
             "content": {
               "application/json": {
                 "schema": {
@@ -47971,16 +47972,6 @@
           },
           "403": {
             "description": "The route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Program scope unavailable for this role",
             "content": {
               "application/json": {
                 "schema": {

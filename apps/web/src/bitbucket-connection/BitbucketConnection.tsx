@@ -26,6 +26,7 @@ import {
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
@@ -435,24 +436,19 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
     </ContentStack>
   );
 
-  const decidingNotCovered = decidingRepo
-    ? view.notCovered.find((item) => item.repositoryUuid === decidingRepo.repositoryUuid)
-    : undefined;
-
   const overlays = (
     <>
-      {connecting && canAdminister && (
+      <OverlayPresence value={connecting && canAdminister}>
         <ConnectWorkspaceDrawer
-          key={details?.bbWorkspace ?? "new"}
           existing={details}
           busy={connectMutation.isPending}
           error={connectError}
           onConnect={handleConnect}
           onClose={() => setConnecting(false)}
         />
-      )}
+      </OverlayPresence>
 
-      {editingSchedule && canAdminister && isConnected && (
+      <OverlayPresence value={editingSchedule && canAdminister && isConnected}>
         <ScheduleDialog
           enabled={scheduleOn}
           intervalHours={intervalHours}
@@ -462,9 +458,9 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
           onSave={handleSaveSchedule}
           onClose={() => setEditingSchedule(false)}
         />
-      )}
+      </OverlayPresence>
 
-      {confirmingDisconnect && canAdminister && isConnected && (
+      <OverlayPresence value={confirmingDisconnect && canAdminister && isConnected}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title="Disconnect Bitbucket Cloud?"
@@ -475,21 +471,23 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
           error={disconnectError || undefined}
           onConfirm={handleDisconnect}
         />
-      )}
+      </OverlayPresence>
 
-      {decidingRepo && canAdminister && isConnected && (
-        <RepositoryDecisionDrawer
-          key={decidingRepo.repositoryUuid}
-          repository={decidingRepo}
-          notCovered={decidingNotCovered}
-          busy={repositoryDecisionMutation.isPending}
-          error={decideError}
-          onSave={(input) => handleDecideRepository(decidingRepo, input)}
-          onClose={() => setDecidingRepo(null)}
-        />
-      )}
+      <OverlayPresence value={decidingRepo && canAdminister && isConnected ? decidingRepo : null}>
+        {(activeRepo) => (
+          <RepositoryDecisionDrawer
+            key={activeRepo.repositoryUuid}
+            repository={activeRepo}
+            notCovered={view.notCovered.find((item) => item.repositoryUuid === activeRepo.repositoryUuid)}
+            busy={repositoryDecisionMutation.isPending}
+            error={decideError}
+            onSave={(input) => handleDecideRepository(activeRepo, input)}
+            onClose={() => setDecidingRepo(null)}
+          />
+        )}
+      </OverlayPresence>
 
-      {recordingRetro && canAdminister && isConnected && view.repositories.length > 0 && (
+      <OverlayPresence value={recordingRetro && canAdminister && isConnected && view.repositories.length > 0}>
         <RetrospectiveApprovalDrawer
           key={retroRepoUuid ?? "retro-new"}
           repositories={view.repositories}
@@ -500,20 +498,22 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
           onSave={handleRecordRetro}
           onClose={() => setRecordingRetro(false)}
         />
-      )}
+      </OverlayPresence>
 
-      {recordingManual && canAdminister && isConnected && details && (
-        <ManualEvidenceDrawer
-          key={manualRepoUuid ?? "manual-new"}
-          bbWorkspace={details.bbWorkspace}
-          repositories={view.repositories}
-          initialRepositoryUuid={manualRepoUuid}
-          busy={manualEvidenceMutation.isPending}
-          error={manualError}
-          onSave={handleRecordManual}
-          onClose={() => setRecordingManual(false)}
-        />
-      )}
+      <OverlayPresence value={recordingManual && canAdminister && isConnected && details ? details : null}>
+        {(activeDetails) => (
+          <ManualEvidenceDrawer
+            key={manualRepoUuid ?? "manual-new"}
+            bbWorkspace={activeDetails.bbWorkspace}
+            repositories={view.repositories}
+            initialRepositoryUuid={manualRepoUuid}
+            busy={manualEvidenceMutation.isPending}
+            error={manualError}
+            onSave={handleRecordManual}
+            onClose={() => setRecordingManual(false)}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 

@@ -169,7 +169,7 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
   }
 
   return (
-    <FormDrawer title="Create API token" subtitle="Its value is shown once, when it is created"
+    <FormDrawer title="Create API token" subtitle="Its value is shown once, when it is created" size="wide"
       onClose={onClose} onSubmit={submit} submitLabel="Create API token" isSubmitting={busy}
       isDirty={Boolean(name.trim()) || scopes.join() !== DEFAULT_SCOPES.join() || customRules.length > 0
         || evidenceRequests.length > 0 || controls.length > 0

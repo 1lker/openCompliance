@@ -55,6 +55,8 @@ export function VendorList({
   description,
   primaryAction,
   overlays,
+  recentlySavedRowId,
+  onRecentlySavedEnd,
   onRetry,
   onAdd,
   onRoute,
@@ -66,6 +68,8 @@ export function VendorList({
   description?: string;
   primaryAction?: ReactNode;
   overlays?: ReactNode;
+  recentlySavedRowId?: string | number | null;
+  onRecentlySavedEnd?: () => void;
   onRetry: () => void;
   onAdd: () => void;
   onRoute: (next: Partial<VendorRoute>, replace?: boolean) => void;
@@ -244,6 +248,8 @@ export function VendorList({
             idKey="id"
             columns={columns}
             narrowColumns={narrowColumns}
+            recentlySavedRowId={recentlySavedRowId}
+            onRecentlySavedEnd={onRecentlySavedEnd}
             pagination={(route.before || nextBefore) ? (
               <Pagination
                 variant="none"

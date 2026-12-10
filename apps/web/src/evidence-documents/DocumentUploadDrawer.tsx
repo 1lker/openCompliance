@@ -135,7 +135,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
   const isVersion = target?.kind === "version";
   const heading = isVersion ? "Upload new version" : "Upload document";
   return (
-    <FormDrawer isOpen={isOpen} title={heading}
+    <FormDrawer isOpen={isOpen} title={heading} size="wide"
       subtitle={target?.kind === "version" ? target.title : "Stored privately with its SHA-256 hash."}
       onClose={onClose} onSubmit={() => void submit()} submitLabel={isVersion ? "Upload version" : "Upload document"} isSubmitting={busy}
       isDirty={file !== null || title !== "" || classification !== "internal" || ownerMemberId !== access.memberId}

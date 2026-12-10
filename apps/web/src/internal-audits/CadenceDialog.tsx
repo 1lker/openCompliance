@@ -109,7 +109,6 @@ export default function CadenceDialog({
   return (
     <FormDrawer
       title="Set review cadences"
-      subtitle="Leave any field blank to keep it unset."
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}

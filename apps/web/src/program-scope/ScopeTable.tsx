@@ -44,11 +44,13 @@ function NarrowRow({ entry, filter, selected }: {
 }
 
 /** Full-width register table of scope entries; each row title links to its peek URL. */
-export default function ScopeTable({ entries, filter, selectedId, pagination }: {
+export default function ScopeTable({ entries, filter, selectedId, pagination, recentlySavedRowId, onRecentlySavedEnd }: {
   entries: ScopeRegisterEntry[];
   filter: ScopeFilter;
   selectedId: string | null;
   pagination?: ReactNode;
+  recentlySavedRowId?: string | number | null;
+  onRecentlySavedEnd?: () => void;
 }) {
   const narrowColumns: TableColumn<ScopeRegisterEntry>[] = [
     {
@@ -103,6 +105,8 @@ export default function ScopeTable({ entries, filter, selectedId, pagination }: 
       columns={columns}
       narrowColumns={narrowColumns}
       pagination={pagination}
+      recentlySavedRowId={recentlySavedRowId}
+      onRecentlySavedEnd={onRecentlySavedEnd}
     />
   );
 }

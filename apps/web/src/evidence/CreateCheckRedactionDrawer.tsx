@@ -176,6 +176,7 @@ export function CreateCheckRedactionDrawer({
       isOpen={isOpen}
       title="Create redacted derivative"
       subtitle={`${checkTitle}. Masks named fields with [REDACTED] without altering the original receipt.`}
+      size="wide"
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel="Create redacted derivative"
