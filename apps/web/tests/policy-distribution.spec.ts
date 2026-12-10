@@ -1981,7 +1981,7 @@ test("directory sync surfaces skipped multi-HR conflicts and clears them on a cl
   let syncCall = 0;
   await page.route("**/api/program/policy-audience/people/sync", (route) => {
     syncCall += 1;
-    if (syncCall === 1) {
+    if (syncCall === 1 || syncCall === 3) {
       return route.fulfill({
         json: {
           access: operator,
@@ -2044,5 +2044,11 @@ test("directory sync surfaces skipped multi-HR conflicts and clears them on a cl
       "Synced directory: 0 added, 1 updated, 0 joiners propagated, 0 leavers closed.",
     ),
   ).toBeVisible();
+  await expect(dirDrawer.getByText("alex@northwind.example")).toHaveCount(0);
+
+  // Dismissing the skipped-conflict notice clears it without requiring another sync.
+  await dirDrawer.getByRole("button", { name: "Sync members & HR", exact: true }).click();
+  await expect(conflictBanner).toBeVisible();
+  await conflictBanner.getByRole("button", { name: /^Dismiss/ }).click();
   await expect(dirDrawer.getByText("alex@northwind.example")).toHaveCount(0);
 });

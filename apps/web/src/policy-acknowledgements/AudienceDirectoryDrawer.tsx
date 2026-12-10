@@ -1,5 +1,6 @@
-import type { ISODateString } from "@astryxdesign/core/Calendar";
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -1030,6 +1031,9 @@ export default function AudienceDirectoryDrawer({
                 <Banner
                   status="warning"
                   role="status"
+                  collapsible={false}
+                  isDismissable
+                  onDismiss={() => setSyncHrConflicts([])}
                   title={`${syncHrConflicts.length} HR ${syncHrConflicts.length === 1 ? "conflict was" : "conflicts were"} skipped during sync`}
                   description={(
                     <TightStack>
@@ -1044,6 +1048,9 @@ export default function AudienceDirectoryDrawer({
                           {syncHrConflicts.length - 5 === 1 ? "record" : "records"} skipped.
                         </Text>
                       )}
+                      <Text type="supporting">
+                        Resolve the conflicting HR records and sync again.
+                      </Text>
                     </TightStack>
                   )}
                 />
