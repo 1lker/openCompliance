@@ -304,6 +304,10 @@ async function openActionsMenu(page: Page) {
   await page.getByRole("button", { name: "Snyk connection actions" }).click();
 }
 
+function statusNotice(page: Page) {
+  return page.getByRole("main").getByRole("status").filter({ hasText: /\S/ }).filter({ hasNotText: /^Loading / });
+}
+
 test("shows not-set-up guidance without Access region, env vars, or HTTP status codes", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(connectionPath, (route) => route.fulfill({
@@ -551,7 +555,7 @@ test("displays plain-English notices, partial-failure data, failed-run empty sta
   await page.goto("/snyk");
   await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(page.getByRole("main").getByRole("status")).toBeVisible();
+  await expect(statusNotice(page)).toBeVisible();
   await expect(reposRegion).toContainText(/No repository data was read/i);
   await expect(findingsRegion).toContainText(/No finding data was read/i);
 
@@ -613,7 +617,7 @@ test("displays plain-English notices, partial-failure data, failed-run empty sta
   });
   await page.goto("/snyk");
   await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
-  await expect(page.getByRole("main").getByRole("status")).toBeVisible();
+  await expect(statusNotice(page)).toBeVisible();
   await expect(page.getByText("pagination_gap")).toHaveCount(0);
 
   // Source unavailable.
@@ -630,7 +634,7 @@ test("displays plain-English notices, partial-failure data, failed-run empty sta
   });
   await page.goto("/snyk");
   await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
-  await expect(page.getByRole("main").getByRole("status")).toBeVisible();
+  await expect(statusNotice(page)).toBeVisible();
   await expect(page.getByText("source_unavailable")).toHaveCount(0);
 
   // Unset operator parameters (`scan_window_days`, `critical_days`, `high_days`).
@@ -1409,6 +1413,8 @@ test("handles 409/404/500 run mutations, schedule dialog error recovery, save an
   await page.getByRole("button", { name: "Run now" }).click();
   await expect(notifications(page).getByText(/could not run/i)).toBeVisible();
   await notifications(page).getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(notifications(page).getByText(/could not run/i)).toHaveCount(0);
+  await expect(notifications(page).getByText("Run started")).toBeVisible();
   await expect(page.getByRole("button", { name: "Run again" })).toBeVisible();
   await dismissToasts(page);
 
@@ -1459,6 +1465,8 @@ test("handles 409/404/500 run mutations, schedule dialog error recovery, save an
   await page.getByRole("menuitem", { name: "Reconnect" }).click();
   await expect(notifications(page).getByText(/could not be reconnected/i)).toBeVisible();
   await notifications(page).getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(notifications(page).getByText(/could not be reconnected/i)).toHaveCount(0);
+  await expect(notifications(page).getByText("Snyk is connected again.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Run again" })).toBeEnabled();
 
   expect(calls).toEqual([
@@ -1643,8 +1651,9 @@ test("renders stacked responsive tables preserving actionable fields and Schedul
   await expect(paymentsRow).not.toContainText("critical/high");
 
   const staleRepoRow = repoTable.getByRole("row").filter({ hasText: "northwind/checkout-web" });
+  const narrow = (page.viewportSize()?.width ?? 1440) < 640;
   await expect(staleRepoRow).toContainText("worker/requirements.txt");
-  await expect(staleRepoRow).toContainText("Scan time missing");
+  await expect(staleRepoRow).toContainText(narrow ? "Scan time missing" : "Missing");
 
   const findingsTable = page.getByRole("table", { name: "Snyk findings and triage" });
   const overdueFindingRow = findingsTable.getByRole("row").filter({ hasText: "Signature verification bypass in fast-jwt" });
