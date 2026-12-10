@@ -49,7 +49,7 @@ mod iam;
 pub(super) mod identity_center;
 mod log_iam_guard;
 mod policy;
-mod policy_match;
+pub(crate) mod policy_match;
 mod public;
 mod rds;
 mod redshift;

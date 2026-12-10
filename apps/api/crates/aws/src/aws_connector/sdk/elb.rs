@@ -15,8 +15,11 @@ use super::{
     sigv4::{self, AwsHttpError},
     xml,
 };
-use crate::aws_connector::source::{
-    CallError, ClassicLoadBalancer, ElbTarget, ElbV2LoadBalancer, ElbV2TargetGroup, Page,
+use crate::aws_connector::{
+    collect::policy_match::aws_partition,
+    source::{
+        CallError, ClassicLoadBalancer, ElbTarget, ElbV2LoadBalancer, ElbV2TargetGroup, Page,
+    },
 };
 
 /// Largest page size Elastic Load Balancing v2 (`DescribeLoadBalancers`, `DescribeTargetGroups`)
@@ -438,33 +441,20 @@ pub(super) async fn probe_elb_target_groups(
     classify_probe_result(answer, TARGET_GROUP_NOT_FOUND)
 }
 
+fn probe_target_group_arn(region: &str, account: &str) -> String {
+    let partition = aws_partition(region);
+    format!(
+        "arn:{partition}:elasticloadbalancing:{region}:{account}:targetgroup/{PROBE_NAME}/0000000000000000"
+    )
+}
+
 /// Harmless permission probe for `elasticloadbalancing:DescribeTargetHealth`.
 pub(super) async fn probe_elb_target_health(
     session: &Session,
     region: &str,
 ) -> Result<(), CallError> {
     let url = elb_url(region)?;
-    let partition = if region.starts_with("cn-") {
-        "aws-cn"
-    } else if region.starts_with("us-gov-") {
-        "aws-us-gov"
-    } else if region.starts_with("us-iso-") {
-        "aws-iso"
-    } else if region.starts_with("us-isob-") {
-        "aws-iso-b"
-    } else if region.starts_with("eu-isoe-") {
-        "aws-iso-e"
-    } else if region.starts_with("us-isof-") {
-        "aws-iso-f"
-    } else if region.starts_with("eusc-") {
-        "aws-eusc"
-    } else {
-        "aws"
-    };
-    let probe_arn = format!(
-        "arn:{partition}:elasticloadbalancing:{region}:{}:targetgroup/{PROBE_NAME}/0000000000000000",
-        session.account()
-    );
+    let probe_arn = probe_target_group_arn(region, session.account());
     let form = build_describe_target_health_form(&probe_arn);
     let answer = sigv4::post_form_with_retry(session, &url, region, ELB_SERVICE, &form).await;
     classify_probe_result(answer, TARGET_GROUP_NOT_FOUND)
@@ -505,6 +495,21 @@ mod tests {
             build_describe_classic_load_balancers_form(ELB_PAGE_SIZE, Some("tok")),
             "Action=DescribeLoadBalancers&Version=2012-06-01&PageSize=400&Marker=tok"
         );
+        for (region, partition) in [
+            ("us-east-1", "aws"),
+            ("cn-north-1", "aws-cn"),
+            ("us-gov-west-1", "aws-us-gov"),
+            ("us-iso-east-1", "aws-iso"),
+            ("eusc-de-east-1", "aws-eusc"),
+        ] {
+            assert_eq!(
+                probe_target_group_arn(region, "111122223333"),
+                format!(
+                    "arn:{partition}:elasticloadbalancing:{region}:111122223333:targetgroup/{PROBE_NAME}/0000000000000000"
+                ),
+                "{region}"
+            );
+        }
     }
 
     #[test]
@@ -597,6 +602,17 @@ mod tests {
                 },
             ]
         );
+
+        for empty_xml in [
+            r#"<DescribeTargetHealthResponse xmlns="http://elasticloadbalancing.amazonaws.com/doc/2015-12-01/"><DescribeTargetHealthResult><TargetHealthDescriptions/></DescribeTargetHealthResult></DescribeTargetHealthResponse>"#,
+            r#"<DescribeTargetHealthResponse xmlns="http://elasticloadbalancing.amazonaws.com/doc/2015-12-01/"><DescribeTargetHealthResult><TargetHealthDescriptions></TargetHealthDescriptions></DescribeTargetHealthResult></DescribeTargetHealthResponse>"#,
+        ] {
+            assert_eq!(
+                parse_describe_target_health_xml(empty_xml),
+                Ok(Vec::new()),
+                "empty target group must parse cleanly with zero targets"
+            );
+        }
     }
 
     #[test]

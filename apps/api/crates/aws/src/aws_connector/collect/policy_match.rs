@@ -84,7 +84,7 @@ pub(super) enum NegatedPrincipalArnDeny {
 }
 
 /// Returns the AWS partition for a Region name.
-pub(super) fn aws_partition(region: &str) -> &'static str {
+pub(crate) fn aws_partition(region: &str) -> &'static str {
     if region.starts_with("cn-") {
         "aws-cn"
     } else if region.starts_with("us-gov-") {
