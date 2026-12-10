@@ -973,6 +973,7 @@ async fn knowbe4_workspace_probe_checks_existence_and_scope() {
         deel: ConnectorSetup::Disabled,
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
+        snyk: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1387,6 +1388,7 @@ async fn pagerduty_workspace_probe_reports_existence_cross_workspace_and_no_db()
         deel: ConnectorSetup::Disabled,
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
+        snyk: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1730,6 +1732,144 @@ async fn linear_probe_reports_configured_personal_api_key_unreadable_and_workspa
     assert_probe(
         &linear::probes(&oauth_setup, Scope::Workspace("other")).await[0],
         ProbeId::LinearConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+async fn snyk_probe_reports_configured_unreadable_refusals_and_workspace_scope() {
+    let policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let mut approval = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    approval.approval_example = true;
+
+    let disabled = snyk::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &snyk::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::SnykConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let demo_setup = snyk::load_with(
+        &demo,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_SNYK_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &snyk::probes(&demo_setup, Scope::Installation).await[0],
+        ProbeId::SnykConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    for shared_oidc in [true, false] {
+        let approval_setup = snyk::load_with(
+            &approval,
+            shared_oidc,
+            lookup(&[("OPEN_COMPLIANCE_SNYK_WORKSPACE", "northwind")]),
+        );
+        assert_probe(
+            &snyk::probes(&approval_setup, Scope::Installation).await[0],
+            ProbeId::SnykConnection,
+            Status::Failed,
+            "approval_example",
+        );
+    }
+
+    let no_oidc = snyk::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_SNYK_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &snyk::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::SnykConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let token_path = dir.path().join("snyk-token");
+    let bad_region = snyk::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_SNYK_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_SNYK_REGION", "SNYK-XX-99"),
+            (
+                "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE",
+                token_path.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &snyk::probes(&bad_region, Scope::Workspace("northwind")).await[0],
+        ProbeId::SnykConnection,
+        Status::Failed,
+        "region_invalid",
+    );
+    assert_probe(
+        &snyk::probes(&bad_region, Scope::Workspace("other")).await[0],
+        ProbeId::SnykConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let bad_org = snyk::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_SNYK_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_SNYK_REGION", "SNYK-US-01"),
+            (
+                "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE",
+                token_path.to_str().unwrap(),
+            ),
+            ("OPEN_COMPLIANCE_SNYK_ORG_ID", "not-a-uuid"),
+        ]),
+    );
+    assert_probe(
+        &snyk::probes(&bad_org, Scope::Workspace("northwind")).await[0],
+        ProbeId::SnykConnection,
+        Status::Failed,
+        "org_id_invalid",
+    );
+
+    let entries = [
+        ("OPEN_COMPLIANCE_SNYK_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_SNYK_REGION", "snyk-eu-01"),
+        (
+            "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE",
+            token_path.to_str().unwrap(),
+        ),
+        (
+            "OPEN_COMPLIANCE_SNYK_ORG_ID",
+            crate::snyk::test_support::ORG_NORTHWIND_ID,
+        ),
+    ];
+    let setup = snyk::load_with(&policy, true, lookup(&entries));
+    assert_probe(
+        &snyk::probes(&setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::SnykConnection,
+        Status::Failed,
+        "api_token_unreadable",
+    );
+
+    std::fs::write(&token_path, "valid-snyk-service-account-token\n").unwrap();
+    let ok_probe = snyk::probes(&setup, Scope::Workspace("northwind"))
+        .await
+        .remove(0);
+    assert_probe(&ok_probe, ProbeId::SnykConnection, Status::Ok, "configured");
+    assert!(
+        !serde_json::to_string(&ok_probe)
+            .unwrap()
+            .contains("valid-snyk-service-account-token")
+    );
+    assert_probe(
+        &snyk::probes(&setup, Scope::Workspace("other")).await[0],
+        ProbeId::SnykConnection,
         Status::Skipped,
         "not_enabled",
     );

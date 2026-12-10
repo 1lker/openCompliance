@@ -204,6 +204,11 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Workspace and teams",
     setup: { href: workspaceHref("linear"), label: "Open Linear", guideAnchor: "linear-setup" },
   },
+  snyk: {
+    label: "Snyk",
+    resources: "Organizations and repositories",
+    setup: { href: workspaceHref("snyk"), label: "Open Snyk", guideAnchor: "snyk-setup" },
+  },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */

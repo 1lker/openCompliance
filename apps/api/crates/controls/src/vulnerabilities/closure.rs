@@ -6,6 +6,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::NaiveDate;
+use open_compliance_connectors::vulnerability_primitives::{closure_timeliness, format_human_date};
 use sqlx::FromRow;
 
 use super::{
@@ -19,8 +20,8 @@ use super::{
         AcceptanceDecisionKind, DecideFalsePositive, DecideVulnerabilityAcceptance,
         FalsePositiveDecisionKind, FixVulnerability, ProposeFalsePositive,
         ProposeVulnerabilityAcceptance, ReopenVulnerability, SelectVulnerabilityForEngagement,
-        VulnerabilityDetail, VulnerabilityResponse, format_human_date, normalize_optional_text,
-        normalize_reason, valid_day,
+        VulnerabilityDetail, VulnerabilityResponse, normalize_optional_text, normalize_reason,
+        valid_day,
     },
 };
 use crate::{
@@ -109,12 +110,9 @@ pub async fn fix(
     }
 
     // Permanent timeliness: late stays late forever.
-    let closed_timeliness = if locked.ever_closed_late || today > locked.due_date {
-        "late"
-    } else {
-        "on_time"
-    };
-    let ever_closed_late = locked.ever_closed_late || closed_timeliness == "late";
+    let (timeliness, ever_closed_late) =
+        closure_timeliness(locked.ever_closed_late, today, locked.due_date);
+    let closed_timeliness = timeliness.as_str();
 
     sqlx::query(
         "UPDATE vulnerabilities

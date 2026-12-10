@@ -6,7 +6,7 @@ use crate::{
     github_repositories, github_routes, github_schedule, github_tests, gitlab, google_cloud,
     google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4,
     linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
-    onepassword, pagerduty_connector, render_connector, rippling, slack_connector, supabase,
+    onepassword, pagerduty_connector, render_connector, rippling, slack_connector, snyk, supabase,
     vercel,
 };
 
@@ -181,6 +181,9 @@ define_openapi! {
         jira::routes::configure_schedule,
         linear::routes::read,
         linear::routes::run_now,
-        linear::routes::configure_schedule
+        linear::routes::configure_schedule,
+        snyk::routes::read,
+        snyk::routes::run_now,
+        snyk::routes::configure_schedule
     )
 }
