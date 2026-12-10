@@ -122,7 +122,11 @@ function useOlderRevisions(vendorId: string, firstCursor: string | null, onAcces
     setLoading(true);
     setFailed(false);
     listRevisions(vendorId, cursor, controller.signal).then((page) => {
-      setRevisions((current) => [...current, ...page.revisions]);
+      if (controller.signal.aborted) return;
+      setRevisions((current) => {
+        const seen = new Set(current.map(({ revision }) => revision));
+        return [...current, ...page.revisions.filter(({ revision }) => !seen.has(revision))];
+      });
       setCursor(page.nextBefore);
     }, (failure: unknown) => {
       if (controller.signal.aborted) return;
@@ -130,7 +134,7 @@ function useOlderRevisions(vendorId: string, firstCursor: string | null, onAcces
       else setFailed(true);
     }).finally(() => {
       if (reading.current === controller) reading.current = null;
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     });
   }, [cursor, vendorId, onAccessChange]);
   return { revisions, hasMore: cursor !== null, loading, failed, load };
@@ -210,9 +214,18 @@ export function History({ vendorId, revisions, nextBefore, tiering, onAccessChan
             previous={all.find(({ revision: number }) => number === revision.revision - 1)} />
         ))}
       </Rows>
-      {older.failed && <Banner status="error" role="alert" title="Earlier revisions could not be loaded." />}
-      {older.hasMore && (
-        <Actions><Button label="Show earlier revisions" variant="secondary" isLoading={older.loading} onClick={older.load} /></Actions>
+      {older.failed && (
+        <Banner
+          status="error"
+          role="alert"
+          title="Earlier revisions could not be loaded."
+          endContent={<Button label="Retry" variant="secondary" onClick={older.load} />}
+        />
+      )}
+      {older.hasMore && !older.failed && (
+        <Actions>
+          <Button label="Show earlier revisions" variant="secondary" isLoading={older.loading} onClick={older.load} />
+        </Actions>
       )}
     </ContentStack>
   );

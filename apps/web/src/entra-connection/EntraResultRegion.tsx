@@ -11,7 +11,6 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { EntraAccounts, EntraOtherHolders } from "./EntraAccounts";
 import type { EntraConnection, EntraEvidence, EntraResult } from "./transport";
 import type { EntraCatalogState } from "./useEntraConnection";
 
@@ -97,7 +96,8 @@ function buildTestRows(
   return rows;
 }
 
-function AccountCounts({ evidence }: { evidence: EntraEvidence }) {
+/** Two-item summary strip for `Selected accounts`: MFA capability and MFA enforcement counts. */
+export function EntraAccountCounts({ evidence }: { evidence: EntraEvidence }) {
   return (
     <Facts placement="page">
       <MetadataListItem label="MFA capable">{partText(evidence.capability)}</MetadataListItem>
@@ -106,7 +106,7 @@ function AccountCounts({ evidence }: { evidence: EntraEvidence }) {
   );
 }
 
-/** The Tests table (DESIGN.md pattern 18) and the accounts and role holders the latest run read. */
+/** The Tests table (DESIGN.md pattern 18) for Microsoft Entra ID and Microsoft 365 checks. */
 export default function EntraResultRegion({
   connection,
   catalogEntries,
@@ -116,7 +116,6 @@ export default function EntraResultRegion({
   catalogEntries?: readonly TestCatalogEntry[];
   catalogState?: EntraCatalogState;
 }) {
-  const { result } = connection;
   const running = connection.lastRun?.running ?? false;
   const rows = buildTestRows(connection, catalogEntries);
 
@@ -184,41 +183,28 @@ export default function EntraResultRegion({
   const scheduleOn = connection.schedule?.enabled ?? false;
   const anyOutcome = rows.some((row) => row.outcome !== null);
   return (
-    <>
-      <Region
-        title="Tests"
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description={!anyOutcome
-          ? running
-            ? "The first run is in progress. Results appear here when it finishes."
-            : scheduleOn
-              ? "No result yet. The first scheduled run records results for the tenant."
-              : "No result yet. Run now, or enable the schedule, to record results for the tenant."
-          : "The latest results for the tenant. Open a test to inspect its history or configure its settings; anything Microsoft could not read in full is insufficient evidence, not a pass."}
-      >
-        <RegisterTable
-          kind="log"
-          aria-label="Microsoft Entra ID tests"
-          data={rows}
-          idKey="ruleId"
-          columns={columns}
-          narrowColumns={narrowColumns}
-        />
-        {catalogState === "loading" && (
-          <RegionSkeleton label="Loading additional Microsoft Entra ID and Microsoft 365 tests" />
-        )}
-      </Region>
-
-      {result?.evidence && (
-        <>
-          <EntraAccounts
-            accounts={result.evidence.accounts}
-            lagHours={connection.registrationLagHours}
-            summary={<AccountCounts evidence={result.evidence} />}
-          />
-          <EntraOtherHolders holders={result.evidence.otherHolders} />
-        </>
+    <Region
+      title="Tests"
+      meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+      description={!anyOutcome
+        ? running
+          ? "The first run is in progress. Results appear here when it finishes."
+          : scheduleOn
+            ? "No result yet. The first scheduled run records results for the tenant."
+            : "No result yet. Run now, or enable the schedule, to record results for the tenant."
+        : "The latest results for the tenant. Open a test to inspect its history or configure its settings; anything Microsoft could not read in full is insufficient evidence, not a pass."}
+    >
+      <RegisterTable
+        kind="log"
+        aria-label="Microsoft Entra ID tests"
+        data={rows}
+        idKey="ruleId"
+        columns={columns}
+        narrowColumns={narrowColumns}
+      />
+      {catalogState === "loading" && (
+        <RegionSkeleton label="Loading additional Microsoft Entra ID and Microsoft 365 tests" />
       )}
-    </>
+    </Region>
   );
 }

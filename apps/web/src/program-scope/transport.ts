@@ -103,6 +103,10 @@ function decodeEntry(value: unknown): BaseScopeEntry {
 const statuses: ReadonlySet<unknown> = new Set<ScopeStatus>(["pending", "active", "retiring", "retired"]);
 const dayPattern = /^\d{4}-\d{2}-\d{2}$/;
 
+export function isScopeStatus(value: unknown): value is ScopeStatus {
+  return statuses.has(value);
+}
+
 export function isScopeDay(value: unknown): value is string {
   return typeof value === "string" && dayPattern.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`));
 }
@@ -188,24 +192,42 @@ function controlPath(controlId: string) {
   return `/api/controls/${encodeURIComponent(controlId)}/scope-links`;
 }
 
+/**
+ * Decodes one `before`/`nextBefore` descending positive-int64 cursor page, enforcing
+ * `REGISTER_PAGE_SIZE`, strictly decreasing IDs below `before`, and `nextBefore === lastItem.id`.
+ * Throws `onInvalid()` on any shape or ordering violation.
+ */
+export function decodeDescendingCursorPage<T extends { id: string }>(
+  payload: Record<string, unknown>,
+  collection: string,
+  before: string | null,
+  decode: (value: unknown) => T,
+  onInvalid: () => Error,
+): ScopePage<T> {
+  const raw = payload[collection];
+  const nextBefore = payload.nextBefore;
+  if (!Array.isArray(raw) || raw.length > REGISTER_PAGE_SIZE) throw onInvalid();
+  const items = raw.map(decode);
+  let bound = before === null ? null : BigInt(before);
+  for (const item of items) {
+    const id = BigInt(item.id);
+    if (bound !== null && id >= bound) throw onInvalid();
+    bound = id;
+  }
+  if (nextBefore !== null && (typeof nextBefore !== "string" || nextBefore !== items.at(-1)?.id)) {
+    throw onInvalid();
+  }
+  return { items, nextBefore };
+}
+
 export async function listProgramRecords<T extends { id: string }>(
   path: string, collection: string, decode: (value: unknown) => T, access: WorkspaceAccess, before: string | null, signal: AbortSignal,
   request = requestControlResponse, separator = "?",
 ): Promise<ScopePage<T>> {
   const query = before === null ? "" : `${separator}${new URLSearchParams({ before })}`;
   const { payload, status } = await request(path + query, access, { signal });
-  const raw = payload[collection];
-  const nextBefore = payload.nextBefore;
-  if (status !== 200 || !Array.isArray(raw) || raw.length > REGISTER_PAGE_SIZE) throw new ControlScopeError();
-  const items = raw.map(decode);
-  let bound = before === null ? null : BigInt(before);
-  for (const item of items) {
-    const id = BigInt(item.id);
-    if (bound !== null && id >= bound) throw new ControlScopeError();
-    bound = id;
-  }
-  if (nextBefore !== null && (!isProgramRecordId(nextBefore) || nextBefore !== items.at(-1)?.id)) throw new ControlScopeError();
-  return { items, nextBefore };
+  if (status !== 200) throw new ControlScopeError();
+  return decodeDescendingCursorPage(payload, collection, before, decode, () => new ControlScopeError());
 }
 
 function scopeQueryPath(baseParams: Record<string, string>, options?: ScopeListOptions): { path: string; separator: "?" | "&" } {

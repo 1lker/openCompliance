@@ -22,13 +22,13 @@ use super::{Config, collect, grant, hidden, lock_policy, roster};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    admin_roster,
     connector_contract::{
         Provider,
         health::{self, HealthState},
         schedule::INTERVAL_HOURS,
     },
     errors,
-    limits::FOLLOW_UP_TEXT_LIMIT,
 };
 
 pub(crate) const DISCONNECTED: &str = "google_workspace_disconnected";
@@ -371,10 +371,8 @@ pub async fn decide(
 ) -> Result<Json<Status>, AppError> {
     let (mut tx, member, config) = operator_write(&state, config, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
-    let reason = payload.reason.trim();
-    if reason.is_empty() || reason.chars().count() > FOLLOW_UP_TEXT_LIMIT {
-        return Err(errors::invalid());
-    }
+    let reason = admin_roster::validate_reason(Some(payload.reason.as_str()), true)?
+        .ok_or_else(errors::invalid)?;
     roster::lock(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?;
@@ -413,15 +411,13 @@ pub async fn decide(
     .await
     .map_err(errors::database_input)?
     .ok_or_else(not_found)?;
-    sqlx::query(
-        "INSERT INTO access_events (workspace_id, member_id, kind, audit_item_id)
-         VALUES ($1, $2, $3, $4)",
+    admin_roster::record_decision_event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        ROSTER_CHANGED,
+        decided,
     )
-    .bind(&member.workspace_id)
-    .bind(&member.member_id)
-    .bind(ROSTER_CHANGED)
-    .bind(decided.to_string())
-    .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
     let status = read_status(&mut tx, &config, &member.workspace_id)

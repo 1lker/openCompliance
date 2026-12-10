@@ -80,7 +80,7 @@ const notSetUpConnectors: ReadonlyArray<{
       access: operator, configured: false,
       test: { ruleId: "microsoft-entra-id-admin-mfa", title: "Administrator MFA" },
       permissions: [], registrationLagHours: 36, tenantId: null, clientId: null, credentialSource: null,
-      selectedAccounts: 0, schedule: null, health: "not_configured", disconnected: false,
+      selectedAccounts: 0, roster: [], schedule: null, health: "not_configured", disconnected: false,
       lastRun: null, nextRunAt: null, result: null,
     },
   },

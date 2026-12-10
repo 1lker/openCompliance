@@ -1029,6 +1029,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         entra::routes::read,
         entra::routes::run_now,
         entra::routes::configure_schedule,
+        entra::routes::decide,
         okta_connector::routes::read,
         okta_connector::routes::run_now,
         okta_connector::routes::configure_schedule,
@@ -1716,6 +1717,12 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         .clone()
         .map(|config| tokio::spawn(aws_connector::schedule(state.pool.clone(), config)));
     let entra = entra::Config::load(&state.access, state.oidc.is_some())?;
+    entra::roster::apply_legacy_accounts_at_startup(
+        &state.pool,
+        entra.as_deref(),
+        entra::legacy_accounts_setting_present(),
+    )
+    .await?;
     let entra_groups: Option<Arc<dyn azure::groups::GroupDirectory>> = entra
         .clone()
         .map(|config| Arc::new(azure_entra_groups::EntraGroupDirectory::new(config)) as _);
@@ -2539,6 +2546,11 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/connectors/entra/schedule",
             route_guard::put(Members(ADMINISTER), entra::routes::configure_schedule)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/connectors/entra/roster/{objectId}",
+            route_guard::post(Members(ADMINISTER), entra::routes::decide)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/connectors/okta",
