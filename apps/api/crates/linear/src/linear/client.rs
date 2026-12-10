@@ -299,6 +299,39 @@ pub struct Listing<T> {
     pub error: Option<SourceError>,
 }
 
+/// All accessible teams returned by paginating `teams(first: 50)` for one verified Linear
+/// organization, allowing change and access-request rules to resolve their own `team_keys`
+/// independently from a single teams listing.
+#[derive(Debug)]
+pub struct AccessibleTeams {
+    pub organization_url_key: String,
+    pub by_key: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl AccessibleTeams {
+    /// Resolves every configured `team_key` (case-insensitively) to canonical Linear team IDs,
+    /// returning sorted missing keys if any configured team is absent or private without access.
+    pub fn resolve_keys(&self, configured_team_keys: &[String]) -> Result<Vec<String>, Vec<String>> {
+        let mut missing_keys = Vec::new();
+        let mut resolved_ids: BTreeSet<String> = BTreeSet::new();
+        for key in configured_team_keys {
+            let norm = key.trim().to_ascii_lowercase();
+            match self.by_key.get(&norm) {
+                Some(team_ids) => {
+                    resolved_ids.extend(team_ids.iter().cloned());
+                }
+                None => missing_keys.push(norm),
+            }
+        }
+        missing_keys.sort();
+        missing_keys.dedup();
+        if !missing_keys.is_empty() {
+            return Err(missing_keys);
+        }
+        Ok(resolved_ids.into_iter().collect())
+    }
+}
+
 /// Outcome of verifying the Linear organization slug and resolving configured team keys.
 #[derive(Debug)]
 pub struct ResolvedTeams {
@@ -1049,17 +1082,14 @@ impl LinearClient {
         }
     }
 
-    /// Verifies `organization.urlKey` matches `expected_org` (case-insensitively), paginates all
-    /// accessible `teams(first: 50)`, and resolves every configured `team_key` to its canonical
-    /// Linear team ID. Fails closed if the organization mismatches or any configured team key is
-    /// missing or hidden (private team without token user or app access).
-    pub async fn resolve_teams(
+    /// Verifies `organization.urlKey` matches `expected_org` (case-insensitively) and paginates
+    /// all accessible `teams(first: 50)` once per run.
+    pub async fn list_accessible_teams(
         &self,
         auth: &mut AuthSession<'_>,
         expected_org: &str,
-        configured_team_keys: &[String],
         deadline: Instant,
-    ) -> Result<ResolvedTeams, TeamsError> {
+    ) -> Result<AccessibleTeams, TeamsError> {
         let mut after: Option<String> = None;
         let mut seen_cursors: HashSet<String> = HashSet::new();
         let mut org_url_key: Option<String> = None;
@@ -1131,26 +1161,32 @@ impl LinearClient {
             }
         }
 
-        let mut missing_keys = Vec::new();
-        let mut resolved_ids: BTreeSet<String> = BTreeSet::new();
-        for key in configured_team_keys {
-            let norm = key.trim().to_ascii_lowercase();
-            match accessible.get(&norm) {
-                Some(team_ids) => {
-                    resolved_ids.extend(team_ids.iter().cloned());
-                }
-                None => missing_keys.push(norm),
-            }
-        }
-        missing_keys.sort();
-        missing_keys.dedup();
-        if !missing_keys.is_empty() {
-            return Err(TeamsError::MissingTeams(missing_keys));
-        }
-
-        Ok(ResolvedTeams {
+        Ok(AccessibleTeams {
             organization_url_key: org_url_key.unwrap_or_else(|| expected_org.to_owned()),
-            team_ids: resolved_ids.into_iter().collect(),
+            by_key: accessible,
+        })
+    }
+
+    /// Verifies `organization.urlKey` matches `expected_org` (case-insensitively), paginates all
+    /// accessible `teams(first: 50)`, and resolves every configured `team_key` to its canonical
+    /// Linear team ID. Fails closed if the organization mismatches or any configured team key is
+    /// missing or hidden (private team without token user or app access).
+    pub async fn resolve_teams(
+        &self,
+        auth: &mut AuthSession<'_>,
+        expected_org: &str,
+        configured_team_keys: &[String],
+        deadline: Instant,
+    ) -> Result<ResolvedTeams, TeamsError> {
+        let accessible = self
+            .list_accessible_teams(auth, expected_org, deadline)
+            .await?;
+        let team_ids = accessible
+            .resolve_keys(configured_team_keys)
+            .map_err(TeamsError::MissingTeams)?;
+        Ok(ResolvedTeams {
+            organization_url_key: accessible.organization_url_key,
+            team_ids,
         })
     }
 
@@ -1652,6 +1688,85 @@ impl LinearClient {
         IssueDetails {
             history,
             attachments,
+        }
+    }
+
+    /// Reads paginated workflow state transitions (`history` with `includeArchived: true`) for one
+    /// Linear issue without requesting pull request attachments (used by access-request checks).
+    pub async fn issue_history(
+        &self,
+        auth: &mut AuthSession<'_>,
+        issue_id: &str,
+        deadline: Instant,
+    ) -> HistoryFetch {
+        if Instant::now() >= deadline {
+            return HistoryFetch::Error {
+                error: SourceError::Unavailable,
+            };
+        }
+        let data: IssueHistoryData = match self
+            .query(
+                auth,
+                QUERY_ISSUE_HISTORY,
+                json!({
+                    "id": issue_id,
+                    "after": Value::Null,
+                }),
+                deadline,
+            )
+            .await
+        {
+            Ok(data) => data,
+            Err(error) => {
+                return HistoryFetch::Error {
+                    error: map_fetch_error(error, true),
+                };
+            }
+        };
+
+        let Some(conn) = data.issue.and_then(|issue| issue.history) else {
+            return HistoryFetch::Error {
+                error: SourceError::InvalidResponse,
+            };
+        };
+        let Some(nodes) = conn.nodes else {
+            return HistoryFetch::Error {
+                error: SourceError::InvalidResponse,
+            };
+        };
+        let mut transitions = Vec::new();
+        if let Err(error) = append_transitions(nodes, &mut transitions) {
+            return HistoryFetch::Error { error };
+        }
+        let mut seen = HashSet::new();
+        match next_cursor(conn.page_info.as_ref(), &mut seen) {
+            Err(error) => HistoryFetch::Error { error },
+            Ok(None) => {
+                transitions.sort_by(|a, b| {
+                    (a.created_at, &a.from_state, &a.to_state).cmp(&(
+                        b.created_at,
+                        &b.from_state,
+                        &b.to_state,
+                    ))
+                });
+                HistoryFetch::Ok { transitions }
+            }
+            Ok(Some(cursor)) => match self
+                .continue_history(auth, issue_id, cursor, &mut transitions, deadline)
+                .await
+            {
+                Ok(()) => {
+                    transitions.sort_by(|a, b| {
+                        (a.created_at, &a.from_state, &a.to_state).cmp(&(
+                            b.created_at,
+                            &b.from_state,
+                            &b.to_state,
+                        ))
+                    });
+                    HistoryFetch::Ok { transitions }
+                }
+                Err(error) => HistoryFetch::Error { error },
+            },
         }
     }
 }

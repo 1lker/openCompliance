@@ -25,10 +25,10 @@ use self::{
         AuthSession, CLIENT_ID, CLIENT_SECRET_FILE, ClientSecret, ORGANIZATION, TOKEN_FILE,
         TokenFailure, WORKSPACE, read_client_secret_file, valid_client_id,
     },
-    client::{API_ORIGIN, ApiToken, LinearClient, TeamsError},
+    client::{API_ORIGIN, AccessibleTeams, ApiToken, LinearClient, TeamsError},
     rules::{
-        AttachmentsFetch, HistoryFetch, Inputs, ObservedTicket, Outcome, Parameters, Receipt,
-        SourceError,
+        AccessParameters, AttachmentsFetch, HistoryFetch, Inputs, ObservedTicket, Outcome,
+        Parameters, Receipt, SourceError,
     },
 };
 use crate::{
@@ -47,7 +47,10 @@ use crate::{
 
 pub use self::{
     auth::{AuthMode, Credentials, SETTINGS},
-    rules::{CATALOG, JUDGE, JUDGE_V1, PARAMETER_INPUTS, PARAMETERS, RULE, RULE_V1},
+    rules::{
+        ACCESS_CATALOG, ACCESS_JUDGE, ACCESS_PARAMETERS, ACCESS_RULE, CATALOG, JUDGE, JUDGE_V1,
+        PARAMETER_INPUTS, PARAMETERS, RULE, RULE_V1, RULES, RuleSettings,
+    },
 };
 
 /// Connector provider identity for Linear.
@@ -356,7 +359,9 @@ impl Failure {
 pub struct RunSummary {
     pub id: i64,
     pub check_id: String,
+    pub access_request_check_id: Option<String>,
     pub outcome: Outcome,
+    pub access_request_outcome: Option<Outcome>,
     pub complete: bool,
 }
 
@@ -364,6 +369,7 @@ pub struct RunSummary {
 pub struct Collected {
     pub started_at: DateTime<Utc>,
     pub settings: Settings,
+    pub access_settings: Settings,
     pub receipt: Receipt,
     pub failure: Option<Failure>,
     pub health: HealthChange,
@@ -375,6 +381,24 @@ fn push_scope(scopes: &mut Vec<String>, scope: &str) {
     }
 }
 
+fn empty_inputs(observed_at: DateTime<Utc>) -> Inputs {
+    Inputs {
+        observed_at,
+        queried: false,
+        listing_error: None,
+        missing_scopes: Vec::new(),
+        missing_teams: Vec::new(),
+        organization_mismatch: false,
+        tickets: Vec::new(),
+    }
+}
+
+fn set_transient_failure(failure: &mut Option<Failure>, candidate: Failure) {
+    if failure.is_none() {
+        *failure = Some(candidate);
+    }
+}
+
 enum LoadedCredential<'a> {
     Static(ApiToken),
     Oauth {
@@ -383,182 +407,297 @@ enum LoadedCredential<'a> {
     },
 }
 
-async fn collect_with_auth(
+#[allow(clippy::too_many_arguments)]
+async fn collect_issues_with_auth(
     config: &Config,
     auth: &mut AuthSession<'_>,
-    parameters: &Parameters,
+    accessible: &AccessibleTeams,
+    team_keys: &[String],
+    ticket_labels: &[String],
+    lookback_days: u32,
+    fetch_attachments: bool,
     started_at: DateTime<Utc>,
     deadline: tokio::time::Instant,
+    auth_revoked: &mut bool,
     inputs: &mut Inputs,
     failure: &mut Option<Failure>,
 ) {
     inputs.queried = true;
-    let team_keys = parameters.team_keys.as_deref().unwrap_or(&[]);
-    let ticket_labels = parameters.ticket_labels.as_deref().unwrap_or(&[]);
-    let lookback_days = parameters.lookback_days.unwrap_or(1);
-
-    match config
-        .client
-        .resolve_teams(auth, config.organization(), team_keys, deadline)
-        .await
-    {
-        Err(TeamsError::OrganizationMismatch) => {
-            inputs.organization_mismatch = true;
-            inputs.listing_error = Some(SourceError::Authentication);
-            *failure = Some(Failure::TokenRefused);
-        }
-        Err(TeamsError::MissingTeams(missing)) => {
+    let team_ids = match accessible.resolve_keys(team_keys) {
+        Ok(ids) => ids,
+        Err(missing) => {
             inputs.missing_teams = missing;
             inputs.listing_error = Some(SourceError::ScopeDenied);
+            return;
+        }
+    };
+
+    let window =
+        ChronoDuration::try_days(i64::from(lookback_days)).unwrap_or_else(ChronoDuration::zero);
+    let skew = ChronoDuration::seconds(i64::from(LEASE_SECONDS));
+    let updated_after = started_at
+        .checked_sub_signed(window)
+        .and_then(|start| start.checked_sub_signed(skew))
+        .unwrap_or(started_at);
+
+    let listing = config
+        .client
+        .list_issues(auth, &team_ids, updated_after, deadline)
+        .await;
+    inputs.listing_error = listing.error;
+
+    match listing.error {
+        Some(SourceError::Authentication) => {
+            *auth_revoked = true;
+            *failure = Some(Failure::TokenRefused);
+        }
+        Some(SourceError::ScopeDenied) => {
+            push_scope(&mut inputs.missing_scopes, rules::READ_SCOPE);
+        }
+        Some(SourceError::RateLimited) if listing.items.is_empty() => {
+            set_transient_failure(failure, Failure::RateLimited);
+        }
+        Some(SourceError::Unavailable) if listing.items.is_empty() => {
+            set_transient_failure(failure, Failure::Unavailable);
+        }
+        _ => {}
+    }
+
+    let team_set: BTreeSet<String> = team_keys.iter().cloned().collect();
+    let label_set: BTreeSet<String> = ticket_labels.iter().cloned().collect();
+
+    for listed in listing.items {
+        let team_norm = listed.team_key.trim().to_ascii_lowercase();
+        if !team_set.contains(&team_norm) {
+            continue;
+        }
+        if !label_set.is_empty()
+            && !listed
+                .labels
+                .iter()
+                .any(|label| label_set.contains(&label.trim().to_ascii_lowercase()))
+        {
+            continue;
+        }
+
+        if *auth_revoked {
+            inputs.tickets.push(ObservedTicket {
+                issue_id: listed.issue_id,
+                identifier: listed.identifier,
+                team_key: listed.team_key,
+                labels: listed.labels,
+                title: listed.title,
+                current_state: listed.current_state,
+                created_at: listed.created_at,
+                completed_at: listed.completed_at,
+                requester: listed.requester,
+                history: HistoryFetch::Error {
+                    error: SourceError::Authentication,
+                },
+                attachments: AttachmentsFetch::NotRequested,
+            });
+            continue;
+        }
+
+        let (history, attachments) = if fetch_attachments {
+            let details = config
+                .client
+                .issue_details(auth, &listed.issue_id, deadline)
+                .await;
+            (details.history, details.attachments)
+        } else {
+            let history = config
+                .client
+                .issue_history(auth, &listed.issue_id, deadline)
+                .await;
+            (history, AttachmentsFetch::NotRequested)
+        };
+
+        for err in [
+            match history {
+                HistoryFetch::Error { error } => Some(error),
+                HistoryFetch::Ok { .. } => None,
+            },
+            match attachments {
+                AttachmentsFetch::Error { error } => Some(error),
+                AttachmentsFetch::NotRequested | AttachmentsFetch::Ok { .. } => None,
+            },
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if err == SourceError::ScopeDenied {
+                push_scope(&mut inputs.missing_scopes, rules::READ_SCOPE);
+            } else if err == SourceError::Authentication {
+                *auth_revoked = true;
+                *failure = Some(Failure::TokenRefused);
+            }
+        }
+
+        inputs.tickets.push(ObservedTicket {
+            issue_id: listed.issue_id,
+            identifier: listed.identifier,
+            team_key: listed.team_key,
+            labels: listed.labels,
+            title: listed.title,
+            current_state: listed.current_state,
+            created_at: listed.created_at,
+            completed_at: listed.completed_at,
+            requester: listed.requester,
+            history,
+            attachments,
+        });
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn collect_all_with_auth(
+    config: &Config,
+    auth: &mut AuthSession<'_>,
+    change_params: Option<&Parameters>,
+    access_params: Option<&AccessParameters>,
+    started_at: DateTime<Utc>,
+    deadline: tokio::time::Instant,
+    change_inputs: &mut Inputs,
+    access_inputs: &mut Inputs,
+    failure: &mut Option<Failure>,
+) {
+    let accessible = match config
+        .client
+        .list_accessible_teams(auth, config.organization(), deadline)
+        .await
+    {
+        Ok(accessible) => accessible,
+        Err(TeamsError::OrganizationMismatch) => {
+            if change_params.is_some() {
+                change_inputs.queried = true;
+                change_inputs.organization_mismatch = true;
+                change_inputs.listing_error = Some(SourceError::Authentication);
+            }
+            if access_params.is_some() {
+                access_inputs.queried = true;
+                access_inputs.organization_mismatch = true;
+                access_inputs.listing_error = Some(SourceError::Authentication);
+            }
+            *failure = Some(Failure::TokenRefused);
+            return;
+        }
+        Err(TeamsError::MissingTeams(_)) => {
+            // `list_accessible_teams` never returns `MissingTeams`; resolved per check below.
+            return;
         }
         Err(TeamsError::Source(error)) => {
-            inputs.listing_error = Some(error);
+            if change_params.is_some() {
+                change_inputs.queried = true;
+                change_inputs.listing_error = Some(error);
+                if error == SourceError::ScopeDenied {
+                    push_scope(&mut change_inputs.missing_scopes, rules::READ_SCOPE);
+                }
+            }
+            if access_params.is_some() {
+                access_inputs.queried = true;
+                access_inputs.listing_error = Some(error);
+                if error == SourceError::ScopeDenied {
+                    push_scope(&mut access_inputs.missing_scopes, rules::READ_SCOPE);
+                }
+            }
             match error {
                 SourceError::Authentication => {
                     *failure = Some(Failure::TokenRefused);
                 }
-                SourceError::ScopeDenied => {
-                    push_scope(&mut inputs.missing_scopes, rules::READ_SCOPE);
-                }
                 SourceError::RateLimited => {
-                    *failure = Some(Failure::RateLimited);
+                    set_transient_failure(failure, Failure::RateLimited);
                 }
                 SourceError::Unavailable => {
-                    *failure = Some(Failure::Unavailable);
+                    set_transient_failure(failure, Failure::Unavailable);
                 }
-                SourceError::PaginationGap | SourceError::InvalidResponse => {}
+                SourceError::ScopeDenied
+                | SourceError::PaginationGap
+                | SourceError::InvalidResponse => {}
             }
+            return;
         }
-        Ok(resolved) => {
-            let window = ChronoDuration::try_days(i64::from(lookback_days))
-                .unwrap_or_else(ChronoDuration::zero);
-            let skew = ChronoDuration::seconds(i64::from(LEASE_SECONDS));
-            let updated_after = started_at
-                .checked_sub_signed(window)
-                .and_then(|start| start.checked_sub_signed(skew))
-                .unwrap_or(started_at);
+    };
 
-            let listing = config
-                .client
-                .list_issues(auth, &resolved.team_ids, updated_after, deadline)
-                .await;
-            inputs.listing_error = listing.error;
+    let mut auth_revoked = false;
 
-            let mut auth_revoked = false;
-            match listing.error {
-                Some(SourceError::Authentication) => {
-                    auth_revoked = true;
-                    *failure = Some(Failure::TokenRefused);
-                }
-                Some(SourceError::ScopeDenied) => {
-                    push_scope(&mut inputs.missing_scopes, rules::READ_SCOPE);
-                }
-                Some(SourceError::RateLimited) if listing.items.is_empty() => {
-                    *failure = Some(Failure::RateLimited);
-                }
-                Some(SourceError::Unavailable) if listing.items.is_empty() => {
-                    *failure = Some(Failure::Unavailable);
-                }
-                _ => {}
-            }
+    if let Some(params) = change_params {
+        let team_keys = params.team_keys.as_deref().unwrap_or(&[]);
+        let ticket_labels = params.ticket_labels.as_deref().unwrap_or(&[]);
+        let lookback_days = params.lookback_days.unwrap_or(1);
+        collect_issues_with_auth(
+            config,
+            auth,
+            &accessible,
+            team_keys,
+            ticket_labels,
+            lookback_days,
+            true,
+            started_at,
+            deadline,
+            &mut auth_revoked,
+            change_inputs,
+            failure,
+        )
+        .await;
+    }
 
-            let team_set: BTreeSet<String> = team_keys.iter().cloned().collect();
-            let label_set: BTreeSet<String> = ticket_labels.iter().cloned().collect();
-
-            for listed in listing.items {
-                let team_norm = listed.team_key.trim().to_ascii_lowercase();
-                if !team_set.contains(&team_norm) {
-                    continue;
-                }
-                if !label_set.is_empty()
-                    && !listed
-                        .labels
-                        .iter()
-                        .any(|label| label_set.contains(&label.trim().to_ascii_lowercase()))
-                {
-                    continue;
-                }
-
-                if auth_revoked {
-                    inputs.tickets.push(ObservedTicket {
-                        issue_id: listed.issue_id,
-                        identifier: listed.identifier,
-                        team_key: listed.team_key,
-                        labels: listed.labels,
-                        title: listed.title,
-                        current_state: listed.current_state,
-                        created_at: listed.created_at,
-                        completed_at: listed.completed_at,
-                        requester: listed.requester,
-                        history: HistoryFetch::Error {
-                            error: SourceError::Authentication,
-                        },
-                        attachments: AttachmentsFetch::NotRequested,
-                    });
-                    continue;
-                }
-
-                let details = config
-                    .client
-                    .issue_details(auth, &listed.issue_id, deadline)
-                    .await;
-
-                for err in [
-                    match details.history {
-                        HistoryFetch::Error { error } => Some(error),
-                        HistoryFetch::Ok { .. } => None,
-                    },
-                    match details.attachments {
-                        AttachmentsFetch::Error { error } => Some(error),
-                        AttachmentsFetch::NotRequested | AttachmentsFetch::Ok { .. } => None,
-                    },
-                ]
-                .into_iter()
-                .flatten()
-                {
-                    if err == SourceError::ScopeDenied {
-                        push_scope(&mut inputs.missing_scopes, rules::READ_SCOPE);
-                    } else if err == SourceError::Authentication {
-                        auth_revoked = true;
-                        *failure = Some(Failure::TokenRefused);
-                    }
-                }
-
-                inputs.tickets.push(ObservedTicket {
-                    issue_id: listed.issue_id,
-                    identifier: listed.identifier,
-                    team_key: listed.team_key,
-                    labels: listed.labels,
-                    title: listed.title,
-                    current_state: listed.current_state,
-                    created_at: listed.created_at,
-                    completed_at: listed.completed_at,
-                    requester: listed.requester,
-                    history: details.history,
-                    attachments: details.attachments,
-                });
-            }
+    if let Some(params) = access_params {
+        if auth_revoked {
+            access_inputs.queried = true;
+            access_inputs.listing_error = Some(SourceError::Authentication);
+        } else {
+            let team_keys = params.team_keys.as_deref().unwrap_or(&[]);
+            let ticket_labels = params.ticket_labels.as_deref().unwrap_or(&[]);
+            let lookback_days = params.lookback_days.unwrap_or(1);
+            collect_issues_with_auth(
+                config,
+                auth,
+                &accessible,
+                team_keys,
+                ticket_labels,
+                lookback_days,
+                false,
+                started_at,
+                deadline,
+                &mut auth_revoked,
+                access_inputs,
+                failure,
+            )
+            .await;
         }
     }
 }
 
-/// Performs one Linear GraphQL collection without database access, evaluating under `settings`
-/// within `deadline`.
+/// Performs one Linear GraphQL collection without database access for the change-approval rule
+/// (leaving access-request settings unset), evaluating under `settings` within `deadline`.
 pub async fn observe(
     config: &Config,
     settings: &Settings,
     deadline: tokio::time::Instant,
 ) -> Collected {
+    observe_all(
+        config,
+        &RuleSettings {
+            change: settings.clone(),
+            access: Settings::defaults(rules::ACCESS_PARAMETERS.parameters),
+        },
+        deadline,
+    )
+    .await
+}
+
+/// Performs one Linear GraphQL collection without database access across both the change-approval
+/// and access-request-approval rules within `deadline`, sharing one credential load, OAuth
+/// session, and accessible-teams listing.
+pub async fn observe_all(
+    config: &Config,
+    settings: &RuleSettings,
+    deadline: tokio::time::Instant,
+) -> Collected {
     let started_at = Utc::now();
-    let mut inputs = Inputs {
-        observed_at: started_at,
-        queried: false,
-        listing_error: None,
-        missing_scopes: Vec::new(),
-        missing_teams: Vec::new(),
-        organization_mismatch: false,
-        tickets: Vec::new(),
-    };
+    let mut change_inputs = empty_inputs(started_at);
+    let mut access_inputs = empty_inputs(started_at);
 
     let loaded = match &config.credentials {
         Credentials::TokenFile { file } => secret_file::read(file)
@@ -578,30 +717,41 @@ pub async fn observe(
     };
 
     let mut failure = None;
-    let parameters = Parameters::from_settings(settings).normalized();
+    let change_params = Parameters::from_settings(&settings.change).normalized();
+    let access_params = AccessParameters::from_settings(&settings.access).normalized();
+    let change_ready =
+        change_params.blocking_keys().is_empty() && change_params.overlapping_states().is_empty();
+    let access_ready =
+        access_params.blocking_keys().is_empty() && access_params.overlapping_states().is_empty();
 
     match loaded {
         None => {
-            inputs.listing_error = Some(SourceError::Authentication);
+            change_inputs.listing_error = Some(SourceError::Authentication);
+            access_inputs.listing_error = Some(SourceError::Authentication);
             failure = Some(Failure::TokenUnreadable);
         }
         Some(credential) => {
-            if parameters.blocking_keys().is_empty() && parameters.overlapping_states().is_empty() {
+            if change_ready || access_ready {
+                let active_change = change_ready.then_some(&change_params);
+                let active_access = access_ready.then_some(&access_params);
                 match credential {
                     LoadedCredential::Static(token) => match token.authorization_header() {
                         Err(_) => {
-                            inputs.listing_error = Some(SourceError::Authentication);
+                            change_inputs.listing_error = Some(SourceError::Authentication);
+                            access_inputs.listing_error = Some(SourceError::Authentication);
                             failure = Some(Failure::TokenUnreadable);
                         }
                         Ok(header) => {
                             let mut auth = AuthSession::from_static(header);
-                            collect_with_auth(
+                            collect_all_with_auth(
                                 config,
                                 &mut auth,
-                                &parameters,
+                                active_change,
+                                active_access,
                                 started_at,
                                 deadline,
-                                &mut inputs,
+                                &mut change_inputs,
+                                &mut access_inputs,
                                 &mut failure,
                             )
                             .await;
@@ -616,32 +766,56 @@ pub async fn observe(
                             Ok(oauth_token) => {
                                 let mut auth =
                                     AuthSession::from_oauth(client_id, &secret, oauth_token);
-                                collect_with_auth(
+                                collect_all_with_auth(
                                     config,
                                     &mut auth,
-                                    &parameters,
+                                    active_change,
+                                    active_access,
                                     started_at,
                                     deadline,
-                                    &mut inputs,
+                                    &mut change_inputs,
+                                    &mut access_inputs,
                                     &mut failure,
                                 )
                                 .await;
                             }
                             Err(TokenFailure::Refused) => {
-                                inputs.listing_error = Some(SourceError::Authentication);
+                                if change_ready {
+                                    change_inputs.listing_error = Some(SourceError::Authentication);
+                                }
+                                if access_ready {
+                                    access_inputs.listing_error = Some(SourceError::Authentication);
+                                }
                                 failure = Some(Failure::TokenRefused);
                             }
                             Err(TokenFailure::ScopeDenied) => {
-                                inputs.queried = true;
-                                inputs.listing_error = Some(SourceError::ScopeDenied);
-                                push_scope(&mut inputs.missing_scopes, rules::READ_SCOPE);
+                                if change_ready {
+                                    change_inputs.queried = true;
+                                    change_inputs.listing_error = Some(SourceError::ScopeDenied);
+                                    push_scope(&mut change_inputs.missing_scopes, rules::READ_SCOPE);
+                                }
+                                if access_ready {
+                                    access_inputs.queried = true;
+                                    access_inputs.listing_error = Some(SourceError::ScopeDenied);
+                                    push_scope(&mut access_inputs.missing_scopes, rules::READ_SCOPE);
+                                }
                             }
                             Err(TokenFailure::RateLimited) => {
-                                inputs.listing_error = Some(SourceError::RateLimited);
+                                if change_ready {
+                                    change_inputs.listing_error = Some(SourceError::RateLimited);
+                                }
+                                if access_ready {
+                                    access_inputs.listing_error = Some(SourceError::RateLimited);
+                                }
                                 failure = Some(Failure::RateLimited);
                             }
                             Err(TokenFailure::Unavailable) => {
-                                inputs.listing_error = Some(SourceError::Unavailable);
+                                if change_ready {
+                                    change_inputs.listing_error = Some(SourceError::Unavailable);
+                                }
+                                if access_ready {
+                                    access_inputs.listing_error = Some(SourceError::Unavailable);
+                                }
                                 failure = Some(Failure::Unavailable);
                             }
                         }
@@ -651,24 +825,34 @@ pub async fn observe(
         }
     }
 
-    inputs.missing_scopes.sort();
-    inputs.missing_scopes.dedup();
-    inputs.missing_teams.sort();
-    inputs.missing_teams.dedup();
-    inputs.observed_at = Utc::now().max(started_at);
-    let health = rules::run_health(&inputs, failure);
-    let receipt = Receipt::new(inputs, settings);
+    for inputs in [&mut change_inputs, &mut access_inputs] {
+        inputs.missing_scopes.sort();
+        inputs.missing_scopes.dedup();
+        inputs.missing_teams.sort();
+        inputs.missing_teams.dedup();
+    }
+    let observed_at = Utc::now().max(started_at);
+    change_inputs.observed_at = observed_at;
+    access_inputs.observed_at = observed_at;
+    let health = rules::run_health_all(&change_inputs, Some(&access_inputs), failure);
+    let receipt = Receipt::new_with_access(
+        change_inputs,
+        &settings.change,
+        access_inputs,
+        &settings.access,
+    );
     Collected {
         started_at,
-        settings: settings.clone(),
+        settings: settings.change.clone(),
+        access_settings: settings.access.clone(),
         receipt,
         failure,
         health,
     }
 }
 
-/// Reads test settings from PostgreSQL, releases the connection, and performs one Linear
-/// collection over HTTPS.
+/// Reads test settings for both Linear rules from PostgreSQL, releases the connection, and
+/// performs one Linear collection over HTTPS.
 pub async fn collect(
     pool: &PgPool,
     config: &Config,
@@ -676,9 +860,14 @@ pub async fn collect(
 ) -> Result<Collected, sqlx::Error> {
     let settings = {
         let mut connection = pool.acquire().await?;
-        test_settings::resolve(&mut connection, &config.workspace, &rules::PARAMETERS).await?
+        let change =
+            test_settings::resolve(&mut connection, &config.workspace, &rules::PARAMETERS).await?;
+        let access =
+            test_settings::resolve(&mut connection, &config.workspace, &rules::ACCESS_PARAMETERS)
+                .await?;
+        RuleSettings { change, access }
     };
-    Ok(observe(config, &settings, deadline).await)
+    Ok(observe_all(config, &settings, deadline).await)
 }
 
 #[derive(Debug)]
@@ -714,13 +903,19 @@ pub struct Claim {
 
 /// Whether a run finished without a connection or provider gap. A check left undecided only by
 /// an unset or overlapping test setting does not mark the run incomplete.
-pub(crate) fn run_complete(collected: &Collected, result: &CheckResult) -> bool {
-    collected.failure.is_none() && result.collection().coverage.complete_for_connection()
+pub(crate) fn run_complete(
+    collected: &Collected,
+    change_result: &CheckResult,
+    access_result: Option<&CheckResult>,
+) -> bool {
+    collected.failure.is_none()
+        && change_result.collection().coverage.complete_for_connection()
+        && access_result.is_none_or(|result| result.collection().coverage.complete_for_connection())
 }
 
-/// Stores one run in the caller's transaction: the contract check record, connection health, full
-/// receipt, and for a manual run its Activity event. Refuses recording if the connector was
-/// disconnected while the run read.
+/// Stores one run in the caller's transaction: both contract check records (change approvals and
+/// access-request approvals), connection health, full receipt, and for a manual run its Activity
+/// event. Refuses recording if the connector was disconnected while the run read.
 pub async fn store_run(
     connection: &mut PgConnection,
     config: &Config,
@@ -742,14 +937,29 @@ pub async fn store_run(
         &collected.settings,
         collected.started_at,
     );
+    let access_result = receipt.access_requests.as_ref().map(|access| {
+        rules::access_result(
+            &config.workspace,
+            config.organization(),
+            &target_name,
+            &access.inputs,
+            &access.assessment,
+            &collected.access_settings,
+            collected.started_at,
+        )
+    });
     let check_id = store::record(connection, &config.workspace, &result).await?;
+    let access_request_check_id = match access_result.as_ref() {
+        Some(access_res) => Some(store::record(connection, &config.workspace, access_res).await?),
+        None => None,
+    };
     health::record_change(connection, &config.workspace, PROVIDER, collected.health).await?;
-    let complete = run_complete(&collected, &result);
+    let complete = run_complete(&collected, &result, access_result.as_ref());
     let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO linear_runs (workspace_id, organization, trigger,
              requested_by_member_id, started_at, finished_at, outcome, complete, failure,
-             check_id, receipt)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+             check_id, access_request_check_id, receipt)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          RETURNING id",
     )
     .bind(&config.workspace)
@@ -765,6 +975,7 @@ pub async fn store_run(
     .bind(complete)
     .bind(collected.failure.map(Failure::as_str))
     .bind(&check_id)
+    .bind(&access_request_check_id)
     .bind(Json(receipt))
     .fetch_one(&mut *connection)
     .await?;
@@ -781,9 +992,66 @@ pub async fn store_run(
     Ok(RunSummary {
         id,
         check_id,
+        access_request_check_id,
         outcome: receipt.assessment.outcome,
+        access_request_outcome: receipt
+            .access_requests
+            .as_ref()
+            .map(|access| access.assessment.outcome),
         complete,
     })
+}
+
+/// Whether the latest recorded run for `(workspace, organization)` reached a decided outcome
+/// (`passed` or `failed`) for `rule_id`, covered the upstream collection scope of that rule's
+/// current settings, and replaying its stored receipt under those settings still reaches a decided
+/// outcome (`passed` or `failed`).
+pub async fn rule_scope_decided(
+    connection: &mut PgConnection,
+    workspace: &str,
+    organization: &str,
+    rule_id: &str,
+) -> Result<bool, sqlx::Error> {
+    let row = sqlx::query_scalar::<_, Json<serde_json::Value>>(
+        "SELECT receipt
+         FROM linear_runs
+         WHERE workspace_id = $1 AND organization = $2
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(organization)
+    .fetch_optional(&mut *connection)
+    .await?;
+    let Some(Json(raw_receipt)) = row else {
+        return Ok(false);
+    };
+    let Ok(receipt) = serde_json::from_value::<Receipt>(raw_receipt) else {
+        return Ok(false);
+    };
+    match rule_id {
+        rules::RULE_ID => {
+            if !matches!(
+                receipt.assessment.outcome,
+                Outcome::Passed | Outcome::Failed
+            ) {
+                return Ok(false);
+            }
+            let settings = test_settings::resolve(connection, workspace, &rules::PARAMETERS).await?;
+            Ok(receipt_decides_under(&receipt, &settings))
+        }
+        rules::ACCESS_RULE_ID => {
+            let Some(access) = receipt.access_requests.as_ref() else {
+                return Ok(false);
+            };
+            if !matches!(access.assessment.outcome, Outcome::Passed | Outcome::Failed) {
+                return Ok(false);
+            }
+            let settings =
+                test_settings::resolve(connection, workspace, &rules::ACCESS_PARAMETERS).await?;
+            Ok(access.decided_under(&settings))
+        }
+        _ => Ok(false),
+    }
 }
 
 /// Pure helper for [`latest_run_decided`]: returns true only when `receipt` was collected over a

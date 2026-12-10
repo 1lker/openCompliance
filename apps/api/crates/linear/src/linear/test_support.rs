@@ -22,8 +22,9 @@ use tokio::net::TcpListener;
 use url::Url;
 
 use super::rules::{
-    APPROVED_STATES, EMERGENCY_LABEL, IMPLEMENTED_STATES, LOOKBACK_DAYS, PARAMETERS,
-    RETROSPECTIVE_APPROVAL_DAYS, TEAM_KEYS, TICKET_LABELS,
+    ACCESS_APPROVED_STATES, ACCESS_LOOKBACK_DAYS, ACCESS_PARAMETERS, ACCESS_TEAM_KEYS,
+    ACCESS_TICKET_LABELS, APPROVED_STATES, EMERGENCY_LABEL, GRANTED_STATES, IMPLEMENTED_STATES,
+    LOOKBACK_DAYS, PARAMETERS, RETROSPECTIVE_APPROVAL_DAYS, TEAM_KEYS, TICKET_LABELS,
 };
 use crate::test_settings::{Settings, Value as SettingValue};
 
@@ -229,6 +230,74 @@ pub fn default_settings() -> Settings {
         Some(vec!["change", "access-request"]),
         Some(vec!["Approved"]),
         Some(vec!["Done", "Deployed"]),
+        Some(30),
+    )
+}
+
+/// Builds a [`Settings`] with all five Linear access-request parameters unset.
+pub fn unset_access_settings() -> Settings {
+    Settings::defaults(ACCESS_PARAMETERS.parameters)
+}
+
+/// Builds normalized [`Settings`] conforming to [`ACCESS_PARAMETERS`].
+pub fn access_settings_with(
+    team_keys: Option<Vec<&str>>,
+    ticket_labels: Option<Vec<&str>>,
+    approved_states: Option<Vec<&str>>,
+    granted_states: Option<Vec<&str>>,
+    lookback_days: Option<u16>,
+) -> Settings {
+    let mut settings = unset_access_settings();
+    if let Some(keys) = team_keys {
+        let names = keys.into_iter().map(str::to_owned).collect();
+        settings = settings.with_for(
+            ACCESS_PARAMETERS.parameters,
+            ACCESS_TEAM_KEYS.key,
+            SettingValue::Names { names },
+        );
+    }
+    if let Some(labels) = ticket_labels {
+        let names = labels.into_iter().map(str::to_owned).collect();
+        settings = settings.with_for(
+            ACCESS_PARAMETERS.parameters,
+            ACCESS_TICKET_LABELS.key,
+            SettingValue::Names { names },
+        );
+    }
+    if let Some(states) = approved_states {
+        let names = states.into_iter().map(str::to_owned).collect();
+        settings = settings.with_for(
+            ACCESS_PARAMETERS.parameters,
+            ACCESS_APPROVED_STATES.key,
+            SettingValue::Names { names },
+        );
+    }
+    if let Some(states) = granted_states {
+        let names = states.into_iter().map(str::to_owned).collect();
+        settings = settings.with_for(
+            ACCESS_PARAMETERS.parameters,
+            GRANTED_STATES.key,
+            SettingValue::Names { names },
+        );
+    }
+    if let Some(days) = lookback_days {
+        settings = settings.with_for(
+            ACCESS_PARAMETERS.parameters,
+            ACCESS_LOOKBACK_DAYS.key,
+            SettingValue::Days { days },
+        );
+    }
+    settings
+}
+
+/// Default valid Linear access-request fixture settings (`IT`, `access-request`, `Approved`,
+/// `Access Granted`, 30-day audit period).
+pub fn default_access_settings() -> Settings {
+    access_settings_with(
+        Some(vec!["IT"]),
+        Some(vec!["access-request"]),
+        Some(vec!["Approved"]),
+        Some(vec!["Access Granted"]),
         Some(30),
     )
 }
@@ -439,6 +508,23 @@ pub fn issue_details_data(
             "attachments": {
                 "nodes": attachment_nodes,
                 "pageInfo": page_info_json(attachments_has_next, attachments_cursor),
+            }
+        }
+    })
+}
+
+pub fn issue_history_data(
+    issue_id: &str,
+    history_nodes: Vec<Value>,
+    history_has_next: bool,
+    history_cursor: Option<&str>,
+) -> Value {
+    json!({
+        "issue": {
+            "id": issue_id,
+            "history": {
+                "nodes": history_nodes,
+                "pageInfo": page_info_json(history_has_next, history_cursor),
             }
         }
     })

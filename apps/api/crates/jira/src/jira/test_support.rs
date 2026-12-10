@@ -22,8 +22,10 @@ use tokio::net::TcpListener;
 use url::Url;
 
 use super::rules::{
-    APPROVED_STATUSES, EMERGENCY_LABEL, IMPLEMENTED_STATUSES, ISSUE_TYPES, LOOKBACK_DAYS,
-    PARAMETERS, PROJECT_KEYS, RETROSPECTIVE_APPROVAL_DAYS,
+    ACCESS_APPROVED_STATUSES, ACCESS_ISSUE_TYPES, ACCESS_LOOKBACK_DAYS, ACCESS_PARAMETERS,
+    ACCESS_PROJECT_KEYS, APPROVED_STATUSES, EMERGENCY_LABEL, GRANTED_STATUSES,
+    IMPLEMENTED_STATUSES, ISSUE_TYPES, LOOKBACK_DAYS, PARAMETERS, PROJECT_KEYS,
+    RETROSPECTIVE_APPROVAL_DAYS,
 };
 use crate::test_settings::{Settings, Value as SettingValue};
 
@@ -223,6 +225,90 @@ pub fn default_settings() -> Settings {
         Some(vec!["CHG"]),
         Some(vec!["Change", "Access Request"]),
         Some(vec!["Done", "Implemented"]),
+        Some(30),
+    )
+}
+
+/// Builds a [`Settings`] with all Jira access-request parameters unset.
+pub fn unset_access_settings() -> Settings {
+    Settings::defaults(ACCESS_PARAMETERS.parameters)
+}
+
+/// Builds normalized [`Settings`] conforming to [`ACCESS_PARAMETERS`].
+pub fn access_settings_with(
+    project_keys: Option<Vec<&str>>,
+    issue_types: Option<Vec<&str>>,
+    granted_statuses: Option<Vec<&str>>,
+    lookback_days: Option<u16>,
+) -> Settings {
+    let mut settings = unset_access_settings();
+    if let Some(keys) = project_keys {
+        let names = keys.into_iter().map(str::to_owned).collect();
+        settings = settings.with_for(
+            ACCESS_PARAMETERS.parameters,
+            ACCESS_PROJECT_KEYS.key,
+            SettingValue::Names { names },
+        );
+    }
+    if let Some(types) = issue_types {
+        let names = types.into_iter().map(str::to_owned).collect();
+        settings = settings.with_for(
+            ACCESS_PARAMETERS.parameters,
+            ACCESS_ISSUE_TYPES.key,
+            SettingValue::Names { names },
+        );
+    }
+    if let Some(statuses) = granted_statuses {
+        let names = statuses.into_iter().map(str::to_owned).collect();
+        settings = settings.with_for(
+            ACCESS_PARAMETERS.parameters,
+            GRANTED_STATUSES.key,
+            SettingValue::Names { names },
+        );
+    }
+    if let Some(days) = lookback_days {
+        settings = settings.with_for(
+            ACCESS_PARAMETERS.parameters,
+            ACCESS_LOOKBACK_DAYS.key,
+            SettingValue::Days { days },
+        );
+    }
+    settings
+}
+
+/// Builds normalized [`Settings`] conforming to [`ACCESS_PARAMETERS`], including optional
+/// `approved_statuses`.
+pub fn access_settings_with_approved(
+    project_keys: Option<Vec<&str>>,
+    issue_types: Option<Vec<&str>>,
+    approved_statuses: Option<Vec<&str>>,
+    granted_statuses: Option<Vec<&str>>,
+    lookback_days: Option<u16>,
+) -> Settings {
+    let mut settings = access_settings_with(
+        project_keys,
+        issue_types,
+        granted_statuses,
+        lookback_days,
+    );
+    if let Some(statuses) = approved_statuses {
+        let names = statuses.into_iter().map(str::to_owned).collect();
+        settings = settings.with_for(
+            ACCESS_PARAMETERS.parameters,
+            ACCESS_APPROVED_STATUSES.key,
+            SettingValue::Names { names },
+        );
+    }
+    settings
+}
+
+/// Default valid Jira access-request fixture settings (`IT`, `Access Request`, `Access Granted`,
+/// 30-day audit period).
+pub fn default_access_settings() -> Settings {
+    access_settings_with(
+        Some(vec!["IT"]),
+        Some(vec!["Access Request"]),
+        Some(vec!["Access Granted"]),
         Some(30),
     )
 }

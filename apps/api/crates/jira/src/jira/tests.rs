@@ -16,21 +16,25 @@ use super::{
         ApiToken, JiraClient, RemoteLinksFetchError, build_jql, parse_atlassian_timestamp,
         parse_cloud_id, parse_site_url, sanitize_pr_url, valid_email,
     },
-    observe,
+    observe, observe_all,
     rules::{
-        self, APPROVED_STATUSES, ApprovalDecision, ApprovalFetch, ApprovalRecord, ApprovalRule,
-        ApproverEntry, CATALOG, ChangelogFetch, EMERGENCY_LABEL, ISSUE_TYPES, Inputs, JUDGE,
-        JUDGE_V1, JudgedInputs, ObservedTicket, Outcome, PARAMETERS, PARAMETERS_V1, Parameters,
+        self, ACCESS_APPROVED_STATUSES, ACCESS_JUDGE, ACCESS_PARAMETERS, ACCESS_RULE,
+        APPROVED_STATUSES, AccessJudgedInputs, AccessParameters, AccessRequestReceipt,
+        ApprovalDecision, ApprovalFetch, ApprovalRecord, ApprovalRule, ApproverEntry, CATALOG,
+        ChangelogFetch, EMERGENCY_LABEL, GRANTED_STATUSES, ISSUE_TYPES, Inputs, JUDGE, JUDGE_V1,
+        JudgedInputs, ObservedTicket, Outcome, PARAMETERS, PARAMETERS_V1, Parameters,
         RETROSPECTIVE_APPROVAL_DAYS, RULE, RULE_V1, RULE_VERSION_V1, Receipt, RemoteLinksFetch,
-        ReplayError, SCHEMA_VERSION, SourceError, StatusTransition, TicketStanding,
+        ReplayError, RuleSettings, SCHEMA_VERSION, SourceError, StatusTransition, TicketStanding,
         valid_jira_name, valid_project_key,
     },
     test_support::{
         ACCOUNT_EMAIL, API_TOKEN, APPROVER_ID, CLOUD_ID, FakeJira, Page, REQUESTER_ID, SITE_URL,
-        approval_entry, approval_page, approver_entry, changelog_page, default_settings,
-        issue_json, issue_json_with_project_type, remotelink_entry, search_page, settings_with,
-        settings_with_approved, status_change_entry, token_file, token_file_with, unset_settings,
-        user_json, with_emergency_settings,
+        access_settings_with, access_settings_with_approved, approval_entry, approval_page,
+        approver_entry, changelog_page, default_access_settings, default_settings, issue_json,
+        issue_json_with_project_type, remotelink_entry, search_page, settings_with,
+        settings_with_approved, status_change_entry, token_file, token_file_with,
+        unset_access_settings, unset_settings, user_json, with_emergency_settings,
+        with_issue_labels,
     },
 };
 use crate::{
@@ -64,7 +68,13 @@ fn verify_portable(workspace: &str, result: &crate::connector_contract::CheckRes
     let bundle = portable::export(workspace, result).unwrap();
     let bytes = serde_json::to_vec(&bundle).unwrap();
     let digest = sha256_hex(&bytes);
-    let verified = portable::verify_judged(&bytes[..], &digest, [RULE], &[JUDGE]).unwrap();
+    let verified = portable::verify_judged(
+        &bytes[..],
+        &digest,
+        [RULE, ACCESS_RULE],
+        &[JUDGE, ACCESS_JUDGE],
+    )
+    .unwrap();
     Outcome::from_contract(verified.outcome)
 }
 
@@ -6772,4 +6782,521 @@ fn emergency_retrospective_approvals_jira_software_half_settings_v1_compat_and_6
             .iter()
             .any(|obs| obs.key == "retrospective-approvals")
     );
+}
+
+#[tokio::test]
+async fn access_request_and_change_filters_isolate_tickets_and_skip_remotelink() {
+    let as_of = Utc::now();
+    let created = as_of - ChronoDuration::hours(6);
+    let approved_at = as_of - ChronoDuration::hours(4);
+    let done_at = as_of - ChronoDuration::hours(2);
+
+    let fake = FakeJira::start().await;
+    fake.set_search(
+        "",
+        vec![Page::ok(search_page(
+            vec![
+                issue_json(
+                    "20001",
+                    "CHG-101",
+                    "CHG",
+                    "Change",
+                    "Deploy payment config",
+                    "Implemented",
+                    Some(user_json(REQUESTER_ID, "Alice Chen")),
+                    Some(user_json(REQUESTER_ID, "Alice Chen")),
+                    created,
+                    done_at,
+                ),
+                issue_json(
+                    "20002",
+                    "IT-201",
+                    "IT",
+                    "Access Request",
+                    "Grant production DB read role",
+                    "Access Granted",
+                    Some(user_json(REQUESTER_ID, "Alice Chen")),
+                    Some(user_json(REQUESTER_ID, "Alice Chen")),
+                    created,
+                    done_at,
+                ),
+            ],
+            Some(true),
+            None,
+        ))],
+    );
+    fake.set_changelog(
+        "CHG-101",
+        0,
+        vec![Page::ok(changelog_page(
+            vec![status_change_entry(
+                done_at,
+                "Approved",
+                "Implemented",
+                Some(user_json(REQUESTER_ID, "Alice Chen")),
+            )],
+            0,
+            1,
+            Some(true),
+        ))],
+    );
+    fake.set_approvals(
+        "CHG-101",
+        0,
+        vec![Page::ok(approval_page(
+            vec![approval_entry(
+                "apr-chg-1",
+                "CAB",
+                "approved",
+                Some(created),
+                Some(approved_at),
+                vec![approver_entry(APPROVER_ID, "Priya Shah", "approved")],
+            )],
+            0,
+            1,
+            Some(true),
+        ))],
+    );
+    fake.set_remote_links(
+        "CHG-101",
+        vec![Page::ok(json!([remotelink_entry(
+            "https://github.com/northwind/infra/pull/701",
+            "PR #701"
+        )]))],
+    );
+
+    fake.set_changelog(
+        "IT-201",
+        0,
+        vec![Page::ok(changelog_page(
+            vec![status_change_entry(
+                done_at,
+                "Approved",
+                "Access Granted",
+                Some(user_json(REQUESTER_ID, "Alice Chen")),
+            )],
+            0,
+            1,
+            Some(true),
+        ))],
+    );
+    fake.set_approvals(
+        "IT-201",
+        0,
+        vec![Page::ok(approval_page(
+            vec![approval_entry(
+                "apr-it-1",
+                "Access Manager",
+                "approved",
+                Some(created),
+                Some(approved_at),
+                vec![approver_entry(APPROVER_ID, "Priya Shah", "approved")],
+            )],
+            0,
+            1,
+            Some(true),
+        ))],
+    );
+
+    let (_dir, path) = token_file();
+    let config = Config::fixture("northwind", fake.origin.clone(), CLOUD_ID, path, None, None);
+    let settings = RuleSettings {
+        change: settings_with(
+            Some(vec!["CHG"]),
+            Some(vec!["Change"]),
+            Some(vec!["Implemented"]),
+            Some(30),
+        ),
+        access: default_access_settings(),
+    };
+
+    let collected = observe_all(&config, &settings, super::deadline()).await;
+    assert!(fake.only_get_requests());
+    assert_eq!(collected.failure, None);
+    assert_eq!(collected.health.state, HealthState::Verified);
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(collected.receipt.assessment.sampled_tickets, 1);
+    assert_eq!(collected.receipt.assessment.tickets[0].key, "CHG-101");
+    assert_eq!(fake.hits("remotelink:CHG-101"), 1);
+    assert_eq!(
+        fake.hits("remotelink:IT-201"),
+        0,
+        "access-request check must not request /remotelink"
+    );
+
+    let access = collected
+        .receipt
+        .access_requests
+        .as_ref()
+        .expect("access sub-receipt recorded");
+    assert_eq!(access.assessment.outcome, Outcome::Passed);
+    assert_eq!(access.assessment.sampled_tickets, 1);
+    assert_eq!(access.assessment.approved, 1);
+    assert_eq!(access.assessment.tickets[0].key, "IT-201");
+    assert_eq!(access.assessment.tickets[0].standing, TicketStanding::Approved);
+    assert!(access.assessment.tickets[0].linked_pull_requests.is_empty());
+    assert_eq!(collected.receipt.replay().unwrap(), collected.receipt.assessment);
+    assert_eq!(access.replay().unwrap(), access.assessment);
+
+    let access_res = rules::access_result(
+        "northwind",
+        CLOUD_ID,
+        "Jira Cloud",
+        &access.inputs,
+        &access.assessment,
+        &collected.access_settings,
+        collected.started_at,
+    );
+    assert_eq!(access_res.collection().rule.id, ACCESS_RULE.id);
+    assert!(
+        !access_res
+            .collection()
+            .run
+            .requested_scope
+            .iter()
+            .any(|scope| scope == "remotelink")
+    );
+    assert_eq!(verify_portable("northwind", &access_res), Outcome::Passed);
+
+    // Configuring ONLY access-request settings (change unset) still verifies connection health.
+    let access_only = RuleSettings {
+        change: unset_settings(),
+        access: default_access_settings(),
+    };
+    let col_access_only = observe_all(&config, &access_only, super::deadline()).await;
+    assert_eq!(col_access_only.health.state, HealthState::Verified);
+    assert!(!col_access_only.receipt.inputs.queried);
+    assert_eq!(
+        col_access_only.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        col_access_only.receipt.assessment.coverage_reasons,
+        vec![CoverageReason::SettingNotSet]
+    );
+    let only_access = col_access_only.receipt.access_requests.as_ref().unwrap();
+    assert!(only_access.inputs.queried);
+    assert_eq!(only_access.assessment.outcome, Outcome::Passed);
+    assert!(col_access_only.receipt.replay().is_ok());
+}
+
+#[tokio::test]
+async fn access_request_post_grant_approval_fails_even_with_emergency_label_and_replay_invariants() {
+    let as_of = Utc::now();
+    let created = as_of - ChronoDuration::hours(6);
+    let granted_at = as_of - ChronoDuration::hours(4);
+    let late_approved_at = as_of - ChronoDuration::hours(2);
+
+    // 1. Even with emergency_label + retrospective_approval_days enabled on change settings, a
+    //    labeled access request approved after access was granted MUST fail as ApprovedAfterGrant.
+    let fake = FakeJira::start().await;
+    fake.set_search(
+        "",
+        vec![Page::ok(search_page(
+            vec![with_issue_labels(
+                issue_json(
+                    "20010",
+                    "IT-210",
+                    "IT",
+                    "Access Request",
+                    "Emergency root SSH access",
+                    "Access Granted",
+                    Some(user_json(REQUESTER_ID, "Alice Chen")),
+                    Some(user_json(REQUESTER_ID, "Alice Chen")),
+                    created,
+                    granted_at,
+                ),
+                vec!["emergency"],
+            )],
+            Some(true),
+            None,
+        ))],
+    );
+    fake.set_changelog(
+        "IT-210",
+        0,
+        vec![Page::ok(changelog_page(
+            vec![status_change_entry(
+                granted_at,
+                "In Progress",
+                "Access Granted",
+                Some(user_json(REQUESTER_ID, "Alice Chen")),
+            )],
+            0,
+            1,
+            Some(true),
+        ))],
+    );
+    fake.set_approvals(
+        "IT-210",
+        0,
+        vec![Page::ok(approval_page(
+            vec![approval_entry(
+                "apr-it-210",
+                "Access Manager",
+                "approved",
+                Some(granted_at),
+                Some(late_approved_at),
+                vec![approver_entry(APPROVER_ID, "Priya Shah", "approved")],
+            )],
+            0,
+            1,
+            Some(true),
+        ))],
+    );
+
+    let (_dir, path) = token_file();
+    let config = Config::fixture("northwind", fake.origin.clone(), CLOUD_ID, path, None, None);
+    let settings = RuleSettings {
+        change: with_emergency_settings(default_settings(), Some("emergency"), Some(7)),
+        access: default_access_settings(),
+    };
+    let collected = observe_all(&config, &settings, super::deadline()).await;
+    let access = collected.receipt.access_requests.as_ref().unwrap();
+    assert_eq!(access.assessment.outcome, Outcome::Failed);
+    assert_eq!(access.assessment.approved, 0);
+    assert_eq!(access.assessment.retrospectively_approved, 0);
+    assert_eq!(access.assessment.emergency_pending, 0);
+    assert_eq!(access.assessment.approved_after_implementation, 0);
+    assert_eq!(access.assessment.approved_after_grant, 1);
+    assert_eq!(
+        access.assessment.tickets[0].standing,
+        TicketStanding::ApprovedAfterGrant
+    );
+    assert_eq!(access.assessment.tickets_without_approval, vec!["IT-210"]);
+    let access_res = rules::access_result(
+        "northwind",
+        CLOUD_ID,
+        "Jira Cloud",
+        &access.inputs,
+        &access.assessment,
+        &collected.access_settings,
+        collected.started_at,
+    );
+    assert_eq!(verify_portable("northwind", &access_res), Outcome::Failed);
+
+    // 2. Non-service_desk workflow transitions: unset approved_statuses -> SettingNotSet;
+    //    overlapping approved_statuses/granted_statuses -> OverlappingSettings; valid workflow
+    //    transition passes; reopen without fresh approval fails.
+    let sw_ticket = ObservedTicket {
+        issue_id: "30001".to_owned(),
+        key: "SEC-301".to_owned(),
+        project_key: "SEC".to_owned(),
+        project_type_key: Some("software".to_owned()),
+        issue_type: "Access Request".to_owned(),
+        labels: Vec::new(),
+        title: "Provision warehouse role".to_owned(),
+        current_status: "Access Granted".to_owned(),
+        created_at: Some(created),
+        updated_at: Some(granted_at),
+        requester: Some(rules::Actor {
+            account_id: REQUESTER_ID.to_owned(),
+            display_name: Some("Alice Chen".to_owned()),
+        }),
+        changelog: ChangelogFetch::Ok {
+            transitions: vec![
+                StatusTransition {
+                    created_at: created + ChronoDuration::hours(1),
+                    from_status: Some("Open".to_owned()),
+                    to_status: Some("Approved".to_owned()),
+                    author: Some(rules::Actor {
+                        account_id: APPROVER_ID.to_owned(),
+                        display_name: Some("Priya Shah".to_owned()),
+                    }),
+                },
+                StatusTransition {
+                    created_at: granted_at,
+                    from_status: Some("Approved".to_owned()),
+                    to_status: Some("Access Granted".to_owned()),
+                    author: Some(rules::Actor {
+                        account_id: REQUESTER_ID.to_owned(),
+                        display_name: Some("Alice Chen".to_owned()),
+                    }),
+                },
+            ],
+        },
+        approvals: ApprovalFetch::NotRequested,
+        remote_links: RemoteLinksFetch::NotRequested,
+    };
+    let sw_inputs = Inputs {
+        observed_at: as_of,
+        queried: true,
+        listing_error: None,
+        missing_scopes: Vec::new(),
+        tickets: vec![sw_ticket.clone()],
+    };
+    let sw_unset_approved = access_settings_with(
+        Some(vec!["SEC"]),
+        Some(vec!["Access Request"]),
+        Some(vec!["Access Granted"]),
+        Some(30),
+    );
+    let assess_missing = rules::assess_access(&sw_inputs, &sw_unset_approved);
+    assert_eq!(assess_missing.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        assess_missing.coverage_reasons,
+        vec![CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        assess_missing.missing_parameters,
+        vec![ACCESS_APPROVED_STATUSES.key]
+    );
+
+    let sw_overlap = access_settings_with_approved(
+        Some(vec!["SEC"]),
+        Some(vec!["Access Request"]),
+        Some(vec!["Approved", "Access Granted"]),
+        Some(vec!["Access Granted"]),
+        Some(30),
+    );
+    let assess_overlap = rules::assess_access(&sw_inputs, &sw_overlap);
+    assert_eq!(assess_overlap.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        assess_overlap.coverage_reasons,
+        vec![CoverageReason::OverlappingSettings]
+    );
+    assert!(assess_overlap.missing_parameters.is_empty());
+    let overlap_res = rules::access_result(
+        "northwind",
+        CLOUD_ID,
+        "Jira Cloud",
+        &sw_inputs,
+        &assess_overlap,
+        &sw_overlap,
+        created,
+    );
+    assert_eq!(
+        overlap_res.overlapping_settings(),
+        &[
+            ACCESS_APPROVED_STATUSES.key.to_owned(),
+            GRANTED_STATUSES.key.to_owned()
+        ]
+    );
+    assert!(overlap_res.blocking_settings().is_empty());
+
+    let sw_ok = access_settings_with_approved(
+        Some(vec!["SEC"]),
+        Some(vec!["Access Request"]),
+        Some(vec!["Approved"]),
+        Some(vec!["Access Granted"]),
+        Some(30),
+    );
+    let sw_receipt = AccessRequestReceipt::new(sw_inputs, &sw_ok);
+    assert_eq!(sw_receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(sw_receipt.replay().unwrap(), sw_receipt.assessment);
+
+    // Reopen cycle without fresh approval fails.
+    let mut reopened = sw_ticket;
+    if let ChangelogFetch::Ok { transitions } = &mut reopened.changelog {
+        transitions.push(StatusTransition {
+            created_at: granted_at + ChronoDuration::minutes(30),
+            from_status: Some("Access Granted".to_owned()),
+            to_status: Some("Reopened".to_owned()),
+            author: Some(rules::Actor {
+                account_id: REQUESTER_ID.to_owned(),
+                display_name: Some("Alice Chen".to_owned()),
+            }),
+        });
+        transitions.push(StatusTransition {
+            created_at: granted_at + ChronoDuration::hours(1),
+            from_status: Some("Reopened".to_owned()),
+            to_status: Some("Access Granted".to_owned()),
+            author: Some(rules::Actor {
+                account_id: REQUESTER_ID.to_owned(),
+                display_name: Some("Alice Chen".to_owned()),
+            }),
+        });
+    }
+    let reopened_inputs = Inputs {
+        observed_at: as_of,
+        queried: true,
+        listing_error: None,
+        missing_scopes: Vec::new(),
+        tickets: vec![reopened],
+    };
+    let reopened_assess = rules::assess_access(&reopened_inputs, &sw_ok);
+    assert_eq!(reopened_assess.outcome, Outcome::Failed);
+    assert_eq!(
+        reopened_assess.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+
+    // Zero granted access tickets stay InsufficientEvidence.
+    let empty_inputs = Inputs {
+        observed_at: as_of,
+        queried: true,
+        listing_error: None,
+        missing_scopes: Vec::new(),
+        tickets: Vec::new(),
+    };
+    assert_eq!(
+        rules::assess_access(&empty_inputs, &sw_ok).outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // 3. Historical pre-IAN-594 Receipt JSON (no accessRequests field) deserializes and replays.
+    let legacy_receipt = Receipt::new(empty_inputs.clone(), &unset_settings());
+    let mut legacy_json = serde_json::to_value(&legacy_receipt).unwrap();
+    assert!(legacy_json.get("accessRequests").is_none());
+    legacy_json.as_object_mut().unwrap().remove("accessRequests");
+    let decoded_legacy: Receipt = serde_json::from_value(legacy_json).unwrap();
+    assert!(decoded_legacy.access_requests.is_none());
+    assert!(decoded_legacy.replay().is_ok());
+
+    // Tampering with Receipt.access_requests fails Receipt::replay().
+    let mut tampered = collected.receipt.clone();
+    tampered
+        .access_requests
+        .as_mut()
+        .unwrap()
+        .assessment
+        .outcome = Outcome::Passed;
+    assert_eq!(tampered.replay(), Err(ReplayError::Diverged));
+
+    // 4. AccessJudgedInputs rejects inconsistent sums & overflow, and AccessParameters::covers
+    //    enforces project/type/granted_statuses/lookback_days coverage.
+    let bad_access_judged = AccessJudgedInputs {
+        judged: true,
+        sampled_tickets: 1,
+        approved: 1,
+        self_approved: 1,
+        unapproved: 0,
+        approved_after_grant: 0,
+        undecided: 0,
+        jsm_approval_tickets: 1,
+        workflow_transition_tickets: 0,
+    };
+    assert!(!bad_access_judged.consistent());
+    assert_eq!(
+        bad_access_judged.outcome(&AccessParameters::from_settings(&sw_ok)),
+        None
+    );
+    let stored = AccessParameters::from_settings(&sw_ok);
+    let narrower = AccessParameters::from_settings(&access_settings_with_approved(
+        Some(vec!["SEC"]),
+        Some(vec!["Access Request"]),
+        Some(vec!["Approved"]),
+        Some(vec!["Access Granted"]),
+        Some(14),
+    ));
+    let wider_project = AccessParameters::from_settings(&access_settings_with_approved(
+        Some(vec!["SEC", "IT"]),
+        Some(vec!["Access Request"]),
+        Some(vec!["Approved"]),
+        Some(vec!["Access Granted"]),
+        Some(30),
+    ));
+    let wider_granted = AccessParameters::from_settings(&access_settings_with_approved(
+        Some(vec!["SEC"]),
+        Some(vec!["Access Request"]),
+        Some(vec!["Approved"]),
+        Some(vec!["Access Granted", "Done"]),
+        Some(30),
+    ));
+    let unset_access = AccessParameters::from_settings(&unset_access_settings());
+    assert!(stored.covers(&narrower));
+    assert!(!stored.covers(&wider_project));
+    assert!(!stored.covers(&wider_granted));
+    assert!(!stored.covers(&unset_access));
+    assert_eq!(ACCESS_PARAMETERS.rule_id, ACCESS_RULE.id);
 }

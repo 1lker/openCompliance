@@ -595,7 +595,9 @@ pub const SHIPPED: &[CatalogRule] = &[
     bamboohr::CATALOG,
     deel::CATALOG,
     jira::CATALOG,
+    jira::ACCESS_CATALOG,
     linear::CATALOG,
+    linear::ACCESS_CATALOG,
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -645,8 +647,10 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::deel::RULE,
         crate::jira::RULE,
         crate::jira::RULE_V1,
+        crate::jira::ACCESS_RULE,
         crate::linear::RULE,
         crate::linear::RULE_V1,
+        crate::linear::ACCESS_RULE,
     ])
     .chain(pagerduty_connector::RULES)
     .chain([slack::LEAVERS_DEACTIVATED])
@@ -690,7 +694,9 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
             crate::knowbe4::PARAMETERS,
             crate::onepassword::PARAMETERS,
             crate::jira::PARAMETERS,
+            crate::jira::ACCESS_PARAMETERS,
             crate::linear::PARAMETERS,
+            crate::linear::ACCESS_PARAMETERS,
             slack::LEAVERS_PARAMETERS,
         ])
         .chain(google_directory::essential_eight::PARAMETERS)
@@ -761,8 +767,10 @@ pub fn replay_judges() -> Vec<Judge> {
             crate::onepassword::JUDGE,
             crate::jira::JUDGE,
             crate::jira::JUDGE_V1,
+            crate::jira::ACCESS_JUDGE,
             crate::linear::JUDGE,
             crate::linear::JUDGE_V1,
+            crate::linear::ACCESS_JUDGE,
             slack::LEAVERS_JUDGE,
         ])
         .chain(google_directory::essential_eight::JUDGES)

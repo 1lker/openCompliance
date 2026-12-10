@@ -17,20 +17,23 @@ use super::{
         QUERY_ISSUE_LABELS, QUERY_ISSUES, TokenParseError, parse_linear_timestamp,
         parse_organization, parse_reset_header, sanitize_attachment_pr_url,
     },
-    observe, receipt_decides_under,
+    observe, observe_all, receipt_decides_under,
     rules::{
-        self, APPROVED_STATES, Actor, AttachmentsFetch, CATALOG, EMERGENCY_LABEL, HistoryFetch,
+        self, ACCESS_APPROVED_STATES, ACCESS_JUDGE, ACCESS_PARAMETERS, ACCESS_RULE,
+        APPROVED_STATES, AccessJudgedInputs, AccessParameters, AccessRequestReceipt, Actor,
+        AttachmentsFetch, CATALOG, EMERGENCY_LABEL, GRANTED_STATES, HistoryFetch,
         IMPLEMENTED_STATES, Inputs, JUDGE, JUDGE_V1, JudgedInputs, ObservedTicket, Outcome,
         PARAMETERS, PARAMETERS_V1, Parameters, RETROSPECTIVE_APPROVAL_DAYS, RULE, RULE_V1,
-        RULE_VERSION_V1, Receipt, ReplayError, SourceError, StateTransition, TICKET_LABELS,
-        TicketStanding, valid_team_key,
+        RULE_VERSION_V1, Receipt, ReplayError, RuleSettings, SourceError, StateTransition,
+        TICKET_LABELS, TicketStanding, valid_team_key,
     },
     test_support::{
         APPROVER_ID, CLIENT_ID, CLIENT_SECRET, CREATOR_ID, FakeLinear, OAUTH_TOKEN, ORGANIZATION,
-        Page, PageBody, attachment_json, client_secret_file, client_secret_file_with,
-        default_settings, issue_details_data, issue_json, issue_json_with_labels_page, issues_data,
-        linear_ts, page_info_json, query_field_includes_archived, settings_with,
-        state_transition_json, team_json, teams_data, token_file, token_file_with, unset_settings,
+        Page, PageBody, access_settings_with, attachment_json, client_secret_file,
+        client_secret_file_with, default_access_settings, default_settings, issue_details_data,
+        issue_history_data, issue_json, issue_json_with_labels_page, issues_data, linear_ts,
+        page_info_json, query_field_includes_archived, settings_with, state_transition_json,
+        team_json, teams_data, token_file, token_file_with, unset_access_settings, unset_settings,
         user_json, with_archived_at, with_emergency_settings,
     },
 };
@@ -68,7 +71,13 @@ fn verify_portable(workspace: &str, result: &crate::connector_contract::CheckRes
     let record = portable::export(workspace, result).unwrap();
     let bytes = serde_json::to_vec(&record).unwrap();
     let digest = sha256_hex(&bytes);
-    let verified = portable::verify_judged(&bytes[..], &digest, [RULE], &[JUDGE]).unwrap();
+    let verified = portable::verify_judged(
+        &bytes[..],
+        &digest,
+        [RULE, ACCESS_RULE],
+        &[JUDGE, ACCESS_JUDGE],
+    )
+    .unwrap();
     Outcome::from_contract(verified.outcome)
 }
 
@@ -4692,4 +4701,486 @@ async fn emergency_retrospective_approvals_linear_live_matrix_half_settings_v1_c
             .iter()
             .any(|obs| obs.key == "retrospective-approvals")
     );
+}
+
+#[tokio::test]
+async fn access_request_and_change_filters_isolate_teams_and_skip_attachments() {
+    let as_of = Utc::now();
+    let created = as_of - ChronoDuration::hours(6);
+    let approved_at = as_of - ChronoDuration::hours(4);
+    let done_at = as_of - ChronoDuration::hours(2);
+
+    let fake = FakeLinear::start().await;
+    fake.set_teams(
+        "",
+        vec![Page::data(teams_data(
+            ORGANIZATION,
+            vec![
+                team_json("team-eng-1", "ENG", "Engineering"),
+                team_json("team-it-1", "IT", "IT Operations"),
+            ],
+            false,
+            None,
+        ))],
+    );
+    fake.set_issues(
+        "",
+        vec![Page::data(issues_data(
+            vec![
+                issue_json(
+                    "iss-101",
+                    "ENG-101",
+                    "team-eng-1",
+                    "ENG",
+                    "Rotate signing key",
+                    "Deployed",
+                    Some(user_json(CREATOR_ID, "Alice Chen")),
+                    created,
+                    Some(done_at),
+                    vec!["change"],
+                ),
+                with_archived_at(
+                    issue_json(
+                        "iss-201",
+                        "IT-201",
+                        "team-it-1",
+                        "IT",
+                        "Grant production billing role",
+                        "Access Granted",
+                        Some(user_json(CREATOR_ID, "Alice Chen")),
+                        created,
+                        Some(done_at),
+                        vec!["access-request"],
+                    ),
+                    done_at,
+                ),
+            ],
+            false,
+            None,
+        ))],
+    );
+    fake.set_issue_details(
+        "iss-101",
+        vec![Page::data(issue_details_data(
+            "iss-101",
+            vec![
+                state_transition_json(
+                    "h-1",
+                    approved_at,
+                    Some("In Review"),
+                    Some("Approved"),
+                    Some(user_json(APPROVER_ID, "Priya Shah")),
+                ),
+                state_transition_json(
+                    "h-2",
+                    done_at,
+                    Some("Approved"),
+                    Some("Deployed"),
+                    Some(user_json(CREATOR_ID, "Alice Chen")),
+                ),
+            ],
+            false,
+            None,
+            vec![attachment_json(
+                "att-1",
+                "https://github.com/northwind/platform/pull/91",
+                Some("PR #91"),
+                Some("github"),
+            )],
+            false,
+            None,
+        ))],
+    );
+    fake.set_issue_history(
+        "iss-201",
+        "",
+        vec![Page::data(issue_history_data(
+            "iss-201",
+            vec![
+                state_transition_json(
+                    "h-201-1",
+                    approved_at,
+                    Some("In Review"),
+                    Some("Approved"),
+                    Some(user_json(APPROVER_ID, "Priya Shah")),
+                ),
+                state_transition_json(
+                    "h-201-2",
+                    done_at,
+                    Some("Approved"),
+                    Some("Access Granted"),
+                    Some(user_json(CREATOR_ID, "Alice Chen")),
+                ),
+            ],
+            false,
+            None,
+        ))],
+    );
+
+    let (_dir, path) = token_file();
+    let config = Config::fixture("northwind", fake.origin.clone(), ORGANIZATION, path);
+    let settings = RuleSettings {
+        change: settings_with(
+            Some(vec!["ENG"]),
+            Some(vec!["change"]),
+            Some(vec!["Approved"]),
+            Some(vec!["Deployed"]),
+            Some(30),
+        ),
+        access: default_access_settings(),
+    };
+
+    let collected = observe_all(&config, &settings, super::deadline()).await;
+    assert!(fake.only_read_only_metadata_queries());
+    assert_eq!(
+        fake.hits("teams:"),
+        1,
+        "accessible teams must be listed once per run"
+    );
+    assert_eq!(fake.hits("details:iss-101"), 1);
+    assert_eq!(
+        fake.hits("details:iss-201"),
+        0,
+        "access-request check must not query issue attachments"
+    );
+    assert_eq!(fake.hits("history:iss-201:"), 1);
+
+    assert_eq!(collected.failure, None);
+    assert_eq!(collected.health.state, HealthState::Verified);
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(collected.receipt.assessment.sampled_tickets, 1);
+    assert_eq!(collected.receipt.assessment.tickets[0].identifier, "ENG-101");
+
+    let access = collected
+        .receipt
+        .access_requests
+        .as_ref()
+        .expect("access sub-receipt recorded");
+    assert_eq!(access.assessment.outcome, Outcome::Passed);
+    assert_eq!(access.assessment.sampled_tickets, 1);
+    assert_eq!(access.assessment.approved, 1);
+    assert_eq!(access.assessment.tickets[0].identifier, "IT-201");
+    assert_eq!(
+        access.assessment.tickets[0].standing,
+        TicketStanding::Approved
+    );
+    assert!(access.assessment.tickets[0].linked_pull_requests.is_empty());
+    assert_eq!(
+        access.inputs.tickets[0].attachments,
+        AttachmentsFetch::NotRequested
+    );
+    assert_eq!(collected.receipt.replay().unwrap(), collected.receipt.assessment);
+    assert_eq!(access.replay().unwrap(), access.assessment);
+
+    let access_res = rules::access_result(
+        "northwind",
+        ORGANIZATION,
+        "Linear",
+        &access.inputs,
+        &access.assessment,
+        &collected.access_settings,
+        collected.started_at,
+    );
+    assert_eq!(access_res.collection().rule.id, ACCESS_RULE.id);
+    assert_eq!(
+        access_res.collection().run.requested_scope,
+        vec!["history", "issues", "organization", "teams"]
+    );
+    assert_eq!(verify_portable("northwind", &access_res), Outcome::Passed);
+}
+
+#[tokio::test]
+async fn access_request_private_team_isolation_post_grant_failure_overlap_and_replay_invariants() {
+    let as_of = Utc::now();
+    let created = as_of - ChronoDuration::hours(6);
+    let granted_at = as_of - ChronoDuration::hours(4);
+    let late_approved_at = as_of - ChronoDuration::hours(2);
+
+    // 1. Missing private team on access check does NOT prevent change check from passing.
+    let fake = FakeLinear::start().await;
+    fake.serve_approved(as_of);
+    let (_dir, path) = token_file();
+    let config = Config::fixture("northwind", fake.origin.clone(), ORGANIZATION, path);
+    let private_access = RuleSettings {
+        change: default_settings(),
+        access: access_settings_with(
+            Some(vec!["SEC-PRIV"]),
+            Some(vec!["access-request"]),
+            Some(vec!["Approved"]),
+            Some(vec!["Access Granted"]),
+            Some(30),
+        ),
+    };
+    let col_priv = observe_all(&config, &private_access, super::deadline()).await;
+    assert_eq!(col_priv.receipt.assessment.outcome, Outcome::Passed);
+    let access_priv = col_priv.receipt.access_requests.as_ref().unwrap();
+    assert_eq!(access_priv.inputs.missing_teams, vec!["sec-priv"]);
+    assert_eq!(
+        access_priv.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        access_priv.assessment.coverage_reasons,
+        vec![CoverageReason::MissingPermission]
+    );
+    assert_eq!(col_priv.health.state, HealthState::Degraded);
+    assert_eq!(col_priv.health.reason, Some(CoverageReason::MissingPermission));
+
+    // 2. Access-only configured keeps health Verified; emergency-labeled access request approved
+    //    after Access Granted MUST fail as ApprovedAfterGrant even if change check has emergency
+    //    retrospective approval enabled.
+    let fake2 = FakeLinear::start().await;
+    fake2.set_teams(
+        "",
+        vec![Page::data(teams_data(
+            ORGANIZATION,
+            vec![team_json("team-it-1", "IT", "IT")],
+            false,
+            None,
+        ))],
+    );
+    fake2.set_issues(
+        "",
+        vec![Page::data(issues_data(
+            vec![issue_json(
+                "iss-210",
+                "IT-210",
+                "team-it-1",
+                "IT",
+                "Emergency prod admin grant",
+                "Approved",
+                Some(user_json(CREATOR_ID, "Alice Chen")),
+                created,
+                Some(granted_at),
+                vec!["access-request", "emergency"],
+            )],
+            false,
+            None,
+        ))],
+    );
+    fake2.set_issue_history(
+        "iss-210",
+        "",
+        vec![Page::data(issue_history_data(
+            "iss-210",
+            vec![
+                state_transition_json(
+                    "h-210-1",
+                    granted_at,
+                    Some("In Progress"),
+                    Some("Access Granted"),
+                    Some(user_json(CREATOR_ID, "Alice Chen")),
+                ),
+                state_transition_json(
+                    "h-210-2",
+                    late_approved_at,
+                    Some("Access Granted"),
+                    Some("Approved"),
+                    Some(user_json(APPROVER_ID, "Priya Shah")),
+                ),
+            ],
+            false,
+            None,
+        ))],
+    );
+    let (_dir2, path2) = token_file();
+    let config2 = Config::fixture("northwind", fake2.origin.clone(), ORGANIZATION, path2);
+    let access_only_emg = RuleSettings {
+        change: with_emergency_settings(unset_settings(), Some("emergency"), Some(7)),
+        access: default_access_settings(),
+    };
+    let col_emg = observe_all(&config2, &access_only_emg, super::deadline()).await;
+    assert_eq!(col_emg.health.state, HealthState::Verified);
+    assert!(!col_emg.receipt.inputs.queried);
+    let access_emg = col_emg.receipt.access_requests.as_ref().unwrap();
+    assert!(access_emg.inputs.queried);
+    assert_eq!(access_emg.assessment.outcome, Outcome::Failed);
+    assert_eq!(access_emg.assessment.approved, 0);
+    assert_eq!(access_emg.assessment.retrospectively_approved, 0);
+    assert_eq!(access_emg.assessment.emergency_pending, 0);
+    assert_eq!(access_emg.assessment.approved_after_implementation, 0);
+    assert_eq!(access_emg.assessment.approved_after_grant, 1);
+    assert_eq!(
+        access_emg.assessment.tickets[0].standing,
+        TicketStanding::ApprovedAfterGrant
+    );
+    assert_eq!(access_emg.assessment.tickets_without_approval, vec!["IT-210"]);
+    let access_res = rules::access_result(
+        "northwind",
+        ORGANIZATION,
+        "Linear",
+        &access_emg.inputs,
+        &access_emg.assessment,
+        &col_emg.access_settings,
+        col_emg.started_at,
+    );
+    assert_eq!(verify_portable("northwind", &access_res), Outcome::Failed);
+
+    // 3. Overlapping approved_states and granted_states -> OverlappingSettings (not SettingNotSet).
+    let overlap_settings = access_settings_with(
+        Some(vec!["IT"]),
+        Some(vec!["access-request"]),
+        Some(vec!["Approved", "Access Granted"]),
+        Some(vec!["Access Granted"]),
+        Some(30),
+    );
+    let overlap_assess = rules::assess_access(&access_emg.inputs, &overlap_settings);
+    assert_eq!(overlap_assess.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        overlap_assess.coverage_reasons,
+        vec![CoverageReason::OverlappingSettings]
+    );
+    assert!(overlap_assess.missing_parameters.is_empty());
+    let overlap_res = rules::access_result(
+        "northwind",
+        ORGANIZATION,
+        "Linear",
+        &access_emg.inputs,
+        &overlap_assess,
+        &overlap_settings,
+        created,
+    );
+    assert_eq!(
+        overlap_res.overlapping_settings(),
+        &[
+            ACCESS_APPROVED_STATES.key.to_owned(),
+            GRANTED_STATES.key.to_owned()
+        ]
+    );
+    assert!(overlap_res.blocking_settings().is_empty());
+
+    // 4. Reopen without fresh pre-grant approval fails; historical pre-IAN-594 Receipt JSON
+    //    deserializes & replays; tampering with Receipt.access_requests fails Receipt::replay().
+    let reopened_inputs = Inputs {
+        observed_at: as_of,
+        queried: true,
+        listing_error: None,
+        missing_scopes: Vec::new(),
+        missing_teams: Vec::new(),
+        organization_mismatch: false,
+        tickets: vec![ObservedTicket {
+            issue_id: "iss-reopen".to_owned(),
+            identifier: "IT-211".to_owned(),
+            team_key: "IT".to_owned(),
+            labels: vec!["access-request".to_owned()],
+            title: "Reopened access request".to_owned(),
+            current_state: "Access Granted".to_owned(),
+            created_at: Some(created),
+            completed_at: Some(granted_at + ChronoDuration::hours(1)),
+            requester: Some(Actor {
+                id: CREATOR_ID.to_owned(),
+                name: Some("Alice Chen".to_owned()),
+            }),
+            history: HistoryFetch::Ok {
+                transitions: vec![
+                    StateTransition {
+                        created_at: created + ChronoDuration::hours(1),
+                        from_state: Some("In Review".to_owned()),
+                        to_state: Some("Approved".to_owned()),
+                        actor: Some(Actor {
+                            id: APPROVER_ID.to_owned(),
+                            name: Some("Priya Shah".to_owned()),
+                        }),
+                    },
+                    StateTransition {
+                        created_at: granted_at,
+                        from_state: Some("Approved".to_owned()),
+                        to_state: Some("Access Granted".to_owned()),
+                        actor: Some(Actor {
+                            id: CREATOR_ID.to_owned(),
+                            name: Some("Alice Chen".to_owned()),
+                        }),
+                    },
+                    StateTransition {
+                        created_at: granted_at + ChronoDuration::minutes(30),
+                        from_state: Some("Access Granted".to_owned()),
+                        to_state: Some("In Progress".to_owned()),
+                        actor: Some(Actor {
+                            id: CREATOR_ID.to_owned(),
+                            name: Some("Alice Chen".to_owned()),
+                        }),
+                    },
+                    StateTransition {
+                        created_at: granted_at + ChronoDuration::hours(1),
+                        from_state: Some("In Progress".to_owned()),
+                        to_state: Some("Access Granted".to_owned()),
+                        actor: Some(Actor {
+                            id: CREATOR_ID.to_owned(),
+                            name: Some("Alice Chen".to_owned()),
+                        }),
+                    },
+                ],
+            },
+            attachments: AttachmentsFetch::NotRequested,
+        }],
+    };
+    let reopen_receipt = AccessRequestReceipt::new(reopened_inputs, &default_access_settings());
+    assert_eq!(reopen_receipt.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        reopen_receipt.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+    assert_eq!(reopen_receipt.replay().unwrap(), reopen_receipt.assessment);
+
+    let legacy_receipt = Receipt::new(col_emg.receipt.inputs.clone(), &unset_settings());
+    let mut legacy_json = serde_json::to_value(&legacy_receipt).unwrap();
+    assert!(legacy_json.get("accessRequests").is_none());
+    legacy_json.as_object_mut().unwrap().remove("accessRequests");
+    let decoded_legacy: Receipt = serde_json::from_value(legacy_json).unwrap();
+    assert!(decoded_legacy.access_requests.is_none());
+    assert!(decoded_legacy.replay().is_ok());
+
+    let mut tampered = col_emg.receipt.clone();
+    tampered
+        .access_requests
+        .as_mut()
+        .unwrap()
+        .assessment
+        .outcome = Outcome::Passed;
+    assert_eq!(tampered.replay(), Err(ReplayError::Diverged));
+
+    // 5. AccessJudgedInputs consistency & AccessParameters::covers invariants.
+    let bad_access_judged = AccessJudgedInputs {
+        judged: true,
+        sampled_tickets: 1,
+        approved: 1,
+        self_approved: 1,
+        unapproved: 0,
+        approved_after_grant: 0,
+        undecided: 0,
+    };
+    assert!(!bad_access_judged.consistent());
+    assert_eq!(
+        bad_access_judged.outcome(&AccessParameters::from_settings(&default_access_settings())),
+        None
+    );
+
+    let stored = AccessParameters::from_settings(&default_access_settings());
+    let narrower = AccessParameters::from_settings(&access_settings_with(
+        Some(vec!["IT"]),
+        Some(vec!["access-request"]),
+        Some(vec!["Approved"]),
+        Some(vec!["Access Granted"]),
+        Some(14),
+    ));
+    let wider_team = AccessParameters::from_settings(&access_settings_with(
+        Some(vec!["IT", "SEC"]),
+        Some(vec!["access-request"]),
+        Some(vec!["Approved"]),
+        Some(vec!["Access Granted"]),
+        Some(30),
+    ));
+    let wider_granted = AccessParameters::from_settings(&access_settings_with(
+        Some(vec!["IT"]),
+        Some(vec!["access-request"]),
+        Some(vec!["Approved"]),
+        Some(vec!["Access Granted", "Done"]),
+        Some(30),
+    ));
+    let unset_access = AccessParameters::from_settings(&unset_access_settings());
+    assert!(stored.covers(&narrower));
+    assert!(!stored.covers(&wider_team));
+    assert!(!stored.covers(&wider_granted));
+    assert!(!stored.covers(&unset_access));
+    assert_eq!(ACCESS_PARAMETERS.rule_id, ACCESS_RULE.id);
 }

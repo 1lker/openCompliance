@@ -10,7 +10,7 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use chrono::Utc;
+use chrono::{Duration as ChronoDuration, Utc};
 use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -19,10 +19,16 @@ use tower::ServiceExt;
 use super::{
     Config, claim_due,
     rules::{
-        APPROVED_STATUSES, EMERGENCY_LABEL, IMPLEMENTED_STATUSES, ISSUE_TYPES, LOOKBACK_DAYS,
-        Outcome, PROJECT_KEYS, RETROSPECTIVE_APPROVAL_DAYS, RULE, RULE_VERSION_V1, Receipt,
+        ACCESS_APPROVED_STATUSES, ACCESS_ISSUE_TYPES, ACCESS_LOOKBACK_DAYS, ACCESS_PROJECT_KEYS,
+        ACCESS_RULE, APPROVED_STATUSES, EMERGENCY_LABEL, GRANTED_STATUSES, IMPLEMENTED_STATUSES,
+        ISSUE_TYPES, LOOKBACK_DAYS, Outcome, PROJECT_KEYS, RETROSPECTIVE_APPROVAL_DAYS, RULE,
+        RULE_VERSION_V1, Receipt,
     },
-    test_support::{ACCOUNT_EMAIL, API_TOKEN, CLOUD_ID, FakeJira, Page, SITE_URL, token_file},
+    test_support::{
+        ACCOUNT_EMAIL, API_TOKEN, APPROVER_ID, CLOUD_ID, FakeJira, Page, REQUESTER_ID, SITE_URL,
+        approval_entry, approval_page, approver_entry, changelog_page, issue_json,
+        remotelink_entry, search_page, status_change_entry, token_file, user_json,
+    },
 };
 use crate::{
     access::{self, Role},
@@ -182,7 +188,7 @@ async fn configure_jira_settings(deployment: &Router, cookie: &str) {
     }
 }
 
-async fn jira_coverage_test(deployment: &Router, cookie: &str) -> Value {
+async fn jira_coverage_for_rule(deployment: &Router, cookie: &str, rule_id: &str) -> Value {
     let (status, coverage) = get(deployment, "/api/connector-coverage", cookie).await;
     assert_eq!(status, StatusCode::OK, "{coverage}");
     let connector = coverage["connectors"]
@@ -195,9 +201,13 @@ async fn jira_coverage_test(deployment: &Router, cookie: &str) -> Value {
         .as_array()
         .unwrap()
         .iter()
-        .find(|item| item["ruleId"] == RULE.id)
-        .expect("jira.change-and-access-approvals missing from connector coverage")
+        .find(|item| item["ruleId"] == rule_id)
+        .unwrap_or_else(|| panic!("{rule_id} missing from connector coverage"))
         .clone()
+}
+
+async fn jira_coverage_test(deployment: &Router, cookie: &str) -> Value {
+    jira_coverage_for_rule(deployment, cookie, RULE.id).await
 }
 
 fn assert_no_secrets_leaked(haystacks: &[String], secrets: &[&str]) {
@@ -1518,5 +1528,419 @@ async fn end_to_end_jira_emergency_retrospective_approvals_pending_and_half_sett
             .get("overlappingSettings")
             .is_none(),
         "{half_check}"
+    );
+}
+
+#[test]
+fn jira_access_request_direct_mappings_and_starter_control_are_isolated() {
+    let direct = crate::test_catalog::direct::shipped().expect("shipped direct mappings");
+    let access_codes: Vec<&str> = direct
+        .of(ACCESS_RULE.id)
+        .iter()
+        .map(|supported| supported.identifier)
+        .collect();
+    for expected in [
+        "CC6.2",
+        "A.5.18",
+        "CIR-11.2.2",
+        "RTS-1774-ART-21",
+        "RTS-1774-ART-33",
+    ] {
+        assert!(
+            access_codes.contains(&expected),
+            "Jira access-request check missing {expected}: {access_codes:?}"
+        );
+    }
+    for change_code in [
+        "CC8.1",
+        "A.5.3",
+        "A.8.32",
+        "CIR-1.2.5",
+        "CIR-6.4.1",
+        "RTS-1774-ART-17",
+        "RTS-1774-ART-38",
+    ] {
+        assert!(
+            !access_codes.contains(&change_code),
+            "Jira access-request check must exclude {change_code}: {access_codes:?}"
+        );
+    }
+
+    let shipped = library::shipped().expect("shipped starter library");
+    assert_eq!(shipped.version, 53);
+    let access_controls: Vec<&str> = shipped
+        .entries
+        .iter()
+        .filter(|control| {
+            control
+                .connector_tests
+                .iter()
+                .any(|version| version == ACCESS_RULE.version)
+        })
+        .map(|control| control.id.as_str())
+        .collect();
+    assert_eq!(access_controls, vec!["access-requests"]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn end_to_end_jira_access_request_check_isolated_from_change_check_and_mappings() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let now = Utc::now();
+    let created = now - ChronoDuration::hours(6);
+    let approved_at = now - ChronoDuration::hours(4);
+    let done_at = now - ChronoDuration::hours(2);
+
+    let fake = FakeJira::start().await;
+    fake.expect_basic_auth(ACCOUNT_EMAIL, API_TOKEN);
+    fake.set_search(
+        "",
+        vec![Page::ok(search_page(
+            vec![
+                issue_json(
+                    "40001",
+                    "CHG-101",
+                    "CHG",
+                    "Change",
+                    "Deploy gateway config",
+                    "Implemented",
+                    Some(user_json(REQUESTER_ID, "Alice Chen")),
+                    Some(user_json(REQUESTER_ID, "Alice Chen")),
+                    created,
+                    done_at,
+                ),
+                issue_json(
+                    "40002",
+                    "IT-201",
+                    "IT",
+                    "Access Request",
+                    "Grant prod analytics role",
+                    "Access Granted",
+                    Some(user_json(REQUESTER_ID, "Alice Chen")),
+                    Some(user_json(REQUESTER_ID, "Alice Chen")),
+                    created,
+                    done_at,
+                ),
+            ],
+            Some(true),
+            None,
+        ))],
+    );
+    fake.set_changelog(
+        "CHG-101",
+        0,
+        vec![Page::ok(changelog_page(
+            vec![status_change_entry(
+                done_at,
+                "Approved",
+                "Implemented",
+                Some(user_json(REQUESTER_ID, "Alice Chen")),
+            )],
+            0,
+            1,
+            Some(true),
+        ))],
+    );
+    fake.set_approvals(
+        "CHG-101",
+        0,
+        vec![Page::ok(approval_page(
+            vec![approval_entry(
+                "apr-chg-401",
+                "CAB",
+                "approved",
+                Some(created),
+                Some(approved_at),
+                vec![approver_entry(APPROVER_ID, "Priya Shah", "approved")],
+            )],
+            0,
+            1,
+            Some(true),
+        ))],
+    );
+    fake.set_remote_links(
+        "CHG-101",
+        vec![Page::ok(json!([remotelink_entry(
+            "https://github.com/northwind/infra/pull/901",
+            "PR #901"
+        )]))],
+    );
+    fake.set_changelog(
+        "IT-201",
+        0,
+        vec![Page::ok(changelog_page(
+            vec![status_change_entry(
+                done_at,
+                "Approved",
+                "Access Granted",
+                Some(user_json(REQUESTER_ID, "Alice Chen")),
+            )],
+            0,
+            1,
+            Some(true),
+        ))],
+    );
+    fake.set_approvals(
+        "IT-201",
+        0,
+        vec![Page::ok(approval_page(
+            vec![approval_entry(
+                "apr-it-402",
+                "Access Manager",
+                "approved",
+                Some(created),
+                Some(approved_at),
+                vec![approver_entry(APPROVER_ID, "Priya Shah", "approved")],
+            )],
+            0,
+            1,
+            Some(true),
+        ))],
+    );
+
+    let (_dir, token_path) = token_file();
+    let config = Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        CLOUD_ID,
+        token_path,
+        Some(ACCOUNT_EMAIL),
+        Some(SITE_URL),
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    for (framework, edition, req_id) in [
+        ("aicpa-soc2-security", "2017", "act-soc2-jira-access"),
+        ("iso-iec-27001", "2022", "act-iso-jira-access"),
+        ("eu-nis2", "2022-2555-2024-2690", "act-nis2-jira-access"),
+        ("eu-dora", "2022-2554-l2-2024-2025", "act-dora-jira-access"),
+    ] {
+        let (status, _) = post(
+            &deployment,
+            &format!("/api/framework-packs/shipped/{framework}/{edition}/activation"),
+            &operator,
+            json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "requestId": req_id,
+                "active": true,
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{framework}");
+    }
+
+    // Verify catalog detail for jira.access-request-approvals links ONLY access-requests and
+    // maps ONLY the 5 access requirements.
+    let (status, access_detail) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", ACCESS_RULE.id),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{access_detail}");
+    let access_starters: Vec<&str> = access_detail["starterControls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["entryId"].as_str())
+        .collect();
+    assert_eq!(access_starters, vec!["access-requests"]);
+    let access_reqs: Vec<&str> = access_detail["entry"]["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["identifier"].as_str())
+        .collect();
+    for code in [
+        "CC6.2",
+        "A.5.18",
+        "CIR-11.2.2",
+        "RTS-1774-ART-21",
+        "RTS-1774-ART-33",
+    ] {
+        assert!(access_reqs.contains(&code), "{access_reqs:?}");
+    }
+    for change_code in ["CC8.1", "A.5.3", "A.8.32", "CIR-1.2.5", "RTS-1774-ART-17"] {
+        assert!(!access_reqs.contains(&change_code), "{access_reqs:?}");
+    }
+
+    // 1. Configure ONLY change settings -> running covers ONLY change check, NOT access check!
+    configure_jira_settings(&deployment, &operator).await;
+    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_jira_runs(&pool, &workspace, 1).await;
+
+    assert_eq!(
+        jira_coverage_for_rule(&deployment, &operator, RULE.id).await["covers"],
+        true
+    );
+    let access_unset_cov = jira_coverage_for_rule(&deployment, &operator, ACCESS_RULE.id).await;
+    assert_eq!(access_unset_cov["covers"], false, "{access_unset_cov}");
+    assert_eq!(access_unset_cov["partialReasons"], json!(["setting_not_set"]));
+
+    // 2. Configure jira.access-request-approvals -> both checks pass & replay independently!
+    for (key, value) in [
+        (
+            ACCESS_PROJECT_KEYS.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["IT"] } }),
+        ),
+        (
+            ACCESS_ISSUE_TYPES.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["Access Request"] } }),
+        ),
+        (
+            GRANTED_STATUSES.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["Access Granted"] } }),
+        ),
+        (
+            ACCESS_LOOKBACK_DAYS.key,
+            json!({ "state": "operator", "value": { "kind": "days", "days": 30 } }),
+        ),
+    ] {
+        let (status, saved) = put(
+            &deployment,
+            &format!("/api/test-catalog/{}/settings/{key}", ACCESS_RULE.id),
+            &operator,
+            value,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{key}: {saved}");
+    }
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_jira_runs(&pool, &workspace, 2).await;
+
+    let (status, conn) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{conn}");
+    assert_eq!(conn["health"], "verified");
+    assert_eq!(conn["accessRequestParameters"]["projectKeys"], json!(["it"]));
+    assert_eq!(
+        conn["accessRequestParameters"]["grantedStatuses"],
+        json!(["access granted"])
+    );
+    assert_eq!(conn["latestRun"]["outcome"], "passed");
+    assert_eq!(conn["latestRun"]["accessRequests"]["outcome"], "passed");
+    assert_eq!(
+        conn["latestRun"]["accessRequests"]["assessment"]["sampledTickets"],
+        1
+    );
+    assert_eq!(
+        conn["latestRun"]["accessRequests"]["assessment"]["tickets"][0]["key"],
+        "IT-201"
+    );
+    assert_eq!(fake.hits("remotelink:IT-201"), 0);
+
+    let access_check_id = conn["latestRun"]["accessRequests"]["checkId"]
+        .as_str()
+        .expect("access check id present")
+        .to_owned();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, &access_check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "passed");
+
+    assert_eq!(
+        jira_coverage_for_rule(&deployment, &operator, RULE.id).await["covers"],
+        true
+    );
+    assert_eq!(
+        jira_coverage_for_rule(&deployment, &operator, ACCESS_RULE.id).await["covers"],
+        true
+    );
+
+    // 3. Access ticket approved AFTER grant fails access check while change check stays Passed.
+    fake.set_approvals(
+        "IT-201",
+        0,
+        vec![Page::ok(approval_page(
+            vec![approval_entry(
+                "apr-it-late",
+                "Access Manager",
+                "approved",
+                Some(done_at),
+                Some(done_at + ChronoDuration::hours(1)),
+                vec![approver_entry(APPROVER_ID, "Priya Shah", "approved")],
+            )],
+            0,
+            1,
+            Some(true),
+        ))],
+    );
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_jira_runs(&pool, &workspace, 3).await;
+
+    let (status, conn_fail) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{conn_fail}");
+    assert_eq!(conn_fail["latestRun"]["outcome"], "passed");
+    assert_eq!(conn_fail["latestRun"]["accessRequests"]["outcome"], "failed");
+    assert_eq!(
+        conn_fail["latestRun"]["accessRequests"]["assessment"]["approvedAfterGrant"],
+        1
+    );
+    assert_eq!(
+        conn_fail["latestRun"]["accessRequests"]["assessment"]["tickets"][0]["standing"],
+        "approved_after_grant"
+    );
+
+    // 4. Overlapping approved_statuses / granted_statuses on access check surfaces
+    //    `overlapping_settings` ONLY on access check while change check stays covered.
+    let (status, saved_overlap) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            ACCESS_RULE.id, ACCESS_APPROVED_STATUSES.key
+        ),
+        &operator,
+        json!({ "state": "operator", "value": { "kind": "names", "names": ["Approved", "Access Granted"] } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved_overlap}");
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_jira_runs(&pool, &workspace, 4).await;
+
+    assert_eq!(
+        jira_coverage_for_rule(&deployment, &operator, RULE.id).await["covers"],
+        true
+    );
+    let access_overlap_cov = jira_coverage_for_rule(&deployment, &operator, ACCESS_RULE.id).await;
+    assert_eq!(access_overlap_cov["covers"], false, "{access_overlap_cov}");
+    assert_eq!(
+        access_overlap_cov["partialReasons"],
+        json!(["overlapping_settings"])
+    );
+    assert_eq!(
+        access_overlap_cov["unreadScopes"][0]["overlappingSettings"],
+        json!(["Approved statuses", "Access granted statuses"])
     );
 }

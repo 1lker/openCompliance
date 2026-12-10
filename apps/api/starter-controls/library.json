@@ -1829,7 +1829,9 @@
       "reviewInterval": "quarterly",
       "connectorTests": [
         "github.accounts-linked-to-current-people@1",
-        "render-members-linked-to-people@2"
+        "render-members-linked-to-people@2",
+        "jira.access-request-approvals@1",
+        "linear.access-request-approvals@1"
       ],
       "mappings": [
         {

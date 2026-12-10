@@ -8,7 +8,7 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode, header},
 };
-use chrono::Utc;
+use chrono::{Duration as ChronoDuration, Utc};
 use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -17,13 +17,17 @@ use tower::ServiceExt;
 use super::{
     Config, claim_due, deadline,
     rules::{
-        APPROVED_STATES, EMERGENCY_LABEL, IMPLEMENTED_STATES, LOOKBACK_DAYS, Outcome,
-        RETROSPECTIVE_APPROVAL_DAYS, RULE, RULE_VERSION_V1, Receipt, TEAM_KEYS, TICKET_LABELS,
+        ACCESS_APPROVED_STATES, ACCESS_LOOKBACK_DAYS, ACCESS_RULE, ACCESS_TEAM_KEYS,
+        ACCESS_TICKET_LABELS, APPROVED_STATES, EMERGENCY_LABEL, GRANTED_STATES, IMPLEMENTED_STATES,
+        LOOKBACK_DAYS, Outcome, RETROSPECTIVE_APPROVAL_DAYS, RULE, RULE_VERSION_V1, Receipt,
+        TEAM_KEYS, TICKET_LABELS,
     },
     run_scheduled,
     test_support::{
-        CLIENT_ID, CLIENT_SECRET, FakeLinear, OAUTH_TOKEN, ORGANIZATION, client_secret_file,
-        token_file,
+        APPROVER_ID, CLIENT_ID, CLIENT_SECRET, CREATOR_ID, FakeLinear, OAUTH_TOKEN, ORGANIZATION,
+        Page, attachment_json, client_secret_file, issue_details_data, issue_history_data,
+        issue_json, issues_data, state_transition_json, team_json, teams_data, token_file,
+        user_json,
     },
 };
 use crate::{
@@ -188,7 +192,7 @@ async fn configure_linear_settings(deployment: &Router, cookie: &str) {
     }
 }
 
-async fn linear_coverage_test(deployment: &Router, cookie: &str) -> Value {
+async fn linear_coverage_for_rule(deployment: &Router, cookie: &str, rule_id: &str) -> Value {
     let (status, coverage) = get(deployment, "/api/connector-coverage", cookie).await;
     assert_eq!(status, StatusCode::OK, "{coverage}");
     let connector = coverage["connectors"]
@@ -201,9 +205,13 @@ async fn linear_coverage_test(deployment: &Router, cookie: &str) -> Value {
         .as_array()
         .unwrap()
         .iter()
-        .find(|item| item["ruleId"] == RULE.id)
-        .expect("linear.change-and-access-approvals missing from connector coverage")
+        .find(|item| item["ruleId"] == rule_id)
+        .unwrap_or_else(|| panic!("{rule_id} missing from connector coverage"))
         .clone()
+}
+
+async fn linear_coverage_test(deployment: &Router, cookie: &str) -> Value {
+    linear_coverage_for_rule(deployment, cookie, RULE.id).await
 }
 
 fn assert_no_secrets_leaked(haystacks: &[String], secrets: &[&str]) {
@@ -1469,5 +1477,421 @@ async fn end_to_end_linear_emergency_retrospective_approvals_pending_and_half_se
             .get("overlappingSettings")
             .is_none(),
         "{half_check}"
+    );
+}
+
+#[test]
+fn linear_access_request_direct_mappings_and_starter_control_are_isolated() {
+    let direct = crate::test_catalog::direct::shipped().expect("shipped direct mappings");
+    let access_codes: Vec<&str> = direct
+        .of(ACCESS_RULE.id)
+        .iter()
+        .map(|supported| supported.identifier)
+        .collect();
+    for expected in [
+        "CC6.2",
+        "A.5.18",
+        "CIR-11.2.2",
+        "RTS-1774-ART-21",
+        "RTS-1774-ART-33",
+    ] {
+        assert!(
+            access_codes.contains(&expected),
+            "Linear access-request check missing {expected}: {access_codes:?}"
+        );
+    }
+    for change_code in [
+        "CC8.1",
+        "A.5.3",
+        "A.8.32",
+        "CIR-1.2.5",
+        "CIR-6.4.1",
+        "RTS-1774-ART-17",
+        "RTS-1774-ART-38",
+    ] {
+        assert!(
+            !access_codes.contains(&change_code),
+            "Linear access-request check must exclude {change_code}: {access_codes:?}"
+        );
+    }
+
+    let shipped = library::shipped().expect("shipped starter library");
+    assert_eq!(shipped.version, 53);
+    let access_controls: Vec<&str> = shipped
+        .entries
+        .iter()
+        .filter(|control| {
+            control
+                .connector_tests
+                .iter()
+                .any(|version| version == ACCESS_RULE.version)
+        })
+        .map(|control| control.id.as_str())
+        .collect();
+    assert_eq!(access_controls, vec!["access-requests"]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn end_to_end_linear_access_request_check_isolated_from_change_check_and_mappings() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let now = Utc::now();
+    let created = now - ChronoDuration::hours(6);
+    let approved_at = now - ChronoDuration::hours(4);
+    let done_at = now - ChronoDuration::hours(2);
+
+    let fake = FakeLinear::start().await;
+    fake.set_teams(
+        "",
+        vec![Page::data(teams_data(
+            ORGANIZATION,
+            vec![
+                team_json("team-eng-1", "ENG", "Engineering"),
+                team_json("team-it-1", "IT", "IT Operations"),
+            ],
+            false,
+            None,
+        ))],
+    );
+    fake.set_issues(
+        "",
+        vec![Page::data(issues_data(
+            vec![
+                issue_json(
+                    "iss-501",
+                    "ENG-501",
+                    "team-eng-1",
+                    "ENG",
+                    "Deploy gateway config",
+                    "Deployed",
+                    Some(user_json(CREATOR_ID, "Alice Chen")),
+                    created,
+                    Some(done_at),
+                    vec!["change"],
+                ),
+                issue_json(
+                    "iss-502",
+                    "IT-502",
+                    "team-it-1",
+                    "IT",
+                    "Grant prod analytics role",
+                    "Access Granted",
+                    Some(user_json(CREATOR_ID, "Alice Chen")),
+                    created,
+                    Some(done_at),
+                    vec!["access-request"],
+                ),
+            ],
+            false,
+            None,
+        ))],
+    );
+    fake.set_issue_details(
+        "iss-501",
+        vec![Page::data(issue_details_data(
+            "iss-501",
+            vec![
+                state_transition_json(
+                    "h-501-1",
+                    approved_at,
+                    Some("In Review"),
+                    Some("Approved"),
+                    Some(user_json(APPROVER_ID, "Priya Shah")),
+                ),
+                state_transition_json(
+                    "h-501-2",
+                    done_at,
+                    Some("Approved"),
+                    Some("Deployed"),
+                    Some(user_json(CREATOR_ID, "Alice Chen")),
+                ),
+            ],
+            false,
+            None,
+            vec![attachment_json(
+                "att-501",
+                "https://github.com/northwind/platform/pull/501",
+                Some("PR #501"),
+                Some("github"),
+            )],
+            false,
+            None,
+        ))],
+    );
+    fake.set_issue_history(
+        "iss-502",
+        "",
+        vec![Page::data(issue_history_data(
+            "iss-502",
+            vec![
+                state_transition_json(
+                    "h-502-1",
+                    approved_at,
+                    Some("In Review"),
+                    Some("Approved"),
+                    Some(user_json(APPROVER_ID, "Priya Shah")),
+                ),
+                state_transition_json(
+                    "h-502-2",
+                    done_at,
+                    Some("Approved"),
+                    Some("Access Granted"),
+                    Some(user_json(CREATOR_ID, "Alice Chen")),
+                ),
+            ],
+            false,
+            None,
+        ))],
+    );
+
+    let (_dir, token_path) = token_file();
+    let config = Config::fixture(&workspace, fake.origin.clone(), ORGANIZATION, token_path);
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    for (framework, edition, req_id) in [
+        ("aicpa-soc2-security", "2017", "act-soc2-lin-access"),
+        ("iso-iec-27001", "2022", "act-iso-lin-access"),
+        ("eu-nis2", "2022-2555-2024-2690", "act-nis2-lin-access"),
+        ("eu-dora", "2022-2554-l2-2024-2025", "act-dora-lin-access"),
+    ] {
+        let (status, _) = post(
+            &deployment,
+            &format!("/api/framework-packs/shipped/{framework}/{edition}/activation"),
+            &operator,
+            json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "requestId": req_id,
+                "active": true,
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{framework}");
+    }
+
+    // Verify catalog detail for linear.access-request-approvals links ONLY access-requests and
+    // maps ONLY the 5 access requirements.
+    let (status, access_detail) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", ACCESS_RULE.id),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{access_detail}");
+    let access_starters: Vec<&str> = access_detail["starterControls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["entryId"].as_str())
+        .collect();
+    assert_eq!(access_starters, vec!["access-requests"]);
+    let access_reqs: Vec<&str> = access_detail["entry"]["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["identifier"].as_str())
+        .collect();
+    for code in [
+        "CC6.2",
+        "A.5.18",
+        "CIR-11.2.2",
+        "RTS-1774-ART-21",
+        "RTS-1774-ART-33",
+    ] {
+        assert!(access_reqs.contains(&code), "{access_reqs:?}");
+    }
+    for change_code in ["CC8.1", "A.5.3", "A.8.32", "CIR-1.2.5", "RTS-1774-ART-17"] {
+        assert!(!access_reqs.contains(&change_code), "{access_reqs:?}");
+    }
+
+    // 1. Configure ONLY change settings -> covers ONLY change check, NOT access check!
+    configure_linear_settings(&deployment, &operator).await;
+    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/linear/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_linear_runs(&pool, &workspace, 1).await;
+
+    assert_eq!(
+        linear_coverage_for_rule(&deployment, &operator, RULE.id).await["covers"],
+        true
+    );
+    let access_unset_cov = linear_coverage_for_rule(&deployment, &operator, ACCESS_RULE.id).await;
+    assert_eq!(access_unset_cov["covers"], false, "{access_unset_cov}");
+    assert_eq!(access_unset_cov["partialReasons"], json!(["setting_not_set"]));
+
+    // 2. Configure linear.access-request-approvals -> both checks pass & replay independently!
+    for (key, value) in [
+        (
+            ACCESS_TEAM_KEYS.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["IT"] } }),
+        ),
+        (
+            ACCESS_TICKET_LABELS.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["access-request"] } }),
+        ),
+        (
+            ACCESS_APPROVED_STATES.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["Approved"] } }),
+        ),
+        (
+            GRANTED_STATES.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["Access Granted"] } }),
+        ),
+        (
+            ACCESS_LOOKBACK_DAYS.key,
+            json!({ "state": "operator", "value": { "kind": "days", "days": 30 } }),
+        ),
+    ] {
+        let (status, saved) = put(
+            &deployment,
+            &format!("/api/test-catalog/{}/settings/{key}", ACCESS_RULE.id),
+            &operator,
+            value,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{key}: {saved}");
+    }
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/linear/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_linear_runs(&pool, &workspace, 2).await;
+
+    let (status, conn) = get(&deployment, "/api/connectors/linear", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{conn}");
+    assert_eq!(conn["health"], "verified");
+    assert_eq!(conn["accessRequestParameters"]["teamKeys"], json!(["it"]));
+    assert_eq!(
+        conn["accessRequestParameters"]["grantedStates"],
+        json!(["access granted"])
+    );
+    assert_eq!(conn["latestRun"]["outcome"], "passed");
+    assert_eq!(conn["latestRun"]["accessRequests"]["outcome"], "passed");
+    assert_eq!(
+        conn["latestRun"]["accessRequests"]["assessment"]["sampledTickets"],
+        1
+    );
+    assert_eq!(
+        conn["latestRun"]["accessRequests"]["assessment"]["tickets"][0]["identifier"],
+        "IT-502"
+    );
+    assert_eq!(fake.hits("details:iss-502"), 0);
+
+    let access_check_id = conn["latestRun"]["accessRequests"]["checkId"]
+        .as_str()
+        .expect("access check id present")
+        .to_owned();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, &access_check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "passed");
+
+    assert_eq!(
+        linear_coverage_for_rule(&deployment, &operator, RULE.id).await["covers"],
+        true
+    );
+    assert_eq!(
+        linear_coverage_for_rule(&deployment, &operator, ACCESS_RULE.id).await["covers"],
+        true
+    );
+
+    // 3. Access issue approved AFTER grant fails access check while change check stays Passed.
+    fake.set_issue_history(
+        "iss-502",
+        "",
+        vec![Page::data(issue_history_data(
+            "iss-502",
+            vec![
+                state_transition_json(
+                    "h-502-late-1",
+                    done_at,
+                    Some("In Progress"),
+                    Some("Access Granted"),
+                    Some(user_json(CREATOR_ID, "Alice Chen")),
+                ),
+                state_transition_json(
+                    "h-502-late-2",
+                    done_at + ChronoDuration::hours(1),
+                    Some("Access Granted"),
+                    Some("Approved"),
+                    Some(user_json(APPROVER_ID, "Priya Shah")),
+                ),
+            ],
+            false,
+            None,
+        ))],
+    );
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/linear/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_linear_runs(&pool, &workspace, 3).await;
+
+    let (status, conn_fail) = get(&deployment, "/api/connectors/linear", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{conn_fail}");
+    assert_eq!(conn_fail["latestRun"]["outcome"], "passed");
+    assert_eq!(conn_fail["latestRun"]["accessRequests"]["outcome"], "failed");
+    assert_eq!(
+        conn_fail["latestRun"]["accessRequests"]["assessment"]["approvedAfterGrant"],
+        1
+    );
+    assert_eq!(
+        conn_fail["latestRun"]["accessRequests"]["assessment"]["tickets"][0]["standing"],
+        "approved_after_grant"
+    );
+
+    // 4. Overlapping approved_states / granted_states on access check surfaces
+    //    `overlapping_settings` ONLY on access check while change check stays covered.
+    let (status, saved_overlap) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            ACCESS_RULE.id, ACCESS_APPROVED_STATES.key
+        ),
+        &operator,
+        json!({ "state": "operator", "value": { "kind": "names", "names": ["Approved", "Access Granted"] } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved_overlap}");
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/linear/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_linear_runs(&pool, &workspace, 4).await;
+
+    assert_eq!(
+        linear_coverage_for_rule(&deployment, &operator, RULE.id).await["covers"],
+        true
+    );
+    let access_overlap_cov = linear_coverage_for_rule(&deployment, &operator, ACCESS_RULE.id).await;
+    assert_eq!(access_overlap_cov["covers"], false, "{access_overlap_cov}");
+    assert_eq!(
+        access_overlap_cov["partialReasons"],
+        json!(["overlapping_settings"])
+    );
+    assert_eq!(
+        access_overlap_cov["unreadScopes"][0]["overlappingSettings"],
+        json!(["Approved workflow states", "Access granted workflow states"])
     );
 }
