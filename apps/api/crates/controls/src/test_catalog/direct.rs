@@ -1905,6 +1905,7 @@ mod tests {
                 "microsoft-entra-id-m365-backup-restore-sessions",
                 &["ISM-1515"],
             ),
+            ("microsoft-entra-id-risk-detections-triaged", &["ISM-1228"]),
             (
                 "google-workspace.chrome-browser-policies",
                 &["ISM-1412", "ISM-1485", "ISM-1486", "ISM-1585"],
@@ -2427,5 +2428,53 @@ mod tests {
             !direct_codes(secure_score.rule.id).contains(&madde_12_3),
             "microsoft-entra-id-m365-secure-score-controls must not carry tr-kvkk MADDE-12-3"
         );
+    }
+
+    #[test]
+    fn entra_risk_detections_and_intune_tamper_protection_carry_only_direct_mappings() {
+        // Entra ID Protection risk-detection triage directly evidences Essential Eight ISM-1228
+        // only; it does not directly map SOC 2 CC7.3 (inherited through starter controls) because
+        // confirmedCompromised detections pass without verifying remediation action.
+        assert_eq!(
+            direct_codes("microsoft-entra-id-risk-detections-triaged"),
+            codes(&[("au-essential-eight", "ISM-1228")])
+        );
+        let risk_detections = SHIPPED
+            .iter()
+            .find(|rule| rule.rule.id == "microsoft-entra-id-risk-detections-triaged")
+            .expect("microsoft-entra-id-risk-detections-triaged missing from SHIPPED");
+        let cc7_3 = ("aicpa-soc2-security".to_owned(), "CC7.3".to_owned());
+        assert!(
+            inherited(risk_detections).contains(&cc7_3),
+            "expected starter controls to inherit SOC 2 CC7.3"
+        );
+        assert!(
+            !direct_codes(risk_detections.rule.id).contains(&cc7_3),
+            "microsoft-entra-id-risk-detections-triaged must not directly map SOC 2 CC7.3"
+        );
+
+        // Intune Defender Tamper Protection locks local Defender Antivirus settings only and
+        // verifies no Windows Event Log protection, SIEM/archive immutability, or vulnerability
+        // monitoring, so it carries no direct framework mappings (retaining starter-control links
+        // in library.json).
+        assert!(
+            mappings()
+                .of("microsoft-intune.defender-tamper-protection")
+                .is_empty()
+        );
+        let tamper = SHIPPED
+            .iter()
+            .find(|rule| rule.rule.id == "microsoft-intune.defender-tamper-protection")
+            .expect("microsoft-intune.defender-tamper-protection missing from SHIPPED");
+        for omitted in [
+            ("au-essential-eight", "ISM-1815"),
+            ("iso-iec-27001", "A.8.15"),
+        ] {
+            let pair = (omitted.0.to_owned(), omitted.1.to_owned());
+            assert!(
+                inherited(tamper).contains(&pair),
+                "expected logging-and-monitoring starter control to inherit {pair:?}"
+            );
+        }
     }
 }

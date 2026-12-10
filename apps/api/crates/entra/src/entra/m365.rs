@@ -462,7 +462,11 @@ pub struct M365Settings {
     pub audit_log_activity: Settings,
 }
 
-fn with_normalized(settings: Settings, parameter: &Parameter, value: SettingValue) -> Settings {
+pub(super) fn with_normalized(
+    settings: Settings,
+    parameter: &Parameter,
+    value: SettingValue,
+) -> Settings {
     let normalized = parameter.normalized(value);
     settings.with(parameter.key, normalized)
 }
@@ -711,7 +715,7 @@ pub(crate) fn read_m365_error_text(error: SourceError, permission: &str, licence
     }
 }
 
-fn obs(
+pub(super) fn obs(
     key: impl Into<String>,
     label: &str,
     detail: impl Into<String>,
@@ -727,7 +731,10 @@ fn obs(
     }
 }
 
-fn setting_missing_obs(parameter: &Parameter, finished_at: DateTime<Utc>) -> Observation {
+pub(super) fn setting_missing_obs(
+    parameter: &Parameter,
+    finished_at: DateTime<Utc>,
+) -> Observation {
     Observation {
         key: format!("setting-missing:{}", parameter.key),
         label: "Setting not set".to_owned(),
@@ -762,16 +769,16 @@ fn collection(
     }
 }
 
-struct OmittedNotice {
-    key: &'static str,
-    singular: &'static str,
-    plural: &'static str,
+pub(super) struct OmittedNotice {
+    pub(super) key: &'static str,
+    pub(super) singular: &'static str,
+    pub(super) plural: &'static str,
 }
 
 /// Builds a `CheckResult` containing `fixed_facts` plus the longest prefix of `item_facts` whose
 /// exported bundle fits within `portable::MAX_BYTES`, appending a summary observation when any
 /// per-item observations are omitted.
-fn fit_observations(
+pub(super) fn fit_observations(
     workspace: &str,
     build: impl Fn(Vec<Observation>) -> CheckResult,
     fixed_facts: Vec<Observation>,
@@ -831,7 +838,7 @@ fn parse_positive_days_setting(settings: &Settings, key: &str) -> Option<u16> {
 
 /// Exact overflow-safe age comparison (`finished_at - timestamp > limit_secs`) using `u128`
 /// seconds and `subsec_nanos`, handling up to `u32::MAX` hours without `TimeDelta` overflow.
-fn age_exceeds_seconds(
+pub(super) fn age_exceeds_seconds(
     timestamp: DateTime<Utc>,
     finished_at: DateTime<Utc>,
     limit_secs: u128,
