@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useLayoutEffect, useMemo, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { emailDomainKeys } from "../email-domains/queries";
 import { emailDomainsHealth } from "../email-domains/text";
@@ -124,19 +124,24 @@ export default function ConnectorsShell({
     () => (access ? sessionScopeKey(access) : (["signed-out"] as const)),
     [access],
   );
+  const scopeString = scopeKey.join(":");
   const inventoryQueryKey = useMemo(
     () => ["connectors-shell-inventory", ...scopeKey] as const,
     [scopeKey],
   );
+  const [syncedInventory, setSyncedInventory] = useState<{ scope: string; items: Connector[] } | null>(null);
 
   // Sync live inventory reads from screens that fetch `/api/connectors/inventory` themselves
   // (`/connectors`, `/github`, `/google-workspace`) so we never issue duplicate network requests.
+  // Keeping synced items in session-scoped React state ensures `useQuerySessionScope`'s
+  // `removeQueries({ type: "inactive" })` on initial session settle cannot wipe the disabled query.
   useLayoutEffect(() => {
     if (!canReadConnectors || !access) return;
     return subscribeInventory(access, (items) => {
+      setSyncedInventory({ scope: scopeString, items });
       queryClient.setQueryData<Connector[]>(inventoryQueryKey, items);
     });
-  }, [access, canReadConnectors, inventoryQueryKey, queryClient]);
+  }, [access, canReadConnectors, inventoryQueryKey, queryClient, scopeString]);
 
   const inventoryQuery = useQuery<Connector[]>({
     queryKey: inventoryQueryKey,
@@ -285,10 +290,14 @@ export default function ConnectorsShell({
     ];
   }, [access, isProwlerRecord, view]);
 
+  const effectiveInventory =
+    (syncedInventory && syncedInventory.scope === scopeString ? syncedInventory.items : undefined)
+    ?? inventoryQuery.data;
+
   const groups = useMemo<readonly InnerNavGroup[]>(() => {
     if (!canReadConnectors) return [];
     const inventoryByProvider = new Map<ConnectorProvider, Connector>();
-    for (const item of inventoryQuery.data ?? []) {
+    for (const item of effectiveInventory ?? []) {
       inventoryByProvider.set(item.provider, item);
     }
 
@@ -334,7 +343,7 @@ export default function ConnectorsShell({
     }
 
     return result;
-  }, [activeProvider, canReadConnectors, emailDomainsData, googleCloudData, inventoryQuery.data, slackData]);
+  }, [activeProvider, canReadConnectors, effectiveInventory, emailDomainsData, googleCloudData, slackData]);
 
   const selectInner = useCallback(
     (id: string) => {
