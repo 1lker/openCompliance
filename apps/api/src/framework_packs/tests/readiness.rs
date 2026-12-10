@@ -3249,28 +3249,23 @@ async fn batched_and_shared_readiness_match_single_pack_figures_across_seeded_pa
             "notApplicable",
         ] {
             assert_eq!(
-                list_figure[field],
-                direct_figure[field],
+                list_figure[field], direct_figure[field],
                 "{framework}/{edition} /api/framework-packs vs of_pack field `{field}`"
             );
             assert_eq!(
-                gaps_figure[field],
-                direct_figure[field],
+                gaps_figure[field], direct_figure[field],
                 "{framework}/{edition} /requirements vs of_pack field `{field}`"
             );
             assert_eq!(
-                readiness_figure[field],
-                direct_figure[field],
+                readiness_figure[field], direct_figure[field],
                 "{framework}/{edition} /readiness figure vs of_pack field `{field}`"
             );
             assert_eq!(
-                readiness_pack_figure[field],
-                direct_figure[field],
+                readiness_pack_figure[field], direct_figure[field],
                 "{framework}/{edition} /readiness pack.readiness vs of_pack field `{field}`"
             );
             assert_eq!(
-                computed_figure[field],
-                direct_figure[field],
+                computed_figure[field], direct_figure[field],
                 "{framework}/{edition} compute_for_pack vs of_pack field `{field}`"
             );
         }

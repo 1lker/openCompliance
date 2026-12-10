@@ -244,16 +244,24 @@ pub async fn requirements(
     let preloaded = PreloadedPack {
         requirements: rows
             .iter()
-            .map(|row| (row.id, row.identifier.clone(), row.title.clone(), row.section))
+            .map(|row| {
+                (
+                    row.id,
+                    row.identifier.clone(),
+                    row.title.clone(),
+                    row.section,
+                )
+            })
             .collect(),
         mappings: mappings
             .iter()
             .map(|mapping| (mapping.requirement_id, mapping.control_row_id))
             .collect(),
     };
-    let judged =
-        readiness::compute_with_preloaded(&mut tx, &member, pack.id, &path, window, preloaded, true)
-            .await?;
+    let judged = readiness::compute_with_preloaded(
+        &mut tx, &member, pack.id, &path, window, preloaded, true,
+    )
+    .await?;
     let mut not_adopted = if path.origin == Origin::Shipped {
         starter_adoption::not_adopted(&mut tx, &member, &path.framework, &path.edition).await?
     } else {
