@@ -3285,15 +3285,43 @@ mod tests {
         );
     }
 
-    #[test]
-    fn deprecated_csa_star_level_1_rows_mark_deprecated_in_scope_and_cite_registry() {
-        let catalog = parse(SHIPPED).unwrap();
+    /// Documented non-registry exception for deprecated CSA STAR rows: Auth0's docs link a 404
+    /// registry URL, so this row cites Auth0's compliance page and notes parent Okta's deprecated
+    /// Level 1 CAIQ in scope (pinned in `verified_csa_star_rows_cite_registry_status`).
+    const DEPRECATED_CSA_STAR_NON_REGISTRY_EXCEPTION: (&str, &str, &str) = (
+        "auth0",
+        "CSA STAR",
+        "https://auth0.com/docs/secure/data-privacy-and-compliance",
+    );
 
-        // Catalog-wide invariant: any CSA STAR certification whose periodOrExpiry notes a
-        // deprecated registry listing must also mark deprecated in scope.
+    fn is_direct_csa_star_registry_page(source_url: &str) -> bool {
+        let Ok(url) = Url::parse(source_url) else {
+            return false;
+        };
+        let Some(host) = url.host_str() else {
+            return false;
+        };
+        if url.scheme() != "https"
+            || url.port().is_some()
+            || !host.eq_ignore_ascii_case(CSA_STAR_REGISTRY)
+            || url.query().is_some()
+            || url.fragment().is_some()
+        {
+            return false;
+        }
+        url.path()
+            .strip_prefix("/star/registry/")
+            .is_some_and(|rest| !rest.trim_matches('/').is_empty())
+    }
+
+    fn check_deprecated_csa_star_rows(catalog: &VendorCatalog) -> Result<(), String> {
+        let (exception_vendor, exception_kind, exception_url) =
+            DEPRECATED_CSA_STAR_NON_REGISTRY_EXCEPTION;
+        let mut saw_exception = false;
+
         for vendor in &catalog.vendors {
             for cert in &vendor.certifications {
-                if !cert.kind.starts_with("CSA STAR") {
+                if !cert.kind.to_ascii_lowercase().starts_with("csa star") {
                     continue;
                 }
                 let period_deprecated = cert
@@ -3302,20 +3330,76 @@ mod tests {
                     .unwrap_or_default()
                     .to_ascii_lowercase()
                     .contains("deprecated");
-                if period_deprecated {
-                    let scope_deprecated = cert
+                let scope_deprecated = cert
+                    .scope
+                    .as_deref()
+                    .unwrap_or_default()
+                    .to_ascii_lowercase()
+                    .contains("deprecated");
+
+                if period_deprecated && !scope_deprecated {
+                    return Err(format!(
+                        "{}: {} notes deprecated in periodOrExpiry but omits deprecated from scope",
+                        vendor.id, cert.kind
+                    ));
+                }
+                if !period_deprecated && !scope_deprecated {
+                    continue;
+                }
+
+                if vendor.id == exception_vendor
+                    && cert.kind == exception_kind
+                    && cert.source_url == exception_url
+                {
+                    if !cert
                         .scope
                         .as_deref()
                         .unwrap_or_default()
                         .to_ascii_lowercase()
-                        .contains("deprecated");
-                    assert!(
-                        scope_deprecated,
-                        "{}: {} notes deprecated in periodOrExpiry but omits deprecated from scope",
-                        vendor.id, cert.kind
-                    );
+                        .contains("okta")
+                    {
+                        return Err(format!(
+                            "{}: {} exception must note parent Okta context in scope",
+                            vendor.id, cert.kind
+                        ));
+                    }
+                    saw_exception = true;
+                    continue;
+                }
+
+                if !is_direct_csa_star_registry_page(&cert.source_url) {
+                    return Err(format!(
+                        "{}: deprecated {} row must cite a direct CSA STAR Registry page, got {}",
+                        vendor.id, cert.kind, cert.source_url
+                    ));
+                }
+                if cert.access != Some(CertificationAccess::Public) {
+                    return Err(format!(
+                        "{}: deprecated {} row must have public access, got {:?}",
+                        vendor.id, cert.kind, cert.access
+                    ));
                 }
             }
+        }
+
+        if !saw_exception {
+            return Err(format!(
+                "{exception_vendor}: documented non-registry CSA STAR exception ({exception_kind}) is no longer matched; remove it"
+            ));
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn deprecated_csa_star_level_1_rows_mark_deprecated_in_scope_and_cite_registry() {
+        let catalog = parse(SHIPPED).unwrap();
+
+        // Catalog-wide invariant: every deprecated CSA STAR row marks deprecated in scope, cites
+        // a direct CSA STAR Registry page (no ?search=), and has public access, except the one
+        // documented Auth0 row pinned in `verified_csa_star_rows_cite_registry_status`.
+        if let Err(err) = check_deprecated_csa_star_rows(&catalog) {
+            panic!("{err}");
         }
 
         // Every deprecated CSA STAR Level 1 row added or updated in the 9 Dec 2026 audit
@@ -3470,12 +3554,6 @@ mod tests {
             let vendor = shipped_vendor(&catalog, vendor_id);
             let cert = cert_by_kind(vendor, expected_kind);
             assert_eq!(cert.source_url, expected_url, "{vendor_id}");
-            assert!(
-                cert.source_url
-                    .starts_with("https://cloudsecurityalliance.org/star/registry/")
-                    && !cert.source_url.contains("?search="),
-                "{vendor_id}: CSA STAR sourceUrl must be a direct registry page"
-            );
             assert_eq!(
                 cert.access,
                 Some(CertificationAccess::Public),
@@ -3561,6 +3639,101 @@ mod tests {
                     .to_ascii_lowercase()
                     .contains("deprecated"),
                 "{vendor_id}: already-compliant {expected_kind} row must keep deprecated in scope"
+            );
+        }
+    }
+
+    #[test]
+    fn deprecated_csa_star_catalogue_check_refuses_search_urls_and_non_public_access() {
+        let base = parse(SHIPPED).unwrap();
+        assert_eq!(check_deprecated_csa_star_rows(&base), Ok(()));
+
+        let cases: &[(&str, &str, &str, fn(&mut CatalogCertification))] = &[
+            (
+                "search URL on unlisted deprecated row",
+                "confluent-cloud",
+                "CSA STAR (Level 1 and Level 2)",
+                |cert| {
+                    cert.source_url =
+                        format!("https://{CSA_STAR_REGISTRY}/star/registry?search=confluent");
+                },
+            ),
+            (
+                "search URL with trailing slash on deprecated row",
+                "algolia",
+                "CSA STAR (Level 1)",
+                |cert| {
+                    cert.source_url =
+                        format!("https://{CSA_STAR_REGISTRY}/star/registry/?search=algolia");
+                },
+            ),
+            (
+                "registry root without listing slug",
+                "algolia",
+                "CSA STAR (Level 1)",
+                |cert| {
+                    cert.source_url = format!("https://{CSA_STAR_REGISTRY}/star/registry/");
+                },
+            ),
+            (
+                "non-registry URL on scope-only deprecated row",
+                "ibm-cloud",
+                "CSA STAR (Level 1 and Level 2)",
+                |cert| {
+                    cert.source_url = "https://www.ibm.com/cloud/compliance".to_owned();
+                },
+            ),
+            (
+                "non-public access on deprecated row",
+                "confluent-cloud",
+                "CSA STAR (Level 1 and Level 2)",
+                |cert| {
+                    cert.access = Some(CertificationAccess::OnRequest);
+                },
+            ),
+            (
+                "missing access on scope-only deprecated row",
+                "ibm-cloud",
+                "CSA STAR (Level 1 and Level 2)",
+                |cert| {
+                    cert.access = None;
+                },
+            ),
+            (
+                "deprecated periodOrExpiry missing deprecated from scope",
+                "confluent-cloud",
+                "CSA STAR (Level 1 and Level 2)",
+                |cert| {
+                    cert.scope = Some("Confluent Cloud".to_owned());
+                },
+            ),
+            (
+                "search URL on documented Auth0 exception",
+                "auth0",
+                "CSA STAR",
+                |cert| {
+                    cert.source_url =
+                        format!("https://{CSA_STAR_REGISTRY}/star/registry?search=auth0");
+                },
+            ),
+        ];
+
+        for &(label, vendor_id, kind, edit) in cases {
+            let mut mutated = base.clone();
+            let vendor = mutated
+                .vendors
+                .iter_mut()
+                .find(|vendor| vendor.id == vendor_id)
+                .unwrap_or_else(|| panic!("missing vendor {vendor_id}"));
+            let cert = vendor
+                .certifications
+                .iter_mut()
+                .find(|cert| cert.kind == kind)
+                .unwrap_or_else(|| panic!("{vendor_id}: missing certification {kind}"));
+            edit(cert);
+            assert!(
+                check_deprecated_csa_star_rows(&mutated).is_err(),
+                "catalogue-wide check must refuse: {label}"
             );
         }
     }
