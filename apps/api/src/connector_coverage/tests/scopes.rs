@@ -1929,3 +1929,754 @@ async fn jira_and_linear_preserve_partial_reasons_unread_scopes_and_last_complet
         assert_eq!(entry["unreadScopes"], json!([]), "{provider}");
     }
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn snyk_coverage_tracks_unset_settings_and_decided_runs() {
+    use open_compliance_connectors::test_settings::{
+        self, Change as SettingChange, Value as SettingValue,
+    };
+
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let fake_snyk = crate::snyk::test_support::FakeSnyk::start().await;
+    let (_dir, token_path) = crate::snyk::test_support::token_file();
+    let config = crate::snyk::Config::with_origin_for_test(
+        &workspace,
+        crate::snyk::Region::Us01,
+        Some(crate::snyk::test_support::ORG_NORTHWIND_ID),
+        fake_snyk.origin.clone(),
+        token_path,
+    );
+
+    let deployment = app(&pool, None).layer(axum::Extension(config.clone()));
+    let operator = sign_in(&pool, &deployment, &workspace, "operator", Role::Operator).await;
+
+    // 1. Run with scan_window_days unset: neither Snyk rule counts as covered, while the
+    // configured scope stays listed with SettingNotSet unread reason.
+    let unset_settings = crate::snyk::RuleSettings::defaults();
+    let unset_collected = crate::snyk::collect_with_settings(
+        &config,
+        Vec::new(),
+        Vec::new(),
+        &unset_settings,
+        crate::snyk::deadline(),
+    )
+    .await;
+    {
+        let mut tx = pool.begin().await.unwrap();
+        crate::snyk::store_run(
+            &mut tx,
+            &config,
+            crate::snyk::Trigger::Manual,
+            Some("operator"),
+            unset_collected,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    let (status, unset_view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{unset_view}");
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        let entry = test_of(&unset_view, "snyk", rule_id);
+        assert_eq!(entry["covers"], false, "{rule_id}: {entry}");
+        assert!(
+            entry["partialReasons"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|reason| reason == "setting_not_set"),
+            "{rule_id}: {entry}"
+        );
+        assert_eq!(
+            entry["unreadScopes"][0]["targetId"],
+            config.scope_id(),
+            "{rule_id}: {entry}"
+        );
+        assert_eq!(
+            entry["unreadScopes"][0]["kind"], "organization",
+            "{rule_id}: {entry}"
+        );
+    }
+
+    // 2. Configure scan_window_days on both Snyk rules and run clean scan: both rules become
+    // decided and covered (even with 0 open critical/high findings and critical_days/high_days
+    // unset).
+    {
+        let mut tx = pool.begin().await.unwrap();
+        for rule_id in [
+            crate::snyk::rules::MONITORED_RULE_ID,
+            crate::snyk::rules::SLA_RULE_ID,
+        ] {
+            test_settings::change(
+                &mut tx,
+                &workspace,
+                rule_id,
+                &crate::snyk::rules::SCAN_WINDOW_DAYS,
+                SettingChange::Operator {
+                    value: SettingValue::Days { days: 7 },
+                },
+                "operator",
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        }
+        tx.commit().await.unwrap();
+    }
+    let resolved = {
+        let mut conn = pool.acquire().await.unwrap();
+        crate::snyk::RuleSettings::resolve(&mut conn, &workspace)
+            .await
+            .unwrap()
+    };
+    let clean_collected = crate::snyk::collect_with_settings(
+        &config,
+        Vec::new(),
+        Vec::new(),
+        &resolved,
+        crate::snyk::deadline(),
+    )
+    .await;
+    {
+        let mut tx = pool.begin().await.unwrap();
+        crate::snyk::store_run(
+            &mut tx,
+            &config,
+            crate::snyk::Trigger::Manual,
+            Some("operator"),
+            clean_collected,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    let (status, decided_view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{decided_view}");
+    assert_eq!(connector(&decided_view, "snyk")["state"], "healthy");
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        let entry = test_of(&decided_view, "snyk", rule_id);
+        assert_eq!(entry["covers"], true, "{rule_id}: {entry}");
+        assert!(entry["lastCompleteRunAt"].is_string(), "{rule_id}: {entry}");
+        assert_eq!(entry["partialReasons"], json!([]), "{rule_id}: {entry}");
+        assert_eq!(entry["unreadScopes"], json!([]), "{rule_id}: {entry}");
+    }
+}
+
+async fn collect_and_store_snyk(pool: &sqlx::PgPool, config: &crate::snyk::Config) {
+    let resolved = {
+        let mut conn = pool.acquire().await.unwrap();
+        crate::snyk::RuleSettings::resolve(&mut conn, config.workspace())
+            .await
+            .unwrap()
+    };
+    let collected = crate::snyk::collect_with_settings(
+        config,
+        Vec::new(),
+        Vec::new(),
+        &resolved,
+        crate::snyk::deadline(),
+    )
+    .await;
+    let mut tx = pool.begin().await.unwrap();
+    crate::snyk::store_run(
+        &mut tx,
+        config,
+        crate::snyk::Trigger::Manual,
+        Some("operator"),
+        collected,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+async fn set_snyk_setting(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    rule_id: &str,
+    parameter: &open_compliance_connectors::test_settings::Parameter,
+    change: open_compliance_connectors::test_settings::Change,
+) {
+    let mut tx = pool.begin().await.unwrap();
+    open_compliance_connectors::test_settings::change(
+        &mut tx, workspace, rule_id, parameter, change, "operator",
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn snyk_coverage_excludes_stale_scans_empty_orgs_and_never_scanned_sla() {
+    use open_compliance_connectors::test_settings::{
+        Change as SettingChange, Value as SettingValue,
+    };
+
+    let pool = database().await;
+    let fake_snyk = crate::snyk::test_support::FakeSnyk::start().await;
+    let (_dir, token_path) = crate::snyk::test_support::token_file();
+
+    let workspace = access::random_token().unwrap();
+    let config = crate::snyk::Config::with_origin_for_test(
+        &workspace,
+        crate::snyk::Region::Us01,
+        Some(crate::snyk::test_support::ORG_NORTHWIND_ID),
+        fake_snyk.origin.clone(),
+        token_path.clone(),
+    );
+    let deployment = app(&pool, None).layer(axum::Extension(config.clone()));
+    let operator = sign_in(&pool, &deployment, &workspace, "operator", Role::Operator).await;
+
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        set_snyk_setting(
+            &pool,
+            &workspace,
+            rule_id,
+            &crate::snyk::rules::SCAN_WINDOW_DAYS,
+            SettingChange::Operator {
+                value: SettingValue::Days { days: 7 },
+            },
+        )
+        .await;
+    }
+    set_snyk_setting(
+        &pool,
+        &workspace,
+        crate::snyk::rules::SLA_RULE_ID,
+        &crate::snyk::rules::CRITICAL_DAYS,
+        SettingChange::Operator {
+            value: SettingValue::Days { days: 14 },
+        },
+    )
+    .await;
+    set_snyk_setting(
+        &pool,
+        &workspace,
+        crate::snyk::rules::SLA_RULE_ID,
+        &crate::snyk::rules::HIGH_DAYS,
+        SettingChange::Operator {
+            value: SettingValue::Days { days: 30 },
+        },
+    )
+    .await;
+
+    // 1. Stale scans (InsufficientEvidence on both rules): neither rule counts as covered.
+    fake_snyk.stale_scan();
+    collect_and_store_snyk(&pool, &config).await;
+    let (status, stale_view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{stale_view}");
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        let entry = test_of(&stale_view, "snyk", rule_id);
+        assert_eq!(
+            entry["covers"], false,
+            "stale scan must not cover {rule_id}: {entry}"
+        );
+    }
+
+    // 2. Zero accessible organizations (InsufficientEvidence on both rules): neither rule counts as covered.
+    let empty_workspace = access::random_token().unwrap();
+    let unpinned_config = crate::snyk::Config::with_origin_for_test(
+        &empty_workspace,
+        crate::snyk::Region::Us01,
+        None,
+        fake_snyk.origin.clone(),
+        token_path,
+    );
+    let empty_deployment = app(&pool, None).layer(axum::Extension(unpinned_config.clone()));
+    let empty_operator = sign_in(
+        &pool,
+        &empty_deployment,
+        &empty_workspace,
+        "operator",
+        Role::Operator,
+    )
+    .await;
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        set_snyk_setting(
+            &pool,
+            &empty_workspace,
+            rule_id,
+            &crate::snyk::rules::SCAN_WINDOW_DAYS,
+            SettingChange::Operator {
+                value: SettingValue::Days { days: 7 },
+            },
+        )
+        .await;
+    }
+    fake_snyk.empty_orgs();
+    collect_and_store_snyk(&pool, &unpinned_config).await;
+    let (status, empty_view) = get(&empty_deployment, ENDPOINT, &empty_operator).await;
+    assert_eq!(status, StatusCode::OK, "{empty_view}");
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        let entry = test_of(&empty_view, "snyk", rule_id);
+        assert_eq!(
+            entry["covers"], false,
+            "empty orgs must not cover {rule_id}: {entry}"
+        );
+    }
+
+    // 3. Never-scanned repository: monitored rule is a decided Failure (covers: true), while SLA
+    //    cannot decide an empty issue list over an unscanned repo (InsufficientEvidence -> covers: false).
+    fake_snyk.never_scanned();
+    collect_and_store_snyk(&pool, &config).await;
+    let (status, never_view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{never_view}");
+    assert_eq!(
+        test_of(&never_view, "snyk", crate::snyk::rules::MONITORED_RULE_ID)["covers"],
+        true,
+        "decided monitored failure must cover: {never_view}"
+    );
+    assert_eq!(
+        test_of(&never_view, "snyk", crate::snyk::rules::SLA_RULE_ID)["covers"],
+        false,
+        "never-scanned repo leaves SLA undecided and must not cover: {never_view}"
+    );
+
+    // 4. Decided Failed runs on both rules with matching settings report covers: true.
+    fake_snyk.critical_and_high_past_deadline();
+    collect_and_store_snyk(&pool, &config).await;
+    let (status, failed_view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{failed_view}");
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        let entry = test_of(&failed_view, "snyk", rule_id);
+        assert_eq!(
+            entry["covers"], true,
+            "decided failure with matching settings must cover {rule_id}: {entry}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn snyk_coverage_invalidates_on_tightened_settings_and_added_in_scope_repositories() {
+    use open_compliance_connectors::test_settings::{
+        Change as SettingChange, Value as SettingValue,
+    };
+
+    use crate::snyk::test_support::{
+        ISSUE_CRIT_OVERDUE_ID, IssueSpec, ORG_NORTHWIND_ID, OrgSpec, PROJECT_PAYMENTS_NPM_ID, Page,
+        ProjectSpec, TARGET_EMPTY_ID, TARGET_PAYMENTS_ID, TargetSpec, issue_json, json_api_list,
+        json_api_single, org_json, project_json, target_json,
+    };
+
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let fake_snyk = crate::snyk::test_support::FakeSnyk::start().await;
+    let (_dir, token_path) = crate::snyk::test_support::token_file();
+    let config = crate::snyk::Config::with_origin_for_test(
+        &workspace,
+        crate::snyk::Region::Us01,
+        Some(ORG_NORTHWIND_ID),
+        fake_snyk.origin.clone(),
+        token_path,
+    );
+    let deployment = app(&pool, None).layer(axum::Extension(config.clone()));
+    let operator = sign_in(&pool, &deployment, &workspace, "operator", Role::Operator).await;
+
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        set_snyk_setting(
+            &pool,
+            &workspace,
+            rule_id,
+            &crate::snyk::rules::SCAN_WINDOW_DAYS,
+            SettingChange::Operator {
+                value: SettingValue::Days { days: 7 },
+            },
+        )
+        .await;
+    }
+    set_snyk_setting(
+        &pool,
+        &workspace,
+        crate::snyk::rules::SLA_RULE_ID,
+        &crate::snyk::rules::CRITICAL_DAYS,
+        SettingChange::Operator {
+            value: SettingValue::Days { days: 14 },
+        },
+    )
+    .await;
+    set_snyk_setting(
+        &pool,
+        &workspace,
+        crate::snyk::rules::SLA_RULE_ID,
+        &crate::snyk::rules::HIGH_DAYS,
+        SettingChange::Operator {
+            value: SettingValue::Days { days: 30 },
+        },
+    )
+    .await;
+
+    // 1. Passing run where the repository was scanned 3 days ago (fresh under scan_window_days = 7).
+    let now = Utc::now();
+    let org = org_json(&OrgSpec {
+        id: ORG_NORTHWIND_ID,
+        name: "Northwind Engineering",
+        slug: "northwind-engineering",
+        group_id: None,
+        is_personal: false,
+    });
+    fake_snyk.clear_routes();
+    fake_snyk.set_org(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_single(org.clone()))],
+    );
+    fake_snyk.set_targets(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_list(
+            vec![target_json(&TargetSpec {
+                id: TARGET_PAYMENTS_ID,
+                display_name: "northwind/payments-api",
+                url: Some("https://github.com/northwind/payments-api"),
+                is_private: true,
+                integration_type: "github-cloud-app",
+            })],
+            None,
+        ))],
+    );
+    fake_snyk.set_projects(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_list(
+            vec![project_json(&ProjectSpec {
+                id: PROJECT_PAYMENTS_NPM_ID,
+                target_id: TARGET_PAYMENTS_ID,
+                name: "northwind/payments-api:package.json",
+                status: "active",
+                project_type: "npm",
+                issue_counts_updated_at: Some(now - chrono::Duration::days(3)),
+                dependency_total_updated_at: None,
+                cli_monitored_at: None,
+            })],
+            None,
+        ))],
+    );
+    fake_snyk.set_issues(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_list(vec![], None))],
+    );
+
+    collect_and_store_snyk(&pool, &config).await;
+    let (status, passing_view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{passing_view}");
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        assert_eq!(
+            test_of(&passing_view, "snyk", rule_id)["covers"],
+            true,
+            "initial passing run must cover {rule_id}: {passing_view}"
+        );
+    }
+
+    // Tightening scan_window_days from 7 -> 1 makes the 3-day-old scan stale on replay -> covers: false.
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        set_snyk_setting(
+            &pool,
+            &workspace,
+            rule_id,
+            &crate::snyk::rules::SCAN_WINDOW_DAYS,
+            SettingChange::Operator {
+                value: SettingValue::Days { days: 1 },
+            },
+        )
+        .await;
+    }
+    let (status, tightened_pass_view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{tightened_pass_view}");
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        assert_eq!(
+            test_of(&tightened_pass_view, "snyk", rule_id)["covers"],
+            false,
+            "tightened scan_window_days after passing run must invalidate {rule_id}: {tightened_pass_view}"
+        );
+    }
+
+    // Restoring scan_window_days = 7 recovers coverage; adding a repository to in_scope_repositories
+    // invalidates coverage on both rules immediately until a fresh run observes the updated scope.
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        set_snyk_setting(
+            &pool,
+            &workspace,
+            rule_id,
+            &crate::snyk::rules::SCAN_WINDOW_DAYS,
+            SettingChange::Operator {
+                value: SettingValue::Days { days: 7 },
+            },
+        )
+        .await;
+    }
+    let (status, restored_view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{restored_view}");
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        assert_eq!(
+            test_of(&restored_view, "snyk", rule_id)["covers"],
+            true,
+            "{rule_id}: {restored_view}"
+        );
+    }
+
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        set_snyk_setting(
+            &pool,
+            &workspace,
+            rule_id,
+            &crate::snyk::rules::IN_SCOPE_REPOSITORIES,
+            SettingChange::Operator {
+                value: SettingValue::Names {
+                    names: vec![
+                        "northwind/payments-api".to_owned(),
+                        "northwind/new-service".to_owned(),
+                    ],
+                },
+            },
+        )
+        .await;
+    }
+    let (status, added_repo_pass_view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{added_repo_pass_view}");
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        assert_eq!(
+            test_of(&added_repo_pass_view, "snyk", rule_id)["covers"],
+            false,
+            "adding repo to in_scope_repositories after passing run must invalidate {rule_id}: {added_repo_pass_view}"
+        );
+    }
+
+    // 2. Failing runs on both rules (never-scanned repo + 3-day-old active repo with overdue critical):
+    //    tightening scan_window_days introduces a new stale repo (invalidating coverage even though
+    //    outcome stays Failed), and adding another repo to in_scope_repositories also invalidates.
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        set_snyk_setting(
+            &pool,
+            &workspace,
+            rule_id,
+            &crate::snyk::rules::IN_SCOPE_REPOSITORIES,
+            SettingChange::Operator {
+                value: SettingValue::Names {
+                    names: vec![
+                        "northwind/payments-api".to_owned(),
+                        "northwind/unscanned-service".to_owned(),
+                    ],
+                },
+            },
+        )
+        .await;
+    }
+    fake_snyk.clear_routes();
+    fake_snyk.set_org(ORG_NORTHWIND_ID, vec![Page::ok(json_api_single(org))]);
+    fake_snyk.set_targets(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_list(
+            vec![
+                target_json(&TargetSpec {
+                    id: TARGET_PAYMENTS_ID,
+                    display_name: "northwind/payments-api",
+                    url: Some("https://github.com/northwind/payments-api"),
+                    is_private: true,
+                    integration_type: "github-cloud-app",
+                }),
+                target_json(&TargetSpec {
+                    id: TARGET_EMPTY_ID,
+                    display_name: "northwind/unscanned-service",
+                    url: Some("https://github.com/northwind/unscanned-service"),
+                    is_private: true,
+                    integration_type: "github-cloud-app",
+                }),
+            ],
+            None,
+        ))],
+    );
+    fake_snyk.set_projects(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_list(
+            vec![project_json(&ProjectSpec {
+                id: PROJECT_PAYMENTS_NPM_ID,
+                target_id: TARGET_PAYMENTS_ID,
+                name: "northwind/payments-api:package.json",
+                status: "active",
+                project_type: "npm",
+                issue_counts_updated_at: Some(now - chrono::Duration::days(3)),
+                dependency_total_updated_at: None,
+                cli_monitored_at: None,
+            })],
+            None,
+        ))],
+    );
+    fake_snyk.set_issues(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_list(
+            vec![issue_json(&IssueSpec {
+                id: ISSUE_CRIT_OVERDUE_ID,
+                key: "SNYK-JS-AXIOS-999001",
+                title: "Critical SSRF past remediation deadline",
+                severity: "critical",
+                status: "open",
+                ignored: false,
+                ignore_id: None,
+                created_at: now - chrono::Duration::days(45),
+                scan_item_id: PROJECT_PAYMENTS_NPM_ID,
+                scan_item_type: "project",
+                project_status: Some("active"),
+                cvss_score: Some(9.8),
+            })],
+            None,
+        ))],
+    );
+
+    collect_and_store_snyk(&pool, &config).await;
+    let (status, failing_view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{failing_view}");
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        assert_eq!(
+            test_of(&failing_view, "snyk", rule_id)["covers"],
+            true,
+            "decided failing run must cover {rule_id}: {failing_view}"
+        );
+    }
+
+    // Tighten scan_window_days 7 -> 1: payments-api becomes stale, so BOTH failing rules lose coverage.
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        set_snyk_setting(
+            &pool,
+            &workspace,
+            rule_id,
+            &crate::snyk::rules::SCAN_WINDOW_DAYS,
+            SettingChange::Operator {
+                value: SettingValue::Days { days: 1 },
+            },
+        )
+        .await;
+    }
+    let (status, tightened_fail_view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{tightened_fail_view}");
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        assert_eq!(
+            test_of(&tightened_fail_view, "snyk", rule_id)["covers"],
+            false,
+            "tightened scan_window_days after failing run introducing stale repo must invalidate {rule_id}: {tightened_fail_view}"
+        );
+    }
+
+    // Restore scan_window_days = 7, then add a repo to in_scope_repositories after the failing run.
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        set_snyk_setting(
+            &pool,
+            &workspace,
+            rule_id,
+            &crate::snyk::rules::SCAN_WINDOW_DAYS,
+            SettingChange::Operator {
+                value: SettingValue::Days { days: 7 },
+            },
+        )
+        .await;
+    }
+    let (status, restored_fail_view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{restored_fail_view}");
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        assert_eq!(
+            test_of(&restored_fail_view, "snyk", rule_id)["covers"],
+            true,
+            "{rule_id}: {restored_fail_view}"
+        );
+    }
+
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        set_snyk_setting(
+            &pool,
+            &workspace,
+            rule_id,
+            &crate::snyk::rules::IN_SCOPE_REPOSITORIES,
+            SettingChange::Operator {
+                value: SettingValue::Names {
+                    names: vec![
+                        "northwind/payments-api".to_owned(),
+                        "northwind/unscanned-service".to_owned(),
+                        "northwind/added-after-failure".to_owned(),
+                    ],
+                },
+            },
+        )
+        .await;
+    }
+    let (status, added_repo_fail_view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{added_repo_fail_view}");
+    for rule_id in [
+        crate::snyk::rules::MONITORED_RULE_ID,
+        crate::snyk::rules::SLA_RULE_ID,
+    ] {
+        assert_eq!(
+            test_of(&added_repo_fail_view, "snyk", rule_id)["covers"],
+            false,
+            "adding repo to in_scope_repositories after failing run must invalidate {rule_id}: {added_repo_fail_view}"
+        );
+    }
+}
