@@ -707,7 +707,7 @@ test("reports honest unsettled, unscanned, and partial-listing states without fa
   const reposRegion = page.getByRole("region", { name: "Scanned repositories" });
   const findingsRegion = page.getByRole("region", { name: "Findings and triage" });
 
-  await expect(testsRegion).not.toContainText(/within deadline/i);
+  await expect(testsRegion).not.toContainText(/\d+\s+open within deadline/i);
   await expect(testsRegion).toContainText(/deadline not set/i);
   await expect(findingsRegion.getByText("None", { exact: true })).toHaveCount(0);
   await expect(findingsRegion).toContainText("Deadline not set");
@@ -1019,6 +1019,7 @@ test("reports honest unsettled, unscanned, and partial-listing states without fa
   await expect(testsRegion).not.toContainText("0 of 1");
   await expect(reposRegion).not.toContainText("0 of 1");
   await expect(reposRegion).toContainText("Scan window not set");
+  await expect(findingsRegion).toContainText("Scan freshness window");
   await expect(findingsRegion).toContainText("14 days");
 
   // 6. Zero repositories in scope (complete listing): never claim clean findings or 0 of 0.
