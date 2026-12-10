@@ -361,7 +361,7 @@ export default function PolicyRosterInspectDrawer({
     : undefined;
   const feedbackLabel = roster ? pinnedPolicyRosterLabel(roster) : title;
   const footer = canReview && feedbackTarget ? (
-    <Actions align="end" stretchBelow="narrow">
+    <>
       <Button
         label="Open follow-up"
         variant="secondary"
@@ -372,7 +372,7 @@ export default function PolicyRosterInspectDrawer({
         variant="primary"
         onClick={() => onRecordDisposition(feedbackTarget, feedbackLabel)}
       />
-    </Actions>
+    </>
   ) : undefined;
 
   return (

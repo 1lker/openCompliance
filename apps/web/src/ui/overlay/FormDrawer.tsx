@@ -12,9 +12,9 @@ import {
 import { createPortal } from "react-dom";
 import { UNSAVED_MANAGED_ATTR, useTrackUnsavedChanges } from "../../shared/unsavedChanges";
 import { clearToasts } from "../feedback";
-import { Actions } from "../layout/Actions";
 import "../ui.css";
 import { ConfirmDialog } from "./Dialogs";
+import { OverlayFooterActions } from "./OverlayFooterActions";
 import {
   ACTIVE_MODAL_SELECTOR,
   getOverlayPortalContainer,
@@ -207,13 +207,15 @@ export function FormDrawer({
                   <VStack gap={2}>
                     <div ref={setFooterSlot} className="oc-drawer-footer-slot" />
                     {retained.disabledReason && <Text type="supporting" role="status">{retained.disabledReason}</Text>}
-                    <Actions align="end" stretchBelow="narrow">
-                      <Button label={retained.cancelLabel} variant="ghost" isDisabled={isSubmitting} onClick={requestClose} />
-                      {retained.secondaryActions}
-                      {retained.hasSubmit && retained.submitLabel && (
+                    <OverlayFooterActions
+                      cancelAction={
+                        <Button label={retained.cancelLabel} variant="ghost" isDisabled={isSubmitting} onClick={requestClose} />
+                      }
+                      secondaryActions={retained.secondaryActions}
+                      primaryAction={retained.hasSubmit && retained.submitLabel ? (
                         <Button type="submit" label={retained.submitLabel} variant="primary" isLoading={isSubmitting} isDisabled={blocked} />
-                      )}
-                    </Actions>
+                      ) : undefined}
+                    />
                   </VStack>
                 </LayoutFooter>
               )}
