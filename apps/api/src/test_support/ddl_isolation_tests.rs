@@ -2699,7 +2699,7 @@ async fn isolation_harness_catches_unisolated_ddl_while_test_runs() {
             "expected concurrent reader block failure, got: {err}"
         );
         bad_pool.close().await;
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        let deadline = tokio::time::Instant::now() + default_lock_timeout();
         loop {
             let remaining: i64 = sqlx::query_scalar(
                 "SELECT count(*) FROM pg_stat_activity

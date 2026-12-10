@@ -275,7 +275,7 @@ async fn drop_named_database_if_exists(
 }
 
 async fn drop_named_database_on_cancel(admin: &PgConnectOptions, name: &str) {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + default_lock_timeout();
     loop {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         if remaining.is_zero() {
@@ -284,11 +284,12 @@ async fn drop_named_database_on_cancel(admin: &PgConnectOptions, name: &str) {
         match tokio::time::timeout(remaining, drop_named_database_if_exists(admin, name)).await {
             Ok(Ok(())) => return,
             Ok(Err(err))
-                if err
-                    .as_database_error()
-                    .and_then(|db_err| db_err.code())
-                    .as_deref()
-                    == Some("55006") =>
+                if matches!(
+                    err.as_database_error()
+                        .and_then(|db_err| db_err.code())
+                        .as_deref(),
+                    Some("55006" | "53300")
+                ) =>
             {
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
