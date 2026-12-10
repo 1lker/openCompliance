@@ -184,7 +184,7 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
             />
           )}
           content={(
-            <LayoutContent>
+            <LayoutContent tabIndex={0}>
               <VStack
                 gap={4}
                 className={retained.wholeTimes ? "oc-drawer-content oc-peek-blocks oc-whole-times" : "oc-drawer-content oc-peek-blocks"}
