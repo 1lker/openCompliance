@@ -395,7 +395,12 @@ async fn leavers_removed_supports_multi_hr_provenance_conflicts_and_all_conflict
                 complete: true,
                 people: vec![
                     mk_person("b-ana", Status::Active, None, "ana@northwind.example"),
-                    mk_person("b-gone", Status::Leaver, Some(past), "b-gone@northwind.example"),
+                    mk_person(
+                        "b-gone",
+                        Status::Leaver,
+                        Some(past),
+                        "b-gone@northwind.example",
+                    ),
                 ],
                 sources: Vec::new(),
                 conflicts: Vec::new(),
@@ -409,7 +414,12 @@ async fn leavers_removed_supports_multi_hr_provenance_conflicts_and_all_conflict
                 complete: true,
                 people: vec![
                     mk_person("d-ana", Status::Leaver, Some(past), "ana@northwind.example"),
-                    mk_person("d-gone", Status::Leaver, Some(past), "d-gone@northwind.example"),
+                    mk_person(
+                        "d-gone",
+                        Status::Leaver,
+                        Some(past),
+                        "d-gone@northwind.example",
+                    ),
                 ],
                 sources: Vec::new(),
                 conflicts: Vec::new(),
@@ -455,7 +465,12 @@ async fn leavers_removed_supports_multi_hr_provenance_conflicts_and_all_conflict
                 as_of: now,
                 complete: true,
                 people: vec![
-                    mk_person("b-gone", Status::Leaver, Some(past), "b-gone@northwind.example"),
+                    mk_person(
+                        "b-gone",
+                        Status::Leaver,
+                        Some(past),
+                        "b-gone@northwind.example",
+                    ),
                     mk_person("b-carol", Status::Active, None, "carol@northwind.example"),
                 ],
                 sources: Vec::new(),
@@ -487,12 +502,14 @@ async fn leavers_removed_supports_multi_hr_provenance_conflicts_and_all_conflict
         collected_conf.started_at,
     );
     let check_conf = result_for(&results_conf, LEAVERS_REMOVED.id);
-    assert_eq!(check_conf.outcome(), Outcome::InsufficientEvidence.contract());
+    assert_eq!(
+        check_conf.outcome(),
+        Outcome::InsufficientEvidence.contract()
+    );
     assert!(
-        check_conf
-            .observations()
-            .iter()
-            .any(|o| o.key == "hr-roster-conflict-0" && o.detail.contains("carol@northwind.example"))
+        check_conf.observations().iter().any(
+            |o| o.key == "hr-roster-conflict-0" && o.detail.contains("carol@northwind.example")
+        )
     );
     verify_all_portable(&results_conf);
 
@@ -528,8 +545,13 @@ async fn leavers_removed_supports_multi_hr_provenance_conflicts_and_all_conflict
             },
         ),
     ]);
-    let collected_fail =
-        observe(&config, &settings, conflicted_fail.single(), super::deadline()).await;
+    let collected_fail = observe(
+        &config,
+        &settings,
+        conflicted_fail.single(),
+        super::deadline(),
+    )
+    .await;
     let results_fail = rules::evaluate_all(
         WORKSPACE,
         &collected_fail.receipt.inputs,
@@ -578,8 +600,13 @@ async fn leavers_removed_supports_multi_hr_provenance_conflicts_and_all_conflict
             },
         ),
     ]);
-    let collected_all =
-        observe(&config, &settings, all_conflicted.single(), super::deadline()).await;
+    let collected_all = observe(
+        &config,
+        &settings,
+        all_conflicted.single(),
+        super::deadline(),
+    )
+    .await;
     let results_all = rules::evaluate_all(
         WORKSPACE,
         &collected_all.receipt.inputs,
@@ -587,7 +614,10 @@ async fn leavers_removed_supports_multi_hr_provenance_conflicts_and_all_conflict
         collected_all.started_at,
     );
     let check_all = result_for(&results_all, LEAVERS_REMOVED.id);
-    assert_eq!(check_all.outcome(), Outcome::InsufficientEvidence.contract());
+    assert_eq!(
+        check_all.outcome(),
+        Outcome::InsufficientEvidence.contract()
+    );
     assert!(
         check_all
             .observations()

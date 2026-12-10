@@ -152,7 +152,11 @@ impl PersonConflict {
             .map(|rec| {
                 let mut parts = vec![
                     format!("person {}", rec.person_id),
-                    format!("status {} ({})", status_label(rec.status), rec.source_status),
+                    format!(
+                        "status {} ({})",
+                        status_label(rec.status),
+                        rec.source_status
+                    ),
                 ];
                 if let Some(start) = rec.start_date {
                     parts.push(format!("start {start}"));
@@ -609,8 +613,16 @@ fn backfill_opt(
 ) -> Option<String> {
     entries
         .iter()
-        .find_map(|(_, _, person)| get(person).filter(|value| !value.trim().is_empty()).cloned())
-        .or_else(|| entries.iter().find_map(|(_, _, person)| get(person).cloned()))
+        .find_map(|(_, _, person)| {
+            get(person)
+                .filter(|value| !value.trim().is_empty())
+                .cloned()
+        })
+        .or_else(|| {
+            entries
+                .iter()
+                .find_map(|(_, _, person)| get(person).cloned())
+        })
 }
 
 fn backfill_screening(
@@ -709,9 +721,15 @@ pub fn compose(mut rows: Vec<(Provider, bool, Roster)>) -> Latest {
     }
 
     for (work_email, mut entries) in by_email {
-        entries.sort_by(|a, b| a.0.as_str().cmp(b.0.as_str()).then_with(|| a.2.id.cmp(&b.2.id)));
-        let distinct_providers: BTreeSet<&'static str> =
-            entries.iter().map(|(provider, _, _)| provider.as_str()).collect();
+        entries.sort_by(|a, b| {
+            a.0.as_str()
+                .cmp(b.0.as_str())
+                .then_with(|| a.2.id.cmp(&b.2.id))
+        });
+        let distinct_providers: BTreeSet<&'static str> = entries
+            .iter()
+            .map(|(provider, _, _)| provider.as_str())
+            .collect();
 
         if distinct_providers.len() == 1 {
             for (provider, _, person) in entries {
@@ -1389,13 +1407,7 @@ mod tests {
                 Roster {
                     as_of: newer,
                     complete: true,
-                    people: vec![
-                        bhr_fte,
-                        bhr_dual_active,
-                        bhr_leaver,
-                        bhr_upcoming,
-                        bhr_only,
-                    ],
+                    people: vec![bhr_fte, bhr_dual_active, bhr_leaver, bhr_upcoming, bhr_only],
                     sources: Vec::new(),
                     conflicts: Vec::new(),
                 },
@@ -1410,7 +1422,10 @@ mod tests {
         );
         assert_eq!(recorded.source_label(), "BambooHR and Deel");
         assert_eq!(recorded.source_slugs(), "bamboohr,deel");
-        assert_eq!(recorded.roster.as_of, older, "oldest as_of governs freshness");
+        assert_eq!(
+            recorded.roster.as_of, older,
+            "oldest as_of governs freshness"
+        );
         assert!(recorded.roster.complete);
         assert!(recorded.roster.conflicts.is_empty());
 
@@ -1426,10 +1441,16 @@ mod tests {
         assert_eq!(converted.department.as_deref(), Some("Engineering"));
         assert_eq!(converted.title.as_deref(), Some("Staff Engineer"));
         assert_eq!(
-            converted.screening.as_ref().and_then(|s| s.record_id.as_deref()),
+            converted
+                .screening
+                .as_ref()
+                .and_then(|s| s.record_id.as_deref()),
             Some("scr-1")
         );
-        assert_eq!(converted.source_label(recorded.provider), "BambooHR and Deel");
+        assert_eq!(
+            converted.source_label(recorded.provider),
+            "BambooHR and Deel"
+        );
         assert_eq!(
             converted.source_external_ref(recorded.provider),
             "bamboohr:b-conv"
@@ -1499,7 +1520,12 @@ mod tests {
                 Roster {
                     as_of: newest,
                     complete: true,
-                    people: vec![person("r-1", Some("2025-01-01"), None, Some("r@northwind.example"))],
+                    people: vec![person(
+                        "r-1",
+                        Some("2025-01-01"),
+                        None,
+                        Some("r@northwind.example"),
+                    )],
                     sources: Vec::new(),
                     conflicts: Vec::new(),
                 },
@@ -1510,7 +1536,12 @@ mod tests {
                 Roster {
                     as_of: newer,
                     complete: true,
-                    people: vec![person("b-1", Some("2025-01-01"), None, Some("b@northwind.example"))],
+                    people: vec![person(
+                        "b-1",
+                        Some("2025-01-01"),
+                        None,
+                        Some("b@northwind.example"),
+                    )],
                     sources: Vec::new(),
                     conflicts: Vec::new(),
                 },
@@ -1521,7 +1552,12 @@ mod tests {
                 Roster {
                     as_of: older,
                     complete: true,
-                    people: vec![person("d-1", Some("2025-01-01"), None, Some("d@northwind.example"))],
+                    people: vec![person(
+                        "d-1",
+                        Some("2025-01-01"),
+                        None,
+                        Some("d@northwind.example"),
+                    )],
                     sources: Vec::new(),
                     conflicts: Vec::new(),
                 },
@@ -1541,35 +1577,168 @@ mod tests {
 
         let bhr_people = vec![
             // 1. ConflictingStatus: Active vs NotStarted
-            person_with_status("b-1", Status::Active, "Active", Some("2026-01-01"), None, Some("c-status-an@northwind.example")),
+            person_with_status(
+                "b-1",
+                Status::Active,
+                "Active",
+                Some("2026-01-01"),
+                None,
+                Some("c-status-an@northwind.example"),
+            ),
             // 2. ConflictingStatus: Leaver vs NotStarted
-            person_with_status("b-2", Status::Leaver, "Inactive", Some("2025-01-01"), Some("2026-06-01"), Some("c-status-ln@northwind.example")),
+            person_with_status(
+                "b-2",
+                Status::Leaver,
+                "Inactive",
+                Some("2025-01-01"),
+                Some("2026-06-01"),
+                Some("c-status-ln@northwind.example"),
+            ),
             // 3. UnmappedStatus: Other vs Active
-            person_with_status("b-3", Status::Other, "LOA", Some("2025-01-01"), None, Some("c-unmapped@northwind.example")),
+            person_with_status(
+                "b-3",
+                Status::Other,
+                "LOA",
+                Some("2025-01-01"),
+                None,
+                Some("c-unmapped@northwind.example"),
+            ),
             // 4. ConflictingStartDate (Active vs Active)
-            person_with_status("b-4", Status::Active, "Active", Some("2025-01-01"), None, Some("c-start-active@northwind.example")),
+            person_with_status(
+                "b-4",
+                Status::Active,
+                "Active",
+                Some("2025-01-01"),
+                None,
+                Some("c-start-active@northwind.example"),
+            ),
             // 5. ConflictingStartDate (NotStarted vs NotStarted)
-            person_with_status("b-5", Status::NotStarted, "Onboarding", Some("2027-01-01"), None, Some("c-start-ns@northwind.example")),
+            person_with_status(
+                "b-5",
+                Status::NotStarted,
+                "Onboarding",
+                Some("2027-01-01"),
+                None,
+                Some("c-start-ns@northwind.example"),
+            ),
             // 6. ConflictingStartDate (Leaver vs Leaver with identical end_date)
-            person_with_status("b-6", Status::Leaver, "Inactive", Some("2024-01-01"), Some("2026-05-01"), Some("c-start-leaver@northwind.example")),
+            person_with_status(
+                "b-6",
+                Status::Leaver,
+                "Inactive",
+                Some("2024-01-01"),
+                Some("2026-05-01"),
+                Some("c-start-leaver@northwind.example"),
+            ),
             // 7. ConflictingEndDate (distinct Some dates)
-            person_with_status("b-7", Status::Leaver, "Inactive", Some("2024-01-01"), Some("2026-05-01"), Some("c-end-diff@northwind.example")),
+            person_with_status(
+                "b-7",
+                Status::Leaver,
+                "Inactive",
+                Some("2024-01-01"),
+                Some("2026-05-01"),
+                Some("c-end-diff@northwind.example"),
+            ),
             // 8. ConflictingEndDate (Some vs None)
-            person_with_status("b-8", Status::Leaver, "Inactive", Some("2024-01-01"), Some("2026-05-01"), Some("c-end-none@northwind.example")),
+            person_with_status(
+                "b-8",
+                Status::Leaver,
+                "Inactive",
+                Some("2024-01-01"),
+                Some("2026-05-01"),
+                Some("c-end-none@northwind.example"),
+            ),
             // 9. DuplicateWorkEmail across multi-source match
-            person_with_status("b-9a", Status::Active, "Active", None, None, Some("c-dup@northwind.example")),
-            person_with_status("b-9b", Status::Active, "Active", None, None, Some("c-dup@northwind.example")),
+            person_with_status(
+                "b-9a",
+                Status::Active,
+                "Active",
+                None,
+                None,
+                Some("c-dup@northwind.example"),
+            ),
+            person_with_status(
+                "b-9b",
+                Status::Active,
+                "Active",
+                None,
+                None,
+                Some("c-dup@northwind.example"),
+            ),
         ];
         let deel_people = vec![
-            person_with_status("d-1", Status::NotStarted, "PENDING", Some("2027-01-01"), None, Some("c-status-an@northwind.example")),
-            person_with_status("d-2", Status::NotStarted, "PENDING", Some("2027-01-01"), None, Some("c-status-ln@northwind.example")),
-            person_with_status("d-3", Status::Active, "ACTIVE", Some("2025-01-01"), None, Some("c-unmapped@northwind.example")),
-            person_with_status("d-4", Status::Active, "ACTIVE", Some("2025-02-01"), None, Some("c-start-active@northwind.example")),
-            person_with_status("d-5", Status::NotStarted, "PENDING", Some("2027-02-01"), None, Some("c-start-ns@northwind.example")),
-            person_with_status("d-6", Status::Leaver, "TERMINATED", Some("2024-06-01"), Some("2026-05-01"), Some("c-start-leaver@northwind.example")),
-            person_with_status("d-7", Status::Leaver, "TERMINATED", Some("2024-01-01"), Some("2026-05-02"), Some("c-end-diff@northwind.example")),
-            person_with_status("d-8", Status::Leaver, "TERMINATED", Some("2024-01-01"), None, Some("c-end-none@northwind.example")),
-            person_with_status("d-9", Status::Active, "ACTIVE", None, None, Some("c-dup@northwind.example")),
+            person_with_status(
+                "d-1",
+                Status::NotStarted,
+                "PENDING",
+                Some("2027-01-01"),
+                None,
+                Some("c-status-an@northwind.example"),
+            ),
+            person_with_status(
+                "d-2",
+                Status::NotStarted,
+                "PENDING",
+                Some("2027-01-01"),
+                None,
+                Some("c-status-ln@northwind.example"),
+            ),
+            person_with_status(
+                "d-3",
+                Status::Active,
+                "ACTIVE",
+                Some("2025-01-01"),
+                None,
+                Some("c-unmapped@northwind.example"),
+            ),
+            person_with_status(
+                "d-4",
+                Status::Active,
+                "ACTIVE",
+                Some("2025-02-01"),
+                None,
+                Some("c-start-active@northwind.example"),
+            ),
+            person_with_status(
+                "d-5",
+                Status::NotStarted,
+                "PENDING",
+                Some("2027-02-01"),
+                None,
+                Some("c-start-ns@northwind.example"),
+            ),
+            person_with_status(
+                "d-6",
+                Status::Leaver,
+                "TERMINATED",
+                Some("2024-06-01"),
+                Some("2026-05-01"),
+                Some("c-start-leaver@northwind.example"),
+            ),
+            person_with_status(
+                "d-7",
+                Status::Leaver,
+                "TERMINATED",
+                Some("2024-01-01"),
+                Some("2026-05-02"),
+                Some("c-end-diff@northwind.example"),
+            ),
+            person_with_status(
+                "d-8",
+                Status::Leaver,
+                "TERMINATED",
+                Some("2024-01-01"),
+                None,
+                Some("c-end-none@northwind.example"),
+            ),
+            person_with_status(
+                "d-9",
+                Status::Active,
+                "ACTIVE",
+                None,
+                None,
+                Some("c-dup@northwind.example"),
+            ),
         ];
 
         let composed = compose(vec![
@@ -1609,15 +1778,42 @@ mod tests {
             .map(|c| (c.work_email.as_str(), c.kind))
             .collect();
         assert_eq!(kinds.len(), 9);
-        assert_eq!(kinds["c-status-an@northwind.example"], ConflictKind::ConflictingStatus);
-        assert_eq!(kinds["c-status-ln@northwind.example"], ConflictKind::ConflictingStatus);
-        assert_eq!(kinds["c-unmapped@northwind.example"], ConflictKind::UnmappedStatus);
-        assert_eq!(kinds["c-start-active@northwind.example"], ConflictKind::ConflictingStartDate);
-        assert_eq!(kinds["c-start-ns@northwind.example"], ConflictKind::ConflictingStartDate);
-        assert_eq!(kinds["c-start-leaver@northwind.example"], ConflictKind::ConflictingStartDate);
-        assert_eq!(kinds["c-end-diff@northwind.example"], ConflictKind::ConflictingEndDate);
-        assert_eq!(kinds["c-end-none@northwind.example"], ConflictKind::ConflictingEndDate);
-        assert_eq!(kinds["c-dup@northwind.example"], ConflictKind::DuplicateWorkEmail);
+        assert_eq!(
+            kinds["c-status-an@northwind.example"],
+            ConflictKind::ConflictingStatus
+        );
+        assert_eq!(
+            kinds["c-status-ln@northwind.example"],
+            ConflictKind::ConflictingStatus
+        );
+        assert_eq!(
+            kinds["c-unmapped@northwind.example"],
+            ConflictKind::UnmappedStatus
+        );
+        assert_eq!(
+            kinds["c-start-active@northwind.example"],
+            ConflictKind::ConflictingStartDate
+        );
+        assert_eq!(
+            kinds["c-start-ns@northwind.example"],
+            ConflictKind::ConflictingStartDate
+        );
+        assert_eq!(
+            kinds["c-start-leaver@northwind.example"],
+            ConflictKind::ConflictingStartDate
+        );
+        assert_eq!(
+            kinds["c-end-diff@northwind.example"],
+            ConflictKind::ConflictingEndDate
+        );
+        assert_eq!(
+            kinds["c-end-none@northwind.example"],
+            ConflictKind::ConflictingEndDate
+        );
+        assert_eq!(
+            kinds["c-dup@northwind.example"],
+            ConflictKind::DuplicateWorkEmail
+        );
 
         let obs = conflict_observations(&recorded.roster.conflicts, t2);
         assert_eq!(obs.len(), 9);
@@ -1668,6 +1864,9 @@ mod tests {
         assert_eq!(recorded.incomplete_providers(), vec![Provider::Deel]);
         let detail = incomplete_roster_detail(recorded);
         assert!(detail.contains("BambooHR and Deel"), "{detail}");
-        assert!(detail.contains("Deel (as of 6 Dec 2026, 08:00 UTC)"), "{detail}");
+        assert!(
+            detail.contains("Deel (as of 6 Dec 2026, 08:00 UTC)"),
+            "{detail}"
+        );
     }
 }

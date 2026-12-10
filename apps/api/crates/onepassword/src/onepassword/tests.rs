@@ -2095,7 +2095,11 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
     let settings = settings_with_approved(Some(14), Some(&[]));
     let clean_users = vec![
         simple_user("U-BHR", "bhr@northwind.example", VaultState::Active),
-        simple_user("U-DEEL", "deel-left@northwind.example", VaultState::Suspended),
+        simple_user(
+            "U-DEEL",
+            "deel-left@northwind.example",
+            VaultState::Suspended,
+        ),
         simple_user("U-CONV", "converted@northwind.example", VaultState::Active),
     ];
     let conflict_users = vec![

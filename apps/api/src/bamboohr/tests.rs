@@ -754,13 +754,11 @@ async fn multi_provider_hr_roster_composes_active_sources_and_feeds_downstream_c
             .unwrap()
             .contains("Deel")
     );
-    sqlx::query(
-        "DELETE FROM connector_inventory WHERE workspace_id = $1 AND provider = 'deel'",
-    )
-    .bind(&workspace)
-    .execute(&pool)
-    .await
-    .unwrap();
+    sqlx::query("DELETE FROM connector_inventory WHERE workspace_id = $1 AND provider = 'deel'")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
 
     // GitHub accounts-linked-to-people evaluates the composed multi-HR roster cleanly.
     let gh_accounts = GitHubOrgAccounts {

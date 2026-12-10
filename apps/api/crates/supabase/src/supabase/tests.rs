@@ -428,7 +428,12 @@ async fn leavers_check_supports_multi_hr_provenance_conflicts_and_all_conflictin
                 as_of: now,
                 complete: true,
                 people: vec![
-                    hr_person("b-ana", HrStatus::Active, None, Some("ana@northwind.example")),
+                    hr_person(
+                        "b-ana",
+                        HrStatus::Active,
+                        None,
+                        Some("ana@northwind.example"),
+                    ),
                     hr_person(
                         "b-gone",
                         HrStatus::Leaver,
@@ -548,10 +553,9 @@ async fn leavers_check_supports_multi_hr_provenance_conflicts_and_all_conflictin
     let conf_check = by_rule(&conf_run.results)[ORG_LEAVERS_REMOVED.id];
     assert_eq!(conf_check.outcome(), Outcome::InsufficientEvidence);
     assert!(
-        conf_check
-            .observations()
-            .iter()
-            .any(|o| o.key == "hr-roster-conflict-0" && o.detail.contains("carol@northwind.example"))
+        conf_check.observations().iter().any(
+            |o| o.key == "hr-roster-conflict-0" && o.detail.contains("carol@northwind.example")
+        )
     );
     verify_all_portable(&conf_run.results);
 

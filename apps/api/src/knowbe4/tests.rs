@@ -1865,5 +1865,8 @@ async fn knowbe4_composes_two_hr_rosters_and_reports_conflicts_end_to_end() {
     .await
     .unwrap();
     let receipt: Receipt = serde_json::from_value(stored_receipt).unwrap();
-    assert_eq!(receipt.replay_recorded(), Some(Outcome::InsufficientEvidence));
+    assert_eq!(
+        receipt.replay_recorded(),
+        Some(Outcome::InsufficientEvidence)
+    );
 }

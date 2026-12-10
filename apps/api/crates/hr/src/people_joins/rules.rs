@@ -10,7 +10,9 @@ use utoipa::ToSchema;
 
 use super::{
     COLLECTOR_VERSION, PROVIDER,
-    parser::{ScreeningRecord, ScreeningStatus, TrainingImportRecord, normalize_hris_screening_status},
+    parser::{
+        ScreeningRecord, ScreeningStatus, TrainingImportRecord, normalize_hris_screening_status,
+    },
 };
 use crate::{
     connector_contract::{
@@ -559,9 +561,18 @@ pub fn evaluate_run(
         training_on_hire: training_on_hire.outcome(),
         training_annual: training_annual.outcome(),
     };
-    let complete = background_check.collection().coverage.complete_for_connection()
-        && training_on_hire.collection().coverage.complete_for_connection()
-        && training_annual.collection().coverage.complete_for_connection();
+    let complete = background_check
+        .collection()
+        .coverage
+        .complete_for_connection()
+        && training_on_hire
+            .collection()
+            .coverage
+            .complete_for_connection()
+        && training_annual
+            .collection()
+            .coverage
+            .complete_for_connection();
     EvaluatedRun {
         background_check,
         training_on_hire,
@@ -740,10 +751,7 @@ fn roster_unavailable_detail(roster: Option<&RecordedRoster>) -> Option<String> 
     }
 }
 
-fn missing_setting_observation(
-    parameter: &Parameter,
-    observed_at: DateTime<Utc>,
-) -> Observation {
+fn missing_setting_observation(parameter: &Parameter, observed_at: DateTime<Utc>) -> Observation {
     Observation {
         key: format!("evidence-gap-setting-{}", parameter.key),
         label: "Evidence gap".to_owned(),
@@ -753,7 +761,12 @@ fn missing_setting_observation(
     }
 }
 
-fn unlisted_items_fact(key: &str, unlisted: usize, noun: &str, observed_at: DateTime<Utc>) -> Observation {
+fn unlisted_items_fact(
+    key: &str,
+    unlisted: usize,
+    noun: &str,
+    observed_at: DateTime<Utc>,
+) -> Observation {
     Observation {
         key: key.to_owned(),
         label: "Not listed".to_owned(),
@@ -959,33 +972,32 @@ pub fn evaluate_background_check(
     let as_of = roster
         .map(|recorded| recorded.roster.as_of)
         .unwrap_or(finished_at);
-    let build_unevaluated =
-        |coverage: Coverage,
-         blocking: Vec<&'static str>,
-         observations: Vec<Observation>,
-         description: String| {
-            let result = CheckResult::new(
-                collection(
-                    BACKGROUND_CHECK_BEFORE_START,
-                    coverage,
-                    started_at,
-                    finished_at,
-                    as_of,
-                ),
-                Outcome::InsufficientEvidence,
-                observations,
-                description,
-            )
-            .with_settings(settings.clone())
-            .with_judged(
-                serde_json::to_value(BackgroundCheckJudgedInputs::unevaluated()).unwrap_or_default(),
-            );
-            if blocking.is_empty() {
-                result
-            } else {
-                result.with_blocking_settings(blocking)
-            }
-        };
+    let build_unevaluated = |coverage: Coverage,
+                             blocking: Vec<&'static str>,
+                             observations: Vec<Observation>,
+                             description: String| {
+        let result = CheckResult::new(
+            collection(
+                BACKGROUND_CHECK_BEFORE_START,
+                coverage,
+                started_at,
+                finished_at,
+                as_of,
+            ),
+            Outcome::InsufficientEvidence,
+            observations,
+            description,
+        )
+        .with_settings(settings.clone())
+        .with_judged(
+            serde_json::to_value(BackgroundCheckJudgedInputs::unevaluated()).unwrap_or_default(),
+        );
+        if blocking.is_empty() {
+            result
+        } else {
+            result.with_blocking_settings(blocking)
+        }
+    };
 
     // 1. Check HR people roster availability (with all-conflicting roster guard).
     if let Some(detail) = roster_unavailable_detail(roster) {
@@ -1132,8 +1144,9 @@ pub fn evaluate_background_check(
         let obs = vec![Observation {
             key: "evidence-gap-window".to_owned(),
             label: "Evidence gap".to_owned(),
-            detail: "The configured joiner lookback window precedes the representable calendar range."
-                .to_owned(),
+            detail:
+                "The configured joiner lookback window precedes the representable calendar range."
+                    .to_owned(),
             source: SOURCE_LABEL.to_owned(),
             observed_at: finished_at,
         }];
@@ -1219,7 +1232,9 @@ pub fn evaluate_background_check(
             continue;
         }
 
-        let start = person.start_date.expect("non-Other joiners have start_date");
+        let start = person
+            .start_date
+            .expect("non-Other joiners have start_date");
         if let Some(tokens) = exempt_tokens.as_deref()
             && person_is_exempt(person, tokens)
         {
@@ -1832,8 +1847,7 @@ fn matches_selected_content(record: &NormalizedTrainingRow, selected: &BTreeSet<
     if selected.is_empty() {
         return true;
     }
-    normalized_lower(record.content_name.as_deref())
-        .is_some_and(|name| selected.contains(&name))
+    normalized_lower(record.content_name.as_deref()).is_some_and(|name| selected.contains(&name))
 }
 
 /// Evaluates `people-joins-training-completed-on-hire@1`.
@@ -1848,33 +1862,32 @@ pub fn evaluate_training_on_hire(
     let as_of = roster
         .map(|recorded| recorded.roster.as_of)
         .unwrap_or(finished_at);
-    let build_unevaluated =
-        |coverage: Coverage,
-         blocking: Vec<&'static str>,
-         observations: Vec<Observation>,
-         description: String| {
-            let result = CheckResult::new(
-                collection(
-                    TRAINING_COMPLETED_ON_HIRE,
-                    coverage,
-                    started_at,
-                    finished_at,
-                    as_of,
-                ),
-                Outcome::InsufficientEvidence,
-                observations,
-                description,
-            )
-            .with_settings(settings.clone())
-            .with_judged(
-                serde_json::to_value(TrainingOnHireJudgedInputs::unevaluated()).unwrap_or_default(),
-            );
-            if blocking.is_empty() {
-                result
-            } else {
-                result.with_blocking_settings(blocking)
-            }
-        };
+    let build_unevaluated = |coverage: Coverage,
+                             blocking: Vec<&'static str>,
+                             observations: Vec<Observation>,
+                             description: String| {
+        let result = CheckResult::new(
+            collection(
+                TRAINING_COMPLETED_ON_HIRE,
+                coverage,
+                started_at,
+                finished_at,
+                as_of,
+            ),
+            Outcome::InsufficientEvidence,
+            observations,
+            description,
+        )
+        .with_settings(settings.clone())
+        .with_judged(
+            serde_json::to_value(TrainingOnHireJudgedInputs::unevaluated()).unwrap_or_default(),
+        );
+        if blocking.is_empty() {
+            result
+        } else {
+            result.with_blocking_settings(blocking)
+        }
+    };
 
     // 1. Check HR roster and training import availability.
     if let Some(detail) = roster_unavailable_detail(roster) {
@@ -2017,8 +2030,9 @@ pub fn evaluate_training_on_hire(
         let obs = vec![Observation {
             key: "evidence-gap-window".to_owned(),
             label: "Evidence gap".to_owned(),
-            detail: "The configured joiner lookback window precedes the representable calendar range."
-                .to_owned(),
+            detail:
+                "The configured joiner lookback window precedes the representable calendar range."
+                    .to_owned(),
             source: SOURCE_LABEL.to_owned(),
             observed_at: finished_at,
         }];
@@ -2092,7 +2106,9 @@ pub fn evaluate_training_on_hire(
             continue;
         }
 
-        let start = person.start_date.expect("non-Other joiners have start_date");
+        let start = person
+            .start_date
+            .expect("non-Other joiners have start_date");
         if let Some(tokens) = exempt_tokens.as_deref()
             && person_is_exempt(person, tokens)
         {
@@ -2291,7 +2307,9 @@ pub fn evaluate_training_on_hire(
             } else {
                 u32::try_from(diff).unwrap_or(u32::MAX)
             };
-            if has_undated && days_after > 0 && due_days.is_some_and(|due| days_after > u32::from(due))
+            if has_undated
+                && days_after > 0
+                && due_days.is_some_and(|due| days_after > u32::from(due))
             {
                 let _ = checked_inc(&mut judged.undecided_joiners);
                 detail_items.push((
@@ -2649,33 +2667,32 @@ pub fn evaluate_training_annual(
     let as_of = roster
         .map(|recorded| recorded.roster.as_of)
         .unwrap_or(finished_at);
-    let build_unevaluated =
-        |coverage: Coverage,
-         blocking: Vec<&'static str>,
-         observations: Vec<Observation>,
-         description: String| {
-            let result = CheckResult::new(
-                collection(
-                    TRAINING_COMPLETED_ANNUALLY,
-                    coverage,
-                    started_at,
-                    finished_at,
-                    as_of,
-                ),
-                Outcome::InsufficientEvidence,
-                observations,
-                description,
-            )
-            .with_settings(settings.clone())
-            .with_judged(
-                serde_json::to_value(TrainingAnnualJudgedInputs::unevaluated()).unwrap_or_default(),
-            );
-            if blocking.is_empty() {
-                result
-            } else {
-                result.with_blocking_settings(blocking)
-            }
-        };
+    let build_unevaluated = |coverage: Coverage,
+                             blocking: Vec<&'static str>,
+                             observations: Vec<Observation>,
+                             description: String| {
+        let result = CheckResult::new(
+            collection(
+                TRAINING_COMPLETED_ANNUALLY,
+                coverage,
+                started_at,
+                finished_at,
+                as_of,
+            ),
+            Outcome::InsufficientEvidence,
+            observations,
+            description,
+        )
+        .with_settings(settings.clone())
+        .with_judged(
+            serde_json::to_value(TrainingAnnualJudgedInputs::unevaluated()).unwrap_or_default(),
+        );
+        if blocking.is_empty() {
+            result
+        } else {
+            result.with_blocking_settings(blocking)
+        }
+    };
 
     // 1. Check HR roster availability.
     if let Some(detail) = roster_unavailable_detail(roster) {

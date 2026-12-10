@@ -781,10 +781,7 @@ fn postgres_autoscaling_eligible(plan: Option<&str>) -> Option<bool> {
     None
 }
 
-fn hr_roster_source_label(
-    roster: &crate::hr_roster::Roster,
-    provider: Option<Provider>,
-) -> String {
+fn hr_roster_source_label(roster: &crate::hr_roster::Roster, provider: Option<Provider>) -> String {
     match provider {
         Some(provider) => roster.source_label(provider),
         None if !roster.sources.is_empty() => crate::hr_roster::format_provider_names(
@@ -798,10 +795,7 @@ fn hr_roster_source_label(
     }
 }
 
-fn hr_person_source_label(
-    person: &crate::hr_roster::Person,
-    provider: Option<Provider>,
-) -> String {
+fn hr_person_source_label(person: &crate::hr_roster::Person, provider: Option<Provider>) -> String {
     match provider {
         Some(provider) => person.source_label(provider),
         None if !person.sources.is_empty() => person.source_label(Provider::Rippling),
@@ -809,10 +803,7 @@ fn hr_person_source_label(
     }
 }
 
-fn hr_incomplete_detail(
-    roster: &crate::hr_roster::Roster,
-    provider: Option<Provider>,
-) -> String {
+fn hr_incomplete_detail(roster: &crate::hr_roster::Roster, provider: Option<Provider>) -> String {
     match provider {
         Some(provider) => crate::hr_roster::incomplete_roster_detail(&crate::hr_roster::Recorded {
             provider,

@@ -493,13 +493,12 @@ pub fn leavers_result<'a>(
     } else {
         Coverage::complete()
     };
-    let outcome = if max_age_days.is_none()
-        || (evaluation.outcome != Outcome::Failed && conflicts > 0)
-    {
-        Outcome::InsufficientEvidence
-    } else {
-        evaluation.outcome
-    };
+    let outcome =
+        if max_age_days.is_none() || (evaluation.outcome != Outcome::Failed && conflicts > 0) {
+            Outcome::InsufficientEvidence
+        } else {
+            evaluation.outcome
+        };
 
     let summary_detail = if conflicts == 0 {
         format!(

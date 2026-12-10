@@ -1727,7 +1727,9 @@ pub(crate) fn build_judged_users_linked<'a>(
                 leaver_count = leaver_count.saturating_add(1);
                 hr_findings.push((
                     label,
-                    format!("active Azure DevOps user matches HR leaver ({person_id}, from {source})"),
+                    format!(
+                        "active Azure DevOps user matches HR leaver ({person_id}, from {source})"
+                    ),
                     Some(source),
                 ));
             }
@@ -1958,8 +1960,8 @@ pub(crate) fn users_linked_check(
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> (CheckResult, JudgedUsersLinked) {
-    let (outcome, unmatched_findings, evaluated_detail) =
-        evaluate_users_linked(judged, settings).unwrap_or((
+    let (outcome, unmatched_findings, evaluated_detail) = evaluate_users_linked(judged, settings)
+        .unwrap_or((
             Outcome::InsufficientEvidence,
             Vec::new(),
             "user count arithmetic overflowed".to_owned(),
@@ -1996,8 +1998,12 @@ pub(crate) fn users_linked_check(
     } else {
         coverage
     };
-    let mut findings: Vec<(String, String, Option<String>)> =
-        Vec::with_capacity(hr_context.findings.len().saturating_add(unmatched_findings.len()));
+    let mut findings: Vec<(String, String, Option<String>)> = Vec::with_capacity(
+        hr_context
+            .findings
+            .len()
+            .saturating_add(unmatched_findings.len()),
+    );
     findings.extend(hr_context.findings.iter().cloned());
     findings.extend(
         unmatched_findings

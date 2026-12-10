@@ -4928,7 +4928,7 @@ fn jumpcloud_leavers_multiple_hr_sources_fail_closed_and_preserve_legacy_receipt
 
 #[test]
 fn jumpcloud_leavers_multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conflicts()
-{
+ {
     let as_of_bhr = fixed_time("2026-12-07T09:00:00Z");
     let as_of_deel = fixed_time("2026-12-07T08:00:00Z");
     let leavers_check = |inputs: &Inputs| -> CheckResult {

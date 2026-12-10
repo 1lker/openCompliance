@@ -1963,9 +1963,7 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
         workspace,
         |kept| {
             let kept_failing = kept.min(failing_count);
-            let kept_conflicts = kept
-                .saturating_sub(kept_failing)
-                .min(conflict_facts.len());
+            let kept_conflicts = kept.saturating_sub(kept_failing).min(conflict_facts.len());
             let kept_rest = kept
                 .saturating_sub(kept_failing)
                 .saturating_sub(kept_conflicts);

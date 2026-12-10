@@ -1427,11 +1427,7 @@ async fn two_active_hr_systems_bamboohr_and_deel_combine_for_google_workspace_le
         // Contractor who left Deel but is active in BambooHR: active overrides leaver.
         ("5003", user(true, "/Sales")),
     ];
-    let setup = setup(
-        vec![grace_days(14), max_roster_age_days(7)],
-        &directory,
-    )
-    .await;
+    let setup = setup(vec![grace_days(14), max_roster_age_days(7)], &directory).await;
 
     let now = chrono::Utc::now();
     // BambooHR: 5001 left (suspended), 5003 active (overrides Deel leaver).
@@ -1468,23 +1464,31 @@ async fn two_active_hr_systems_bamboohr_and_deel_combine_for_google_workspace_le
     assert!(!lists(&record, "bamboohr:bhr-conv"));
     assert!(!lists(&record, "deel:deel-conv"));
     let obs = record["observations"].as_array().unwrap();
-    let roster_detail = obs
-        .iter()
-        .find(|f| f["key"] == "roster")
-        .unwrap()["detail"]
+    let roster_detail = obs.iter().find(|f| f["key"] == "roster").unwrap()["detail"]
         .as_str()
         .unwrap();
-    assert!(roster_detail.contains("BambooHR and Deel"), "{roster_detail}");
+    assert!(
+        roster_detail.contains("BambooHR and Deel"),
+        "{roster_detail}"
+    );
     let bhr_source = obs
         .iter()
-        .find(|f| f["key"].as_str().is_some_and(|k| k.ends_with("-bamboohr:bhr-1")))
+        .find(|f| {
+            f["key"]
+                .as_str()
+                .is_some_and(|k| k.ends_with("-bamboohr:bhr-1"))
+        })
         .unwrap()["source"]
         .as_str()
         .unwrap();
     assert!(bhr_source.contains("BambooHR"), "{bhr_source}");
     let deel_source = obs
         .iter()
-        .find(|f| f["key"].as_str().is_some_and(|k| k.ends_with("-deel:deel-2")))
+        .find(|f| {
+            f["key"]
+                .as_str()
+                .is_some_and(|k| k.ends_with("-deel:deel-2"))
+        })
         .unwrap()["source"]
         .as_str()
         .unwrap();
@@ -1527,7 +1531,10 @@ async fn two_active_hr_systems_bamboohr_and_deel_combine_for_google_workspace_le
     assert_eq!(status, StatusCode::OK);
     let (conflict_check, outcome, record) = setup.latest(LEAVERS).await;
     assert_eq!(outcome, "insufficient_evidence");
-    assert_eq!(label(&record, "hr-roster-conflict-0"), "Conflicting HR record");
+    assert_eq!(
+        label(&record, "hr-roster-conflict-0"),
+        "Conflicting HR record"
+    );
     assert_eq!(
         setup.replay(&conflict_check).await.outcome.as_str(),
         "insufficient_evidence"

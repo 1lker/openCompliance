@@ -1481,7 +1481,11 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
             Roster {
                 as_of: finished() - Duration::hours(1),
                 complete: true,
-                people: vec![leaver("b-1", Some("bhr-left@northwind.example"), Some(ago(30)))],
+                people: vec![leaver(
+                    "b-1",
+                    Some("bhr-left@northwind.example"),
+                    Some(ago(30)),
+                )],
                 sources: Vec::new(),
                 conflicts: Vec::new(),
             },
@@ -1492,7 +1496,11 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
             Roster {
                 as_of: finished() - Duration::days(10),
                 complete: true,
-                people: vec![leaver("d-1", Some("deel-left@northwind.example"), Some(ago(20)))],
+                people: vec![leaver(
+                    "d-1",
+                    Some("deel-left@northwind.example"),
+                    Some(ago(20)),
+                )],
                 sources: Vec::new(),
                 conflicts: Vec::new(),
             },

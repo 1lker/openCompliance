@@ -23,7 +23,9 @@ use crate::{
         CoverageReason, CoverageState, Outcome, Provider,
         portable::{self, Bundle},
     },
-    hr_roster::{ConflictKind, Person, PersonConflict, PersonScreening, PersonSource, Roster, Status},
+    hr_roster::{
+        ConflictKind, Person, PersonConflict, PersonScreening, PersonSource, Roster, Status,
+    },
     test_settings::{Settings, Value as SettingValue},
     training_roster::{TrainingRecord, TrainingSnapshot, TrainingStatus},
 };
@@ -254,7 +256,10 @@ fn background_check_covers_timing_outcomes_pending_exempt_unmatched_and_hris_fie
         now,
     );
     assert_eq!(on_time.outcome(), Outcome::Passed);
-    assert_eq!(on_time.collection().coverage.state(), CoverageState::Complete);
+    assert_eq!(
+        on_time.collection().coverage.state(),
+        CoverageState::Complete
+    );
 
     // 2. Within tolerance (start + 3 <= start + 5) -> Passed
     let within_tol = evaluate_background_check(
@@ -726,10 +731,7 @@ fn training_on_hire_covers_timing_due_window_unmatched_content_filter_and_bad_im
         now,
         now,
     );
-    assert_eq!(
-        never_enrolled_over.outcome(),
-        Outcome::InsufficientEvidence
-    );
+    assert_eq!(never_enrolled_over.outcome(), Outcome::InsufficientEvidence);
 
     // 4. selected_training_content unset -> SettingNotSet vs confirmed none -> accepts any
     let unset_selected = Settings::defaults(TRAINING_ON_HIRE_PARAMS)
@@ -982,10 +984,14 @@ fn parser_and_receipts_strip_all_sensitive_columns_and_never_leak_cell_values() 
         serde_json::to_string(&parsed_screening.records).unwrap(),
         serde_json::to_string(&parsed_training.records).unwrap(),
         serde_json::to_string(&receipt).unwrap(),
-        serde_json::to_string(&portable::export("ws-privacy", &evaluated.background_check).unwrap())
-            .unwrap(),
-        serde_json::to_string(&portable::export("ws-privacy", &evaluated.training_on_hire).unwrap())
-            .unwrap(),
+        serde_json::to_string(
+            &portable::export("ws-privacy", &evaluated.background_check).unwrap(),
+        )
+        .unwrap(),
+        serde_json::to_string(
+            &portable::export("ws-privacy", &evaluated.training_on_hire).unwrap(),
+        )
+        .unwrap(),
         serde_json::to_string(&portable::export("ws-privacy", &evaluated.training_annual).unwrap())
             .unwrap(),
     ];
@@ -1104,7 +1110,11 @@ fn offline_replay_verifies_all_three_rules_rejects_tampering_and_fits_portable_l
         // Tampered outcome is rejected even when re-addressed.
         let mut tampered_outcome = portable::export("ws-replay", result).unwrap();
         tampered_outcome.record["outcome"] = Value::String("failed".to_owned());
-        assert!(readdress(tampered_outcome).replay_judged(RULES, &JUDGES).is_err());
+        assert!(
+            readdress(tampered_outcome)
+                .replay_judged(RULES, &JUDGES)
+                .is_err()
+        );
 
         // Forged Complete + evaluated: false + InsufficientEvidence is rejected!
         let mut forged = portable::export("ws-replay", result).unwrap();
@@ -1132,7 +1142,11 @@ fn offline_replay_verifies_all_three_rules_rejects_tampering_and_fits_portable_l
             setting["value"] = json!({ "kind": "days", "days": 1 });
         }
     }
-    assert!(readdress(mutated_tol).replay_judged(RULES, &JUDGES).is_err());
+    assert!(
+        readdress(mutated_tol)
+            .replay_judged(RULES, &JUDGES)
+            .is_err()
+    );
 
     // Mutating accepted_outcomes (from ["clear"] to ["approved"]) is rejected.
     let mut mutated_acc = portable::export("ws-replay", &evaluated.background_check).unwrap();
@@ -1141,7 +1155,11 @@ fn offline_replay_verifies_all_three_rules_rejects_tampering_and_fits_portable_l
             setting["value"] = json!({ "kind": "names", "names": ["approved"] });
         }
     }
-    assert!(readdress(mutated_acc).replay_judged(RULES, &JUDGES).is_err());
+    assert!(
+        readdress(mutated_acc)
+            .replay_judged(RULES, &JUDGES)
+            .is_err()
+    );
 
     // Mutating training_due_days (from 30 to 2 when completed 5 days after start) is rejected.
     let mut mutated_due = portable::export("ws-replay", &evaluated.training_on_hire).unwrap();
@@ -1150,7 +1168,11 @@ fn offline_replay_verifies_all_three_rules_rejects_tampering_and_fits_portable_l
             setting["value"] = json!({ "kind": "days", "days": 2 });
         }
     }
-    assert!(readdress(mutated_due).replay_judged(RULES, &JUDGES).is_err());
+    assert!(
+        readdress(mutated_due)
+            .replay_judged(RULES, &JUDGES)
+            .is_err()
+    );
 
     // Mutating recurrence_days (from 365 to 30 when completed 74 days ago) is rejected.
     let mut mutated_rec = portable::export("ws-replay", &evaluated.training_annual).unwrap();
@@ -1159,7 +1181,11 @@ fn offline_replay_verifies_all_three_rules_rejects_tampering_and_fits_portable_l
             setting["value"] = json!({ "kind": "days", "days": 30 });
         }
     }
-    assert!(readdress(mutated_rec).replay_judged(RULES, &JUDGES).is_err());
+    assert!(
+        readdress(mutated_rec)
+            .replay_judged(RULES, &JUDGES)
+            .is_err()
+    );
 
     // Mutating max_unmatched_records (from 1 -> 0 when 1 joiner is unmatched) is rejected.
     let unmatched_fail = evaluate_background_check(

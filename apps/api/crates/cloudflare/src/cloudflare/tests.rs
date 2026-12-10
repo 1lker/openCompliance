@@ -592,7 +592,10 @@ async fn leavers_removed_supports_multi_hr_provenance_conflicts_and_all_conflict
         ),
     ]);
     let collected = harness.collect(&fake, &settings, composed.single()).await;
-    assert_eq!(collected.receipt.outcomes[LEAVERS_REMOVED.id], Outcome::Passed);
+    assert_eq!(
+        collected.receipt.outcomes[LEAVERS_REMOVED.id],
+        Outcome::Passed
+    );
     let check = rules::results(WORKSPACE, &collected.receipt.inputs)
         .into_iter()
         .find(|c| c.collection().rule.id == LEAVERS_REMOVED.id)
@@ -633,7 +636,12 @@ async fn leavers_removed_supports_multi_hr_provenance_conflicts_and_all_conflict
                         Some(today - Duration::days(10)),
                         Some("b-gone@northwind.example"),
                     ),
-                    person("b-carol", Status::Active, None, Some("carol@northwind.example")),
+                    person(
+                        "b-carol",
+                        Status::Active,
+                        None,
+                        Some("carol@northwind.example"),
+                    ),
                 ],
                 sources: Vec::new(),
                 conflicts: Vec::new(),
@@ -666,10 +674,9 @@ async fn leavers_removed_supports_multi_hr_provenance_conflicts_and_all_conflict
         .find(|c| c.collection().rule.id == LEAVERS_REMOVED.id)
         .unwrap();
     assert!(
-        check_conf
-            .observations()
-            .iter()
-            .any(|o| o.key == "hr-roster-conflict-0" && o.detail.contains("carol@northwind.example"))
+        check_conf.observations().iter().any(
+            |o| o.key == "hr-roster-conflict-0" && o.detail.contains("carol@northwind.example")
+        )
     );
     verify_all_portable(&collected_conf.receipt.inputs);
 
@@ -688,7 +695,12 @@ async fn leavers_removed_supports_multi_hr_provenance_conflicts_and_all_conflict
                         Some(today - Duration::days(10)),
                         Some("ana@northwind.example"),
                     ),
-                    person("b-carol", Status::Active, None, Some("carol@northwind.example")),
+                    person(
+                        "b-carol",
+                        Status::Active,
+                        None,
+                        Some("carol@northwind.example"),
+                    ),
                 ],
                 sources: Vec::new(),
                 conflicts: Vec::new(),

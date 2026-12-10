@@ -1540,7 +1540,10 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
         .iter()
         .find(|obs| obs.key == "roster")
         .unwrap();
-    assert!(roster_obs.detail.contains("BambooHR and Deel"), "{roster_obs:?}");
+    assert!(
+        roster_obs.detail.contains("BambooHR and Deel"),
+        "{roster_obs:?}"
+    );
     let bhr_obs = passed
         .observations()
         .iter()
@@ -1637,7 +1640,10 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
     assert_eq!(conflicted.outcome(), Outcome::InsufficientEvidence);
     let (c_label, c_detail) = fact(&conflicted, "hr-roster-conflict-0").unwrap();
     assert_eq!(c_label, "Conflicting HR record");
-    assert!(c_detail.contains("conflict@northwind.example"), "{c_detail}");
+    assert!(
+        c_detail.contains("conflict@northwind.example"),
+        "{c_detail}"
+    );
     assert_eq!(replayed(&conflicted), Outcome::InsufficientEvidence);
 
     // 4. Conflicting person alongside an active leaver past grace preserves Failed and replays.

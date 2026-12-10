@@ -2122,9 +2122,7 @@ pub fn result(
     }
 
     let mut listed: Vec<ListedItem<'_>> = Vec::with_capacity(
-        assessment.people.len()
-            + conflict_facts.len()
-            + assessment.unmatched_knowbe4_users.len(),
+        assessment.people.len() + conflict_facts.len() + assessment.unmatched_knowbe4_users.len(),
     );
     listed.extend(
         assessment
@@ -2170,20 +2168,22 @@ pub fn result(
 
     let keeping = |kept: usize| {
         let mut observations = facts.clone();
-        observations.extend(listed[..kept].iter().map(|item| match item {
-            ListedItem::Person(person) => person_observation(
-                person,
-                person_sources
-                    .get(person.roster_person_id.as_str())
-                    .map(String::as_str),
-                representative_by_person
-                    .get(&person.roster_person_id)
-                    .copied(),
-                finished_at,
-            ),
-            ListedItem::Conflict(obs) => (*obs).clone(),
-            ListedItem::UnmatchedKnowBe4User(user) => {
-                unmatched_knowbe4_user_observation(user, finished_at)
+        observations.extend(listed[..kept].iter().map(|item| {
+            match item {
+                ListedItem::Person(person) => person_observation(
+                    person,
+                    person_sources
+                        .get(person.roster_person_id.as_str())
+                        .map(String::as_str),
+                    representative_by_person
+                        .get(&person.roster_person_id)
+                        .copied(),
+                    finished_at,
+                ),
+                ListedItem::Conflict(obs) => (*obs).clone(),
+                ListedItem::UnmatchedKnowBe4User(user) => {
+                    unmatched_knowbe4_user_observation(user, finished_at)
+                }
             }
         }));
         if kept < listed.len() {

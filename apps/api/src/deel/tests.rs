@@ -755,7 +755,10 @@ async fn three_provider_hr_roster_composes_disconnects_and_feeds_downstream_leav
     let rec_two = composed_two
         .single()
         .expect("two active HR providers compose into one roster");
-    assert_eq!(rec_two.providers(), vec![Provider::Bamboohr, Provider::Deel]);
+    assert_eq!(
+        rec_two.providers(),
+        vec![Provider::Bamboohr, Provider::Deel]
+    );
     assert_eq!(rec_two.roster.as_of, bamboohr_roster.as_of);
     let google_two =
         google_directory::leavers_result(&run, &failing_reading, &composed_two, &settings);
@@ -873,7 +876,9 @@ async fn three_provider_hr_roster_composes_disconnects_and_feeds_downstream_leav
         let mut conn = pool.acquire().await.unwrap();
         hr_roster::latest(&mut conn, &workspace).await.unwrap()
     };
-    let only_bhr = only_bamboohr.single().expect("single active BambooHR roster");
+    let only_bhr = only_bamboohr
+        .single()
+        .expect("single active BambooHR roster");
     assert_eq!(only_bhr.provider, Provider::Bamboohr);
     assert!(only_bhr.roster.sources.is_empty());
 }

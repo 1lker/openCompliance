@@ -167,9 +167,18 @@ mod tests {
 
         for (settings, (expect_r, expect_b, expect_d)) in cases {
             let (r, b, d) = load_hr_connectors_with(&policy, true, lookup(settings)).unwrap();
-            assert_eq!(r.as_deref().map(rippling::Config::workspace), expect_r.then_some("northwind"));
-            assert_eq!(b.as_deref().map(bamboohr::Config::workspace), expect_b.then_some("northwind"));
-            assert_eq!(d.as_deref().map(deel::Config::workspace), expect_d.then_some("northwind"));
+            assert_eq!(
+                r.as_deref().map(rippling::Config::workspace),
+                expect_r.then_some("northwind")
+            );
+            assert_eq!(
+                b.as_deref().map(bamboohr::Config::workspace),
+                expect_b.then_some("northwind")
+            );
+            assert_eq!(
+                d.as_deref().map(deel::Config::workspace),
+                expect_d.then_some("northwind")
+            );
         }
     }
 }

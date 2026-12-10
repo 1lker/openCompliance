@@ -433,9 +433,9 @@ fn training_snapshot_from_run(
     }
 
     let is_cancelled = |status: Option<&str>| {
-        status
-            .map(str::trim)
-            .is_some_and(|s| s.eq_ignore_ascii_case("cancelled") || s.eq_ignore_ascii_case("canceled"))
+        status.map(str::trim).is_some_and(|s| {
+            s.eq_ignore_ascii_case("cancelled") || s.eq_ignore_ascii_case("canceled")
+        })
     };
     let cancelled_campaigns: BTreeSet<i64> = inputs
         .campaigns

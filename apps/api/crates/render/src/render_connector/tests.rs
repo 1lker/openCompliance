@@ -4456,7 +4456,7 @@ fn render_leavers_and_members_linked_fail_closed_on_multiple_hr_sources_and_repl
 
 #[test]
 fn render_leavers_and_members_linked_support_multi_hr_provenance_conflicts_and_all_conflicting_roster()
-{
+ {
     let now = Utc::now();
     let past = now.date_naive() - Duration::days(10);
     let mk_person = |id: &str, status: HrStatus, end: Option<NaiveDate>, email: &str| Person {
@@ -4498,7 +4498,12 @@ fn render_leavers_and_members_linked_support_multi_hr_provenance_conflicts_and_a
                 complete: true,
                 people: vec![
                     mk_person("b-ana", HrStatus::Active, None, "ana@northwind.example"),
-                    mk_person("b-gone", HrStatus::Leaver, Some(past), "b-gone@northwind.example"),
+                    mk_person(
+                        "b-gone",
+                        HrStatus::Leaver,
+                        Some(past),
+                        "b-gone@northwind.example",
+                    ),
                 ],
                 sources: Vec::new(),
                 conflicts: Vec::new(),
@@ -4511,9 +4516,19 @@ fn render_leavers_and_members_linked_support_multi_hr_provenance_conflicts_and_a
                 as_of: now,
                 complete: true,
                 people: vec![
-                    mk_person("d-ana", HrStatus::Leaver, Some(past), "ana@northwind.example"),
+                    mk_person(
+                        "d-ana",
+                        HrStatus::Leaver,
+                        Some(past),
+                        "ana@northwind.example",
+                    ),
                     mk_person("d-ben", HrStatus::Active, None, "ben@northwind.example"),
-                    mk_person("d-gone", HrStatus::Leaver, Some(past), "d-gone@northwind.example"),
+                    mk_person(
+                        "d-gone",
+                        HrStatus::Leaver,
+                        Some(past),
+                        "d-gone@northwind.example",
+                    ),
                 ],
                 sources: Vec::new(),
                 conflicts: Vec::new(),
@@ -4570,7 +4585,12 @@ fn render_leavers_and_members_linked_support_multi_hr_provenance_conflicts_and_a
                 people: vec![
                     mk_person("b-ana", HrStatus::Active, None, "ana@northwind.example"),
                     mk_person("b-ben", HrStatus::Active, None, "ben@northwind.example"),
-                    mk_person("b-gone", HrStatus::Leaver, Some(past), "b-gone@northwind.example"),
+                    mk_person(
+                        "b-gone",
+                        HrStatus::Leaver,
+                        Some(past),
+                        "b-gone@northwind.example",
+                    ),
                     mk_person("b-carol", HrStatus::Active, None, "carol@northwind.example"),
                 ],
                 sources: Vec::new(),
@@ -4620,7 +4640,12 @@ fn render_leavers_and_members_linked_support_multi_hr_provenance_conflicts_and_a
                 as_of: now,
                 complete: true,
                 people: vec![
-                    mk_person("b-ana", HrStatus::Leaver, Some(past), "ana@northwind.example"),
+                    mk_person(
+                        "b-ana",
+                        HrStatus::Leaver,
+                        Some(past),
+                        "ana@northwind.example",
+                    ),
                     mk_person("b-ben", HrStatus::Active, None, "ben@northwind.example"),
                     mk_person("b-carol", HrStatus::Active, None, "carol@northwind.example"),
                 ],
@@ -4693,7 +4718,9 @@ fn render_leavers_and_members_linked_support_multi_hr_provenance_conflicts_and_a
         ),
     ]);
     let mut all_conf_base = compliant_inputs();
-    all_conf_base.members.retain(|m| m.email == "ana@northwind.example");
+    all_conf_base
+        .members
+        .retain(|m| m.email == "ana@northwind.example");
     let all_conf_inputs = with_latest(all_conf_base, all_conflicted);
     for rule_id in [
         super::rules::LEAVERS_REMOVED.id,
@@ -4750,12 +4777,9 @@ fn render_leavers_and_members_linked_support_multi_hr_provenance_conflicts_and_a
         let check = check_of(&partial_inputs, rule_id);
         assert_eq!(check.outcome(), Outcome::InsufficientEvidence, "{rule_id}");
         assert!(
-            check
-                .observations()
-                .iter()
-                .any(|o| o.key == "hr-roster-gap"
-                    && o.detail.contains("BambooHR and Deel")
-                    && o.detail.contains("Deel")),
+            check.observations().iter().any(|o| o.key == "hr-roster-gap"
+                && o.detail.contains("BambooHR and Deel")
+                && o.detail.contains("Deel")),
             "{rule_id}"
         );
     }

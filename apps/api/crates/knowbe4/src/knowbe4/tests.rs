@@ -2386,8 +2386,8 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
         archived_at: None,
         last_sign_in: None,
     };
-    let make_enr = |id: i64, user_id: i64, email: &str, status: &str, completed| {
-        TrainingEnrollment {
+    let make_enr =
+        |id: i64, user_id: i64, email: &str, status: &str, completed| TrainingEnrollment {
             enrollment_id: id,
             campaign_id: Some(10),
             campaign_name: Some("Annual".to_owned()),
@@ -2403,8 +2403,7 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
             status: Some(status.to_owned()),
             time_spent: Some(600),
             policy_acknowledged: None,
-        }
-    };
+        };
     let build_inputs = |recorded: Recorded,
                         users: Vec<KnowBe4User>,
                         enrollments: Vec<TrainingEnrollment>| Inputs {
@@ -2522,7 +2521,10 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
         clean_enrollments.clone(),
     ));
     assert_eq!(assessment.outcome, Outcome::Passed);
-    assert_eq!(assessment.roster_source.as_deref(), Some("BambooHR and Deel"));
+    assert_eq!(
+        assessment.roster_source.as_deref(),
+        Some("BambooHR and Deel")
+    );
     assert_eq!(assessment.in_scope, 3);
     assert_eq!(assessment.completed, 3);
     let roster_obs = check
@@ -2530,7 +2532,10 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
         .iter()
         .find(|obs| obs.key == "roster")
         .unwrap();
-    assert!(roster_obs.detail.contains("BambooHR and Deel"), "{roster_obs:?}");
+    assert!(
+        roster_obs.detail.contains("BambooHR and Deel"),
+        "{roster_obs:?}"
+    );
     let bhr_obs = check
         .observations()
         .iter()
@@ -2550,7 +2555,10 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
         .iter()
         .find(|obs| obs.key == "person-bamboohr:b-conv")
         .unwrap();
-    assert!(conv_obs.source.contains("BambooHR and Deel"), "{conv_obs:?}");
+    assert!(
+        conv_obs.source.contains("BambooHR and Deel"),
+        "{conv_obs:?}"
+    );
 
     // 2. Incomplete second HR source fails closed naming the incomplete HR source.
     let incomplete_multi = hr_roster::compose(vec![
@@ -2658,9 +2666,10 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
     assert_eq!(conf_assessment.outcome, Outcome::InsufficientEvidence);
     assert_eq!(conf_assessment.undecided, 1);
     assert!(
-        conf_assessment.unmatched_knowbe4_users.iter().all(|u| {
-            u.email.as_deref() != Some("conflict@northwind.example")
-        }),
+        conf_assessment
+            .unmatched_knowbe4_users
+            .iter()
+            .all(|u| { u.email.as_deref() != Some("conflict@northwind.example") }),
         "conflicting HR person must not be mislabeled as unmatched KnowBe4 user"
     );
     let conflict_obs = conf_check

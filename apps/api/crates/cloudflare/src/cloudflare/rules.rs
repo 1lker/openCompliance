@@ -2685,9 +2685,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
     let judged_value = serde_json::to_value(&judged_inputs).unwrap_or_default();
     crate::connector_contract::leavers::fit_within_export(workspace, listable_total, |kept| {
         let kept_failing = kept.min(failing_count);
-        let kept_conflicts = kept
-            .saturating_sub(kept_failing)
-            .min(conflict_facts.len());
+        let kept_conflicts = kept.saturating_sub(kept_failing).min(conflict_facts.len());
         let kept_rest = kept
             .saturating_sub(kept_failing)
             .saturating_sub(kept_conflicts);

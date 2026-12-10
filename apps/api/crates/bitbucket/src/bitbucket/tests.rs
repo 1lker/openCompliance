@@ -1911,10 +1911,9 @@ fn accounts_linked_supports_multi_hr_provenance_conflicts_and_all_conflicting_ro
     );
     assert_eq!(conf_check.outcome(), Outcome::InsufficientEvidence);
     assert!(
-        conf_check
-            .observations()
-            .iter()
-            .any(|o| o.key == "hr-roster-conflict-0" && o.detail.contains("carol@northwind.example"))
+        conf_check.observations().iter().any(
+            |o| o.key == "hr-roster-conflict-0" && o.detail.contains("carol@northwind.example")
+        )
     );
 
     let fail_check = run_with(
@@ -1980,10 +1979,9 @@ fn accounts_linked_supports_multi_hr_provenance_conflicts_and_all_conflicting_ro
     );
     assert_eq!(all_conf_check.outcome(), Outcome::InsufficientEvidence);
     assert!(
-        all_conf_check
-            .observations()
-            .iter()
-            .any(|o| o.key == "hr-roster-conflict-0" && o.detail.contains("carol@northwind.example"))
+        all_conf_check.observations().iter().any(
+            |o| o.key == "hr-roster-conflict-0" && o.detail.contains("carol@northwind.example")
+        )
     );
     assert!(
         !all_conf_check
@@ -2000,7 +1998,11 @@ fn accounts_linked_supports_multi_hr_provenance_conflicts_and_all_conflicting_ro
             hr_roster::Roster {
                 as_of: now,
                 complete: true,
-                people: vec![mk_person("b1", hr_roster::Status::Active, "ana@northwind.example")],
+                people: vec![mk_person(
+                    "b1",
+                    hr_roster::Status::Active,
+                    "ana@northwind.example",
+                )],
                 sources: Vec::new(),
                 conflicts: Vec::new(),
             },

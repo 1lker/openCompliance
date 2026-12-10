@@ -3812,7 +3812,9 @@ async fn leavers_multi_hr_composed_roster_provenance_conflicts_and_replay() {
         .find(|obs| obs.key == "leavers")
         .expect("missing leavers observation");
     assert!(
-        leavers_obs.detail.contains("cleo@northwind.example (BambooHR)"),
+        leavers_obs
+            .detail
+            .contains("cleo@northwind.example (BambooHR)"),
         "{leavers_obs:?}"
     );
     assert!(
@@ -4074,8 +4076,16 @@ async fn leavers_multi_hr_composed_roster_provenance_conflicts_and_replay() {
         ));
     }
     let many_conflicts = hr_roster::compose(vec![
-        (Provider::Bamboohr, true, make_roster(as_of_bhr, true, bhr_many)),
-        (Provider::Deel, true, make_roster(as_of_deel, true, deel_many)),
+        (
+            Provider::Bamboohr,
+            true,
+            make_roster(as_of_bhr, true, bhr_many),
+        ),
+        (
+            Provider::Deel,
+            true,
+            make_roster(as_of_deel, true, deel_many),
+        ),
     ]);
     let (_eval, many_check) = run_rule(
         &healthy(),

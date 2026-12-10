@@ -112,7 +112,10 @@ async fn put_json(
         .unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 async fn raw_request(
@@ -325,8 +328,7 @@ fn connector_setup_doc_and_setup_note_explain_screening_connector_limitation() {
         SETUP_NOTE.contains("No direct pre-employment screening connector exists until a vendor confirms a read-only credential"),
         "unexpected setup note: {SETUP_NOTE}"
     );
-    let doc_path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../docs/connector-setup.md");
+    let doc_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/connector-setup.md");
     let doc = std::fs::read_to_string(&doc_path)
         .unwrap_or_else(|err| panic!("failed to read {}: {err}", doc_path.display()));
     assert!(
@@ -471,7 +473,8 @@ async fn end_to_end_people_joins_run_pin_export_and_offline_replay() {
     assert_eq!(before_run["hrRosterSources"]["complete"], true);
 
     // 6. Run all 3 people-joins checks synchronously.
-    let (status, run_resp) = post(&deployment, "/api/people-joins/runs", &operator, json!({})).await;
+    let (status, run_resp) =
+        post(&deployment, "/api/people-joins/runs", &operator, json!({})).await;
     assert_eq!(status, StatusCode::CREATED, "{run_resp}");
     assert_eq!(run_resp["backgroundCheck"]["outcome"], "passed");
     assert_eq!(run_resp["trainingOnHire"]["outcome"], "passed");
@@ -576,7 +579,11 @@ async fn end_to_end_people_joins_run_pin_export_and_offline_replay() {
             }),
         )
         .await;
-        assert_eq!(status, StatusCode::CREATED, "{control_id}/{check_id}: {link}");
+        assert_eq!(
+            status,
+            StatusCode::CREATED,
+            "{control_id}/{check_id}: {link}"
+        );
         assert_eq!(link["link"]["result"], "passed");
     }
 
@@ -585,13 +592,9 @@ async fn end_to_end_people_joins_run_pin_export_and_offline_replay() {
     let judges = replay_judges();
     for check_id in [&bg_check_id, &hire_check_id, &annual_check_id] {
         let (bytes, digest) = export_check(&deployment, &operator, &workspace, check_id).await;
-        let verified = portable::verify_judged(
-            bytes.as_slice(),
-            &digest,
-            rules.iter().copied(),
-            &judges,
-        )
-        .unwrap();
+        let verified =
+            portable::verify_judged(bytes.as_slice(), &digest, rules.iter().copied(), &judges)
+                .unwrap();
         assert_eq!(verified.check_id, check_id.as_str());
         assert_eq!(verified.outcome, ContractOutcome::Passed);
     }
@@ -600,7 +603,7 @@ async fn end_to_end_people_joins_run_pin_export_and_offline_replay() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn failure_boundaries_unparseable_upload_empty_training_disconnected_hr_and_incomplete_knowbe4()
-{
+ {
     let pool = pool().await;
     let deployment = app(&pool, None);
     let workspace = access::random_token().unwrap();

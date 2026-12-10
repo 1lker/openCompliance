@@ -1800,8 +1800,7 @@ fn ado_users_linked_supports_multi_hr_provenance_conflicts_and_all_conflicting_r
         mk_user("u-bob", "bob@northwind.example"),
         mk_user("u-overlap", "overlap@northwind.example"),
     ];
-    let (judged_ok, ctx_ok) =
-        rules::build_judged_users_linked(true, Some(3), &users, &composed);
+    let (judged_ok, ctx_ok) = rules::build_judged_users_linked(true, Some(3), &users, &composed);
     let (res_ok, _) = rules::users_linked_check(
         WORKSPACE,
         target.clone(),
@@ -1863,7 +1862,11 @@ fn ado_users_linked_supports_multi_hr_provenance_conflicts_and_all_conflicting_r
             Roster {
                 as_of: now,
                 complete: true,
-                people: vec![mk_person("d2", HrStatus::NotStarted, "carol@northwind.example")],
+                people: vec![mk_person(
+                    "d2",
+                    HrStatus::NotStarted,
+                    "carol@northwind.example",
+                )],
                 sources: Vec::new(),
                 conflicts: Vec::new(),
             },
@@ -1890,10 +1893,9 @@ fn ado_users_linked_supports_multi_hr_provenance_conflicts_and_all_conflicting_r
     );
     assert_portable_replay(&res_conf, Outcome::InsufficientEvidence);
     assert!(
-        res_conf
-            .observations()
-            .iter()
-            .any(|o| o.key == "hr-roster-conflict-0" && o.detail.contains("carol@northwind.example"))
+        res_conf.observations().iter().any(
+            |o| o.key == "hr-roster-conflict-0" && o.detail.contains("carol@northwind.example")
+        )
     );
 
     let (judged_fail, ctx_fail) = rules::build_judged_users_linked(
@@ -1943,7 +1945,11 @@ fn ado_users_linked_supports_multi_hr_provenance_conflicts_and_all_conflicting_r
             Roster {
                 as_of: now,
                 complete: true,
-                people: vec![mk_person("d1", HrStatus::NotStarted, "carol@northwind.example")],
+                people: vec![mk_person(
+                    "d1",
+                    HrStatus::NotStarted,
+                    "carol@northwind.example",
+                )],
                 sources: Vec::new(),
                 conflicts: Vec::new(),
             },
@@ -1969,10 +1975,9 @@ fn ado_users_linked_supports_multi_hr_provenance_conflicts_and_all_conflicting_r
     );
     assert_portable_replay(&res_all_conf, Outcome::InsufficientEvidence);
     assert!(
-        res_all_conf
-            .observations()
-            .iter()
-            .any(|o| o.key == "hr-roster-conflict-0" && o.detail.contains("carol@northwind.example"))
+        res_all_conf.observations().iter().any(
+            |o| o.key == "hr-roster-conflict-0" && o.detail.contains("carol@northwind.example")
+        )
     );
     assert!(
         !res_all_conf

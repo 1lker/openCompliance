@@ -418,7 +418,9 @@ struct ScreeningColumns {
 
 /// Strictly parses a pre-employment screening CSV payload up to [`limits::BODY_LIMIT_3M`].
 /// Every unwhitelisted column is discarded immediately and never stored.
-pub fn parse_screening_csv(bytes: &[u8]) -> Result<ParsedImport<ScreeningRecord>, ImportParseError> {
+pub fn parse_screening_csv(
+    bytes: &[u8],
+) -> Result<ParsedImport<ScreeningRecord>, ImportParseError> {
     if bytes.len() > limits::BODY_LIMIT_3M {
         return Err(ImportParseError::PayloadTooLarge);
     }
@@ -476,9 +478,13 @@ pub fn parse_screening_csv(bytes: &[u8]) -> Result<ParsedImport<ScreeningRecord>
     for (idx, row_result) in reader.records().enumerate() {
         let row_num = idx + 2;
         let row = row_result.map_err(|err| map_csv_error(err, row_num))?;
-        let work_email = normalize_optional_email(columns.work_email.and_then(|c| row.get(c)), row_num)?;
-        let person_id =
-            normalize_optional_id(columns.person_id.and_then(|c| row.get(c)), limits::TITLE_MAX, row_num)?;
+        let work_email =
+            normalize_optional_email(columns.work_email.and_then(|c| row.get(c)), row_num)?;
+        let person_id = normalize_optional_id(
+            columns.person_id.and_then(|c| row.get(c)),
+            limits::TITLE_MAX,
+            row_num,
+        )?;
         let candidate_id = normalize_optional_id(
             columns.candidate_id.and_then(|c| row.get(c)),
             limits::TITLE_MAX,
@@ -490,10 +496,8 @@ pub fn parse_screening_csv(bytes: &[u8]) -> Result<ParsedImport<ScreeningRecord>
         let record_id =
             normalize_optional_record_id(columns.record_id.and_then(|c| row.get(c)), row_num)?;
         let status = normalize_screening_status(row.get(status_col).unwrap_or(""), row_num)?;
-        let outcome_category = normalize_optional_outcome(
-            columns.outcome_category.and_then(|c| row.get(c)),
-            row_num,
-        )?;
+        let outcome_category =
+            normalize_optional_outcome(columns.outcome_category.and_then(|c| row.get(c)), row_num)?;
         let completed_on = parse_date(columns.completed_on.and_then(|c| row.get(c)), row_num)?;
         records.push(ScreeningRecord {
             work_email,
@@ -527,7 +531,8 @@ pub fn parse_screening_records(
     for (idx, raw) in raw_records.iter().enumerate() {
         let row_num = idx + 1;
         let work_email = normalize_optional_email(raw.work_email.as_deref(), row_num)?;
-        let person_id = normalize_optional_id(raw.person_id.as_deref(), limits::TITLE_MAX, row_num)?;
+        let person_id =
+            normalize_optional_id(raw.person_id.as_deref(), limits::TITLE_MAX, row_num)?;
         let candidate_id =
             normalize_optional_id(raw.candidate_id.as_deref(), limits::TITLE_MAX, row_num)?;
         if work_email.is_none() && person_id.is_none() && candidate_id.is_none() {

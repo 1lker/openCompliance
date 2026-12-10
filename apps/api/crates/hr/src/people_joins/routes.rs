@@ -25,8 +25,9 @@ use super::{
         parse_training_records,
     },
     rules::{
-        self, ApiTrainingSnapshot, BACKGROUND_CHECK_PARAMETERS, ImportState, Receipt, RecordedRoster,
-        RunInputs, RunSettings, TRAINING_ANNUAL_PARAMETERS, TRAINING_ON_HIRE_PARAMETERS,
+        self, ApiTrainingSnapshot, BACKGROUND_CHECK_PARAMETERS, ImportState, Receipt,
+        RecordedRoster, RunInputs, RunSettings, TRAINING_ANNUAL_PARAMETERS,
+        TRAINING_ON_HIRE_PARAMETERS,
     },
     store::{
         self, ApiTrainingSnapshotSummary, HrRosterSourcesSummary, NewRun, NewScreeningImport,

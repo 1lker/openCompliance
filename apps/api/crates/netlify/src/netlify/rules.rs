@@ -2203,9 +2203,8 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
                     )
                 }
             } else if hr.roster.sources.len() >= 2 {
-                let incomplete = hr_roster::format_provider_names(
-                    &hr.roster.incomplete_providers(hr.provider),
-                );
+                let incomplete =
+                    hr_roster::format_provider_names(&hr.roster.incomplete_providers(hr.provider));
                 format!(
                     "Read from {source} on {}, not in full (incomplete: {incomplete}).",
                     when(Some(hr.roster.as_of)),
@@ -2578,9 +2577,7 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
     let judged_value = serde_json::to_value(&judged).unwrap_or_default();
     fit_observations(workspace, listable_total, |kept| {
         let kept_failing = kept.min(failing_count);
-        let kept_conflicts = kept
-            .saturating_sub(kept_failing)
-            .min(conflict_facts.len());
+        let kept_conflicts = kept.saturating_sub(kept_failing).min(conflict_facts.len());
         let kept_rest = kept
             .saturating_sub(kept_failing)
             .saturating_sub(kept_conflicts);

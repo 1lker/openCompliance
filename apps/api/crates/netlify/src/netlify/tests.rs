@@ -343,7 +343,12 @@ async fn leavers_removed_supports_multi_hr_provenance_conflicts_and_all_conflict
                 complete: true,
                 people: vec![
                     mk_person("b-ana", Status::Active, None, "ana@northwind.example"),
-                    mk_person("b-gone", Status::Leaver, Some(past), "b-gone@northwind.example"),
+                    mk_person(
+                        "b-gone",
+                        Status::Leaver,
+                        Some(past),
+                        "b-gone@northwind.example",
+                    ),
                 ],
                 sources: Vec::new(),
                 conflicts: Vec::new(),
@@ -357,7 +362,12 @@ async fn leavers_removed_supports_multi_hr_provenance_conflicts_and_all_conflict
                 complete: true,
                 people: vec![
                     mk_person("d-ana", Status::Leaver, Some(past), "ana@northwind.example"),
-                    mk_person("d-gone", Status::Leaver, Some(past), "d-gone@northwind.example"),
+                    mk_person(
+                        "d-gone",
+                        Status::Leaver,
+                        Some(past),
+                        "d-gone@northwind.example",
+                    ),
                 ],
                 sources: Vec::new(),
                 conflicts: Vec::new(),
@@ -398,7 +408,12 @@ async fn leavers_removed_supports_multi_hr_provenance_conflicts_and_all_conflict
                 as_of: now,
                 complete: true,
                 people: vec![
-                    mk_person("b-gone", Status::Leaver, Some(past), "b-gone@northwind.example"),
+                    mk_person(
+                        "b-gone",
+                        Status::Leaver,
+                        Some(past),
+                        "b-gone@northwind.example",
+                    ),
                     mk_person("b-carol", Status::Active, None, "carol@northwind.example"),
                 ],
                 sources: Vec::new(),
@@ -432,10 +447,9 @@ async fn leavers_removed_supports_multi_hr_provenance_conflicts_and_all_conflict
     let check_conf = by_rule(&results_conf)[LEAVERS_REMOVED.id];
     assert_eq!(check_conf.outcome(), Outcome::InsufficientEvidence);
     assert!(
-        check_conf
-            .observations()
-            .iter()
-            .any(|o| o.key == "hr-roster-conflict-0" && o.detail.contains("carol@northwind.example"))
+        check_conf.observations().iter().any(
+            |o| o.key == "hr-roster-conflict-0" && o.detail.contains("carol@northwind.example")
+        )
     );
 
     let conflicted_fail = crate::hr_roster::compose(vec![
@@ -477,7 +491,10 @@ async fn leavers_removed_supports_multi_hr_provenance_conflicts_and_all_conflict
         collected_fail.started_at,
     );
     verify_all_portable(&results_fail);
-    assert_eq!(by_rule(&results_fail)[LEAVERS_REMOVED.id].outcome(), Outcome::Failed);
+    assert_eq!(
+        by_rule(&results_fail)[LEAVERS_REMOVED.id].outcome(),
+        Outcome::Failed
+    );
 
     // 3. All-conflicting roster (people.is_empty() && !conflicts.is_empty()) -> InsufficientEvidence
     //    with hr-roster-conflict-0 (not NotApplicable / nobody-left).
