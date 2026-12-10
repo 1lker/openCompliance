@@ -28,7 +28,7 @@ const reviewControl: Control = {
   reviewDueOn: "2026-12-02",
   reviewState: "overdue",
   freshness: { state: "never_provided", date: null },
-  evidenceCadence: "periodic",
+  evidenceCadence: "periodic_manual",
   createdAt: "2026-06-01T09:00:00Z",
   createdByMemberId: operator.memberId,
   createdBy: priya,
@@ -447,8 +447,8 @@ test("arrival back link restores exact filtered, paged, scrolled register and cl
   await mockOperatorWorkspace(page);
   const events = buildActivityEvents(30);
 
-  await page.route("**/api/workspace/activity*", (route) =>
-    route.fulfill({ json: { access: operator, events, nextBefore: "70" } }),
+  await page.route(/\/api\/workspace\/activity(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, events, nextBefore: events.at(-1)?.id ?? null } }),
   );
   await routeChecks(page, (route) =>
     route.fulfill({ json: { access: operator, checks: [failedCheck] } }),

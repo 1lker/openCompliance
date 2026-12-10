@@ -203,7 +203,7 @@ test("old /iso-27001 lands on inactive ISO page without ISMS sidebar, and activa
 
   // Activate ISO/IEC 27001 directly from its inactive page -> inner sidebar with all 7 sections unlocks immediately.
   await page.getByRole("button", { name: "Activate ISO/IEC 27001", exact: true }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("alertdialog");
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: /^Activate/ }).click();
 
@@ -282,12 +282,11 @@ test("active non-ISO framework hosts Requirements and Applicability in place wit
   );
 
   await page.goto(`/frameworks?pack=${encodeURIComponent(SOC2_PACK_KEY)}`);
-  const tabs = page.getByRole("tablist", { name: "SOC 2 Security sections", exact: true });
-  await expect(tabs).toBeVisible();
-  await expect(tabs.getByRole("tab", { name: "Requirements", exact: true })).toHaveAttribute("aria-selected", "true");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("link", { name: "Requirements", exact: true })).toHaveAttribute("aria-current", "true");
 
   // Switch to Applicability tab in place on the SOC 2 framework page.
-  await tabs.getByRole("tab", { name: "Applicability", exact: true }).click();
+  await main.getByRole("link", { name: "Applicability", exact: true }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("applicability");
   expect(new URL(page.url()).searchParams.get("pack")).toBe(SOC2_PACK_KEY);
   await expect(page.getByRole("button", { name: "New statement", exact: true })).toBeVisible();

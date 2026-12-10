@@ -136,8 +136,11 @@ function makePack(
 async function readRailLinkLabels(page: Page): Promise<string[]> {
   const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   await expect(nav).toBeVisible();
-  const texts = await nav.getByRole("link").allInnerTexts();
-  return texts.map((text) => text.trim()).filter(Boolean);
+  const texts = (await nav.getByRole("link").allInnerTexts())
+    .map((text) => text.trim())
+    .filter(Boolean);
+  expect(texts[0]).toBe("Open Compliance");
+  return texts.slice(1);
 }
 
 test("workflowNavGroups and pinnedFooterItem match the canonical IAN-601 navigation map", () => {
@@ -274,7 +277,7 @@ test("live operator rail renders 16 items with Settings pinned above the account
 
   const gdprRow = page.getByRole("row").filter({ has: page.getByRole("link", { name: "GDPR", exact: true }) });
   await gdprRow.getByRole("button", { name: "Activate", exact: true }).click();
-  const activateDialog = page.getByRole("dialog");
+  const activateDialog = page.getByRole("alertdialog");
   await expect(activateDialog).toBeVisible();
   await activateDialog.getByRole("button", { name: /^Activate/ }).click();
 
@@ -286,7 +289,7 @@ test("live operator rail renders 16 items with Settings pinned above the account
   // Deactivate GDPR -> Privacy immediately disappears from the rail (back to 16 items) without reload.
   await gdprRow.getByRole("button", { name: "Actions for GDPR", exact: true }).click();
   await page.getByRole("menuitem", { name: "Deactivate", exact: true }).click();
-  const deactivateDialog = page.getByRole("dialog");
+  const deactivateDialog = page.getByRole("alertdialog");
   await expect(deactivateDialog).toBeVisible();
   await deactivateDialog.getByRole("button", { name: /^Deactivate/ }).click();
 

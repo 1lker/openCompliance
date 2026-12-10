@@ -97,11 +97,10 @@ test(
     await page.goto("/connectors");
     await expect(page.getByRole("heading", { level: 1, name: "Connectors", exact: true })).toBeVisible();
 
-    const tabs = page.getByRole("tablist", { name: "Connectors sections", exact: true });
-    await expect(tabs).toBeVisible();
-    await expect(tabs.getByRole("tab", { name: "Connectors", exact: true })).toHaveAttribute("aria-selected", "true");
-    await expect(tabs.getByRole("tab", { name: "Connector coverage", exact: true })).toBeVisible();
-    await expect(tabs.getByRole("tab", { name: "Prowler scans", exact: true })).toBeVisible();
+    const main = page.getByRole("main");
+    await expect(main.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("aria-current", "true");
+    await expect(main.getByRole("link", { name: "Connector coverage", exact: true })).toBeVisible();
+    await expect(main.getByRole("link", { name: "Prowler scans", exact: true })).toBeVisible();
 
     const width = page.viewportSize()?.width ?? 1440;
     const innerNav = page.getByRole("navigation", { name: "Connectors navigation", exact: true });
@@ -135,7 +134,7 @@ test(
     }
     await expect(page).toHaveURL(/\/connectors$/);
 
-    await tabs.getByRole("tab", { name: "Connector coverage", exact: true }).click();
+    await main.getByRole("link", { name: "Connector coverage", exact: true }).click();
     await expect(page).toHaveURL(/\/connectors\/coverage$/);
     await expect(page.getByRole("heading", { level: 1, name: "Connector coverage", exact: true })).toBeVisible();
 

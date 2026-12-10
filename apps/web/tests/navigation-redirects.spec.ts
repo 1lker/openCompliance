@@ -192,14 +192,14 @@ test("legacy redirects preserve role restrictions and make zero unauthorized API
   ] as const) {
     await page.goto(legacyPath);
     await expect(page).toHaveURL(new RegExp(`${canonicalPath.replace(/\//g, "\\/")}$`));
-    await expect(page.getByRole("heading", { level: 1, name: "View unavailable", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "View unavailable", exact: true })).toBeVisible();
   }
 
   // Participant visiting legacy /audit-engagements lands on /audits/engagements and sees View unavailable.
   activeAccess = participant;
   await page.goto("/audit-engagements");
   await expect(page).toHaveURL(/\/audits\/engagements$/);
-  await expect(page.getByRole("heading", { level: 1, name: "View unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "View unavailable", exact: true })).toBeVisible();
 
   expect(unauthorizedCalls).toEqual([]);
 });
