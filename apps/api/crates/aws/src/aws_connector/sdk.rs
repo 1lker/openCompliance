@@ -41,7 +41,8 @@ use super::{
         LogEventsPage, LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents,
         NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
         ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster,
-        ReplicationGroup, RestoreJob, S3Bucket, S3ObjectLockRead, SecurityAlternateContact, SecurityGroupRule,
+        ReplicationGroup, RestoreJob, S3Bucket, S3BucketPolicyRead, S3BucketPolicyStatusRead,
+        S3BucketPublicAccessBlockRead, S3BucketVersioningRead, S3ObjectLockRead, SecurityAlternateContact, SecurityGroupRule,
         SecurityHubControlStatus, SecurityHubRuntimeFinding, Snapshots, Source, SsmAssociation,
         SsmComplianceItem, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
     },
@@ -50,6 +51,7 @@ use crate::oidc_provider::REQUEST_TIMEOUT;
 
 mod account;
 mod essential_eight;
+mod log_protection;
 mod resources;
 mod sigv4;
 mod storage;
@@ -439,6 +441,16 @@ impl Session {
             Probe::Storage(probe) => storage::probe(self, probe, region).await,
             Probe::EssentialEight(probe) => essential_eight::probe(self, probe, region).await,
             Probe::AccountAlternateContact => account::probe_security_alternate_contact(self).await,
+            Probe::S3BucketVersioning => {
+                log_protection::probe_s3_bucket_versioning(self, region).await
+            }
+            Probe::S3BucketPublicAccessBlock => {
+                log_protection::probe_s3_bucket_public_access_block(self, region).await
+            }
+            Probe::S3BucketPolicyStatus => {
+                log_protection::probe_s3_bucket_policy_status(self, region).await
+            }
+            Probe::S3BucketPolicy => log_protection::probe_s3_bucket_policy(self, region).await,
         };
         result.err()
     }
@@ -511,6 +523,10 @@ enum Probe {
     /// A read of the Essential Eight tests.
     EssentialEight(essential_eight::EssentialEightProbe),
     AccountAlternateContact,
+    S3BucketVersioning,
+    S3BucketPublicAccessBlock,
+    S3BucketPolicyStatus,
+    S3BucketPolicy,
 }
 
 impl Probe {
@@ -551,6 +567,10 @@ impl Probe {
             "rds:DescribeDBClusterSnapshots" => Self::DbClusterSnapshots,
             "rds:DescribeDBClusterSnapshotAttributes" => Self::DbClusterSnapshotAttributes,
             "account:GetAlternateContact" => Self::AccountAlternateContact,
+            "s3:GetBucketVersioning" => Self::S3BucketVersioning,
+            "s3:GetBucketPublicAccessBlock" => Self::S3BucketPublicAccessBlock,
+            "s3:GetBucketPolicyStatus" => Self::S3BucketPolicyStatus,
+            "s3:GetBucketPolicy" => Self::S3BucketPolicy,
             _ => {
                 return resources::ResourceProbe::of(action)
                     .map(Self::Resource)
@@ -718,6 +738,9 @@ fn listed_trail(
             .is_multi_region_trail()
             .ok_or(CallError::Unavailable)?,
         organization: trail.is_organization_trail().unwrap_or(false),
+        log_file_validation_enabled: trail.log_file_validation_enabled(),
+        s3_bucket_name: reported(trail.s3_bucket_name()),
+        cloudwatch_logs_log_group_arn: reported(trail.cloud_watch_logs_log_group_arn()),
     })
 }
 
@@ -2172,6 +2195,39 @@ impl Source for Session {
         &self,
     ) -> Result<Option<SecurityAlternateContact>, CallError> {
         account::security_alternate_contact(self).await
+    }
+
+
+    async fn s3_bucket_versioning(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> Result<S3BucketVersioningRead, CallError> {
+        log_protection::s3_bucket_versioning(self, bucket, bucket_region).await
+    }
+
+    async fn s3_bucket_public_access_block(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> Result<S3BucketPublicAccessBlockRead, CallError> {
+        log_protection::s3_bucket_public_access_block(self, bucket, bucket_region).await
+    }
+
+    async fn s3_bucket_policy_status(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> Result<S3BucketPolicyStatusRead, CallError> {
+        log_protection::s3_bucket_policy_status(self, bucket, bucket_region).await
+    }
+
+    async fn s3_bucket_policy(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> Result<S3BucketPolicyRead, CallError> {
+        log_protection::s3_bucket_policy(self, bucket, bucket_region).await
     }
 
 

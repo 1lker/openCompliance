@@ -881,8 +881,28 @@ pub(crate) const ACCOUNT_SECURITY_CONTACT: RuleIdentity = identity(
     "The connected AWS account has a populated SECURITY alternate contact matching any configured approved security contact list.",
 );
 
+pub(crate) const CLOUDTRAIL_LOG_PROTECTION: RuleIdentity = identity(
+    "aws-cloudtrail-log-protection",
+    "aws-cloudtrail-log-protection@1",
+    "aws-cloudtrail-log-protection",
+    &[
+        "ec2:DescribeRegions",
+        "cloudtrail:DescribeTrails",
+        "cloudtrail:GetTrailStatus",
+        "s3:ListAllMyBuckets",
+        "s3:GetBucketObjectLockConfiguration",
+        "s3:GetBucketVersioning",
+        "s3:GetBucketPublicAccessBlock",
+        "s3:GetBucketPolicyStatus",
+        "s3:GetBucketPolicy",
+        "iam:GetAccountAuthorizationDetails",
+    ],
+    "CloudTrail log integrity and WORM protection",
+    "Active CloudTrail trails enable log file validation, deliver to non-public S3 buckets locked in Object Lock COMPLIANCE mode with Versioning, and restrict trail and log deletion permissions to approved log administrators.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 57] = [
+pub const ALL: [RuleIdentity; 58] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -940,6 +960,7 @@ pub const ALL: [RuleIdentity; 57] = [
     S3_OBJECT_LOCK_COMPLIANCE,
     UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     ACCOUNT_SECURITY_CONTACT,
+    CLOUDTRAIL_LOG_PROTECTION,
 ];
 
 /// Historical `@1` versions of the nine parameterized AWS Essential Eight rules, kept so older
@@ -1872,5 +1893,18 @@ pub const CATALOG_ACCOUNT_SECURITY_CONTACT: CatalogRule = catalog(
         passes_when: "A SECURITY alternate contact is configured with non-empty EmailAddress, Name, PhoneNumber, and Title, and EmailAddress matches approved_security_contacts when configured.",
         fails_when: "No SECURITY alternate contact is set (HTTP 404 ResourceNotFoundException), any required field (EmailAddress, Name, PhoneNumber, or Title) is blank, or EmailAddress does not match approved_security_contacts when configured.",
         insufficient_when: "GetAlternateContact returned HTTP 403 AccessDeniedException, HTTP 429 TooManyRequestsException past the retry budget, HTTP 500 InternalServerException, or an AWS Organizations trusted-access refusal.",
+    }],
+);
+
+pub const CATALOG_CLOUDTRAIL_LOG_PROTECTION: CatalogRule = catalog(
+    CLOUDTRAIL_LOG_PROTECTION,
+    REGION_SCOPE,
+    "Enable CloudTrail log file validation, store trail logs in non-public versioned S3 buckets with Object Lock in COMPLIANCE mode meeting min_retention_days, set approved_log_admin_principals and min_retention_days on this test's Settings page, and remove trail/log delete and modification permissions from unapproved IAM principals.",
+    &[RuleVersion {
+        version: "aws-cloudtrail-log-protection@1",
+        checks: "Active covering CloudTrail trails (LogFileValidationEnabled, S3BucketName), destination S3 bucket Object Lock (COMPLIANCE mode and default retention vs min_retention_days), Versioning, Block Public Access, bucket policy status and delete statements, and account IAM GetAccountAuthorizationDetails against approved_log_admin_principals set on this test's Settings page (ISM-1815).",
+        passes_when: "approved_log_admin_principals and min_retention_days are set on this test's Settings page, every selected Region has an active covering trail with LogFileValidationEnabled true delivering to a non-public versioned S3 bucket with Object Lock in COMPLIANCE mode meeting min_retention_days, no bucket policy grants unapproved log deletion, and no IAM principal outside approved_log_admin_principals holds trail or log modification/deletion permissions.",
+        fails_when: "Any active trail has LogFileValidationEnabled false, any destination S3 bucket lacks Object Lock COMPLIANCE mode (including GOVERNANCE mode) or Versioning or Block Public Access or has retention below min_retention_days or is public, a bucket policy grants s3:DeleteObject* to unapproved callers, or an IAM principal outside approved_log_admin_principals holds trail/log modification or deletion permissions.",
+        insufficient_when: "approved_log_admin_principals or min_retention_days is unset on this test's Settings page (while no unconditional failure is found), a selected Region has no active covering trail, a trail delivers to an unreadable cross-account S3 bucket (403 AccessDenied, named in the result), a policy document cannot be parsed, or any CloudTrail, S3, or IAM call failed or truncated pagination.",
     }],
 );

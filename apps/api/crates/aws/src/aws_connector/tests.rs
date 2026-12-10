@@ -23,13 +23,16 @@ use super::{
         LogEventsPage, LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents,
         NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
         ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster,
-        ReplicationGroup, RestoreJob, S3Bucket, S3ObjectLockRead, SecurityAlternateContact, SecurityGroupRule,
+        ReplicationGroup, RestoreJob, S3Bucket, S3BucketPolicyRead, S3BucketPolicyStatusRead,
+        S3BucketPublicAccessBlockRead, S3BucketVersioning, S3BucketVersioningRead, S3ObjectLock,
+        S3ObjectLockRead, SecurityAlternateContact, SecurityGroupRule,
         SecurityHubControlStatus, SecurityHubRuntimeFinding, Snapshots, Source, SsmAssociation,
         SsmComplianceItem, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
     },
 };
 
 mod account_security_contact;
+mod cloudtrail_log_protection;
 mod essential_eight;
 mod essential_eight_backup_r2;
 mod inspector_hybrid;
@@ -159,6 +162,10 @@ struct Fake {
     security_hub_runtime_findings:
         HashMap<(String, Option<String>), Answer<Page<SecurityHubRuntimeFinding>>>,
     security_alternate_contact: Answer<Option<SecurityAlternateContact>>,
+    s3_bucket_versioning: HashMap<String, Answer<S3BucketVersioningRead>>,
+    s3_bucket_public_access_block: HashMap<String, Answer<S3BucketPublicAccessBlockRead>>,
+    s3_bucket_policy_status: HashMap<String, Answer<S3BucketPolicyStatusRead>>,
+    s3_bucket_policy: HashMap<String, Answer<S3BucketPolicyRead>>,
 }
 
 fn regions() -> Vec<String> {
@@ -169,6 +176,9 @@ fn page<T>(items: Vec<T>) -> Answer<Page<T>> {
     Ok(Page { items, next: None })
 }
 
+const CLOUDTRAIL_BUCKET: &str = "northwind-cloudtrail-logs";
+const CLOUDTRAIL_LOG_GROUP: &str = "/aws/cloudtrail/audit";
+
 fn multi_region_trail() -> Trail {
     Trail {
         arn: MULTI.to_owned(),
@@ -176,6 +186,11 @@ fn multi_region_trail() -> Trail {
         home_region: US.to_owned(),
         multi_region: true,
         organization: true,
+        log_file_validation_enabled: Some(true),
+        s3_bucket_name: Some(CLOUDTRAIL_BUCKET.to_owned()),
+        cloudwatch_logs_log_group_arn: Some(format!(
+            "arn:aws:logs:{US}:{ACCOUNT}:log-group:{CLOUDTRAIL_LOG_GROUP}:*"
+        )),
     }
 }
 
@@ -525,8 +540,43 @@ fn healthy() -> Fake {
             name_present: true,
             phone_number_present: true,
         })),
+        s3_bucket_versioning: HashMap::from([(
+            CLOUDTRAIL_BUCKET.to_owned(),
+            Ok(S3BucketVersioningRead::Configured(S3BucketVersioning {
+                status: Some("Enabled".to_owned()),
+                mfa_delete: None,
+            })),
+        )]),
+        s3_bucket_public_access_block: HashMap::from([(
+            CLOUDTRAIL_BUCKET.to_owned(),
+            Ok(S3BucketPublicAccessBlockRead::Configured(
+                PublicAccessBlock {
+                    block_public_acls: true,
+                    ignore_public_acls: true,
+                    block_public_policy: true,
+                    restrict_public_buckets: true,
+                },
+            )),
+        )]),
+        s3_bucket_policy_status: HashMap::from([(
+            CLOUDTRAIL_BUCKET.to_owned(),
+            Ok(S3BucketPolicyStatusRead::Status { is_public: false }),
+        )]),
+        s3_bucket_policy: HashMap::from([(
+            CLOUDTRAIL_BUCKET.to_owned(),
+            Ok(S3BucketPolicyRead::NoPolicy),
+        )]),
     };
     essential_eight::healthy_account(&mut fake);
+    fake.s3_object_lock.insert(
+        CLOUDTRAIL_BUCKET.to_owned(),
+        Ok(S3ObjectLockRead::Configured(S3ObjectLock {
+            enabled: Some("Enabled".to_owned()),
+            mode: Some("COMPLIANCE".to_owned()),
+            days: Some(365),
+            years: None,
+        })),
+    );
     for region in regions() {
         healthy_rds(&mut fake, &region);
         fake.trails
@@ -1038,6 +1088,34 @@ impl Source for Fake {
     async fn security_alternate_contact(&self) -> Answer<Option<SecurityAlternateContact>> {
         self.security_alternate_contact.clone()
     }
+    async fn s3_bucket_versioning(
+        &self,
+        bucket: &str,
+        _bucket_region: Option<&str>,
+    ) -> Answer<S3BucketVersioningRead> {
+        get(&self.s3_bucket_versioning, &bucket.to_owned())
+    }
+    async fn s3_bucket_public_access_block(
+        &self,
+        bucket: &str,
+        _bucket_region: Option<&str>,
+    ) -> Answer<S3BucketPublicAccessBlockRead> {
+        get(&self.s3_bucket_public_access_block, &bucket.to_owned())
+    }
+    async fn s3_bucket_policy_status(
+        &self,
+        bucket: &str,
+        _bucket_region: Option<&str>,
+    ) -> Answer<S3BucketPolicyStatusRead> {
+        get(&self.s3_bucket_policy_status, &bucket.to_owned())
+    }
+    async fn s3_bucket_policy(
+        &self,
+        bucket: &str,
+        _bucket_region: Option<&str>,
+    ) -> Answer<S3BucketPolicyRead> {
+        get(&self.s3_bucket_policy, &bucket.to_owned())
+    }
     fn account_id(&self) -> &str {
         ACCOUNT
     }
@@ -1188,6 +1266,9 @@ async fn a_regional_trail_covers_only_its_region_and_cloudtrail_needs_a_multi_re
         home_region: EU.to_owned(),
         multi_region: false,
         organization: false,
+        log_file_validation_enabled: Some(true),
+        s3_bucket_name: Some(CLOUDTRAIL_BUCKET.to_owned()),
+        cloudwatch_logs_log_group_arn: None,
     };
     fake.trails.insert(EU.to_owned(), Ok(vec![regional]));
     fake.trails.insert(US.to_owned(), Ok(Vec::new()));
@@ -4318,6 +4399,14 @@ fn denied() -> Fake {
     fake.report = Err(CallError::Denied);
     fake.authorization = HashMap::from([(None, Err(CallError::Denied))]);
     fake.security_alternate_contact = Err(CallError::Denied);
+    fake.s3_bucket_versioning
+        .insert(CLOUDTRAIL_BUCKET.to_owned(), Err(CallError::Denied));
+    fake.s3_bucket_public_access_block
+        .insert(CLOUDTRAIL_BUCKET.to_owned(), Err(CallError::Denied));
+    fake.s3_bucket_policy_status
+        .insert(CLOUDTRAIL_BUCKET.to_owned(), Err(CallError::Denied));
+    fake.s3_bucket_policy
+        .insert(CLOUDTRAIL_BUCKET.to_owned(), Err(CallError::Denied));
     essential_eight::denied_account(&mut fake);
     for region in regions() {
         fake.group_rules
@@ -4843,6 +4932,36 @@ impl Source for Hanging {
     async fn security_alternate_contact(&self) -> Answer<Option<SecurityAlternateContact>> {
         self.0.security_alternate_contact().await
     }
+    async fn s3_bucket_versioning(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> Answer<S3BucketVersioningRead> {
+        self.0.s3_bucket_versioning(bucket, bucket_region).await
+    }
+    async fn s3_bucket_public_access_block(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> Answer<S3BucketPublicAccessBlockRead> {
+        self.0
+            .s3_bucket_public_access_block(bucket, bucket_region)
+            .await
+    }
+    async fn s3_bucket_policy_status(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> Answer<S3BucketPolicyStatusRead> {
+        self.0.s3_bucket_policy_status(bucket, bucket_region).await
+    }
+    async fn s3_bucket_policy(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> Answer<S3BucketPolicyRead> {
+        self.0.s3_bucket_policy(bucket, bucket_region).await
+    }
     fn account_id(&self) -> &str {
         self.0.account_id()
     }
@@ -5255,6 +5374,10 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         "redshift:DescribeClusters",
         "s3:GetAccountPublicAccessBlock",
         "s3:GetBucketObjectLockConfiguration",
+        "s3:GetBucketPolicy",
+        "s3:GetBucketPolicyStatus",
+        "s3:GetBucketPublicAccessBlock",
+        "s3:GetBucketVersioning",
         "s3:ListAllMyBuckets",
         "securityhub:BatchGetSecurityControls",
         "securityhub:DescribeHub",

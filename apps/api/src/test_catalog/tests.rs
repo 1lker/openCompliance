@@ -2639,6 +2639,7 @@ fn essential_eight_aws_gcp_azure_parameterized_rules_are_registered_without_defa
         "microsoft-entra-id-device-os-release-currency",
         "google-workspace.chromeos-mobile-os-release-currency",
         "aws-account-security-contact",
+        "aws-cloudtrail-log-protection",
     ] {
         let v1 = format!("{rule_id}@1");
         assert!(replayable_versions.contains(v1.as_str()), "{v1}");

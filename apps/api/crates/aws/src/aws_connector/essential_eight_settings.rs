@@ -23,7 +23,7 @@ use super::{
     },
     rules::{
         ACCOUNT_SECURITY_CONTACT, BACKUP_PLAN_COVERAGE_AND_JOBS, BACKUP_RESTORE_TESTING, BACKUP_VAULT_ACCESS_CONTROLS,
-        BACKUP_VAULT_LOCK_IMMUTABILITY, BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+        BACKUP_VAULT_LOCK_IMMUTABILITY, BACKUP_VAULT_SECURITY_AND_RESILIENCE, CLOUDTRAIL_LOG_PROTECTION,
         CLOUDWATCH_APP_CONTROL_EVENT_LOGGING, INSPECTOR_SCANNING_COVERAGE,
         S3_OBJECT_LOCK_COMPLIANCE,
         SSM_APP_CONTROL_COMPLIANCE, SSM_OS_RELEASE_CURRENCY, SSM_OS_VERSION_AND_EOL,
@@ -470,6 +470,29 @@ pub const APPROVED_SECURITY_CONTACTS: Parameter = Parameter {
 };
 
 
+pub const CLOUDTRAIL_APPROVED_LOG_ADMIN_PRINCIPALS: Parameter = Parameter {
+    key: "approved_log_admin_principals",
+    label: "Approved log admin principals",
+    description: "AWS IAM principal ARNs or names approved to modify or delete CloudTrail trails or CloudTrail S3 log bucket protection. Confirm none if zero principals are approved.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_aws_iam_principal,
+    name_hint: "AWS IAM principal ARN or name (1 to 2048 chars, no whitespace)",
+    ignore_case: true,
+};
+
+pub const CLOUDTRAIL_MIN_RETENTION_DAYS: Parameter = Parameter {
+    key: "min_retention_days",
+    label: "Minimum CloudTrail log retention",
+    description: "Minimum S3 Object Lock COMPLIANCE default retention period in days required on every active CloudTrail log bucket (1 to 36500 days).",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::valid_days_in_range::<1, AWS_S3_OBJECT_LOCK_MAX_RETENTION_DAYS>,
+    name_hint: "1 to 36500 days (S3 Object Lock DefaultRetention limit)",
+    ignore_case: false,
+};
+
+
 pub const REQUIRE_EC2_HYBRID_DISCOVERY: Parameter = Parameter {
     key: "require_ec2_hybrid_discovery",
     label: "Require EC2 hybrid discovery",
@@ -544,6 +567,15 @@ pub const ACCOUNT_SECURITY_CONTACT_PARAMS: RuleParameters = RuleParameters {
 };
 
 
+pub const CLOUDTRAIL_LOG_PROTECTION_PARAMS: RuleParameters = RuleParameters {
+    rule_id: CLOUDTRAIL_LOG_PROTECTION.id,
+    parameters: &[
+        CLOUDTRAIL_APPROVED_LOG_ADMIN_PRINCIPALS,
+        CLOUDTRAIL_MIN_RETENTION_DAYS,
+    ],
+};
+
+
 pub const INSPECTOR_SCANNING_COVERAGE_PARAMS: RuleParameters = RuleParameters {
     rule_id: INSPECTOR_SCANNING_COVERAGE.id,
     parameters: &[REQUIRE_EC2_HYBRID_DISCOVERY],
@@ -556,7 +588,7 @@ pub const S3_OBJECT_LOCK_PARAMS: RuleParameters = RuleParameters {
 };
 
 /// Parameter definitions for all ten parameterized AWS Essential Eight rules.
-pub const PARAMETERS: [RuleParameters; 12] = [
+pub const PARAMETERS: [RuleParameters; 13] = [
     BACKUP_VAULT_ACCESS_PARAMS,
     INSPECTOR_SCANNING_COVERAGE_PARAMS,
     SSM_APP_CONTROL_PARAMS,
@@ -569,6 +601,7 @@ pub const PARAMETERS: [RuleParameters; 12] = [
     CW_APP_CONTROL_PARAMS,
     S3_OBJECT_LOCK_PARAMS,
     ACCOUNT_SECURITY_CONTACT_PARAMS,
+    CLOUDTRAIL_LOG_PROTECTION_PARAMS,
 ];
 
 /// Input control metadata, provider-documented numeric bounds, and allowed options for
@@ -679,10 +712,22 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
             options: &[],
         },
     },
+    RuleParameterInput {
+        rule_id: CLOUDTRAIL_LOG_PROTECTION.id,
+        key: CLOUDTRAIL_MIN_RETENTION_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(AWS_S3_OBJECT_LOCK_MAX_RETENTION_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
 ];
 
 /// Offline replay judges for all ten judged AWS Essential Eight rules.
-pub const JUDGES: [Judge; 12] = [
+pub const JUDGES: [Judge; 13] = [
     Judge {
         rule_id: BACKUP_VAULT_ACCESS_CONTROLS.id,
         rule_version: BACKUP_VAULT_ACCESS_CONTROLS.version,
@@ -743,6 +788,11 @@ pub const JUDGES: [Judge; 12] = [
         rule_version: ACCOUNT_SECURITY_CONTACT.version,
         judge: judge_account_security_contact,
     },
+    Judge {
+        rule_id: CLOUDTRAIL_LOG_PROTECTION.id,
+        rule_version: CLOUDTRAIL_LOG_PROTECTION.version,
+        judge: judge_cloudtrail_log_protection,
+    },
 ];
 
 // ---------------------------------------------------------------------------
@@ -764,6 +814,7 @@ pub(crate) struct EssentialEightSettings {
     pub(crate) cw_app_control_logging: Settings,
     pub(crate) s3_object_lock: Settings,
     pub(crate) account_security_contact: Settings,
+    pub(crate) cloudtrail_log_protection: Settings,
 }
 
 impl EssentialEightSettings {
@@ -786,6 +837,9 @@ impl EssentialEightSettings {
             s3_object_lock: Settings::defaults(S3_OBJECT_LOCK_PARAMS.parameters),
             account_security_contact: Settings::defaults(
                 ACCOUNT_SECURITY_CONTACT_PARAMS.parameters,
+            ),
+            cloudtrail_log_protection: Settings::defaults(
+                CLOUDTRAIL_LOG_PROTECTION_PARAMS.parameters,
             ),
         }
     }
@@ -865,6 +919,12 @@ impl EssentialEightSettings {
                 &ACCOUNT_SECURITY_CONTACT_PARAMS,
             )
             .await?,
+            cloudtrail_log_protection: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &CLOUDTRAIL_LOG_PROTECTION_PARAMS,
+            )
+            .await?,
         })
     }
 
@@ -888,6 +948,7 @@ impl EssentialEightSettings {
             }
             id if id == S3_OBJECT_LOCK_COMPLIANCE.id => Some(&self.s3_object_lock),
             id if id == ACCOUNT_SECURITY_CONTACT.id => Some(&self.account_security_contact),
+            id if id == CLOUDTRAIL_LOG_PROTECTION.id => Some(&self.cloudtrail_log_protection),
             _ => None,
         }
     }
@@ -1110,6 +1171,39 @@ impl EssentialEightSettings {
             ACCOUNT_SECURITY_CONTACT_PARAMS.parameters,
             APPROVED_SECURITY_CONTACTS.key,
             SettingValue::Names { names: Vec::new() },
+        );
+        self
+    }
+
+
+    #[cfg(test)]
+    pub(crate) fn with_cloudtrail_log_admin_principals(mut self, principals: &[&str]) -> Self {
+        self.cloudtrail_log_protection = self.cloudtrail_log_protection.with_for(
+            CLOUDTRAIL_LOG_PROTECTION_PARAMS.parameters,
+            CLOUDTRAIL_APPROVED_LOG_ADMIN_PRINCIPALS.key,
+            SettingValue::Names {
+                names: principals.iter().map(|s| (*s).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_no_cloudtrail_log_admin_principals(mut self) -> Self {
+        self.cloudtrail_log_protection = self.cloudtrail_log_protection.with_for(
+            CLOUDTRAIL_LOG_PROTECTION_PARAMS.parameters,
+            CLOUDTRAIL_APPROVED_LOG_ADMIN_PRINCIPALS.key,
+            SettingValue::Names { names: Vec::new() },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_cloudtrail_min_retention_days(mut self, days: u16) -> Self {
+        self.cloudtrail_log_protection = self.cloudtrail_log_protection.with_for(
+            CLOUDTRAIL_LOG_PROTECTION_PARAMS.parameters,
+            CLOUDTRAIL_MIN_RETENTION_DAYS.key,
+            SettingValue::Days { days },
         );
         self
     }
@@ -2688,5 +2782,169 @@ fn judge_account_security_contact(judged: &Judged<'_>) -> Option<Outcome> {
         JudgedPayload::Evaluated(inputs) => inputs
             .consistent()
             .then(|| account_security_contact_outcome(&inputs, &judged.settings)),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 11. aws-cloudtrail-log-protection@1 (IAN-496)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct RecordedIamLogHolder {
+    pub(crate) kind: String,
+    pub(crate) name: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct CloudTrailLogProtectionInputs {
+    pub(crate) account_id: String,
+    pub(crate) region_count: usize,
+    pub(crate) active_trail_count: usize,
+    pub(crate) any_list_error: bool,
+    pub(crate) any_unproven: bool,
+    pub(crate) unconditional_failures: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) min_compliance_retention_days: Option<i64>,
+    pub(crate) iam_read: bool,
+    pub(crate) any_iam_policy_unread: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) iam_holders: Vec<RecordedIamLogHolder>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) bucket_policy_allows: Vec<RecordedVaultAllow>,
+}
+
+impl CloudTrailLogProtectionInputs {
+    fn consistent(&self) -> bool {
+        if self.account_id.len() != 12 || !self.account_id.bytes().all(|b| b.is_ascii_digit()) {
+            return false;
+        }
+        if !self.iam_read && (!self.iam_holders.is_empty() || self.any_iam_policy_unread) {
+            return false;
+        }
+        for holder in &self.iam_holders {
+            if !matches!(holder.kind.as_str(), "user" | "role") || holder.name.is_empty() {
+                return false;
+            }
+        }
+        if let Some(days) = self.min_compliance_retention_days
+            && days <= 0
+        {
+            return false;
+        }
+        if self.active_trail_count == 0 && self.min_compliance_retention_days.is_some() {
+            return false;
+        }
+        if self.active_trail_count > 0
+            && !self.any_list_error
+            && !self.any_unproven
+            && self.unconditional_failures == 0
+            && self.min_compliance_retention_days.is_none()
+        {
+            return false;
+        }
+        true
+    }
+}
+
+pub(crate) fn cloudtrail_log_protection_outcome(
+    inputs: &CloudTrailLogProtectionInputs,
+    settings: &Settings,
+) -> Outcome {
+    let mut any_fail = inputs.unconditional_failures > 0;
+    let mut any_unproven = inputs.region_count == 0
+        || inputs.any_list_error
+        || inputs.any_unproven
+        || inputs.active_trail_count == 0;
+
+    let min_days = settings.days(CLOUDTRAIL_MIN_RETENTION_DAYS.key);
+    match (min_days, inputs.min_compliance_retention_days) {
+        (Some(min_d), Some(actual)) if actual < i64::from(min_d) => any_fail = true,
+        (None, _) => any_unproven = true,
+        _ => {}
+    }
+
+    match settings.names(CLOUDTRAIL_APPROVED_LOG_ADMIN_PRINCIPALS.key) {
+        None => any_unproven = true,
+        Some(approved_list) => {
+            let approved: BTreeSet<String> = approved_list
+                .into_iter()
+                .map(|p| normalize_token(&p))
+                .filter(|p| !p.is_empty())
+                .collect();
+            if !inputs.iam_read || inputs.any_iam_policy_unread {
+                any_unproven = true;
+            }
+            if inputs.iam_read {
+                for holder in &inputs.iam_holders {
+                    if !iam_principal_is_approved(
+                        &holder.kind,
+                        &holder.name,
+                        &inputs.account_id,
+                        &approved,
+                    ) {
+                        any_fail = true;
+                    }
+                }
+            }
+            for allow in &inputs.bucket_policy_allows {
+                let has_unapproved = allow.principals.iter().any(|p| match p {
+                    RecordedAllowPrincipal::Any => true,
+                    RecordedAllowPrincipal::Aws { value } => {
+                        !vault_principal_is_approved(value, &inputs.account_id, &approved)
+                    }
+                    RecordedAllowPrincipal::Other { value } => {
+                        !non_aws_principal_is_approved(value, &approved)
+                    }
+                });
+                if !has_unapproved {
+                    continue;
+                }
+                let narrowed_to_approved = allow.narrowing_arn_sets.iter().any(|set| {
+                    !set.is_empty()
+                        && set
+                            .iter()
+                            .all(|arn| vault_principal_is_approved(arn, &inputs.account_id, &approved))
+                });
+                if narrowed_to_approved {
+                    continue;
+                }
+                if allow.has_unjudged_condition {
+                    any_unproven = true;
+                } else {
+                    any_fail = true;
+                }
+            }
+        }
+    }
+
+    if any_fail {
+        Outcome::Failed
+    } else if any_unproven || inputs.active_trail_count == 0 {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_cloudtrail_log_protection(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged
+        .settings
+        .conforms(CLOUDTRAIL_LOG_PROTECTION_PARAMS.parameters)
+    {
+        return None;
+    }
+    match serde_json::from_value::<JudgedPayload<CloudTrailLogProtectionInputs>>(
+        judged.judged.clone(),
+    )
+    .ok()?
+    {
+        JudgedPayload::Unreadable { call } => {
+            (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
+        }
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent()
+            .then(|| cloudtrail_log_protection_outcome(&inputs, &judged.settings)),
     }
 }

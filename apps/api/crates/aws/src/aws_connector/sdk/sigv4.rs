@@ -40,6 +40,31 @@ pub(super) fn retry_backoff(retry: u32) -> Duration {
 }
 
 
+pub(super) fn is_valid_aws_region(region: &str) -> bool {
+    let bytes = region.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= 32
+        && bytes[0].is_ascii_lowercase()
+        && bytes[bytes.len() - 1].is_ascii_alphanumeric()
+        && region.contains('-')
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
+}
+
+pub(super) fn is_valid_s3_bucket_name(bucket: &str) -> bool {
+    let bytes = bucket.as_bytes();
+    (3..=63).contains(&bytes.len())
+        && bytes[0].is_ascii_alphanumeric()
+        && bytes[bytes.len() - 1].is_ascii_alphanumeric()
+        && !bucket.contains("..")
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-' || *b == b'.')
+}
+
+type HmacSha256 = Hmac<Sha256>;
+
 type HmacSha256 = Hmac<Sha256>;
 
 /// Credential/session expiry or signing failures: these are never missing IAM permissions.
@@ -445,14 +470,15 @@ pub(super) async fn post_json(
     serde_json::from_str(&text).map_err(|_| AwsHttpError { status, code: None })
 }
 
-/// Sends a signed `GET` request (S3 REST-XML APIs) and returns the raw response body.
-pub(super) async fn get_text(
+/// Sends a signed `GET` request (S3 REST-XML APIs) and returns the raw response body, or the
+/// HTTP error alongside response headers (e.g. `x-amz-bucket-region` on 301/400 redirects).
+pub(super) async fn get_text_with_headers(
     client: &reqwest::Client,
     url: &Url,
     region: &str,
     service: &str,
     creds: &SigningCredentials,
-) -> Result<String, AwsHttpError> {
+) -> Result<String, (AwsHttpError, HeaderMap)> {
     let sign_input = SignInput {
         method: "GET",
         url,
@@ -461,27 +487,60 @@ pub(super) async fn get_text(
         body: b"",
         extra_headers: &[],
     };
-    let headers = sign_headers(&sign_input, creds, Utc::now()).map_err(|_| AwsHttpError {
-        status: 0,
-        code: None,
+    let headers = sign_headers(&sign_input, creds, Utc::now()).map_err(|_| {
+        (
+            AwsHttpError {
+                status: 0,
+                code: None,
+            },
+            HeaderMap::new(),
+        )
     })?;
     let response = client
         .get(url.clone())
         .headers(headers)
         .send()
         .await
-        .map_err(|_| AwsHttpError {
-            status: 0,
-            code: None,
+        .map_err(|_| {
+            (
+                AwsHttpError {
+                    status: 0,
+                    code: None,
+                },
+                HeaderMap::new(),
+            )
         })?;
     let status = response.status().as_u16();
     let resp_headers = response.headers().clone();
     let text = response
         .text()
         .await
-        .map_err(|_| AwsHttpError { status, code: None })?;
+        .map_err(|_| (AwsHttpError { status, code: None }, resp_headers.clone()))?;
     if !(200..300).contains(&status) {
-        return Err(AwsHttpError {
+        return Err((
+            AwsHttpError {
+                status,
+                code: extract_error_code(&resp_headers, &text),
+            },
+            resp_headers,
+        ));
+    }
+    Ok(text)
+}
+
+/// Sends a signed `GET` request (S3 REST-XML APIs) and returns the raw response body.
+pub(super) async fn get_text(
+    client: &reqwest::Client,
+    url: &Url,
+    region: &str,
+    service: &str,
+    creds: &SigningCredentials,
+) -> Result<String, AwsHttpError> {
+    get_text_with_headers(client, url, region, service, creds)
+        .await
+        .map_err(|(err, _)| err)
+}
+
             status,
             code: extract_error_code(&resp_headers, &text),
         });
@@ -550,7 +609,7 @@ fn xml_blocks<'a>(xml: &'a str, tag: &str) -> Result<Vec<&'a str>, ()> {
     Ok(blocks)
 }
 
-fn xml_first_text(xml: &str, tag: &str) -> Option<String> {
+pub(super) fn xml_first_text(xml: &str, tag: &str) -> Option<String> {
     xml_blocks(xml, tag)
         .ok()?
         .into_iter()

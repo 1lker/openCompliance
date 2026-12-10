@@ -62,6 +62,12 @@ pub(crate) struct Trail {
     pub(crate) home_region: String,
     pub(crate) multi_region: bool,
     pub(crate) organization: bool,
+    /// `LogFileValidationEnabled` from `DescribeTrails`.
+    pub(crate) log_file_validation_enabled: Option<bool>,
+    /// `S3BucketName` from `DescribeTrails`.
+    pub(crate) s3_bucket_name: Option<String>,
+    /// `CloudWatchLogsLogGroupArn` from `DescribeTrails`, when CloudTrail delivers to CloudWatch Logs.
+    pub(crate) cloudwatch_logs_log_group_arn: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -714,6 +720,47 @@ pub(crate) struct SecurityAlternateContact {
 }
 
 
+/// S3 bucket versioning settings (`s3:GetBucketVersioning`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct S3BucketVersioning {
+    /// `Enabled`, `Suspended`, or `None` (never enabled).
+    pub(crate) status: Option<String>,
+    /// `Enabled`, `Disabled`, or `None`.
+    pub(crate) mfa_delete: Option<String>,
+}
+
+/// Result of reading one S3 bucket's versioning configuration (`s3:GetBucketVersioning`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum S3BucketVersioningRead {
+    Configured(S3BucketVersioning),
+    BucketNotFound,
+}
+
+/// Result of reading one S3 bucket's Block Public Access settings (`s3:GetBucketPublicAccessBlock`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum S3BucketPublicAccessBlockRead {
+    Configured(PublicAccessBlock),
+    NotConfigured,
+    BucketNotFound,
+}
+
+/// Result of reading one S3 bucket's policy status (`s3:GetBucketPolicyStatus`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum S3BucketPolicyStatusRead {
+    Status { is_public: bool },
+    NoPolicy,
+    BucketNotFound,
+}
+
+/// Result of reading one S3 bucket's policy document (`s3:GetBucketPolicy`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum S3BucketPolicyRead {
+    Policy(String),
+    NoPolicy,
+    BucketNotFound,
+}
+
+
 /// Every read the shipped AWS tests make. Methods named per Region take that Region.
 pub(crate) trait Source: Sync {
     fn public_access_block(
@@ -1125,6 +1172,30 @@ pub(crate) trait Source: Sync {
     fn security_alternate_contact(
         &self,
     ) -> impl Future<Output = Result<Option<SecurityAlternateContact>, CallError>> + Send;
+    /// S3 bucket versioning state (`s3:GetBucketVersioning`).
+    fn s3_bucket_versioning(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> impl Future<Output = Result<S3BucketVersioningRead, CallError>> + Send;
+    /// S3 bucket Block Public Access configuration (`s3:GetBucketPublicAccessBlock`).
+    fn s3_bucket_public_access_block(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> impl Future<Output = Result<S3BucketPublicAccessBlockRead, CallError>> + Send;
+    /// S3 bucket policy status (`s3:GetBucketPolicyStatus`).
+    fn s3_bucket_policy_status(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> impl Future<Output = Result<S3BucketPolicyStatusRead, CallError>> + Send;
+    /// S3 bucket access policy JSON (`s3:GetBucketPolicy`).
+    fn s3_bucket_policy(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> impl Future<Output = Result<S3BucketPolicyRead, CallError>> + Send;
     /// The connected AWS account ID, used when inspecting cross-account Backup CopyActions.
     fn account_id(&self) -> &str;
     /// Wall-clock UTC time used for SLA, scan-recency, and lock-expiry comparisons.

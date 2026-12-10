@@ -30,10 +30,12 @@ use crate::{
 };
 
 mod account_security_contact;
+mod cloudtrail_log_protection;
 mod ec2;
 mod essential_eight;
 mod essential_eight_backup;
 mod iam;
+mod log_iam_guard;
 mod policy;
 mod public;
 mod rds;
@@ -42,6 +44,22 @@ mod storage;
 
 pub(crate) use essential_eight::cloudwatch_app_control_log_groups;
 use iam::Authorizations;
+
+pub(crate) type RegionalTrails = Vec<(String, Result<Vec<Trail>, CallError>)>;
+
+/// Reads CloudTrail trails once per selected Region for reuse across CloudTrail and CloudWatch
+/// log-group protection checks.
+pub(crate) async fn read_trails<S: Source>(
+    source: &S,
+    regions: &[String],
+    deadline: Instant,
+) -> RegionalTrails {
+    let mut out = Vec::with_capacity(regions.len());
+    for region in regions {
+        let trails = by(deadline, source.trails(region)).await;
+        out.push((region.clone(), trails));
+    }
+    out
 
 const COLLECTOR_VERSION: &str = "aws-collector@1";
 /// The AWS Config service-linked role every recorder must use while the role check is on.
@@ -1203,9 +1221,18 @@ pub(crate) async fn run_all<S: Source>(
     .await;
     let unsupported_runtimes =
         essential_eight::unsupported_online_service_runtimes(source, regions, deadline).await;
+    let regional_trails = read_trails(source, regions, deadline).await;
     let account_security_contact_eval = account_security_contact::account_security_contact(
         source,
         &essential_eight.account_security_contact,
+        deadline,
+    )
+    .await;
+    let cloudtrail_log_protection_eval = cloudtrail_log_protection::cloudtrail_log_protection(
+        source,
+        &regional_trails,
+        &authorization,
+        &essential_eight.cloudtrail_log_protection,
         deadline,
     )
     .await;
@@ -1334,6 +1361,10 @@ pub(crate) async fn run_all<S: Source>(
             (
                 rules::ACCOUNT_SECURITY_CONTACT,
                 account_security_contact_eval,
+            ),
+            (
+                rules::CLOUDTRAIL_LOG_PROTECTION,
+                cloudtrail_log_protection_eval,
             ),
         ],
         finished_at,

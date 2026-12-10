@@ -85,6 +85,8 @@ pub(super) fn healthy_settings() -> EssentialEightSettings {
         .with_cw_app_control_event_window_hours(24)
         .with_s3_backup_buckets(&[BACKUP_BUCKET])
         .with_s3_object_lock_min_retention_days(30)
+        .with_cloudtrail_log_admin_principals(&[&admin_arn])
+        .with_cloudtrail_min_retention_days(90)
 }
 
 async fn evaluated_with(
@@ -1185,13 +1187,14 @@ fn removed_essential_eight_env_vars_are_ignored_while_baseline_password_policy_e
 
 #[test]
 fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
-    assert_eq!(rules::ALL.len(), 57);
+    assert_eq!(rules::ALL.len(), 58);
     let v1_only = [
         rules::CATALOG_INSPECTOR_VULNERABILITY_SLA,
         rules::CATALOG_SSM_WINDOWS_FEATURE_INVENTORY,
         rules::CATALOG_SSM_OS_RELEASE_CURRENCY,
         rules::CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
         rules::CATALOG_ACCOUNT_SECURITY_CONTACT,
+        rules::CATALOG_CLOUDTRAIL_LOG_PROTECTION,
     ];
     let parameterized = [
         rules::CATALOG_BACKUP_VAULT_ACCESS_CONTROLS,
@@ -1255,8 +1258,8 @@ fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
     }
 
     assert_eq!(replayable_v1_rules().len(), 10);
-    assert_eq!(rule_parameters().len(), 12);
-    assert_eq!(replay_judges().len(), 12);
+    assert_eq!(rule_parameters().len(), 13);
+    assert_eq!(replay_judges().len(), 13);
     for exported in parameterized {
         assert!(
             replayable_v1_rules()
@@ -3991,6 +3994,7 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
         rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
         rules::S3_OBJECT_LOCK_COMPLIANCE,
         rules::ACCOUNT_SECURITY_CONTACT,
+        rules::CLOUDTRAIL_LOG_PROTECTION,
     ];
     let region_list = regions();
     let healthy_cfg = healthy_settings();

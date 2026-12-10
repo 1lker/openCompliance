@@ -772,7 +772,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 182);
+        assert_eq!(count, 183);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub and Supabase Security Advisor carry uk-gdpr ART-32, and all
         // twenty AWS, Google Cloud, Azure and Microsoft Entra ID backup checks meet the ART-32
@@ -1069,6 +1069,7 @@ mod tests {
             rule_set(&[
                 "ado-auditing-on",
                 "aws-cloudtrail-all-regions",
+                "aws-cloudtrail-log-protection",
                 "azure-activitylog-diagnostic-setting",
                 "azure-sql-auditing-enabled",
                 "aws-cloudwatch-app-control-event-logging",
@@ -1908,7 +1909,7 @@ mod tests {
         // be directly mapped by any shipped test.
         let forbidden: BTreeSet<&str> = [
             "ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703", "ISM-0109", "ISM-0123",
-            "ISM-0140", "ISM-1228", "ISM-1815", "ISM-1819", "ISM-1906", "ISM-1907",
+            "ISM-0140", "ISM-1228", "ISM-1819", "ISM-1906", "ISM-1907",
         ]
         .into_iter()
         .collect();
@@ -1926,7 +1927,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(e8_covered.len(), 45, "{e8_covered:?}");
+        assert_eq!(e8_covered.len(), 46, "{e8_covered:?}");
 
         // Keep requirements.json strictly ordered by rule identifier so each connector's entries
         // remain within its own block for clean merges.
@@ -1974,6 +1975,7 @@ mod tests {
             ("aws-cloudwatch-app-control-event-logging", &["ISM-1660"]),
             ("aws-s3-object-lock-compliance", &["ISM-1708"]),
             ("aws-unsupported-online-service-runtimes", &["ISM-1905"]),
+            ("aws-cloudtrail-log-protection", &["ISM-1815"]),
             (
                 "google-cloud.backupdr-vault-iam-controls",
                 &[
@@ -2045,7 +2047,7 @@ mod tests {
             assert_eq!(actual, want, "{rule}");
             aws_gcp_e8.extend(actual);
         }
-        assert_eq!(aws_gcp_e8.len(), 33, "{aws_gcp_e8:?}");
+        assert_eq!(aws_gcp_e8.len(), 34, "{aws_gcp_e8:?}");
 
         // GCP OS Config inventory does not expose Windows Optional Features like PowerShell 2.0.
         assert!(
@@ -2061,13 +2063,13 @@ mod tests {
             .filter(|supported| supported.framework == E8)
             .map(|supported| supported.identifier.to_owned())
             .collect();
-        assert_eq!(tested_e8.len(), 45, "{tested_e8:?}");
+        assert_eq!(tested_e8.len(), 46, "{tested_e8:?}");
 
         // Manual-only and out-of-scope controls (ISM-1810, ISM-1582, ISM-1676, ISM-1890,
         // ISM-1703, and E8-CC) remain unmapped.
         for excluded in [
             "ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703", "ISM-0109", "ISM-0123",
-            "ISM-0140", "ISM-1228", "ISM-1815", "ISM-1819", "ISM-1906",
+            "ISM-0140", "ISM-1228", "ISM-1819", "ISM-1906",
             "ISM-1907",
         ] {
             assert!(!tested_e8.contains(excluded), "{excluded} must stay manual");

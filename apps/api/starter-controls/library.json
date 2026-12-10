@@ -5538,6 +5538,7 @@
         "azure-defender-alert-notifications@1",
         "azure-activitylog-diagnostic-setting@1",
         "aws-cloudtrail-all-regions@1",
+        "aws-cloudtrail-log-protection@1",
         "aws-guardduty-enabled@1",
         "aws-config-recorder-enabled@1",
         "aws-securityhub-enabled@1",
@@ -7117,6 +7118,7 @@
       "evidenceType": "policy",
       "reviewInterval": "yearly",
       "connectorTests": [
+        "aws-cloudtrail-log-protection@1",
         "vercel-audit-log-drain-enabled-and-healthy@1",
         "heroku-enterprise-audit-archives-retained@1",
         "digitalocean-log-export-configured@2",
