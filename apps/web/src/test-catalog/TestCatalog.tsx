@@ -187,7 +187,7 @@ function CatalogList({
 }) {
   const read = useCallback((signal: AbortSignal) => readCatalog(access, signal), [access]);
   const catalog = useFrameworkResource<Catalog>(read, onAccessChange);
-  const custom = useCustomCatalog(access, filters.q, onAccessChange);
+  const custom = useCustomCatalog(access, filters.q);
   const entries = catalog.data?.value.entries ?? [];
 
   const providerOptions = useMemo(() => {

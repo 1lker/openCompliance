@@ -12,7 +12,7 @@ import { ContentStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import StatementControlCatalog, { useStatementControlCatalog } from "./StatementControlCatalog";
 import {
-  normalizeStatement, statementLimit,
+  normalizeStatement,
   type DraftEntry, type StatementField, type StatementInput,
 } from "./transport";
 
@@ -73,7 +73,6 @@ export default function StatementForm({
     markEditedRef.current();
     setSelected((previous) => {
       const existing = previous.get(control.id);
-      if (!existing && previous.size >= statementLimit) return previous;
       return new Map(previous).set(control.id, { rationale: "", implementationStatus: null, ...existing, control });
     });
     setProblem((current) => (current?.field === "entries" ? null : current));
@@ -83,7 +82,7 @@ export default function StatementForm({
     markEditedRef.current();
     setSelected((previous) => {
       const additions = controls.filter(({ id }) => !previous.has(id));
-      if (!additions.length || previous.size + additions.length > statementLimit) return previous;
+      if (!additions.length) return previous;
       const next = new Map(previous);
       for (const control of additions) next.set(control.id, { control, rationale: "", implementationStatus: null });
       return next;

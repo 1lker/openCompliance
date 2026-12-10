@@ -15,6 +15,7 @@ import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import CorrectScopeFirstDayDialog from "./CorrectScopeFirstDayDialog";
 import RetireScopeDialog from "./RetireScopeDialog";
 import { buildScopeSearch, parseScopeRoute, type ScopeRoute } from "./route";
 import ScopeEntryDetail, { type DetailState } from "./ScopeEntryDetail";
@@ -22,7 +23,7 @@ import ScopeEntryForm from "./ScopeEntryForm";
 import { ScopePageActions } from "./ScopeRecords";
 import ScopeTable from "./ScopeTable";
 import {
-  createScopeEntry, listScopeRegister, listScopeRevisions, readScopeEntry, readScopeOpenWork, retireScopeEntry,
+  correctScopeFirstDay, createScopeEntry, listScopeRegister, listScopeRevisions, readScopeEntry, readScopeOpenWork, retireScopeEntry,
   reviseScopeEntry, type ScopeDefinition, type ScopeFilter, type ScopeOpenWork, type ScopeRegisterEntry,
 } from "./transport";
 import { useScopeRecords } from "./useScopeRecords";
@@ -59,13 +60,23 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   const records = useScopeRecords(read, accessFailure);
   const [detail, setDetail] = useState<DetailState>({ status: "loading" });
   const [form, setForm] = useState<"create" | "edit" | null>(null);
+  const [correctingFirstDay, setCorrectingFirstDay] = useState(false);
   const [retiring, setRetiring] = useState(false);
   const [openWork, setOpenWork] = useState<ScopeOpenWork | "loading" | "error">("loading");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow();
+  const [lastSelectedId, setLastSelectedId] = useState<string | null>(selectedId);
+  if (selectedId !== lastSelectedId) {
+    setLastSelectedId(selectedId);
+    setCorrectingFirstDay(false);
+    setRetiring(false);
+    setError("");
+    if (form === "edit") setForm(null);
+  }
   const toast = useActionToast();
   const busyRef = useRef(false);
+  const staleConflictRef = useRef(false);
   const requests = useRef(new Map<string, string>());
   const detailRequest = useRef<AbortController | null>(null);
   const openWorkRequest = useRef<AbortController | null>(null);
@@ -90,6 +101,11 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   }, [access, records.rejectScope]);
 
   useEffect(() => {
+    staleConflictRef.current = false;
+    openWorkRequest.current?.abort();
+  }, [selectedId]);
+
+  useEffect(() => {
     if (selectedId) void loadDetail(selectedId);
     else detailRequest.current?.abort();
   }, [selectedId, loadDetail]);
@@ -109,14 +125,20 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   }
 
   function stepEntry(entryId: string) {
+    staleConflictRef.current = false;
+    setCorrectingFirstDay(false);
     setRetiring(false);
+    setError("");
     openWorkRequest.current?.abort();
     navigate({ filter, entryId }, { replace: true, settled: true });
   }
 
   function closePeek() {
     if (!selectedId) return;
+    staleConflictRef.current = false;
+    setCorrectingFirstDay(false);
     setRetiring(false);
+    setError("");
     openWorkRequest.current?.abort();
     navigate({ filter, entryId: null }, { unwindPeek: true, settled: true });
   }
@@ -125,6 +147,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     const signal = records.mutationSignal();
     if (verifyingNavigation || !signal || signal.aborted || busyRef.current) return;
     busyRef.current = true;
+    staleConflictRef.current = false;
     setBusy(true);
     setError("");
     let requestId = requests.current.get(key);
@@ -139,14 +162,24 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       done(value);
     } catch (failure) {
       if (signal.aborted || records.rejectScope(failure)) return;
-      const code = failure instanceof ApiError && failure.status === 409 ? failure.code : undefined;
-      if (code) requests.current.delete(key);
-      setError(code === "revision_changed" || code === "period_changed"
+      const conflictCode = failure instanceof ApiError && failure.status === 409 ? failure.code : undefined;
+      if (conflictCode) requests.current.delete(key);
+      if (conflictCode === "revision_changed" || conflictCode === "period_changed") {
+        staleConflictRef.current = true;
+      }
+      const apiCode = failure instanceof ApiError ? failure.code : undefined;
+      setError(conflictCode === "revision_changed" || conflictCode === "period_changed"
         ? "The record changed since you opened it. Close this and try again."
-        : code === "request_id_reused" ? "This request conflicts with an earlier one. Try again."
-          : failure instanceof ApiError && failure.code === "retirement_before_in_scope_from"
+        : conflictCode === "request_id_reused" ? "This request conflicts with an earlier one. Try again."
+          : apiCode === "retirement_before_in_scope_from"
             ? "Choose a day on or after the day the entry entered scope."
-            : "Could not save the change. Try again.");
+            : apiCode === "in_scope_from_after_retirement"
+              ? "Choose a day on or before the first period's retirement day."
+              : apiCode === "in_scope_from_unchanged"
+                ? "Choose a different day from the current first day in scope."
+                : apiCode === "reason_required"
+                  ? "Enter a reason."
+                  : "Could not save the change. Try again.");
     } finally {
       if (!signal.aborted) {
         busyRef.current = false;
@@ -156,6 +189,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   }
 
   const selected = detail.status === "ready" && detail.detail.entry.id === selectedId ? detail.detail.entry : undefined;
+  const firstPeriod = detail.status === "ready" && detail.detail.entry.id === selectedId ? detail.detail.firstPeriod : undefined;
 
   function save(input: ScopeDefinition, inScopeFrom?: string) {
     if (form === "edit" && selected) {
@@ -170,8 +204,39 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     }
   }
 
+  function openCorrectFirstDay() {
+    if (!selected || !firstPeriod) return;
+    staleConflictRef.current = false;
+    setError("");
+    setCorrectingFirstDay(true);
+  }
+
+  function closeCorrectFirstDay() {
+    setCorrectingFirstDay(false);
+    if (staleConflictRef.current && selectedId) {
+      staleConflictRef.current = false;
+      void loadDetail(selectedId);
+    }
+  }
+
+  function correctFirstDay(input: { inScopeFrom: string; reason: string }) {
+    if (!selected || !firstPeriod) return;
+    const target = selected;
+    const targetPeriod = firstPeriod;
+    void write(`first-day:${target.id}:${targetPeriod.id}:${targetPeriod.inScopeFrom}:${JSON.stringify(input)}`,
+      (requestId, signal) => correctScopeFirstDay(access, target, targetPeriod, input, requestId, signal),
+      (entry) => {
+        setCorrectingFirstDay(false);
+        toast.done(`First day in scope updated to ${formatDate(input.inScopeFrom)}.`);
+        if ((entry.status === "retired") === (filter === "retired")) records.remember(entry);
+        else void records.load(null);
+        void loadDetail(entry.id);
+      });
+  }
+
   function openRetire() {
     if (!selected) return;
+    staleConflictRef.current = false;
     setError("");
     setRetiring(true);
     setOpenWork("loading");
@@ -188,6 +253,10 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   function closeRetire() {
     openWorkRequest.current?.abort();
     setRetiring(false);
+    if (staleConflictRef.current && selectedId) {
+      staleConflictRef.current = false;
+      void loadDetail(selectedId);
+    }
   }
 
   function retire(input: { retiredOn: string; reason: string }) {
@@ -262,12 +331,27 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
         hasNavigation={peekIndex >= 0 && items.length > 1}
         onRetry={() => { if (selectedId) void loadDetail(selectedId); }}
         onEdit={() => { setError(""); setForm("edit"); }}
+        onCorrectFirstDay={openCorrectFirstDay}
         onRetire={openRetire}
       />
       <OverlayPresence value={form ? { form, editing: form === "edit" ? selected : undefined } : null}>
         {(active) => (
           <ScopeEntryForm key={active.form === "edit" ? `edit-${active.editing?.id}` : "create"} editing={active.editing}
             busy={busy} error={error} save={save} close={() => setForm(null)} />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={selected && firstPeriod && correctingFirstDay ? { entry: selected, firstPeriod } : null}>
+        {(active) => (
+          <CorrectScopeFirstDayDialog
+            key={`${active.entry.id}-${active.firstPeriod.id}`}
+            isOpen
+            entry={active.entry}
+            firstPeriod={active.firstPeriod}
+            busy={busy}
+            error={error}
+            confirm={correctFirstDay}
+            close={closeCorrectFirstDay}
+          />
         )}
       </OverlayPresence>
       <OverlayPresence value={selected && retiring ? selected : null}>

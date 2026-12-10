@@ -37,6 +37,7 @@ import {
   DSR_OUTCOMES,
   DSR_TEXT_MAX,
   DSR_VERIFICATION_STATUSES,
+  openSystemTaskCount,
   OUTCOME_LABELS,
   todayUtcDate,
   VERIFICATION_STATUS_LABELS,
@@ -632,10 +633,16 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
     : "";
 
   const willBeLate = isIsoDate(respondedOn) && respondedOn > request.effectiveDueOn;
+  const openTasks = openSystemTaskCount(request);
+  const hasOpenTasks = openTasks > 0;
+  const closureBlocked = request.clockPaused || hasOpenTasks;
+  const openTasksReason = openTasks === 1
+    ? "Close the remaining open system remediation task before recording the final response."
+    : `Close all ${openTasks} open system remediation tasks before recording the final response.`;
 
   function submit() {
     setSubmitted(true);
-    if (request.clockPaused || dateError || refusalError || art19DateError) {
+    if (closureBlocked || dateError || refusalError || art19DateError) {
       focusFirstInvalid(formRef.current);
       return;
     }
@@ -674,10 +681,12 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
       onSubmit={submit}
       submitLabel="Record response"
       isSubmitting={mutation.busy}
-      isSubmitDisabled={request.clockPaused}
+      isSubmitDisabled={closureBlocked}
       disabledReason={request.clockPaused
         ? "Resume the identity-verification pause before recording the final response."
-        : undefined}
+        : hasOpenTasks
+          ? openTasksReason
+          : undefined}
       isDirty={isDirty}
       error={mutation.error || undefined}
       formRef={formRef}
@@ -690,6 +699,14 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
           description="Resume the identity-verification pause before recording the final response."
         />
       )}
+      {!request.clockPaused && hasOpenTasks && (
+        <Banner
+          status="warning"
+          role="status"
+          title={openTasks === 1 ? "1 system remediation task is still open" : `${openTasks} system remediation tasks are still open`}
+          description={openTasksReason}
+        />
+      )}
       <RadioList
         label="Outcome"
         value={outcome}
@@ -697,7 +714,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
           setOutcome(value as DsrOutcome);
           mutation.clearErrors();
         }}
-        isDisabled={mutation.busy || request.clockPaused}
+        isDisabled={mutation.busy || closureBlocked}
       >
         {DSR_OUTCOMES.map((value) => (
           <RadioListItem key={value} value={value} label={OUTCOME_LABELS[value]} />
@@ -714,7 +731,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
         status={(submitted || mutation.reasonCode === "invalid_response_date") && dateError
           ? { type: "error", message: dateError }
           : undefined}
-        isDisabled={mutation.busy || request.clockPaused}
+        isDisabled={mutation.busy || closureBlocked}
       />
       {willBeLate && (
         <Text color="secondary">
@@ -734,7 +751,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
             status={(submitted || touchedRefusal || mutation.reasonCode === "refusal_reason_required") && refusalError
               ? { type: "error", message: refusalError }
               : undefined}
-            isDisabled={mutation.busy || request.clockPaused}
+            isDisabled={mutation.busy || closureBlocked}
           />
           <TextInput
             label="Refusal legal basis"
@@ -742,7 +759,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
             description="For example GDPR Art. 12(5) manifestly unfounded or Art. 17(3) statutory retention."
             value={refusalLegalBasis}
             onChange={(value) => { setRefusalLegalBasis(value); mutation.clearErrors(); }}
-            isDisabled={mutation.busy || request.clockPaused}
+            isDisabled={mutation.busy || closureBlocked}
           />
         </>
       )}
@@ -752,7 +769,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
         description="Delivery proof, ticket ID, or document reference for what was sent. Never paste personal data."
         value={evidenceRef}
         onChange={(value) => { setEvidenceRef(value); mutation.clearErrors(); }}
-        isDisabled={mutation.busy || request.clockPaused}
+        isDisabled={mutation.busy || closureBlocked}
       />
       {request.art19Applicable && (
         <>
@@ -769,7 +786,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
                 mutation.clearErrors();
               }
             }}
-            isDisabled={mutation.busy || request.clockPaused}
+            isDisabled={mutation.busy || closureBlocked}
           />
           {art19Status === "sent" && (
             <DateField
@@ -779,7 +796,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
               value={asIsoDate(art19NotifiedOn)}
               onChange={(value) => { setArt19NotifiedOn(value ?? ""); mutation.clearErrors(); }}
               status={submitted && art19DateError ? { type: "error", message: art19DateError } : undefined}
-              isDisabled={mutation.busy || request.clockPaused}
+              isDisabled={mutation.busy || closureBlocked}
             />
           )}
           <TextArea
@@ -790,7 +807,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
             onChange={(value) => { setArt19RecipientsNote(value); mutation.clearErrors(); }}
             rows={2}
             maxLength={DSR_TEXT_MAX}
-            isDisabled={mutation.busy || request.clockPaused}
+            isDisabled={mutation.busy || closureBlocked}
           />
         </>
       )}
@@ -799,7 +816,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
         description="Confirm that other individuals' data and secrets were redacted where required (GDPR Art. 15(4))."
         value={thirdPartyRedacted}
         onChange={(checked) => { setThirdPartyRedacted(checked); mutation.clearErrors(); }}
-        isDisabled={mutation.busy || request.clockPaused}
+        isDisabled={mutation.busy || closureBlocked}
       />
     </FormDrawer>
   );

@@ -4,31 +4,37 @@
 use std::sync::Arc;
 
 use axum::{
-    Extension, Json,
+    Extension, Json, Router,
+    body::{Body, to_bytes},
     extract::{Path, State},
-    http::{HeaderMap, Method, StatusCode, header},
+    http::{HeaderMap, Method, Request, StatusCode, header},
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use tower::ServiceExt;
 
 use super::{
-    Config, claim_due,
+    Config, claim_due, log_streams,
     routes::{configure_schedule, decide, read, run_now},
     rules::Receipt,
-    test_support::{AIKO, FakeOkta, LENA, MARCUS, PRIYA, SAM, private_key},
+    test_support::{AIKO, FakeOkta, LENA, MARCUS, PRIYA, Page, SAM, private_key},
 };
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
-    connector_contract::Provider,
+    connector_contract::{Outcome as ContractOutcome, Provider, portable},
     connector_inventory::{self, Bootstrap, SecretReference},
     route_guard_app::serving,
-    test_catalog::tests::{app, get, sign_in},
+    test_catalog::{
+        replay_judges, replayable_rules,
+        tests::{app, get, post, sign_in},
+    },
     test_catalog_routes,
 };
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const ORIGIN: &str = "http://localhost:3000";
+const ROUTER_ORIGIN: &str = "http://127.0.0.1:3000";
 
 async fn pool() -> PgPool {
     crate::test_support::connect_and_migrate_env(DATABASE).await
@@ -810,6 +816,401 @@ async fn the_connectors_screen_shows_only_the_runs_of_the_org_the_deployment_rea
     assert_eq!(old["lastRunCoverage"], "complete");
 }
 
+async fn put_router(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::put(path)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, cookie)
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+async fn export_connector_record(
+    deployment: &Router,
+    cookie: &str,
+    workspace: &str,
+    check_id: &str,
+) -> (StatusCode, Vec<u8>, Option<String>) {
+    let response = deployment
+        .clone()
+        .oneshot(
+            Request::post(format!("/api/checks/{check_id}/connector-record"))
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, cookie)
+                .body(Body::from(json!({ "workspaceId": workspace }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let digest = response
+        .headers()
+        .get("x-content-sha256")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    let bytes = to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .unwrap()
+        .to_vec();
+    (status, bytes, digest)
+}
+
+async fn wait_for_runs(pool: &PgPool, workspace: &str, expected: i64) {
+    for _ in 0..1000 {
+        if count(
+            pool,
+            "SELECT count(*) FROM okta_runs WHERE workspace_id = $1",
+            workspace,
+        )
+        .await
+            >= expected
+            && count(
+                pool,
+                "SELECT count(*) FROM okta_check_schedules
+                 WHERE workspace_id = $1 AND lease_until IS NOT NULL",
+                workspace,
+            )
+            .await
+                == 0
+        {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("expected {expected} recorded Okta run(s)");
+}
+
+/// End-to-end Okta Log Streaming check: runs alongside `okta.admin-mfa`, persists normalized
+/// operator settings through `/api/test-catalog/okta.log-streaming-enabled/settings/...`, replays
+/// exported receipts offline to the exact recorded outcome, redacts Splunk HEC tokens, denies
+/// non-operator roles (403), and denies cross-workspace reads (404).
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn log_streaming_check_settings_replay_rbac_and_workspace_isolation() {
+    const SPLUNK_HEC_TOKEN: &str = "splunk-hec-db-secret-00112233";
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let fake = FakeOkta::start().await;
+    fake.grant_scope(log_streams::SCOPE);
+    fake.set(
+        "/api/v1/logStreams?limit=200",
+        Page::ok(json!([
+            {
+                "id": "lstsplunk1",
+                "name": "Splunk Cloud Prod",
+                "type": "splunk_cloud_logstreaming",
+                "status": "ACTIVE",
+                "created": "2026-01-10T09:00:00.000Z",
+                "lastUpdated": "2026-06-15T14:30:00.000Z",
+                "settings": {
+                    "host": "northwind.splunkcloud.com",
+                    "edition": "aws",
+                    "token": SPLUNK_HEC_TOKEN
+                }
+            },
+            {
+                "id": "lstaws1",
+                "name": "AWS Backup Stream",
+                "type": "aws_eventbridge",
+                "status": "INACTIVE",
+                "created": "2026-01-12T09:00:00.000Z",
+                "lastUpdated": "2026-03-01T10:00:00.000Z",
+                "settings": {
+                    "accountId": "123456789012",
+                    "region": "us-east-1",
+                    "eventSourceName": "aws.partner/okta.com/northwind"
+                }
+            }
+        ])),
+    );
+    let (_dir, key, pem) = private_key();
+    let config = Config::fixture(&workspace, fake.origin.clone(), key);
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    let other_operator =
+        sign_in(&pool, &deployment, &other_workspace, "omar", Role::Operator).await;
+
+    // Run 1: default unset filters -> active Splunk stream passes.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/okta/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    wait_for_runs(&pool, &workspace, 1).await;
+
+    let (check_id_1, status_1, coverage_1): (String, String, String) = sqlx::query_as(
+        "SELECT r.check_id, c.status::text, r.coverage
+         FROM connector_check_records r
+         JOIN checks c ON (c.workspace_id, c.id) = (r.workspace_id, r.check_id)
+         WHERE r.workspace_id = $1 AND r.rule_id = 'okta.log-streaming-enabled'
+         ORDER BY c.checked_at DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(status_1, "passed");
+    assert_eq!(coverage_1, "complete");
+
+    // Export Run 1 and verify offline replay + secret redaction.
+    let (exp_status, exp_bytes_1, exp_digest_1) =
+        export_connector_record(&deployment, &operator, &workspace, &check_id_1).await;
+    assert_eq!(exp_status, StatusCode::OK);
+    let exp_digest_1 = exp_digest_1.expect("missing x-content-sha256");
+    let verified_1 = portable::verify_judged(
+        exp_bytes_1.as_slice(),
+        &exp_digest_1,
+        replayable_rules(),
+        &replay_judges(),
+    )
+    .unwrap();
+    assert_eq!(verified_1.outcome, ContractOutcome::Passed);
+    let exp_text_1 = String::from_utf8(exp_bytes_1.clone()).unwrap();
+    assert!(!exp_text_1.contains(SPLUNK_HEC_TOKEN));
+    for secret in fake.secrets() {
+        assert!(!exp_text_1.contains(&secret));
+    }
+    for line in pem
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with("-----"))
+    {
+        assert!(!exp_text_1.contains(line));
+    }
+
+    // Verify DB observations never store Splunk HEC token.
+    let leaked_obs: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM observations WHERE workspace_id = $1 AND detail LIKE $2",
+    )
+    .bind(&workspace)
+    .bind(format!("%{SPLUNK_HEC_TOKEN}%"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(leaked_obs, 0);
+
+    // Non-operator roles get 403 role_not_allowed on test settings mutation.
+    for (member, role) in [
+        ("rahul", Role::Reviewer),
+        ("tomas", Role::Tester),
+        ("ines", Role::Participant),
+    ] {
+        let cookie = sign_in(&pool, &deployment, &workspace, member, role).await;
+        let (status, error) = put_router(
+            &deployment,
+            &format!(
+                "/api/test-catalog/{}/settings/{}",
+                log_streams::RULE.id,
+                log_streams::REQUIRED_STREAM_TYPE.key
+            ),
+            &cookie,
+            json!({
+                "state": "operator",
+                "value": { "kind": "label", "label": "aws_eventbridge" }
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{role:?}");
+        assert_eq!(error["error"], "role_not_allowed", "{role:?}");
+    }
+
+    // Cross-workspace connector-record export returns 404 with a byte-identical body to missing ID.
+    let (other_status, other_body, _) =
+        export_connector_record(&deployment, &other_operator, &other_workspace, &check_id_1).await;
+    let (missing_status, missing_body, _) = export_connector_record(
+        &deployment,
+        &other_operator,
+        &other_workspace,
+        "okta-log-streaming-enabled-nonexistent",
+    )
+    .await;
+    assert_eq!(other_status, StatusCode::NOT_FOUND);
+    assert_eq!(missing_status, StatusCode::NOT_FOUND);
+    assert_eq!(other_body, missing_body);
+
+    // Configure normalized operator settings requiring aws_eventbridge + stream name allowlist.
+    let (status, saved) = put_router(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            log_streams::RULE.id,
+            log_streams::REQUIRED_STREAM_TYPE.key
+        ),
+        &operator,
+        json!({
+            "state": "operator",
+            "value": { "kind": "label", "label": "  AWS_EventBridge " }
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let type_setting = saved["settings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["key"] == log_streams::REQUIRED_STREAM_TYPE.key)
+        .unwrap();
+    assert_eq!(type_setting["control"], "choice");
+    assert_eq!(type_setting["current"]["value"]["label"], "aws_eventbridge");
+
+    let (status, saved_names) = put_router(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            log_streams::RULE.id,
+            log_streams::ALLOWED_STREAM_NAMES.key
+        ),
+        &operator,
+        json!({
+            "state": "operator",
+            "value": { "kind": "names", "names": ["  AWS Backup Stream ", "aws backup stream"] }
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved_names}");
+    let names_setting = saved_names["settings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["key"] == log_streams::ALLOWED_STREAM_NAMES.key)
+        .unwrap();
+    assert_eq!(
+        names_setting["current"]["value"]["names"],
+        json!(["aws backup stream"])
+    );
+
+    // Run 2: now requires active aws_eventbridge named "aws backup stream" -> fails.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/okta/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    wait_for_runs(&pool, &workspace, 2).await;
+
+    let (check_id_2, status_2): (String, String) = sqlx::query_as(
+        "SELECT r.check_id, c.status::text
+         FROM connector_check_records r
+         JOIN checks c ON (c.workspace_id, c.id) = (r.workspace_id, r.check_id)
+         WHERE r.workspace_id = $1 AND r.rule_id = 'okta.log-streaming-enabled'
+         ORDER BY c.checked_at DESC, r.check_id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_ne!(check_id_2, check_id_1);
+    assert_eq!(status_2, "failed");
+
+    let (exp_status_2, exp_bytes_2, exp_digest_2) =
+        export_connector_record(&deployment, &operator, &workspace, &check_id_2).await;
+    assert_eq!(exp_status_2, StatusCode::OK);
+    let verified_2 = portable::verify_judged(
+        exp_bytes_2.as_slice(),
+        exp_digest_2.as_deref().unwrap(),
+        replayable_rules(),
+        &replay_judges(),
+    )
+    .unwrap();
+    assert_eq!(verified_2.outcome, ContractOutcome::Failed);
+
+    // Earlier Run 1 receipt still replays to Passed using its recorded settings, not live ones.
+    let replayed_1_again = portable::verify_judged(
+        exp_bytes_1.as_slice(),
+        &exp_digest_1,
+        replayable_rules(),
+        &replay_judges(),
+    )
+    .unwrap();
+    assert_eq!(replayed_1_again.outcome, ContractOutcome::Passed);
+}
+
+/// Without the optional `okta.logStreams.read` scope, `okta.admin-mfa` still passes with complete
+/// coverage and verified health while ONLY `okta.log-streaming-enabled` records
+/// `insufficient_evidence` (`missing_permission`).
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn missing_log_streams_scope_keeps_admin_mfa_passing_in_database() {
+    let pool = pool().await;
+    let state = app_state(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let fake = FakeOkta::start().await; // Default 4 core scopes only, no okta.logStreams.read.
+    fake.set(
+        &format!("/api/v1/users/{MARCUS}"),
+        Page::ok(json!({"id": MARCUS, "status": "SUSPENDED", "profile": {"login": "marcus.lee@northwind.example"}})),
+    );
+    fake.set(
+        &format!("/api/v1/users/{AIKO}/factors"),
+        Page::ok(json!([{"factorType": "webauthn", "status": "ACTIVE"}])),
+    );
+    let (_dir, key, _) = private_key();
+    let okta = Some(Config::fixture(&workspace, fake.origin.clone(), key));
+
+    for user in [PRIYA, MARCUS, AIKO, SAM] {
+        decided(
+            &state,
+            &okta,
+            &operator,
+            user,
+            roster_change(&workspace, "priya", "expected"),
+        )
+        .await
+        .unwrap();
+    }
+    let mut exclusion = roster_change(&workspace, "priya", "excluded");
+    exclusion["reason"] = json!("Covers support until the new hire starts");
+    exclusion["expiresOn"] = json!("2999-01-31");
+    decided(&state, &okta, &operator, LENA, exclusion)
+        .await
+        .unwrap();
+
+    started(&state, &okta, &operator, &workspace, "priya")
+        .await
+        .unwrap();
+    recorded_run(&pool, &workspace).await;
+
+    let (_, connection) = shown(&state, &okta, &operator).await.unwrap();
+    assert_eq!(connection["health"], "verified");
+    assert_eq!(connection["latestRun"]["outcome"], "passed");
+    assert_eq!(
+        connection["latestRun"]["receipt"]["inputs"]["missingScopes"],
+        json!([])
+    );
+
+    let (ls_status, ls_coverage, ls_reasons): (String, String, Vec<String>) = sqlx::query_as(
+        "SELECT c.status::text, r.coverage, r.coverage_reasons
+         FROM connector_check_records r
+         JOIN checks c ON (c.workspace_id, c.id) = (r.workspace_id, r.check_id)
+         WHERE r.workspace_id = $1 AND r.rule_id = 'okta.log-streaming-enabled'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(ls_status, "insufficient_evidence");
+    assert_eq!(ls_coverage, "unknown");
+    assert_eq!(ls_reasons, vec!["missing_permission".to_owned()]);
+}
+
 /// Every Okta roster decision (expected, excluded, changed exclusion, removed) is kept in
 /// `okta_roster_decisions` with its account, reason, expiry, actor and timestamp, linked by ID
 /// from `access_events`, even after later decisions replace or remove the live roster row.
@@ -1046,12 +1447,6 @@ async fn every_okta_roster_decision_is_kept_with_details_and_linked_to_activity_
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn activity_shows_every_okta_roster_decision_after_change_and_removal() {
-    use axum::{
-        body::{Body, to_bytes},
-        http::Request,
-    };
-    use tower::ServiceExt;
-
     const UNOBSERVED_USER: &str = "00unora0kim000000008";
 
     let pool = pool().await;

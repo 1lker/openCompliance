@@ -1,11 +1,9 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CheckTimestamp } from "./WorkspaceOverview";
 import { useOwnPageHeader } from "./routes/workspaceRouteContext";
 import { useActionToast } from "./ui/feedback";
-import { ContentStack, Page } from "./ui/layout";
+import { ContentStack, Page, PageFailure } from "./ui/layout";
 import { CreateEngagementDrawer } from "./audit-engagements/CreateEngagementForm";
 import { EngagementDetailSheet } from "./audit-engagements/EngagementDetailSheet";
 import { EngagementList } from "./audit-engagements/EngagementList";
@@ -142,11 +140,12 @@ export default function AuditEngagements({
 
   if (access.role === "tester" || unavailableForRole) {
     return (
-      <Page type="register">
-        <EmptyState
-          title="Audit engagements unavailable"
-          description="Audit engagements are not available for your current workspace role."
+      <Page type="register" actions={null}>
+        <PageFailure
+          kind="denied"
           headingLevel={2}
+          title="Audit engagements unavailable"
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       </Page>
     );
@@ -205,11 +204,10 @@ export default function AuditEngagements({
   if (errorMessage && engagements.length === 0 && !loadedAt) {
     return (
       <Page type="register">
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title={errorMessage}
-          endContent={<Button label="Retry" variant="secondary" onClick={retryEngagements} />}
+          onRetry={retryEngagements}
         />
       </Page>
     );
@@ -250,20 +248,20 @@ export default function AuditEngagements({
   const notices = (stale && loadedAt) || errorMessage ? (
     <ContentStack>
       {stale && loadedAt && (
-        <Banner
-          status="warning"
-          role="status"
+        <PageFailure
+          kind="refresh"
           title="Engagements list could not be refreshed"
-          description={<>Showing results loaded at <CheckTimestamp value={loadedAt} />.</>}
-          endContent={<Button label="Retry" variant="secondary" onClick={retryEngagements} />}
+          loadedAt={loadedAt}
+          onRetry={retryEngagements}
         />
       )}
       {errorMessage && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="refresh"
           title={errorMessage}
-          endContent={<Button label="Retry" variant="secondary" onClick={retryEngagements} />}
+          loadedAt={loadedAt}
+          isRetrying={loadingPage}
+          onRetry={retryEngagements}
         />
       )}
     </ContentStack>

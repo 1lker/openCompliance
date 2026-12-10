@@ -9,7 +9,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { workspaceHref } from "../routes/paths";
-import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
+import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
@@ -113,8 +113,21 @@ export default function CustomRules({ access, catalog, onAccessChange }: {
   const page: Pick<CustomCatalogPage, "rules" | "total"> | undefined = catalog.searchable
     ? catalog.data
     : { rules: [], total: 0 };
-  // Out of scope: the session changed under the read, so the region shows nothing it read.
-  if (catalog.unavailable) return null;
+  // Out of scope (an unreadable or mismatched reply, or access denied): withdraw any loaded rules
+  // and settle as unavailable so the person can recheck access by hand.
+  if (catalog.unavailable) {
+    return (
+      <Region title="Custom rules" headingId="custom-rules-heading">
+        <Banner
+          status="warning"
+          role="alert"
+          title="Custom rules unavailable"
+          description="Could not confirm access to custom rules in this workspace."
+          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+        />
+      </Region>
+    );
+  }
   if (access.role === "reviewer" && !catalog.searching && page?.total === 0) return null;
 
   async function define(input: NewCustomRule) {
@@ -134,7 +147,8 @@ export default function CustomRules({ access, catalog, onAccessChange }: {
       if (signal.aborted) return;
       if (failure instanceof ControlScopeError || isAuthError(failure)) {
         setDrawer(false);
-        onAccessChange(failure instanceof ApiError ? failure : undefined);
+        catalog.withdraw();
+        if (isAuthError(failure)) onAccessChange(failure);
         return;
       }
       const code = apiErrorCode(failure);

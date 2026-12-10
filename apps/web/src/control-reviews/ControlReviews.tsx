@@ -272,10 +272,12 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
 
   async function saveInterval(months: number | null) {
     setError("");
+    let reloading = false;
     try {
       const signal = withRequestTimeout();
       const next = await interval.mutateAsync({ months, signal });
       if (next.revision > control.revision) {
+        reloading = true;
         const latest = await onReloadControl(signal);
         if (latest) onControlChange(latest);
       } else {
@@ -285,7 +287,7 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
       toast.done("Review interval saved.");
     } catch (failure) {
       if (isAccessFailure(failure)) {
-        if (!isAuthError(failure)) onAccessError(failure);
+        if (reloading || !isAuthError(failure)) onAccessError(failure);
       } else setError(failureMessage(failure, INTERVAL_FAILURES));
     }
   }

@@ -1,13 +1,15 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
 import { workGroupKeys, workTotal, type MyWork, type WorkItem, type WorkKind } from "../my-work/transport";
 import { useMyWork } from "../my-work/useMyWork";
 import { askedDescription, queueRows, WorkTable } from "../my-work/MyWork";
 import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
+import { sessionScopeKey } from "../shared/access";
+import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { Region } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -17,6 +19,42 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { LoadedAt, metaLine, useHomeRead } from "./homeReads";
 
 const HEADING_ID = "home-queue-heading";
+const DEFAULT_QUEUE_ROWS = 3;
+const MAX_SKELETON_ROWS_WIDE = 35;
+const MAX_SKELETON_ROWS_NARROW = 16;
+
+function queueRowsKey(access: WorkspaceAccess) {
+  return `open-compliance.home-queue-rows:${sessionScopeKey(access).join("|")}`;
+}
+
+/** Last row count rendered for this member on this device, so returning to Home avoids a layout jump. */
+function rememberedQueueRows(access: WorkspaceAccess): number | undefined {
+  try {
+    const raw = window.localStorage.getItem(queueRowsKey(access));
+    if (raw === null || !/^\d+$/.test(raw)) return undefined;
+    const parsed = Number(raw);
+    return Number.isSafeInteger(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function rememberQueueRows(access: WorkspaceAccess, count: number) {
+  try {
+    window.localStorage.setItem(queueRowsKey(access), String(count));
+  } catch {
+    // Without storage, Home falls back to the default skeleton height.
+  }
+}
+
+/** Maps a queue row count to `RegionSkeleton` bars (48 px stride) matching the rendered `WorkTable` height. */
+function queueSkeletonRows(rowCount: number | undefined, narrow: boolean): number {
+  const count = rowCount ?? DEFAULT_QUEUE_ROWS;
+  if (count === 0) return 3;
+  const estimatedHeight = narrow ? 36 + 136 * count : 41 + 65 * count;
+  const bars = Math.round((estimatedHeight + 8) / 48);
+  return Math.min(narrow ? MAX_SKELETON_ROWS_NARROW : MAX_SKELETON_ROWS_WIDE, Math.max(2, bars));
+}
 
 /** Setup kinds covered by the Home setup checklist for members who hold program management. */
 function isSetupWorkKind(kind: WorkKind): boolean {
@@ -74,6 +112,7 @@ export default function HomeQueue({
   onSubmitted?: () => void;
 }) {
   const { data, loadedAt, status, retry } = useMyWork({ access, onAccessChange });
+  const narrow = useIsNarrow();
   const [opened, setOpened] = useState<WorkItem>();
   const toast = useActionToast();
   const onAccessError = useCallback((failure: unknown) => {
@@ -85,10 +124,14 @@ export default function HomeQueue({
   // A failed read is the page's one banner; this section keeps its earlier rows with the time they were loaded, or says it has none.
   const failed = status === "error";
   useHomeRead("queue", { failed, hasResult: Boolean(data), retry });
-  if (status === "unavailable") return null;
   const omitSetup = reachesSection(access, "setupChecklist");
   const rows = data ? firstPage(data, omitSetup) : [];
   const shown = rows.length;
+  useEffect(() => {
+    if (data) rememberQueueRows(access, shown);
+  }, [access, data, shown]);
+  if (status === "unavailable") return null;
+  const skeletonRows = queueSkeletonRows(rememberedQueueRows(access), narrow);
   const summary = data ? homeQueueSummary(data, omitSetup) : { total: 0, exact: true };
   const asked = data ? (omitSetup ? data.asked.filter((kind) => !isSetupWorkKind(kind)) : data.asked) : [];
   return (
@@ -105,7 +148,7 @@ export default function HomeQueue({
         failed ? (
           <Text color="secondary">Not available</Text>
         ) : (
-          <RegionSkeleton label="Loading your work" rows={3} />
+          <RegionSkeleton label="Loading your work" rows={skeletonRows} />
         )
       ) : (
         shown === 0 ? (
