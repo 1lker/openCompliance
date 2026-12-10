@@ -2681,7 +2681,6 @@ async fn snyk_coverage_invalidates_on_tightened_settings_and_added_in_scope_repo
     }
 }
 
-
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn people_joins_coverage_tracks_per_rule_decidedness_and_setting_replay() {

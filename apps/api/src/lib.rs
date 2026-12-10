@@ -12,12 +12,12 @@ mod ops_health;
 mod ops_metrics;
 #[cfg(test)]
 mod recovery_tests;
-#[cfg(test)]
-mod single_hr_parity_tests;
 mod route_guard_app;
 mod router;
 mod runtime_config;
 mod setup_check;
+#[cfg(test)]
+mod single_hr_parity_tests;
 #[cfg(test)]
 mod test_support;
 

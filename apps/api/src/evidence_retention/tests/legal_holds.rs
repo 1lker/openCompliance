@@ -1783,7 +1783,6 @@ async fn b75c_356_43_remediation_tasks_survive_tombstoning_and_open_tasks_hold_c
     );
 }
 
-
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn people_joins_import_pruning_respects_legal_holds_and_latest_id_order() {

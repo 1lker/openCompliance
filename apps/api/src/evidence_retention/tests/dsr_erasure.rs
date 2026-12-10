@@ -882,7 +882,6 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     assert_eq!((drafts_left, events_left), (0, 0));
 }
 
-
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn people_joins_and_training_snapshots_retention_legal_holds_and_dsr_erasure() {
