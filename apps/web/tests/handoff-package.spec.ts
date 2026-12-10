@@ -1,14 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
+import { expectNotSetUp } from "./support/notSetUp";
 import { person } from "./support/people";
 
 type HandoffExport = components["schemas"]["HandoffExport"];
 type SigningKey = components["schemas"]["SigningKey"];
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } as const;
+const reviewer = { workspaceId: "northwind", memberId: "daniel-okafor", role: "reviewer" } as const;
 const priya = person("priya-shah", "Priya Shah");
 const daniel = person("daniel-okafor", "Daniel Okafor");
 const engagement = {
@@ -51,21 +54,25 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(width).toBeLessThanOrEqual(page.viewportSize()!.width);
 }
 
-async function mockEngagement(page: Page, history: { signingConfigured: boolean; signingFingerprint: string | null; exports: HandoffExport[] }) {
-  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
-  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
+async function mockEngagement(
+  page: Page,
+  history: { signingConfigured: boolean; signingFingerprint: string | null; exports: HandoffExport[] },
+  access: WorkspaceAccess = operator,
+) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access, checks: [] } }));
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
   await page.route("**/api/audit-engagements", (route) => route.fulfill({
-    json: { access: operator, engagements: [engagement], nextAfter: null },
+    json: { access, engagements: [engagement], nextAfter: null },
   }));
   await page.route(`**/api/audit-engagements/${engagement.id}`, (route) => route.fulfill({
-    json: { access: operator, engagement, selections: [] },
+    json: { access, engagement, selections: [] },
   }));
   await page.route(`**/api/audit-engagements/${engagement.id}/feedback*`, (route) => route.fulfill({
-    json: { access: operator, entries: [], nextBefore: null },
+    json: { access, entries: [], nextBefore: null },
   }));
   await page.route(`**/api/audit-engagements/${engagement.id}/exports`, (route) => route.fulfill({
-    json: { access: operator, ...history, nextAfter: null },
+    json: { access, ...history, nextAfter: null },
   }));
 }
 
@@ -105,7 +112,7 @@ test("lists every exported package with who exported it, when and its digest, be
   await expect(page.getByLabel("Notifications").getByText("Package exported", { exact: true })).toBeVisible();
 });
 
-test("refuses to export until signing is set up, and says who sets it up", async ({ page }) => {
+test("shows NotSetUp without Export package, Signing key, or empty Past exports when signing is not set up", async ({ page }) => {
   await mockEngagement(page, { signingConfigured: false, signingFingerprint: null, exports: [] });
   let exports = 0;
   await page.route(`**/api/audit-engagements/${engagement.id}/export`, (route) => {
@@ -114,11 +121,134 @@ test("refuses to export until signing is set up, and says who sets it up", async
   });
 
   const panel = await openPanel(page);
-  await expect(panel.getByText("Signing is not set up", { exact: true })).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Export package", exact: true })).toBeDisabled();
-  await expect(panel.getByRole("heading", { name: "No package exported yet" })).toBeVisible();
+  const notSetUp = panel.getByRole("group", { name: "Audit handoff signing" });
+  await expectNotSetUp(notSetUp, { isOperator: true, inSetupCheck: false });
+  await expect(panel.getByRole("link", { name: "Open Setup check" })).toHaveCount(0);
+  await expect(panel).not.toContainText(/OPEN_COMPLIANCE_/);
+  await expect(panel.getByRole("button", { name: "Export package" })).toHaveCount(0);
+  await expect(panel.getByRole("heading", { name: "Signing key" })).toHaveCount(0);
+  await expect(panel.getByRole("heading", { name: "Past exports" })).toHaveCount(0);
+  await expect(panel.getByRole("heading", { name: "No package exported yet" })).toHaveCount(0);
   expect(exports).toBe(0);
   await expectAccessible(page);
+});
+
+test("tells a reviewer to ask an operator when signing is not set up while keeping past exports readable", async ({ page }) => {
+  await mockEngagement(page, { signingConfigured: false, signingFingerprint: null, exports: pastExports }, reviewer);
+
+  const panel = await openPanel(page);
+  const notSetUp = panel.getByRole("group", { name: "Audit handoff signing" });
+  await expectNotSetUp(notSetUp, { isOperator: false, inSetupCheck: false });
+  await expect(panel.getByRole("link", { name: "Open Setup check" })).toHaveCount(0);
+  await expect(panel).not.toContainText(/OPEN_COMPLIANCE_/);
+  await expect(panel.getByRole("button", { name: "Export package" })).toHaveCount(0);
+  await expect(panel.getByRole("heading", { name: "Signing key" })).toHaveCount(0);
+  const past = panel.getByRole("list", { name: "Past exports" });
+  await expect(past.getByRole("listitem")).toHaveCount(2);
+  await expectAccessible(page);
+});
+
+test("keeps loaded past exports under a refresh banner when loading older exports fails, and recovers on Retry", async ({ page }) => {
+  await mockEngagement(page, { signingConfigured: true, signingFingerprint: activeFingerprint, exports: [] });
+  await page.unroute(`**/api/audit-engagements/${engagement.id}/exports`);
+  let failOlder = true;
+  let olderAttempts = 0;
+  await page.route(new RegExp(`/api/audit-engagements/${engagement.id}/exports(?:\\?|$)`), (route) => {
+    const after = new URL(route.request().url()).searchParams.get("after");
+    if (after === "2") {
+      olderAttempts += 1;
+      if (failOlder) {
+        return route.fulfill({ status: 500, json: { error: "internal_error" } });
+      }
+      return route.fulfill({
+        json: {
+          access: operator,
+          signingConfigured: true,
+          signingFingerprint: activeFingerprint,
+          exports: [pastExports[1]!],
+          nextAfter: null,
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        signingConfigured: true,
+        signingFingerprint: activeFingerprint,
+        exports: [pastExports[0]!],
+        nextAfter: "2",
+      },
+    });
+  });
+
+  const panel = await openPanel(page);
+  const pastSection = panel.getByRole("region", { name: "Past exports" });
+  const pastList = pastSection.getByRole("list", { name: "Past exports" });
+  await expect(pastList.getByRole("listitem")).toHaveCount(1);
+  await expect(pastList.getByRole("listitem").first()).toContainText("Daniel Okafor");
+
+  await pastSection.getByRole("button", { name: "Show older exports", exact: true }).click();
+  const refreshBanner = pastSection.getByRole("status").filter({ has: page.locator("time") });
+  await expect(refreshBanner).toBeVisible();
+  await expect(refreshBanner.locator("time")).toHaveCount(1);
+  await expect(refreshBanner.locator("h3")).toHaveCount(0);
+  await expect(refreshBanner.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(pastSection.getByRole("alert")).toHaveCount(0);
+  await expect(pastList.getByRole("listitem")).toHaveCount(1);
+  await expect(pastList.getByRole("listitem").first()).toContainText("Daniel Okafor");
+  expect(olderAttempts).toBe(1);
+  await expectAccessible(page);
+
+  failOlder = false;
+  await refreshBanner.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(refreshBanner).toHaveCount(0);
+  await expect(pastSection.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(pastSection.getByRole("alert")).toHaveCount(0);
+  await expect(pastList.getByRole("listitem")).toHaveCount(2);
+  await expect(pastList.getByRole("listitem").nth(1)).toContainText("Priya Shah");
+  await expect(pastSection.getByRole("button", { name: "Show older exports" })).toHaveCount(0);
+  expect(olderAttempts).toBe(2);
+});
+
+test("shows a load failure banner without a duplicate heading when initial past exports fail, and loads them on Retry", async ({ page }) => {
+  await mockEngagement(page, { signingConfigured: true, signingFingerprint: activeFingerprint, exports: [] });
+  await page.unroute(`**/api/audit-engagements/${engagement.id}/exports`);
+  let failInitial = true;
+  let attempts = 0;
+  await page.route(new RegExp(`/api/audit-engagements/${engagement.id}/exports(?:\\?|$)`), (route) => {
+    attempts += 1;
+    if (failInitial) {
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        signingConfigured: true,
+        signingFingerprint: activeFingerprint,
+        exports: pastExports,
+        nextAfter: null,
+      },
+    });
+  });
+
+  const panel = await openPanel(page);
+  const pastSection = panel.getByRole("region", { name: "Past exports" });
+  const loadAlert = pastSection.getByRole("alert");
+  await expect(loadAlert).toBeVisible();
+  await expect(loadAlert.locator("h3")).toHaveCount(0);
+  await expect(pastSection.getByRole("status").filter({ has: page.getByRole("button", { name: "Retry" }) })).toHaveCount(0);
+  await expect(pastSection.getByRole("list", { name: "Past exports" })).toHaveCount(0);
+  await expectAccessible(page);
+
+  const attemptsBeforeRetry = attempts;
+  failInitial = false;
+  await pastSection.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(pastSection.getByRole("alert")).toHaveCount(0);
+  await expect(pastSection.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  const pastList = pastSection.getByRole("list", { name: "Past exports" });
+  await expect(pastList.getByRole("listitem")).toHaveCount(2);
+  await expect(pastList.getByRole("listitem").first()).toContainText("Daniel Okafor");
+  expect(attempts).toBe(attemptsBeforeRetry + 1);
 });
 
 test("rotates the signing key after a confirmation, keeps the retired key listed and retries with the same request", { tag: "@narrow" }, async ({ page }) => {

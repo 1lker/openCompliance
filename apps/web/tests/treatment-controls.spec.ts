@@ -189,7 +189,7 @@ test("previews matching titles, pins an exact older revision and accepts the can
   await form.getByRole("button", { name: "Load older control revisions" }).click();
   await form.getByRole("combobox", { name: "Control revision", exact: true }).click();
   await page.getByRole("option", { name: "Revision 1", exact: true }).click();
-  await expect(preview.getByRole("heading", { name: historical.title })).toBeVisible();
+  await expect(preview.getByText(historical.title, { exact: true })).toBeVisible();
   await expect(preview.getByText(historical.scope, { exact: true })).toHaveJSProperty("textContent", historical.scope);
   await expect(preview).toContainText(historical.objective);
   expect(writes).toHaveLength(0);

@@ -239,7 +239,7 @@ export function verifyErrorDetails(error: unknown): { title: string; description
     default:
       return {
         title: "The MongoDB Atlas connection could not be verified",
-        description: "Try again. Setup check lists deployment issues.",
+        description: "Try again. Setup check lists server setup issues.",
       };
   }
 }

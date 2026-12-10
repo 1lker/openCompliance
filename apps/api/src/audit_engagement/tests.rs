@@ -75,7 +75,9 @@ async fn call(app: &Router, path: &str, cookie: &str, body: Option<Value>) -> (S
         .headers()
         .get(header::CONTENT_TYPE)
         .is_some_and(|value| value == "application/zip");
-    let bytes = to_bytes(response.into_body(), 128 * 1024).await.unwrap();
+    let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024)
+        .await
+        .unwrap();
     if package {
         return (status, crate::handoff_package::test_support::unpack(&bytes));
     }
