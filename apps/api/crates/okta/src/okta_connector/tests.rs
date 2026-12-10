@@ -1435,6 +1435,7 @@ async fn log_streaming_follows_link_pagination_and_fails_closed_on_truncation_or
     // Fragment-varying Link rel="next" back to page 1 (#1) is treated as a cycle and refused.
     let fake = FakeOkta::start().await;
     fake.grant_scope(log_streams::SCOPE);
+    let origin = fake.origin.as_str().trim_end_matches('/');
     fake.set(
         LOG_STREAMS_PAGE_1,
         Page::ok(json!([aws_eventbridge_stream_json(
@@ -1442,10 +1443,7 @@ async fn log_streaming_follows_link_pagination_and_fails_closed_on_truncation_or
             "Active AWS",
             "ACTIVE"
         )]))
-        .header(
-            "link",
-            &format!("<{}{LOG_STREAMS_PAGE_1}#1>; rel=\"next\"", fake.origin.as_str().trim_end_matches('/')),
-        ),
+        .header("link", &format!("<{origin}{LOG_STREAMS_PAGE_1}#1>; rel=\"next\"")),
     );
     let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
     assert_eq!(
