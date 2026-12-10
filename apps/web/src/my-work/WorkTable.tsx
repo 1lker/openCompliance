@@ -271,6 +271,16 @@ function OwnerCell({ item, inline = false, size = "body" }: {
   );
 }
 
+/**
+ * Kinds whose detail is a sentence a person wrote: the request's prompt, the follow-up, the exception's
+ * reason. The row names the kind and the record shows the sentence, so a row stays two layers at any width.
+ */
+const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>([
+  "evidence_request",
+  "review_follow_up",
+  "exception_decision",
+]);
+
 function ItemTitle({ item, access, onOpen, asLink, notSelectableReason }: {
   item: QueueRow;
   access: WorkspaceAccess;
@@ -291,19 +301,26 @@ function ItemTitle({ item, access, onOpen, asLink, notSelectableReason }: {
   ) : (
     <Text id={workTitleTextId(item.rowKey)}>{title}</Text>
   );
-  const kindLine = notSelectableReason
-    ? `${kindLabels[item.kind]} · ${notSelectableReason}`
-    : kindLabels[item.kind];
+  const detailText = item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
+    ? checkSubjectText({ repository: item.detail, selfReported: item.selfReported })
+    : null;
+  const kindNode = <Text key="kind" as="span" type="supporting" color="secondary">{kindLabels[item.kind]}</Text>;
+  const extraFacts: ReactNode[] = [];
+  if (notSelectableReason) {
+    extraFacts.push(
+      <Text key="not-selectable" as="span" type="supporting" color="secondary">{notSelectableReason}</Text>,
+    );
+  }
+  if (detailText) {
+    extraFacts.push(
+      <Text key="detail" as="span" type="supporting" color="secondary" maxLines={2}>{detailText}</Text>,
+    );
+  }
   return (
-    <ItemLines>
-      {item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{label}</Mark> : label}
-      <Text type="supporting" color="secondary">{kindLine}</Text>
-      {item.detail && !isGroupedRow(item) && (
-        <Text type="supporting" color="secondary" maxLines={2}>
-          {checkSubjectText({ repository: item.detail, selfReported: item.selfReported })}
-        </Text>
-      )}
-    </ItemLines>
+    <ItemLines
+      lead={item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{label}</Mark> : label}
+      supporting={extraFacts.length > 0 ? <InlineFacts items={[kindNode, ...extraFacts]} /> : kindNode}
+    />
   );
 }
 

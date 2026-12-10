@@ -437,6 +437,68 @@ test.describe("not set up", () => {
       expect(results.violations).toEqual([]);
     }
   });
+
+  test("omits Setup check when inSetupCheck is false and renders a non-heading label when headingLevel is omitted or 4", async ({ page }) => {
+    await openGallery(page);
+    const notInSetupCheck = page.getByTestId("not-set-up-not-in-setup-check").getByRole("group", { name: "Audit handoff signing" });
+    await expectNotSetUp(notInSetupCheck, { isOperator: true, inSetupCheck: false });
+    await expect(notInSetupCheck.getByRole("heading")).toHaveCount(0);
+
+    const deprecatedLevel = page.getByTestId("not-set-up-deprecated-level").getByRole("group", { name: "Scheduled collection" });
+    await expectNotSetUp(deprecatedLevel, { isOperator: true, inSetupCheck: false });
+    await expect(deprecatedLevel.getByRole("heading")).toHaveCount(0);
+    await expect(deprecatedLevel.locator("h4")).toHaveCount(0);
+  });
+});
+
+test.describe("page failures", () => {
+  test("announces denied, refresh, and load failures, wires Retry, and never allows dismissal", async ({ page }) => {
+    for (const mode of ["light", "dark"] as const) {
+      await openGallery(page, mode);
+
+      const denied = page.getByTestId("page-failure-denied");
+      const deniedAlert = denied.getByRole("alert");
+      await expect(deniedAlert).toBeVisible();
+      await expect(deniedAlert.getByRole("heading", { name: "Audit engagements unavailable", level: 3 })).toBeVisible();
+      await expect(deniedAlert).toContainText("Ask an operator of this workspace for access.");
+      await expect(denied.getByRole("button")).toHaveCount(0);
+
+      const refresh = page.getByTestId("page-failure-refresh");
+      const refreshStatus = refresh.getByRole("status");
+      await expect(refreshStatus).toBeVisible();
+      await expect(refreshStatus.getByRole("heading")).toHaveCount(0);
+      await expect(refreshStatus).toContainText("Could not refresh controls");
+      await expect(refreshStatus.locator('time[datetime="2026-12-03T09:00:00Z"]')).toHaveCount(1);
+      await expect(refresh.getByRole("button")).toHaveCount(1);
+      await expect(refresh).toContainText("Refresh retry count: 0");
+      await refresh.getByRole("button", { name: "Retry" }).click();
+      await expect(refresh).toContainText("Refresh retry count: 1");
+
+      for (const testId of ["page-failure-refresh-invalid-loaded-at", "page-failure-refresh-epoch-string"]) {
+        const invalidTimestamp = page.getByTestId(testId);
+        const invalidStatus = invalidTimestamp.getByRole("status");
+        await expect(invalidStatus).toBeVisible();
+        await expect(invalidStatus).toContainText("The latest data could not be loaded.");
+        await expect(invalidStatus).not.toContainText(/Showing data from|1970|Not available/i);
+        await expect(invalidStatus.locator("time")).toHaveCount(0);
+        await expect(invalidTimestamp.getByRole("button", { name: "Retry" })).toBeVisible();
+        await expect(invalidTimestamp.getByRole("button")).toHaveCount(1);
+      }
+
+      const load = page.getByTestId("page-failure-load");
+      const loadAlert = load.getByRole("alert");
+      await expect(loadAlert).toBeVisible();
+      await expect(loadAlert.getByRole("heading", { name: "Could not load controls", level: 3 })).toBeVisible();
+      await expect(loadAlert).toContainText("The control register could not be read. Try again.");
+      await expect(load.getByRole("button")).toHaveCount(1);
+      await expect(load).toContainText("Load retry count: 0");
+      await load.getByRole("button", { name: "Retry" }).click();
+      await expect(load).toContainText("Load retry count: 1");
+
+      const results = await scanAccessibility(page, (axe) => axe.include('[data-testid^="page-failure"]'));
+      expect(results.violations).toEqual([]);
+    }
+  });
 });
 
 test.describe("page header", { tag: "@webkit" }, () => {

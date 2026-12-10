@@ -44,6 +44,12 @@ type RecordTitle =
   | "ismsObjectiveTitle";
 type TestSettingDetail = "testRuleId" | "testTitle" | "testSetting" | "testSettingLabel" | "testSettingBefore" | "testSettingAfter";
 type DueDateChange = "previousDueOn" | "dueOn" | "dueChangeReason" | "evidenceRequestPrompt";
+type ScopeFirstDayChange =
+  | "scopeEntryId"
+  | "scopeEntryName"
+  | "previousInScopeFrom"
+  | "inScopeFrom"
+  | "scopeFirstDayReason";
 export type ActivityLifecycleEvent = {
   evidenceClass: EvidenceRetentionClass | null;
   targetKind: string | null;
@@ -100,6 +106,7 @@ export type ActivityEvent = Omit<
   | RecordTitle
   | TestSettingDetail
   | DueDateChange
+  | ScopeFirstDayChange
 > & {
   applicabilityStatementId: string | null;
   policyId: string | null;
@@ -189,6 +196,12 @@ export type ActivityEvent = Omit<
   internalAuditTitle: string | null;
   managementReviewTitle: string | null;
   nonconformityTitle: string | null;
+  /** A scope entry first-day correction: the entry, its previous and corrected first days, and the reason given. */
+  scopeEntryId: string | null;
+  scopeEntryName: string | null;
+  previousInScopeFrom: string | null;
+  inScopeFrom: string | null;
+  scopeFirstDayReason: string | null;
 };
 
 export type ExceptionDecisionDetail = {
@@ -284,6 +297,7 @@ export const reviewerEventKinds: ReadonlySet<string> = new Set(["audit_reviewer_
 
 export const exampleRoleSwitched = "example_role_switched";
 export const reportFileDownloaded = "external_report_file_downloaded";
+export const scopeFirstDayCorrected = "scope_entry_first_day_corrected";
 
 export class ActivityScopeError extends Error {}
 
@@ -568,6 +582,10 @@ function decodeEvent(value: unknown): ActivityEvent {
   if (lifecycleEventKinds.has(kind) && (checkId !== null || externalFindingId !== null || auditItemId !== null)) {
     throw new Error("Invalid activity lifecycle target");
   }
+  const scopeFirstDay = decodeScopeFirstDayCorrection(kind, value);
+  if (kind === scopeFirstDayCorrected && otherTargets.some((target) => target !== null)) {
+    throw new Error("Invalid activity scope entry target");
+  }
   return {
     id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, ...control, ...policy, ...document,
     applicabilityStatementId: typeof applicabilityStatementId === "string" ? applicabilityStatementId : null,
@@ -585,6 +603,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     ...decodeApiToken(value),
     ...decodeTestSetting(value),
     ...decodeDueDateChange(value),
+    ...scopeFirstDay,
     exceptionDecision,
     ...exceptionReason,
     ...risk,
@@ -644,6 +663,32 @@ function decodeDueDateChange({ evidenceRequestPrompt, previousDueOn, dueOn, dueC
     previousDueOn: dates[0] ?? null,
     dueOn: dates[1] ?? null,
     dueChangeReason: optionalText(dueChangeReason),
+  };
+}
+
+/** The scope entry, its previous and corrected first in-scope days, and the reason given. */
+function decodeScopeFirstDayCorrection(
+  kind: string,
+  { scopeEntryId, scopeEntryName, previousInScopeFrom, inScopeFrom, scopeFirstDayReason }: Record<string, unknown>,
+) {
+  const id = optionalPositiveId(scopeEntryId);
+  const name = optionalText(scopeEntryName);
+  const dates = [optionalText(previousInScopeFrom), optionalText(inScopeFrom)];
+  const reason = optionalText(scopeFirstDayReason);
+  if (dates.some((date) => date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date))) {
+    throw new Error("Invalid activity detail");
+  }
+  if (kind === scopeFirstDayCorrected) {
+    if (id === null) throw new Error("Invalid activity scope entry target");
+  } else if (id !== null || name !== null || dates[0] !== null || dates[1] !== null || reason !== null) {
+    throw new Error("Invalid activity scope entry target");
+  }
+  return {
+    scopeEntryId: id,
+    scopeEntryName: name,
+    previousInScopeFrom: dates[0] ?? null,
+    inScopeFrom: dates[1] ?? null,
+    scopeFirstDayReason: reason,
   };
 }
 

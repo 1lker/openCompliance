@@ -96,7 +96,6 @@ export function EngagementTeamSection({
               endContent={canManage && reviewer.removedAt === null ? (
                 <MoreMenu
                   label={`Actions for ${memberInSentence(reviewer)}`}
-                  size="lg"
                   alignment="end"
                   items={[{ label: "Remove reviewer", variant: "destructive", onClick: () => setRemoving(reviewer) }]}
                 />

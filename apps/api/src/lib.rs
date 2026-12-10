@@ -788,6 +788,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::program_scope::revisions::append,
         control_register::program_scope::periods::retire,
         control_register::program_scope::periods::reenter,
+        control_register::program_scope::periods::correct_first_day,
         control_register::program_scope::periods::coverage,
         control_register::program_scope::periods::open_work,
         control_register::program_risks::list,
@@ -3679,6 +3680,16 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             )),
         )
         .route(
+            "/program/scope/{id}/first-day",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_scope::periods::correct_first_day,
+            )
+            .layer(DefaultBodyLimit::max(
+                control_register::program_scope::BODY_LIMIT,
+            )),
+        )
+        .route(
             "/program/scope/{id}/coverage",
             route_guard::get(
                 Members(MANAGE_PROGRAM),
@@ -5903,7 +5914,7 @@ fn format_contract_pretty(mut spec: utoipa::openapi::OpenApi) -> io::Result<Stri
     path = "/api/overview",
     operation_id = "getWorkspaceOverview",
     responses(
-        (status = 200, description = "Totals for all authorized checks and up to five recent check summaries", body = Overview),
+        (status = 200, description = "Totals for all authorized checks, up to five recent check summaries, and the nearest open audit engagement milestone", body = Overview),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 500, description = "Overview could not be read", body = ApiError)
     )
@@ -5916,6 +5927,12 @@ async fn workspace_overview(
     let mut overview = checks::overview(&mut tx, member.as_ref())
         .await
         .map_err(errors::database_unavailable)?;
+    overview.next_audit_milestone = match member.as_ref() {
+        Some(member) => audit_engagement::next_milestone(&mut tx, member)
+            .await
+            .map_err(errors::database_unavailable)?,
+        None => None,
+    };
     finish_checks_read(tx, member.as_ref(), None).await?;
     overview.access = member;
     Ok(Json(overview))

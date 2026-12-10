@@ -487,7 +487,7 @@ test("lets a participant move between My work and Assigned policies", async ({ p
   await expectNoHorizontalOverflow(page);
 });
 
-test("links operators and auditors to the program overview", async ({ page }) => {
+test("does not offer Program overview to a reviewer on My work", async ({ page }) => {
   await routeSession(page, reviewer, async () => ({
     status: 200,
     json: queue(reviewer, {
@@ -497,7 +497,7 @@ test("links operators and auditors to the program overview", async ({ page }) =>
   await page.goto("/?view=my-work");
   await expect(rowLink(page, page.getByRole("row").filter({ hasText: "FY2026 SOC 2 Type II audit" }), /FY2026 SOC 2 Type II audit/, "Review"))
     .toHaveAttribute("href", "/audit-engagements?engagement=12");
-  await expect(page.getByRole("link", { name: "Program overview" })).toHaveAttribute("href", "/");
+  await expect(page.getByRole("link", { name: "Program overview" })).toHaveCount(0);
 });
 
 test("asks a signed-out visitor to sign in and requests no queue", async ({ page }) => {

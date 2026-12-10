@@ -441,7 +441,7 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
         {request.review && (
           <ContentStack as="section" aria-labelledby={reviewHeadingId}>
             <TightStack>
-              <Heading level={subsectionLevel} id={reviewHeadingId}>Internal review</Heading>
+              <Heading level={3} accessibilityLevel={subsectionLevel} id={reviewHeadingId}>Internal review</Heading>
               <InlineRow>
                 {renderReviewDecision(request.review)}
                 {request.review.independent === false && <LifecycleText kind="evidence_review" state="not_independent" />}

@@ -11,7 +11,6 @@ import {
   LINKED_ITEMS_MAX,
   REGISTER_PAGE_SIZE,
   SHORT_REASON_MAX,
-  STATEMENT_ENTRIES_MAX,
   TEXT_MAX,
   TITLE_MAX,
 } from "../shared/limits";
@@ -28,7 +27,6 @@ export type StatementEntry = Detail["get"]["responses"][200]["content"]["applica
 export type StatementInput = Pick<Create, "title" | "entries">;
 type Implementation = NonNullable<StatementEntry["implementationStatus"]>;
 export type DraftEntry = { control: Control; rationale: string; implementationStatus: Implementation | null };
-export const statementLimit = STATEMENT_ENTRIES_MAX;
 export const implementationLabels: Record<Implementation, string> = {
   not_implemented: "Not implemented", in_progress: "In progress", implemented: "Implemented",
 };
@@ -52,7 +50,7 @@ export function decodeStatement(value: unknown): Statement {
   const people = peopleOf(raw, { createdBy: "createdByMemberId" });
   if (!isProgramRecordId(id) || !isTrimmedText(title, TITLE_MAX) || !isValidMemberId(createdByMemberId)
     || !isTimestamp(createdAt)
-    || typeof entryCount !== "number" || !Number.isInteger(entryCount) || entryCount < 1 || entryCount > statementLimit) {
+    || typeof entryCount !== "number" || !Number.isSafeInteger(entryCount) || entryCount < 1) {
     throw new ControlScopeError();
   }
   if (!people) throw new ControlScopeError();
@@ -148,8 +146,8 @@ export function normalizeStatement(
 ): { value: StatementInput } | { error: FieldProblem<StatementField> } {
   const title = trimProgramText(rawTitle);
   if (!isTrimmedText(title, TITLE_MAX)) return { error: { field: "title", message: "Enter a title of up to 160 characters." } };
-  if (!selected.length || selected.length > statementLimit) {
-    return { error: { field: "entries", message: "Select between 1 and 250 control revisions." } };
+  if (!selected.length) {
+    return { error: { field: "entries", message: "Select at least one control revision." } };
   }
   const entries = selected.map(({ control, rationale, implementationStatus }) => ({
     controlId: control.id, controlRevision: control.revision, rationale: trimProgramText(rationale) || null, implementationStatus,

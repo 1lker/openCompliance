@@ -65,7 +65,7 @@ async fn statement_export_is_complete_byte_stable_private_and_audited() {
              applicability_rationale,next_review_on,created_by_member_id,request_id)
          SELECT $1,'Fixture ' || n,'Check readiness',repeat($2,CASE WHEN n>92 THEN 2000 ELSE 1 END),
                 'operator','excluded',repeat($2,CASE WHEN n>92 THEN 2000 ELSE 1 END),
-                '2027-03-01','operator','export-fixture-' || n FROM generate_series(1,250) n RETURNING id",
+                '2027-03-01','operator','export-fixture-' || n FROM generate_series(1,600) n RETURNING id",
     ).bind(&workspace).bind("\u{10437}").fetch_all(&pool).await.unwrap();
     fixture_ids.sort_unstable();
     let original_id = original_control.parse::<i64>().unwrap();
@@ -304,9 +304,9 @@ async fn statement_export_is_complete_byte_stable_private_and_audited() {
     assert_eq!(after["events"][0]["applicabilityStatementId"], id);
     assert_eq!(after["events"][0]["memberId"], "peer");
 
-    body["requestId"] = json!("maximum-statement");
+    body["requestId"] = json!("more-than-250-statement");
     body["entries"] =
-        json!(std::iter::once(historical).chain(fixture_ids.iter().take(249).map(|id| json!({
+        json!(std::iter::once(historical).chain(fixture_ids.iter().take(250).map(|id| json!({
         "controlId":id.to_string(),"controlRevision":1,"rationale":"\u{10437}".repeat(1000)
     }))).collect::<Vec<_>>());
     let (status, maximum) = call(&app, STATEMENTS, Some(&operator), Some(body)).await;
@@ -317,9 +317,17 @@ async fn statement_export_is_complete_byte_stable_private_and_audited() {
     assert_eq!(status, StatusCode::OK);
     assert!(bytes.len() > 3 * 1024 * 1024);
     let maximum_export: Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(maximum_export["entries"].as_array().unwrap().len(), 250);
-    sqlx::query("INSERT INTO applicability_statement_entries (workspace_id,statement_id,control_id,control_revision) VALUES ($1,$2,$3,1)")
-        .bind(&workspace).bind(maximum_id.parse::<i64>().unwrap()).bind(fixture_ids[249]).execute(&pool).await.unwrap();
+    assert_eq!(maximum_export["entries"].as_array().unwrap().len(), 251);
+    sqlx::query(
+        "INSERT INTO applicability_statement_entries (workspace_id,statement_id,control_id,control_revision)
+         SELECT $1,$2,id,1 FROM unnest($3::bigint[]) id",
+    )
+    .bind(&workspace)
+    .bind(maximum_id.parse::<i64>().unwrap())
+    .bind(&fixture_ids[250..])
+    .execute(&pool)
+    .await
+    .unwrap();
     let (status, headers, error) =
         download(&app, &max_path, Some(&operator), ORIGIN, &binding).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
