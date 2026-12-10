@@ -129,8 +129,8 @@ export function buildPolicyRosterTrayItems({
     const outsideWindow = !refusal ? rosterOutsideWindowDate(item, window) : null;
     return {
       key: `policy_roster:${policyRosterSelectionKey(item)}`,
-      label: `${item.policyTitle} · v${item.revision} roster (${formatDate(item.asOfOn)})`,
-      detail: <Text type="supporting" color="secondary">Acknowledgement roster</Text>,
+      label: `${item.policyTitle} · v${item.revision}`,
+      detail: <Text type="supporting" color="secondary">Roster · {formatDate(item.asOfOn)}</Text>,
       warning: refusal ? (
         <InlineRow>
           <PeriodAnswerText answer={refusal} failed={false} />
