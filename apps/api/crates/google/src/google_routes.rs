@@ -7,7 +7,7 @@ use std::{io, sync::Arc};
 
 use axum::{
     Extension, Form, Json,
-    extract::{Query, State},
+    extract::{Query, State, rejection::QueryRejection},
     http::{HeaderMap, StatusCode, header},
     response::{Html, IntoResponse, Redirect, Response},
 };
@@ -398,6 +398,18 @@ pub async fn start(
     }))
 }
 
+/// What Google sends back to the callback: the code and state of an approved consent, or the
+/// error of one the administrator cancelled.
+#[derive(Deserialize)]
+pub struct Return {
+    #[serde(default)]
+    state: Option<String>,
+    #[serde(default)]
+    code: Option<String>,
+    #[serde(default)]
+    error: Option<String>,
+}
+
 #[derive(Deserialize, ToSchema)]
 #[schema(as = GoogleConsentCallback)]
 pub struct Callback {
@@ -405,27 +417,87 @@ pub struct Callback {
     pub code: String,
 }
 
-// The top-level cross-site redirect cannot carry the Strict session cookie. An
-// explicit same-origin form submission restores the original session binding.
-#[utoipa::path(get,path="/api/connectors/google-workspace/callback",operation_id="returnGoogleWorkspaceConsent",
-params(("code"=String, Query),("state"=String, Query)),
-responses((status=200,description="Same-origin consent confirmation",body=String,content_type="text/html"),(status=400,description="Invalid Google consent response")))]
-pub async fn callback(Query(input): Query<Callback>) -> Result<Response, AppError> {
-    if access::digest_token(&input.state).is_none()
-        || input.code.is_empty()
-        || input.code.len() > 2048
-        || !input
-            .code
+fn valid_callback(state: &str, code: &str) -> bool {
+    access::digest_token(state).is_some()
+        && !code.is_empty()
+        && code.len() <= 2048
+        && code
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"-_./~".contains(&b))
-    {
-        return Err(invalid_consent());
+}
+
+/// Clears a pending consent started with `state` so a cancelled or invalid callback cannot be
+/// completed later, matching the single-use guarantee of other refusals.
+async fn clear_pending_consent(pool: &sqlx::PgPool, config: Option<&Config>, state: Option<&str>) {
+    let Some(config) = config else {
+        return;
+    };
+    let Some(digest) = state.and_then(access::digest_token) else {
+        return;
+    };
+    let _ = sqlx::query(
+        "UPDATE sessions
+         SET google_pkce_verifier = NULL,
+             google_state_digest = NULL,
+             google_consent_scope = NULL,
+             google_consent_expires_at = NULL
+         WHERE workspace_id = $1
+           AND google_state_digest = $2
+           AND google_consent_scope = $3",
+    )
+    .bind(&config.workspace)
+    .bind(digest.as_slice())
+    .bind(&config.fingerprint)
+    .execute(pool)
+    .await;
+}
+
+// The top-level cross-site redirect cannot carry the Strict session cookie. An
+// explicit same-origin form submission restores the original session binding.
+#[utoipa::path(
+    get,
+    path = "/api/connectors/google-workspace/callback",
+    operation_id = "returnGoogleWorkspaceConsent",
+    params(
+        ("code" = Option<String>, Query),
+        ("state" = Option<String>, Query),
+        ("error" = Option<String>, Query),
+    ),
+    responses(
+        (status = 200, description = "Same-origin consent confirmation", body = String, content_type = "text/html"),
+        (status = 303, description = "The consent was cancelled or its answer is invalid; back to the Google Workspace screen, which names the reason in the consentError search parameter"),
+    )
+)]
+pub async fn callback(
+    State(state): State<AppState>,
+    config: Option<Extension<Arc<Config>>>,
+    input: Result<Query<Return>, QueryRejection>,
+) -> Response {
+    let Ok(Query(input)) = input else {
+        return consent_refused("invalid_google_consent");
+    };
+    let config = config.as_deref().map(Arc::as_ref);
+    if let Some(error) = input.error.as_deref() {
+        clear_pending_consent(&state.pool, config, input.state.as_deref()).await;
+        return consent_refused(match error {
+            "access_denied" => "google_consent_cancelled",
+            "" => "invalid_google_consent",
+            _ => "google_not_connected",
+        });
+    }
+    let (Some(consent_state), Some(code)) = (input.state.as_deref(), input.code.as_deref()) else {
+        clear_pending_consent(&state.pool, config, input.state.as_deref()).await;
+        return consent_refused("invalid_google_consent");
+    };
+    if !valid_callback(consent_state, code) {
+        clear_pending_consent(&state.pool, config, Some(consent_state)).await;
+        return consent_refused("invalid_google_consent");
     }
     let html = format!(
         r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Google Workspace consent</title><main><h1>Google Workspace</h1><form method="post" action="/api/connectors/google-workspace/complete"><input type="hidden" name="state" value="{}"><input type="hidden" name="code" value="{}"><button>Collect administrator evidence</button></form></main></html>"#,
-        input.state, input.code
+        consent_state, code
     );
-    Ok((
+    (
         [
             (header::REFERRER_POLICY, "origin"),
             (
@@ -435,7 +507,7 @@ pub async fn callback(Query(input): Query<Callback>) -> Result<Response, AppErro
         ],
         Html(html),
     )
-        .into_response())
+        .into_response()
 }
 
 /// A stored run receipt: an administrator collection, or a collection of the earlier selected
@@ -480,7 +552,7 @@ pub struct GoogleLatestRun {
 }
 
 /// Back to the Google Workspace screen, naming why the consent did not finish.
-fn consent_refused(reason: &str) -> Response {
+fn consent_refused(reason: &'static str) -> Response {
     Redirect::to(&format!("{SCREEN}?{CONSENT_ERROR}={reason}")).into_response()
 }
 
@@ -681,13 +753,104 @@ async fn complete_run(
     })
 }
 
-/// Whether the request is a page the browser navigates to, which asks for HTML first.
+/// Splits `input` on ASCII `delimiter`, ignoring delimiters inside RFC 9110 quoted strings.
+fn split_unquoted(input: &str, delimiter: u8) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let bytes = input.as_bytes();
+    let mut start = 0;
+    let mut in_quotes = false;
+    let mut escaped = false;
+    for (index, &byte) in bytes.iter().enumerate() {
+        if in_quotes {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                in_quotes = false;
+            }
+        } else if byte == b'"' {
+            in_quotes = true;
+        } else if byte == delimiter {
+            parts.push(&input[start..index]);
+            start = index + 1;
+        }
+    }
+    parts.push(&input[start..]);
+    parts
+}
+
+/// Parses an RFC 9110 §12.4.2 quality value (`0`..=`1` with up to 3 decimal digits) into a
+/// milli-weight in `0..=1000`.
+fn parse_qvalue(raw: &str) -> Option<u16> {
+    let bytes = raw.as_bytes();
+    match bytes {
+        [b'0'] => Some(0),
+        [b'1'] => Some(1000),
+        [b'0', b'.', frac @ ..] if frac.len() <= 3 && frac.iter().all(u8::is_ascii_digit) => {
+            let mut weight = 0u16;
+            let mut scale = 100u16;
+            for &digit in frac {
+                weight += u16::from(digit - b'0') * scale;
+                scale /= 10;
+            }
+            Some(weight)
+        }
+        [b'1', b'.', frac @ ..] if frac.len() <= 3 && frac.iter().all(|&b| b == b'0') => Some(1000),
+        _ => None,
+    }
+}
+
+/// Parses one comma-delimited entry of an HTTP `Accept` header into `(media_type, weight)`.
+/// Returns `None` for empty entries or entries with a malformed `q` parameter.
+fn parse_media_range(raw: &str) -> Option<(&str, u16)> {
+    let segments = split_unquoted(raw, b';');
+    let media_type = segments.first()?.trim();
+    if media_type.is_empty() {
+        return None;
+    }
+    let mut weight = 1000u16;
+    let mut saw_q = false;
+    for parameter in &segments[1..] {
+        let parameter = parameter.trim();
+        if parameter.is_empty() {
+            continue;
+        }
+        let Some((name, value)) = parameter.split_once('=') else {
+            continue;
+        };
+        if name.trim().eq_ignore_ascii_case("q") {
+            if saw_q {
+                return None;
+            }
+            weight = parse_qvalue(value.trim())?;
+            saw_q = true;
+        }
+    }
+    Some((media_type, weight))
+}
+
+/// Whether the request is a page the browser navigates to, which asks for `text/html` with a
+/// non-zero RFC 9110 quality weight (and does not prefer `application/json` strictly over it).
 fn browser_page(headers: &HeaderMap) -> bool {
-    headers
-        .get_all(header::ACCEPT)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .any(|accept| accept.to_ascii_lowercase().contains("text/html"))
+    let mut html_weight: Option<u16> = None;
+    let mut json_weight: Option<u16> = None;
+    for value in headers.get_all(header::ACCEPT) {
+        let Ok(accept) = value.to_str() else {
+            continue;
+        };
+        for item in split_unquoted(accept, b',') {
+            let Some((media_type, weight)) = parse_media_range(item) else {
+                continue;
+            };
+            if media_type.eq_ignore_ascii_case("text/html") {
+                html_weight = Some(html_weight.map_or(weight, |current| current.max(weight)));
+            } else if media_type.eq_ignore_ascii_case("application/json") {
+                json_weight = Some(json_weight.map_or(weight, |current| current.max(weight)));
+            }
+        }
+    }
+    html_weight.is_some_and(|html| html > 0 && html >= json_weight.unwrap_or(0))
 }
 
 fn record_failure(error: collect::RecordError) -> AppError {
@@ -836,4 +999,72 @@ pub async fn export(
         bytes,
     )
         .into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::http::{HeaderMap, HeaderValue, header};
+
+    use super::browser_page;
+
+    fn headers_with(accepts: &[&str]) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        for value in accepts {
+            headers.append(header::ACCEPT, HeaderValue::from_str(value).unwrap());
+        }
+        headers
+    }
+
+    #[test]
+    fn browser_page_accepts_html_media_ranges_across_case_and_multiple_headers() {
+        for accepts in [
+            &["text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"][..],
+            &["text/html"],
+            &["Text/HTML"],
+            &["TEXT/html; charset=utf-8; Q=0.8"],
+            &["text/html; level=1; q=0.5"],
+            &["text/html;q=0.001"],
+            &["application/xml", "text/html;q=0.9"],
+            &["application/json;q=0.5", "text/html;q=0.8"],
+            &["application/json;q=0", "text/html;q=0.1"],
+            &["text/html;q=0.5, application/json;q=0.5"],
+            &["application/json", "Text/HTML"],
+        ] {
+            assert!(
+                browser_page(&headers_with(accepts)),
+                "expected browser_page=true for {accepts:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn browser_page_rejects_zero_weight_non_html_and_json_preferred_accept_headers() {
+        for accepts in [
+            &[][..],
+            &["application/json"],
+            &["*/*"],
+            &["text/*"],
+            &["application/xhtml+xml"],
+            &["text/html;q=0"],
+            &["text/html;q=0.0"],
+            &["text/html;q=0.000"],
+            &["text/html; Q=0"],
+            &["application/json, text/html;q=0"],
+            &["application/json, text/html;q=0.1"],
+            &["application/json", "text/html;q=0"],
+            &["application/json", "text/html;q=0.1"],
+            &["text/html-sandboxed"],
+            &["application/vnd.text/html"],
+            &["text/plain; note=\"a, text/html\""],
+            &["text/html;q=invalid"],
+            &["text/html;q=1.5"],
+            &["text/html;q=0.0001"],
+            &["text/html;q=0.5;q=0.8"],
+        ] {
+            assert!(
+                !browser_page(&headers_with(accepts)),
+                "expected browser_page=false for {accepts:?}"
+            );
+        }
+    }
 }
