@@ -154,7 +154,13 @@ function buildTestRows(
             ? "1 active account with unremediated MFA disable"
             : `${mfa.activeMfaDisabled} active accounts with unremediated MFA disable`,
         );
-      } else if (mfa.activeAccounts > 0) {
+      } else if (mfa.unattributedUserMfaDisableEvents > 0) {
+        summaryParts.push(
+          mfa.unattributedUserMfaDisableEvents === 1
+            ? "1 unattributed MFA-disable event"
+            : `${mfa.unattributedUserMfaDisableEvents} unattributed MFA-disable events`,
+        );
+      } else if (mfa.undecided === 0 && mfa.activeAccounts > 0) {
         summaryParts.push(`${mfa.activeClean + mfa.activeReenrolled} of ${mfa.activeAccounts} active clean`);
       }
     }

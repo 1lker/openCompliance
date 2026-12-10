@@ -2,7 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import type { ReactNode } from "react";
-import { testHref } from "../test-catalog/display";
+import { testRecordHref } from "../test-catalog/route";
 import { DateText } from "../ui/DateText";
 import { SettingCode } from "../ui/layout";
 import { views } from "../workspace-nav";
@@ -292,7 +292,7 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
         description={(
           <>
             Configure {missing} on{" "}
-            <Link href={testHref(ONEPASSWORD_RULE_ID)} hasUnderline>the test&apos;s Settings page</Link>, then run again.
+            <Link href={testRecordHref(ONEPASSWORD_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>, then run again.
           </>
         )}
       />
@@ -310,7 +310,7 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
         description={(
           <>
             Confirm whether this account enforces Unlock with SSO on{" "}
-            <Link href={testHref(ONEPASSWORD_MFA_RULE_ID)} hasUnderline>the MFA test&apos;s Settings page</Link>, then run again.
+            <Link href={testRecordHref(ONEPASSWORD_MFA_RULE_ID, "settings")} hasUnderline>the MFA test&apos;s Settings page</Link>, then run again.
           </>
         )}
       />

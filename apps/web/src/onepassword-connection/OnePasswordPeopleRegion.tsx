@@ -3,7 +3,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { hasCompleteCollection } from "../connectors/runCoverage";
-import { testHref } from "../test-catalog/display";
+import { testRecordHref } from "../test-catalog/route";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
@@ -252,14 +252,6 @@ function approvedFactText(approved: readonly string[] | null): string {
   return approved.length === 1 ? "1 account" : `${approved.length} accounts`;
 }
 
-function approvedSummaryText(approved: readonly string[] | null): string {
-  if (approved === null) return "Approved unmatched accounts is not set.";
-  if (approved.length === 0) return "Confirmed none approved; every active unmatched account fails.";
-  return approved.length === 1
-    ? "1 unmatched account approved in test settings."
-    : `${approved.length} unmatched accounts approved in test settings.`;
-}
-
 function UnmatchedAccountsTable({ accounts }: { accounts: readonly OnepasswordUnmatchedAccount[] }) {
   const titleOf = (account: OnepasswordUnmatchedAccount) => account.displayName?.trim() || account.email;
 
@@ -353,7 +345,7 @@ export default function OnePasswordPeopleRegion({
     <Region
       title="Workforce enrolment and leavers"
       description="HR people matched by work email against 1Password accounts."
-      actions={<Link href={testHref(ONEPASSWORD_RULE_ID)} hasUnderline>Test settings</Link>}
+      actions={<Link href={testRecordHref(ONEPASSWORD_RULE_ID, "settings")} hasUnderline>Test settings</Link>}
     >
       <Facts placement="page" aria-label="Enrolment and leaver parameters">
         <MetadataListItem label="HR people roster">{rosterFactText(run)}</MetadataListItem>
@@ -386,7 +378,7 @@ export default function OnePasswordPeopleRegion({
           level={3}
           title="Accounts with no HR roster match"
           meta={unmatchedAccounts.length === 1 ? "1 account" : `${unmatchedAccounts.length} accounts`}
-          description={`Active accounts with no HR match fail unless approved. ${approvedSummaryText(parameters.approvedUnmatchedAccounts)}`}
+          description="Active accounts with no HR match fail unless approved."
         >
           <UnmatchedAccountsTable accounts={unmatchedAccounts} />
         </Region>

@@ -3,7 +3,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { hasCompleteCollection } from "../connectors/runCoverage";
-import { testHref } from "../test-catalog/display";
+import { testRecordHref } from "../test-catalog/route";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
@@ -13,6 +13,7 @@ import {
   type OnepasswordConnection,
   type OnepasswordMfaAccountResult,
   type OnepasswordMfaAccountStanding,
+  type OnepasswordMfaAssessment,
   type OnepasswordVaultState,
 } from "./transport";
 
@@ -56,7 +57,7 @@ function mfaEventSummary(account: OnepasswordMfaAccountResult): string | null {
     parts.push(`${account.mfaDisableCount} ${account.mfaDisableCount === 1 ? "disable" : "disables"}`);
   }
   if (account.mfaCreateCount > 0) {
-    parts.push(`${account.mfaCreateCount} ${account.mfaCreateCount === 1 ? "create" : "creates"}`);
+    parts.push(`${account.mfaCreateCount} ${account.mfaCreateCount === 1 ? "re-enrolment" : "re-enrolments"}`);
   }
   return parts.length > 0 ? parts.join(" · ") : null;
 }
@@ -64,7 +65,7 @@ function mfaEventSummary(account: OnepasswordMfaAccountResult): string | null {
 function mfaEventsCell(account: OnepasswordMfaAccountResult) {
   const summary = mfaEventSummary(account);
   if (!summary) {
-    return <Text color="secondary">No MFA disable or create events</Text>;
+    return <Text color="secondary">No disable or re-enrolment events</Text>;
   }
   const detailItems = [
     account.lastMfaDisableAt ? <>Disabled <DateText value={account.lastMfaDisableAt} withTime /></> : null,
@@ -144,6 +145,16 @@ function MfaAccountsTable({ accounts }: { accounts: readonly OnepasswordMfaAccou
   );
 }
 
+function unattributedDisableText(mfa: OnepasswordMfaAssessment): string | null {
+  const count = mfa.unattributedUserMfaDisableEvents;
+  if (count <= 0 || mfa.outcome === "not_applicable") return null;
+  const subject = count === 1 ? "1 MFA-disable event" : `${count} MFA-disable events`;
+  if (mfa.outcome === "insufficient_evidence" && mfa.missingParameters.length === 0) {
+    return `${subject} had no user ID or email and left this check undecided.`;
+  }
+  return `${subject} had no user ID or email.`;
+}
+
 function notEvaluatedText(connection: OnepasswordConnection): string {
   const run = connection.latestRun;
   if (!run) {
@@ -180,12 +191,13 @@ export default function OnePasswordMfaRegion({ connection }: { connection: Onepa
   const ssoEnforced = connection.mfaParameters.ssoEnforced;
   const accountDisables = mfa?.accountMfaDisabledEvents ?? 0;
   const notApplicable = mfa?.outcome === "not_applicable";
+  const unattributedNote = mfa ? unattributedDisableText(mfa) : null;
 
   return (
     <Region
       title="MFA disable events"
-      description="Active accounts checked for MFA-disable events without a later user.mfa.create."
-      actions={<Link href={testHref(ONEPASSWORD_MFA_RULE_ID)} hasUnderline>Test settings</Link>}
+      description="Active accounts checked for MFA disables not set up again."
+      actions={<Link href={testRecordHref(ONEPASSWORD_MFA_RULE_ID, "settings")} hasUnderline>Test settings</Link>}
     >
       <Facts placement="page" aria-label="MFA disable check parameters">
         <MetadataListItem label="Unlock with SSO">{ssoText(ssoEnforced)}</MetadataListItem>
@@ -217,13 +229,7 @@ export default function OnePasswordMfaRegion({ connection }: { connection: Onepa
         </Region>
       )}
 
-      {mfa && mfa.unattributedUserMfaDisableEvents > 0 && (
-        <Text color="secondary">
-          {mfa.unattributedUserMfaDisableEvents === 1
-            ? "1 user.mfa.disable event had no user ID or email and left this check undecided."
-            : `${mfa.unattributedUserMfaDisableEvents} user.mfa.disable events had no user ID or email and left this check undecided.`}
-        </Text>
-      )}
+      {unattributedNote && <Text color="secondary">{unattributedNote}</Text>}
 
       {!mfa ? (
         <Text color="secondary">{notEvaluatedText(connection)}</Text>
