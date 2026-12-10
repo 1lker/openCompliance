@@ -408,6 +408,133 @@ pub(crate) fn run_complete(collected: &Collected, result: &CheckResult) -> bool 
     collected.failure.is_none() && result.collection().coverage.complete_for_connection()
 }
 
+/// Projects a KnowBe4 collection run into the shared read-only training completion snapshot used
+/// by `people-joins-training-completed-annually`. Errors or anonymized consoles record an
+/// incomplete empty snapshot so downstream joins fail closed instead of trusting stale data.
+fn training_snapshot_from_run(
+    collected: &Collected,
+) -> open_compliance_connectors::training_roster::TrainingSnapshot {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use open_compliance_connectors::training_roster::{
+        TrainingRecord, TrainingSnapshot, TrainingStatus,
+    };
+
+    let inputs = &collected.receipt.inputs;
+    if collected.failure.is_some()
+        || inputs.source_error.is_some()
+        || collected.receipt.assessment.anonymized_console
+    {
+        return TrainingSnapshot {
+            as_of: inputs.observed_at,
+            complete: false,
+            records: Vec::new(),
+        };
+    }
+
+    let is_cancelled = |status: Option<&str>| {
+        status
+            .map(str::trim)
+            .is_some_and(|s| s.eq_ignore_ascii_case("cancelled") || s.eq_ignore_ascii_case("canceled"))
+    };
+    let cancelled_campaigns: BTreeSet<i64> = inputs
+        .campaigns
+        .iter()
+        .filter(|campaign| is_cancelled(campaign.status.as_deref()))
+        .map(|campaign| campaign.campaign_id)
+        .collect();
+    let campaign_names: BTreeMap<i64, &str> = inputs
+        .campaigns
+        .iter()
+        .map(|campaign| (campaign.campaign_id, campaign.name.as_str()))
+        .collect();
+    let user_emails: BTreeMap<i64, String> = inputs
+        .users
+        .iter()
+        .filter_map(|user| {
+            let email = user
+                .email
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_ascii_lowercase)?;
+            Some((user.id, email))
+        })
+        .collect();
+
+    let mut records = Vec::new();
+    for enrollment in &inputs.enrollments {
+        if enrollment
+            .campaign_id
+            .is_some_and(|id| cancelled_campaigns.contains(&id))
+        {
+            continue;
+        }
+        let Some(work_email) = enrollment
+            .user_email
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_ascii_lowercase)
+            .or_else(|| {
+                enrollment
+                    .user_id
+                    .and_then(|id| user_emails.get(&id).cloned())
+            })
+        else {
+            continue;
+        };
+        let status = match enrollment
+            .status
+            .as_deref()
+            .map(|value| value.trim().to_ascii_lowercase())
+            .as_deref()
+        {
+            Some("completed" | "passed") => TrainingStatus::Completed,
+            Some("past due" | "past_due" | "overdue") => TrainingStatus::PastDue,
+            Some("not started" | "not_started" | "in progress" | "in_progress" | "enrolled") => {
+                TrainingStatus::Incomplete
+            }
+            Some("cancelled" | "canceled") => TrainingStatus::Cancelled,
+            _ => TrainingStatus::Unknown,
+        };
+        let non_empty = |value: Option<&str>| {
+            value
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+                .map(str::to_owned)
+        };
+        let content_name = non_empty(enrollment.campaign_name.as_deref())
+            .or_else(|| non_empty(enrollment.module_name.as_deref()))
+            .or_else(|| {
+                enrollment
+                    .campaign_id
+                    .and_then(|id| campaign_names.get(&id).copied())
+                    .and_then(|name| non_empty(Some(name)))
+            });
+        records.push(TrainingRecord {
+            work_email,
+            record_id: enrollment.enrollment_id.to_string(),
+            content_name,
+            status,
+            completed_on: enrollment.completion_date.map(|dt| dt.date_naive()),
+        });
+    }
+    records.sort_by(|a, b| {
+        (&a.work_email, &a.record_id, &a.completed_on).cmp(&(
+            &b.work_email,
+            &b.record_id,
+            &b.completed_on,
+        ))
+    });
+
+    TrainingSnapshot {
+        as_of: inputs.observed_at,
+        complete: true,
+        records,
+    }
+}
+
 /// Stores one run in the caller's transaction: the contract check record, connection health, full
 /// receipt, and for a manual run its Activity event. Refuses recording if the connector was
 /// disconnected while the run read.
@@ -434,6 +561,14 @@ pub async fn store_run(
     );
     let check_id = store::record(connection, &config.workspace, &result).await?;
     health::record_change(connection, &config.workspace, PROVIDER, collected.health).await?;
+    let training_snapshot = training_snapshot_from_run(&collected);
+    open_compliance_connectors::training_roster::record(
+        connection,
+        &config.workspace,
+        PROVIDER,
+        &training_snapshot,
+    )
+    .await?;
     let complete = run_complete(&collected, &result);
     let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO knowbe4_runs (workspace_id, base_url, trigger,

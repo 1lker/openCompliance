@@ -1,0 +1,939 @@
+//! People-joins router and database integration tests (`IAN-222` & `IAN-558`):
+//! end-to-end synthetic multi-HR roster + screening CSV + training CSV -> run -> pin to
+//! `background-checks` & `awareness-training` -> portable export & offline replay, failure
+//! boundaries (disconnected HR, empty training, unparseable upload without leaking cells or
+//! clobbering prior import, incomplete KnowBe4 snapshot), permission boundaries (401/403 across
+//! every role & non-admin preset), cross-workspace 404 byte-identical isolation, malformed ID 400,
+//! and setup-note verification.
+
+use std::path::Path;
+
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Method, Request, StatusCode, header},
+};
+use chrono::{Duration, Utc};
+use open_compliance_connectors::{
+    hr_roster::{self, Person, Roster, Status},
+    training_roster::{self, TrainingSnapshot},
+};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use super::{
+    COLLECTED, SCREENING_IMPORTED, SETUP_NOTE, TRAINING_IMPORTED,
+    rules::{
+        ACCEPTED_OUTCOMES, BACKGROUND_CHECK_BEFORE_START, EXEMPT_ROLES_OR_COUNTRIES, LOOKBACK_DAYS,
+        MATCH_KEY, MAX_UNMATCHED_RECORDS, RECURRENCE_DAYS, Receipt, SELECTED_TRAINING_CONTENT,
+        START_DATE_TOLERANCE_DAYS, TRAINING_COMPLETED_ANNUALLY, TRAINING_COMPLETED_ON_HIRE,
+        TRAINING_DUE_DAYS,
+    },
+};
+use crate::{
+    access::{self, Role},
+    capabilities::Preset,
+    connector_contract::{Outcome as ContractOutcome, Provider, portable},
+    control_register::starter_controls::library,
+    test_catalog::{
+        replay_judges, replayable_rules,
+        tests::{app, get, post},
+    },
+};
+
+const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
+const ROUTER_ORIGIN: &str = "http://127.0.0.1:3000";
+
+async fn pool() -> PgPool {
+    crate::test_support::connect_and_migrate_env(DATABASE).await
+}
+
+async fn sign_in_with_presets(
+    pool: &PgPool,
+    deployment: &Router,
+    workspace: &str,
+    member: &str,
+    role: Role,
+    presets: &[Preset],
+) -> String {
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
+        .await
+        .unwrap();
+    if !presets.is_empty() {
+        sqlx::query(
+            "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(workspace)
+        .bind(member)
+        .bind(presets)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    let response = deployment
+        .clone()
+        .oneshot(
+            Request::post("/api/session")
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "code": code }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    response.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+async fn put_json(
+    deployment: &Router,
+    path: &str,
+    cookie: &str,
+    body: Value,
+) -> (StatusCode, Value) {
+    let response = deployment
+        .clone()
+        .oneshot(
+            Request::put(path)
+                .header(header::COOKIE, cookie)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+}
+
+async fn raw_request(
+    deployment: &Router,
+    method: Method,
+    path: &str,
+    cookie: Option<&str>,
+    origin: Option<&str>,
+    content_type: Option<&str>,
+    body: Body,
+) -> (StatusCode, Vec<u8>) {
+    let mut builder = Request::builder().method(method).uri(path);
+    if let Some(cookie) = cookie {
+        builder = builder.header(header::COOKIE, cookie);
+    }
+    if let Some(origin) = origin {
+        builder = builder.header(header::ORIGIN, origin);
+    }
+    if let Some(content_type) = content_type {
+        builder = builder.header(header::CONTENT_TYPE, content_type);
+    }
+    let response = deployment
+        .clone()
+        .oneshot(builder.body(body).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .unwrap()
+        .to_vec();
+    (status, bytes)
+}
+
+async fn activate_iso_27001(deployment: &Router, cookie: &str, workspace: &str, member: &str) {
+    let (status, body) = post(
+        deployment,
+        "/api/framework-packs/shipped/iso-iec-27001/2022/activation",
+        cookie,
+        json!({
+            "workspaceId": workspace,
+            "memberId": member,
+            "requestId": "activate-iso-27001",
+            "active": true,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+async fn export_check(
+    deployment: &Router,
+    cookie: &str,
+    workspace: &str,
+    check_id: &str,
+) -> (Vec<u8>, String) {
+    let response = deployment
+        .clone()
+        .oneshot(
+            Request::post(format!("/api/checks/{check_id}/connector-record"))
+                .header(header::COOKIE, cookie)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "workspaceId": workspace }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let digest = response.headers()["x-content-sha256"]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .unwrap()
+        .to_vec();
+    (bytes, digest)
+}
+
+async fn configure_all_settings(deployment: &Router, operator: &str) {
+    for (rule_id, key, value) in [
+        (
+            BACKGROUND_CHECK_BEFORE_START.id,
+            LOOKBACK_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 90}}),
+        ),
+        (
+            BACKGROUND_CHECK_BEFORE_START.id,
+            START_DATE_TOLERANCE_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 5}}),
+        ),
+        (
+            BACKGROUND_CHECK_BEFORE_START.id,
+            ACCEPTED_OUTCOMES.key,
+            json!({"state": "operator", "value": {"kind": "names", "names": ["clear"]}}),
+        ),
+        (
+            BACKGROUND_CHECK_BEFORE_START.id,
+            EXEMPT_ROLES_OR_COUNTRIES.key,
+            json!({"state": "none"}),
+        ),
+        (
+            BACKGROUND_CHECK_BEFORE_START.id,
+            MATCH_KEY.key,
+            json!({"state": "operator", "value": {"kind": "label", "label": "work_email"}}),
+        ),
+        (
+            BACKGROUND_CHECK_BEFORE_START.id,
+            MAX_UNMATCHED_RECORDS.key,
+            json!({"state": "operator", "value": {"kind": "count", "count": 1}}),
+        ),
+        (
+            TRAINING_COMPLETED_ON_HIRE.id,
+            LOOKBACK_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 90}}),
+        ),
+        (
+            TRAINING_COMPLETED_ON_HIRE.id,
+            TRAINING_DUE_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 30}}),
+        ),
+        (
+            TRAINING_COMPLETED_ON_HIRE.id,
+            SELECTED_TRAINING_CONTENT.key,
+            json!({"state": "operator", "value": {"kind": "names", "names": ["Security Onboarding"]}}),
+        ),
+        (
+            TRAINING_COMPLETED_ON_HIRE.id,
+            EXEMPT_ROLES_OR_COUNTRIES.key,
+            json!({"state": "none"}),
+        ),
+        (
+            TRAINING_COMPLETED_ON_HIRE.id,
+            MAX_UNMATCHED_RECORDS.key,
+            json!({"state": "operator", "value": {"kind": "count", "count": 1}}),
+        ),
+        (
+            TRAINING_COMPLETED_ANNUALLY.id,
+            RECURRENCE_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 365}}),
+        ),
+        (
+            TRAINING_COMPLETED_ANNUALLY.id,
+            SELECTED_TRAINING_CONTENT.key,
+            json!({"state": "none"}),
+        ),
+        (
+            TRAINING_COMPLETED_ANNUALLY.id,
+            EXEMPT_ROLES_OR_COUNTRIES.key,
+            json!({"state": "none"}),
+        ),
+        (
+            TRAINING_COMPLETED_ANNUALLY.id,
+            MAX_UNMATCHED_RECORDS.key,
+            json!({"state": "operator", "value": {"kind": "count", "count": 1}}),
+        ),
+    ] {
+        let (status, saved) = put_json(
+            deployment,
+            &format!("/api/test-catalog/{rule_id}/settings/{key}"),
+            operator,
+            value,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{rule_id}/{key}: {saved}");
+    }
+}
+
+async fn seed_hr_roster(pool: &PgPool, workspace: &str, provider: Provider, people: Vec<Person>) {
+    let mut tx = pool.begin().await.unwrap();
+    hr_roster::record(
+        &mut tx,
+        workspace,
+        provider,
+        &Roster {
+            as_of: Utc::now() - Duration::minutes(5),
+            complete: true,
+            people,
+            sources: Vec::new(),
+            conflicts: Vec::new(),
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+fn hr_person(id: &str, email: &str, days_ago: i64) -> Person {
+    Person {
+        id: id.to_owned(),
+        status: Status::Active,
+        source_status: "Active".to_owned(),
+        start_date: Some((Utc::now() - Duration::days(days_ago)).date_naive()),
+        end_date: None,
+        work_email: Some(email.to_owned()),
+        manager_id: None,
+        department: Some("Engineering".to_owned()),
+        title: Some("Engineer".to_owned()),
+        sources: Vec::new(),
+        country: Some("US".to_owned()),
+        candidate_id: Some(format!("cand-{id}")),
+        screening: None,
+    }
+}
+
+#[test]
+fn connector_setup_doc_and_setup_note_explain_screening_connector_limitation() {
+    assert!(
+        SETUP_NOTE.contains("No direct pre-employment screening connector exists until a vendor confirms a read-only credential"),
+        "unexpected setup note: {SETUP_NOTE}"
+    );
+    let doc_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/connector-setup.md");
+    let doc = std::fs::read_to_string(&doc_path)
+        .unwrap_or_else(|err| panic!("failed to read {}: {err}", doc_path.display()));
+    assert!(
+        doc.contains("## People joins setup"),
+        "docs/connector-setup.md must contain ## People joins setup"
+    );
+    assert!(
+        doc.contains("No direct pre-employment screening connector exists until a vendor confirms a read-only credential"),
+        "docs/connector-setup.md must state the pre-employment screening vendor limitation"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn end_to_end_people_joins_run_pin_export_and_offline_replay() {
+    let pool = pool().await;
+    let deployment = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let operator =
+        sign_in_with_presets(&pool, &deployment, &workspace, "priya", Role::Operator, &[]).await;
+
+    // 1. Fresh workspace reports not_configured and explicit setupNote.
+    let (status, initial) = get(&deployment, "/api/people-joins", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{initial}");
+    assert_eq!(initial["health"], "not_configured");
+    assert_eq!(initial["setupNote"], SETUP_NOTE);
+    assert!(initial["hrRosterSources"].is_null());
+    assert!(initial["latestScreeningImport"].is_null());
+    assert!(initial["latestTrainingImport"].is_null());
+
+    // 2. Seed synthetic multi-HR roster (BambooHR joiner + Deel tenured active person).
+    seed_hr_roster(
+        &pool,
+        &workspace,
+        Provider::Bamboohr,
+        vec![hr_person("bhr-1", "alice@northwind.example", 20)],
+    )
+    .await;
+    seed_hr_roster(
+        &pool,
+        &workspace,
+        Provider::Deel,
+        vec![hr_person("deel-1", "veteran@northwind.example", 420)],
+    )
+    .await;
+
+    // 3. Activate ISO 27001 and adopt background-checks & awareness-training starter controls.
+    activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
+    let shipped = library::shipped().unwrap();
+    let (status, adopted) = post(
+        &deployment,
+        "/api/starter-controls/adoptions",
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "adopt-people-joins-controls",
+            "libraryVersion": shipped.version,
+            "packs": [{"framework": "iso-iec-27001", "edition": "2022"}],
+            "entryIds": ["background-checks", "awareness-training"],
+            "ownerMemberId": "priya",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{adopted}");
+    let created = adopted["adoption"]["created"].as_array().unwrap();
+    let bg_control_id = created
+        .iter()
+        .find(|item| item["entryId"] == "background-checks")
+        .unwrap()["controlId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let training_control_id = created
+        .iter()
+        .find(|item| item["entryId"] == "awareness-training")
+        .unwrap()["controlId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // 4. Configure all 3 rules' operator settings.
+    configure_all_settings(&deployment, &operator).await;
+
+    // 5. Upload screening CSV (with sensitive extra columns that MUST be discarded) and training CSV.
+    let today = Utc::now().date_naive();
+    let screened_on = today - Duration::days(22);
+    let trained_on = today - Duration::days(15);
+    let annual_on = today - Duration::days(30);
+    let pii_sentinel = "SENSITIVE_SSN_DO_NOT_STORE_987654321";
+
+    let screening_csv = format!(
+        "work_email,ssn,personal_email,report_url,record_id,status,outcome_category,completed_on\n\
+         alice@northwind.example,{pii_sentinel},private@personal.invalid,https://vendor.invalid/r1,chk-001,completed,clear,{screened_on}\n"
+    );
+    let (status, screening_resp) = post(
+        &deployment,
+        "/api/people-joins/screening-imports",
+        &operator,
+        json!({
+            "sourceKind": "screening_csv",
+            "sourceName": "Checkr Q1 export",
+            "fileName": "checkr-q1.csv",
+            "complete": true,
+            "csv": screening_csv,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{screening_resp}");
+    assert_eq!(screening_resp["import"]["recordCount"], 1);
+    assert!(!screening_resp.to_string().contains(pii_sentinel));
+
+    let training_csv = format!(
+        "work_email,ssn,enrollment_id,campaign_name,status,completed_on\n\
+         alice@northwind.example,{pii_sentinel},enr-1,Security Onboarding,Completed,{trained_on}\n\
+         veteran@northwind.example,{pii_sentinel},enr-2,Annual Security 2026,Completed,{annual_on}\n"
+    );
+    let (status, training_raw) = raw_request(
+        &deployment,
+        Method::POST,
+        "/api/people-joins/training-imports?sourceName=KnowBe4%20CSV&fileName=kb4.csv",
+        Some(&operator),
+        Some(ROUTER_ORIGIN),
+        Some("text/csv"),
+        Body::from(training_csv),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&training_raw)
+    );
+    let training_resp: Value = serde_json::from_slice(&training_raw).unwrap();
+    assert_eq!(training_resp["import"]["recordCount"], 2);
+    assert_eq!(training_resp["import"]["sourceKind"], "knowbe4_csv");
+
+    // Before the first run, workspace has HR roster + imports => health is "configured".
+    let (status, before_run) = get(&deployment, "/api/people-joins", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{before_run}");
+    assert_eq!(before_run["health"], "configured");
+    assert_eq!(before_run["hrRosterSources"]["complete"], true);
+
+    // 6. Run all 3 people-joins checks synchronously.
+    let (status, run_resp) = post(&deployment, "/api/people-joins/runs", &operator, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{run_resp}");
+    assert_eq!(run_resp["backgroundCheck"]["outcome"], "passed");
+    assert_eq!(run_resp["trainingOnHire"]["outcome"], "passed");
+    assert_eq!(run_resp["trainingAnnual"]["outcome"], "passed");
+    let run_id = run_resp["run"]["id"].as_str().unwrap().to_owned();
+    let bg_check_id = run_resp["backgroundCheck"]["checkId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let hire_check_id = run_resp["trainingOnHire"]["checkId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let annual_check_id = run_resp["trainingAnnual"]["checkId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // After a clean run, health is verified and all 3 activity events were recorded.
+    let (status, after_run) = get(&deployment, "/api/people-joins", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{after_run}");
+    assert_eq!(after_run["health"], "verified");
+    assert_eq!(after_run["latestRun"]["id"], run_id.as_str());
+
+    for event_kind in [SCREENING_IMPORTED, TRAINING_IMPORTED, COLLECTED] {
+        let written: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind = $2",
+        )
+        .bind(&workspace)
+        .bind(event_kind)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(written, 1, "expected 1 {event_kind} event");
+    }
+
+    // 7. Read sanitized run detail & replay Receipt offline bit-for-bit; verify ZERO PII stored.
+    let (status, run_detail) = get(
+        &deployment,
+        &format!("/api/people-joins/runs/{run_id}"),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{run_detail}");
+    assert!(!run_detail.to_string().contains(pii_sentinel));
+    let receipt: Receipt = serde_json::from_value(run_detail["receipt"].clone()).unwrap();
+    let replayed = receipt.replay();
+    assert_eq!(
+        portable::export(&workspace, &replayed.background_check)
+            .unwrap()
+            .check_id,
+        bg_check_id
+    );
+    assert_eq!(
+        portable::export(&workspace, &replayed.training_on_hire)
+            .unwrap()
+            .check_id,
+        hire_check_id
+    );
+    assert_eq!(
+        portable::export(&workspace, &replayed.training_annual)
+            .unwrap()
+            .check_id,
+        annual_check_id
+    );
+
+    let db_screening_text: String = sqlx::query_scalar(
+        "SELECT records::text FROM people_joins_screening_imports WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!db_screening_text.contains(pii_sentinel));
+    assert!(!db_screening_text.contains("personal.invalid"));
+    assert!(!db_screening_text.contains("vendor.invalid"));
+
+    // 8. Pin checks to background-checks and awareness-training controls.
+    for (control_id, check_id, expected_revision) in [
+        (&bg_control_id, &bg_check_id, 1),
+        (&training_control_id, &hire_check_id, 1),
+        (&training_control_id, &annual_check_id, 1),
+    ] {
+        let (status, review) = get(
+            &deployment,
+            &format!("/api/checks/{check_id}/review"),
+            &operator,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{review}");
+        let digest = review["evidenceRevisionDigest"].as_str().unwrap();
+        let (status, link) = post(
+            &deployment,
+            &format!("/api/controls/{control_id}/evidence-links"),
+            &operator,
+            json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "expectedRevision": expected_revision,
+                "checkId": check_id,
+                "evidenceRevisionDigest": digest,
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{control_id}/{check_id}: {link}");
+        assert_eq!(link["link"]["result"], "passed");
+    }
+
+    // 9. Export all 3 checks via /api/checks/{id}/connector-record and verify offline!
+    let rules: Vec<_> = replayable_rules().collect();
+    let judges = replay_judges();
+    for check_id in [&bg_check_id, &hire_check_id, &annual_check_id] {
+        let (bytes, digest) = export_check(&deployment, &operator, &workspace, check_id).await;
+        let verified = portable::verify_judged(
+            bytes.as_slice(),
+            &digest,
+            rules.iter().copied(),
+            &judges,
+        )
+        .unwrap();
+        assert_eq!(verified.check_id, check_id.as_str());
+        assert_eq!(verified.outcome, ContractOutcome::Passed);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn failure_boundaries_unparseable_upload_empty_training_disconnected_hr_and_incomplete_knowbe4()
+{
+    let pool = pool().await;
+    let deployment = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let operator =
+        sign_in_with_presets(&pool, &deployment, &workspace, "priya", Role::Operator, &[]).await;
+
+    configure_all_settings(&deployment, &operator).await;
+    seed_hr_roster(
+        &pool,
+        &workspace,
+        Provider::Bamboohr,
+        vec![
+            hr_person("bhr-1", "alice@northwind.example", 20),
+            hr_person("bhr-2", "veteran@northwind.example", 420),
+        ],
+    )
+    .await;
+
+    let today = Utc::now().date_naive();
+    let screened_on = today - Duration::days(22);
+
+    // 1. Valid screening import succeeds; unparseable upload returns 400 without leaking cell
+    //    values or clobbering the prior valid import.
+    let (status, valid_screening) = post(
+        &deployment,
+        "/api/people-joins/screening-imports",
+        &operator,
+        json!({
+            "sourceKind": "screening_csv",
+            "sourceName": "Checkr valid",
+            "csv": format!("work_email,status,outcome_category,completed_on\nalice@northwind.example,completed,clear,{screened_on}\n"),
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{valid_screening}");
+    let valid_import_id = valid_screening["import"]["id"].as_str().unwrap().to_owned();
+
+    let leak_sentinel = "SECRET_UNPARSEABLE_CELL_42";
+    let (status, bad_screening) = post(
+        &deployment,
+        "/api/people-joins/screening-imports",
+        &operator,
+        json!({
+            "sourceKind": "screening_csv",
+            "sourceName": "Checkr corrupt",
+            "csv": format!("work_email,status,outcome_category,completed_on\nalice@northwind.example,completed,clear,{leak_sentinel}\n"),
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{bad_screening}");
+    assert_eq!(bad_screening["error"], "people_joins_import_invalid");
+    assert_eq!(bad_screening["detail"]["reason"], "invalid_date");
+    assert_eq!(bad_screening["detail"]["row"], 2);
+    assert!(!bad_screening.to_string().contains(leak_sentinel));
+
+    let (status, state_after_bad) = get(&deployment, "/api/people-joins", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{state_after_bad}");
+    assert_eq!(
+        state_after_bad["latestScreeningImport"]["id"],
+        valid_import_id.as_str()
+    );
+
+    // 2. Empty training source (no imports and no API snapshots): background check passes while
+    //    both training checks record insufficient_evidence (source_unavailable), and health stays
+    //    verified (never degraded/revoked).
+    let (status, run_no_training) =
+        post(&deployment, "/api/people-joins/runs", &operator, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{run_no_training}");
+    assert_eq!(run_no_training["backgroundCheck"]["outcome"], "passed");
+    assert_eq!(
+        run_no_training["trainingOnHire"]["outcome"],
+        "insufficient_evidence"
+    );
+    assert_eq!(
+        run_no_training["trainingAnnual"]["outcome"],
+        "insufficient_evidence"
+    );
+    let (_, status_after) = get(&deployment, "/api/people-joins", &operator).await;
+    assert_eq!(status_after["health"], "verified");
+
+    // 3. Valid manual training import + incomplete/anonymized KnowBe4 API snapshot:
+    //    on-hire passes (manual CSV only), annual fails closed (incomplete KnowBe4 snapshot)!
+    let trained_on = today - Duration::days(15);
+    let annual_on = today - Duration::days(30);
+    let (status, _) = post(
+        &deployment,
+        "/api/people-joins/training-imports",
+        &operator,
+        json!({
+            "sourceKind": "knowbe4_csv",
+            "sourceName": "KnowBe4 manual export",
+            "csv": format!(
+                "work_email,campaign_name,status,completed_on\n\
+                 alice@northwind.example,Security Onboarding,completed,{trained_on}\n\
+                 veteran@northwind.example,Annual Security,completed,{annual_on}\n"
+            ),
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let mut tx = pool.begin().await.unwrap();
+    training_roster::record(
+        &mut tx,
+        &workspace,
+        Provider::Knowbe4,
+        &TrainingSnapshot {
+            as_of: Utc::now(),
+            complete: false,
+            records: Vec::new(),
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let (status, run_incomplete_kb4) =
+        post(&deployment, "/api/people-joins/runs", &operator, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{run_incomplete_kb4}");
+    assert_eq!(run_incomplete_kb4["trainingOnHire"]["outcome"], "passed");
+    assert_eq!(
+        run_incomplete_kb4["trainingAnnual"]["outcome"],
+        "insufficient_evidence"
+    );
+
+    // 4. Disconnect BambooHR in connector_inventory -> all 3 checks report insufficient_evidence
+    //    because no active HR roster remains, while people-joins health stays verified.
+    sqlx::query(
+        "INSERT INTO connector_inventory
+             (workspace_id, provider, resources, disconnected_by_member_id, disconnected_at, updated_by_member_id)
+         VALUES ($1, 'bamboohr', ARRAY['northwind'], 'priya', statement_timestamp(), 'priya')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, run_hr_disconnected) =
+        post(&deployment, "/api/people-joins/runs", &operator, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{run_hr_disconnected}");
+    assert_eq!(
+        run_hr_disconnected["backgroundCheck"]["outcome"],
+        "insufficient_evidence"
+    );
+    assert_eq!(
+        run_hr_disconnected["trainingOnHire"]["outcome"],
+        "insufficient_evidence"
+    );
+    assert_eq!(
+        run_hr_disconnected["trainingAnnual"]["outcome"],
+        "insufficient_evidence"
+    );
+    let (_, status_disconnected) = get(&deployment, "/api/people-joins", &operator).await;
+    assert_eq!(status_disconnected["health"], "verified");
+    assert!(status_disconnected["hrRosterSources"].is_null());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn permission_cross_workspace_and_input_validation_boundaries() {
+    let pool = pool().await;
+    let deployment = app(&pool, None);
+    let ws_a = access::random_token().unwrap();
+    let ws_b = access::random_token().unwrap();
+
+    let admin_a =
+        sign_in_with_presets(&pool, &deployment, &ws_a, "admin-a", Role::Operator, &[]).await;
+    let admin_b =
+        sign_in_with_presets(&pool, &deployment, &ws_b, "admin-b", Role::Operator, &[]).await;
+
+    // Create a run in workspace A so we have a real run ID for cross-workspace testing.
+    let (status, created_run) =
+        post(&deployment, "/api/people-joins/runs", &admin_a, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{created_run}");
+    let run_id_a = created_run["run"]["id"].as_str().unwrap().to_owned();
+
+    let routes: [(Method, String); 5] = [
+        (Method::GET, "/api/people-joins".to_owned()),
+        (
+            Method::POST,
+            "/api/people-joins/screening-imports".to_owned(),
+        ),
+        (
+            Method::POST,
+            "/api/people-joins/training-imports".to_owned(),
+        ),
+        (Method::POST, "/api/people-joins/runs".to_owned()),
+        (Method::GET, format!("/api/people-joins/runs/{run_id_a}")),
+    ];
+
+    // 1. Unauthenticated callers receive 401 on every route.
+    for (method, path) in &routes {
+        let (status, _) = raw_request(
+            &deployment,
+            method.clone(),
+            path,
+            None,
+            Some(ROUTER_ORIGIN),
+            Some("application/json"),
+            if *method == Method::GET {
+                Body::empty()
+            } else {
+                Body::from("{}")
+            },
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{method} {path}");
+    }
+
+    // 2. External roles (Reviewer, Tester, Participant) and non-admin internal presets
+    //    (ComplianceManager, ControlOwner, Contributor) receive 403 role_not_allowed on every route.
+    let forbidden_cookies = [
+        (
+            "reviewer",
+            sign_in_with_presets(&pool, &deployment, &ws_a, "rev", Role::Reviewer, &[]).await,
+        ),
+        (
+            "tester",
+            sign_in_with_presets(&pool, &deployment, &ws_a, "tst", Role::Tester, &[]).await,
+        ),
+        (
+            "participant",
+            sign_in_with_presets(&pool, &deployment, &ws_a, "par", Role::Participant, &[]).await,
+        ),
+        (
+            "compliance_manager",
+            sign_in_with_presets(
+                &pool,
+                &deployment,
+                &ws_a,
+                "cm",
+                Role::Operator,
+                &[Preset::ComplianceManager],
+            )
+            .await,
+        ),
+        (
+            "control_owner",
+            sign_in_with_presets(
+                &pool,
+                &deployment,
+                &ws_a,
+                "co",
+                Role::Operator,
+                &[Preset::ControlOwner],
+            )
+            .await,
+        ),
+        (
+            "contributor",
+            sign_in_with_presets(
+                &pool,
+                &deployment,
+                &ws_a,
+                "ct",
+                Role::Operator,
+                &[Preset::Contributor],
+            )
+            .await,
+        ),
+    ];
+    for (label, cookie) in &forbidden_cookies {
+        for (method, path) in &routes {
+            let (status, bytes) = raw_request(
+                &deployment,
+                method.clone(),
+                path,
+                Some(cookie),
+                Some(ROUTER_ORIGIN),
+                Some("application/json"),
+                if *method == Method::GET {
+                    Body::empty()
+                } else {
+                    Body::from("{}")
+                },
+            )
+            .await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{label} {method} {path}");
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(body["error"], "role_not_allowed", "{label} {method} {path}");
+        }
+    }
+
+    // 3. Cross-workspace run read returns 404 with byte-identical body to a non-existent run ID.
+    let (other_status, other_body) = raw_request(
+        &deployment,
+        Method::GET,
+        &format!("/api/people-joins/runs/{run_id_a}"),
+        Some(&admin_b),
+        Some(ROUTER_ORIGIN),
+        None,
+        Body::empty(),
+    )
+    .await;
+    let (missing_status, missing_body) = raw_request(
+        &deployment,
+        Method::GET,
+        "/api/people-joins/runs/999999999",
+        Some(&admin_b),
+        Some(ROUTER_ORIGIN),
+        None,
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(other_status, StatusCode::NOT_FOUND);
+    assert_eq!(missing_status, StatusCode::NOT_FOUND);
+    assert_eq!(other_body, missing_body);
+    assert_eq!(other_body, br#"{"error":"not_found"}"#);
+
+    // 4. Malformed run IDs return 400 invalid_request.
+    for bad_id in ["abc", "0", "-1", "01"] {
+        let (status, body) = get(
+            &deployment,
+            &format!("/api/people-joins/runs/{bad_id}"),
+            &admin_a,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "bad_id={bad_id}: {body}");
+        assert_eq!(body["error"], "invalid_request");
+    }
+
+    // 5. Unsupported Content-Type on upload returns 415 unsupported_media_type.
+    let (status, bytes) = raw_request(
+        &deployment,
+        Method::POST,
+        "/api/people-joins/screening-imports",
+        Some(&admin_a),
+        Some(ROUTER_ORIGIN),
+        Some("text/plain"),
+        Body::from("hello"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body["error"], "unsupported_media_type");
+}

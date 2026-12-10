@@ -638,6 +638,15 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("audit_record_withdrawn", "Shared audit record withdrawn"),
     ("audit_record_access_denied", "Audit record access refused"),
     ("dsr_erasure_executed", "DSR erasure executed"),
+    (
+        "people_joins_screening_imported",
+        "Pre-employment screening import recorded",
+    ),
+    (
+        "people_joins_training_imported",
+        "Training completion import recorded",
+    ),
+    ("people_joins_collected", "People joins checks run"),
 ];
 
 /// Returns true when `kind` is a known `access_events.kind` value.
@@ -683,7 +692,7 @@ mod tests {
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
         let migration =
-            include_str!("../../../../migrations/0178_evidence_retention_redaction.sql");
+            include_str!("../../../../migrations/0180_people_joins_and_screening.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");

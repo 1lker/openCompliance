@@ -13,6 +13,8 @@ pub mod direct;
 
 pub use direct::{DirectMappings, Supported};
 
+use open_compliance_hr::people_joins;
+
 pub use crate::connector_contract::catalog::{CatalogRule, RuleVersion};
 use crate::{
     aws_connector::rules as aws,
@@ -596,6 +598,9 @@ pub const SHIPPED: &[CatalogRule] = &[
     deel::CATALOG,
     jira::CATALOG,
     linear::CATALOG,
+    people_joins::CATALOG[0],
+    people_joins::CATALOG[1],
+    people_joins::CATALOG[2],
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -674,6 +679,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(bitbucket::RULES)
     .chain(gitlab::RULES)
     .chain(gitlab::V1_RULES)
+    .chain(people_joins::RULES)
 }
 
 /// The settings each rule judges with, by rule. A rule with none has no Settings section.
@@ -711,6 +717,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(bitbucket::PARAMETERS)
         .chain(gitlab::PARAMETERS)
         .chain(pagerduty_connector::PARAMETERS)
+        .chain(people_joins::PARAMETERS)
 }
 
 /// The parameters of `rule_id`, or none.
@@ -734,6 +741,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(pagerduty_connector::PARAMETER_INPUTS)
         .chain(crate::jira::PARAMETER_INPUTS)
         .chain(crate::linear::PARAMETER_INPUTS)
+        .chain(people_joins::PARAMETER_INPUTS)
         .copied()
 }
 
@@ -786,6 +794,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(bitbucket::JUDGES)
         .chain(gitlab::JUDGES)
         .chain(pagerduty_connector::JUDGES)
+        .chain(people_joins::JUDGES)
         .collect()
 }
 

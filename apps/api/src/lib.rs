@@ -178,6 +178,12 @@ mod deel {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_hr::people_joins`, with the people-joins tests that drive the router.
+mod people_joins {
+    pub(crate) use open_compliance_hr::people_joins::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_jumpcloud::jumpcloud_connector`, with the JumpCloud tests that call handlers
 /// through the router's helper.
 mod jumpcloud_connector {
@@ -1137,6 +1143,11 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         linear::routes::read,
         linear::routes::run_now,
         linear::routes::configure_schedule,
+        people_joins::routes::status,
+        people_joins::routes::import_screening,
+        people_joins::routes::import_training,
+        people_joins::routes::run_checks,
+        people_joins::routes::read_run,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
@@ -3061,6 +3072,29 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/linear/schedule",
             route_guard::post(Members(ADMINISTER), linear::routes::configure_schedule),
+        )
+        .route(
+            "/people-joins",
+            route_guard::get(Members(ADMINISTER), people_joins::routes::status),
+        )
+        .route(
+            "/people-joins/screening-imports",
+            route_guard::post(Members(ADMINISTER), people_joins::routes::import_screening)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_3M)),
+        )
+        .route(
+            "/people-joins/training-imports",
+            route_guard::post(Members(ADMINISTER), people_joins::routes::import_training)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_3M)),
+        )
+        .route(
+            "/people-joins/runs",
+            route_guard::post(Members(ADMINISTER), people_joins::routes::run_checks)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/people-joins/runs/{id}",
+            route_guard::get(Members(ADMINISTER), people_joins::routes::read_run),
         )
         .route(
             "/connectors/inventory",

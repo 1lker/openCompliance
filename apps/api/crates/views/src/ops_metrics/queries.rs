@@ -38,7 +38,7 @@ pub struct NotificationAndAlertCounts {
 }
 
 /// Every connector provider in deterministic catalog order.
-pub const ALL_PROVIDERS: [Provider; 35] = [
+pub const ALL_PROVIDERS: [Provider; 36] = [
     Provider::Github,
     Provider::GoogleWorkspace,
     Provider::GoogleCloud,
@@ -74,6 +74,7 @@ pub const ALL_PROVIDERS: [Provider; 35] = [
     Provider::Deel,
     Provider::Jira,
     Provider::Linear,
+    Provider::PeopleJoins,
 ];
 
 fn clamp_non_negative(value: f64) -> f64 {
@@ -1906,7 +1907,21 @@ pub async fn connector_snapshots(
                (SELECT count(*)
                 FROM linear_sched
                 WHERE next_due_at <= statement_timestamp()
-                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))",
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+
+        SELECT 'people_joins'::text,
+               0.0::double precision,
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at)
+                   FROM people_joins_runs
+                   WHERE workspace_id <> $1 AND complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*)
+                FROM people_joins_runs
+                WHERE workspace_id <> $1 AND NOT complete),
+               0::bigint",
     )
     .bind(DEMO_WORKSPACE)
     .fetch_all(connection)

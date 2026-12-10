@@ -62,6 +62,7 @@ pub enum Provider {
     Deel,
     Jira,
     Linear,
+    PeopleJoins,
 }
 
 impl Provider {
@@ -102,6 +103,7 @@ impl Provider {
             Self::Deel => "deel",
             Self::Jira => "jira",
             Self::Linear => "linear",
+            Self::PeopleJoins => "people_joins",
         }
     }
 

@@ -633,7 +633,7 @@ fn entry(
         Provider::Jira => sources.jira_interval_hours,
         Provider::Linear => sources.linear_interval_hours,
         Provider::EmailDomain => sources.email_domain_interval_hours,
-        Provider::GoogleWorkspace | Provider::Slack => None,
+        Provider::GoogleWorkspace | Provider::Slack | Provider::PeopleJoins => None,
     };
     let cadence = match interval {
         Some(interval_hours) => Cadence::Scheduled { interval_hours },

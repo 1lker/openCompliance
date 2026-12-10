@@ -389,6 +389,7 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
             Provider::Deel,
             Provider::Jira,
             Provider::Linear,
+            Provider::PeopleJoins,
         ]
     );
     let google_only = assembled(
@@ -809,6 +810,7 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
             "deel",
             "jira",
             "linear",
+            "people_joins",
         ]
     );
     for provider in providers {

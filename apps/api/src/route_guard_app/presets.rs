@@ -452,6 +452,11 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/linear"),
         (Method::POST, "/api/connectors/linear/runs"),
         (Method::POST, "/api/connectors/linear/schedule"),
+        (Method::GET, "/api/people-joins"),
+        (Method::POST, "/api/people-joins/screening-imports"),
+        (Method::POST, "/api/people-joins/training-imports"),
+        (Method::POST, "/api/people-joins/runs"),
+        (Method::GET, "/api/people-joins/runs/1"),
         (Method::GET, "/api/members"),
         (Method::POST, "/api/members"),
         (Method::GET, "/api/audit-engagements"),
@@ -930,6 +935,7 @@ const BAMBOOHR: &str = "/api/connectors/bamboohr";
 const DEEL: &str = "/api/connectors/deel";
 const JIRA: &str = "/api/connectors/jira";
 const LINEAR: &str = "/api/connectors/linear";
+const PEOPLE_JOINS: &str = "/api/people-joins";
 const REVIEWS: &str = "/api/controls/1/reviews";
 const POLICY_TEMPLATES: &str = "/api/program/policies/templates";
 const VENDOR_QUESTIONS: &str = "/api/vendors/1/review-questions";
@@ -950,7 +956,7 @@ const RELEASE_LEGAL_HOLD: &str = "/api/retention/legal-holds/1/release";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 138] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 141] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1183,6 +1189,15 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 138] = [
     (Preset::Administrator, "GET", LINEAR, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", LINEAR, Pinned::Refused),
     (Preset::Contributor, "GET", LINEAR, Pinned::Refused),
+    // And People joins.
+    (Preset::Administrator, "GET", PEOPLE_JOINS, Pinned::Admitted),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        PEOPLE_JOINS,
+        Pinned::Refused,
+    ),
+    (Preset::Contributor, "GET", PEOPLE_JOINS, Pinned::Refused),
     // A control's reviews are read with the control: by whoever reads controls.
     (Preset::Administrator, "GET", REVIEWS, Pinned::Refused),
     (Preset::ControlOwner, "GET", REVIEWS, Pinned::Admitted),

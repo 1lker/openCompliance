@@ -1065,6 +1065,9 @@
       "scope": "Everyone who works for the organization, including contractors.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "people-joins-background-check-before-start@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1241,7 +1244,9 @@
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "yearly",
       "connectorTests": [
-        "knowbe4-training-completion@1"
+        "knowbe4-training-completion@1",
+        "people-joins-training-completed-on-hire@1",
+        "people-joins-training-completed-annually@1"
       ],
       "mappings": [
         {

@@ -180,6 +180,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Deel => ScopeKind::Organization,
         Provider::Jira => ScopeKind::Tenant,
         Provider::Linear => ScopeKind::Organization,
+        Provider::PeopleJoins => ScopeKind::Workspace,
     }
 }
 
@@ -775,6 +776,25 @@ impl Configured {
             })
             .collect();
         listed.push((Provider::Gitlab, Listed::Only(gitlab_scopes)));
+        let people_joins_scopes =
+            if open_compliance_hr::people_joins::store::has_workspace_activity(
+                connection, workspace,
+            )
+            .await?
+            {
+                names.insert(
+                    (
+                        Provider::PeopleJoins.as_str(),
+                        ScopeKind::Workspace,
+                        open_compliance_hr::people_joins::rules::TARGET_ID.to_owned(),
+                    ),
+                    open_compliance_hr::people_joins::rules::TARGET_NAME.to_owned(),
+                );
+                BTreeSet::from([open_compliance_hr::people_joins::rules::TARGET_ID.to_owned()])
+            } else {
+                BTreeSet::new()
+            };
+        listed.push((Provider::PeopleJoins, Listed::Only(people_joins_scopes)));
         let ado =
             azure_devops_scopes(connection, workspace, &platforms.azure_devops, &mut names).await?;
         let (bitbucket_workspace, bitbucket_repositories) =

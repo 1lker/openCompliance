@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 138] {
+fn writers() -> [Writer; 141] {
     [
         Writer {
             name: "record a remediation fix",
@@ -1270,6 +1270,39 @@ fn writers() -> [Writer; 138] {
             path: "/api/audit-engagements/1/risk-snapshots/1",
             body: |_, _| json!({}),
             event: Some("audit_risk_snapshot_removed"),
+        },
+        Writer {
+            name: "import pre-employment screening records",
+            method: Method::POST,
+            path: "/api/people-joins/screening-imports",
+            body: |_, _| {
+                json!({
+                    "sourceKind": "screening_csv",
+                    "sourceName": "Checkr export",
+                    "csv": "work_email,status,outcome_category,completed_on\nalice@example.test,completed,clear,2026-01-10\n",
+                })
+            },
+            event: Some(crate::people_joins::SCREENING_IMPORTED),
+        },
+        Writer {
+            name: "import training completion records",
+            method: Method::POST,
+            path: "/api/people-joins/training-imports",
+            body: |_, _| {
+                json!({
+                    "sourceKind": "knowbe4_csv",
+                    "sourceName": "KnowBe4 export",
+                    "csv": "work_email,content_name,status,completed_on\nalice@example.test,Security Basics,completed,2026-01-12\n",
+                })
+            },
+            event: Some(crate::people_joins::TRAINING_IMPORTED),
+        },
+        Writer {
+            name: "run people-joins checks",
+            method: Method::POST,
+            path: "/api/people-joins/runs",
+            body: |_, _| json!({}),
+            event: Some(crate::people_joins::COLLECTED),
         },
     ]
 }
