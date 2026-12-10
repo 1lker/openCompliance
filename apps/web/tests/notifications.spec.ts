@@ -3,7 +3,6 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
-import { notifications } from "./support/toast";
 
 type Notifications = components["schemas"]["Notifications"];
 type Delivery = components["schemas"]["Delivery"];
@@ -416,7 +415,7 @@ test("clears the status filter and keeps pagination in sync when a retried test 
   await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/settings/notifications?after=30");
 
   await page.getByRole("button", { name: "Send test" }).click();
-  const retry = notifications(page).getByRole("button", { name: "Retry" });
+  const retry = page.getByRole("button", { name: "Retry" });
   await expect(retry).toBeVisible();
 
   await retry.click();

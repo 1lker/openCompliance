@@ -523,13 +523,20 @@ pub(super) fn leavers_result<'a>(
             description,
         );
     };
-    let source = shared::source_name(recorded.provider);
+    let source = recorded.source_label();
     let grace = shared::grace_days(settings);
     let today = reading.finished_at.date_naive();
-    let evaluation = shared::evaluate(&accounts, &recorded.roster.people, grace, today);
+    let evaluation = shared::evaluate_with_conflicts(
+        &accounts,
+        &recorded.roster.people,
+        &recorded.roster.conflicts,
+        grace,
+        today,
+    );
     let count = |standing: Standing| evaluation.count(|found| found == standing);
     let total = evaluation.leavers.len();
     let undecided = evaluation.count(Standing::undecided);
+    let conflicts = recorded.roster.conflicts.len();
     let judged = evaluation.count(Standing::passes) + count(Standing::ActiveAfterGrace);
     let waiting = count(Standing::GraceNotSet);
     let active_without_email = accounts
@@ -559,20 +566,36 @@ pub(super) fn leavers_result<'a>(
     if active_without_email > 0 {
         coverage = coverage.and(true, CoverageReason::MissingPermission);
     }
+    let outcome = if evaluation.outcome != Outcome::Failed && conflicts > 0 {
+        Outcome::InsufficientEvidence
+    } else {
+        evaluation.outcome
+    };
 
-    let mut facts: Vec<Observation> = reading.plan_observation().into_iter().collect();
-    facts.push(shared::roster_fact(recorded, reading.finished_at));
-    facts.push(observation(
-        reading,
-        "summary".to_owned(),
-        "People who left",
+    let summary_detail = if conflicts == 0 {
         format!(
             "{judged} of {total} people who left were judged. No account: {}. Deactivated account: {}. Account still active after the grace days: {}. Not due yet: {}. Undecided: {undecided}.",
             count(Standing::NoAccount),
             count(Standing::Inactive(())),
             count(Standing::ActiveAfterGrace),
             count(Standing::NotDue),
-        ),
+        )
+    } else {
+        format!(
+            "{judged} of {total} people who left were judged. No account: {}. Deactivated account: {}. Account still active after the grace days: {}. Not due yet: {}. Undecided: {undecided}. Conflicting HR records: {conflicts}.",
+            count(Standing::NoAccount),
+            count(Standing::Inactive(())),
+            count(Standing::ActiveAfterGrace),
+            count(Standing::NotDue),
+        )
+    };
+    let mut facts: Vec<Observation> = reading.plan_observation().into_iter().collect();
+    facts.push(shared::roster_fact(recorded, reading.finished_at));
+    facts.push(observation(
+        reading,
+        "summary".to_owned(),
+        "People who left",
+        summary_detail,
         format!("{SOURCE} and the {source} people roster"),
     ));
     if waiting > 0 {
@@ -614,30 +637,53 @@ pub(super) fn leavers_result<'a>(
             SOURCE.to_owned(),
         ));
     }
-    if total == 0 {
-        facts.push(shared::nobody_left_fact(source, reading.finished_at));
+    if total == 0 && conflicts == 0 {
+        facts.push(shared::nobody_left_fact(&source, reading.finished_at));
     }
+    let conflict_facts =
+        crate::hr_roster::conflict_observations(&recorded.roster.conflicts, reading.finished_at);
     let description = format!(
         "Slack accounts of the {total} people who left, from the {source} roster, in Slack {team_name}."
     );
-    let inputs = serde_json::to_value(shared::LeaverInputs::of(&evaluation)).unwrap_or_default();
-    shared::fit_within_export(workspace, total, |kept| {
+    let inputs = serde_json::to_value(shared::LeaverInputs::of_with_conflicts(
+        &evaluation,
+        conflicts,
+    ))
+    .unwrap_or_default();
+    let failing_count = evaluation
+        .leavers
+        .iter()
+        .take_while(|leaver| leaver.standing.order() == 0)
+        .count();
+    let listable_total = total + conflict_facts.len();
+    shared::fit_within_export(workspace, listable_total, |kept| {
+        let kept_failing = kept.min(failing_count);
+        let kept_conflicts = (kept - kept_failing).min(conflict_facts.len());
+        let kept_rest = kept - kept_failing - kept_conflicts;
+        let kept_leavers = kept_failing + kept_rest;
+
         let mut observations = facts.clone();
-        observations.extend(
-            evaluation.leavers[..kept]
-                .iter()
-                .map(|leaver| leaver_fact(reading, source, grace, today, leaver)),
-        );
-        if kept < total {
+        observations.extend(conflict_facts[..kept_conflicts].iter().cloned());
+        if kept_conflicts < conflict_facts.len() {
+            observations.push(shared::unlisted_conflicts_fact(
+                conflict_facts.len() - kept_conflicts,
+                reading.finished_at,
+            ));
+        }
+        observations.extend(evaluation.leavers[..kept_leavers].iter().map(|leaver| {
+            let person_source = leaver.person.source_label(recorded.provider);
+            leaver_fact(reading, &person_source, grace, today, leaver)
+        }));
+        if kept_leavers < total {
             observations.push(shared::unlisted_leavers_fact(
-                total - kept,
-                source,
+                total - kept_leavers,
+                &source,
                 reading.finished_at,
             ));
         }
         CheckResult::new(
             reading.collection(LEAVERS_DEACTIVATED, coverage.clone()),
-            evaluation.outcome,
+            outcome,
             observations,
             description.clone(),
         )

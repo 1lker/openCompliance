@@ -892,7 +892,7 @@ Each run keeps a receipt with everything the rule read: the roster and exclusion
 
 ## Rippling setup
 
-The Rippling connector reads one Rippling company's people roster and the devices Rippling IT manages. From the roster it lists the joiners and leavers of any period an operator chooses, and it runs two checks: from the devices, every managed, active device on a platform in scope reports its disk encrypted and has synced with device management recently; from the workers, every worker who left has an end date recorded. It reads with an API token that holds only read scopes and writes nothing to Rippling. Each run also records the roster in the common people roster of the workspace, which the people tests of other connectors read, such as the Google Workspace leaver test; a run that read the roster in part records it as read in part, so those tests decide nothing until a later run reads it in full. Only one HR connector (Rippling, BambooHR, or Deel) may be configured per workspace at a time: configuring two HR connectors for the same workspace is refused at startup, and if two non-disconnected HR providers have rosters recorded for a workspace, every downstream check fails closed (`insufficient_evidence`) until the unused HR connector is disconnected on **Connectors**.
+The Rippling connector reads one Rippling company's people roster and the devices Rippling IT manages. From the roster it lists the joiners and leavers of any period an operator chooses, and it runs two checks: from the devices, every managed, active device on a platform in scope reports its disk encrypted and has synced with device management recently; from the workers, every worker who left has an end date recorded. It reads with an API token that holds only read scopes and writes nothing to Rippling. Each run also records the roster in the common people roster of the workspace, which the people tests of other connectors read, such as the Google Workspace leaver test; a run that read the roster in part records it as read in part, so those tests decide nothing until a later run reads it in full. Multiple HR connectors (`Rippling`, `BambooHR`, and `Deel`) may be connected for the same workspace at the same time — for example employees in Rippling and contractors in Deel. Open Compliance composes all connected, non-disconnected HR rosters into one shared people roster (`hr_rosters`) for every downstream offboarding, account-linking, policy-distribution, and people-joins check: disjoint work emails carry per-person HR source provenance, an active record overrides a leaver record for the same work email across systems, and any conflicting statuses, dates, attributes, or incomplete connected HR sources fail closed (`insufficient_evidence`) until resolved or until an unused HR connector is disconnected on **Connectors** (`POST /api/connectors/inventory/{provider}/disconnect`).
 
 ### Create the API token
 
@@ -2626,14 +2626,16 @@ Open Compliance inspects token scopes via `GET /api/v4/personal_access_tokens/se
 
 The BambooHR connector reads one BambooHR company's unfiltered employee directory (`GET /api/v1/employees?fields=workEmail,hireDate,terminationDate,departmentName,reportsToId&page[limit]=2500`), publishes the people roster to the workspace's shared HR roster (`hr_rosters`) for all downstream offboarding and account-linking checks, lists joiners and leavers for any period an operator chooses, and runs **BambooHR people roster is complete and current** (`bamboohr.roster-complete@1`). It issues read-only `GET` requests only, keeps zero personal PII (`homeEmail`, `birthDate`, `addressLine1`, `payRate`, `ssn`), requires shared OIDC sign-in, and is unavailable in public demo mode.
 
-### Single active HR source
+### Combining multiple HR sources
 
-Open Compliance supports strictly **one active HR source per workspace** (Rippling, BambooHR, or Deel). Configuring two or more HR connectors for the same workspace is refused at startup and reported by `check-deployment` and **Setup check**. If two non-disconnected HR providers have rows in `hr_rosters` for the same workspace, every downstream offboarding and account-linking check fails closed (`insufficient_evidence`) until the unused HR provider is disconnected — it never picks one over the other. Merging populations across two simultaneously active HR systems is not supported.
+A workspace may connect **one or more HR connectors** (`Rippling`, `BambooHR`, and `Deel`) at the same time — for example employees in BambooHR and contractors in Deel. Open Compliance composes all connected, non-disconnected HR rosters into one shared people roster (`hr_rosters`) for every downstream offboarding, account-linking, policy-distribution, and people-joins check:
 
-To switch HR providers for a workspace:
-1. Either disconnect the old HR connector on **Connectors** first, **or** replace (do not leave both sets of) the server's `OPEN_COMPLIANCE_{RIPPLING,BAMBOOHR,DEEL}_*` environment variables with the new HR connector's settings before restarting (leaving two HR connectors configured for the same workspace refuses startup).
-2. Connect and run the new HR connector.
-3. If the previous HR connector was not disconnected before swapping server settings, open **Connectors** and click **Disconnect** on the previous HR connector (Open Compliance keeps any unconfigured HR provider that still has an active roster row disconnectable on **Connectors** until cleared). Once disconnected, downstream checks immediately read only the new active HR roster.
+- People with disjoint work emails are included with their HR source provenance; every check's evidence names which HR system(s) a person came from.
+- When the same work email appears in two connected HR systems, a person is treated as a leaver only when **no** connected HR system shows them active (active overrides leaver across systems).
+- Conflicting statuses (such as active vs not started), conflicting start dates, conflicting leaver end dates, unmapped statuses, or duplicate work emails are never guessed — they are recorded as conflicts so checks fail closed (`insufficient_evidence`) until resolved.
+- If any connected HR connector has not yet collected a complete roster, downstream checks fail closed naming the incomplete HR source until it collects cleanly or is disconnected on **Connectors**.
+
+To retire an old HR connector, disconnect it on **Connectors** (`POST /api/connectors/inventory/{provider}/disconnect`). Once disconnected, downstream checks immediately stop reading its roster rows while preserving historical checks and receipts.
 
 ### Credentials, scopes, and read-only verification
 
@@ -2683,14 +2685,16 @@ Every run stores a full receipt (`bamboohr_runs.receipt`, with no credentials or
 
 The Deel connector reads one Deel organization's unfiltered people directory (`GET /rest/people?offset={offset}` against `https://api.letsdeel.com`), publishes the people roster to the workspace's shared HR roster (`hr_rosters`) for all downstream offboarding and account-linking checks, lists joiners and leavers for any period an operator chooses, and runs **Deel people roster is complete and current** (`deel.roster-complete@1`). It issues read-only `GET` requests only, discards all personal PII (`personal` email addresses, `birth_date`, `addresses`, `payment`, `nationalities`, `additional_details`) immediately at decode time, requires shared OIDC sign-in, and is unavailable in public demo mode.
 
-### Single active HR source
+### Combining multiple HR sources
 
-Open Compliance supports strictly **one active HR source per workspace** (Rippling, BambooHR, or Deel). Configuring two or more HR connectors for the same workspace is refused at startup and reported by `check-deployment` and **Setup check**. If two non-disconnected HR providers have rows in `hr_rosters` for the same workspace, every downstream offboarding and account-linking check fails closed (`insufficient_evidence`) until the unused HR provider is disconnected — it never picks one over the other. Merging populations across two simultaneously active HR systems is not supported.
+A workspace may connect **one or more HR connectors** (`Rippling`, `BambooHR`, and `Deel`) at the same time — for example employees in BambooHR and contractors in Deel. Open Compliance composes all connected, non-disconnected HR rosters into one shared people roster (`hr_rosters`) for every downstream offboarding, account-linking, policy-distribution, and people-joins check:
 
-To switch HR providers for a workspace:
-1. Either disconnect the old HR connector on **Connectors** first, **or** replace (do not leave both sets of) the server's `OPEN_COMPLIANCE_{RIPPLING,BAMBOOHR,DEEL}_*` environment variables with the new HR connector's settings before restarting (leaving two HR connectors configured for the same workspace refuses startup).
-2. Connect and run the new HR connector.
-3. If the previous HR connector was not disconnected before swapping server settings, open **Connectors** and click **Disconnect** on the previous HR connector (Open Compliance keeps any unconfigured HR provider that still has an active roster row disconnectable on **Connectors** until cleared). Once disconnected, downstream checks immediately read only the new active HR roster.
+- People with disjoint work emails are included with their HR source provenance; every check's evidence names which HR system(s) a person came from.
+- When the same work email appears in two connected HR systems, a person is treated as a leaver only when **no** connected HR system shows them active (active overrides leaver across systems).
+- Conflicting statuses (such as active vs not started), conflicting start dates, conflicting leaver end dates, unmapped statuses, or duplicate work emails are never guessed — they are recorded as conflicts so checks fail closed (`insufficient_evidence`) until resolved.
+- If any connected HR connector has not yet collected a complete roster, downstream checks fail closed naming the incomplete HR source until it collects cleanly or is disconnected on **Connectors**.
+
+To retire an old HR connector, disconnect it on **Connectors** (`POST /api/connectors/inventory/{provider}/disconnect`). Once disconnected, downstream checks immediately stop reading its roster rows while preserving historical checks and receipts.
 
 ### Organization API token, Read-only preset scopes, and CDD requirements
 
@@ -3141,3 +3145,52 @@ The Snyk connector reads accessible Snyk organizations, imported repository targ
 | `OPEN_COMPLIANCE_SNYK_ORG_ID` | Optional | Canonical Snyk organization UUID to pin one organization; omit to discover all accessible organizations |
 
 With Docker Compose, `compose.yaml` forwards all four variables and `compose.snyk.yaml` mounts the token file read-only at `/run/secrets/snyk_api_token`. Open Compliance stores test settings independently per rule, so configure `scan_window_days` (and optional `in_scope_repositories`, if overriding automatic discovery) on **both** `snyk.repositories-monitored` and `snyk.critical-high-within-sla`, plus `critical_days` and `high_days` on `snyk.critical-high-within-sla`, under **Tests** > **Settings** (all start unset; when `in_scope_repositories` is unset, Open Compliance discovers selected repositories from connected GitHub, Azure DevOps, Bitbucket Cloud, and GitLab connectors, or falls back to all discovered Snyk targets). Operators run checks on demand (`POST /api/connectors/snyk/runs`), configure the 1–168 hour schedule (`POST /api/connectors/snyk/schedule`), inspect runs and triage trails (`GET /api/connectors/snyk`), verify `snyk_connection` and `snyk_workspace` in **Setup check**, and disconnect or reconnect via **Connectors**.
+
+## People joins setup
+
+People joins combines the workspace's shared HR people roster (`hr_rosters`, composed across one or more connected HR connectors such as Rippling, BambooHR, and Deel) with operator-uploaded structured pre-employment screening records and security awareness training completion records to run three automated checks:
+
+- **Every joiner completed a pre-employment background check before starting** (`people-joins-background-check-before-start@1`, pinned to starter control `background-checks`)
+- **Every joiner completed security awareness training within the onboarding window** (`people-joins-training-completed-on-hire@1`, pinned to starter control `awareness-training`)
+- **Every tenured active person completed recurring security awareness training** (`people-joins-training-completed-annually@1`, pinned to starter control `awareness-training`)
+
+> **No direct pre-employment screening connector exists until a vendor confirms a read-only credential.** Open Compliance does not connect to Checkr, Sterling, Certn, Zinc, or any other background-check API using write-capable keys. Instead, upload a structured screening CSV export or HRIS screening fields export (`sourceKind: "hris_fields"`), and upload a KnowBe4 / HR training completion CSV export or connect the read-only [KnowBe4 Reporting API](#knowbe4-setup) for recurring annual training.
+
+People joins has no external credential or connection of its own; it reads only local PostgreSQL records for the operator's workspace and never marks connection health `degraded` or `revoked` when an HR roster or upload is missing (those runs record `insufficient_evidence` with `source_unavailable` while keeping people-joins health `verified`).
+
+### Privacy and strict CSV whitelisting
+
+Every upload is parsed strictly in memory (up to `3 MiB` / `BODY_LIMIT_3M`) and **only whitelisted metadata columns are kept**. Open Compliance never stores raw CSV bytes, screening report PDFs, report URLs, criminal history details, personal email addresses, dates of birth, SSNs, or home addresses in PostgreSQL, logs, HTTP responses, error payloads, or run receipts.
+
+- **Pre-employment screening imports (`POST /api/people-joins/screening-imports`, `application/json` or `text/csv`):**
+  - **Accepted whitelisted columns:** at least one match key (`work_email` / `email`, `candidate_id`, or `person_id` / `employee_id`), `status` (required: `completed`, `pending`, etc.), optional opaque `record_id` / `check_id` / `report_id` (URLs such as `http://` or `https://` are refused), optional normalized `outcome_category` / `outcome` / `adjudication` / `result`, and optional `completed_on` / `completion_date` / `completed_at` (`YYYY-MM-DD` or RFC3339 date).
+  - **Personal email policy:** Personal email columns (such as `personal_email` or `home_email`) are discarded immediately during decoding and never stored, matching Open Compliance's HR roster zero-personal-PII policy. Accordingly, `match_key` accepts `work_email`, `candidate_id`, or `person_id`.
+  - **HRIS fields ingestion:** Pass `sourceKind: "hris_fields"` with structured `records` (or populate HRIS screening fields on the workspace HR roster) to ingest screening metadata exported from your HRIS without using a direct screening vendor API.
+- **Training completion imports (`POST /api/people-joins/training-imports`, `application/json` or `text/csv`):**
+  - **Accepted whitelisted columns:** `work_email` / `email` / `user_email` (required), optional `record_id` / `enrollment_id`, optional `content_name` / `campaign_name` / `course_name` / `module_name`, `status` (required: `completed` / `passed`, `past_due` / `overdue`, `not_started` / `in_progress` / `enrolled`, `cancelled` / `canceled`), and optional `completed_on` / `completion_date` / `completed_at`.
+  - **API training snapshots:** `people-joins-training-completed-on-hire@1` joins against uploaded KnowBe4 or HR training exports, while `people-joins-training-completed-annually@1` combines uploaded training exports with any active [KnowBe4 Reporting API](#knowbe4-setup) completion snapshots recorded in `training_completion_snapshots`. If KnowBe4's latest run failed or was anonymized, its snapshot is marked incomplete and annual training fails closed (`insufficient_evidence`) rather than trusting stale completions.
+- **Bad-file handling:** Unparseable CSVs, missing required headers, ragged rows, invalid dates, URL-bearing `record_id` values, or control characters return HTTP `400` (`people_joins_import_invalid`) with only a structural reason code and 1-based row number — never echoing cell contents and never overwriting an earlier valid import.
+
+### API endpoints and operator access
+
+All five routes require an authenticated workspace operator holding **Workspace administration** (`ADMINISTER`):
+
+| Method & Path | Purpose |
+| --- | --- |
+| `GET /api/people-joins` | Read workspace people-joins health, composed HR roster summary, latest screening/training import metadata (no raw rows), active API training snapshots, latest run summary, and `setupNote`. |
+| `POST /api/people-joins/screening-imports` | Upload sanitized pre-employment screening records via `application/json` (`sourceKind`: `screening_csv` or `hris_fields`) or raw `text/csv`. |
+| `POST /api/people-joins/training-imports` | Upload sanitized training completion records via `application/json` (`sourceKind`: `knowbe4_csv`, `hris_training_csv`, or `hris_fields`) or raw `text/csv`. |
+| `POST /api/people-joins/runs` | Evaluate all three people-joins rules synchronously against the current HR roster, latest imports, API training snapshots, and saved test settings; records three contract checks and an offline-replayable receipt. |
+| `GET /api/people-joins/runs/{id}` | Read the sanitized run summary and offline-replayable receipt for one workspace run. |
+
+### Operator test settings and offline replay
+
+Every people-joins parameter starts **unset** (`default: None` — no invented thresholds, lookback windows, or outcome lists). Configure them on each test's **Settings** page under **Tests**:
+
+| Rule | Parameters (all unset by default) |
+| --- | --- |
+| `people-joins-background-check-before-start@1` | `lookback_days` (`1..=65535`), `start_date_tolerance_days` (`0..=65535`), `accepted_outcomes` (e.g. `clear`, `approved`), `exempt_roles_or_countries` (`role:<val>`, `country:<val>`, or plain token; confirm **None** when nobody is exempt), `match_key` (`work_email`, `candidate_id`, or `person_id`), `max_unmatched_records` (`0..=u32::MAX`). |
+| `people-joins-training-completed-on-hire@1` | `lookback_days` (`1..=65535`), `training_due_days` (`0..=65535`), `selected_training_content` (campaign/course/module names; confirm **None** to accept any non-cancelled completion), `exempt_roles_or_countries`, `max_unmatched_records`. |
+| `people-joins-training-completed-annually@1` | `recurrence_days` (`1..=65535`; also defines minimum tenure), `selected_training_content`, `exempt_roles_or_countries`, `max_unmatched_records`. |
+
+Every run persists a sanitized receipt (`people_joins_runs.receipt`) replayed offline by `Receipt::replay()` and three compact portable check records (`<= 64 KiB`) exported via `POST /api/checks/{id}/connector-record` and verified offline with `open-compliance-api verify-connector-check` (`portable::verify_judged`).

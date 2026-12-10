@@ -10,7 +10,8 @@ use chrono::{DateTime, NaiveDate, Utc};
 use tokio::time::Instant;
 
 use super::{
-    Evaluation, Fact, Gap, RegionVerdict, Sentence, Weight, all_pages, by, fact, iam, regional,
+    Evaluation, Fact, Gap, RegionVerdict, Sentence, Weight, all_pages, by, fact, iam, none_listed,
+    regional,
 };
 use crate::{
     aws_connector::{
@@ -31,10 +32,11 @@ use crate::{
         },
     },
     connector_contract::{
-        Observation, Outcome,
+        Observation, Outcome, Provider,
         leavers::{self, Standing},
+        portable,
     },
-    hr_roster::{self, MatchKey, Person},
+    hr_roster::{self, MatchKey, Person, PersonConflict},
     test_settings::{self, Settings},
 };
 
@@ -1271,8 +1273,8 @@ impl leavers::Account for IdentityStoreAccount {
     }
 }
 
-fn person_label(person: &Person) -> String {
-    if let Some(email) = person
+fn person_label(person: &Person, fallback_provider: Provider, is_multi_hr: bool) -> String {
+    let base = if let Some(email) = person
         .work_email
         .as_deref()
         .map(str::trim)
@@ -1281,6 +1283,83 @@ fn person_label(person: &Person) -> String {
         email.to_owned()
     } else {
         format!("person {}", person.id)
+    };
+    if is_multi_hr {
+        let source = person.source_label(fallback_provider);
+        format!("{base} ({source})")
+    } else {
+        base
+    }
+}
+
+/// Reserves space inside `portable::MAX_BYTES` for the portable export envelope, settings,
+/// metadata, and essential Region/leaver sentences when appending HR conflict observations.
+const CONFLICT_EXPORT_RESERVE_BYTES: usize = 12 * 1024;
+
+fn serialized_observation_bytes(obs: &Observation) -> usize {
+    // `+ 1` accounts for the JSON array comma separating observations.
+    serde_json::to_vec(obs).map_or(0, |bytes| bytes.len() + 1)
+}
+
+fn push_conflict_facts(
+    facts: &mut Vec<Fact>,
+    conflicts: &[PersonConflict],
+    finished_at: DateTime<Utc>,
+    judged_bytes: usize,
+) {
+    if conflicts.is_empty() {
+        return;
+    }
+    let fixed_fact_bytes: usize = facts
+        .iter()
+        .map(|item| {
+            let detail = if item.sentences.is_empty() {
+                item.detail.clone()
+            } else {
+                none_listed(item.sentences.len())
+            };
+            serialized_observation_bytes(&Observation {
+                key: item.key.clone(),
+                label: item.label.clone(),
+                detail,
+                source: item.source.clone(),
+                observed_at: finished_at,
+            })
+        })
+        .sum();
+    let budget = portable::MAX_BYTES
+        .saturating_sub(CONFLICT_EXPORT_RESERVE_BYTES)
+        .saturating_sub(judged_bytes)
+        .saturating_sub(fixed_fact_bytes);
+
+    let all_obs = hr_roster::conflict_observations(conflicts, finished_at);
+    let total = all_obs.len();
+    let total_bytes: usize = all_obs.iter().map(serialized_observation_bytes).sum();
+    if total_bytes <= budget {
+        facts.extend(all_obs.into_iter().map(observation_to_fact));
+        return;
+    }
+
+    let unlisted_reserve =
+        serialized_observation_bytes(&leavers::unlisted_conflicts_fact(total, finished_at));
+    let usable = budget.saturating_sub(unlisted_reserve);
+    let mut used = 0usize;
+    let mut kept = 0usize;
+    for obs in all_obs {
+        let size = serialized_observation_bytes(&obs);
+        if used.saturating_add(size) > usable {
+            break;
+        }
+        used = used.saturating_add(size);
+        kept += 1;
+        facts.push(observation_to_fact(obs));
+    }
+    let omitted = total.saturating_sub(kept);
+    if omitted > 0 {
+        facts.push(observation_to_fact(leavers::unlisted_conflicts_fact(
+            omitted,
+            finished_at,
+        )));
     }
 }
 
@@ -1553,13 +1632,20 @@ pub(crate) fn leavers_deactivated(
 
     let grace = leavers::grace_days(settings);
     let today = finished_at.date_naive();
-    let baseline = leavers::evaluate(&known_accounts, &recorded.roster.people, grace, today);
+    let baseline = leavers::evaluate_with_conflicts(
+        &known_accounts,
+        &recorded.roster.people,
+        &recorded.roster.conflicts,
+        grace,
+        today,
+    );
+    let conflict_count = recorded.roster.conflicts.len();
 
-    if baseline.leavers.is_empty() {
+    if baseline.leavers.is_empty() && conflict_count == 0 {
         evaluation
             .facts
             .push(observation_to_fact(leavers::nobody_left_fact(
-                leavers::source_name(recorded.provider),
+                &recorded.source_label(),
                 finished_at,
             )));
         evaluation.outcome = if read_incomplete {
@@ -1582,7 +1668,7 @@ pub(crate) fn leavers_deactivated(
     }
 
     let mut passed = 0usize;
-    let mut undecided = 0usize;
+    let mut undecided = conflict_count;
     let mut still_active: BTreeMap<NaiveDate, usize> = BTreeMap::new();
     let mut any_no_account = false;
     let mut any_failed = false;
@@ -1591,8 +1677,9 @@ pub(crate) fn leavers_deactivated(
     let mut unproven_text: Vec<String> = Vec::new();
     let mut info_text: Vec<String> = Vec::new();
 
+    let is_multi_hr = !recorded.roster.sources.is_empty();
     for leaver in &baseline.leavers {
-        let label = person_label(leaver.person);
+        let label = person_label(leaver.person, recorded.provider, is_multi_hr);
         let work_key = leaver.person.key(MatchKey::WorkEmail);
         let unknown_matches: &[&IdentityCenterUser] = work_key
             .as_deref()
@@ -1725,7 +1812,8 @@ pub(crate) fn leavers_deactivated(
     }
 
     let emailless_unknown_blocks = any_no_account && emailless_unknown_count > 0;
-    let unreadable_users = !any_email || emailless_enabled_count > 0 || emailless_unknown_blocks;
+    let unreadable_users = !baseline.leavers.is_empty()
+        && (!any_email || emailless_enabled_count > 0 || emailless_unknown_blocks);
     if unreadable_users {
         let message = if !any_email {
             format!(
@@ -1822,6 +1910,13 @@ pub(crate) fn leavers_deactivated(
         still_active,
     })
     .expect("JudgedIdentityCenterLeavers serializes");
+    let judged_bytes = serde_json::to_vec(&judged).map_or(0, |bytes| bytes.len());
+    push_conflict_facts(
+        &mut evaluation.facts,
+        &recorded.roster.conflicts,
+        finished_at,
+        judged_bytes,
+    );
     evaluation.with_judging(settings.clone(), judged)
 }
 

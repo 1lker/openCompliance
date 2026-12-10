@@ -233,7 +233,7 @@ function ChangeSeverityDialog({
       />
       <TextArea
         label="Reason"
-        description="Optional note recorded in the timeline."
+        description="Recorded in the timeline."
         value={reason}
         onChange={(value) => { setReason(value); setProblem(null); write.clearError(); }}
         rows={2}
@@ -325,7 +325,7 @@ function ChangeStateDialog({
         description={
           reopening
             ? "Reopening returns a closed incident to Open or Investigating."
-            : "To close an incident with root cause and corrective actions, use Close incident."
+            : "Use Close incident to record root cause and corrective actions."
         }
         options={reopening ? reopenStateOptions : stateOptions}
         value={state}
@@ -333,7 +333,8 @@ function ChangeStateDialog({
         isDisabled={write.busy}
       />
       <Selector
-        label="NIST CSF 2.0 function"
+        label="Response phase"
+        description="NIST CSF 2.0"
         options={csfOptions}
         value={csfFunction}
         onChange={(value) => { setCsfFunction(isCsfFunction(value) ? value : null); write.clearError(); }}
@@ -346,7 +347,7 @@ function ChangeStateDialog({
         description={
           reopening
             ? "Required when reopening a closed incident; recorded in the timeline."
-            : "Optional note recorded in the timeline."
+            : "Recorded in the timeline."
         }
         value={reason}
         onChange={(value) => { setReason(value); setProblem(null); write.clearError(); }}

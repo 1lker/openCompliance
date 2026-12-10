@@ -66,14 +66,15 @@ function NoRepository({ continuity, periodState, canConnect }: {
     return <EmptyState isCompact title="The period has not started" description="Collection is listed here once the period starts." headingLevel={3} />;
   }
   if (!continuity.githubConnected) {
+    const githubSetup = providerDisplay.github.setup;
     return (
       <EmptyState
         isCompact
         title="GitHub is not connected"
         description="Once GitHub is connected and repositories are selected, their collection is listed here."
         headingLevel={3}
-        actions={canConnect
-          ? <Button label={providerDisplay.github.setup.label} variant="secondary" href={providerDisplay.github.setup.href} />
+        actions={canConnect && githubSetup.href !== null
+          ? <Button label={githubSetup.label} variant="secondary" href={githubSetup.href} />
           : undefined}
       />
     );

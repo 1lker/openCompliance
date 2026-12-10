@@ -215,7 +215,7 @@ function RunsCell({ row }: { row: ConnectorRow }) {
   );
 }
 
-/** The connector's name opens its own page, where it is set up, scoped and run. */
+/** The connector's name opens its own page when it has one, where it is set up, scoped and run. */
 function ConnectorIdentity({ row, layout }: { row: ConnectorRow; layout: ConnectorLayout }) {
   const display = providerDisplay[row.provider];
   const supporting = supportingText(row);
@@ -225,7 +225,11 @@ function ConnectorIdentity({ row, layout }: { row: ConnectorRow; layout: Connect
   const lastRun = layout === "medium" || (layout === "narrow" && !detail && !unread);
   return (
     <TightStack>
-      <Mark kind="connector" id={row.provider}><Link href={display.setup.href} hasUnderline>{display.label}</Link></Mark>
+      <Mark kind="connector" id={row.provider}>
+        {display.setup.href !== null
+          ? <Link href={display.setup.href} hasUnderline>{display.label}</Link>
+          : <Text>{display.label}</Text>}
+      </Mark>
       {layout === "narrow" ? <StatusMark row={row} reason={supporting} size="supporting" /> : <Text type="supporting">{supporting}</Text>}
       {layout === "narrow" && detail && <Text type="supporting">{detail}</Text>}
       {lastRun && <LastRun row={row} />}
@@ -256,6 +260,7 @@ function OwnSecretCell({ provider, read }: { provider: ConnectorProvider; read: 
   if (credential.kind === "named") return <Text>{credential.text}</Text>;
   if (credential.kind === "none") return <Text color="secondary">{NO_SECRET_REFERENCE}</Text>;
   const { label, setup } = providerDisplay[provider];
+  if (setup.href === null) return <Text color="secondary">{NO_SECRET_REFERENCE}</Text>;
   return <Link href={setup.href} color="secondary" hasUnderline>{`On the ${label} page`}</Link>;
 }
 
@@ -301,7 +306,7 @@ function collectionActions(
       return [];
     case "disconnected": {
       const display = providerDisplay[connector.provider];
-      return reconnectsOnOwnScreen(connector.provider)
+      return reconnectsOnOwnScreen(connector.provider) && display.setup.href !== null
         ? [{ label: display.setup.label, href: display.setup.href }]
         : [{ label: "Reconnect", onClick: () => onAction("reconnect") }];
     }

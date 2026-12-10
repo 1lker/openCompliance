@@ -91,14 +91,16 @@ pub fn document_limits(contract: &mut utoipa::openapi::OpenApi) {
 /// - `connector_receipts`: recorded connector checks (`checks`).
 /// - `uploaded_documents`: uploaded evidence document versions (`<document_id>:v<version>`).
 /// - `people_records`: deactivated workspace member profiles (`member:<member_id>`), Google
-///   Workspace admin accounts (`google_admin:<user_id>`), HR rosters (`hr_roster:<provider>`), and
+///   Workspace admin accounts (`google_admin:<user_id>`), HR rosters (`hr_roster:<provider>`),
 ///   code-host identity records (`azure_devops_identity:<identity_key>`,
 ///   `azure_devops_pr_author:<repository_id>:<pull_request_id>`, `bitbucket_identity:<user_uuid>`,
 ///   `gitlab_identity:<project_id>:<username_lower>`,
 ///   `gitlab_mr_author:<project_id>:<merge_request_iid>`, and
-///   `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`). When a code-host key
-///   would push its plain record ID past `256` characters or begins with `sha256:`, the canonical
-///   compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.
+///   `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), training completion
+///   snapshots (`training_snapshot:<provider>`), and people-joins import rows
+///   (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`). When a
+///   code-host key would push its plain record ID past `256` characters or begins with `sha256:`,
+///   the canonical compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.
 /// - `activity_log`: workspace activity events (`<event_id>`).
 #[derive(
     Clone,
@@ -363,6 +365,12 @@ pub enum CanonicalLockKey {
     GitLabMrAuthor(i64, i64),
     /// `PR.9`: `gitlab_retrospective_approvals` — `(project_id ASC, merge_request_iid ASC)`
     GitLabRetrospectiveApproval(i64, i64),
+    /// `PR.10`: `training_completion_snapshots` — `(provider COLLATE "C" ASC)`
+    TrainingSnapshot(String),
+    /// `PR.11`: `people_joins_screening_imports` — `(id ASC)`
+    PeopleJoinsScreeningImport(i64),
+    /// `PR.12`: `people_joins_training_imports` — `(id ASC)`
+    PeopleJoinsTrainingImport(i64),
     /// `AL.0`: `access_events` — `(id ASC)`
     ActivityLog(i64),
 }
@@ -386,7 +394,8 @@ pub fn parse_connector_receipt_record_id(record_id: &str) -> Option<ConnectorRec
 }
 
 /// Parsed `people_records` identifier covering member profiles, Google Workspace admin accounts,
-/// HR rosters, and the six code-host identity tables (`0162`):
+/// HR rosters, the six code-host identity tables (`0162`), training completion snapshots, and
+/// people-joins screening/training imports (`0191`):
 /// - `member:<member_id>`
 /// - `google_admin:<user_id>`
 /// - `hr_roster:<provider>`
@@ -396,6 +405,9 @@ pub fn parse_connector_receipt_record_id(record_id: &str) -> Option<ConnectorRec
 /// - `gitlab_identity:<project_id>:<username_lower>` (or `gitlab_identity:<project_id>:sha256:<64-hex>`)
 /// - `gitlab_mr_author:<project_id>:<merge_request_iid>`
 /// - `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`
+/// - `training_snapshot:<provider>`
+/// - `people_joins_screening_import:<id>`
+/// - `people_joins_training_import:<id>`
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PeopleRecordRef<'a> {
     Member(&'a str),
@@ -419,6 +431,9 @@ pub enum PeopleRecordRef<'a> {
         project_id: i64,
         merge_request_iid: i64,
     },
+    TrainingSnapshot(&'a str),
+    PeopleJoinsScreeningImport(i64),
+    PeopleJoinsTrainingImport(i64),
 }
 
 /// Parses `<document_id>:v<version>` into canonical positive `(document_id, version)`.
@@ -480,6 +495,12 @@ pub fn parse_people_record_id(record_id: &str) -> Option<PeopleRecordRef<'_>> {
             project_id,
             merge_request_iid,
         })
+    } else if let Some(provider) = record_id.strip_prefix("training_snapshot:") {
+        (!provider.is_empty()).then_some(PeopleRecordRef::TrainingSnapshot(provider))
+    } else if let Some(id_part) = record_id.strip_prefix("people_joins_screening_import:") {
+        parse_positive_id(id_part).map(PeopleRecordRef::PeopleJoinsScreeningImport)
+    } else if let Some(id_part) = record_id.strip_prefix("people_joins_training_import:") {
+        parse_positive_id(id_part).map(PeopleRecordRef::PeopleJoinsTrainingImport)
     } else {
         None
     }
@@ -759,8 +780,9 @@ pub struct PlaceLegalHoldRequest {
     /// `hr_roster:<provider>`, `azure_devops_identity:<key>`,
     /// `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,
     /// `gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,
-    /// `gitlab_retrospective_approval:<project_id>:<mr_iid>` (using `:sha256:<64-hex>` for long
-    /// code-host keys).
+    /// `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`,
+    /// `people_joins_screening_import:<id>`, and `people_joins_training_import:<id>` (using
+    /// `:sha256:<64-hex>` for long code-host keys).
     #[serde(default)]
     #[schema(min_length = 1, max_length = 256)]
     pub record_id: Option<String>,
@@ -869,6 +891,35 @@ mod tests {
             parse_people_record_id("azure_devops_pr_author:repo:bad"),
             None
         );
+        assert_eq!(
+            parse_people_record_id("training_snapshot:knowbe4"),
+            Some(PeopleRecordRef::TrainingSnapshot("knowbe4"))
+        );
+        assert_eq!(parse_people_record_id("training_snapshot:"), None);
+        assert_eq!(
+            parse_people_record_id("people_joins_screening_import:42"),
+            Some(PeopleRecordRef::PeopleJoinsScreeningImport(42))
+        );
+        assert_eq!(
+            parse_people_record_id("people_joins_screening_import:0"),
+            None
+        );
+        assert_eq!(
+            parse_people_record_id("people_joins_screening_import:01"),
+            None
+        );
+        assert_eq!(
+            parse_people_record_id("people_joins_training_import:7"),
+            Some(PeopleRecordRef::PeopleJoinsTrainingImport(7))
+        );
+        assert_eq!(
+            parse_people_record_id("people_joins_training_import:0"),
+            None
+        );
+        assert_eq!(
+            parse_people_record_id("people_joins_training_import:bad"),
+            None
+        );
 
         // Compact sha256 forms for keys exceeding MAX_RECORD_ID_LEN or starting with "sha256:".
         let long_email = format!(
@@ -953,6 +1004,12 @@ mod tests {
         let mut keys = vec![
             CanonicalLockKey::ActivityLog(10),
             CanonicalLockKey::ActivityLog(2),
+            CanonicalLockKey::PeopleJoinsTrainingImport(10),
+            CanonicalLockKey::PeopleJoinsTrainingImport(2),
+            CanonicalLockKey::PeopleJoinsScreeningImport(10),
+            CanonicalLockKey::PeopleJoinsScreeningImport(2),
+            CanonicalLockKey::TrainingSnapshot("z".to_owned()),
+            CanonicalLockKey::TrainingSnapshot("knowbe4".to_owned()),
             CanonicalLockKey::GitLabRetrospectiveApproval(2, 1),
             CanonicalLockKey::GitLabMrAuthor(10, 1),
             CanonicalLockKey::GitLabMrAuthor(2, 5),
@@ -996,6 +1053,12 @@ mod tests {
                 CanonicalLockKey::GitLabMrAuthor(2, 5),
                 CanonicalLockKey::GitLabMrAuthor(10, 1),
                 CanonicalLockKey::GitLabRetrospectiveApproval(2, 1),
+                CanonicalLockKey::TrainingSnapshot("knowbe4".to_owned()),
+                CanonicalLockKey::TrainingSnapshot("z".to_owned()),
+                CanonicalLockKey::PeopleJoinsScreeningImport(2),
+                CanonicalLockKey::PeopleJoinsScreeningImport(10),
+                CanonicalLockKey::PeopleJoinsTrainingImport(2),
+                CanonicalLockKey::PeopleJoinsTrainingImport(10),
                 CanonicalLockKey::ActivityLog(2),
                 CanonicalLockKey::ActivityLog(10),
             ]

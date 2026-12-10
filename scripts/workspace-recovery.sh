@@ -718,14 +718,14 @@ try:
         compose_networks = model.get("networks") or {}
         app_networks = list((app.get("networks") or {}).keys())
         candidate_networks = []
-        # Prefer explicitly external networks attached to app, then app networks, then Compose default.
+        # Prefer explicitly external networks attached to app, then non-internal app networks, then Compose default.
         for net_key in app_networks:
             net_cfg = compose_networks.get(net_key) or {}
             if net_cfg.get("external") and net_cfg.get("name"):
                 candidate_networks.append(net_cfg["name"])
         for net_key in app_networks:
             net_cfg = compose_networks.get(net_key) or {}
-            if net_cfg.get("name") and net_cfg["name"] not in candidate_networks:
+            if not net_cfg.get("internal") and net_cfg.get("name") and net_cfg["name"] not in candidate_networks:
                 candidate_networks.append(net_cfg["name"])
         default_net_name = (compose_networks.get("default") or {}).get("name")
         if default_net_name and default_net_name not in candidate_networks:

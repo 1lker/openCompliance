@@ -6,13 +6,16 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import type { TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useRunHref, type RunHrefResolver } from "../audit-engagements/reviewerRunLinks";
+import { setupGuideHref } from "../connector-coverage/display";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { evidenceTypeLabel } from "../controls/evidenceType";
 import { controlHref } from "../controls/links";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
+import { peopleJoinsQuery } from "../people-joins/queries";
 import { viewForPath } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { DateText } from "../ui/DateText";
@@ -121,14 +124,37 @@ function RunLink({ run, href, compact }: { run: TestRun; href?: string; compact:
   );
 }
 
+const PEOPLE_JOINS_SETUP_FALLBACK = "Connect an HR system on Connectors, upload screening or training records, and run the people-joins checks.";
+
 /** Whether the member may open the screen where the test's provider is connected. */
 function opensSetup(access: WorkspaceAccess, entry: TestCatalogEntry): boolean {
-  const view = viewForPath(providerDisplay[entry.provider].setup.href);
+  const { href } = providerDisplay[entry.provider].setup;
+  if (href === null) return false;
+  const view = viewForPath(href);
   return access.role === "operator" && view !== undefined && !lacksViewCapability(access, view);
 }
 
 /** One empty state for a test without runs: what happens next, and where to act when the member can. */
-function NoRuns({ entry, connects }: { entry: TestCatalogEntry; connects: boolean }) {
+function NoRuns({
+  entry,
+  connects,
+  setupNote,
+}: {
+  entry: TestCatalogEntry;
+  connects: boolean;
+  setupNote?: string;
+}) {
+  if (entry.provider === "people_joins" && (entry.state === "disabled" || entry.state === "never_run")) {
+    return (
+      <EmptyState
+        title={entry.state === "disabled" ? "Add an HR roster and import records to run this test" : "No runs yet"}
+        headingLevel={2}
+        isCompact
+        description={setupNote || PEOPLE_JOINS_SETUP_FALLBACK}
+        actions={<Link href={setupGuideHref("people_joins")} isExternalLink hasUnderline>Open setup guide</Link>}
+      />
+    );
+  }
   if (entry.state === "disabled") {
     const setup = providerDisplay[entry.provider].setup;
     return (
@@ -139,7 +165,7 @@ function NoRuns({ entry, connects }: { entry: TestCatalogEntry; connects: boolea
         description={connects
           ? `Runs appear here once ${providerDisplay[entry.provider].label} is connected and collects its first result.`
           : `Runs appear here once an operator connects ${providerDisplay[entry.provider].label}.`}
-        actions={connects ? <Link href={setup.href} hasUnderline>{setup.label}</Link> : undefined}
+        actions={connects && setup.href !== null ? <Link href={setup.href} hasUnderline>{setup.label}</Link> : undefined}
       />
     );
   }
@@ -158,6 +184,7 @@ function Runs({
   runs,
   runHref,
   connects,
+  setupNote,
   page,
   hasMore,
   loadingPage,
@@ -167,6 +194,7 @@ function Runs({
   runs: TestRun[];
   runHref: RunHrefResolver;
   connects: boolean;
+  setupNote?: string;
   page: number;
   hasMore: boolean;
   loadingPage: boolean;
@@ -203,7 +231,7 @@ function Runs({
       aria-label="Runs"
       data={runs}
       idKey="checkId"
-      emptyState={<NoRuns entry={entry} connects={connects} />}
+      emptyState={<NoRuns entry={entry} connects={connects} setupNote={setupNote} />}
       columns={columns}
       narrowColumns={narrowColumns}
       pagination={(page > 1 || hasMore) ? (
@@ -400,6 +428,13 @@ export default function TestRecord({
     onAccessChange,
     Boolean(loaded && (loaded.runs.length > 0 || (runsPageState?.runs.length ?? 0) > 0)),
   );
+  const peopleJoinsStatus = useQuery({
+    ...peopleJoinsQuery(access),
+    enabled: loaded?.entry.provider === "people_joins"
+      && access.role === "operator"
+      && access.workspaceId !== "demo"
+      && !lacksViewCapability(access, "connectors"),
+  });
   useRecordTitle(loaded?.entry.title);
 
   useLayoutEffect(() => {
@@ -582,6 +617,7 @@ export default function TestRecord({
             runs={runs}
             runHref={runHref}
             connects={opensSetup(access, entry)}
+            setupNote={peopleJoinsStatus.data?.setupNote}
             page={runsPage}
             hasMore={Boolean(runsNextAfter)}
             loadingPage={loadingPage}
@@ -595,6 +631,9 @@ export default function TestRecord({
             {current && <MetadataListItem label="What it checks">{current.checks}</MetadataListItem>}
             {current && conditionItems(current)}
             <MetadataListItem label="How to fix a failure">{entry.howToFix}</MetadataListItem>
+            {entry.provider === "people_joins" && peopleJoinsStatus.data?.setupNote && (
+              <MetadataListItem label="Setup">{peopleJoinsStatus.data.setupNote}</MetadataListItem>
+            )}
             <MetadataListItem label="Resource scope">{entry.resourceScope}</MetadataListItem>
             <MetadataListItem label="Provider permissions">
               <TightStack>

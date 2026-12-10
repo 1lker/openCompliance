@@ -133,7 +133,7 @@ export function BreachClockStateMark({
     case "not_required":
       return <StatusMark form="plain" label="Not required" />;
     case "unstarted":
-      return <StatusMark form="plain" icon="clock" label="Awareness time not recorded" />;
+      return <StatusMark form="plain" icon="clock" label="Awareness time not set" />;
   }
 }
 

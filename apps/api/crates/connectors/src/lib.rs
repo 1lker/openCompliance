@@ -17,6 +17,7 @@ pub mod repository_scope;
 pub mod secret_file;
 pub mod test_settings;
 pub mod ticketing_approval;
+pub mod training_roster;
 pub mod vulnerability_feed;
 pub mod vulnerability_primitives;
 

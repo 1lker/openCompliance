@@ -23,7 +23,7 @@ use crate::{
     errors::{self, database_input, database_unavailable, forbidden, invalid, not_found},
     evidence_store::{self, EvidenceStore},
     valid_id,
-    validation::{positive_id, text},
+    validation::positive_id,
 };
 
 /// The document and version an earlier upload with this request ID and credential created.
@@ -78,10 +78,7 @@ pub async fn receive(
     declared: Option<&str>,
     body: Body,
 ) -> Result<Received, AppError> {
-    let file_name = text(file_name, FILE_NAME_LIMIT)?;
-    if file_name.chars().any(file_type::unsafe_name_character) {
-        return Err(invalid());
-    }
+    let file_name = validate_file_name(file_name).map_err(|_| invalid())?;
     let declared = declared
         .map(|declared| {
             declared
@@ -197,21 +194,37 @@ pub(super) async fn store_and_finish(
     outcome
 }
 
+/// Validates an uploaded or imported file name: rejects control or Unicode bidirectional
+/// characters before trimming ordinary spaces, then rejects empty names, names longer than
+/// [`FILE_NAME_LIMIT`] characters, path separators (`/` or `\`), dot-only names (such as `.` or
+/// `..`), and Windows reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`,
+/// `LPT1`–`LPT9`, with or without an extension).
+pub fn validate_file_name(file_name: &str) -> Result<String, ImportFileError> {
+    if file_name.chars().any(file_type::unsafe_name_character) {
+        return Err(ImportFileError::UnsafeFileName);
+    }
+    let trimmed = file_name.trim();
+    if trimmed.is_empty()
+        || trimmed.chars().count() > FILE_NAME_LIMIT
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed
+            .chars()
+            .all(|character| character == '.' || character.is_whitespace())
+        || open_compliance_core::attachment::is_windows_reserved_name(trimmed)
+    {
+        return Err(ImportFileError::UnsafeFileName);
+    }
+    Ok(trimmed.to_owned())
+}
+
 /// Checks a file name and raw bytes against the same rules as `POST /api/documents`.
 pub fn verify_import_file(
     limits: &DocumentLimits,
     file_name: &str,
     bytes: &[u8],
 ) -> Result<VerifiedImportFile, ImportFileError> {
-    let trimmed = file_name.trim();
-    if trimmed.is_empty()
-        || trimmed.chars().count() > FILE_NAME_LIMIT
-        || trimmed.contains('/')
-        || trimmed.contains('\\')
-        || trimmed.chars().any(file_type::unsafe_name_character)
-    {
-        return Err(ImportFileError::UnsafeFileName);
-    }
+    let trimmed = validate_file_name(file_name)?;
     if bytes.is_empty() {
         return Err(ImportFileError::Empty);
     }
@@ -219,13 +232,13 @@ pub fn verify_import_file(
         return Err(ImportFileError::TooLarge);
     }
     let Some(content_type) = limits.content_types().iter().find(|media_type| {
-        file_type::name_matches(media_type, trimmed)
+        file_type::name_matches(media_type, &trimmed)
             && file_type::content_matches(media_type, bytes)
     }) else {
         return Err(ImportFileError::UnsupportedType);
     };
     Ok(VerifiedImportFile {
-        file_name: trimmed.to_owned(),
+        file_name: trimmed,
         content_type: content_type.clone(),
         digest: evidence_store::sha256(bytes),
     })
@@ -326,4 +339,89 @@ pub(super) async fn upload_by_request(
         document: current,
         version,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validate_file_name_refuses_leading_or_trailing_control_chars_and_trims_spaces() {
+        assert_eq!(validate_file_name(" report.pdf "), Ok("report.pdf".into()));
+        for bad in [
+            "report.pdf\r\n",
+            "\r\nreport.pdf",
+            "\treport.pdf",
+            "report.pdf\n",
+            "\x0Breport.pdf",
+            "\x0Creport.pdf",
+            "\u{0085}report.pdf",
+        ] {
+            assert_eq!(
+                validate_file_name(bad),
+                Err(ImportFileError::UnsafeFileName),
+                "expected {bad:?} to be refused"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_file_name_refuses_windows_reserved_device_names() {
+        let mut reserved = vec![
+            "CON".to_owned(),
+            "PRN".to_owned(),
+            "AUX".to_owned(),
+            "NUL".to_owned(),
+        ];
+        for digit in 1..=9 {
+            reserved.push(format!("COM{digit}"));
+            reserved.push(format!("LPT{digit}"));
+        }
+        for stem in &reserved {
+            let lower = stem.to_ascii_lowercase();
+            let mixed = format!(
+                "{}{}",
+                stem[..1].to_ascii_uppercase(),
+                stem[1..].to_ascii_lowercase()
+            );
+            for candidate in [
+                stem.clone(),
+                lower.clone(),
+                mixed.clone(),
+                format!("{stem}.pdf"),
+                format!("{lower}.txt"),
+                format!("{mixed}.tar.gz"),
+                format!("{stem}."),
+                format!("{lower} .pdf"),
+                format!(" {stem}.pdf "),
+            ] {
+                assert_eq!(
+                    validate_file_name(&candidate),
+                    Err(ImportFileError::UnsafeFileName),
+                    "expected Windows device name {candidate:?} to be refused"
+                );
+            }
+        }
+
+        for allowed in [
+            "Contract.pdf",
+            "AUX-report.pdf",
+            "com10.txt",
+            "COM0.pdf",
+            "COM10.pdf",
+            "LPT0.pdf",
+            "LPT10.pdf",
+            "console.pdf",
+            "control.pdf",
+            "null.pdf",
+            "prn-2026.csv",
+            "report.con",
+        ] {
+            assert_eq!(
+                validate_file_name(allowed),
+                Ok(allowed.to_owned()),
+                "expected ordinary name {allowed:?} to be accepted"
+            );
+        }
+    }
 }

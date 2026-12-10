@@ -28,7 +28,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     errors::{self, conflict, invalid, not_found},
-    evidence_documents::{self, Classification, settings::DocumentLimits, unsafe_file_name_char},
+    evidence_documents::{self, Classification, settings::DocumentLimits},
     evidence_store, valid_id,
     validation::positive_id,
 };
@@ -36,7 +36,7 @@ use crate::{
 use super::{
     archive::{ArchiveError, parse_ciso_backup_archive, parse_ciso_backup_reader},
     constants::{
-        DEFAULT_LIST_PAGE_SIZE, DEFAULT_REPORT_PAGE_SIZE, FILE_NAME_MAX, MAX_ARCHIVE_UPLOAD_BYTES,
+        DEFAULT_LIST_PAGE_SIZE, DEFAULT_REPORT_PAGE_SIZE, MAX_ARCHIVE_UPLOAD_BYTES,
         MAX_LIST_PAGE_SIZE, MAX_REPORT_PAGE_SIZE,
     },
     drata_snapshot::{parse_drata_snapshot, parse_drata_snapshot_reader},
@@ -676,21 +676,9 @@ fn bind_write_request(
 }
 
 fn parse_file_name(file_name_raw: Option<&str>) -> Result<Option<String>, AppError> {
-    match file_name_raw {
-        Some(raw) => {
-            let trimmed = raw.trim();
-            if trimmed.is_empty()
-                || trimmed.chars().count() > FILE_NAME_MAX
-                || trimmed.contains('/')
-                || trimmed.contains('\\')
-                || trimmed.chars().any(unsafe_file_name_char)
-            {
-                return Err(invalid());
-            }
-            Ok(Some(trimmed.to_owned()))
-        }
-        None => Ok(None),
-    }
+    file_name_raw
+        .map(|raw| evidence_documents::validate_file_name(raw).map_err(|_| invalid()))
+        .transpose()
 }
 
 #[allow(clippy::too_many_arguments)]

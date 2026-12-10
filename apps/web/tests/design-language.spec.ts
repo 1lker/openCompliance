@@ -75,30 +75,41 @@ test("every custom property a stylesheet reads is defined, so no declaration is 
 
 test("a toast appears in the app's own viewport, not a fallback one", async ({ page }) => {
   await mockSession(page);
-  const delivery: components["schemas"]["Delivery"] = {
-    id: 15, event: "test", channel: "email", recipientMemberId: "priya-shah", recipientName: "Priya Shah",
-    status: "pending", attempts: 0, failure: null, createdAt: "2026-12-03T09:30:00Z",
-    nextAttemptAt: "2026-12-03T09:30:00Z", finishedAt: null,
+  let settings = {
+    slug: operator.workspaceId,
+    title: "Trust Center",
+    summary: null as string | null,
+    subprocessorsEnabled: false,
+    updatedAt: null as string | null,
+    updatedBy: null as { id: string; displayName: string; active: boolean } | null,
   };
-  const log: Notifications = {
-    access: operator,
-    settings: { email: true, webhook: false, dueSoonDays: 3, digestHourUtc: 7, maxAttempts: 3, retrySeconds: 300 },
-    channels: [
-      { channel: "email", health: "connected", lastStatus: "sent", lastFailure: null, lastAttemptAt: "2026-12-03T06:30:01Z" },
-      { channel: "webhook", health: "not_set_up", lastStatus: null, lastFailure: null, lastAttemptAt: null },
-    ],
-    deliveries: [],
-    nextAfter: null,
-  };
-  await page.route(/\/api\/notifications\/test$/, (route) => route.fulfill({ status: 202, json: { ...log, deliveries: [delivery] } }));
-  await page.route(/\/api\/notifications(?:\?|$)/, (route) => route.fulfill({ json: log }));
-  await page.goto("/?view=notifications");
+  await page.route(/\/api\/trust-center$/, (route) => route.fulfill({
+    json: {
+      access: operator,
+      documentStorageAvailable: true,
+      settings,
+      documents: [],
+      publishedCount: 0,
+      withdrawnCount: 0,
+      subprocessors: [],
+    },
+  }));
+  await page.route(/\/api\/trust-center\/settings$/, (route) => {
+    settings = {
+      ...settings,
+      subprocessorsEnabled: true,
+      updatedAt: "2026-12-06T12:30:00Z",
+      updatedBy: { id: operator.memberId, displayName: "Priya Shah", active: true },
+    };
+    return route.fulfill({ status: 200, json: { access: operator, settings } });
+  });
+  await page.goto("/trust-center");
 
-  await page.getByRole("button", { name: "Send test" }).click();
+  await page.getByRole("region", { name: "Subprocessor list", exact: true }).getByRole("button", { name: "Turn on", exact: true }).click();
   // Astryx also announces the message in a one-pixel live region (role "status") that is last in the document,
   // so look for it inside the layer region that holds toasts; the live region is outside it.
   const viewport = page.getByRole("region", { name: "Notifications", exact: true });
-  await expect(viewport.getByText("Test message queued.")).toBeVisible();
+  await expect(viewport.getByText("Subprocessor list turned on")).toBeVisible();
   await expect(page.locator("[data-astryx-toast-fallback]")).toHaveCount(0);
 });
 

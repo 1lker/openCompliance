@@ -72,6 +72,10 @@ fn person(id: &str, status: Status, end_date: Option<NaiveDate>, email: Option<&
         manager_id: None,
         department: Some("Engineering".to_owned()),
         title: None,
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
     }
 }
 
@@ -82,6 +86,8 @@ fn roster_with(people: Vec<Person>, complete: bool) -> hr_roster::Latest {
             as_of: Utc.with_ymd_and_hms(2026, 12, 6, 11, 0, 0).unwrap(),
             complete,
             people,
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     })
 }
@@ -3725,4 +3731,650 @@ async fn account_instance_keeps_connector_healthy_and_rules_1_and_3_insufficient
             details(&eval)
         );
     }
+}
+
+#[tokio::test]
+async fn leavers_multi_hr_composed_roster_provenance_conflicts_and_replay() {
+    let as_of_bhr = Utc.with_ymd_and_hms(2026, 12, 6, 11, 0, 0).unwrap();
+    let as_of_deel = Utc.with_ymd_and_hms(2026, 12, 6, 10, 0, 0).unwrap();
+    let make_roster = |as_of, complete, people| Roster {
+        as_of,
+        complete,
+        people,
+        sources: Vec::new(),
+        conflicts: Vec::new(),
+    };
+
+    // 1. Two active HR sources (BambooHR + Deel): disjoint leavers + active-overrides-leaver
+    //    combine with per-person source provenance -> Passed + offline replay.
+    let composed_clean = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            make_roster(
+                as_of_bhr,
+                true,
+                vec![
+                    person("b-1", Status::Active, None, Some("priya@northwind.example")),
+                    person("b-sam", Status::Active, None, Some("sam@northwind.example")),
+                    person(
+                        "b-cleo",
+                        Status::Leaver,
+                        Some(day(2026, 11, 30)),
+                        Some("cleo@northwind.example"),
+                    ),
+                ],
+            ),
+        ),
+        (
+            Provider::Deel,
+            true,
+            make_roster(
+                as_of_deel,
+                true,
+                vec![
+                    person(
+                        "d-sam",
+                        Status::Leaver,
+                        Some(day(2026, 10, 1)),
+                        Some("sam@northwind.example"),
+                    ),
+                    person(
+                        "d-dana",
+                        Status::Leaver,
+                        Some(day(2026, 11, 25)),
+                        Some("dana@northwind.example"),
+                    ),
+                ],
+            ),
+        ),
+    ]);
+    let (_eval, clean_check) = run_rule(
+        &healthy(),
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &composed_clean,
+    )
+    .await;
+    assert_replays(&clean_check, Outcome::Passed);
+    let roster_obs = clean_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "roster")
+        .expect("missing roster observation");
+    assert!(
+        roster_obs.detail.contains("BambooHR and Deel"),
+        "{roster_obs:?}"
+    );
+    let leavers_obs = clean_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "leavers")
+        .expect("missing leavers observation");
+    assert!(
+        leavers_obs
+            .detail
+            .contains("cleo@northwind.example (BambooHR)"),
+        "{leavers_obs:?}"
+    );
+    assert!(
+        leavers_obs.detail.contains("dana@northwind.example (Deel)"),
+        "{leavers_obs:?}"
+    );
+    assert!(
+        !leavers_obs.detail.contains("sam@northwind.example"),
+        "active-overrides-leaver must not flag Sam as a leaver: {leavers_obs:?}"
+    );
+
+    // 2. Multi-HR zero-leaver roster names both HR sources in `summary-nobody-left`.
+    let multi_nobody_left = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            make_roster(
+                as_of_bhr,
+                true,
+                vec![person(
+                    "b-1",
+                    Status::Active,
+                    None,
+                    Some("priya@northwind.example"),
+                )],
+            ),
+        ),
+        (
+            Provider::Deel,
+            true,
+            make_roster(
+                as_of_deel,
+                true,
+                vec![person(
+                    "d-1",
+                    Status::Active,
+                    None,
+                    Some("sam@northwind.example"),
+                )],
+            ),
+        ),
+    ]);
+    let (_eval, nobody_check) = run_rule(
+        &healthy(),
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &multi_nobody_left,
+    )
+    .await;
+    assert_replays(&nobody_check, Outcome::NotApplicable);
+    let nobody_obs = nobody_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "summary-nobody-left")
+        .expect("missing summary-nobody-left");
+    assert!(
+        nobody_obs.detail.contains("BambooHR and Deel"),
+        "{nobody_obs:?}"
+    );
+
+    // 3. Incomplete second HR source fails closed naming the incomplete HR source.
+    let incomplete_multi = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            make_roster(
+                as_of_bhr,
+                true,
+                vec![person(
+                    "b-cleo",
+                    Status::Leaver,
+                    Some(day(2026, 11, 30)),
+                    Some("cleo@northwind.example"),
+                )],
+            ),
+        ),
+        (
+            Provider::Deel,
+            false,
+            make_roster(as_of_deel, false, Vec::new()),
+        ),
+    ]);
+    let (_eval, inc_check) = run_rule(
+        &healthy(),
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &incomplete_multi,
+    )
+    .await;
+    assert_replays(&inc_check, Outcome::InsufficientEvidence);
+    let gap_obs = inc_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "evidence-gap-roster")
+        .expect("missing evidence-gap-roster");
+    assert!(
+        gap_obs.detail.contains("BambooHR and Deel") && gap_obs.detail.contains("Deel"),
+        "{gap_obs:?}"
+    );
+
+    // 4. Conflicting person alongside passing leaver prevents false Pass -> InsufficientEvidence
+    //    with `hr-roster-conflict-0` and offline replay parity; alongside failing leaver preserves
+    //    Failed while still reporting the conflict.
+    let conflict_with_leaver = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            make_roster(
+                as_of_bhr,
+                true,
+                vec![
+                    person(
+                        "b-cleo",
+                        Status::Leaver,
+                        Some(day(2026, 11, 30)),
+                        Some("cleo@northwind.example"),
+                    ),
+                    person(
+                        "b-conf",
+                        Status::Active,
+                        None,
+                        Some("conflict@northwind.example"),
+                    ),
+                ],
+            ),
+        ),
+        (
+            Provider::Deel,
+            true,
+            make_roster(
+                as_of_deel,
+                true,
+                vec![person(
+                    "d-conf",
+                    Status::NotStarted,
+                    None,
+                    Some("conflict@northwind.example"),
+                )],
+            ),
+        ),
+    ]);
+    let (_eval, conf_pass_check) = run_rule(
+        &healthy(),
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &conflict_with_leaver,
+    )
+    .await;
+    assert_replays(&conf_pass_check, Outcome::InsufficientEvidence);
+    let conflict_obs = conf_pass_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "hr-roster-conflict-0")
+        .expect("missing hr-roster-conflict-0");
+    assert_eq!(conflict_obs.label, "Conflicting HR record");
+    assert!(
+        conflict_obs.detail.contains("conflict@northwind.example"),
+        "{conflict_obs:?}"
+    );
+    let rec = serde_json::to_value(&conf_pass_check).unwrap();
+    let judged: JudgedIdentityCenterLeavers =
+        serde_json::from_value(rec["judged"].clone()).unwrap();
+    assert_eq!(judged.passed, 1);
+    assert_eq!(judged.undecided, 1);
+
+    let mut active_fail = healthy();
+    failing_account(&mut active_fail);
+    let (_eval, conf_fail_check) = run_rule(
+        &active_fail,
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &conflict_with_leaver,
+    )
+    .await;
+    assert_replays(&conf_fail_check, Outcome::Failed);
+    assert!(
+        conf_fail_check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "hr-roster-conflict-0")
+    );
+
+    // 5. All-conflicting composed roster (`people.is_empty() && !conflicts.is_empty()`) reports
+    //    HR conflicts with InsufficientEvidence rather than NotApplicable / `summary-nobody-left`.
+    let all_conflicting = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            make_roster(
+                as_of_bhr,
+                true,
+                vec![person(
+                    "b-conf",
+                    Status::Active,
+                    None,
+                    Some("conflict@northwind.example"),
+                )],
+            ),
+        ),
+        (
+            Provider::Deel,
+            true,
+            make_roster(
+                as_of_deel,
+                true,
+                vec![person(
+                    "d-conf",
+                    Status::NotStarted,
+                    None,
+                    Some("conflict@northwind.example"),
+                )],
+            ),
+        ),
+    ]);
+    let (_eval, all_conf_check) = run_rule(
+        &healthy(),
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &all_conflicting,
+    )
+    .await;
+    assert_replays(&all_conf_check, Outcome::InsufficientEvidence);
+    assert!(
+        all_conf_check
+            .observations()
+            .iter()
+            .all(|obs| obs.key != "summary-nobody-left"),
+        "all-conflicting roster must not emit summary-nobody-left"
+    );
+    assert!(
+        all_conf_check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "hr-roster-conflict-0")
+    );
+    let all_conf_rec = serde_json::to_value(&all_conf_check).unwrap();
+    let all_conf_judged: JudgedIdentityCenterLeavers =
+        serde_json::from_value(all_conf_rec["judged"].clone()).unwrap();
+    assert_eq!(all_conf_judged.passed, 0);
+    assert_eq!(all_conf_judged.undecided, 1);
+    assert!(!all_conf_judged.unreadable_users);
+
+    // 6. Many HR conflicts overflow cleanly via `unlisted-conflicts` within 64 KiB & replay.
+    let mut bhr_many = Vec::with_capacity(250);
+    let mut deel_many = Vec::with_capacity(250);
+    for i in 0..250usize {
+        let email = format!("conf{i:03}@northwind.example");
+        bhr_many.push(person(
+            &format!("b-{i:03}"),
+            Status::Active,
+            None,
+            Some(&email),
+        ));
+        deel_many.push(person(
+            &format!("d-{i:03}"),
+            Status::NotStarted,
+            None,
+            Some(&email),
+        ));
+    }
+    let many_conflicts = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            make_roster(as_of_bhr, true, bhr_many),
+        ),
+        (
+            Provider::Deel,
+            true,
+            make_roster(as_of_deel, true, deel_many),
+        ),
+    ]);
+    let (_eval, many_check) = run_rule(
+        &healthy(),
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &many_conflicts,
+    )
+    .await;
+    assert_replays(&many_check, Outcome::InsufficientEvidence);
+    assert!(
+        many_check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "hr-roster-conflict-0")
+    );
+    assert!(
+        many_check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "unlisted-conflicts")
+    );
+    let many_rec = serde_json::to_value(&many_check).unwrap();
+    let many_judged: JudgedIdentityCenterLeavers =
+        serde_json::from_value(many_rec["judged"].clone()).unwrap();
+    assert_eq!(many_judged.undecided, 250);
+
+    // 7. Active aliased Identity Store user shared between a past-grace Leaver in `roster.people`
+    //    and a conflicting HR person in `roster.conflicts` -> InsufficientEvidence (NEVER Failed).
+    let mut aliased_fake = healthy();
+    aliased_fake.identity_store_users.insert(
+        (US.to_owned(), IDENTITY_STORE_ID.to_owned(), None),
+        page(vec![
+            idc_user(
+                PRIYA_ID,
+                Some("priya"),
+                Some("Priya Nair"),
+                &["priya@northwind.example"],
+                IdentityCenterUserStatus::Enabled,
+            ),
+            idc_user(
+                CLEO_ID,
+                Some("cleo"),
+                Some("Cleo Aliased"),
+                &["cleo@northwind.example", "conflict@northwind.example"],
+                IdentityCenterUserStatus::Enabled,
+            ),
+        ]),
+    );
+    let (_eval, aliased_check) = run_rule(
+        &aliased_fake,
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &conflict_with_leaver,
+    )
+    .await;
+    assert_replays(&aliased_check, Outcome::InsufficientEvidence);
+    let aliased_rec = serde_json::to_value(&aliased_check).unwrap();
+    let aliased_judged: JudgedIdentityCenterLeavers =
+        serde_json::from_value(aliased_rec["judged"].clone()).unwrap();
+    assert_eq!(aliased_judged.undecided, 2);
+    assert!(aliased_judged.still_active.is_empty());
+}
+
+#[tokio::test]
+async fn leavers_single_hr_byte_for_byte_origin_main_parity() {
+    use crate::connector_contract::{Collection, CollectionRun, Coverage, Observation, Target};
+
+    const LEAVERS_SOURCE: &str = "AWS IAM Identity Center (sso-admin and identitystore)";
+    let now = fixed_now();
+    let expected_description = format!(
+        "{} for AWS account {ACCOUNT} in 2 Regions.",
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED.title
+    );
+
+    let build_expected =
+        |outcome: Outcome, observations: Vec<Observation>, judged: JudgedIdentityCenterLeavers| {
+            CheckResult::new(
+                Collection {
+                    rule: rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+                    target: Target {
+                        id: ACCOUNT.to_owned(),
+                        name: format!("AWS account {ACCOUNT}"),
+                    },
+                    run: CollectionRun {
+                        requested_scope: regions(),
+                        window_from: None,
+                        as_of: now,
+                        collector_version: "aws-collector@1",
+                        started_at: now,
+                        finished_at: now,
+                    },
+                    coverage: Coverage::complete(),
+                },
+                outcome,
+                observations,
+                expected_description.clone(),
+            )
+            .with_settings(healthy_settings().leavers)
+            .with_judged(serde_json::to_value(judged).unwrap())
+        };
+
+    // 1. Single-HR complete passing roster (`roster.sources.is_empty()`): exact origin/main JSON,
+    //    no ` (Rippling)` suffix on leaver labels, and pinned SHA-256 check_id parity.
+    let (_eval, pass_actual) = run_rule(
+        &healthy(),
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &healthy_roster(),
+    )
+    .await;
+    let pass_expected = build_expected(
+        Outcome::Passed,
+        vec![
+            Observation {
+                key: format!("region-{EU}"),
+                label: format!("AWS IAM Identity Center in {EU}"),
+                detail: "No AWS IAM Identity Center instance exists in this Region.".to_owned(),
+                source: format!("{LEAVERS_SOURCE}, {EU}"),
+                observed_at: now,
+            },
+            Observation {
+                key: format!("region-{US}"),
+                label: format!("AWS IAM Identity Center in {US}"),
+                detail: format!(
+                    "Instance Northwind Org Identity Center (Identity Store {IDENTITY_STORE_ID}): listed 3 workforce users."
+                ),
+                source: format!("{LEAVERS_SOURCE}, {US}"),
+                observed_at: now,
+            },
+            Observation {
+                key: "roster".to_owned(),
+                label: "People roster".to_owned(),
+                detail: "Read from Rippling on 6 Dec 2026, 11:00 UTC: 4 people, 2 of them recorded as having left.".to_owned(),
+                source: "Rippling people roster".to_owned(),
+                observed_at: now,
+            },
+            Observation {
+                key: "leavers".to_owned(),
+                label: "Leavers checked against AWS Identity Store".to_owned(),
+                detail: format!(
+                    "dana@northwind.example: no AWS Identity Store account matches this work email. \
+                     cleo@northwind.example: AWS Identity Store user {CLEO_ID} is disabled."
+                ),
+                source: LEAVERS_SOURCE.to_owned(),
+                observed_at: now,
+            },
+        ],
+        JudgedIdentityCenterLeavers {
+            has_active_instance: true,
+            read_incomplete: false,
+            roster_ready: true,
+            users_listed: 3,
+            unreadable_users: false,
+            passed: 2,
+            undecided: 0,
+            still_active: BTreeMap::new(),
+        },
+    );
+    assert_eq!(pass_actual.description(), pass_expected.description());
+    let actual_pass_bundle = portable::export("northwind", &pass_actual).unwrap();
+    let expected_pass_bundle = portable::export("northwind", &pass_expected).unwrap();
+    assert_eq!(actual_pass_bundle.record, expected_pass_bundle.record);
+    assert_eq!(actual_pass_bundle.check_id, expected_pass_bundle.check_id);
+    assert_replays(&pass_actual, Outcome::Passed);
+
+    // 2. Single-HR complete failing roster: active leaver past grace uses bare email label.
+    let mut failing_fake = healthy();
+    failing_account(&mut failing_fake);
+    let (_eval, fail_actual) = run_rule(
+        &failing_fake,
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &healthy_roster(),
+    )
+    .await;
+    let fail_expected = build_expected(
+        Outcome::Failed,
+        vec![
+            Observation {
+                key: format!("region-{EU}"),
+                label: format!("AWS IAM Identity Center in {EU}"),
+                detail: "No AWS IAM Identity Center instance exists in this Region.".to_owned(),
+                source: format!("{LEAVERS_SOURCE}, {EU}"),
+                observed_at: now,
+            },
+            Observation {
+                key: format!("region-{US}"),
+                label: format!("AWS IAM Identity Center in {US}"),
+                detail: format!(
+                    "Instance Northwind Org Identity Center (Identity Store {IDENTITY_STORE_ID}): listed 4 workforce users."
+                ),
+                source: format!("{LEAVERS_SOURCE}, {US}"),
+                observed_at: now,
+            },
+            Observation {
+                key: "roster".to_owned(),
+                label: "People roster".to_owned(),
+                detail: "Read from Rippling on 6 Dec 2026, 11:00 UTC: 4 people, 2 of them recorded as having left.".to_owned(),
+                source: "Rippling people roster".to_owned(),
+                observed_at: now,
+            },
+            Observation {
+                key: "leavers".to_owned(),
+                label: "Leavers checked against AWS Identity Store".to_owned(),
+                detail: format!(
+                    "cleo@northwind.example: AWS Identity Store user {CLEO_ID} is still enabled past end date 30 Nov 2026 and the configured grace period. \
+                     dana@northwind.example: no AWS Identity Store account matches this work email."
+                ),
+                source: LEAVERS_SOURCE.to_owned(),
+                observed_at: now,
+            },
+        ],
+        JudgedIdentityCenterLeavers {
+            has_active_instance: true,
+            read_incomplete: false,
+            roster_ready: true,
+            users_listed: 4,
+            unreadable_users: false,
+            passed: 1,
+            undecided: 0,
+            still_active: BTreeMap::from([(day(2026, 11, 30), 1)]),
+        },
+    );
+    assert_eq!(fail_actual.description(), fail_expected.description());
+    let actual_fail_bundle = portable::export("northwind", &fail_actual).unwrap();
+    let expected_fail_bundle = portable::export("northwind", &fail_expected).unwrap();
+    assert_eq!(actual_fail_bundle.record, expected_fail_bundle.record);
+    assert_eq!(actual_fail_bundle.check_id, expected_fail_bundle.check_id);
+    assert_replays(&fail_actual, Outcome::Failed);
+
+    // 3. Single-HR incomplete roster (`complete = false`, `sources.is_empty()`): exact origin/main
+    //    incomplete-roster observations, JSON shape, and SHA-256 check_id parity.
+    let incomplete_roster = roster_with(Vec::new(), false);
+    let (_eval, inc_actual) = run_rule(
+        &healthy(),
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &incomplete_roster,
+    )
+    .await;
+    let inc_expected = build_expected(
+        Outcome::InsufficientEvidence,
+        vec![
+            Observation {
+                key: format!("region-{EU}"),
+                label: format!("AWS IAM Identity Center in {EU}"),
+                detail: "No AWS IAM Identity Center instance exists in this Region.".to_owned(),
+                source: format!("{LEAVERS_SOURCE}, {EU}"),
+                observed_at: now,
+            },
+            Observation {
+                key: format!("region-{US}"),
+                label: format!("AWS IAM Identity Center in {US}"),
+                detail: format!(
+                    "Instance Northwind Org Identity Center (Identity Store {IDENTITY_STORE_ID}): listed 3 workforce users."
+                ),
+                source: format!("{LEAVERS_SOURCE}, {US}"),
+                observed_at: now,
+            },
+            Observation {
+                key: "roster".to_owned(),
+                label: "People roster".to_owned(),
+                detail: "Read from Rippling on 6 Dec 2026, 11:00 UTC, not in full.".to_owned(),
+                source: "Rippling people roster".to_owned(),
+                observed_at: now,
+            },
+            Observation {
+                key: "evidence-gap-roster".to_owned(),
+                label: "Evidence gap".to_owned(),
+                detail: "The latest people roster, read from Rippling on 6 Dec 2026, 11:00 UTC, was not read in full, so it lists nobody. Run Rippling again once it can read the whole roster, and run this check again.".to_owned(),
+                source: "Open Compliance people roster".to_owned(),
+                observed_at: now,
+            },
+        ],
+        JudgedIdentityCenterLeavers {
+            has_active_instance: true,
+            read_incomplete: false,
+            roster_ready: false,
+            users_listed: 3,
+            unreadable_users: false,
+            passed: 0,
+            undecided: 0,
+            still_active: BTreeMap::new(),
+        },
+    );
+    assert_eq!(inc_actual.description(), inc_expected.description());
+    let actual_inc_bundle = portable::export("northwind", &inc_actual).unwrap();
+    let expected_inc_bundle = portable::export("northwind", &inc_expected).unwrap();
+    assert_eq!(actual_inc_bundle.record, expected_inc_bundle.record);
+    assert_eq!(actual_inc_bundle.check_id, expected_inc_bundle.check_id);
+    assert_replays(&inc_actual, Outcome::InsufficientEvidence);
 }

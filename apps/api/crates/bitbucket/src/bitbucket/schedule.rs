@@ -628,6 +628,14 @@ async fn collect_with_token(
                 }
             }
         }
+        if recorded.roster.complete {
+            for conflict in &recorded.roster.conflicts {
+                let norm = normalize_id(&conflict.work_email);
+                if valid_email(&norm) {
+                    lookup_email_set.insert(norm);
+                }
+            }
+        }
     }
     for entry in context
         .settings

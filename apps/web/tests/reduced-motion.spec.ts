@@ -209,6 +209,35 @@ async function mockOperatorRoutes(page: Page) {
     route.fulfill({ status: 202, json: { ...notificationsLog, deliveries: [sampleDelivery] } }));
   await page.route(/\/api\/notifications(?:\?|$)/, (route) =>
     route.fulfill({ json: notificationsLog }));
+  let trustCenterSettings = {
+    slug: operator.workspaceId,
+    title: "Trust Center",
+    summary: null as string | null,
+    subprocessorsEnabled: false,
+    updatedAt: null as string | null,
+    updatedBy: null as typeof priya | null,
+  };
+  await page.route(/\/api\/trust-center$/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        documentStorageAvailable: true,
+        settings: trustCenterSettings,
+        documents: [],
+        publishedCount: 0,
+        withdrawnCount: 0,
+        subprocessors: [],
+      },
+    }));
+  await page.route(/\/api\/trust-center\/settings$/, (route) => {
+    trustCenterSettings = {
+      ...trustCenterSettings,
+      subprocessorsEnabled: true,
+      updatedAt: "2026-12-06T12:30:00Z",
+      updatedBy: priya,
+    };
+    return route.fulfill({ status: 200, json: { access: operator, settings: trustCenterSettings } });
+  });
 }
 
 test("stops Spinner animation completely when prefers-reduced-motion: reduce is active", async ({ page }) => {
@@ -318,9 +347,11 @@ test("completes form drawer, alert dialog, peek, dropdown menu, dialog, page nav
   await expect(page.getByRole("heading", { name: "Notifications", level: 1 })).toBeVisible();
   await expectNoMotion(page);
 
-  await page.getByRole("button", { name: "Send test" }).click();
+  await nav.getByRole("link", { name: "Trust Center", exact: true }).click();
+  await expect(page).toHaveURL(/\/trust-center(?:$|\?)/);
+  await page.getByRole("region", { name: "Subprocessor list", exact: true }).getByRole("button", { name: "Turn on", exact: true }).click();
   const viewport = page.getByRole("region", { name: "Notifications", exact: true });
-  await expect(viewport.getByText("Test message queued.")).toBeVisible();
+  await expect(viewport.getByText("Subprocessor list turned on")).toBeVisible();
   await expectNoMotion(page);
 
   await viewport.getByRole("button", { name: "Dismiss notification" }).click();

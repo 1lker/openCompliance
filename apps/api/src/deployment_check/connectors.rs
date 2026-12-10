@@ -66,31 +66,10 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
         Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
             Ok(mode) => {
                 let oidc = matches!(mode, AuthenticationMode::Oidc);
-                let rippling_cfg = crate::rippling::Config::load(&runtime.policy, oidc);
-                let bamboohr_cfg = crate::bamboohr::Config::load(&runtime.policy, oidc);
-                let deel_cfg = crate::deel::Config::load(&runtime.policy, oidc);
-                let conflicting_hr: Vec<crate::connector_contract::Provider> =
-                    open_compliance_hr::hr_workspace_conflicts(
-                        rippling_cfg
-                            .as_ref()
-                            .ok()
-                            .and_then(|cfg| cfg.as_deref().map(crate::rippling::Config::workspace)),
-                        bamboohr_cfg
-                            .as_ref()
-                            .ok()
-                            .and_then(|cfg| cfg.as_deref().map(crate::bamboohr::Config::workspace)),
-                        deel_cfg
-                            .as_ref()
-                            .ok()
-                            .and_then(|cfg| cfg.as_deref().map(crate::deel::Config::workspace)),
-                    )
-                    .into_iter()
-                    .flat_map(|(_, providers)| providers)
-                    .collect();
                 let (
                     entra,
                     okta,
-                    mut rippling,
+                    rippling,
                     jumpcloud,
                     supabase,
                     vercel,
@@ -105,8 +84,8 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     knowbe4,
                     onepassword,
                     pagerduty,
-                    mut bamboohr,
-                    mut deel,
+                    bamboohr,
+                    deel,
                     jira,
                     linear,
                     snyk,
@@ -116,7 +95,10 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                         &runtime.policy,
                         oidc,
                     )),
-                    OptionalConfiguration::rippling(rippling_cfg),
+                    OptionalConfiguration::rippling(crate::rippling::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
                     OptionalConfiguration::jumpcloud(crate::jumpcloud_connector::Config::load(
                         &runtime.policy,
                         oidc,
@@ -175,8 +157,11 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                         &runtime.policy,
                         oidc,
                     )),
-                    OptionalConfiguration::bamboohr(bamboohr_cfg),
-                    OptionalConfiguration::deel(deel_cfg),
+                    OptionalConfiguration::bamboohr(crate::bamboohr::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::deel(crate::deel::Config::load(&runtime.policy, oidc)),
                     OptionalConfiguration::jira(crate::jira::Config::load(&runtime.policy, oidc)),
                     OptionalConfiguration::linear(crate::linear::Config::load(
                         &runtime.policy,
@@ -184,15 +169,6 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     )),
                     OptionalConfiguration::snyk(crate::snyk::Config::load(&runtime.policy, oidc)),
                 );
-                if conflicting_hr.contains(&crate::connector_contract::Provider::Rippling) {
-                    rippling = OptionalConfiguration::Invalid;
-                }
-                if conflicting_hr.contains(&crate::connector_contract::Provider::Bamboohr) {
-                    bamboohr = OptionalConfiguration::Invalid;
-                }
-                if conflicting_hr.contains(&crate::connector_contract::Provider::Deel) {
-                    deel = OptionalConfiguration::Invalid;
-                }
                 AsyncConnectorChecks {
                     entra,
                     okta,

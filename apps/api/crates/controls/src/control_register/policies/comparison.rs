@@ -1,7 +1,8 @@
 use axum::{
     Json,
     extract::{Path, Query, State, rejection::QueryRejection},
-    http::{HeaderMap, HeaderValue, header},
+    http::HeaderMap,
+    response::Response,
 };
 use serde::{Deserialize, Serialize};
 use similar::{ChangeTag, TextDiff};
@@ -127,7 +128,7 @@ pub async fn export(
     State(state): State<AppState>,
     Path((id, number)): Path<(String, String)>,
     headers: HeaderMap,
-) -> Result<([(header::HeaderName, HeaderValue); 2], String), AppError> {
+) -> Result<Response, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let number = revision_number(&number)?;
@@ -141,18 +142,10 @@ pub async fn export(
     {
         return Err(errors::conflict(ErrorCode::RevisionNotApproved));
     }
-    let filename = HeaderValue::from_str(&format!(
-        "attachment; filename=policy-{id}-revision-{number}.md"
-    ))
-    .map_err(|_| invalid())?;
-    Ok((
-        [
-            (
-                header::CONTENT_TYPE,
-                HeaderValue::from_static("text/markdown; charset=utf-8"),
-            ),
-            (header::CONTENT_DISPOSITION, filename),
-        ],
+    let file_name = format!("policy-{id}-revision-{number}.md");
+    Ok(open_compliance_core::attachment::response(
+        "text/markdown; charset=utf-8",
+        &file_name,
         document(&saved),
     ))
 }

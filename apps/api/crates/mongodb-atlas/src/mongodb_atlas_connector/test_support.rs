@@ -180,6 +180,10 @@ pub fn compliant_hr_roster() -> Recorded {
                     manager_id: None,
                     department: Some("Engineering".to_owned()),
                     title: Some("VP Engineering".to_owned()),
+                    sources: Vec::new(),
+                    country: None,
+                    candidate_id: None,
+                    screening: None,
                 },
                 Person {
                     id: "emp-leaver".to_owned(),
@@ -191,8 +195,14 @@ pub fn compliant_hr_roster() -> Recorded {
                     manager_id: Some("emp-owner".to_owned()),
                     department: Some("Engineering".to_owned()),
                     title: Some("Former Engineer".to_owned()),
+                    sources: Vec::new(),
+                    country: None,
+                    candidate_id: None,
+                    screening: None,
                 },
             ],
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     }
 }
