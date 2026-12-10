@@ -98,13 +98,13 @@ stop_fuzzers_if_running() {
   if [[ "${#FUZZ_PIDS[@]}" -eq 0 ]]; then
     return 0
   fi
-  local pid i alive
+  local pid alive
   for pid in "${FUZZ_PIDS[@]}"; do
     if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
       kill -TERM "$pid" 2>/dev/null || true
     fi
   done
-  for i in 1 2 3 4 5; do
+  for _ in 1 2 3 4 5; do
     alive=0
     for pid in "${FUZZ_PIDS[@]}"; do
       if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
