@@ -796,6 +796,21 @@ async fn invalid_or_provider_error_callbacks_redirect_and_clear_matching_consent
         let response = h.callback(query).await;
         assert_browser_refusal(&response, "invalid_google_consent");
     }
+
+    // A server without Google Workspace configured answers 404 like Slack's callback.
+    let unconfigured = crate::app(
+        AppState {
+            pool: h.pool.clone(),
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            github: None,
+            oidc: None,
+            evidence_store: None,
+        },
+        Path::new("unused"),
+    );
+    let missing = send_callback(unconfigured, "?error=access_denied").await;
+    assert_json_refusal(&missing, StatusCode::NOT_FOUND, "not_found");
+
     assert_eq!(h.token_calls(), 0);
     h.assert_nothing_recorded().await;
 }

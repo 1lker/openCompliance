@@ -428,10 +428,7 @@ fn valid_callback(state: &str, code: &str) -> bool {
 
 /// Clears a pending consent started with `state` so a cancelled or invalid callback cannot be
 /// completed later, matching the single-use guarantee of other refusals.
-async fn clear_pending_consent(pool: &sqlx::PgPool, config: Option<&Config>, state: Option<&str>) {
-    let Some(config) = config else {
-        return;
-    };
+async fn clear_pending_consent(pool: &sqlx::PgPool, config: &Config, state: Option<&str>) {
     let Some(digest) = state.and_then(access::digest_token) else {
         return;
     };
@@ -466,6 +463,7 @@ async fn clear_pending_consent(pool: &sqlx::PgPool, config: Option<&Config>, sta
     responses(
         (status = 200, description = "Same-origin consent confirmation", body = String, content_type = "text/html"),
         (status = 303, description = "The consent was cancelled or its answer is invalid; back to the Google Workspace screen, which names the reason in the consentError search parameter"),
+        (status = 404, description = "No Google Workspace connector on this server"),
     )
 )]
 pub async fn callback(
@@ -473,12 +471,14 @@ pub async fn callback(
     config: Option<Extension<Arc<Config>>>,
     input: Result<Query<Return>, QueryRejection>,
 ) -> Response {
+    let Some(Extension(config)) = config else {
+        return hidden().into_response();
+    };
     let Ok(Query(input)) = input else {
         return consent_refused("invalid_google_consent");
     };
-    let config = config.as_deref().map(Arc::as_ref);
     if let Some(error) = input.error.as_deref() {
-        clear_pending_consent(&state.pool, config, input.state.as_deref()).await;
+        clear_pending_consent(&state.pool, &config, input.state.as_deref()).await;
         return consent_refused(match error {
             "access_denied" => "google_consent_cancelled",
             "" => "invalid_google_consent",
@@ -486,11 +486,11 @@ pub async fn callback(
         });
     }
     let (Some(consent_state), Some(code)) = (input.state.as_deref(), input.code.as_deref()) else {
-        clear_pending_consent(&state.pool, config, input.state.as_deref()).await;
+        clear_pending_consent(&state.pool, &config, input.state.as_deref()).await;
         return consent_refused("invalid_google_consent");
     };
     if !valid_callback(consent_state, code) {
-        clear_pending_consent(&state.pool, config, Some(consent_state)).await;
+        clear_pending_consent(&state.pool, &config, Some(consent_state)).await;
         return consent_refused("invalid_google_consent");
     }
     let html = format!(
