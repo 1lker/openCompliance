@@ -2832,7 +2832,11 @@ mod tests {
             None,
         )];
         assert_eq!(assess(&exact_skew, &high_settings).outcome, Outcome::Passed);
-        verify_portable_alerts(&exact_skew, &high_settings, now - ChronoDuration::seconds(5));
+        verify_portable_alerts(
+            &exact_skew,
+            &high_settings,
+            now - ChronoDuration::seconds(5),
+        );
 
         exact_skew.alerts[0].created_timestamp =
             Some(now + MAX_CLOCK_SKEW + ChronoDuration::seconds(1));
@@ -2859,8 +2863,11 @@ mod tests {
         assert_eq!(a_500ms.overdue_alerts[0].age_seconds, 24 * 3_600);
         assert_eq!(a_500ms.overdue_alerts[0].age_subsec_nanos, 500_000_000);
 
-        let (check_500ms, _, _) =
-            verify_portable_alerts(&subsec_500ms, &high_settings, now - ChronoDuration::seconds(5));
+        let (check_500ms, _, _) = verify_portable_alerts(
+            &subsec_500ms,
+            &high_settings,
+            now - ChronoDuration::seconds(5),
+        );
         let obs_500ms = check_500ms
             .observations()
             .iter()
@@ -2892,8 +2899,11 @@ mod tests {
         let a_1ns = assess(&subsec_1ns, &high_settings);
         assert_eq!(a_1ns.outcome, Outcome::Failed);
         assert_eq!(a_1ns.overdue_alerts[0].age_subsec_nanos, 1);
-        let (check_1ns, _, _) =
-            verify_portable_alerts(&subsec_1ns, &high_settings, now - ChronoDuration::seconds(5));
+        let (check_1ns, _, _) = verify_portable_alerts(
+            &subsec_1ns,
+            &high_settings,
+            now - ChronoDuration::seconds(5),
+        );
         let obs_1ns = check_1ns
             .observations()
             .iter()

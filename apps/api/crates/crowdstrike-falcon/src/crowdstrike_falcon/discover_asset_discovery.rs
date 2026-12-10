@@ -2581,8 +2581,12 @@ mod tests {
 
         // Scan with missing frequency -> InsufficientEvidence when required.
         let mut unknown_schedule = inputs.clone();
-        unknown_schedule.netscan_scans =
-            vec![sample_scan("scan-1", Some("Zone A"), None, Some("discovery"))];
+        unknown_schedule.netscan_scans = vec![sample_scan(
+            "scan-1",
+            Some("Zone A"),
+            None,
+            Some("discovery"),
+        )];
         assert_eq!(
             assess(&unknown_schedule, &settings_for(Some(14), Some(true))).outcome,
             Outcome::InsufficientEvidence
@@ -3051,7 +3055,11 @@ mod tests {
         fake_pass.set(
             &netscan_scans_query_path(None),
             vec![Page::ok(offset_page(
-                vec![json!("scan-weekly"), json!("scan-once"), json!("scan-expired")],
+                vec![
+                    json!("scan-weekly"),
+                    json!("scan-once"),
+                    json!("scan-expired"),
+                ],
                 Some(3),
                 Some(NETSCAN_PAGE_LIMIT),
                 Some(3),

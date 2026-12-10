@@ -3459,7 +3459,10 @@ fn spotlight_accumulator_and_optional_netscan_run_health_invariants() {
         .unwrap();
     assert_eq!(aid1.hostname.as_deref(), Some("srv-1.corp"));
     assert_eq!(aid1.platform.as_deref(), Some("Linux"));
-    assert_eq!(aid1.internet_exposure, Some(SpotlightExposureClaim::Pending));
+    assert_eq!(
+        aid1.internet_exposure,
+        Some(SpotlightExposureClaim::Pending)
+    );
 
     let aid_unknown = summary
         .host_exposures

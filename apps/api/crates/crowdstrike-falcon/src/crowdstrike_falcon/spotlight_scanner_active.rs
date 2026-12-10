@@ -3397,7 +3397,11 @@ mod tests {
                         vuln_json(
                             &format!("v-open-{idx:04}"),
                             Some(&aid),
-                            if idx.is_multiple_of(2) { "open" } else { "reopen" },
+                            if idx.is_multiple_of(2) {
+                                "open"
+                            } else {
+                                "reopen"
+                            },
                             Some(now - Duration::days(10)),
                             Some(now - Duration::days(5)),
                             "CVE-2026-0300",
@@ -4002,7 +4006,10 @@ mod tests {
             .as_ref()
             .expect("SpotlightSummary recorded");
         assert_eq!(summary.host_exposures.len(), 1);
-        assert_eq!(summary.host_exposures[0].aid.as_deref(), Some("aid-linux-1"));
+        assert_eq!(
+            summary.host_exposures[0].aid.as_deref(),
+            Some("aid-linux-1")
+        );
         assert_eq!(summary.host_exposures[0].hostname.as_deref(), Some("srv-1"));
         assert_eq!(summary.host_exposures[0].platform.as_deref(), Some("Linux"));
         let (assessment, _, _) = verify_portable_result(
