@@ -441,9 +441,9 @@ test("server export preview refreshes on reopen, separates blocking from left-ou
   await expect(leftOut).not.toContainText(/await/i);
   await expect(contentsSection.getByText("Blocking export", { exact: true })).toBeVisible();
   await expect(exportButton).toBeDisabled();
-  const footerStatus = exportPanel.getByRole("status");
+  const footerStatus = exportPanel.getByRole("status").filter({ hasText: /\S/ });
+  await expect(footerStatus).toHaveCount(1);
   await expect(footerStatus).toBeVisible();
-  expect((await footerStatus.textContent())?.trim().length).toBeGreaterThan(0);
   await expect(exportPanel.getByRole("region", { name: "Restricted export" })).toBeVisible();
   await expectAccessible(page);
 
@@ -455,7 +455,7 @@ test("server export preview refreshes on reopen, separates blocking from left-ou
   await expectPackageRow(contentsList, "Document versions", 3);
   await expect(factValue(contentsSection, "Redacted")).toHaveText("4");
   await expect(contentsSection.getByText("Blocking export", { exact: true })).toHaveCount(0);
-  await expect(exportPanel.getByRole("status")).toHaveCount(0);
+  await expect(footerStatus).toHaveCount(0);
   await expect(exportPanel.getByRole("region", { name: "Restricted export" })).toHaveCount(0);
   await expect(exportButton).toBeEnabled();
 
