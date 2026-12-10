@@ -541,7 +541,8 @@ pub async fn decide(
                     .fetch_one(&mut *tx)
                     .await
                     .map_err(errors::database_unavailable)?;
-            if expires_on < today {
+            let max_expiry = NaiveDate::from_ymd_opt(9999, 12, 31).expect("valid date");
+            if expires_on < today || expires_on > max_expiry {
                 return Err(errors::invalid());
             }
             roster::decide(

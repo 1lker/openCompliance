@@ -2873,6 +2873,14 @@ mod roster_tests {
             ),
             (
                 format!("/api/connectors/entra/roster/{PRIYA}"),
+                json!({
+                    "change": "excluded",
+                    "reason": "Break-glass",
+                    "expiresOn": "+10000-01-01"
+                }),
+            ),
+            (
+                format!("/api/connectors/entra/roster/{PRIYA}"),
                 json!({ "change": "removed", "expiresOn": "2999-01-01" }),
             ),
             (
@@ -3063,8 +3071,12 @@ mod roster_tests {
         .unwrap();
 
         // Workspace Activity returns all 4 decisions newest first with display name / fallback ID.
-        let (status, activity) =
-            get_json(&router, "/api/workspace/activity?kind=entra_roster_changed", &priya).await;
+        let (status, activity) = get_json(
+            &router,
+            "/api/workspace/activity?kind=entra_roster_changed",
+            &priya,
+        )
+        .await;
         assert_eq!(status, StatusCode::OK, "{activity}");
         let events = activity["events"].as_array().unwrap();
         assert_eq!(events.len(), 4, "{activity}");
@@ -3189,6 +3201,18 @@ mod roster_tests {
         assert!(without_accounts.accounts.is_empty());
         assert!(without_accounts.legacy_accounts().is_none());
 
+        let no_warn_sink = microsoft::Sink::default();
+        let no_warn_subscriber = tracing_subscriber::fmt()
+            .with_writer(no_warn_sink.clone())
+            .with_max_level(tracing::Level::WARN)
+            .finish();
+        let carried_none = roster::apply_legacy_accounts_at_startup(&pool, &without_accounts)
+            .with_subscriber(no_warn_subscriber)
+            .await
+            .unwrap();
+        assert!(!carried_none);
+        assert!(no_warn_sink.0.lock().unwrap().is_empty());
+
         // With OPEN_COMPLIANCE_ENTRA_ACCOUNTS set, startup emits one warning line naming the
         // setting with zero account IDs and zero secret paths.
         let with_accounts = Config::from_settings(&policy, true, |key| match key {
@@ -3209,17 +3233,10 @@ mod roster_tests {
             .with_writer(sink.clone())
             .with_max_level(tracing::Level::WARN)
             .finish();
-        let carried = async {
-            tracing::warn!(
-                workspace = %with_accounts.workspace,
-                "OPEN_COMPLIANCE_ENTRA_ACCOUNTS is still set; accounts are carried over once when a workspace has no Microsoft Entra ID roster and ignored afterwards. Remove the setting and manage the roster on the Microsoft Entra ID screen."
-            );
-            roster::carry_over_legacy(&pool, &with_accounts.workspace, legacy)
-                .await
-                .unwrap()
-        }
-        .with_subscriber(subscriber)
-        .await;
+        let carried = roster::apply_legacy_accounts_at_startup(&pool, &with_accounts)
+            .with_subscriber(subscriber)
+            .await
+            .unwrap();
         assert!(carried);
 
         let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
@@ -3311,8 +3328,12 @@ mod roster_tests {
             .await
             .unwrap();
         assert!(!overwritten);
-        let (status, existing_view) =
-            get_json(&existing_router, "/api/connectors/entra", &existing_operator).await;
+        let (status, existing_view) = get_json(
+            &existing_router,
+            "/api/connectors/entra",
+            &existing_operator,
+        )
+        .await;
         assert_eq!(status, StatusCode::OK, "{existing_view}");
         assert_eq!(existing_view["selectedAccounts"], 1);
         assert_eq!(existing_view["roster"][0]["objectId"], MARCUS);

@@ -463,7 +463,7 @@ pub struct Evidence {
     pub accounts: Vec<AccountEvidence>,
     pub other_holders: Vec<HolderEvidence>,
     #[serde(default)]
-    #[schema(value_type = Vec<EntraRosterDifferenceSchema>)]
+    #[schema(required = true, value_type = Vec<EntraRosterDifferenceSchema>)]
     pub differences: Vec<Difference>,
 }
 
@@ -1147,14 +1147,25 @@ fn refusal(error: Option<SourceError>, permission: &str, licence: Option<&str>) 
 fn observations(snapshot: &Snapshot, evidence: &Evidence) -> Vec<Observation> {
     let observed = snapshot_observed(snapshot);
     let registration_detail = if snapshot.registration.is_empty() {
-        if !observed {
-            refusal(
-                first_error([&snapshot.active]),
-                AUDIT_LOG,
-                Some(REGISTRATION_LICENCE),
-            )
-        } else {
+        if observed {
             "Not requested: no accounts in the roster.".to_owned()
+        } else {
+            match first_error([&snapshot.active]) {
+                Some(SourceError::Refused) => {
+                    "Not requested: no accounts in the roster.".to_owned()
+                }
+                Some(SourceError::NoToken) => {
+                    "Not observed: the app registration had no token, so Microsoft Graph was not asked."
+                        .to_owned()
+                }
+                Some(SourceError::Unauthorized) => {
+                    "Not observed: Microsoft Graph rejected the access token as expired or invalid."
+                        .to_owned()
+                }
+                Some(_) | None => {
+                    "Not observed: Microsoft Graph could not be read in full.".to_owned()
+                }
+            }
         }
     } else {
         refusal(

@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::ToSchema;
 
-use super::{rules, valid_guid};
+use super::{Config, rules, valid_guid};
 
 /// The Activity event of a roster decision.
 pub const CHANGED: &str = "entra_roster_changed";
@@ -81,7 +81,8 @@ impl Decisions {
     }
 
     /// Builds decisions directly from expected object IDs and exclusions.
-    pub fn new(expected: &[&str], exclusions: Vec<RosterExclusion>) -> Self {
+    #[cfg(test)]
+    pub(crate) fn new(expected: &[&str], exclusions: Vec<RosterExclusion>) -> Self {
         let expected: Vec<String> = expected.iter().map(|id| (*id).to_owned()).collect();
         Self {
             expected: normalize_ids(&expected),
@@ -272,6 +273,23 @@ pub async fn remove(
     .fetch_one(connection)
     .await
     .map(Some)
+}
+
+/// Logs a single startup warning if `OPEN_COMPLIANCE_ENTRA_ACCOUNTS` is still set and carries
+/// those accounts over once when the workspace has no Microsoft Entra ID roster yet. Never logs
+/// account IDs, secrets, or credential paths.
+pub async fn apply_legacy_accounts_at_startup(
+    pool: &PgPool,
+    config: &Config,
+) -> Result<bool, sqlx::Error> {
+    let Some(accounts) = config.legacy_accounts() else {
+        return Ok(false);
+    };
+    tracing::warn!(
+        workspace = %config.workspace,
+        "OPEN_COMPLIANCE_ENTRA_ACCOUNTS is still set; accounts are carried over once when a workspace has no Microsoft Entra ID roster and ignored afterwards. Remove the setting and manage the roster on the Microsoft Entra ID screen."
+    );
+    carry_over_legacy(pool, &config.workspace, accounts).await
 }
 
 /// Carries accounts from the retired `OPEN_COMPLIANCE_ENTRA_ACCOUNTS` server setting into the
