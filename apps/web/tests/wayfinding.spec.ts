@@ -511,7 +511,7 @@ test("Home Needs attention items open in place in record peeks and leave Home on
   await page.keyboard.press("Escape");
 
   let taskDrawerReads = 0;
-  await page.route("**/api/remediation-tasks/rem-9*", (route) => {
+  await page.route("**/api/remediations/rem-9*", (route) => {
     taskDrawerReads += 1;
     return route.fulfill({ status: 404, json: { error: "not_found" } });
   });
