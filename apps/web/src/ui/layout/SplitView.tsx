@@ -25,11 +25,6 @@ const USER_SCROLL_KEYS = new Set([
 
 type SplitScrollMode = "desktop" | "compact" | "narrow";
 
-function maxScrollTop(element: HTMLElement | null): number {
-  if (!element) return 0;
-  return Math.max(0, element.scrollHeight - element.clientHeight);
-}
-
 function readLiveScrollMode(): SplitScrollMode {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return "desktop";
   if (window.matchMedia(NARROW_MEDIA_QUERY).matches) return "narrow";
@@ -119,32 +114,6 @@ export function SplitView({
     () => containerRef.current?.closest<HTMLElement>('[role="main"]') ?? null,
     [],
   );
-
-  // Capture any not-yet-flushed scroll offset synchronously before React commits the mode flip
-  // (where overflow: visible / hidden resets scrollTop to 0).
-  const prevScrollMode = activeScrollModeRef.current;
-  if (!embedded && !isRestoringScrollRef.current && prevScrollMode !== null && scrollMode !== null && prevScrollMode !== scrollMode) {
-    if (prevScrollMode === "desktop") {
-      const listEl = listScrollRef.current;
-      const detailEl = getDetailScrollEl();
-      if (maxScrollTop(listEl) > SCROLL_EPSILON_PX && listEl) {
-        savedScrollRef.current.desktop.list = listEl.scrollTop;
-      }
-      if (maxScrollTop(detailEl) > SCROLL_EPSILON_PX && detailEl) {
-        savedScrollRef.current.desktop.detail = detailEl.scrollTop;
-      }
-    } else if (prevScrollMode === "compact") {
-      const panesEl = panesRef.current;
-      if (maxScrollTop(panesEl) > SCROLL_EPSILON_PX && panesEl) {
-        savedScrollRef.current.compact = panesEl.scrollTop;
-      }
-    } else if (prevScrollMode === "narrow") {
-      const shellEl = getShellScrollEl();
-      if (maxScrollTop(shellEl) > SCROLL_EPSILON_PX && shellEl) {
-        savedScrollRef.current.narrow = shellEl.scrollTop;
-      }
-    }
-  }
 
   useEffect(() => {
     const el = containerRef.current;

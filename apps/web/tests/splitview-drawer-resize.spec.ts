@@ -288,10 +288,11 @@ async function resizeAcrossSplit1024(
   const initial = page.viewportSize() ?? { width: 1440, height: 1000 };
   if (initial.width >= 1024) {
     await prepareOnDesktop();
-    for (const step of [initial, { width: 768, height: 1024 }, initial]) {
-      if (step !== initial) await setViewportAndWait(page, step);
-      await assertOnSplitStep(step);
-    }
+    await assertOnSplitStep(initial);
+    await setViewportAndWait(page, { width: 768, height: 1024 });
+    await assertOnSplitStep({ width: 768, height: 1024 });
+    await setViewportAndWait(page, initial);
+    await assertOnSplitStep(initial);
     return;
   }
 
