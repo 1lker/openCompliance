@@ -181,27 +181,26 @@ export function FormDialog({
     </VStack>
   );
 
-  const footerSlot = retained.footer !== undefined ? (
-    retained.footer ? (
-      <LayoutFooter hasDivider>
-        <Actions align="end">{retained.footer}</Actions>
-      </LayoutFooter>
-    ) : undefined
-  ) : (
+  const hasCustomFooter = retained.footer !== undefined;
+  const footerSlot = hasCustomFooter && !retained.footer ? undefined : (
     <LayoutFooter hasDivider>
       <VStack gap={2}>
         {retained.disabledReason && <Text type="supporting" role="status">{retained.disabledReason}</Text>}
         <Actions align="end">
-          <Button label={retained.cancelLabel} variant="ghost" isDisabled={isSubmitting || isClosing} onClick={() => close(false)} />
-          {retained.secondaryActions}
-          {retained.hasSubmit && retained.submitLabel && (
-            <Button
-              type="submit"
-              label={retained.submitLabel}
-              variant={retained.submitVariant}
-              isLoading={isSubmitting}
-              isDisabled={blocked || isClosing}
-            />
+          {hasCustomFooter ? retained.footer : (
+            <>
+              <Button label={retained.cancelLabel} variant="ghost" isDisabled={isSubmitting || isClosing} onClick={() => close(false)} />
+              {retained.secondaryActions}
+              {retained.hasSubmit && retained.submitLabel && (
+                <Button
+                  type="submit"
+                  label={retained.submitLabel}
+                  variant={retained.submitVariant}
+                  isLoading={isSubmitting}
+                  isDisabled={blocked || isClosing}
+                />
+              )}
+            </>
           )}
         </Actions>
       </VStack>

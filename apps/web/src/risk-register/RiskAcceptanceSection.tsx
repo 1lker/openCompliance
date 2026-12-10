@@ -12,6 +12,7 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
+import { reachesSection } from "../workspace-session/capabilities";
 import AcceptanceDecisionForm from "./AcceptanceDecisionForm";
 import AcceptanceProposalForm from "./AcceptanceProposalForm";
 import {
@@ -95,12 +96,15 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
   disabled: boolean;
 }) {
   const vm = useRiskAcceptance(access, risk, host);
+  const canManage = reachesSection(access, "manageRisks");
   const { acceptance } = risk;
   if (risk.treatment?.strategy !== "accept") {
     return (
       <Region title="Acceptance">
         <EmptyState isCompact headingLevel={3} title="Acceptance applies to accepted risks"
-          description="Reassess this risk with an Accept treatment strategy to record acceptance." />
+          description={canManage
+            ? "Reassess this risk with an Accept treatment strategy to record acceptance."
+            : "This risk is not currently using an Accept treatment strategy."} />
       </Region>
     );
   }
@@ -123,17 +127,19 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
         description="Owner sign-off on the residual risk for this revision."
         actions={ownerActionButton || undefined}
       >
-        {vm.ownerAcceptance ? (
-          <OwnerAcceptanceRecord ownerAcceptance={vm.ownerAcceptance} />
-        ) : vm.isOwner ? (
-          <Text as="p" color="secondary">
-            Accept the residual risk for revision {risk.revision} to record your owner sign-off.
-          </Text>
-        ) : (
-          <Text as="p" color="secondary">
-            Only the risk owner ({ownerName}) can accept the residual risk for revision {risk.revision}.
-          </Text>
-        )}
+        <ContentStack>
+          <TightStack>
+            <Text type="label">Treatment rationale</Text>
+            <WrittenText as="p">{risk.treatment.rationale}</WrittenText>
+          </TightStack>
+          {vm.ownerAcceptance ? (
+            <OwnerAcceptanceRecord ownerAcceptance={vm.ownerAcceptance} />
+          ) : !vm.isOwner ? (
+            <Text as="p" color="secondary">
+              Only the risk owner ({ownerName}) can accept the residual risk for revision {risk.revision}.
+            </Text>
+          ) : null}
+        </ContentStack>
         <ConfirmDialog
           isOpen={vm.ownerConfirmOpen}
           onClose={() => { if (!vm.ownerBusy) vm.closeOwnerConfirm(); }}
@@ -143,32 +149,35 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
             : `Records your acceptance as risk owner on revision ${risk.revision} of ${risk.title}.`}
           error={vm.ownerError || undefined}
           actionLabel={vm.ownerConflict ? "Reload risk" : vm.ownerError ? "Retry" : "Accept residual risk"}
+          actionVariant="primary"
           cancelLabel="Cancel"
           isBusy={vm.ownerBusy}
           onConfirm={vm.ownerConflict ? vm.reloadOwner : vm.acceptResidual}
         />
       </Region>
 
-      <Region
-        title="Acceptance"
-        description="Independent governance approval with a review date."
-        actions={actionButton}
-      >
-        {acceptance && <LifecycleText kind="risk_acceptance" state={acceptance.state} />}
-        {acceptanceOpen(acceptance) && (
-          <Text as="p" color="secondary">An independent approver must approve this risk, with a date to review it again.</Text>
-        )}
-        {acceptance && <AcceptanceRecord acceptance={acceptance} />}
-        <OverlayPresence value={vm.drawer === "propose"}>
-          <AcceptanceProposalForm risk={risk} busy={vm.busy} error={vm.error} serverProblem={vm.serverProblem}
-            conflict={vm.conflict} onReload={vm.reload} save={vm.propose} cancel={vm.closeDrawer} />
-        </OverlayPresence>
-        <OverlayPresence value={vm.drawer === "decide"}>
-          <AcceptanceDecisionForm notIndependent={vm.notIndependent} busy={vm.busy} error={vm.error}
-            approverError={vm.approverError} serverProblem={vm.serverProblem} conflict={vm.conflict}
-            onReload={vm.reload} save={vm.decide} cancel={vm.closeDrawer} />
-        </OverlayPresence>
-      </Region>
+      {(acceptance !== null || actionButton !== undefined) && (
+        <Region
+          title="Acceptance"
+          description="Independent governance approval with a review date."
+          actions={actionButton}
+        >
+          {acceptance && <LifecycleText kind="risk_acceptance" state={acceptance.state} />}
+          {acceptanceOpen(acceptance) && (
+            <Text as="p" color="secondary">An independent approver must approve this risk, with a date to review it again.</Text>
+          )}
+          {acceptance && <AcceptanceRecord acceptance={acceptance} />}
+        </Region>
+      )}
+      <OverlayPresence value={vm.drawer === "propose"}>
+        <AcceptanceProposalForm risk={risk} busy={vm.busy} error={vm.error} serverProblem={vm.serverProblem}
+          conflict={vm.conflict} onReload={vm.reload} save={vm.propose} cancel={vm.closeDrawer} />
+      </OverlayPresence>
+      <OverlayPresence value={vm.drawer === "decide"}>
+        <AcceptanceDecisionForm notIndependent={vm.notIndependent} busy={vm.busy} error={vm.error}
+          approverError={vm.approverError} serverProblem={vm.serverProblem} conflict={vm.conflict}
+          onReload={vm.reload} save={vm.decide} cancel={vm.closeDrawer} />
+      </OverlayPresence>
     </>
   );
 }

@@ -20,7 +20,10 @@ use super::{
     },
     rules,
     sdk::{Session, SessionError},
-    source::CallError,
+    source::{
+        CallError, IdentityCenterInstance, IdentityCenterInstanceDetails,
+        IdentityCenterInstanceStatus,
+    },
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -357,6 +360,29 @@ async fn record_health(
 
 const SSM_GET_PARAMETER_ACTION: &str = "ssm:GetParameter";
 const FILTER_LOG_EVENTS_ACTION: &str = "logs:FilterLogEvents";
+const SSO_LIST_INSTANCES_ACTION: &str = "sso:ListInstances";
+const SSO_DESCRIBE_INSTANCE_ACTION: &str = "sso:DescribeInstance";
+const IDENTITY_CENTER_PERMISSION_SET_ACTIONS: &[&str] = &[
+    "sso:DescribePermissionSet",
+    "sso:GetInlinePolicyForPermissionSet",
+    "sso:ListAccountAssignments",
+    "sso:ListAccountsForProvisionedPermissionSet",
+    "sso:ListCustomerManagedPolicyReferencesInPermissionSet",
+    "sso:ListManagedPoliciesInPermissionSet",
+    "sso:ListPermissionSets",
+];
+const IDENTITY_STORE_ACTIONS: &[&str] = &[
+    "identitystore:ListGroupMemberships",
+    "identitystore:ListGroups",
+    "identitystore:ListUsers",
+];
+
+fn is_identity_center_action(action: &str) -> bool {
+    action == SSO_LIST_INSTANCES_ACTION
+        || action == SSO_DESCRIBE_INSTANCE_ACTION
+        || IDENTITY_CENTER_PERMISSION_SET_ACTIONS.contains(&action)
+        || IDENTITY_STORE_ACTIONS.contains(&action)
+}
 
 /// Non-opt-in actions Verify always probes. Opt-in log-reading actions (`ssm:GetParameter` and
 /// `logs:FilterLogEvents`) are probed only against the workspace's configured SSM parameter and
@@ -399,6 +425,9 @@ pub(crate) fn verification_health(permissions: &[Permission]) -> (Vec<&'static s
 }
 
 pub(crate) trait PermissionProbe: Sync {
+    fn home_region(&self) -> &str {
+        "us-east-1"
+    }
     fn probe(&self, action: &str) -> impl Future<Output = Option<CallError>> + Send;
     fn probe_ssm_parameter(
         &self,
@@ -408,6 +437,21 @@ pub(crate) trait PermissionProbe: Sync {
         &self,
         log_group: &str,
     ) -> impl Future<Output = Option<CallError>> + Send;
+    fn probe_sso_list_instances(
+        &self,
+    ) -> impl Future<Output = Result<Vec<IdentityCenterInstance>, CallError>> + Send;
+    fn probe_sso_describe_instance(
+        &self,
+        region: &str,
+        instance_arn: &str,
+    ) -> impl Future<Output = Result<IdentityCenterInstanceDetails, CallError>> + Send;
+    fn probe_identity_center_action(
+        &self,
+        action: &str,
+        region: &str,
+        instance_arn: &str,
+        identity_store_id: &str,
+    ) -> impl Future<Output = Option<CallError>> + Send;
 }
 
 struct SessionProbe<'a> {
@@ -416,6 +460,10 @@ struct SessionProbe<'a> {
 }
 
 impl PermissionProbe for SessionProbe<'_> {
+    fn home_region(&self) -> &str {
+        self.region
+    }
+
     async fn probe(&self, action: &str) -> Option<CallError> {
         self.session.probe(action, self.region).await
     }
@@ -431,6 +479,32 @@ impl PermissionProbe for SessionProbe<'_> {
             .probe_filter_log_events(self.region, log_group)
             .await
     }
+
+    async fn probe_sso_list_instances(&self) -> Result<Vec<IdentityCenterInstance>, CallError> {
+        self.session.probe_sso_list_instances(self.region).await
+    }
+
+    async fn probe_sso_describe_instance(
+        &self,
+        region: &str,
+        instance_arn: &str,
+    ) -> Result<IdentityCenterInstanceDetails, CallError> {
+        self.session
+            .probe_sso_describe_instance(region, instance_arn)
+            .await
+    }
+
+    async fn probe_identity_center_action(
+        &self,
+        action: &str,
+        region: &str,
+        instance_arn: &str,
+        identity_store_id: &str,
+    ) -> Option<CallError> {
+        self.session
+            .probe_identity_center_action(action, region, instance_arn, identity_store_id)
+            .await
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -441,17 +515,177 @@ pub(crate) struct VerifyOutcome {
     pub(crate) health: HealthChange,
 }
 
+async fn verify_identity_center(
+    probe: &impl PermissionProbe,
+    permissions: &mut Vec<Permission>,
+    not_checked: &mut Vec<NotCheckedPermission>,
+) {
+    let home = probe.home_region();
+    let instances = match probe.probe_sso_list_instances().await {
+        Ok(instances) => {
+            permissions.push(Permission {
+                action: SSO_LIST_INSTANCES_ACTION,
+                granted: true,
+            });
+            instances
+        }
+        Err(_) => {
+            permissions.push(Permission {
+                action: SSO_LIST_INSTANCES_ACTION,
+                granted: false,
+            });
+            let reason = "Not checked yet: sso:ListInstances failed so no active AWS IAM Identity Center instance could be discovered.".to_owned();
+            not_checked.push(NotCheckedPermission {
+                action: SSO_DESCRIBE_INSTANCE_ACTION,
+                reason: reason.clone(),
+            });
+            for &action in IDENTITY_CENTER_PERMISSION_SET_ACTIONS
+                .iter()
+                .chain(IDENTITY_STORE_ACTIONS.iter())
+            {
+                not_checked.push(NotCheckedPermission {
+                    action,
+                    reason: reason.clone(),
+                });
+            }
+            return;
+        }
+    };
+
+    let mut active: Vec<&IdentityCenterInstance> = instances
+        .iter()
+        .filter(|instance| instance.status == IdentityCenterInstanceStatus::Active)
+        .collect();
+    active.sort_by(|a, b| a.arn.cmp(&b.arn));
+
+    if active.is_empty() {
+        let reason =
+            "Not checked yet: no active AWS IAM Identity Center instance was found in this AWS account."
+                .to_owned();
+        not_checked.push(NotCheckedPermission {
+            action: SSO_DESCRIBE_INSTANCE_ACTION,
+            reason: reason.clone(),
+        });
+        for &action in IDENTITY_CENTER_PERMISSION_SET_ACTIONS
+            .iter()
+            .chain(IDENTITY_STORE_ACTIONS.iter())
+        {
+            not_checked.push(NotCheckedPermission {
+                action,
+                reason: reason.clone(),
+            });
+        }
+        return;
+    }
+
+    let mut describe_granted = true;
+    let mut org_target: Option<(String, &IdentityCenterInstance)> = None;
+    let mut account_target: Option<(String, &IdentityCenterInstance)> = None;
+    for instance in &active {
+        let inst_region = instance.primary_region.as_deref().unwrap_or(home);
+        match probe
+            .probe_sso_describe_instance(inst_region, &instance.arn)
+            .await
+        {
+            Ok(details) => {
+                let target_region = details
+                    .primary_region
+                    .or_else(|| instance.primary_region.clone())
+                    .unwrap_or_else(|| home.to_owned());
+                if details.permission_sets_enabled == Some(false) {
+                    account_target.get_or_insert((target_region, instance));
+                } else {
+                    org_target.get_or_insert((target_region, instance));
+                }
+            }
+            Err(_) => {
+                describe_granted = false;
+            }
+        }
+    }
+    permissions.push(Permission {
+        action: SSO_DESCRIBE_INSTANCE_ACTION,
+        granted: describe_granted,
+    });
+
+    if let Some((target_region, instance)) = org_target {
+        for &action in IDENTITY_CENTER_PERMISSION_SET_ACTIONS
+            .iter()
+            .chain(IDENTITY_STORE_ACTIONS.iter())
+        {
+            let granted = probe
+                .probe_identity_center_action(
+                    action,
+                    &target_region,
+                    &instance.arn,
+                    &instance.identity_store_id,
+                )
+                .await
+                .is_none();
+            permissions.push(Permission { action, granted });
+        }
+    } else if let Some((target_region, instance)) = account_target {
+        for &action in IDENTITY_STORE_ACTIONS {
+            let granted = probe
+                .probe_identity_center_action(
+                    action,
+                    &target_region,
+                    &instance.arn,
+                    &instance.identity_store_id,
+                )
+                .await
+                .is_none();
+            permissions.push(Permission { action, granted });
+        }
+        let reason = "Not checked yet: the active AWS IAM Identity Center instance does not have permission sets enabled (account instance).".to_owned();
+        for &action in IDENTITY_CENTER_PERMISSION_SET_ACTIONS {
+            not_checked.push(NotCheckedPermission {
+                action,
+                reason: reason.clone(),
+            });
+        }
+    } else {
+        // DescribeInstance failed for all active instances; still probe Identity Store against
+        // the first active instance's store while marking permission-set actions not checked yet.
+        let instance = active[0];
+        let target_region = instance.primary_region.as_deref().unwrap_or(home);
+        for &action in IDENTITY_STORE_ACTIONS {
+            let granted = probe
+                .probe_identity_center_action(
+                    action,
+                    target_region,
+                    &instance.arn,
+                    &instance.identity_store_id,
+                )
+                .await
+                .is_none();
+            permissions.push(Permission { action, granted });
+        }
+        let reason = "Not checked yet: sso:DescribeInstance failed so permission-set support could not be verified.".to_owned();
+        for &action in IDENTITY_CENTER_PERMISSION_SET_ACTIONS {
+            not_checked.push(NotCheckedPermission {
+                action,
+                reason: reason.clone(),
+            });
+        }
+    }
+}
+
 pub(crate) async fn verify_with(
     probe: &impl PermissionProbe,
     cw_settings: &Settings,
 ) -> VerifyOutcome {
     let mut permissions = Vec::new();
     for action in required_verify_actions() {
+        if is_identity_center_action(action) {
+            continue;
+        }
         let granted = probe.probe(action).await.is_none();
         permissions.push(Permission { action, granted });
     }
 
     let mut not_checked = Vec::new();
+    verify_identity_center(probe, &mut permissions, &mut not_checked).await;
     let cw_rule_id = rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.id;
     let param_name = cw_settings
         .label(CW_APP_CONTROL_PARAMETER.key)

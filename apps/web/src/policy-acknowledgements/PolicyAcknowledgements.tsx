@@ -253,6 +253,7 @@ export default function PolicyAcknowledgements({
   inForceRevision,
   lastPublishedRevision,
   initialStatus,
+  canManage = true,
   onStatusChange,
   onOpenSettings,
   onOpenDirectory,
@@ -266,9 +267,10 @@ export default function PolicyAcknowledgements({
   inForceRevision: PolicyRevision | null;
   lastPublishedRevision: PolicyRevision | null;
   initialStatus?: PolicyRecipientState;
+  canManage?: boolean;
   onStatusChange?: (status: PolicyRecipientState | undefined) => void;
-  onOpenSettings: (opener?: HTMLElement | null) => void;
-  onOpenDirectory: (opener?: HTMLElement | null) => void;
+  onOpenSettings?: (opener?: HTMLElement | null) => void;
+  onOpenDirectory?: (opener?: HTMLElement | null) => void;
   refreshKey?: number;
   preferredRoundId?: string;
   onPreferredRoundApplied?: () => void;
@@ -706,7 +708,7 @@ export default function PolicyAcknowledgements({
 
   const addPeoplePicker = useAudiencePeoplePicker({
     access,
-    enabled: addRecipientsOpen && Boolean(activeRound),
+    enabled: canManage && addRecipientsOpen && Boolean(activeRound),
     activeOnly: true,
     onScopeError: handleAddPeopleScopeError,
   });
@@ -877,7 +879,9 @@ export default function PolicyAcknowledgements({
   const hasSavedAudience = Boolean(
     overview && (overview.audienceRules.groups.length > 0 || overview.audienceRules.people.length > 0),
   );
-  const canStartRenewal = Boolean(inForceRevision && !retired && overview && (overview.rounds.length > 0 || hasSavedAudience));
+  const canStartRenewal = Boolean(
+    canManage && inForceRevision && !retired && overview && (overview.rounds.length > 0 || hasSavedAudience),
+  );
 
   async function handleRemind(recipientIds?: string[]) {
     if (!activeRound || reminding || isRoundClosed) return;
@@ -1155,52 +1159,56 @@ export default function PolicyAcknowledgements({
       { label: "Export CSV", isDisabled: exporting, onClick: () => void handleExport("csv") },
       { label: "Export JSON", isDisabled: exporting, onClick: () => void handleExport("json") },
     );
-    if (!isRoundClosed && !retired) {
+    if (canManage && !isRoundClosed && !retired) {
       menuItems.push({ label: "Add recipients to round", onClick: openAddRecipientsDialog });
     }
   }
-  menuItems.push(
-    {
+  if (canManage && onOpenSettings) {
+    menuItems.push({
       label: "Distribution settings",
       onClick: () => {
         sectionMenuRef.current?.focus();
         onOpenSettings(sectionMenuRef.current);
       },
-    },
-    {
+    });
+  }
+  if (canManage && onOpenDirectory) {
+    menuItems.push({
       label: "Audience directory & exclusions",
       onClick: () => {
         sectionMenuRef.current?.focus();
         onOpenDirectory(sectionMenuRef.current);
       },
-    },
-  );
+    });
+  }
 
-  const regionActions = (
-    <>
-      {activeRound && !isLegacyView && !isRoundClosed && !retired && (
-        <Button
-          label="Send reminders"
-          variant="secondary"
-          isLoading={reminding}
-          onClick={() => void handleRemind()}
-        />
-      )}
-      {canStartRenewal && (
-        <Button
-          ref={renewalButtonRef}
-          label="Start renewal round"
-          variant="secondary"
-          onClick={(event) => {
-            event.currentTarget.focus();
-            dialogOpenerRef.current = event.currentTarget;
-            setRenewalError("");
-            setConfirmRenewal(true);
-          }}
-        />
-      )}
-    </>
-  );
+  const showSendReminders = Boolean(canManage && activeRound && !isLegacyView && !isRoundClosed && !retired);
+  const regionActions =
+    showSendReminders || canStartRenewal ? (
+      <>
+        {showSendReminders && (
+          <Button
+            label="Send reminders"
+            variant="secondary"
+            isLoading={reminding}
+            onClick={() => void handleRemind()}
+          />
+        )}
+        {canStartRenewal && (
+          <Button
+            ref={renewalButtonRef}
+            label="Start renewal round"
+            variant="secondary"
+            onClick={(event) => {
+              event.currentTarget.focus();
+              dialogOpenerRef.current = event.currentTarget;
+              setRenewalError("");
+              setConfirmRenewal(true);
+            }}
+          />
+        )}
+      </>
+    ) : undefined;
 
   const recipientRowMenu = (recipient: PolicyDistributionRecipient) => {
     const canAct =
@@ -1288,12 +1296,16 @@ export default function PolicyAcknowledgements({
       width: proportional(1.55, { minWidth: 144 }),
       renderCell: (recipient) => <RecipientDetailCell recipient={recipient} />,
     },
-    {
-      key: "actions",
-      header: "Actions",
-      width: pixel(108),
-      renderCell: recipientRowMenu,
-    },
+    ...(canManage
+      ? [
+          {
+            key: "actions",
+            header: "Actions",
+            width: pixel(108),
+            renderCell: recipientRowMenu,
+          },
+        ]
+      : []),
   ];
 
   const recipientNarrowColumns: TableColumn<PolicyDistributionRecipient>[] = [
@@ -1323,7 +1335,7 @@ export default function PolicyAcknowledgements({
             }
             body={<RecipientDetailCell recipient={recipient} />}
           />
-          {recipientRowMenu(recipient)}
+          {canManage && recipientRowMenu(recipient)}
         </InlineRow>
       ),
     },
@@ -1530,7 +1542,11 @@ export default function PolicyAcknowledgements({
         headingId="policy-acknowledgements-heading"
         description="Audience snapshots, per-person acknowledgement states, due tracking, and deterministic round exports."
         actions={regionActions}
-        menu={<MoreMenu ref={sectionMenuRef} label="More acknowledgement actions" alignment="end" items={menuItems} />}
+        menu={
+          menuItems.length > 0 ? (
+            <MoreMenu ref={sectionMenuRef} label="More acknowledgement actions" alignment="end" items={menuItems} />
+          ) : undefined
+        }
       >
         {overviewStatus === "loading" && !overview && (
           <RegionSkeleton label="Loading policy acknowledgements" rows={4} />
@@ -1577,7 +1593,9 @@ export default function PolicyAcknowledgements({
             isCompact
             description={
               inForceRevision && !retired
-                ? "Use Assign in the header to distribute this policy version to groups or people."
+                ? canManage
+                  ? "Use Assign in the header to distribute this policy version to groups or people."
+                  : "No distribution rounds have been started for this policy yet."
                 : "Acknowledgements open once a revision is approved with an effective date."
             }
           />
@@ -1871,158 +1889,162 @@ export default function PolicyAcknowledgements({
         </Region>
       )}
 
-      <OverlayPresence value={activeReassign}>
-        {(active) => (
-          <ReassignRecipientDialog
-            access={access}
-            policyId={policy.id}
-            roundId={active.roundId}
-            recipient={active.recipient}
-            isOpen
-            onClose={() => setReassignTarget(null)}
-            onSaved={(updated) => {
-              applyRoundMutationDetail(updated);
-              loadOverview();
-            }}
-            onScopeError={onScopeError}
-          />
-        )}
-      </OverlayPresence>
-
-      <ReasonDialog
-        title={excludeTarget ? `Exclude ${excludeTarget.displayName}?` : "Exclude person?"}
-        subtitle={policy.title}
-        consequence="Marks this person's open entry on this policy as excluded with the recorded reason and omits them from overdue counts. Recorded acknowledgements are never altered."
-        reasonLabel="Exclusion reason"
-        reasonPlaceholder="For example Contractor outside policy scope"
-        reasonValue={excludeReason}
-        onReasonChange={(value) => {
-          setExcludeReason(value);
-          setExcludeFieldError("");
-          setExcludeSubmitError("");
-        }}
-        reasonError={excludeFieldError || undefined}
-        actionLabel="Exclude person"
-        actionVariant="destructive"
-        isOpen={excludeTarget !== null}
-        isSubmitting={excludeBusy}
-        isSubmitDisabled={!excludeReason.trim()}
-        error={excludeSubmitError || undefined}
-        onClose={() => {
-          if (!excludeBusy) {
-            excludeAbort.current?.abort();
-            setExcludeTarget(null);
-          }
-        }}
-        onSubmit={() => void handleExcludeSubmit()}
-      />
-
-      <ConfirmDialog
-        isOpen={confirmRenewal}
-        title={`Start renewal round for ${policy.title}?`}
-        description="Opens a fresh pending acknowledgement round on the in-force revision for the current audience. Previously recorded acknowledgements stay intact."
-        actionLabel="Start renewal round"
-        actionVariant="primary"
-        isBusy={renewalBusy}
-        error={renewalError || undefined}
-        onClose={() => {
-          if (!renewalBusy) {
-            renewalAbort.current?.abort();
-            setConfirmRenewal(false);
-            setRenewalError("");
-          }
-        }}
-        onConfirm={() => void handleStartRenewal()}
-      />
-
-      <FormDialog
-        title={activeRound ? `Add recipients to round ${activeRound.roundNumber}` : "Add recipients"}
-        subtitle={policy.title}
-        isOpen={addRecipientsOpen && Boolean(activeRound)}
-        onClose={() => {
-          if (!addBusy) {
-            addAbort.current?.abort();
-            setAddRecipientsOpen(false);
-          }
-        }}
-        onSubmit={() => void handleAddRecipientsSubmit()}
-        submitLabel="Add recipients"
-        isSubmitting={addBusy}
-        isSubmitDisabled={!addPeoplePicker.hasLoaded && addPeoplePicker.loading}
-        disabledReason={
-          addPersonIds.length === 0
-            ? "Select at least one person to add."
-            : addDueDateRejected
-              ? "Enter a valid UTC due date, or leave it empty."
-              : undefined
-        }
-        error={addError || undefined}
-      >
-        <TightStack>
-          {showAddPeopleServerSearch && (
-            <TextInput
-              label="Search directory people"
-              isOptional
-              type="search"
-              startIcon="search"
-              hasClear
-              placeholder="Search directory by name, email, or department"
-              value={addPeoplePicker.searchQuery}
-              isDisabled={addBusy}
-              onChange={addPeoplePicker.setSearchQuery}
-            />
-          )}
-          <MultiSelector
-            label="People"
-            placeholder={!addPeoplePicker.hasLoaded && addPeoplePicker.loading ? "Loading people" : "Select people"}
-            options={addCandidateOptions}
-            value={addPersonIds}
-            onChange={setAddPersonIds}
-            hasSearch
-            searchPlaceholder="Search active people"
-            hasClear
-            emptyText={
-              addPeoplePicker.hasMore
-                ? "Loaded people are already in this round. Search or load more people."
-                : "All active people are already in this round"
-            }
-            isLoading={addPeoplePicker.loading}
-            isDisabled={addBusy}
-          />
-          {addPeoplePicker.error && (
-            <Banner
-              status="error"
-              role="alert"
-              title={addPeoplePicker.error}
-              endContent={
-                <Button type="button" label="Retry" variant="secondary" onClick={addPeoplePicker.retry} />
-              }
-            />
-          )}
-          {addPeoplePicker.hasMore && (
-            <Actions>
-              <Button
-                type="button"
-                label="Load more people"
-                variant="ghost"
-                isLoading={addPeoplePicker.loadingMore}
-                isDisabled={addBusy}
-                onClick={addPeoplePicker.loadMore}
+      {canManage && (
+        <>
+          <OverlayPresence value={activeReassign}>
+            {(active) => (
+              <ReassignRecipientDialog
+                access={access}
+                policyId={policy.id}
+                roundId={active.roundId}
+                recipient={active.recipient}
+                isOpen
+                onClose={() => setReassignTarget(null)}
+                onSaved={(updated) => {
+                  applyRoundMutationDetail(updated);
+                  loadOverview();
+                }}
+                onScopeError={onScopeError}
               />
-            </Actions>
-          )}
-        </TightStack>
-        <DateField
-          label="Due date (UTC)"
-          isOptional
-          description="Leave empty to use the round's due window from today."
-          presentation="popover"
-          value={addDueOn}
-          isDisabled={addBusy}
-          onChange={setAddDueOn}
-          onEntryErrorChange={(entry) => setAddDueDateRejected(entry !== null)}
-        />
-      </FormDialog>
+            )}
+          </OverlayPresence>
+
+          <ReasonDialog
+            title={excludeTarget ? `Exclude ${excludeTarget.displayName}?` : "Exclude person?"}
+            subtitle={policy.title}
+            consequence="Marks this person's open entry on this policy as excluded with the recorded reason and omits them from overdue counts. Recorded acknowledgements are never altered."
+            reasonLabel="Exclusion reason"
+            reasonPlaceholder="For example Contractor outside policy scope"
+            reasonValue={excludeReason}
+            onReasonChange={(value) => {
+              setExcludeReason(value);
+              setExcludeFieldError("");
+              setExcludeSubmitError("");
+            }}
+            reasonError={excludeFieldError || undefined}
+            actionLabel="Exclude person"
+            actionVariant="destructive"
+            isOpen={excludeTarget !== null}
+            isSubmitting={excludeBusy}
+            isSubmitDisabled={!excludeReason.trim()}
+            error={excludeSubmitError || undefined}
+            onClose={() => {
+              if (!excludeBusy) {
+                excludeAbort.current?.abort();
+                setExcludeTarget(null);
+              }
+            }}
+            onSubmit={() => void handleExcludeSubmit()}
+          />
+
+          <ConfirmDialog
+            isOpen={confirmRenewal}
+            title={`Start renewal round for ${policy.title}?`}
+            description="Opens a fresh pending acknowledgement round on the in-force revision for the current audience. Previously recorded acknowledgements stay intact."
+            actionLabel="Start renewal round"
+            actionVariant="primary"
+            isBusy={renewalBusy}
+            error={renewalError || undefined}
+            onClose={() => {
+              if (!renewalBusy) {
+                renewalAbort.current?.abort();
+                setConfirmRenewal(false);
+                setRenewalError("");
+              }
+            }}
+            onConfirm={() => void handleStartRenewal()}
+          />
+
+          <FormDialog
+            title={activeRound ? `Add recipients to round ${activeRound.roundNumber}` : "Add recipients"}
+            subtitle={policy.title}
+            isOpen={addRecipientsOpen && Boolean(activeRound)}
+            onClose={() => {
+              if (!addBusy) {
+                addAbort.current?.abort();
+                setAddRecipientsOpen(false);
+              }
+            }}
+            onSubmit={() => void handleAddRecipientsSubmit()}
+            submitLabel="Add recipients"
+            isSubmitting={addBusy}
+            isSubmitDisabled={!addPeoplePicker.hasLoaded && addPeoplePicker.loading}
+            disabledReason={
+              addPersonIds.length === 0
+                ? "Select at least one person to add."
+                : addDueDateRejected
+                  ? "Enter a valid UTC due date, or leave it empty."
+                  : undefined
+            }
+            error={addError || undefined}
+          >
+            <TightStack>
+              {showAddPeopleServerSearch && (
+                <TextInput
+                  label="Search directory people"
+                  isOptional
+                  type="search"
+                  startIcon="search"
+                  hasClear
+                  placeholder="Search directory by name, email, or department"
+                  value={addPeoplePicker.searchQuery}
+                  isDisabled={addBusy}
+                  onChange={addPeoplePicker.setSearchQuery}
+                />
+              )}
+              <MultiSelector
+                label="People"
+                placeholder={!addPeoplePicker.hasLoaded && addPeoplePicker.loading ? "Loading people" : "Select people"}
+                options={addCandidateOptions}
+                value={addPersonIds}
+                onChange={setAddPersonIds}
+                hasSearch
+                searchPlaceholder="Search active people"
+                hasClear
+                emptyText={
+                  addPeoplePicker.hasMore
+                    ? "Loaded people are already in this round. Search or load more people."
+                    : "All active people are already in this round"
+                }
+                isLoading={addPeoplePicker.loading}
+                isDisabled={addBusy}
+              />
+              {addPeoplePicker.error && (
+                <Banner
+                  status="error"
+                  role="alert"
+                  title={addPeoplePicker.error}
+                  endContent={
+                    <Button type="button" label="Retry" variant="secondary" onClick={addPeoplePicker.retry} />
+                  }
+                />
+              )}
+              {addPeoplePicker.hasMore && (
+                <Actions>
+                  <Button
+                    type="button"
+                    label="Load more people"
+                    variant="ghost"
+                    isLoading={addPeoplePicker.loadingMore}
+                    isDisabled={addBusy}
+                    onClick={addPeoplePicker.loadMore}
+                  />
+                </Actions>
+              )}
+            </TightStack>
+            <DateField
+              label="Due date (UTC)"
+              isOptional
+              description="Leave empty to use the round's due window from today."
+              presentation="popover"
+              value={addDueOn}
+              isDisabled={addBusy}
+              onChange={setAddDueOn}
+              onEntryErrorChange={(entry) => setAddDueDateRejected(entry !== null)}
+            />
+          </FormDialog>
+        </>
+      )}
     </>
   );
 }

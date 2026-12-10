@@ -19,7 +19,7 @@ import { useActionToast } from "../ui/feedback";
 import { InlineFact, InlineFacts, Region, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
+import { lacksViewCapability, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { riskRegisterKeys } from "./queries";
 import TreatmentControlForm from "./TreatmentControlForm";
 import {
@@ -38,6 +38,7 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
   const id = risk.id;
   const queryClient = useQueryClient();
   const canManage = meets(access, MANAGE_CONTROL_REQUIRES);
+  const canOpenControls = !lacksViewCapability(access, "controls");
   const queryKey = riskRegisterKeys.treatmentControls(access, id);
   const read = useCallback((before: string | null, signal: AbortSignal) => listTreatmentControls(access, id, before, signal), [access, id]);
   const onNonAuthScopeError = useCallback((failure: unknown) => {
@@ -171,11 +172,11 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
             {active.map((link) => (
               <ListItem
                 key={link.id}
-                label={(
+                label={canOpenControls ? (
                   <Link href={controlHref(link.controlId, link.controlRevision)} hasUnderline>
                     {link.controlTitle}
                   </Link>
-                )}
+                ) : link.controlTitle}
                 description={(
                   <InlineFacts>
                     <InlineFact>Control revision {link.controlRevision}</InlineFact>
@@ -201,12 +202,18 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
             ))}
           </Rows>
         ) : links.page && (
-          <EmptyState isCompact headingLevel={3} title="No treatment controls linked"
-            description="Link a control that mitigates or monitors this risk." />
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="No treatment controls linked"
+            description={canManage
+              ? "Link a control that mitigates or monitors this risk."
+              : "No controls are linked to treat or monitor this risk."}
+          />
         )}
         <ScopePageActions label="treatment controls" status={links.status} hasOlder={cursor !== null}
           disabled={busy || formOpen} load={() => void links.load(cursor)} />
-        <OverlayPresence value={!needsReload && formOpen}>
+        <OverlayPresence value={canManage && !needsReload && formOpen}>
           <TreatmentControlForm
             access={access}
             riskRevision={risk.revision}
@@ -217,7 +224,7 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
             cancel={() => setFormOpen(false)}
           />
         </OverlayPresence>
-        <OverlayPresence value={unlinking ?? null}>
+        <OverlayPresence value={canManage ? (unlinking ?? null) : null}>
           {(activeUnlinking) => (
             <ConfirmDialog
               isOpen
@@ -240,11 +247,11 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
             {ended.map((link) => (
               <ListItem
                 key={link.id}
-                label={(
+                label={canOpenControls ? (
                   <Link href={controlHref(link.controlId, link.controlRevision)} hasUnderline>
                     {link.controlTitle}
                   </Link>
-                )}
+                ) : link.controlTitle}
                 description={(
                   <InlineFacts>
                     <InlineFact>

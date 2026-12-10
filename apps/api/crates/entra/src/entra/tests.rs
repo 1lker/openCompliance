@@ -2,6 +2,7 @@
 
 mod essential_eight;
 mod m365;
+mod risk_detections;
 
 use std::{collections::HashMap, sync::Mutex};
 

@@ -7,13 +7,7 @@ const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const REASSIGN_OWNER: &str = "/api/controls/reassign-owner";
 
 async fn setup() -> (PgPool, AppState, Router) {
-    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
     let state = AppState {
         pool: pool.clone(),
         evidence_store: None,

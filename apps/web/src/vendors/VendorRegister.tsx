@@ -5,6 +5,7 @@ import { useActionToast } from "../ui/feedback";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { buildVendorSearch, parseVendorRoute, type VendorRoute } from "./route";
 import { useVendors } from "./useVendors";
@@ -53,7 +54,8 @@ export default function VendorRegister({
   const [task, setTask] = useState<VendorTask | null>(null);
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow();
   const toast = useActionToast();
-  const operator = access.role === "operator";
+  const canManage = reachesSection(access, "manageVendors");
+  const canApprove = reachesSection(access, "approveVendor");
   const navigate = (next: Partial<VendorRoute>, replace = false) =>
     onNavigateSearch(buildVendorSearch({ ...route, ...next }), { replace, settled: replace });
 
@@ -83,11 +85,19 @@ export default function VendorRegister({
     }
   }
 
-  const activeTask = task === "add"
-    ? { kind: "add" as const }
-    : task && detail
-      ? { kind: task, detail }
-      : null;
+  const isTaskAllowed = (candidate: VendorTask | null): candidate is VendorTask => {
+    if (candidate === null) return false;
+    if (candidate === "approve") return canApprove;
+    return canManage;
+  };
+
+  const activeTask = !isTaskAllowed(task)
+    ? null
+    : task === "add"
+      ? { kind: "add" as const }
+      : detail
+        ? { kind: task, detail }
+        : null;
 
   const drawer = (
     <OverlayPresence value={activeTask}>
@@ -125,6 +135,7 @@ export default function VendorRegister({
         state={vm.detail}
         access={access}
         overlays={drawer}
+        hasExternalOverlay={activeTask !== null}
         onTask={setTask}
         onRetry={vm.reload}
         onSaved={(message) => saved(message)}
@@ -153,7 +164,8 @@ export default function VendorRegister({
             route={active.route}
             summary={active.summary}
             state={active.state}
-            operator={operator}
+            canManage={canManage}
+            canApprove={canApprove}
             previousId={active.previousId}
             nextId={active.nextId}
             onClose={closePeek}
@@ -172,9 +184,10 @@ export default function VendorRegister({
     <VendorList
       route={route}
       state={vm.page}
-      operator={operator}
+      canManage={canManage}
+      isReviewer={access.role === "reviewer"}
       description={VENDORS_DESCRIPTION}
-      primaryAction={operator
+      primaryAction={canManage
         ? <Button id="add-vendor" label="Add vendor" variant="primary" onClick={() => setTask("add")} />
         : undefined}
       overlays={overlays}

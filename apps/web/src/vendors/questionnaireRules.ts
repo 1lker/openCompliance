@@ -1,0 +1,223 @@
+import type { WorkspaceAccess } from "../api";
+import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { reachesSection } from "../workspace-session/capabilities";
+import type { ReviewQuestion, VendorReviewQuestionsResponse } from "./transport";
+
+/** Answer value held for one questionnaire question: string for scalar fields, string[] for multi-choice. */
+export type QuestionnaireAnswerValue = string | string[];
+
+/** Map from question ID (`VRQ-...`) to the recorded answer value. */
+export type QuestionnaireAnswers = Record<string, QuestionnaireAnswerValue>;
+
+/** Finding carried from the questionnaire flow into the Record review drawer. */
+export interface ReviewFindingDraft {
+  title: string;
+  description?: string | null;
+  riskId?: string | null;
+}
+
+/** A question whose recorded answer meets its finding rule. */
+export interface TriggeredFindingRule {
+  questionId: string;
+  domainId: string;
+  questionText: string;
+  answerDisplay: string;
+  findingTrigger: string;
+  suggestedTitle: string;
+  suggestedDescription: string;
+}
+
+const ANSWERS_PREFIX = "answers.";
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/;
+
+/**
+ * Gating questions whose yes/no answer reveals follow-ups rather than auto-triggering a finding.
+ * Any additional question referenced by `answers.<id>` in a customized set is also treated as a gate.
+ */
+const SHIPPED_GATE_IDS: ReadonlySet<string> = new Set(["VRQ-SUB-01", "VRQ-PRI-09", "VRQ-AI-01"]);
+
+/** Yes/no questions where `"yes"` (rather than `"no"`) meets the finding rule. */
+const YES_TRIGGER_QUESTION_IDS: ReadonlySet<string> = new Set(["VRQ-LOG-07"]);
+
+/** Single-choice option IDs that meet each question's finding rule. */
+const SINGLE_CHOICE_TRIGGER_OPTIONS: Readonly<Record<string, ReadonlySet<string>>> = {
+  "VRQ-IAM-01": new Set(["password_only"]),
+  "VRQ-DAT-04": new Set(["unmanaged_or_embedded"]),
+  "VRQ-AI-03": new Set(["retained_indefinitely_or_human_reviewed"]),
+};
+
+/** Whether the signed-in session meets the route guard for `GET /api/vendors/{id}/review-questions`. */
+export function canReadReviewQuestions(access: WorkspaceAccess): boolean {
+  return reachesSection(access, "vendorReviewQuestions");
+}
+
+/** Question IDs referenced by `conditionalOn.field === "answers.<id>"` across a question list. */
+export function extractGateQuestionIds(questions: readonly ReviewQuestion[]): string[] {
+  const gates = new Set<string>();
+  for (const question of questions) {
+    const field = question.conditionalOn?.field;
+    if (field && field.startsWith(ANSWERS_PREFIX)) {
+      const gateId = field.slice(ANSWERS_PREFIX.length).trim();
+      if (gateId) gates.add(gateId);
+    }
+  }
+  return [...gates];
+}
+
+function isValidGateAnswerValue(question: ReviewQuestion | undefined, value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.includes(",") || CONTROL_CHAR_PATTERN.test(trimmed)) return false;
+  if (!question) return true;
+  switch (question.answerType) {
+    case "yes_no":
+      return trimmed === "yes" || trimmed === "no";
+    case "yes_no_na":
+      return trimmed === "yes" || trimmed === "no" || trimmed === "na";
+    case "single_choice":
+    case "multi_choice":
+      return Boolean(question.options?.some((option) => option.id === trimmed));
+    case "short_text":
+    case "date":
+    case "document_or_url":
+      return true;
+  }
+}
+
+/**
+ * Extracts only answered conditional-gate parameters suitable for `?answers=QUESTION_ID:VALUE,...`
+ * so free-text commas or multi-choice arrays never produce a `400` response.
+ */
+export function extractGateAnswerParams(
+  questions: readonly ReviewQuestion[],
+  knownGateIds: ReadonlySet<string>,
+  answers: Readonly<QuestionnaireAnswers>,
+): Record<string, string> {
+  const byId = new Map(questions.map((question) => [question.id, question]));
+  const params: Record<string, string> = {};
+  for (const gateId of knownGateIds) {
+    const raw = answers[gateId];
+    if (typeof raw !== "string") continue;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    if (isValidGateAnswerValue(byId.get(gateId), trimmed)) {
+      params[gateId] = trimmed;
+    }
+  }
+  return params;
+}
+
+/** Formats a recorded answer into human-readable text for display and export. */
+export function formatAnswerLabel(
+  question: ReviewQuestion,
+  value: QuestionnaireAnswerValue | undefined,
+): string {
+  if (value === undefined) return "";
+  if (Array.isArray(value)) {
+    const labelsById = new Map((question.options ?? []).map((option) => [option.id, option.label]));
+    return value
+      .filter((entry) => entry.trim().length > 0)
+      .map((entry) => labelsById.get(entry) ?? entry)
+      .join(", ");
+  }
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  if (question.answerType === "yes_no" || question.answerType === "yes_no_na") {
+    if (trimmed === "yes") return "Yes";
+    if (trimmed === "no") return "No";
+    if (trimmed === "na") return "Not applicable";
+  }
+  if (question.answerType === "single_choice") {
+    const option = question.options?.find((item) => item.id === trimmed);
+    return option?.label ?? trimmed;
+  }
+  return trimmed;
+}
+
+/** True when at least one question has a non-empty recorded answer. */
+export function hasAnyAnswer(answers: Readonly<QuestionnaireAnswers>): boolean {
+  return Object.values(answers).some((value) =>
+    Array.isArray(value) ? value.length > 0 : value.trim().length > 0,
+  );
+}
+
+/** Clamps text to at most `maxCodePoints` Unicode scalar values, matching server validation limits. */
+function clampCodePoints(value: string, maxCodePoints: number): string {
+  const chars = [...value.trim()];
+  if (chars.length <= maxCodePoints) return chars.join("");
+  return `${chars.slice(0, Math.max(0, maxCodePoints - 1)).join("").trimEnd()}…`;
+}
+
+function answerTriggersRule(
+  question: ReviewQuestion,
+  value: QuestionnaireAnswerValue | undefined,
+  tier: VendorReviewQuestionsResponse["tier"],
+  todayUtc: string,
+  gateIds: ReadonlySet<string>,
+): boolean {
+  if (value === undefined) return false;
+  if (SHIPPED_GATE_IDS.has(question.id) || gateIds.has(question.id)) return false;
+
+  switch (question.answerType) {
+    case "yes_no":
+    case "yes_no_na": {
+      if (typeof value !== "string" || !value.trim()) return false;
+      if (YES_TRIGGER_QUESTION_IDS.has(question.id)) return value === "yes";
+      return value === "no";
+    }
+    case "single_choice": {
+      if (typeof value !== "string" || !value.trim()) return false;
+      return Boolean(SINGLE_CHOICE_TRIGGER_OPTIONS[question.id]?.has(value));
+    }
+    case "multi_choice": {
+      if (!Array.isArray(value) || value.length === 0) return false;
+      if (question.id === "VRQ-GOV-02") return tier === "high" && value.includes("none");
+      if (question.id === "VRQ-PRI-10") return value.includes("none");
+      return false;
+    }
+    case "date": {
+      if (typeof value !== "string" || !ISO_DATE.test(value)) return false;
+      if (question.id === "VRQ-GOV-04") return tier === "high" && value < todayUtc;
+      return false;
+    }
+    case "short_text":
+    case "document_or_url":
+      return false;
+  }
+}
+
+/**
+ * Evaluates all active questions in the API response against the entered answers and returns every
+ * question whose answer triggers a finding rule.
+ */
+export function evaluateTriggeredFindingRules(
+  questionSet: VendorReviewQuestionsResponse,
+  answers: Readonly<QuestionnaireAnswers>,
+  todayUtc: string,
+  knownGateIds?: ReadonlySet<string>,
+): TriggeredFindingRule[] {
+  const gateIds = new Set<string>(knownGateIds ?? []);
+  for (const id of extractGateQuestionIds(questionSet.questions)) gateIds.add(id);
+
+  const triggered: TriggeredFindingRule[] = [];
+  for (const question of questionSet.questions) {
+    const raw = answers[question.id];
+    if (!answerTriggersRule(question, raw, questionSet.tier, todayUtc, gateIds)) continue;
+    const answerDisplay = formatAnswerLabel(question, raw);
+    const suggestedTitle = clampCodePoints(`${question.id}: ${question.text}`, TITLE_MAX);
+    const suggestedDescription = clampCodePoints(
+      `Answer: ${answerDisplay}. Rule: ${question.findingTrigger}`,
+      TEXT_MAX,
+    );
+    triggered.push({
+      questionId: question.id,
+      domainId: question.domain,
+      questionText: question.text,
+      answerDisplay,
+      findingTrigger: question.findingTrigger,
+      suggestedTitle,
+      suggestedDescription,
+    });
+  }
+  return triggered;
+}

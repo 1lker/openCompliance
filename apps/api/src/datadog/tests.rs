@@ -20,7 +20,8 @@ use super::{
     run_scheduled, schedule,
     test_support::{
         API_KEY, APP_KEY, ARCHIVES_PATH, FakeDatadog, INDEXES_PATH, MONITORS_FIRST_PAGE, Page,
-        key_files, settings_with,
+        SECURITY_RULES_FIRST_PAGE, key_files, monitor, security_rule, security_rules_page,
+        settings_with,
     },
 };
 use crate::{
@@ -1395,4 +1396,279 @@ async fn restored_install_pauses_datadog_runs_and_schedule_claims() {
         assert_eq!(fake.validate_hits(), 0);
     })
     .await;
+}
+
+/// Pagination gaps report `truncated`, and single-endpoint failures on monitors or Cloud SIEM
+/// detection rules leave the sibling endpoint `readable` with zero observed items on
+/// `GET /api/connectors/datadog`.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn datadog_endpoint_status_truncated_and_single_detection_endpoint_failures() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake = FakeDatadog::start().await;
+    fake.serve_passing();
+    let (_dir, api_key_file, app_key_file) = key_files();
+    let config = Config::fixture(&workspace, fake.origin.clone(), api_key_file, app_key_file);
+
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+
+    let (status, saved) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            RULE.id, MIN_LOG_RETENTION_DAYS.key
+        ),
+        &operator,
+        json!({"state": "operator", "value": {"kind": "days", "days": 90}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+
+    let sec_page_1 = "/api/v2/security_monitoring/rules?page%5Bsize%5D=100&page%5Bnumber%5D=1";
+    let mon_page_1 = "/api/v1/monitor?page=1&page_size=100";
+
+    // Run 1: monitors pagination gap (`truncated`) while Cloud SIEM rules stay `readable` with 0 rules.
+    let page0_monitors: Vec<Value> = (1..=100)
+        .map(|id| {
+            let monitor_type = if id == 1 { "log alert" } else { "metric alert" };
+            monitor(
+                id,
+                &format!("Monitor {id}"),
+                monitor_type,
+                Some(2),
+                json!({}),
+            )
+        })
+        .collect();
+    fake.serve_passing();
+    fake.set(
+        SECURITY_RULES_FIRST_PAGE,
+        vec![Page::ok(security_rules_page(vec![], Some(0), Some(0)))],
+    );
+    fake.set(MONITORS_FIRST_PAGE, vec![Page::ok(json!(page0_monitors))]);
+    fake.set(
+        mon_page_1,
+        vec![Page::json_status(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({ "errors": ["monitors page 1 unavailable"] }),
+        )],
+    );
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/datadog/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_datadog_runs(&pool, &workspace, 1).await;
+
+    let (status, conn) = get(&deployment, "/api/connectors/datadog", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{conn}");
+    assert_eq!(conn["health"], "degraded");
+    assert_eq!(conn["latestRun"]["failure"], Value::Null);
+    assert_eq!(conn["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(
+        conn["latestRun"]["endpointStatus"],
+        json!({
+            "indexes": "readable",
+            "archives": "readable",
+            "securityRules": "readable",
+            "monitors": "truncated",
+        })
+    );
+    let assessment = &conn["latestRun"]["assessment"];
+    assert_eq!(assessment["coverage"], "partial");
+    assert_eq!(assessment["coverageReasons"], json!(["pagination_gap"]));
+    assert_eq!(assessment["enabledSecurityRules"], 0);
+    assert_eq!(assessment["activeLogMonitors"], 0);
+    assert_eq!(assessment["activeMonitorsTotal"], 0);
+    assert_eq!(assessment["enabledDetectionRulesTotal"], 0);
+    assert_eq!(assessment["detectionRules"], json!([]));
+    assert_eq!(
+        conn["permissions"][2]["permission"],
+        "security_monitoring_rules_read"
+    );
+    assert_eq!(conn["permissions"][2]["granted"], true);
+    assert_eq!(conn["permissions"][3]["permission"], "monitors_read");
+    assert_eq!(conn["permissions"][3]["granted"], true);
+    let check_id = conn["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "insufficient_evidence");
+
+    // Run 2: monitors-only page-0 failure (`unreadable`) while Cloud SIEM rules stay `readable`
+    // with 0 rules and the run itself does not fail.
+    fake.serve_passing();
+    fake.set(
+        SECURITY_RULES_FIRST_PAGE,
+        vec![Page::ok(security_rules_page(vec![], Some(0), Some(0)))],
+    );
+    fake.set(
+        MONITORS_FIRST_PAGE,
+        vec![Page::json_status(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({ "errors": ["monitors unavailable"] }),
+        )],
+    );
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/datadog/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_datadog_runs(&pool, &workspace, 2).await;
+
+    let (status, conn) = get(&deployment, "/api/connectors/datadog", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{conn}");
+    assert_eq!(conn["health"], "degraded");
+    assert_eq!(conn["latestRun"]["failure"], Value::Null);
+    assert_eq!(conn["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(
+        conn["latestRun"]["endpointStatus"],
+        json!({
+            "indexes": "readable",
+            "archives": "readable",
+            "securityRules": "readable",
+            "monitors": "unreadable",
+        })
+    );
+    let assessment = &conn["latestRun"]["assessment"];
+    assert_eq!(assessment["coverage"], "partial");
+    assert_eq!(assessment["coverageReasons"], json!(["source_unavailable"]));
+    assert_eq!(assessment["enabledSecurityRules"], 0);
+    assert_eq!(assessment["activeLogMonitors"], 0);
+    assert_eq!(assessment["activeMonitorsTotal"], 0);
+    assert_eq!(assessment["enabledDetectionRulesTotal"], 0);
+    assert_eq!(assessment["detectionRules"], json!([]));
+    assert_eq!(conn["permissions"][2]["granted"], true);
+    assert_eq!(conn["permissions"][3]["granted"], Value::Null);
+    let check_id = conn["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "insufficient_evidence");
+
+    // Run 3: Cloud SIEM detection rules pagination gap (`truncated`) while monitors stay
+    // `readable` with 0 monitors.
+    let page0_rules: Vec<Value> = (0..100)
+        .map(|idx| {
+            security_rule(
+                &format!("rule-{idx:03}"),
+                &format!("Rule {idx:03}"),
+                true,
+                false,
+                "log_detection",
+                "high",
+            )
+        })
+        .collect();
+    let page0_rules_body = security_rules_page(page0_rules, Some(150), Some(150));
+    fake.serve_passing();
+    fake.set(SECURITY_RULES_FIRST_PAGE, vec![Page::ok(page0_rules_body)]);
+    fake.set(
+        sec_page_1,
+        vec![Page::json_status(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({ "errors": ["security rules page 1 unavailable"] }),
+        )],
+    );
+    fake.set(MONITORS_FIRST_PAGE, vec![Page::ok(json!([]))]);
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/datadog/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_datadog_runs(&pool, &workspace, 3).await;
+
+    let (status, conn) = get(&deployment, "/api/connectors/datadog", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{conn}");
+    assert_eq!(conn["health"], "degraded");
+    assert_eq!(conn["latestRun"]["failure"], Value::Null);
+    assert_eq!(conn["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(
+        conn["latestRun"]["endpointStatus"],
+        json!({
+            "indexes": "readable",
+            "archives": "readable",
+            "securityRules": "truncated",
+            "monitors": "readable",
+        })
+    );
+    let assessment = &conn["latestRun"]["assessment"];
+    assert_eq!(assessment["coverage"], "partial");
+    assert_eq!(assessment["coverageReasons"], json!(["pagination_gap"]));
+    assert_eq!(assessment["enabledSecurityRules"], 0);
+    assert_eq!(assessment["activeLogMonitors"], 0);
+    assert_eq!(assessment["activeMonitorsTotal"], 0);
+    assert_eq!(assessment["enabledDetectionRulesTotal"], 0);
+    assert_eq!(assessment["detectionRules"], json!([]));
+    assert_eq!(conn["permissions"][2]["granted"], true);
+    assert_eq!(conn["permissions"][3]["granted"], true);
+    let check_id = conn["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "insufficient_evidence");
+
+    // Run 4: Cloud SIEM detection-rules-only page-0 failure (`unreadable`) while monitors stay
+    // `readable` with 0 monitors and the run itself does not fail.
+    fake.serve_passing();
+    fake.set(
+        SECURITY_RULES_FIRST_PAGE,
+        vec![Page::json_status(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({ "errors": ["security rules unavailable"] }),
+        )],
+    );
+    fake.set(MONITORS_FIRST_PAGE, vec![Page::ok(json!([]))]);
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/datadog/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_datadog_runs(&pool, &workspace, 4).await;
+
+    let (status, conn) = get(&deployment, "/api/connectors/datadog", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{conn}");
+    assert_eq!(conn["health"], "degraded");
+    assert_eq!(conn["latestRun"]["failure"], Value::Null);
+    assert_eq!(conn["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(
+        conn["latestRun"]["endpointStatus"],
+        json!({
+            "indexes": "readable",
+            "archives": "readable",
+            "securityRules": "unreadable",
+            "monitors": "readable",
+        })
+    );
+    let assessment = &conn["latestRun"]["assessment"];
+    assert_eq!(assessment["coverage"], "partial");
+    assert_eq!(assessment["coverageReasons"], json!(["source_unavailable"]));
+    assert_eq!(assessment["enabledSecurityRules"], 0);
+    assert_eq!(assessment["activeLogMonitors"], 0);
+    assert_eq!(assessment["activeMonitorsTotal"], 0);
+    assert_eq!(assessment["enabledDetectionRulesTotal"], 0);
+    assert_eq!(assessment["detectionRules"], json!([]));
+    assert_eq!(conn["permissions"][2]["granted"], Value::Null);
+    assert_eq!(conn["permissions"][3]["granted"], true);
+    let check_id = conn["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "insufficient_evidence");
 }

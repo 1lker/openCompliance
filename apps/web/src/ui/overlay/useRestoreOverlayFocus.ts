@@ -5,6 +5,34 @@ import { DIALOG_CLOSING_ATTR } from "./useDialogExitTransition";
 const TRANSIENT_OPENER_SELECTOR =
   'dialog[aria-modal="true"], [role="menu"], [role="menubar"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="listbox"], [role="option"]';
 
+function isElementVisible(element: HTMLElement): boolean {
+  const rect = element.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return true;
+  if (rect.top < 0 || rect.bottom > window.innerHeight || rect.left < 0 || rect.right > window.innerWidth) {
+    return false;
+  }
+  let parent = element.parentElement;
+  while (parent) {
+    const style = getComputedStyle(parent);
+    const clipsY = /(auto|scroll|hidden|clip)/.test(style.overflowY);
+    const clipsX = /(auto|scroll|hidden|clip)/.test(style.overflowX);
+    if (clipsY || clipsX) {
+      const bounds = parent.getBoundingClientRect();
+      if (clipsY && (rect.top < bounds.top || rect.bottom > bounds.bottom)) return false;
+      if (clipsX && (rect.left < bounds.left || rect.right > bounds.right)) return false;
+    }
+    parent = parent.parentElement;
+  }
+  return true;
+}
+
+function focusRestoredTarget(target: HTMLElement): void {
+  target.focus({ preventScroll: true });
+  if (!isElementVisible(target)) {
+    target.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+}
+
 /**
  * Captures the opening control synchronously before a dialog or drawer moves focus, and restores
  * focus cleanly once the overlay finishes closing or unmounts. Waits for the closing `<dialog>` to
@@ -68,6 +96,12 @@ export function useRestoreOverlayFocus(
       if (modal !== ownDialog) return;
     }
     const active = document.activeElement;
+    if (opener?.isConnected && active === opener) {
+      if (!isElementVisible(opener)) {
+        opener.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+      return;
+    }
     const focusIsOrphaned =
       !active
       || active === document.body
@@ -81,12 +115,12 @@ export function useRestoreOverlayFocus(
       staleOpener !== null && active === staleOpener && staleOpener !== opener;
     if (!focusIsOrphaned && !focusIsStaleAstryxTrigger) return;
     if (opener?.isConnected) {
-      opener.focus({ preventScroll: true });
+      focusRestoredTarget(opener);
       return;
     }
     const fallback = fallbackRefLatest.current?.current;
     if (fallback?.isConnected) {
-      fallback.focus({ preventScroll: true });
+      focusRestoredTarget(fallback);
     }
   }, []);
 
