@@ -13,7 +13,7 @@ pub use crate::limits::{BODY_LIMIT, TEXT_MAX, TITLE_MAX};
 use super::types::{ChecklistStep, IncidentSeverity, SeverityTierSetting};
 
 /// GDPR Art. 33(1): supervisory authority notification deadline after becoming aware, in hours.
-pub(crate) const GDPR_AUTHORITY_DEADLINE_HOURS: i64 = 72;
+pub const GDPR_AUTHORITY_DEADLINE_HOURS: i64 = 72;
 
 /// Default editable severity tiers from the 5 Dec 2026 research preset.
 /// These are project-written defaults with no external statutory source and are editable per
