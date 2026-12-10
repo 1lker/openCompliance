@@ -17,7 +17,7 @@ use super::{
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
-    access::{self, Member},
+    access::{self, Member, RiskReadScope},
     audit_engagement::team_open,
     config::DueSoonWindow,
     control_register::PAGE_SIZE,
@@ -328,9 +328,28 @@ fn examined(prefix: &str, operator: &str, reader: &str) -> String {
     )
 }
 
-/// SQL selecting reviews `r` for a reader. `operator` (a placeholder) is true for an operator,
-/// who also sees risk links; `reader` is the placeholder of the reading member.
-fn review_fields(operator: &str, reader: &str) -> String {
+/// SQL binds scoping finding risk links to the reader's `RiskReadScope`:
+/// `(reads_all_workspace_risks, risk_owner_member_id, include_acceptance_bearing_risks)`.
+fn risk_read_binds(member: &Member) -> (bool, Option<&str>, bool) {
+    match member.risk_read_scope() {
+        Ok(RiskReadScope::Workspace) => (true, None, false),
+        Ok(RiskReadScope::OwnedOrAcceptance(owner)) => (false, Some(owner), true),
+        Ok(RiskReadScope::Owned(owner)) => (false, Some(owner), false),
+        Err(_) => (false, None, false),
+    }
+}
+
+/// SQL selecting reviews `r` for a reader. `operator` (a placeholder) is true for a member who
+/// reads workspace vendor documents; `reader` is the placeholder of the reading member;
+/// `all_risks`, `risk_owner`, and `risk_acceptances` scope finding risk links to the reader's
+/// `RiskReadScope`.
+fn review_fields(
+    operator: &str,
+    reader: &str,
+    all_risks: &str,
+    risk_owner: &str,
+    risk_acceptances: &str,
+) -> String {
     let not_shared = EXAMINED
         .map(|prefix| {
             format!(
@@ -339,6 +358,16 @@ fn review_fields(operator: &str, reader: &str) -> String {
             )
         })
         .join("+");
+    let risk_visible = format!(
+        "(f.risk_id IS NOT NULL AND (
+            {all_risks}
+            OR ({risk_owner}::text IS NOT NULL AND risk_head.owner_member_id = {risk_owner})
+            OR ({risk_acceptances} AND EXISTS (
+                SELECT 1 FROM program_risk_acceptances acceptance
+                WHERE (acceptance.workspace_id, acceptance.risk_id) = (f.workspace_id, f.risk_id)
+            ))
+        ))"
+    );
     format!(
         "r.id::text AS id,r.vendor_id::text AS vendor_id,r.vendor_revision,r.reviewed_on,r.reviewer_member_id,
          {reviewer} AS reviewer,
@@ -351,15 +380,18 @@ fn review_fields(operator: &str, reader: &str) -> String {
          COALESCE((
              SELECT jsonb_agg(jsonb_build_object(
                  'id',f.id::text,'title',f.title,'description',f.description,
-                 'riskId',CASE WHEN {operator} THEN f.risk_id::text END,
-                 'riskTitle',CASE WHEN {operator} THEN (
-                     SELECT snapshot.title FROM program_risk_snapshots snapshot
-                     WHERE (snapshot.workspace_id,snapshot.risk_id)=(f.workspace_id,f.risk_id)
-                     ORDER BY snapshot.revision DESC LIMIT 1
-                 ) END,
+                 'riskId',CASE WHEN {risk_visible} THEN f.risk_id::text END,
+                 'riskTitle',CASE WHEN {risk_visible} THEN risk_head.title END,
                  'remediation',{remediation}
              ) ORDER BY f.id)
-             FROM vendor_findings f WHERE (f.workspace_id,f.review_id)=(r.workspace_id,r.id)
+             FROM vendor_findings f
+             LEFT JOIN LATERAL (
+                 SELECT snapshot.title, snapshot.owner_member_id
+                 FROM program_risk_snapshots snapshot
+                 WHERE (snapshot.workspace_id, snapshot.risk_id) = (f.workspace_id, f.risk_id)
+                 ORDER BY snapshot.revision DESC LIMIT 1
+             ) risk_head ON f.risk_id IS NOT NULL
+             WHERE (f.workspace_id, f.review_id) = (r.workspace_id, r.id)
          ),'[]'::jsonb) AS findings,
          revision.revised_at AS recorded_at",
         reviewer = person_json("r.workspace_id", "r.reviewer_member_id"),
@@ -379,16 +411,20 @@ pub(super) async fn latest(
     member: &Member,
     vendor_id: i64,
 ) -> Result<Vec<VendorReview>, AppError> {
+    let (all_risks, risk_owner, risk_acceptances) = risk_read_binds(member);
     sqlx::query_as(&format!(
         "SELECT {} FROM vendor_reviews r {REVIEW_JOIN}
          WHERE (r.workspace_id,r.vendor_id)=($1,$2) ORDER BY r.reviewed_on DESC,r.id DESC LIMIT $3",
-        review_fields("$4", "$5")
+        review_fields("$4", "$5", "$6", "$7", "$8")
     ))
     .bind(&member.workspace_id)
     .bind(vendor_id)
     .bind(PAGE_SIZE as i64)
     .bind(member.reads_workspace_vendors())
     .bind(&member.member_id)
+    .bind(all_risks)
+    .bind(risk_owner)
+    .bind(risk_acceptances)
     .fetch_all(connection)
     .await
     .map_err(errors::database_unavailable)
@@ -400,16 +436,20 @@ async fn by_revision(
     vendor_id: i64,
     revision: i32,
 ) -> Result<VendorReview, AppError> {
+    let (all_risks, risk_owner, risk_acceptances) = risk_read_binds(member);
     sqlx::query_as(&format!(
         "SELECT {} FROM vendor_reviews r {REVIEW_JOIN}
          WHERE (r.workspace_id,r.vendor_id,r.vendor_revision)=($1,$2,$3)",
-        review_fields("$4", "$5")
+        review_fields("$4", "$5", "$6", "$7", "$8")
     ))
     .bind(&member.workspace_id)
     .bind(vendor_id)
     .bind(revision)
     .bind(member.reads_workspace_vendors())
     .bind(&member.member_id)
+    .bind(all_risks)
+    .bind(risk_owner)
+    .bind(risk_acceptances)
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)?

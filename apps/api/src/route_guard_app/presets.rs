@@ -90,6 +90,18 @@ fn wrong_role() -> (StatusCode, Value) {
     (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}))
 }
 
+async fn assert_byte_identical_404(
+    app: &Router,
+    cookie: &str,
+    hidden_path: &str,
+    missing_path: &str,
+) {
+    let missing = send(app, Method::GET, missing_path, cookie, None).await;
+    assert_eq!(missing.0, StatusCode::NOT_FOUND, "{missing_path}");
+    let hidden = send(app, Method::GET, hidden_path, cookie, None).await;
+    assert_eq!(hidden, missing, "{hidden_path} vs {missing_path}");
+}
+
 fn definition(workspace: &str, actor: &str, request: &str, owner: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":actor,"requestId":request,
         "title":"Quarterly access review","objective":"Review who can reach production.",
@@ -953,11 +965,14 @@ const RETENTION_OVERVIEW: &str = "/api/retention/overview";
 const RETENTION_RULE: &str = "/api/retention/rules/uploaded_documents";
 const LEGAL_HOLDS: &str = "/api/retention/legal-holds";
 const RELEASE_LEGAL_HOLD: &str = "/api/retention/legal-holds/1/release";
+const MEMBERS: &str = "/api/members";
+const MEMBER_ROLE: &str = "/api/members/1/role";
+const API_TOKENS: &str = "/api/api-tokens";
 
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 155] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 160] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1406,6 +1421,11 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 155] = [
     (Preset::Approver, "GET", RETENTION_OVERVIEW, Pinned::Refused),
     (Preset::Approver, "POST", LEGAL_HOLDS, Pinned::Refused),
     (Preset::Approver, "POST", VERIFY_FIX, Pinned::Refused),
+    (Preset::Approver, "GET", MEMBERS, Pinned::Refused),
+    (Preset::Approver, "POST", MEMBERS, Pinned::Refused),
+    (Preset::Approver, "POST", MEMBER_ROLE, Pinned::Refused),
+    (Preset::Approver, "GET", API_TOKENS, Pinned::Refused),
+    (Preset::Approver, "POST", API_TOKENS, Pinned::Refused),
 ];
 
 #[tokio::test]
@@ -2793,8 +2813,16 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
 
     // Policies: read-only access plus review & publish; editing and management stay 403;
     // foreign-workspace policies return byte-identical 404.
+    let (status, policies) = call(&app, Method::GET, "/api/program/policies", &alex, None).await;
+    assert_eq!(status, StatusCode::OK, "{policies}");
+    let listed_policies: Vec<&str> = policies["policies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|policy| policy["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(listed_policies, [policy_id.as_str()], "{policies}");
     for path in [
-        "/api/program/policies".to_owned(),
         format!("/api/program/policies/{policy_id}"),
         format!("/api/program/policies/{policy_id}/revisions"),
         format!("/api/program/policies/{policy_id}/controls"),
@@ -2832,15 +2860,60 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{published}");
-    let (status, _) = send(
+    let (status, issued_round) = call(
         &app,
-        Method::GET,
-        &format!("/api/program/policies/{policy_id}/revisions/1/export"),
-        &alex,
-        None,
+        Method::POST,
+        &format!("/api/program/policies/{policy_id}/distribution/rounds"),
+        &manager,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "pol-329-round",
+            "trigger": "initial",
+            "memberIds": ["priya"],
+            "dueDays": 14
+        })),
     )
     .await;
-    assert_eq!(status, StatusCode::OK);
+    assert_eq!(status, StatusCode::CREATED, "{issued_round}");
+    let round_id = issued_round["round"]["id"].as_str().unwrap().to_owned();
+    let (status, drafted_v2) = call(
+        &app,
+        Method::POST,
+        &format!("/api/program/policies/{policy_id}/revisions"),
+        &manager,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "pol-329-v2",
+            "expectedRevision": 1,
+            "title": "Access control policy",
+            "content": "Review privileged access every month.",
+            "changeClass": "minor",
+            "changeReason": "Clarify review cadence."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{drafted_v2}");
+    for path in [
+        format!("/api/program/policies/{policy_id}/revisions/1/acknowledgements"),
+        format!("/api/program/policies/{policy_id}/comparison?from=1&to=2"),
+        format!("/api/program/policies/{policy_id}/distribution/rounds/{round_id}"),
+        format!("/api/program/policies/{policy_id}/revisions/1/roster"),
+    ] {
+        let (status, body) = call(&app, Method::GET, &path, &alex, None).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+    }
+    for path in [
+        format!("/api/program/policies/{policy_id}/revisions/1/export"),
+        format!(
+            "/api/program/policies/{policy_id}/distribution/rounds/{round_id}/export?format=csv"
+        ),
+        format!("/api/program/policies/{policy_id}/revisions/1/roster/export?format=csv"),
+    ] {
+        let (status, _) = send(&app, Method::GET, &path, &alex, None).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+    }
     for (method, path) in [
         (Method::POST, "/api/program/policies".to_owned()),
         (
@@ -2869,30 +2942,40 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
             "{method} {path}"
         );
     }
-    assert_eq!(
-        send(
+    for suffix in [
+        String::new(),
+        "/revisions".to_owned(),
+        "/revisions/1/acknowledgements".to_owned(),
+        "/comparison?from=1&to=2".to_owned(),
+        "/revisions/1/export".to_owned(),
+        "/controls".to_owned(),
+        "/distribution".to_owned(),
+        format!("/distribution/rounds/{round_id}"),
+        format!("/distribution/rounds/{round_id}/export?format=csv"),
+        "/timeline".to_owned(),
+        "/revisions/1/roster".to_owned(),
+        "/revisions/1/roster/export?format=csv".to_owned(),
+    ] {
+        assert_byte_identical_404(
             &app,
-            Method::GET,
-            &format!("/api/program/policies/{foreign_policy_id}"),
             &alex,
-            None,
+            &format!("/api/program/policies/{foreign_policy_id}{suffix}"),
+            &format!("/api/program/policies/999999999{suffix}"),
         )
-        .await,
-        send(
-            &app,
-            Method::GET,
-            "/api/program/policies/999999999",
-            &alex,
-            None,
-        )
-        .await
-    );
+        .await;
+    }
 
     // Vendors: read-only access (including examined review documents) plus approval; editing and
     // management stay 403; foreign-workspace vendors return byte-identical 404.
     let (status, vendor_list) = call(&app, Method::GET, "/api/vendors", &alex, None).await;
     assert_eq!(status, StatusCode::OK, "{vendor_list}");
-    assert_eq!(vendor_list["vendors"][0]["id"], vendor_id);
+    let listed_vendors: Vec<&str> = vendor_list["vendors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|vendor| vendor["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(listed_vendors, [vendor_id.as_str()], "{vendor_list}");
     let (status, vendor_detail) = call(
         &app,
         Method::GET,
@@ -2958,17 +3041,15 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
             "{method} {path}"
         );
     }
-    assert_eq!(
-        send(
+    for suffix in ["", "/revisions"] {
+        assert_byte_identical_404(
             &app,
-            Method::GET,
-            &format!("/api/vendors/{foreign_vendor_id}"),
             &alex,
-            None,
+            &format!("/api/vendors/{foreign_vendor_id}{suffix}"),
+            &format!("/api/vendors/999999999{suffix}"),
         )
-        .await,
-        send(&app, Method::GET, "/api/vendors/999999999", &alex, None).await
-    );
+        .await;
+    }
 
     // Check exceptions: Alex sees only checks with exception proposals, decides the pending
     // exception, and receives byte-identical 404 on unrelated/foreign/missing checks.
@@ -2984,6 +3065,7 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
     for path in [
         format!("/api/checks/{exc_check}"),
         format!("/api/checks/{exc_check}/review"),
+        format!("/api/checks/{exc_check}/review/revisions/{check_digest}"),
         format!("/api/checks/{exc_check}/exceptions?evidenceRevisionDigest={check_digest}"),
         format!("/api/checks/{exc_check}/exceptions/earlier"),
         format!("/api/checks/{exc_check}/exceptions/{exception_id}/covered-runs"),
@@ -3018,47 +3100,150 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
     .await;
     assert_eq!(status, StatusCode::OK, "{after_decision}");
 
-    let missing_check_404 = send(
+    sqlx::query(
+        "UPDATE observations SET detail = 'Main now requires signed commits too.'
+         WHERE workspace_id = $1 AND check_id = $2",
+    )
+    .bind(&workspace)
+    .bind(exc_check)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, updated_review) = call(
         &app,
         Method::GET,
-        "/api/checks/missing-check-329",
-        &alex,
+        &format!("/api/checks/{exc_check}/review"),
+        &manager,
         None,
     )
     .await;
-    assert_eq!(missing_check_404.0, StatusCode::NOT_FOUND);
-    for hidden in [unrelated_check, foreign_check] {
-        assert_eq!(
-            send(
-                &app,
-                Method::GET,
-                &format!("/api/checks/{hidden}"),
-                &alex,
-                None,
-            )
-            .await,
-            missing_check_404,
-            "check {hidden}"
-        );
-        assert_eq!(
-            send(
-                &app,
-                Method::GET,
-                &format!("/api/checks/{hidden}/review"),
-                &alex,
-                None,
-            )
-            .await,
-            send(
-                &app,
-                Method::GET,
-                "/api/checks/missing-check-329/review",
-                &alex,
-                None,
-            )
-            .await,
-            "review {hidden}"
-        );
+    assert_eq!(status, StatusCode::OK, "{updated_review}");
+    let linked_only_digest = updated_review["evidenceRevisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_ne!(linked_only_digest, check_digest);
+
+    let (status, unrelated_review) = call(
+        &app,
+        Method::GET,
+        &format!("/api/checks/{unrelated_check}/review"),
+        &manager,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{unrelated_review}");
+    let unrelated_digest = unrelated_review["evidenceRevisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (status, foreign_review) = call(
+        &app,
+        Method::GET,
+        &format!("/api/checks/{foreign_check}/review"),
+        &foreign_manager,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{foreign_review}");
+    let foreign_digest = foreign_review["evidenceRevisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let ctrl_id = control(&app, &workspace, ("priya", &manager), "priya").await;
+    for (check_id, digest) in [
+        (exc_check, linked_only_digest.as_str()),
+        (unrelated_check, unrelated_digest.as_str()),
+    ] {
+        let (status, linked) = call(
+            &app,
+            Method::POST,
+            &format!("/api/controls/{ctrl_id}/evidence-links"),
+            &manager,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "expectedRevision": 1,
+                "checkId": check_id,
+                "evidenceRevisionDigest": digest
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{linked}");
+    }
+    let foreign_actor = ("noor", &foreign_manager);
+    let foreign_ctrl = control(&app, &foreign_workspace, foreign_actor, "noor").await;
+    let (status, foreign_linked) = call(
+        &app,
+        Method::POST,
+        &format!("/api/controls/{foreign_ctrl}/evidence-links"),
+        &foreign_manager,
+        Some(json!({
+            "workspaceId": foreign_workspace,
+            "memberId": "noor",
+            "expectedRevision": 1,
+            "checkId": foreign_check,
+            "evidenceRevisionDigest": foreign_digest
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{foreign_linked}");
+
+    // Operators read a control_evidence_links-only receipt; Approvers receive byte-identical 404.
+    let (status, manager_receipt) = call(
+        &app,
+        Method::GET,
+        &format!("/api/checks/{exc_check}/review/revisions/{linked_only_digest}"),
+        &manager,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{manager_receipt}");
+    let missing_digest = format!("sha256:{}", "0".repeat(64));
+    assert_byte_identical_404(
+        &app,
+        &alex,
+        &format!("/api/checks/{exc_check}/review/revisions/{linked_only_digest}"),
+        &format!("/api/checks/{exc_check}/review/revisions/{missing_digest}"),
+    )
+    .await;
+
+    for (hidden, digest) in [
+        (unrelated_check, unrelated_digest.as_str()),
+        (foreign_check, foreign_digest.as_str()),
+    ] {
+        for (hidden_path, missing_path) in [
+            (
+                format!("/api/checks/{hidden}"),
+                "/api/checks/missing-check-329".to_owned(),
+            ),
+            (
+                format!("/api/checks/{hidden}/review"),
+                "/api/checks/missing-check-329/review".to_owned(),
+            ),
+            (
+                format!("/api/checks/{hidden}/review/revisions/{digest}"),
+                format!("/api/checks/missing-check-329/review/revisions/{check_digest}"),
+            ),
+            (
+                format!("/api/checks/{hidden}/exceptions?evidenceRevisionDigest={digest}"),
+                format!(
+                    "/api/checks/missing-check-329/exceptions?evidenceRevisionDigest={check_digest}"
+                ),
+            ),
+            (
+                format!("/api/checks/{hidden}/exceptions/earlier"),
+                "/api/checks/missing-check-329/exceptions/earlier".to_owned(),
+            ),
+            (
+                format!("/api/checks/{hidden}/exceptions/{exception_id}/covered-runs"),
+                format!("/api/checks/missing-check-329/exceptions/{exception_id}/covered-runs"),
+            ),
+        ] {
+            assert_byte_identical_404(&app, &alex, &hidden_path, &missing_path).await;
+        }
     }
     for (method, path) in [
         (Method::POST, format!("/api/checks/{exc_check}/exceptions")),
@@ -3113,28 +3298,16 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
     assert_eq!(status, StatusCode::OK, "{decided_risk}");
     assert_eq!(decided_risk["risk"]["acceptance"]["state"], "approved");
 
-    let missing_risk_404 = send(
-        &app,
-        Method::GET,
-        "/api/program/risks/999999999",
-        &alex,
-        None,
-    )
-    .await;
-    assert_eq!(missing_risk_404.0, StatusCode::NOT_FOUND);
     for hidden in [&unrelated_risk_id, &foreign_risk_id] {
-        assert_eq!(
-            send(
+        for suffix in ["", "/treatment-controls", "/treatment-items"] {
+            assert_byte_identical_404(
                 &app,
-                Method::GET,
-                &format!("/api/program/risks/{hidden}"),
                 &alex,
-                None,
+                &format!("/api/program/risks/{hidden}{suffix}"),
+                &format!("/api/program/risks/999999999{suffix}"),
             )
-            .await,
-            missing_risk_404,
-            "risk {hidden}"
-        );
+            .await;
+        }
     }
     for (method, path) in [
         (Method::POST, "/api/program/risks".to_owned()),
