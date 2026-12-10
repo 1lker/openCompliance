@@ -391,7 +391,7 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
       <OverlayPresence value={task === "interval" && schedule ? schedule : null}>
         {(activeSchedule) => (
           <ReviewIntervalDialog control={control} current={activeSchedule.intervalMonths} max={activeSchedule.intervalMonthsMax}
-            busy={busy} error={error} returnFocusFallbackRef={moreButton} onClose={close}
+            busy={busy} error={error} returnFocusFallbackRef={intervalButton} onClose={close}
             onSubmit={(months) => void saveInterval(months)} />
         )}
       </OverlayPresence>

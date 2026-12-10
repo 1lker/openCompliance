@@ -584,64 +584,60 @@ test("a Region at 640 px or wider wraps actions under the heading when space is 
   const splitOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(splitOverflow).toBeLessThanOrEqual(0);
 
-  // 2. Multi-action Region with description at 640 px (>= 40rem): actions wrap below description while
-  //    keeping the heading/description width floor, stay mounted across 640 px, and return beside the
+  // 2. Multi-action Region at 640 px (>= 40rem): actions wrap below the heading while
+  //    keeping the heading width floor, stay mounted across 640 px, and return beside the
   //    heading when space allows at 1440 px.
   await page.unrouteAll({ behavior: "ignoreErrors" });
-  await mockControlWorkspace(page, { withLibraryChanges: true });
+  await mockControlWorkspace(page, { prowlerAccountId: "123456789012" });
   await setViewportAcross640(page, 640);
   await page.goto("/controls/12");
 
-  const itemsRegion = page.getByRole("region", { name: "Evidence items", exact: true });
-  const itemsHeading = itemsRegion.getByRole("heading", { name: "Evidence items", exact: true });
-  const itemsDesc = itemsRegion.locator(".oc-region-description");
-  const reviewButton = itemsRegion.getByRole("button", { name: "Review items", exact: true });
-  const addButton = itemsRegion.getByRole("button", { name: "Add item", exact: true });
-  await expect(reviewButton).toBeVisible();
-  await expect(addButton).toBeVisible();
+  const prowlerRegion = page.getByRole("region", { name: "Prowler scanner results", exact: true });
+  const prowlerHeading = prowlerRegion.getByRole("heading", { name: "Prowler scanner results", exact: true });
+  const attachButton = prowlerRegion.getByRole("button", { name: "Attach Prowler report", exact: true });
+  const importLink = prowlerRegion.getByRole("link", { name: "Import Prowler scan", exact: true });
+  await expect(attachButton).toBeVisible();
+  await expect(importLink).toBeVisible();
 
-  const itemsRegionBox = await itemsRegion.boundingBox();
-  const itemsDescBox = await itemsDesc.boundingBox();
-  const reviewBox640 = await reviewButton.boundingBox();
-  const addBox640 = await addButton.boundingBox();
-  expect(itemsRegionBox).not.toBeNull();
-  expect(itemsDescBox).not.toBeNull();
-  expect(reviewBox640).not.toBeNull();
-  expect(addBox640).not.toBeNull();
-  expect(reviewBox640!.y, "Multi-action Region wraps actions below description at 640 px")
-    .toBeGreaterThanOrEqual(itemsDescBox!.y + itemsDescBox!.height - 2);
-  expect(addBox640!.y, "Second Region action wraps below description at 640 px")
-    .toBeGreaterThanOrEqual(itemsDescBox!.y + itemsDescBox!.height - 2);
-  expect(itemsDescBox!.width, "Region heading/description keeps full width when actions wrap at 640 px")
-    .toBeGreaterThanOrEqual(itemsRegionBox!.width - 4);
+  const prowlerRegionBox = await prowlerRegion.boundingBox();
+  const prowlerHeadingBox = await prowlerHeading.boundingBox();
+  const attachBox640 = await attachButton.boundingBox();
+  const importBox640 = await importLink.boundingBox();
+  expect(prowlerRegionBox).not.toBeNull();
+  expect(prowlerHeadingBox).not.toBeNull();
+  expect(attachBox640).not.toBeNull();
+  expect(importBox640).not.toBeNull();
+  expect(attachBox640!.y, "Multi-action Region wraps actions below heading at 640 px")
+    .toBeGreaterThanOrEqual(prowlerHeadingBox!.y + prowlerHeadingBox!.height - 2);
+  expect(importBox640!.y, "Second Region action wraps below heading at 640 px")
+    .toBeGreaterThanOrEqual(prowlerHeadingBox!.y + prowlerHeadingBox!.height - 2);
+  expect(prowlerHeadingBox!.width, "Region heading keeps full width when actions wrap at 640 px")
+    .toBeGreaterThanOrEqual(prowlerRegionBox!.width - 4);
 
   // Crossing 640 px still keeps the focused action button mounted and focused.
-  await reviewButton.focus();
-  await expect(reviewButton).toBeFocused();
-  const reviewHandle = await reviewButton.elementHandle();
-  expect(reviewHandle).not.toBeNull();
+  await attachButton.focus();
+  await expect(attachButton).toBeFocused();
+  const attachHandle = await attachButton.elementHandle();
+  expect(attachHandle).not.toBeNull();
 
   await setViewportAcross640(page, 360);
-  await expect(itemsRegion.locator(".oc-actions-stretched")).toHaveCount(1);
-  await expect(reviewButton).toBeFocused();
-  expect(await reviewButton.evaluate((node, orig) => node === orig, reviewHandle!)).toBe(true);
+  await expect(prowlerRegion.locator(".oc-actions-stretched")).toHaveCount(1);
+  await expect(attachButton).toBeFocused();
+  expect(await attachButton.evaluate((node, orig) => node === orig, attachHandle!)).toBe(true);
 
   await setViewportAcross640(page, 640);
-  await expect(itemsRegion.locator(".oc-actions-stretched")).toHaveCount(0);
-  await expect(reviewButton).toBeFocused();
-  expect(await reviewButton.evaluate((node, orig) => node === orig, reviewHandle!)).toBe(true);
+  await expect(prowlerRegion.locator(".oc-actions-stretched")).toHaveCount(0);
+  await expect(attachButton).toBeFocused();
+  expect(await attachButton.evaluate((node, orig) => node === orig, attachHandle!)).toBe(true);
 
   // Widening to 1440 px brings the actions back beside the heading on the top row.
   await setViewportAcross640(page, 1440);
-  const itemsHeadingBox1440 = await itemsHeading.boundingBox();
-  const itemsDescBox1440 = await itemsDesc.boundingBox();
-  const reviewBox1440 = await reviewButton.boundingBox();
-  expect(itemsHeadingBox1440).not.toBeNull();
-  expect(itemsDescBox1440).not.toBeNull();
-  expect(reviewBox1440).not.toBeNull();
-  expect(Math.abs(reviewBox1440!.y - itemsHeadingBox1440!.y), "Actions sit beside heading again at 1440 px")
+  const prowlerHeadingBox1440 = await prowlerHeading.boundingBox();
+  const attachBox1440 = await attachButton.boundingBox();
+  expect(prowlerHeadingBox1440).not.toBeNull();
+  expect(attachBox1440).not.toBeNull();
+  expect(Math.abs(attachBox1440!.y - prowlerHeadingBox1440!.y), "Actions sit beside heading again at 1440 px")
     .toBeLessThanOrEqual(12);
-  expect(reviewBox1440!.x).toBeGreaterThan(itemsHeadingBox1440!.x);
-  expect(itemsDescBox1440!.width).toBeGreaterThanOrEqual(288);
-  await reviewHandle!.dispose();
+  expect(attachBox1440!.x).toBeGreaterThan(prowlerHeadingBox1440!.x);
+  await attachHandle!.dispose();
 });

@@ -399,6 +399,7 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
               />
               <InlineFacts
                 items={[
+                  request.controlTitle !== control.title && request.controlTitle,
                   `Revision ${request.controlRevision}`,
                   request.period && (
                     <>Covers <DateText value={request.period.start} /> – <DateText value={request.period.end} /></>

@@ -202,8 +202,13 @@ test("automated evidence items covered by linked checks are not missing and expo
   await page.route("**/api/checks/chk-202/review", (route) =>
     route.fulfill({
       json: {
-        access: operator,
+        ...operator,
+        checkId: "chk-202",
         evidenceRevisionDigest: digestB,
+        disposition: "pending_review",
+        currentDisposition: null,
+        dispositionHistory: [],
+        followUps: [],
         evidence: {
           id: "chk-202",
           title: "Branch protection #202",
@@ -214,8 +219,6 @@ test("automated evidence items covered by linked checks are not missing and expo
           rule: "github.branch-protection@1",
           observations: [],
         },
-        disposition: null,
-        followUps: [],
       },
     }),
   );
@@ -293,28 +296,14 @@ test("an evidence item covered by a pinned document is not missing, exposes a di
     getControl: () => currentControl,
     getItems: () => items,
   });
-  await page.route("**/api/documents?*", (route) =>
+  await page.route(/\/api\/documents(?:\?|$)/, (route) =>
     route.fulfill({
       json: {
         access: operator,
-        documents: [
-          {
-            id: "9",
-            title: "Access review register",
-            classification: "confidential",
-            ownerMemberId: operator.memberId,
-            owner: person(operator.memberId, "Priya Shah"),
-            latestVersion: 1,
-            latestFileName: "access-review.csv",
-            latestContentType: "text/csv",
-            latestSizeBytes: 512,
-            latestUploadedAt: "2026-12-10T09:00:00Z",
-            latestDigest: digestA,
-            createdAt: "2026-12-10T09:00:00Z",
-            createdByMemberId: operator.memberId,
-          },
-        ],
+        documents: [{ id: "9", title: "Access review register" }],
+        total: 1,
         nextBefore: null,
+        limits: { maxBytes: 8388608, contentTypes: ["text/csv"] },
       },
     }),
   );
@@ -322,15 +311,9 @@ test("an evidence item covered by a pinned document is not missing, exposes a di
     route.fulfill({
       json: {
         access: operator,
-        document: {
-          id: "9",
-          title: "Access review register",
-          classification: "confidential",
-          ownerMemberId: operator.memberId,
-          owner: person(operator.memberId, "Priya Shah"),
-          createdAt: "2026-12-10T09:00:00Z",
-          createdByMemberId: operator.memberId,
-        },
+        document: { id: "9", title: "Access review register" },
+        nextBefore: null,
+        limits: { maxBytes: 8388608, contentTypes: ["text/csv"] },
         versions: [
           {
             version: 1,
@@ -340,7 +323,6 @@ test("an evidence item covered by a pinned document is not missing, exposes a di
             digest: digestA,
             uploadedAt: "2026-12-10T09:00:00Z",
             uploadedByMemberId: operator.memberId,
-            uploadedBy: person(operator.memberId, "Priya Shah"),
           },
         ],
       },
@@ -452,7 +434,6 @@ test("evidence request rows do not repeat the control title", async ({ page }) =
         requestedByMemberId: operator.memberId,
         requestedBy: person(operator.memberId, "Priya Shah"),
         requestedAt: "2026-12-10T09:00:00Z",
-        attempt: 1,
         submission: null,
         review: null,
         followsUpOn: null,
