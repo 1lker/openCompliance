@@ -665,6 +665,7 @@ fn check_redactions(
 
     if redaction_included
         && verified_redaction_count > 0
+        && verified_files.contains(HANDOFF_FILE)
         && report.problems.len() == problems_before
     {
         report.verified.push(format!(
