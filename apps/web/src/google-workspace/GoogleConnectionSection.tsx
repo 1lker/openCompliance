@@ -61,6 +61,7 @@ export default function GoogleConnectionSection({
           capability="Scheduled collection"
           consequence="Scheduled collections without a browser cannot run yet."
           access={access}
+          inSetupCheck={false}
         />
       )}
       {scopes.length > 0 && (

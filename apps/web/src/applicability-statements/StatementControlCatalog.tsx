@@ -151,7 +151,6 @@ function SelectedControlEditor({
               type="button"
               label="Choose an earlier revision"
               variant="ghost"
-              size="sm"
               isDisabled={disabled}
               onClick={() => setShowOlder(true)}
             />

@@ -250,6 +250,7 @@ test("lists a rename, a transfer and a revoked repository under Not covered", as
     await expect(rowOf(repositories, name)).toContainText("Not covered");
   }
   await expect(repositories.getByText("Covered", { exact: true })).toHaveCount(0);
+  await expect(repositories).not.toContainText(/deployment/i);
 
   // A repository whose scope entry left the program can be mapped to an entry in scope again.
   await uncovered.getByRole("button", { name: "Decide example/retired-scope" }).click();
@@ -388,6 +389,7 @@ test("shows the connection-required state when the workspace has no GitHub conne
   await routeRepositories(page, () => (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await openPage(page);
   await expect(repositoriesRegion(page).getByRole("heading", { name: "GitHub connection required" })).toBeVisible();
+  await expect(repositoriesRegion(page)).not.toContainText(/deployment/i);
   await expect(repositoriesRegion(page).getByRole("button", { name: "Verify repositories" })).toBeDisabled();
 });
 
