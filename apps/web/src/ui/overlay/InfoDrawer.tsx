@@ -8,7 +8,10 @@ import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
 import "../ui.css";
 import {
+  ACTIVE_MODAL_SELECTOR,
   getOverlayPortalContainer,
+  hasOpenMenuOrListbox,
+  isDialogElementOpen,
   OverlayPresenceReset,
   raiseToastViewport,
   useDrawerPresenceSync,
@@ -47,32 +50,80 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const close = (open: boolean) => { if (!open && !isBusy && effectiveOpen) onClose(); };
   const dialogElRef = useRef<HTMLDialogElement | null>(null);
+  const headingElRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
   useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
 
   // Keep Astryx's top-layer ToastViewport above this non-modal InfoDrawer both on open and once
-  // any sibling closing modal finishes exiting (returning ToastViewport to the document root).
+  // any sibling closing modal finishes exiting, and recover focus to this drawer's heading once
+  // a closing sibling modal releases inertness.
   useEffect(() => {
     if (!effectiveOpen) return;
+    let cancelled = false;
+    const focusHeadingIfOrphaned = () => {
+      if (cancelled) return;
+      if (document.querySelector('dialog[aria-modal="true"][open]')) return;
+      const dialog = dialogElRef.current;
+      if (!dialog || !isDialogElementOpen(dialog)) return;
+      const active = document.activeElement;
+      if (dialog.contains(active)) return;
+      const activeDialog = active instanceof Element ? active.closest<HTMLDialogElement>("dialog") : null;
+      const focusIsOrphaned =
+        !active
+        || active === document.body
+        || active === document.documentElement
+        || !active.isConnected
+        || (activeDialog !== null && activeDialog !== dialog && !isDialogElementOpen(activeDialog));
+      if (!focusIsOrphaned) return;
+      const target = headingElRef.current ?? dialog.querySelector<HTMLElement>("h1, h2, h3, [role='heading']");
+      if (!target || !target.isConnected) return;
+      if (target.tabIndex < 0 && !target.hasAttribute("tabindex")) target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+    };
     let frame = window.requestAnimationFrame(raiseToastViewport);
     const cleanups: Array<() => void> = [];
     for (const modal of document.querySelectorAll<HTMLDialogElement>('dialog[aria-modal="true"][open]')) {
       cleanups.push(watchDialogClose(modal, () => {
         window.cancelAnimationFrame(frame);
-        frame = window.requestAnimationFrame(raiseToastViewport);
+        frame = window.requestAnimationFrame(() => {
+          raiseToastViewport();
+          focusHeadingIfOrphaned();
+        });
       }));
     }
     return () => {
+      cancelled = true;
       window.cancelAnimationFrame(frame);
       for (const cleanup of cleanups) cleanup();
     };
   }, [effectiveOpen]);
 
+  // If Escape fires while focus is outside this non-modal InfoDrawer (for example while a sibling
+  // modal FormDrawer is still mid-exit), close cleanly unless an active modal or popup is open.
+  useEffect(() => {
+    if (!effectiveOpen || isBusy) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const dialog = dialogElRef.current;
+      if (!dialog || !isDialogElementOpen(dialog)) return;
+      if (dialog.contains(document.activeElement)) return;
+      if (document.querySelector(ACTIVE_MODAL_SELECTOR)) return;
+      if (hasOpenMenuOrListbox()) return;
+      event.preventDefault();
+      onCloseRef.current();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [effectiveOpen, isBusy]);
+
   // Set native `autofocus` on DrawerHeader's heading (`<h2>`) before Drawer's non-modal
   // `showPopover()` runs so focus lands on the heading instead of the close button whose tooltip
   // would absorb the next Escape keypress.
   const focusTitleRef = useCallback((el: HTMLSpanElement | null) => {
-    const heading = el?.closest<HTMLElement>("h1, h2, h3, [role='heading']");
+    const heading = el?.closest<HTMLElement>("h1, h2, h3, [role='heading']") ?? null;
+    headingElRef.current = heading;
     const dialog = heading?.closest<HTMLDialogElement>("dialog") ?? null;
     dialogElRef.current = dialog;
     syncDrawerDialog(dialog);

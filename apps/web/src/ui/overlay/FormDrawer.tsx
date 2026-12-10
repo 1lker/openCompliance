@@ -16,7 +16,9 @@ import { Actions } from "../layout/Actions";
 import "../ui.css";
 import { ConfirmDialog } from "./Dialogs";
 import {
+  ACTIVE_MODAL_SELECTOR,
   getOverlayPortalContainer,
+  hasOpenMenuOrListbox,
   OverlayPresenceReset,
   useDrawerPresenceSync,
   useOverlayPresence,
@@ -142,6 +144,29 @@ export function FormDrawer({
     if (isDirty) setConfirming(true);
     else onClose();
   }
+
+  const requestCloseRef = useRef(requestClose);
+  requestCloseRef.current = requestClose;
+
+  // Safety net if focus falls outside this modal FormDrawer (e.g. to document.body after a child
+  // field swaps on open): Escape still requests close unless another active modal or popup is open.
+  useEffect(() => {
+    if (!effectiveOpen || confirming) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const dialog = dialogElRef.current;
+      if (!dialog || !dialog.isConnected || !dialog.open) return;
+      if (dialog.contains(document.activeElement)) return;
+      for (const modal of document.querySelectorAll<HTMLDialogElement>(ACTIVE_MODAL_SELECTOR)) {
+        if (modal !== dialog) return;
+      }
+      if (hasOpenMenuOrListbox()) return;
+      event.preventDefault();
+      requestCloseRef.current();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [effectiveOpen, confirming]);
 
   /** A link inside the drawer leaves it, so while input has changed it asks to discard first, as closing does. */
   function guardLink(event: MouseEvent) {

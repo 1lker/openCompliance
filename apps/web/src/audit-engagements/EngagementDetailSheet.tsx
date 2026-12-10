@@ -31,7 +31,7 @@ import { isOpenEnded } from "../ui/format";
 import { ContentStack, Facts, InlineFacts, InlineRow, Page, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { Person, personName, personStatus, type PersonRecord } from "../ui/Person";
 import { Region } from "../ui/Region";
@@ -247,8 +247,13 @@ export function EngagementDetailSheet({
   const lastClickedButtonRef = useRef<HTMLButtonElement | null>(null);
   const policyInspectOpenerRef = useRef<HTMLElement | null>(null);
   const pendingInspectFocusRestoreRef = useRef(false);
+  const inspectFocusCleanupRef = useRef<(() => void) | null>(null);
   const policyPeekActiveRef = useRef(false);
   policyPeekActiveRef.current = Boolean(inspectedPolicy || inspectedPolicyRosterId || policyFeedback);
+  useEffect(() => () => {
+    inspectFocusCleanupRef.current?.();
+    inspectFocusCleanupRef.current = null;
+  }, []);
   useEffect(() => {
     const onClickCapture = (event: MouseEvent) => {
       lastClickedButtonRef.current =
@@ -258,6 +263,8 @@ export function EngagementDetailSheet({
     return () => document.removeEventListener("click", onClickCapture, true);
   }, []);
   useEffect(() => {
+    inspectFocusCleanupRef.current?.();
+    inspectFocusCleanupRef.current = null;
     pendingInspectFocusRestoreRef.current = false;
     policyInspectOpenerRef.current = null;
     setInspectedPolicy(null);
@@ -271,11 +278,10 @@ export function EngagementDetailSheet({
     policyInspectOpenerRef.current = null;
     const fallback = saved && saved.isConnected ? saved : headingRef.current;
     if (!fallback || !fallback.isConnected) return;
-    fallback.focus();
-    window.requestAnimationFrame(() => {
-      if (policyPeekActiveRef.current) return;
-      if (fallback.isConnected) fallback.focus();
-    });
+    inspectFocusCleanupRef.current?.();
+    inspectFocusCleanupRef.current = focusAfterClosingModals(() => (
+      policyPeekActiveRef.current || !fallback.isConnected ? null : fallback
+    ));
   }, [headingRef, inspectedPolicy, inspectedPolicyRosterId]);
   useEffect(() => {
     if (exporting) clearToasts();
@@ -1017,7 +1023,7 @@ export function EngagementDetailSheet({
         )}
       </OverlayPresence>
 
-      <OverlayPresence value={inspectedPolicy && !policyFeedback ? inspectedPolicy : null}>
+      <OverlayPresence value={inspectedPolicy}>
         {(activePolicy) => (
           <PolicyInspectDrawer
             access={access}
@@ -1025,7 +1031,7 @@ export function EngagementDetailSheet({
             target={activePolicy}
             summary={pinnedPolicies.find((policy) =>
               policy.policyId === activePolicy.policyId && policy.revision === activePolicy.revision)}
-            isOpen
+            isOpen={!policyFeedback}
             canReview={access.role === "reviewer" && !locked}
             canRespond={operator && !locked}
             disposition={dispositionsByTarget.get(policyVersionSelectionKey(activePolicy))}
@@ -1049,14 +1055,14 @@ export function EngagementDetailSheet({
         )}
       </OverlayPresence>
 
-      <OverlayPresence value={inspectedPolicyRosterId && !policyFeedback ? inspectedPolicyRosterId : null}>
+      <OverlayPresence value={inspectedPolicyRosterId}>
         {(activeRosterId) => (
           <PolicyRosterInspectDrawer
             access={access}
             engagementId={engagement.id}
             rosterId={activeRosterId}
             summary={pinnedPolicyRosters.find((roster) => roster.id === activeRosterId)}
-            isOpen
+            isOpen={!policyFeedback}
             canReview={access.role === "reviewer" && !locked}
             canRespond={operator && !locked}
             disposition={dispositionsByTarget.get(policyRosterTargetKey(activeRosterId))}

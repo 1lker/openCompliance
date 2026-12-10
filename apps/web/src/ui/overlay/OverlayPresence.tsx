@@ -150,14 +150,45 @@ export function getOverlayPortalContainer(): HTMLElement | null {
   return document.querySelector<HTMLElement>("[data-astryx-theme]") ?? document.body;
 }
 
+/** Selector matching any currently open, non-exiting modal `<dialog>` (`FormDrawer`, `FormDialog`, `ConfirmDialog`, etc.). */
+export const ACTIVE_MODAL_SELECTOR =
+  'dialog[aria-modal="true"][open]:not([data-oc-dialog-closing="true"]):not([data-oc-drawer-closing="true"])';
+
+const EXPANDED_POPUP_TRIGGER_SELECTOR =
+  '[aria-expanded="true"][aria-haspopup="menu"], [aria-expanded="true"][aria-haspopup="listbox"], [aria-expanded="true"][role="combobox"]';
+
+function isVisiblePopupElement(element: Element): boolean {
+  if (element.closest('[hidden], [aria-hidden="true"], [inert]')) return false;
+  const popover = element.closest("[popover]");
+  if (popover) {
+    try {
+      return popover.matches(":popover-open");
+    } catch {
+      return popover.getClientRects().length > 0;
+    }
+  }
+  return element.getClientRects().length > 0;
+}
+
+/** True when any menu, combobox popup, or listbox is currently open on screen. */
+export function hasOpenMenuOrListbox(): boolean {
+  if (typeof document === "undefined") return false;
+  if (document.querySelector(EXPANDED_POPUP_TRIGGER_SELECTOR) !== null) return true;
+  for (const popup of document.querySelectorAll('[role="menu"], [role="listbox"]')) {
+    if (isVisiblePopupElement(popup)) return true;
+  }
+  return false;
+}
+
 /**
  * Re-promotes Astryx's top-layer `ToastViewport` (`[role="region"][aria-label="Notifications"]`)
  * above any open non-modal `InfoDrawer` or `PeekPanel` (`popover="manual"`) so toasts remain
- * clickable even when a non-modal drawer opens on the same render a toast is raised.
+ * clickable even when a non-modal drawer opens on the same render a toast is raised or a previous
+ * modal drawer is mid-exit.
  */
 export function raiseToastViewport(): void {
   if (typeof document === "undefined") return;
-  if (document.querySelector('dialog[aria-modal="true"][open]')) return;
+  if (document.querySelector(ACTIVE_MODAL_SELECTOR)) return;
   const region = document.querySelector<HTMLElement>('[role="region"][aria-label="Notifications"]');
   if (!region) return;
   const popover = region.closest<HTMLElement>("[popover]");
@@ -298,6 +329,13 @@ export function useDrawerPresenceSync(
   }, [presence]);
 
   useEffect(() => {
+    const dialog = dialogElRef.current ?? prevDialogRef.current;
+    if (isOpen && dialog) {
+      presence?.registerDialog(dialog);
+    }
+  }, [isOpen, presence, dialogElRef]);
+
+  useEffect(() => {
     const wasOpen = wasOpenRef.current;
     wasOpenRef.current = isOpen;
     if (!presence || isOpen || !wasOpen) return;
@@ -378,12 +416,13 @@ export function OverlayPresence<T>({
   }, [finishClose]);
 
   const notifyClosed = useCallback((dialog?: HTMLDialogElement | null) => {
+    if (isActiveRef.current) return;
     if (dialog) {
       dialogsRef.current.delete(dialog);
     } else {
       dialogsRef.current.clear();
     }
-    if (!isActiveRef.current && dialogsRef.current.size === 0) {
+    if (dialogsRef.current.size === 0) {
       finishClose();
     }
   }, [finishClose]);

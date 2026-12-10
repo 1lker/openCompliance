@@ -129,13 +129,13 @@ export function DecisionRemediation({
 
   // The reload that follows a save replaces the controls, so focus waits for the state it produced
   // and for any closing modal FormDrawer to finish exiting so inertness never drops `.focus()`.
+  // Store the cleanup in a ref rather than returning it from this effect: `setSaved(null)` re-runs
+  // the effect immediately and would otherwise cancel `focusAfterClosingModals` before exit finishes.
   useEffect(() => {
     if (saved !== shown) return;
     closeFocusCleanupRef.current?.();
-    closeFocusCleanupRef.current = null;
-    savingRef.current = false;
+    closeFocusCleanupRef.current = focusAfterClosingModals(() => line.current);
     setSaved(null);
-    return focusAfterClosingModals(() => line.current);
   }, [saved, shown]);
   useEffect(() => {
     if (named) return focusAfterClosingModals(() => line.current);
@@ -148,12 +148,11 @@ export function DecisionRemediation({
   /** A drawer closed without a save: focus goes back to the menu that opened it. */
   function closeDrawer() {
     setDrawer(null);
-    closeFocusCleanupRef.current?.();
-    closeFocusCleanupRef.current = null;
     if (savingRef.current) {
       savingRef.current = false;
       return;
     }
+    closeFocusCleanupRef.current?.();
     closeFocusCleanupRef.current = focusAfterClosingModals(() => menu.current);
   }
 
@@ -212,8 +211,8 @@ export function DecisionRemediation({
         </InlineRow>
         {manages && open && (
           <MoreMenu ref={menu} label="More actions for the remediation item" alignment="end" size="sm" items={[
-            { id: "assign", label: "Change owner", onClick: () => setDrawer("assign") },
-            { id: "close", label: "Close item", onClick: () => setDrawer("close") },
+            { id: "assign", label: "Change owner", onClick: () => { savingRef.current = false; setDrawer("assign"); } },
+            { id: "close", label: "Close item", onClick: () => { savingRef.current = false; setDrawer("close"); } },
           ]} />
         )}
       </InlineRow>
@@ -228,7 +227,7 @@ export function DecisionRemediation({
     </TightStack>
   ) : manages ? (
     <Actions>
-      <Button label="Open item" variant="secondary" onClick={() => setDrawer("assign")} />
+      <Button label="Open item" variant="secondary" onClick={() => { savingRef.current = false; setDrawer("assign"); }} />
     </Actions>
   ) : null;
 

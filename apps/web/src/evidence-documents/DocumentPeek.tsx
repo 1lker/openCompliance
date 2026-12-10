@@ -19,6 +19,7 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, Facts, InlineFacts, InlineRow, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
+import { focusAfterClosingModals } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -499,27 +500,13 @@ export function DocumentPeek({
     if (!returnedFromChild) return;
     const action = lastChildActionRef.current;
     lastChildActionRef.current = null;
-    let frame = 0;
-    let remainingFrames = 24;
-    const focusReturnedTarget = () => {
-      if (document.querySelector('dialog[aria-modal="true"][open]')) {
-        if (remainingFrames > 0) {
-          remainingFrames -= 1;
-          frame = requestAnimationFrame(focusReturnedTarget);
-        }
-        return;
-      }
-      const target = action === "redaction"
+    return focusAfterClosingModals(() => (
+      action === "redaction"
         ? createRedactionButtonRef.current
         : action === "hold"
           ? placeHoldButtonRef.current
-          : null;
-      if (target?.isConnected) {
-        target.focus({ preventScroll: true });
-      }
-    };
-    frame = requestAnimationFrame(focusReturnedTarget);
-    return () => cancelAnimationFrame(frame);
+          : null
+    ));
   }, [hasChildOpen, isOpen]);
 
   const title = readyDetail ? readyDetail.document.title : isOpen ? "Document" : lastTitle.current;
