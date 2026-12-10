@@ -946,7 +946,9 @@ async fn server_log_alerts_passes_with_linux_vm_and_syslog_dcr_through_collect_w
         passed.observations().iter().any(|obs| {
             obs.detail.contains("northwind-linux-01")
                 && obs.detail.contains("OS=Linux")
-                && obs.detail.contains("routed syslog streams=[microsoft-syslog]")
+                && obs
+                    .detail
+                    .contains("routed syslog streams=[microsoft-syslog]")
         }),
         "expected Linux VM syslog observation; got: {:?}",
         passed.observations()
