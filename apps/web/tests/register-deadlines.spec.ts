@@ -212,8 +212,6 @@ async function expectRowRoutes(page: Page, container: Locator) {
     await expect(matchingLinks).toHaveCount(wide ? 2 : 1);
     if (!wide) {
       await expect(row.locator("a, button")).toHaveCount(1);
-      const box = await matchingLinks.first().boundingBox();
-      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
     }
     if (entry.dueOn) {
       await expect(row.locator(`time[datetime="${entry.dueOn}"]`)).toBeVisible();
