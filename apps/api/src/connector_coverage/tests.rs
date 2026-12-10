@@ -5519,3 +5519,439 @@ fn knowbe4_complete_run_covers_nis2_art_21_2_g_and_us_awareness_requirements() {
         );
     }
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn people_joins_coverage_tracks_per_rule_decidedness_and_setting_replay() {
+    use chrono::Duration;
+    use open_compliance_connectors::{
+        hr_roster::{self, Person, Roster, Status},
+        test_settings::{
+            self, Change as SettingChange, Parameter, TestParameterValue as SettingValue,
+        },
+    };
+
+    use crate::people_joins::rules::{
+        ACCEPTED_OUTCOMES, BACKGROUND_CHECK_BEFORE_START, EXEMPT_ROLES_OR_COUNTRIES, LOOKBACK_DAYS,
+        MATCH_KEY, MAX_UNMATCHED_RECORDS, RECURRENCE_DAYS, SELECTED_TRAINING_CONTENT,
+        START_DATE_TOLERANCE_DAYS, TRAINING_COMPLETED_ANNUALLY, TRAINING_COMPLETED_ON_HIRE,
+        TRAINING_DUE_DAYS,
+    };
+
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let deployment = app(&pool, None);
+    let operator = sign_in(&pool, &deployment, &workspace, "operator", Role::Operator).await;
+    activate(&deployment, &operator, &workspace, ISO, true).await;
+
+    let today = Utc::now().date_naive();
+    let mk_person = |id: &str, email: &str, days_ago: i64| Person {
+        id: id.to_owned(),
+        status: Status::Active,
+        source_status: "Active".to_owned(),
+        start_date: Some(today - Duration::days(days_ago)),
+        end_date: None,
+        work_email: Some(email.to_owned()),
+        manager_id: None,
+        department: Some("Engineering".to_owned()),
+        title: Some("Engineer".to_owned()),
+        sources: Vec::new(),
+        country: Some("US".to_owned()),
+        candidate_id: Some(format!("cand-{id}")),
+        screening: None,
+    };
+
+    // 1. InsufficientEvidence runs (unset settings + missing imports) report covers: false.
+    {
+        let mut tx = pool.begin().await.unwrap();
+        hr_roster::record(
+            &mut tx,
+            &workspace,
+            Provider::Bamboohr,
+            &Roster {
+                as_of: Utc::now() - Duration::minutes(10),
+                complete: true,
+                people: vec![
+                    mk_person("bhr-1", "alice@northwind.example", 20),
+                    mk_person("bhr-2", "veteran@northwind.example", 420),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+    let (status, run_ie) = post(&deployment, "/api/people-joins/runs", &operator, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{run_ie}");
+    assert_eq!(run_ie["backgroundCheck"]["outcome"], "insufficient_evidence");
+    assert_eq!(run_ie["trainingOnHire"]["outcome"], "insufficient_evidence");
+    assert_eq!(run_ie["trainingAnnual"]["outcome"], "insufficient_evidence");
+
+    let (status, view_ie) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view_ie}");
+    for rule_id in [
+        BACKGROUND_CHECK_BEFORE_START.id,
+        TRAINING_COMPLETED_ON_HIRE.id,
+        TRAINING_COMPLETED_ANNUALLY.id,
+    ] {
+        assert_eq!(
+            test_of(&view_ie, "people_joins", rule_id)["covers"],
+            false,
+            "InsufficientEvidence must not cover for {rule_id}"
+        );
+    }
+
+    // 2. Configure all settings, seed a veteran-only roster (0 joiners in lookback) + imports:
+    //    background_check & training_on_hire are NotApplicable (coverage=complete) -> covers: false;
+    //    training_annual is Passed -> covers: true!
+    {
+        let mut tx = pool.begin().await.unwrap();
+        let changes: [(&str, &Parameter, SettingChange); 15] = [
+            (
+                BACKGROUND_CHECK_BEFORE_START.id,
+                &LOOKBACK_DAYS,
+                SettingChange::Operator {
+                    value: SettingValue::Days { days: 90 },
+                },
+            ),
+            (
+                BACKGROUND_CHECK_BEFORE_START.id,
+                &START_DATE_TOLERANCE_DAYS,
+                SettingChange::Operator {
+                    value: SettingValue::Days { days: 5 },
+                },
+            ),
+            (
+                BACKGROUND_CHECK_BEFORE_START.id,
+                &ACCEPTED_OUTCOMES,
+                SettingChange::Operator {
+                    value: SettingValue::Names {
+                        names: vec!["clear".to_owned()],
+                    },
+                },
+            ),
+            (
+                BACKGROUND_CHECK_BEFORE_START.id,
+                &EXEMPT_ROLES_OR_COUNTRIES,
+                SettingChange::None,
+            ),
+            (
+                BACKGROUND_CHECK_BEFORE_START.id,
+                &MATCH_KEY,
+                SettingChange::Operator {
+                    value: SettingValue::Label {
+                        label: "work_email".to_owned(),
+                    },
+                },
+            ),
+            (
+                BACKGROUND_CHECK_BEFORE_START.id,
+                &MAX_UNMATCHED_RECORDS,
+                SettingChange::Operator {
+                    value: SettingValue::Count { count: 1 },
+                },
+            ),
+            (
+                TRAINING_COMPLETED_ON_HIRE.id,
+                &LOOKBACK_DAYS,
+                SettingChange::Operator {
+                    value: SettingValue::Days { days: 90 },
+                },
+            ),
+            (
+                TRAINING_COMPLETED_ON_HIRE.id,
+                &TRAINING_DUE_DAYS,
+                SettingChange::Operator {
+                    value: SettingValue::Days { days: 30 },
+                },
+            ),
+            (
+                TRAINING_COMPLETED_ON_HIRE.id,
+                &SELECTED_TRAINING_CONTENT,
+                SettingChange::Operator {
+                    value: SettingValue::Names {
+                        names: vec!["Security Onboarding".to_owned()],
+                    },
+                },
+            ),
+            (
+                TRAINING_COMPLETED_ON_HIRE.id,
+                &EXEMPT_ROLES_OR_COUNTRIES,
+                SettingChange::None,
+            ),
+            (
+                TRAINING_COMPLETED_ON_HIRE.id,
+                &MAX_UNMATCHED_RECORDS,
+                SettingChange::Operator {
+                    value: SettingValue::Count { count: 1 },
+                },
+            ),
+            (
+                TRAINING_COMPLETED_ANNUALLY.id,
+                &RECURRENCE_DAYS,
+                SettingChange::Operator {
+                    value: SettingValue::Days { days: 365 },
+                },
+            ),
+            (
+                TRAINING_COMPLETED_ANNUALLY.id,
+                &SELECTED_TRAINING_CONTENT,
+                SettingChange::None,
+            ),
+            (
+                TRAINING_COMPLETED_ANNUALLY.id,
+                &EXEMPT_ROLES_OR_COUNTRIES,
+                SettingChange::None,
+            ),
+            (
+                TRAINING_COMPLETED_ANNUALLY.id,
+                &MAX_UNMATCHED_RECORDS,
+                SettingChange::Operator {
+                    value: SettingValue::Count { count: 1 },
+                },
+            ),
+        ];
+        for (rule_id, param, change) in changes {
+            test_settings::change(&mut tx, &workspace, rule_id, param, change, "operator")
+                .await
+                .unwrap()
+                .unwrap();
+        }
+        hr_roster::record(
+            &mut tx,
+            &workspace,
+            Provider::Bamboohr,
+            &Roster {
+                as_of: Utc::now() - Duration::minutes(5),
+                complete: true,
+                people: vec![mk_person("bhr-2", "veteran@northwind.example", 420)],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    let screened_on = today - Duration::days(22);
+    let annual_on = today - Duration::days(30);
+    let (status, _) = post(
+        &deployment,
+        "/api/people-joins/screening-imports",
+        &operator,
+        json!({
+            "sourceKind": "screening_csv",
+            "sourceName": "Checkr export",
+            "csv": format!("work_email,status,outcome_category,completed_on\nalice@northwind.example,completed,clear,{screened_on}\n"),
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = post(
+        &deployment,
+        "/api/people-joins/training-imports",
+        &operator,
+        json!({
+            "sourceKind": "knowbe4_csv",
+            "sourceName": "KnowBe4 export",
+            "csv": format!("work_email,campaign_name,status,completed_on\nveteran@northwind.example,Annual Security,completed,{annual_on}\n"),
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, run_na) = post(&deployment, "/api/people-joins/runs", &operator, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{run_na}");
+    assert_eq!(run_na["backgroundCheck"]["outcome"], "not_applicable");
+    assert_eq!(run_na["backgroundCheck"]["coverage"], "complete");
+    assert_eq!(run_na["trainingOnHire"]["outcome"], "not_applicable");
+    assert_eq!(run_na["trainingOnHire"]["coverage"], "complete");
+    assert_eq!(run_na["trainingAnnual"]["outcome"], "passed");
+
+    let (status, view_na) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view_na}");
+    assert_eq!(
+        test_of(&view_na, "people_joins", BACKGROUND_CHECK_BEFORE_START.id)["covers"],
+        false,
+        "NotApplicable must not cover background-check rule"
+    );
+    assert_eq!(
+        test_of(&view_na, "people_joins", TRAINING_COMPLETED_ON_HIRE.id)["covers"],
+        false,
+        "NotApplicable must not cover on-hire training rule"
+    );
+    assert_eq!(
+        test_of(&view_na, "people_joins", TRAINING_COMPLETED_ANNUALLY.id)["covers"],
+        true,
+        "Passed annual training rule must cover"
+    );
+
+    // 3. Roster with two joiners (alice screened, bob unmatched -> background_check Failed; both
+    //    completed onboarding 5 days after start -> training_on_hire Passed; veteran -> annual
+    //    Passed). Both Failed and Passed report covers: true.
+    {
+        let mut tx = pool.begin().await.unwrap();
+        hr_roster::record(
+            &mut tx,
+            &workspace,
+            Provider::Bamboohr,
+            &Roster {
+                as_of: Utc::now() - Duration::minutes(1),
+                complete: true,
+                people: vec![
+                    mk_person("bhr-1", "alice@northwind.example", 20),
+                    mk_person("bhr-3", "bob@northwind.example", 40),
+                    mk_person("bhr-2", "veteran@northwind.example", 420),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+    let alice_trained = today - Duration::days(15);
+    let bob_trained = today - Duration::days(35);
+    let (status, _) = post(
+        &deployment,
+        "/api/people-joins/training-imports",
+        &operator,
+        json!({
+            "sourceKind": "knowbe4_csv",
+            "sourceName": "KnowBe4 export full",
+            "csv": format!(
+                "work_email,campaign_name,status,completed_on\n\
+                 alice@northwind.example,Security Onboarding,completed,{alice_trained}\n\
+                 bob@northwind.example,Security Onboarding,completed,{bob_trained}\n\
+                 veteran@northwind.example,Annual Security,completed,{annual_on}\n"
+            ),
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, run_decided) =
+        post(&deployment, "/api/people-joins/runs", &operator, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{run_decided}");
+    assert_eq!(run_decided["backgroundCheck"]["outcome"], "failed");
+    assert_eq!(run_decided["trainingOnHire"]["outcome"], "passed");
+    assert_eq!(run_decided["trainingAnnual"]["outcome"], "passed");
+
+    let (status, view_decided) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view_decided}");
+    let bg_decided = test_of(
+        &view_decided,
+        "people_joins",
+        BACKGROUND_CHECK_BEFORE_START.id,
+    );
+    let bg_last_complete = bg_decided["lastCompleteRunAt"]
+        .as_str()
+        .expect("background_check must record lastCompleteRunAt")
+        .to_owned();
+    let hire_decided = test_of(&view_decided, "people_joins", TRAINING_COMPLETED_ON_HIRE.id);
+    let hire_last_complete = hire_decided["lastCompleteRunAt"]
+        .as_str()
+        .expect("training_on_hire must record lastCompleteRunAt")
+        .to_owned();
+    for rule_id in [
+        BACKGROUND_CHECK_BEFORE_START.id,
+        TRAINING_COMPLETED_ON_HIRE.id,
+        TRAINING_COMPLETED_ANNUALLY.id,
+    ] {
+        assert_eq!(
+            test_of(&view_decided, "people_joins", rule_id)["covers"],
+            true,
+            "Decided Passed/Failed run must cover {rule_id}"
+        );
+    }
+
+    // 4. Tighten max_unmatched_records (1 -> 0) on background_check so the 1 unmatched joiner
+    //    replays to InsufficientEvidence, and clear training_due_days on training_on_hire so
+    //    post-start completions replay to InsufficientEvidence — both flip covers to false without
+    //    re-running while preserving lastCompleteRunAt and keeping training_annual covered.
+    {
+        let mut tx = pool.begin().await.unwrap();
+        test_settings::change(
+            &mut tx,
+            &workspace,
+            BACKGROUND_CHECK_BEFORE_START.id,
+            &MAX_UNMATCHED_RECORDS,
+            SettingChange::Operator {
+                value: SettingValue::Count { count: 0 },
+            },
+            "operator",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        test_settings::change(
+            &mut tx,
+            &workspace,
+            TRAINING_COMPLETED_ON_HIRE.id,
+            &TRAINING_DUE_DAYS,
+            SettingChange::Cleared,
+            "operator",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    let (status, view_after_settings) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view_after_settings}");
+    let bg_after = test_of(
+        &view_after_settings,
+        "people_joins",
+        BACKGROUND_CHECK_BEFORE_START.id,
+    );
+    assert_eq!(bg_after["covers"], false, "{bg_after}");
+    assert_eq!(bg_after["lastCompleteRunAt"], bg_last_complete);
+    let hire_after = test_of(
+        &view_after_settings,
+        "people_joins",
+        TRAINING_COMPLETED_ON_HIRE.id,
+    );
+    assert_eq!(hire_after["covers"], false, "{hire_after}");
+    assert_eq!(hire_after["lastCompleteRunAt"], hire_last_complete);
+    assert_eq!(
+        test_of(
+            &view_after_settings,
+            "people_joins",
+            TRAINING_COMPLETED_ANNUALLY.id
+        )["covers"],
+        true,
+        "untouched annual training rule must remain covered"
+    );
+
+    // 5. Clearing recurrence_days on training_annual flips it to covers: false too.
+    {
+        let mut tx = pool.begin().await.unwrap();
+        test_settings::change(
+            &mut tx,
+            &workspace,
+            TRAINING_COMPLETED_ANNUALLY.id,
+            &RECURRENCE_DAYS,
+            SettingChange::Cleared,
+            "operator",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+    let (status, view_annual_cleared) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view_annual_cleared}");
+    assert_eq!(
+        test_of(
+            &view_annual_cleared,
+            "people_joins",
+            TRAINING_COMPLETED_ANNUALLY.id
+        )["covers"],
+        false
+    );
+}

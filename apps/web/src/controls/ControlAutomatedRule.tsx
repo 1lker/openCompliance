@@ -5,7 +5,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { coverageHref } from "../connector-coverage/display";
+import { coverageHref, setupGuideHref } from "../connector-coverage/display";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { testHref, versionLabel } from "../test-catalog/display";
@@ -81,9 +81,16 @@ export default function ControlAutomatedRule({ access, rule, onAccessError }: {
               <TightStack>
                 <ConnectorHealthText state={entry.connectorHealth} />
                 {notConnected && setup && (
-                  <Text color="secondary">
-                    No result can be recorded until it is connected. <Link href={setup.href} hasUnderline>{setup.label}</Link>
-                  </Text>
+                  setup.href !== null ? (
+                    <Text color="secondary">
+                      No result can be recorded until it is connected. <Link href={setup.href} hasUnderline>{setup.label}</Link>
+                    </Text>
+                  ) : (
+                    <Text color="secondary">
+                      Connect an HR system and import screening or training records to run this test.{" "}
+                      <Link href={setupGuideHref(entry.provider)} isExternalLink hasUnderline>Open setup guide</Link>
+                    </Text>
+                  )
                 )}
               </TightStack>
             ) : <Text as="span" color="secondary">{NOT_AVAILABLE}</Text>}

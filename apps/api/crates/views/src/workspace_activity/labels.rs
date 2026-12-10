@@ -650,7 +650,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "people_joins_training_imported",
         "Training completion import recorded",
     ),
-    ("people_joins_collected", "People joins checks run"),
+    ("people_joins_collected", "People joins check run"),
 ];
 
 /// Returns true when `kind` is a known `access_events.kind` value.

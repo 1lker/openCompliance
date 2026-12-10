@@ -5,11 +5,14 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
+import { useQuery } from "@tanstack/react-query";
 import { Fragment, useCallback } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useRunHref } from "../audit-engagements/reviewerRunLinks";
+import { setupGuideHref } from "../connector-coverage/display";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
+import { peopleJoinsQuery } from "../people-joins/queries";
 import { viewForPath } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, InlineFact, InlineFacts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
@@ -36,8 +39,12 @@ import { readRule, type TestCatalogEntry, type TestRuleDetail, type TestRun } fr
 /** Matches DESIGN.md pattern 4's recent-items summary count (five recent items). */
 const RECENT_RUNS_LIMIT = 5;
 
+const PEOPLE_JOINS_SETUP_FALLBACK = "Connect an HR system on Connectors, upload screening or training records, and run the people-joins checks.";
+
 function opensSetup(access: WorkspaceAccess, entry: TestCatalogEntry): boolean {
-  const view = viewForPath(providerDisplay[entry.provider].setup.href);
+  const { href } = providerDisplay[entry.provider].setup;
+  if (href === null) return false;
+  const view = viewForPath(href);
   return access.role === "operator" && view !== undefined && !lacksViewCapability(access, view);
 }
 
@@ -110,6 +117,13 @@ export default function TestPeek({
   const loaded = detail.data?.value.entry.ruleId === entry.ruleId ? detail.data.value : undefined;
   const recentRuns = loaded ? loaded.runs.slice(0, RECENT_RUNS_LIMIT) : [];
   const runHref = useRunHref(access, onAccessChange, recentRuns.length > 0);
+  const peopleJoinsStatus = useQuery({
+    ...peopleJoinsQuery(access),
+    enabled: entry.provider === "people_joins"
+      && access.role === "operator"
+      && access.workspaceId !== "demo"
+      && !lacksViewCapability(access, "connectors"),
+  });
   const current = entry.versions[0];
   const summary = current ? firstSentence(current.checks) : "";
   const lastComplete = lastCompleteRun(entry.scopes);
@@ -224,16 +238,25 @@ export default function TestPeek({
           />
         )}
         {loaded && recentRuns.length === 0 && (
-          <TightStack>
-            <Text color="secondary">
-              {entry.state === "disabled"
-                ? `Runs appear here once ${provider.label} is connected and collects its first result.`
-                : "No runs yet."}
-            </Text>
-            {entry.state === "disabled" && opensSetup(access, entry) && (
-              <Link href={provider.setup.href} hasUnderline>{provider.setup.label}</Link>
-            )}
-          </TightStack>
+          entry.provider === "people_joins" ? (
+            <TightStack>
+              <Text color="secondary">
+                {peopleJoinsStatus.data?.setupNote || PEOPLE_JOINS_SETUP_FALLBACK}
+              </Text>
+              <Link href={setupGuideHref("people_joins")} isExternalLink hasUnderline>Open setup guide</Link>
+            </TightStack>
+          ) : (
+            <TightStack>
+              <Text color="secondary">
+                {entry.state === "disabled"
+                  ? `Runs appear here once ${provider.label} is connected and collects its first result.`
+                  : "No runs yet."}
+              </Text>
+              {entry.state === "disabled" && opensSetup(access, entry) && provider.setup.href !== null && (
+                <Link href={provider.setup.href} hasUnderline>{provider.setup.label}</Link>
+              )}
+            </TightStack>
+          )
         )}
         {loaded && recentRuns.length > 0 && (
           <Rows kind="log" aria-label="Latest runs">

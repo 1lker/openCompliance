@@ -7,10 +7,11 @@ type ProviderDisplay = {
   /** What the provider's selected resources are. */
   resources: string;
   /**
-   * Where an operator connects it: its screen in the app, and its section of the setup guide as GitHub
-   * anchors the heading (null while the guide has no section for it, so the link opens the guide's top).
+   * Where an operator connects it: its screen in the app (null when it has no standalone screen yet),
+   * and its section of the setup guide as GitHub anchors the heading (null while the guide has no section
+   * for it, so the link opens the guide's top).
    */
-  setup: { href: string; label: string; guideAnchor: string | null };
+  setup: { href: string | null; label: string; guideAnchor: string | null };
 };
 
 /** What the Connectors page says of a connector the server does not set up for this workspace. */
@@ -207,12 +208,11 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
   people_joins: {
     label: "People joins",
     resources: "HR roster, screening and training imports",
-    setup: { href: workspaceHref("connectors"), label: "Open Connectors", guideAnchor: "people-joins-setup" },
+    setup: { href: null, label: "Open setup guide", guideAnchor: "people-joins-setup" },
   },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */
 export function providerOfScreen(href: string): ConnectorProvider | undefined {
-  if (href === workspaceHref("connectors")) return undefined;
   return (Object.keys(providerDisplay) as ConnectorProvider[]).find((provider) => providerDisplay[provider].setup.href === href);
 }

@@ -961,18 +961,19 @@ test("no cell of the connectors table is left blank, whether the connector is co
 
 test("every connector in the contract has a row, and the rail links to none of them", { tag: "@narrow" }, async ({ page }) => {
   await openInventory(page, [github, google]);
-  const links = page.getByRole("table", { name: "Connectors" }).getByRole("row").getByRole("link");
-  await expect(links).toHaveCount(contractProviders.length);
+  const table = page.getByRole("table", { name: "Connectors" });
+  await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
+  const links = table.getByRole("row").getByRole("link");
+  // People joins has no standalone connection screen yet, so it renders plain text with no /connectors self-link.
+  await expect(links).toHaveCount(contractProviders.length - 1);
   const connectorPages = new Set(await links.evaluateAll((items) => items.map((item) => item.getAttribute("href"))));
-  expect(connectorPages.size).toBe(contractProviders.length);
-  // People joins has no standalone connection screen yet and links back to /connectors.
-  const standaloneConnectorPages = new Set([...connectorPages].filter((href) => href !== "/connectors"));
-  expect(standaloneConnectorPages.size).toBe(contractProviders.length - 1);
+  expect(connectorPages.size).toBe(contractProviders.length - 1);
+  expect(connectorPages.has("/connectors")).toBe(false);
 
   const rail = await openNavigation(page);
   await expect(rail.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("href", "/connectors");
   const railLinks = await rail.getByRole("link").evaluateAll((items) => items.map((item) => item.getAttribute("href")));
-  expect(railLinks.filter((href) => standaloneConnectorPages.has(href))).toEqual([]);
+  expect(railLinks.filter((href) => connectorPages.has(href))).toEqual([]);
 });
 
 test("a link straight to each connector page still opens it", async ({ page }) => {
@@ -1034,8 +1035,11 @@ test("reviewers have no connectors view", async ({ page }) => {
   expect(reads).toBe(0);
 });
 
+const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const connectorRow = (page: Page, name: string) =>
-  page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
+  page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({
+    has: page.locator(".oc-mark-name").filter({ hasText: new RegExp(`^\\s*${escapeRegex(name)}\\s*$`) }),
+  });
 const statusOf = (page: Page, name: string) => connectorRow(page, name).locator("[data-status-form]").first();
 
 /** An internal member who holds these presets, as the session serves them. */
@@ -1059,6 +1063,10 @@ test("every connector page a row links to needs the capability that Connectors n
   expect(needed).toBeDefined();
   for (const provider of Object.keys(providerDisplay) as (keyof typeof providerDisplay)[]) {
     const { href } = providerDisplay[provider].setup;
+    if (href === null) {
+      expect(provider).toBe("people_joins");
+      continue;
+    }
     const view = viewForPath(href);
     expect(view, href).toBeDefined();
     expect(viewRequirements[view!]?.requires, `${provider}: ${href}`).toBe(needed);
@@ -1092,7 +1100,8 @@ test("an Administrator, who holds only workspace administration, reads every con
   // The Slack row also links to its page from the secret reference cell, so the pages are counted, not the links.
   const links = page.getByRole("table", { name: "Connectors" }).getByRole("row").getByRole("link");
   const hrefs = [...new Set(await links.evaluateAll((items) => items.map((item) => item.getAttribute("href") ?? "")))];
-  expect(hrefs).toHaveLength(contractProviders.length);
+  expect(hrefs).toHaveLength(contractProviders.length - 1);
+  expect(hrefs).not.toContain("/connectors");
   await page.route("**/api/connectors/**", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
   for (const href of hrefs) {
     await page.goto(href, { waitUntil: "domcontentloaded" });
@@ -1361,7 +1370,7 @@ test("the public demo operator opens Connectors, sees every connector as not ena
   await page.goto("/?view=connectors");
   await expect(page.getByRole("heading", { name: "Connectors", level: 1 })).toBeVisible();
   const links = page.getByRole("table", { name: "Connectors" }).getByRole("row").getByRole("link");
-  await expect(links).toHaveCount(contractProviders.length);
+  await expect(links).toHaveCount(contractProviders.length - 1);
   await expect(page.getByRole("table", { name: "Connectors" }).getByText(NOT_ENABLED, { exact: true })).toHaveCount(contractProviders.length);
   await expect(page.getByRole("button", { name: /^Actions for|^Validate/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveCount(0);
@@ -1644,19 +1653,17 @@ test("loads a not_configured inventory connector without offering a Disconnect a
   await expect(herokuRow.getByRole("button", { name: /Disconnect/i })).toHaveCount(0);
 });
 
-test("People joins reports local HR roster and import sources without a secret reference or header mark on Connectors", async ({ page }) => {
+test("People joins reports local HR roster and import sources without a self-link or header mark on Connectors", async ({ page }) => {
   await openInventory(page, [github], { peopleJoins: peopleJoinsReady });
   const header = page.locator("header").filter({ has: page.getByRole("heading", { name: "Connectors", level: 1 }) });
   await expect(header.locator("[data-mark]")).toHaveCount(0);
 
   const row = connectorRow(page, "People joins");
-  await expect(row.getByRole("link", { name: "People joins", exact: true })).toHaveAttribute("href", "/connectors");
+  await expect(row.getByRole("link")).toHaveCount(0);
+  await expect(row.locator(".oc-mark-name")).toHaveText("People joins");
   await expect(statusOf(page, "People joins")).toHaveAttribute("data-status-form", "on");
   await expect(row).toContainText("BambooHR and Deel roster · screening import · training records");
   await expect(row.locator("time[datetime='2026-12-04T06:15:00Z']")).toHaveCount(1);
-  if (hasColumns(page, 640)) {
-    await expect(await secretCell(page, "People joins")).toHaveText("No secret reference");
-  }
 
   await openInventory(page, [github], { peopleJoins: noPeopleJoins });
   await expect(statusOf(page, "People joins")).toHaveAttribute("data-status-form", "plain");

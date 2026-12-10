@@ -174,7 +174,7 @@ const labels = new Map<string, string>([
   ["deel_schedule_configured", "Deel schedule updated"],
   ["people_joins_screening_imported", "Pre-employment screening import recorded"],
   ["people_joins_training_imported", "Training completion import recorded"],
-  ["people_joins_collected", "People joins checks run"],
+  ["people_joins_collected", "People joins check run"],
   ["supabase_collected", "Supabase check run"],
   ["supabase_schedule_configured", "Supabase schedule updated"],
   ["vercel_collected", "Vercel check run"],

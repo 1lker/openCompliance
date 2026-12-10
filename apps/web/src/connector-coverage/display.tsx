@@ -104,6 +104,9 @@ export function countOf(count: number, total: number) {
  */
 export function notCountedReason(connector: CoverageConnector, test: CoverageTest) {
   if (test.covers) return undefined;
+  if (connector.provider === "people_joins" && connector.state === "not_set_up") {
+    return "No HR roster or import records recorded yet, so none of its tests has run.";
+  }
   const state = CONNECTOR_STATES[connector.state];
   if (state.notCounted) return state.notCounted;
   if (test.unreadScopes.length > 0) {

@@ -187,9 +187,9 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
 /// The scopes of each connector that lists them, plus whether settings and latest runs are
 /// decided enough to count as coverage. GitHub, Azure DevOps, Bitbucket, and email domains split
 /// configured scopes per rule, while Rippling devices, Intune, Jamf Pro, Kandji, CrowdStrike
-/// Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password, Jira Cloud, and Linear
-/// track decidedness separately so partial or unset-setting runs still report unread scopes,
-/// partial reasons, unset settings, and earlier complete run times.
+/// Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password, Jira Cloud, Linear, and
+/// People joins track decidedness separately so partial or unset-setting runs still report unread
+/// scopes, partial reasons, unset settings, and earlier complete run times.
 pub(super) struct Configured {
     github_repositories: BTreeSet<String>,
     github_organization: BTreeSet<String>,
@@ -205,6 +205,7 @@ pub(super) struct Configured {
     onepassword_decided: BTreeSet<&'static str>,
     jira_decided: bool,
     linear_decided: bool,
+    people_joins_decided: BTreeSet<&'static str>,
     sending_domains: BTreeSet<String>,
     parked_domains: BTreeSet<String>,
     ado_organization: BTreeSet<String>,
@@ -767,24 +768,56 @@ impl Configured {
             })
             .collect();
         listed.push((Provider::Gitlab, Listed::Only(gitlab_scopes)));
-        let people_joins_scopes =
-            if open_compliance_hr::people_joins::store::has_workspace_activity(
-                connection, workspace,
-            )
+        // People joins reads the workspace's composed HR roster and imports. Keeping the workspace
+        // target in scope preserves unread scopes, partial reasons, unset settings, and earlier
+        // complete run times while `people_joins_decided` keeps each test uncovered unless the
+        // latest run recorded a decided outcome (`Passed` or `Failed`) that still replays as
+        // decided under current settings.
+        let mut people_joins_scopes = BTreeSet::new();
+        let mut people_joins_decided = BTreeSet::new();
+        if open_compliance_hr::people_joins::store::has_workspace_activity(connection, workspace)
             .await?
-            {
-                names.insert(
-                    (
-                        Provider::PeopleJoins.as_str(),
-                        ScopeKind::Workspace,
-                        open_compliance_hr::people_joins::rules::TARGET_ID.to_owned(),
-                    ),
-                    open_compliance_hr::people_joins::rules::TARGET_NAME.to_owned(),
-                );
-                BTreeSet::from([open_compliance_hr::people_joins::rules::TARGET_ID.to_owned()])
-            } else {
-                BTreeSet::new()
-            };
+        {
+            names.insert(
+                (
+                    Provider::PeopleJoins.as_str(),
+                    ScopeKind::Workspace,
+                    open_compliance_hr::people_joins::rules::TARGET_ID.to_owned(),
+                ),
+                open_compliance_hr::people_joins::rules::TARGET_NAME.to_owned(),
+            );
+            people_joins_scopes.insert(
+                open_compliance_hr::people_joins::rules::TARGET_ID.to_owned(),
+            );
+            let background_check = test_settings::resolve(
+                connection,
+                workspace,
+                &open_compliance_hr::people_joins::rules::BACKGROUND_CHECK_PARAMETERS,
+            )
+            .await?;
+            let training_on_hire = test_settings::resolve(
+                connection,
+                workspace,
+                &open_compliance_hr::people_joins::rules::TRAINING_ON_HIRE_PARAMETERS,
+            )
+            .await?;
+            let training_annual = test_settings::resolve(
+                connection,
+                workspace,
+                &open_compliance_hr::people_joins::rules::TRAINING_ANNUAL_PARAMETERS,
+            )
+            .await?;
+            people_joins_decided = open_compliance_hr::people_joins::store::latest_decided_rules(
+                connection,
+                workspace,
+                open_compliance_hr::people_joins::rules::RunSettings {
+                    background_check: &background_check,
+                    training_on_hire: &training_on_hire,
+                    training_annual: &training_annual,
+                },
+            )
+            .await?;
+        }
         listed.push((Provider::PeopleJoins, Listed::Only(people_joins_scopes)));
         let ado =
             azure_devops_scopes(connection, workspace, &platforms.azure_devops, &mut names).await?;
@@ -807,6 +840,7 @@ impl Configured {
             onepassword_decided,
             jira_decided,
             linear_decided,
+            people_joins_decided,
             sending_domains,
             parked_domains,
             ado_organization: ado.organization,
@@ -854,6 +888,7 @@ impl Configured {
             Provider::Onepassword => self.onepassword_decided.contains(rule_id),
             Provider::Jira => self.jira_decided,
             Provider::Linear => self.linear_decided,
+            Provider::PeopleJoins => self.people_joins_decided.contains(rule_id),
             _ => true,
         }
     }

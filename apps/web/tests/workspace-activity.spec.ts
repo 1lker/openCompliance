@@ -1076,7 +1076,7 @@ test("every Azure DevOps, Bitbucket Cloud and GitLab activity event reads as its
   expect(actionTexts).toContain("GitLab retrospective approval recorded");
 });
 
-test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, PagerDuty, BambooHR, Deel, Jira Cloud and Linear runs and schedule changes read as their own events with connector links", async ({ page }) => {
+test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, PagerDuty, BambooHR, Deel, Jira Cloud, Linear and People joins events read as their own events with connector links", async ({ page }) => {
   await mockSession(page, () => operator);
   const event = (id: string, kind: string) => ({
     ...first, id, kind, memberId: operator.memberId,
@@ -1101,6 +1101,9 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
     event("9007199254741003", "jira_schedule_configured"),
     event("9007199254741002", "linear_collected"),
     event("9007199254741001", "linear_schedule_configured"),
+    event("9007199254741000", "people_joins_collected"),
+    event("9007199254740999", "people_joins_training_imported"),
+    event("9007199254740998", "people_joins_screening_imported"),
   ];
   const requestedKinds: Array<string | null> = [];
   await page.route(activityPath, (route) => {
@@ -1112,7 +1115,7 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
   });
   await page.goto("/activity");
   const rows = activityRows(page);
-  await expect(rows).toHaveCount(18);
+  await expect(rows).toHaveCount(21);
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
   await expect(rows.nth(0)).toContainText("CrowdStrike Falcon check run");
   await expect(rows.nth(1)).toContainText("CrowdStrike Falcon schedule updated");
@@ -1130,8 +1133,11 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
   await expect(rows.nth(15)).toContainText("Jira Cloud schedule updated");
   await expect(rows.nth(16)).toContainText("Linear check run");
   await expect(rows.nth(17)).toContainText("Linear schedule updated");
+  await expect(rows.nth(18)).toContainText("People joins check run");
+  await expect(rows.nth(19)).toContainText("Training completion import recorded");
+  await expect(rows.nth(20)).toContainText("Pre-employment screening import recorded");
 
-  // Datadog, PagerDuty, BambooHR, and Deel activity events link to Connectors in the peek drawer (CONNECTOR_KIND_PREFIXES).
+  // Datadog, PagerDuty, BambooHR, Deel and People joins activity events link to Connectors in the peek drawer (CONNECTOR_KIND_PREFIXES).
   await rows.nth(4).getByRole("link", { name: "Datadog check run" }).click();
   const datadogPeek = page.getByRole("dialog", { name: "Datadog check run" });
   await expect(datadogPeek).toBeVisible();
@@ -1156,6 +1162,13 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
   await expect(deelPeek).toBeVisible();
   await expect(deelPeek.getByRole("button", { name: /Filter by connectors/i })).toBeVisible();
   await expect(deelPeek.getByRole("link", { name: "Open connectors" })).toHaveAttribute("href", "/connectors");
+  await page.keyboard.press("Escape");
+
+  await activityTable(page).getByRole("link", { name: "Pre-employment screening import recorded" }).click();
+  const peopleJoinsPeek = page.getByRole("dialog", { name: "Pre-employment screening import recorded" });
+  await expect(peopleJoinsPeek).toBeVisible();
+  await expect(peopleJoinsPeek.getByRole("button", { name: "Filter by connectors", exact: true })).toBeVisible();
+  await expect(peopleJoinsPeek.getByRole("link", { name: "Open connectors", exact: true })).toHaveAttribute("href", "/connectors");
   await page.keyboard.press("Escape");
 
   await page.goto("/activity?kind=onepassword_collected,onepassword_schedule_configured");
@@ -1219,35 +1232,6 @@ test("KnowBe4 runs and schedule changes read as their own events and link to the
   const schedulePeek = page.getByRole("dialog", { name: "KnowBe4 schedule updated" });
   await expect(schedulePeek.getByRole("link", { name: "Open connectors", exact: true }))
     .toHaveAttribute("href", "/connectors");
-});
-
-test("People joins screening, training and run events show plain labels and link to Connectors", async ({ page }) => {
-  await mockSession(page, () => operator);
-  const base = {
-    ...first,
-    memberId: operator.memberId,
-    member: person(operator.memberId, "Priya Shah"),
-    actor: null,
-    previousMember: null,
-  };
-  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
-    { ...base, id: "9007199254741033", kind: "people_joins_collected" },
-    { ...base, id: "9007199254741032", kind: "people_joins_training_imported" },
-    { ...base, id: "9007199254741031", kind: "people_joins_screening_imported" },
-  ], nextBefore: null } }));
-  await page.goto("/activity");
-  const rows = activityRows(page);
-  await expect(rows).toHaveCount(3);
-  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
-  await expect(rows.nth(0)).toContainText("People joins checks run");
-  await expect(rows.nth(1)).toContainText("Training completion import recorded");
-  await expect(rows.nth(2)).toContainText("Pre-employment screening import recorded");
-
-  await activityTable(page).getByRole("link", { name: "Pre-employment screening import recorded" }).click();
-  const peek = page.getByRole("dialog", { name: "Pre-employment screening import recorded" });
-  await expect(peek).toBeVisible();
-  await expect(peek.getByRole("link", { name: "Open connectors", exact: true })).toHaveAttribute("href", "/connectors");
-  await expect(peek.getByRole("button", { name: "Filter by connectors", exact: true })).toBeVisible();
 });
 
 test("a due date change names the request, both due dates, the reason and who changed it", async ({ page }) => {
