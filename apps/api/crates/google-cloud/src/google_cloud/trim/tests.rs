@@ -2,7 +2,7 @@
 //! priority classification, collision-safe omission keys, `BackupVaultIamInputs` judged trimming,
 //! and `export_too_large` / `unread_check` fallbacks.
 
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, sync::OnceLock};
 
 use chrono::{DateTime, Duration, TimeZone, Utc};
 use serde_json::{Value, json};
@@ -206,6 +206,14 @@ fn obs(key: &str, label: &str) -> Observation {
         source: "source".to_owned(),
         observed_at: run_time(),
     }
+}
+
+fn record_verified_rule(verified: &mut BTreeSet<&'static str>, result: &CheckResult) {
+    let rule_id = result.collection().rule.id;
+    assert!(
+        verified.insert(rule_id),
+        "duplicate large-population verification for {rule_id}"
+    );
 }
 
 #[test]
@@ -432,8 +440,7 @@ fn summary_key_avoids_collision_with_existing_observation_keys() {
     );
 }
 
-#[test]
-fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
+fn run_group_a_large_population_rules() -> BTreeSet<&'static str> {
     let now = run_time();
     let e8 = full_e8_settings();
     let mut verified_rules = BTreeSet::new();
@@ -483,7 +490,7 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
                 .iter()
                 .any(|o| o.key == "not-read-0" && o.label == "Not read")
         );
-        verified_rules.insert(rules::KEYS_ROTATED.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #3: BUCKET_NOT_PUBLIC (400 intentionally public buckets before late failing public bucket + policy gap)
@@ -528,7 +535,7 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
         assert!(res.observations().iter().any(
             |o| o.key == "bucket-late-unreadable-policy" && o.label == "Bucket policy not read"
         ));
-        verified_rules.insert(rules::BUCKET_NOT_PUBLIC.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #16 & #17: VM_OS_VERSION_AND_EOL & VM_OS_RELEASE_CURRENCY (350 supported/current VMs + late EOL/older VM + missing inventory gap + listing gap)
@@ -597,7 +604,7 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
                 .iter()
                 .any(|o| o.key == "not-read-0" && o.label == "Not read")
         );
-        verified_rules.insert(rules::VM_OS_VERSION_AND_EOL.id);
+        record_verified_rule(&mut verified_rules, &eol_res);
 
         let cur_res = evaluate_rule(
             rules::VM_OS_RELEASE_CURRENCY,
@@ -625,7 +632,7 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
                 .iter()
                 .any(|o| o.key == "not-read-0" && o.label == "Not read")
         );
-        verified_rules.insert(rules::VM_OS_RELEASE_CURRENCY.id);
+        record_verified_rule(&mut verified_rules, &cur_res);
     }
 
     // #24: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES (350 supported functions + late unreadable runtime + late EOL GKE + listing gap)
@@ -670,7 +677,7 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
                 .iter()
                 .any(|o| o.key == "not-read-0" && o.label == "Not read")
         );
-        verified_rules.insert(rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #25: AUDIT_LOGS_DATA_ACCESS (350 clean inherited folder auditConfigs + late exemption + late unreadable folder)
@@ -730,7 +737,7 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
                 .iter()
                 .any(|o| o.label == "Inherited allow policy not read")
         );
-        verified_rules.insert(rules::AUDIT_LOGS_DATA_ACCESS.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #27: FW_NO_PUBLIC_ALL_PORTS (350 exempt firewall rules + late open firewall rule + unreachable gap)
@@ -774,7 +781,7 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
                 .iter()
                 .any(|o| o.label == "Firewall listing incomplete")
         );
-        verified_rules.insert(rules::FW_NO_PUBLIC_ALL_PORTS.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #28: RUN_NO_PUBLIC_INVOKER (350 private services + late public service + late unreadable policy + unreachable location)
@@ -838,7 +845,7 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
                 .iter()
                 .any(|o| o.label == "Cloud Run locations unreachable")
         );
-        verified_rules.insert(rules::RUN_NO_PUBLIC_INVOKER.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #29: FUNCTIONS_NO_PUBLIC_INVOKER (350 private v2 functions + late public function + late unreadable policy + unreachable location)
@@ -930,7 +937,7 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
                 .iter()
                 .any(|o| o.label == "Cloud Functions v2 location unreachable")
         );
-        verified_rules.insert(rules::FUNCTIONS_NO_PUBLIC_INVOKER.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #30: SQL_AUTOMATED_BACKUPS (350 enabled instances + late disabled instance + unreachable gap)
@@ -968,14 +975,24 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
                 .iter()
                 .any(|o| o.label == "Cloud SQL listing incomplete")
         );
-        verified_rules.insert(rules::SQL_AUTOMATED_BACKUPS.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     assert_eq!(verified_rules.len(), 10);
+    verified_rules
+}
+
+fn group_a_verified_rules() -> &'static BTreeSet<&'static str> {
+    static VERIFIED: OnceLock<BTreeSet<&'static str>> = OnceLock::new();
+    VERIFIED.get_or_init(run_group_a_large_population_rules)
 }
 
 #[test]
-fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() {
+fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
+    assert_eq!(group_a_verified_rules().len(), 10);
+}
+
+fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
     let now = run_time();
     let e8 = full_e8_settings();
     let params = Parameters::default();
@@ -1003,7 +1020,7 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 .iter()
                 .any(|o| o.label == "Basic role granted")
         );
-        verified_rules.insert(rules::BASIC_ROLES.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #4: BUCKET_UNIFORM_ACCESS
@@ -1025,7 +1042,7 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 .iter()
                 .any(|o| o.label == "Fine-grained access")
         );
-        verified_rules.insert(rules::BUCKET_UNIFORM_ACCESS.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #5: NO_DEFAULT_NETWORK (bounded: emits at most 1 default-network row + gaps even with 400 networks)
@@ -1047,7 +1064,7 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 .iter()
                 .any(|o| o.label == "Default network")
         );
-        verified_rules.insert(rules::NO_DEFAULT_NETWORK.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #6 & #7: NO_PUBLIC_SSH & NO_PUBLIC_RDP
@@ -1074,7 +1091,7 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                     .iter()
                     .any(|o| o.label == "Open to the internet")
             );
-            verified_rules.insert(rule.id);
+            record_verified_rule(&mut verified_rules, &res);
         }
     }
 
@@ -1108,7 +1125,7 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 .iter()
                 .any(|o| o.label == "Open to any address")
         );
-        verified_rules.insert(rules::SQL_NOT_OPEN.id);
+        record_verified_rule(&mut verified_rules, &open_res);
 
         let ssl_res = evaluate_rule(rules::SQL_SSL_ENFORCED, &snap, &params, &e8);
         assert_fits_and_replays(&ssl_res, Outcome::Failed);
@@ -1120,7 +1137,7 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 .iter()
                 .any(|o| o.label == "Unencrypted connections allowed")
         );
-        verified_rules.insert(rules::SQL_SSL_ENFORCED.id);
+        record_verified_rule(&mut verified_rules, &ssl_res);
     }
 
     // #10: BACKUPDR_VAULT_IAM_CONTROLS (400 unapproved principals + gap)
@@ -1147,7 +1164,7 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 .iter()
                 .any(|o| o.label == "Unapproved backup principal")
         );
-        verified_rules.insert(rules::BACKUPDR_VAULT_IAM_CONTROLS.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #11: VM_OS_VULNERABILITY_REMEDIATION_SLA (1 VM with 400 overdue CRITICAL CVEs + gap)
@@ -1191,7 +1208,7 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 .iter()
                 .any(|o| o.label == "Overdue OS vulnerability")
         );
-        verified_rules.insert(rules::VM_OS_VULNERABILITY_REMEDIATION_SLA.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #12: VULNERABILITY_SCANNING_CADENCE (350 internet-facing VMs with stale scan reports + gap)
@@ -1225,7 +1242,7 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 .iter()
                 .any(|o| o.label == "Stale VM vulnerability scan")
         );
-        verified_rules.insert(rules::VULNERABILITY_SCANNING_CADENCE.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #13: SCC_VULNERABILITY_SLA (400 overdue fixable CRITICAL SCC findings + gap)
@@ -1256,7 +1273,7 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 .iter()
                 .any(|o| o.label == "Overdue SCC vulnerability")
         );
-        verified_rules.insert(rules::SCC_VULNERABILITY_SLA.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #14: OSCONFIG_APP_CONTROL_POLICIES (350 running VMs missing app-control policy report + gap)
@@ -1286,7 +1303,7 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 .iter()
                 .any(|o| o.label == "VM missing application control policy")
         );
-        verified_rules.insert(rules::OSCONFIG_APP_CONTROL_POLICIES.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #15: OSCONFIG_WINDOWS_INVENTORY (Windows VM with 400 legacy IE11 package entries + gap)
@@ -1329,7 +1346,7 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 .iter()
                 .any(|o| o.label == "Internet Explorer 11 installed")
         );
-        verified_rules.insert(rules::OSCONFIG_WINDOWS_INVENTORY.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #18: BACKUPDR_PLAN_COVERAGE_AND_JOBS (400 failed backup associations + gap)
@@ -1361,7 +1378,7 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 .iter()
                 .any(|o| o.label == "Backup job failed")
         );
-        verified_rules.insert(rules::BACKUPDR_PLAN_COVERAGE_AND_JOBS.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #19: BACKUPDR_RESTORE_OPERATIONS (400 failed restore operations within interval + gap)
@@ -1388,7 +1405,7 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 .iter()
                 .any(|o| o.label == "Restore operation failed")
         );
-        verified_rules.insert(rules::BACKUPDR_RESTORE_OPERATIONS.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #20 & #21: BACKUPDR_VAULT_IMMUTABILITY_LOCK & BACKUPDR_VAULT_SECURITY_AND_RESILIENCE (400 failing vaults + gap)
@@ -1423,7 +1440,7 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 .any(|o| o.label == "BackupVault lock not set"
                     || o.label == "Enforced retention below minimum")
         );
-        verified_rules.insert(rules::BACKUPDR_VAULT_IMMUTABILITY_LOCK.id);
+        record_verified_rule(&mut verified_rules, &lock_res);
 
         let sec_res = evaluate_rule(
             rules::BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
@@ -1440,7 +1457,7 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 .iter()
                 .any(|o| o.label == "Unrestricted BackupVault")
         );
-        verified_rules.insert(rules::BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.id);
+        record_verified_rule(&mut verified_rules, &sec_res);
     }
 
     // #22: CLOUD_LOGGING_APP_CONTROL_EVENTS (disabled sink -> Failed + 400 invalid-timestamp entries exceeding 64 KiB)
@@ -1464,7 +1481,7 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 .iter()
                 .any(|o| o.label == "Log entry timestamp unreadable")
         );
-        verified_rules.insert(rules::CLOUD_LOGGING_APP_CONTROL_EVENTS.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #23: STORAGE_BUCKET_LOCK_IMMUTABILITY (300 designated backup buckets missing retentionPolicy + listing gap)
@@ -1492,7 +1509,7 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 .iter()
                 .any(|o| o.label == "No bucket retention policy")
         );
-        verified_rules.insert(rules::STORAGE_BUCKET_LOCK_IMMUTABILITY.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #26: IAM_SA_NO_ADMIN_ROLES (400 user-managed service accounts holding roles/owner + unreachable listing gap)
@@ -1519,7 +1536,7 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 .iter()
                 .any(|o| o.label == "Service account holds admin role")
         );
-        verified_rules.insert(rules::IAM_SA_NO_ADMIN_ROLES.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #31: KMS_KEY_NOT_PUBLIC (400 public KMS key rings + unreachable locations gap)
@@ -1552,7 +1569,7 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 .iter()
                 .any(|o| o.label == "Public KMS key ring")
         );
-        verified_rules.insert(rules::KMS_KEY_NOT_PUBLIC.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     // #32: BQ_DATASET_NOT_PUBLIC (400 public BigQuery datasets + BigQuery permission gap)
@@ -1584,56 +1601,36 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 .iter()
                 .any(|o| o.label == "Public BigQuery dataset")
         );
-        verified_rules.insert(rules::BQ_DATASET_NOT_PUBLIC.id);
+        record_verified_rule(&mut verified_rules, &res);
     }
 
     assert_eq!(verified_rules.len(), 22);
+    verified_rules
+}
+
+fn group_b_verified_rules() -> &'static BTreeSet<&'static str> {
+    static VERIFIED: OnceLock<BTreeSet<&'static str>> = OnceLock::new();
+    VERIFIED.get_or_init(run_group_b_large_population_rules)
+}
+
+#[test]
+fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() {
+    assert_eq!(group_b_verified_rules().len(), 22);
 }
 
 #[test]
 fn every_shipped_google_cloud_rule_is_covered_by_large_population_tests() {
-    let covered: BTreeSet<&str> = [
-        // Group A (10 rules with passing/exempt/informational rows)
-        rules::KEYS_ROTATED.id,
-        rules::BUCKET_NOT_PUBLIC.id,
-        rules::VM_OS_VERSION_AND_EOL.id,
-        rules::VM_OS_RELEASE_CURRENCY.id,
-        rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
-        rules::AUDIT_LOGS_DATA_ACCESS.id,
-        rules::FW_NO_PUBLIC_ALL_PORTS.id,
-        rules::RUN_NO_PUBLIC_INVOKER.id,
-        rules::FUNCTIONS_NO_PUBLIC_INVOKER.id,
-        rules::SQL_AUTOMATED_BACKUPS.id,
-        // Group B (21 failure-only growable rules + 1 bounded rule)
-        rules::BASIC_ROLES.id,
-        rules::BUCKET_UNIFORM_ACCESS.id,
-        rules::NO_DEFAULT_NETWORK.id,
-        rules::NO_PUBLIC_SSH.id,
-        rules::NO_PUBLIC_RDP.id,
-        rules::SQL_NOT_OPEN.id,
-        rules::SQL_SSL_ENFORCED.id,
-        rules::BACKUPDR_VAULT_IAM_CONTROLS.id,
-        rules::VM_OS_VULNERABILITY_REMEDIATION_SLA.id,
-        rules::VULNERABILITY_SCANNING_CADENCE.id,
-        rules::SCC_VULNERABILITY_SLA.id,
-        rules::OSCONFIG_APP_CONTROL_POLICIES.id,
-        rules::OSCONFIG_WINDOWS_INVENTORY.id,
-        rules::BACKUPDR_PLAN_COVERAGE_AND_JOBS.id,
-        rules::BACKUPDR_RESTORE_OPERATIONS.id,
-        rules::BACKUPDR_VAULT_IMMUTABILITY_LOCK.id,
-        rules::BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.id,
-        rules::CLOUD_LOGGING_APP_CONTROL_EVENTS.id,
-        rules::STORAGE_BUCKET_LOCK_IMMUTABILITY.id,
-        rules::IAM_SA_NO_ADMIN_ROLES.id,
-        rules::KMS_KEY_NOT_PUBLIC.id,
-        rules::BQ_DATASET_NOT_PUBLIC.id,
-    ]
-    .into_iter()
-    .collect();
+    let group_a = group_a_verified_rules();
+    let group_b = group_b_verified_rules();
+    assert!(
+        group_a.is_disjoint(group_b),
+        "Group A and Group B large-population runners must cover disjoint rules"
+    );
+    let covered: BTreeSet<&str> = group_a.union(group_b).copied().collect();
     let shipped: BTreeSet<&str> = RULES.iter().map(|rule| rule.id).collect();
     assert_eq!(
         covered, shipped,
-        "all 32 shipped Google Cloud rules must be covered"
+        "all shipped Google Cloud rules must be covered by Group A and Group B runners"
     );
 }
 
@@ -1663,9 +1660,10 @@ fn backupdr_vault_iam_2000_unapproved_principals_trims_judged_retains_gaps_and_r
     );
     let bundle = assert_fits_and_replays(&res, Outcome::Failed);
 
-    // Trimmed judged payload keeps approved principal and counts all 2,000 omitted unapproved principals.
+    // Trimmed judged payload keeps approved principal + 1 unapproved principal and counts the
+    // remaining 1,999 omitted unapproved principals.
     let judged_data = &bundle.record["judged"]["data"];
-    assert_eq!(judged_data["unapprovedOmitted"].as_u64(), Some(2000));
+    assert_eq!(judged_data["unapprovedOmitted"].as_u64(), Some(1999));
     let kept_principals: Vec<&str> = judged_data["restrictedPrincipals"]
         .as_array()
         .expect("restrictedPrincipals must be an array")
@@ -1674,7 +1672,10 @@ fn backupdr_vault_iam_2000_unapproved_principals_trims_judged_retains_gaps_and_r
         .collect();
     assert_eq!(
         kept_principals,
-        vec!["group:backup-admins@northwind.example"]
+        vec![
+            "group:backup-admins@northwind.example",
+            "user:principal-0000@northwind-large-org.example",
+        ]
     );
 
     // Every gap observation + a non-empty prefix of failing observations + 1 summary row survive.
@@ -1691,7 +1692,9 @@ fn backupdr_vault_iam_2000_unapproved_principals_trims_judged_retains_gaps_and_r
     );
     assert_eq!(count_omitted_rows(&res), 1);
 
-    // Direct helper check: keep_unapproved = 0 reports total unapproved count = 2000.
+    // Direct helper check: keep_unapproved = 1 retains the shortest unapproved principal in sorted
+    // order while counting omitted unapproved principals; keep_unapproved = 0 omits all unapproved
+    // principals.
     let raw_judged = json!({
         "kind": "evaluated",
         "data": {
@@ -1700,21 +1703,35 @@ fn backupdr_vault_iam_2000_unapproved_principals_trims_judged_retains_gaps_and_r
             "hasPublicBackupGrant": false,
             "restrictedPrincipals": [
                 "group:backup-admins@northwind.example",
+                "principalset://iam.googleapis.com/projects/123/pools/prod/app",
                 "user:a@northwind.example",
                 "user:b@northwind.example"
             ]
         }
     });
-    let (trimmed, total_unapproved) = essential_eight::trim_backupdr_vault_iam_judged(
+    let trimmed_one = essential_eight::trim_backupdr_vault_iam_judged(
+        &raw_judged,
+        Some(&e8.backupdr_vault_iam),
+        1,
+    )
+    .expect("trimming with keep_unapproved = 1 must succeed");
+    assert_eq!(trimmed_one["data"]["unapprovedOmitted"].as_u64(), Some(2));
+    assert_eq!(
+        trimmed_one["data"]["restrictedPrincipals"],
+        json!([
+            "group:backup-admins@northwind.example",
+            "user:a@northwind.example"
+        ])
+    );
+    let trimmed_zero = essential_eight::trim_backupdr_vault_iam_judged(
         &raw_judged,
         Some(&e8.backupdr_vault_iam),
         0,
     )
-    .expect("trimming with configured allowlist must succeed");
-    assert_eq!(total_unapproved, 2);
-    assert_eq!(trimmed["data"]["unapprovedOmitted"].as_u64(), Some(2));
+    .expect("trimming with keep_unapproved = 0 must succeed");
+    assert_eq!(trimmed_zero["data"]["unapprovedOmitted"].as_u64(), Some(3));
     assert_eq!(
-        trimmed["data"]["restrictedPrincipals"],
+        trimmed_zero["data"]["restrictedPrincipals"],
         json!(["group:backup-admins@northwind.example"])
     );
 
@@ -1902,7 +1919,11 @@ fn backupdr_vault_iam_120_long_wif_principals_trims_judged_and_retains_all_failu
     let judged_data = &bundle.record["judged"]["data"];
     assert_eq!(count_label(&res, "Unapproved backup principal"), 120);
     assert_eq!(count_omitted_rows(&res), 0);
-    assert_eq!(judged_data["unapprovedOmitted"].as_u64(), Some(120));
+    assert_eq!(judged_data["unapprovedOmitted"].as_u64(), Some(119));
+    assert_eq!(
+        judged_data["restrictedPrincipals"],
+        json!([format!("{prefix}/{suffix}-000").to_ascii_lowercase()])
+    );
 }
 
 #[test]
@@ -1996,10 +2017,336 @@ fn backupdr_vault_iam_1240_unapproved_principals_with_gap_does_not_starve_failin
     );
     let bundle = assert_fits_and_replays(&res, Outcome::Failed);
     let judged_data = &bundle.record["judged"]["data"];
-    assert_eq!(judged_data["unapprovedOmitted"].as_u64(), Some(1240));
+    assert_eq!(judged_data["unapprovedOmitted"].as_u64(), Some(1239));
+    assert_eq!(
+        judged_data["restrictedPrincipals"],
+        json!(["user:principal-0000@northwind-large-org.example"])
+    );
     assert!(has_label(&res, "Not read"));
     assert!(count_label(&res, "Unapproved backup principal") >= 50);
     assert_eq!(count_omitted_rows(&res), 1);
+}
+
+#[test]
+fn backupdr_vault_iam_trimmed_export_retains_unapproved_principal_for_v2_replay_compat() {
+    let e8 = full_e8_settings();
+    let rule = rules::BACKUPDR_VAULT_IAM_CONTROLS;
+
+    // (a) + (b) Branch 2: untrimmed judged payload exceeds portable::MAX_BYTES; trimming retains
+    // the approved principal plus at least one unapproved principal alongside unapprovedOmitted,
+    // so stripping unapprovedOmitted (lenient @2 verifier ignoring the field) still replays Failed.
+    {
+        let mut snap = empty_snapshot();
+        snap.backup_vaults.items.push(json!({
+            "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/primary"),
+            "state": "ACTIVE",
+            "accessRestriction": "WITHIN_ORGANIZATION"
+        }));
+        snap.backup_vaults.gaps.push(SourceError::PartialListing);
+        let mut members: Vec<String> = (0..2000)
+            .map(|i| format!("user:principal-{i:04}@northwind-large-org.example"))
+            .collect();
+        members.push("group:backup-admins@northwind.example".to_owned());
+        snap.iam_policy = Ok(json!({
+            "bindings": [{ "role": "roles/backupdr.admin", "members": members }]
+        }));
+
+        let res = evaluate_rule(rule, &snap, &Parameters::default(), &e8);
+        let bundle = assert_fits_and_replays(&res, Outcome::Failed);
+        let judged_data = &bundle.record["judged"]["data"];
+        assert_eq!(judged_data["unapprovedOmitted"].as_u64(), Some(1999));
+        let kept_principals: Vec<&str> = judged_data["restrictedPrincipals"]
+            .as_array()
+            .expect("restrictedPrincipals must be an array")
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        assert!(kept_principals.contains(&"group:backup-admins@northwind.example"));
+        assert!(
+            kept_principals
+                .iter()
+                .any(|p| *p != "group:backup-admins@northwind.example"),
+            "trimmed judged payload must retain at least one unapproved principal"
+        );
+        assert!(has_label(&res, "Not read"));
+        assert!(count_label(&res, "Unapproved backup principal") > 0);
+
+        let mut stripped = bundle;
+        let removed = stripped.record["judged"]["data"]
+            .as_object_mut()
+            .expect("judged.data must be an object")
+            .remove("unapprovedOmitted");
+        assert!(
+            removed.is_some(),
+            "trimmed bundle must carry unapprovedOmitted before stripping"
+        );
+        let verified = readdress_and_verify(stripped, rule)
+            .expect("lenient @2 replay ignoring unapprovedOmitted must still verify");
+        assert_eq!(verified.outcome, Outcome::Failed);
+    }
+
+    // (a) + (b) Branch 1: untrimmed judged payload fits keeping(0) but starves failing
+    // observations; trimming retains all 120 failing observations AND keeps one unapproved
+    // principal so lenient @2 replay still produces Failed.
+    {
+        let mut snap = empty_snapshot();
+        snap.backup_vaults.items.push(json!({
+            "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/primary"),
+            "state": "ACTIVE",
+            "accessRestriction": "WITHIN_ORGANIZATION"
+        }));
+        snap.inherited_policies = Some(Vec::new());
+        let prefix = "principalSet://iam.googleapis.com/projects/123456789012/locations/global";
+        let suffix = "workloadIdentityPools/prod-pool/attribute.repository/northwind-org/app";
+        let mut members: Vec<String> = (0..120)
+            .map(|i| format!("{prefix}/{suffix}-{i:03}"))
+            .collect();
+        members.push("group:backup-admins@northwind.example".to_owned());
+        snap.iam_policy = Ok(json!({
+            "bindings": [{ "role": "roles/backupdr.admin", "members": members }]
+        }));
+
+        let res = evaluate_rule(rule, &snap, &Parameters::default(), &e8);
+        let bundle = assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_label(&res, "Unapproved backup principal"), 120);
+        assert_eq!(count_omitted_rows(&res), 0);
+        assert_eq!(
+            bundle.record["judged"]["data"]["unapprovedOmitted"].as_u64(),
+            Some(119)
+        );
+
+        let mut stripped = bundle;
+        let removed = stripped.record["judged"]["data"]
+            .as_object_mut()
+            .expect("judged.data must be an object")
+            .remove("unapprovedOmitted");
+        assert!(removed.is_some());
+        let verified = readdress_and_verify(stripped, rule)
+            .expect("lenient @2 replay ignoring unapprovedOmitted must still verify");
+        assert_eq!(verified.outcome, Outcome::Failed);
+    }
+
+    // (c) Pre-PR @2 payloads omitting unapprovedOmitted verify cleanly on the new verifier
+    // for both Passed and Failed outcomes.
+    {
+        let mut pass_snap = empty_snapshot();
+        pass_snap.backup_vaults.items.push(json!({
+            "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/primary"),
+            "state": "ACTIVE",
+            "accessRestriction": "WITHIN_ORGANIZATION"
+        }));
+        pass_snap.inherited_policies = Some(Vec::new());
+        pass_snap.iam_policy = Ok(json!({
+            "bindings": [{
+                "role": "roles/backupdr.admin",
+                "members": ["group:backup-admins@northwind.example"]
+            }]
+        }));
+        let pass_res = evaluate_rule(rule, &pass_snap, &Parameters::default(), &e8);
+        let mut pre_pr_pass = assert_fits_and_replays(&pass_res, Outcome::Passed);
+        pre_pr_pass.record["judged"]["data"] = json!({
+            "noActiveVaults": false,
+            "hasUnrestrictedVault": false,
+            "hasPublicBackupGrant": false,
+            "restrictedPrincipals": ["group:backup-admins@northwind.example"]
+        });
+        let pass_data = pre_pr_pass.record["judged"]["data"]
+            .as_object()
+            .expect("judged.data must be an object");
+        assert!(!pass_data.contains_key("unapprovedOmitted"));
+        let verified_pass = readdress_and_verify(pre_pr_pass, rule)
+            .expect("pre-PR Passed payload omitting unapprovedOmitted must verify");
+        assert_eq!(verified_pass.outcome, Outcome::Passed);
+
+        let mut fail_snap = pass_snap;
+        fail_snap.iam_policy = Ok(json!({
+            "bindings": [{
+                "role": "roles/backupdr.admin",
+                "members": [
+                    "group:backup-admins@northwind.example",
+                    "user:legacy-unapproved@northwind.example"
+                ]
+            }]
+        }));
+        let fail_res = evaluate_rule(rule, &fail_snap, &Parameters::default(), &e8);
+        let mut pre_pr_fail = assert_fits_and_replays(&fail_res, Outcome::Failed);
+        pre_pr_fail.record["judged"]["data"] = json!({
+            "noActiveVaults": false,
+            "hasUnrestrictedVault": false,
+            "hasPublicBackupGrant": false,
+            "restrictedPrincipals": [
+                "group:backup-admins@northwind.example",
+                "user:legacy-unapproved@northwind.example"
+            ]
+        });
+        let fail_data = pre_pr_fail.record["judged"]["data"]
+            .as_object()
+            .expect("judged.data must be an object");
+        assert!(!fail_data.contains_key("unapprovedOmitted"));
+        let verified_fail = readdress_and_verify(pre_pr_fail, rule)
+            .expect("pre-PR Failed payload omitting unapprovedOmitted must verify");
+        assert_eq!(verified_fail.outcome, Outcome::Failed);
+    }
+}
+
+#[test]
+fn backupdr_vault_iam_falls_back_to_zero_unapproved_when_one_cannot_fit_or_starves_observations() {
+    let e8 = full_e8_settings();
+    let rule = rules::BACKUPDR_VAULT_IAM_CONTROLS;
+
+    // 1. Giant approved allowlist (300 principals serialized in settings, setting observation, and
+    //    judged -> ~48 KiB) plus a large unapproved principal (25 KiB) that cannot fit even when
+    //    keep_unapproved = 1: falls back cleanly to keep_unapproved = 0, preserving Outcome::Failed
+    //    and the gap.
+    {
+        let mut snap = empty_snapshot();
+        snap.backup_vaults.items.push(json!({
+            "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/primary"),
+            "state": "ACTIVE",
+            "accessRestriction": "WITHIN_ORGANIZATION"
+        }));
+        snap.backup_vaults.gaps.push(SourceError::PartialListing);
+        let approved: Vec<String> = (0..300)
+            .map(|i| format!("user:approved-{i:04}@northwind-large-org.example"))
+            .collect();
+        let approved_refs: Vec<&str> = approved.iter().map(String::as_str).collect();
+        let large_e8 = e8.clone().with_approved_backup_admins(&approved_refs);
+        let mut members = approved;
+        members.push(format!("user:{}@northwind.example", "u".repeat(25_000)));
+        snap.iam_policy = Ok(json!({
+            "bindings": [{ "role": "roles/backupdr.admin", "members": members }]
+        }));
+
+        let res = evaluate_rule(rule, &snap, &Parameters::default(), &large_e8);
+        let bundle = assert_fits_and_replays(&res, Outcome::Failed);
+        let judged_data = &bundle.record["judged"]["data"];
+        assert_eq!(judged_data["unapprovedOmitted"].as_u64(), Some(1));
+        assert_eq!(
+            judged_data["restrictedPrincipals"]
+                .as_array()
+                .expect("restrictedPrincipals must be an array")
+                .len(),
+            300
+        );
+        assert!(has_label(&res, "Not read"));
+        assert_eq!(count_omitted_rows(&res), 1);
+    }
+
+    // 2. Branch 2 starvation fallback: two 55 KiB unapproved principals exceed MAX_BYTES untrimmed;
+    //    keep_unapproved = 1 fits keeping(0) but starves the 12 KiB gap and failing observation,
+    //    so trimming falls back to keep_unapproved = 0 and retains both observations.
+    {
+        let now = run_time();
+        let giant_a = format!("user:{}@northwind.example", "a".repeat(55_000));
+        let giant_b = format!("user:{}@northwind.example", "b".repeat(55_000));
+        let eval = RuleEvaluation {
+            evaluation: Evaluation {
+                outcome: Outcome::Failed,
+                coverage: Coverage::complete(),
+                facts: vec![
+                    Fact {
+                        key: "not-read-0".to_owned(),
+                        label: "Not read",
+                        detail: format!(
+                            "Part of the project could not be read: {}",
+                            "g".repeat(12_000)
+                        ),
+                        source: "Backup and DR IAM",
+                    },
+                    Fact {
+                        key: "unapproved-backup-principal-0".to_owned(),
+                        label: "Unapproved backup principal",
+                        detail: "Unapproved principal holds roles/backupdr.admin.".to_owned(),
+                        source: "Backup and DR IAM",
+                    },
+                ],
+            },
+            settings: Some(e8.backupdr_vault_iam.clone()),
+            blocking_settings: Vec::new(),
+            judged: Some(json!({
+                "kind": "evaluated",
+                "data": {
+                    "noActiveVaults": false,
+                    "hasUnrestrictedVault": false,
+                    "hasPublicBackupGrant": false,
+                    "restrictedPrincipals": [
+                        "group:backup-admins@northwind.example",
+                        giant_a,
+                        giant_b
+                    ]
+                }
+            })),
+        };
+
+        let res = fit_check_result(&rule, &project(), eval, now, now);
+        let bundle = assert_fits_and_replays(&res, Outcome::Failed);
+        let judged_data = &bundle.record["judged"]["data"];
+        assert_eq!(judged_data["unapprovedOmitted"].as_u64(), Some(2));
+        assert_eq!(
+            judged_data["restrictedPrincipals"],
+            json!(["group:backup-admins@northwind.example"])
+        );
+        assert!(has_label(&res, "Not read"));
+        assert!(has_label(&res, "Unapproved backup principal"));
+        assert_eq!(count_omitted_rows(&res), 0);
+    }
+
+    // 3. Branch 1 starvation fallback: a single 55 KiB unapproved principal fits keeping(0)
+    //    untrimmed (starving the 12 KiB gap and failing observation); keep_unapproved = 1 leaves
+    //    them starved, so trimming falls back to keep_unapproved = 0 and retains both.
+    {
+        let now = run_time();
+        let giant_a = format!("user:{}@northwind.example", "a".repeat(55_000));
+        let eval = RuleEvaluation {
+            evaluation: Evaluation {
+                outcome: Outcome::Failed,
+                coverage: Coverage::complete(),
+                facts: vec![
+                    Fact {
+                        key: "not-read-0".to_owned(),
+                        label: "Not read",
+                        detail: format!(
+                            "Part of the project could not be read: {}",
+                            "g".repeat(12_000)
+                        ),
+                        source: "Backup and DR IAM",
+                    },
+                    Fact {
+                        key: "unapproved-backup-principal-0".to_owned(),
+                        label: "Unapproved backup principal",
+                        detail: "Unapproved principal holds roles/backupdr.admin.".to_owned(),
+                        source: "Backup and DR IAM",
+                    },
+                ],
+            },
+            settings: Some(e8.backupdr_vault_iam.clone()),
+            blocking_settings: Vec::new(),
+            judged: Some(json!({
+                "kind": "evaluated",
+                "data": {
+                    "noActiveVaults": false,
+                    "hasUnrestrictedVault": false,
+                    "hasPublicBackupGrant": false,
+                    "restrictedPrincipals": [
+                        "group:backup-admins@northwind.example",
+                        giant_a
+                    ]
+                }
+            })),
+        };
+
+        let res = fit_check_result(&rule, &project(), eval, now, now);
+        let bundle = assert_fits_and_replays(&res, Outcome::Failed);
+        let judged_data = &bundle.record["judged"]["data"];
+        assert_eq!(judged_data["unapprovedOmitted"].as_u64(), Some(1));
+        assert_eq!(
+            judged_data["restrictedPrincipals"],
+            json!(["group:backup-admins@northwind.example"])
+        );
+        assert!(has_label(&res, "Not read"));
+        assert!(has_label(&res, "Unapproved backup principal"));
+        assert_eq!(count_omitted_rows(&res), 0);
+    }
 }
 
 #[test]

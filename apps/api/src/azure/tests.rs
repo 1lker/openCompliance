@@ -2474,12 +2474,21 @@ async fn entra_group_directory_scopes_tenant_lookup_and_resolution_to_its_own_wo
 }
 
 mod routes {
-    use std::{collections::BTreeMap, sync::Arc};
+    use std::{
+        collections::BTreeMap,
+        sync::{
+            Arc, Mutex,
+            atomic::{AtomicBool, AtomicUsize, Ordering},
+        },
+        time::Duration,
+    };
 
     use axum::{
         Extension, Json,
         extract::{State, rejection::JsonRejection},
-        http::{HeaderMap, Method, StatusCode, header},
+        handler::Handler,
+        http::{HeaderMap, Method, StatusCode, Uri, header},
+        response::{IntoResponse, Response},
     };
     use open_compliance_entra::entra::{
         Config as EntraConfig, Credentials as EntraCredentials, collect as entra_collect,
@@ -2513,10 +2522,12 @@ mod routes {
             },
             run::{self, Lease, RunError},
             schedule::{self, Renewal},
-            source::{Fetch, RESOURCE_MANAGER, SourceError},
+            source::{Arm, Fetch, RESOURCE_MANAGER, SourceError},
         },
         azure_entra_groups::resolve_groups_with_fetch,
-        connector_contract::{Outcome, Provider, RuleIdentity, portable, schedule::LEASE_SECONDS},
+        connector_contract::{
+            CoverageReason, Outcome, Provider, RuleIdentity, portable, schedule::LEASE_SECONDS,
+        },
         route_guard_app::serving,
     };
 
@@ -3376,6 +3387,242 @@ mod routes {
                 Ok(StatusCode::ACCEPTED)
             );
         }
+    }
+
+    struct LeaseRenewalSpy<'a> {
+        recorded: Recorded,
+        renewals: AtomicUsize,
+        renewals_when_reading_second: Mutex<Option<usize>>,
+        disconnect_on_first_read: Option<(&'a PgPool, &'a str)>,
+        disconnected: AtomicBool,
+    }
+
+    impl<'a> LeaseRenewalSpy<'a> {
+        fn new(disconnect_on_first_read: Option<(&'a PgPool, &'a str)>) -> Self {
+            Self {
+                recorded: compliant(),
+                renewals: AtomicUsize::new(0),
+                renewals_when_reading_second: Mutex::new(None),
+                disconnect_on_first_read,
+                disconnected: AtomicBool::new(false),
+            }
+        }
+
+        fn renewals(&self) -> usize {
+            self.renewals.load(Ordering::SeqCst)
+        }
+
+        fn renewals_when_reading_second(&self) -> Option<usize> {
+            *self
+                .renewals_when_reading_second
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        }
+
+        fn reads_of(&self, subscription: &str) -> usize {
+            self.recorded
+                .requested
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .iter()
+                .filter(|url| url.contains(subscription))
+                .count()
+        }
+    }
+
+    impl Fetch for LeaseRenewalSpy<'_> {
+        async fn get(&self, url: String) -> Result<serde_json::Value, SourceError> {
+            if let Some((pool, workspace)) = self.disconnect_on_first_read
+                && !self.disconnected.swap(true, Ordering::SeqCst)
+            {
+                set_connected(pool, workspace, false).await;
+            }
+            if url.contains(OTHER_SUBSCRIPTION) {
+                let mut recorded = self
+                    .renewals_when_reading_second
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if recorded.is_none() {
+                    *recorded = Some(self.renewals.load(Ordering::SeqCst));
+                }
+            }
+            self.recorded.get(url).await
+        }
+
+        async fn post_resource_graph(
+            &self,
+            body: serde_json::Value,
+        ) -> Result<serde_json::Value, SourceError> {
+            self.recorded.post_resource_graph(body).await
+        }
+
+        async fn get_graph(&self, url: String) -> Result<serde_json::Value, SourceError> {
+            self.recorded.get_graph(url).await
+        }
+
+        fn renew_deadline(&self) {
+            self.renewals.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    #[derive(Clone)]
+    struct LeaseRenewalArmState {
+        first_hits: Arc<AtomicUsize>,
+        second_hits: Arc<AtomicUsize>,
+    }
+
+    async fn handle_lease_renewal_arm(
+        State(state): State<LeaseRenewalArmState>,
+        method: Method,
+        uri: Uri,
+    ) -> Response {
+        let path = uri.path();
+        if method == Method::POST && path == "/providers/Microsoft.ResourceGraph/resources" {
+            return (StatusCode::OK, Json(serde_json::json!({ "data": [] }))).into_response();
+        }
+        if path == format!("/subscriptions/{SUBSCRIPTION}") {
+            state.first_hits.fetch_add(1, Ordering::SeqCst);
+            return (
+                StatusCode::OK,
+                Json(serde_json::json!({
+                    "subscriptionId": SUBSCRIPTION,
+                    "displayName": "Northwind One",
+                    "tenantId": TENANT,
+                    "state": "Enabled"
+                })),
+            )
+                .into_response();
+        }
+        if path == format!("/subscriptions/{OTHER_SUBSCRIPTION}") {
+            state.second_hits.fetch_add(1, Ordering::SeqCst);
+            return (
+                StatusCode::OK,
+                Json(serde_json::json!({
+                    "subscriptionId": OTHER_SUBSCRIPTION,
+                    "displayName": "Northwind Two",
+                    "tenantId": TENANT,
+                    "state": "Enabled"
+                })),
+            )
+                .into_response();
+        }
+        (StatusCode::OK, Json(serde_json::json!({ "value": [] }))).into_response()
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn a_collection_renews_the_fetch_deadline_only_when_the_lease_is_renewed() {
+        let (pool, _state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let _operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_reading(&workspace, &[SUBSCRIPTION, OTHER_SUBSCRIPTION]);
+
+        // Renewal::Renewed calls Fetch::renew_deadline after each subscription, before reading
+        // the next subscription.
+        set_connected(&pool, &workspace, true).await;
+        let active = requested(&pool, &settings).await;
+        let spy = LeaseRenewalSpy::new(None);
+        let lease = Lease {
+            pool: &pool,
+            claim: &active,
+        };
+        run::collect(&spy, &settings, Some(lease)).await.unwrap();
+        assert!(spy.reads_of(SUBSCRIPTION) > 0);
+        assert!(spy.reads_of(OTHER_SUBSCRIPTION) > 0);
+        assert_eq!(spy.renewals_when_reading_second(), Some(1));
+        assert_eq!(spy.renewals(), 2);
+
+        // Renewal::Closed returns RunError::Closed without calling renew_deadline or reading
+        // the second subscription.
+        outlive_lease(&pool, active.id).await;
+        let replacement = requested(&pool, &settings).await;
+        let spy = LeaseRenewalSpy::new(None);
+        let lease = Lease {
+            pool: &pool,
+            claim: &active,
+        };
+        assert!(matches!(
+            run::collect(&spy, &settings, Some(lease)).await,
+            Err(RunError::Closed)
+        ));
+        assert_eq!(spy.renewals(), 0);
+        assert_eq!(spy.reads_of(OTHER_SUBSCRIPTION), 0);
+
+        // Renewal::Disconnected stops before the second subscription without calling
+        // renew_deadline.
+        let spy = LeaseRenewalSpy::new(Some((&pool, &workspace)));
+        let lease = Lease {
+            pool: &pool,
+            claim: &replacement,
+        };
+        run::collect(&spy, &settings, Some(lease)).await.unwrap();
+        assert!(spy.reads_of(SUBSCRIPTION) > 0);
+        assert_eq!(spy.reads_of(OTHER_SUBSCRIPTION), 0);
+        assert_eq!(spy.renewals(), 0);
+
+        // Without a lease, renew_deadline is not called.
+        let spy = LeaseRenewalSpy::new(None);
+        run::collect(&spy, &settings, None).await.unwrap();
+        assert_eq!(spy.renewals(), 0);
+
+        // End-to-end with an expiring Arm client: an already-elapsed deadline blocks
+        // subscription 1, then Renewal::Renewed extends the deadline so subscription 2 reads
+        // from the ARM server.
+        outlive_lease(&pool, replacement.id).await;
+        set_connected(&pool, &workspace, true).await;
+        let arm_claim = requested(&pool, &settings).await;
+        let first_hits = Arc::new(AtomicUsize::new(0));
+        let second_hits = Arc::new(AtomicUsize::new(0));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let app = handle_lease_renewal_arm.with_state(LeaseRenewalArmState {
+            first_hits: first_hits.clone(),
+            second_hits: second_hits.clone(),
+        });
+        let server_task = tokio::spawn(async move {
+            let _ = axum::serve(listener, app.into_make_service()).await;
+        });
+        let expired = tokio::time::Instant::now()
+            .checked_sub(Duration::from_millis(1))
+            .unwrap_or_else(tokio::time::Instant::now);
+        let arm = Arm::new(schedule::client().unwrap(), "arm-tok".to_owned())
+            .with_arm_origin(&origin)
+            .with_deadline(expired);
+        let lease = Lease {
+            pool: &pool,
+            claim: &arm_claim,
+        };
+        let results = run::collect(&arm, &settings, Some(lease)).await.unwrap();
+        server_task.abort();
+
+        assert_eq!(first_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(second_hits.load(Ordering::SeqCst), 1);
+        let sub1_results: Vec<_> = results
+            .iter()
+            .filter(|result| result.collection().target.id == SUBSCRIPTION)
+            .collect();
+        let sub2_results: Vec<_> = results
+            .iter()
+            .filter(|result| result.collection().target.id == OTHER_SUBSCRIPTION)
+            .collect();
+        assert_eq!(sub1_results.len(), RULES.len());
+        assert_eq!(sub2_results.len(), RULES.len());
+        assert!(sub1_results.iter().all(|result| {
+            result.outcome() == Outcome::InsufficientEvidence
+                && result
+                    .collection()
+                    .coverage
+                    .reasons()
+                    .contains(&CoverageReason::SourceUnavailable)
+        }));
+        assert!(sub2_results.iter().all(|result| {
+            result.collection().target.name == "Northwind Two"
+                && !result
+                    .collection()
+                    .coverage
+                    .reasons()
+                    .contains(&CoverageReason::SourceUnavailable)
+        }));
     }
 
     #[tokio::test]

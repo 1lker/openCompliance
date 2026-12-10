@@ -1939,16 +1939,17 @@ fn judge_backupdr_vault_iam(judged: &Judged<'_>) -> Option<Outcome> {
 }
 
 /// Trims unapproved principals from a serialized `BackupVaultIamInputs` judged payload while
-/// keeping every approved principal and counting omitted unapproved principals in
-/// `unapprovedOmitted`, so offline replay produces the exact same `Outcome::Failed`. When an
-/// unconditional failure (`has_unrestricted_vault` or `has_public_backup_grant`) already decides
-/// `Outcome::Failed`, clears `restricted_principals` and `unapproved_omitted` so replay stays
-/// `Outcome::Failed` even when `approved_backup_admin_principals` is unset.
+/// keeping every approved principal plus up to `keep_unapproved` shortest unapproved principals
+/// (preserving sorted order) and counting omitted unapproved principals in `unapprovedOmitted`,
+/// so offline replay produces the exact same `Outcome::Failed`. When an unconditional failure
+/// (`has_unrestricted_vault` or `has_public_backup_grant`) already decides `Outcome::Failed`,
+/// clears `restricted_principals` and `unapproved_omitted` so replay stays `Outcome::Failed` even
+/// when `approved_backup_admin_principals` is unset.
 pub(crate) fn trim_backupdr_vault_iam_judged(
     judged: &Value,
     settings: Option<&Settings>,
     keep_unapproved: usize,
-) -> Option<(Value, usize)> {
+) -> Option<Value> {
     let JudgedPayload::Evaluated(mut inputs) =
         serde_json::from_value::<JudgedPayload<BackupVaultIamInputs>>(judged.clone()).ok()?
     else {
@@ -1963,31 +1964,42 @@ pub(crate) fn trim_backupdr_vault_iam_judged(
         if !inputs.consistent() {
             return None;
         }
-        return Some((serialize_evaluated(&inputs), 0));
+        return Some(serialize_evaluated(&inputs));
     }
-    let allowlist = settings?.names(APPROVED_BACKUP_ADMIN_PRINCIPALS.key)?;
+    let allowlist: BTreeSet<String> = settings?
+        .names(APPROVED_BACKUP_ADMIN_PRINCIPALS.key)?
+        .into_iter()
+        .collect();
+    let keep_unapproved_indices: BTreeSet<usize> = if keep_unapproved == 0 {
+        BTreeSet::new()
+    } else {
+        let mut unapproved: Vec<(usize, usize)> = Vec::new();
+        for (index, principal) in inputs.restricted_principals.iter().enumerate() {
+            if !allowlist.contains(principal) {
+                unapproved.push((principal.len(), index));
+            }
+        }
+        if keep_unapproved < unapproved.len() {
+            unapproved.sort_unstable();
+            unapproved.truncate(keep_unapproved);
+        }
+        unapproved.into_iter().map(|(_, index)| index).collect()
+    };
     let mut kept_principals = Vec::with_capacity(inputs.restricted_principals.len());
-    let mut kept_unapproved = 0usize;
     let mut omitted_now = 0usize;
-    for principal in inputs.restricted_principals {
-        if allowlist.contains(&principal) {
-            kept_principals.push(principal);
-        } else if kept_unapproved < keep_unapproved {
-            kept_unapproved = kept_unapproved.checked_add(1)?;
+    for (index, principal) in inputs.restricted_principals.into_iter().enumerate() {
+        if allowlist.contains(&principal) || keep_unapproved_indices.contains(&index) {
             kept_principals.push(principal);
         } else {
             omitted_now = omitted_now.checked_add(1)?;
         }
     }
-    let total_unapproved = kept_unapproved
-        .checked_add(omitted_now)?
-        .checked_add(inputs.unapproved_omitted)?;
     inputs.unapproved_omitted = inputs.unapproved_omitted.checked_add(omitted_now)?;
     inputs.restricted_principals = kept_principals;
     if !inputs.consistent() {
         return None;
     }
-    Some((serialize_evaluated(&inputs), total_unapproved))
+    Some(serialize_evaluated(&inputs))
 }
 
 fn backupdr_vault_iam_controls(snapshot: &Snapshot, settings: &Settings) -> RuleEvaluation {
