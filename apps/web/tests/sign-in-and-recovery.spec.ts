@@ -69,7 +69,7 @@ test.describe("every protected route signs in the same way", () => {
     });
 
     await page.goto("/controls?control=access-review");
-    await page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /Priya Shah · Operator/ }).click();
+    await page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /Priya Shah\s+Operator/ }).click();
     await expect(page.getByRole("navigation", { name: "Workspace navigation", exact: true })).toBeVisible();
     await expect(page).toHaveURL(/\/controls\?control=access-review$/);
   });
@@ -83,7 +83,7 @@ test.describe("every protected route signs in the same way", () => {
 
     await page.goto("/");
     const landed = page.waitForURL(/\/my-work$/);
-    await page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /Marco Alvarez · Participant/ }).click();
+    await page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /Marco Alvarez\s+Participant/ }).click();
     await landed;
   });
 
@@ -99,7 +99,7 @@ test.describe("every protected route signs in the same way", () => {
     page.on("request", (request) => {
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loads.push(new URL(request.url()).pathname);
     });
-    await page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /Priya Shah · Operator/ }).click();
+    await page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /Priya Shah\s+Operator/ }).click();
     await expect(workspaceNavigation(page)).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
     expect(loads).toEqual(["/"]);
