@@ -482,6 +482,7 @@ a:has(.oc-break-at-separators) {
 .oc-region,
 .oc-region-header,
 .oc-region-heading,
+.oc-region-title-group,
 .oc-region-title-row > *,
 .oc-region-tools {
   min-inline-size: 0;
