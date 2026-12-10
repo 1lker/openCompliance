@@ -654,7 +654,60 @@ test("lists risk acceptance decisions, owner residual acceptances, and acceptanc
   const review = page.getByRole("region", { name: "Overdue" }).getByRole("row").filter({ hasText: "Legacy settlement batch" });
   await expect(review.getByText("Risk acceptance review", { exact: true })).toBeVisible();
   await expect(review.getByText(/^Overdue · due 30 Nov 2026/)).toBeVisible();
-  await expect(review.getByRole("link", { name: "Review risk", exact: true })).toHaveAttribute("href", "/risk-register");
+  await expect(review.getByRole("link", { name: "Review risk", exact: true })).toHaveAttribute(
+    "href",
+    "/risk-register?risk=29&tab=acceptance",
+  );
+});
+
+test("No owner sends an expired exception and a risk acceptance review to the record where an owner can be named", async ({ page }) => {
+  const exception = item({
+    kind: "expired_exception",
+    id: "9",
+    checkId: "chk-failed-102",
+    evidenceRevisionDigest: `sha256:${"a".repeat(64)}`,
+    title: "Branch protection exception",
+    dueOn: "2026-11-30",
+    owner: former,
+    ownerActive: false,
+  });
+  const review = item({
+    kind: "risk_acceptance_review",
+    id: "29",
+    parentId: "5",
+    revision: 2,
+    title: "Legacy settlement batch cannot be signed",
+    dueOn: "2026-11-29",
+    owner: former,
+    ownerActive: false,
+  });
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/overview", (route) => route.fulfill({ json: overviewFor(operator) }));
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => {
+    const scope = (new URL(route.request().url()).searchParams.get("scope") ?? "mine") as WorkScope;
+    return route.fulfill({ json: buildFilteredQueue(operator, scope, { overdue: [review, exception] }, null) });
+  });
+
+  await page.goto("/my-work?scope=no_owner");
+  const overdue = page.getByRole("region", { name: "Overdue" });
+  const exceptionRow = overdue.getByRole("row").filter({ hasText: "Branch protection exception" });
+  const reviewRow = overdue.getByRole("row").filter({ hasText: "Legacy settlement batch" });
+  await expect(exceptionRow).toBeVisible();
+  await expect(reviewRow).toBeVisible();
+  // Neither record has an owner the queue can set, so neither row can be chosen for bulk assignment…
+  await expect(overdue.getByRole("checkbox")).toHaveCount(0);
+  // …and each row opens the record where one is named: the exception, which a renewal gives a new
+  // owner, and the risk, whose owner the risk's edit names.
+  await expect(rowLink(page, exceptionRow, "Branch protection exception", "Open check")).toHaveAttribute(
+    "href",
+    `/evidence?check=chk-failed-102&revision=sha256%3A${"a".repeat(64)}&exception=9`,
+  );
+  await expect(rowLink(page, reviewRow, "Legacy settlement batch cannot be signed", "Review risk")).toHaveAttribute(
+    "href",
+    "/risk-register?risk=29&tab=acceptance",
+  );
 });
 
 test("an open auditor follow-up opens its check at that follow-up and leaves My work once answered", { tag: "@matrix" }, async ({ page }) => {

@@ -550,8 +550,9 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     case "control_owner":
       return scopedControlHref(item.id, item.revision ?? 1);
     case "risk_owner":
-    case "risk_acceptance_review":
       return views["risk-register"].href;
+    // A review opens its risk, where the risk's owner can also be named when it has none.
+    case "risk_acceptance_review":
     case "risk_acceptance_decision":
     case "risk_owner_acceptance":
       return riskRecordHref(item.id, "acceptance");
