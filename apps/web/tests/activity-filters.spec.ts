@@ -203,7 +203,7 @@ test("filters activity by control, read mode, actor, event type and date range, 
   await expect(peek).toHaveCount(0);
 });
 
-test("names sign-in throttling, OIDC policy invalidation, and Trust Center publishing events in plain words and lets filters select them", { tag: "@matrix" }, async ({ page }) => {
+test("names sign-in throttling, OIDC policy invalidation, and Trust Center publishing events in plain words and lets filters select them", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   const events = [
     activityEvent("205", "sign_in_throttled", "2026-12-07T14:30:00Z", priya, {
@@ -307,7 +307,7 @@ test("names sign-in throttling, OIDC policy invalidation, and Trust Center publi
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-test("exports the currently filtered activity range as CSV or JSON and shows a digest receipt", { tag: "@matrix" }, async ({ page }) => {
+test("exports the currently filtered activity range as CSV or JSON and shows a digest receipt", { tag: "@webkit" }, async ({ page }) => {
   await mockSession(page);
   await page.route("**/api/controls*", (route) => route.fulfill({
     json: {

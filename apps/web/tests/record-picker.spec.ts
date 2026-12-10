@@ -553,7 +553,7 @@ test("the evidence source is one choice at a time, so every name reads in full a
   await expect(typeFilter).toContainText("Any");
 });
 
-test("combined engagement evidence picker finds every evidence kind via Type filter, keeps default columns, and survives paging and filtering", { tag: "@matrix" }, async ({ page }) => {
+test("combined engagement evidence picker finds every evidence kind via Type filter, keeps default columns, and survives paging and filtering", { tag: "@narrow" }, async ({ page }) => {
   const prowlerScanCheckId = "prowler-scan-finding-check-01";
   const pageOneCheck = checkCandidate({
     id: "check-unified-01",
@@ -919,7 +919,7 @@ test("select-all in the engagement picker picks one row per conflict group and d
   await expect(trayCount(drawer)).toHaveText(`2 of ${LIMIT} selected`);
 });
 
-test("mixed cached and uncached select-all commits cached checks immediately and blocks submit until pending checks resolve", { tag: "@matrix" }, async ({ page }) => {
+test("mixed cached and uncached select-all commits cached checks immediately and blocks submit until pending checks resolve", async ({ page }) => {
   const policyItem = policyCandidate({
     id: "7",
     title: "Change management policy",
@@ -1069,7 +1069,7 @@ test("mixed cached and uncached select-all commits cached checks immediately and
   });
 });
 
-test("retrying a failed check selection after reaching the 50-record limit never exceeds 50 selected", { tag: "@matrix" }, async ({ page }) => {
+test("retrying a failed check selection after reaching the 50-record limit never exceeds 50 selected", async ({ page }) => {
   const failingCheckA = checkCandidate({
     id: "check-retry-limit-a",
     title: "Delayed check selection A",

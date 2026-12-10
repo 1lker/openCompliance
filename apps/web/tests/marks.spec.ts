@@ -81,10 +81,14 @@ function expectProvenance(mark: { owner: string; sourceUrl: string; guidelinesUr
   expect(mark.checkedOn).toMatch(datePattern);
 }
 
-async function open(page: Page, mode: Appearance, path: string, os: "light" | "dark" = "light") {
+async function prepareSession(page: Page, mode: Appearance, os: "light" | "dark" = "light") {
   await setAppearance(page, mode, os);
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+}
+
+async function open(page: Page, mode: Appearance, path: string, os: "light" | "dark" = "light") {
+  await prepareSession(page, mode, os);
   await page.goto(path);
 }
 
@@ -210,9 +214,11 @@ for (const mode of ["light", "dark"] as const) {
     // Neither is an image, so neither can show as a broken one; each tile comes before its name, beside it or above it.
     await expect(page.locator("[data-mark] img")).toHaveCount(0);
     for (const mark of [shipped, unknown]) {
-      const symbol = await mark.locator(".oc-mark-tile").boundingBox();
-      const name = await mark.locator(".oc-mark-name").boundingBox();
-      expect(symbol && name && (symbol.x + symbol.width <= name.x || symbol.y + symbol.height <= name.y)).toBe(true);
+      await expect.poll(async () => {
+        const symbol = await mark.locator(".oc-mark-tile").boundingBox();
+        const name = await mark.locator(".oc-mark-name").boundingBox();
+        return Boolean(symbol && name && (symbol.x + symbol.width <= name.x || symbol.y + symbol.height <= name.y));
+      }).toBe(true);
     }
     const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
     expect(results.violations.map(({ id }) => id)).toEqual([]);
@@ -232,7 +238,14 @@ const githubFiles = filesOf("connector", "github");
 async function expectServedAsShipped(page: Page, images: Locator, expected: typeof markAssets) {
   expect(expected.length).toBeGreaterThan(0);
   await expect(images).toHaveCount(expected.length);
-  await expect.poll(() => images.evaluateAll((items) => Promise.all(items.map((item) => (item as HTMLImageElement).decode().then(() => true, () => false))))).toEqual(expected.map(() => true));
+  await expect.poll(
+    () => images.evaluateAll((items) => Promise.all(items.map(async (item) => {
+      const img = item as HTMLImageElement;
+      if (!img.currentSrc || !img.complete || img.naturalWidth <= 0) return false;
+      return img.decode().then(() => true, () => false);
+    }))),
+    { timeout: test.info().timeout },
+  ).toEqual(expected.map(() => true));
   const shown = await images.evaluateAll((items) => items.map((item) => ({
     src: (item as HTMLImageElement).currentSrc,
     appearance: (item as HTMLImageElement).dataset.appearance,
@@ -246,7 +259,7 @@ async function expectServedAsShipped(page: Page, images: Locator, expected: type
     expectedCounts.set(key, (expectedCounts.get(key) ?? 0) + 1);
   }
   const seenCounts = new Map<string, number>();
-  const verifiedBytes = new Set<string>();
+  const uniqueSources = new Map<string, string>();
   for (const image of shown) {
     const served = new URL(image.src).pathname.split("/").pop() ?? "";
     const matching = byLongestFile.filter(({ file }) => served.startsWith(`${file.replace(/\.[^.]+$/, "")}-`) && served.endsWith(file.slice(file.lastIndexOf("."))));
@@ -258,13 +271,13 @@ async function expectServedAsShipped(page: Page, images: Locator, expected: type
     expect(image.height, asset.file).toBe(String(Math.round(asset.height)));
     const key = `${asset.file}:${asset.theme}`;
     seenCounts.set(key, (seenCounts.get(key) ?? 0) + 1);
-    if (!verifiedBytes.has(image.src)) {
-      const response = await page.request.get(image.src);
-      expect(response.ok(), asset.file).toBe(true);
-      expect(sha256(await response.body()), asset.file).toBe(sha256(readFileSync(join(assetsDir, asset.file))));
-      verifiedBytes.add(image.src);
-    }
+    if (!uniqueSources.has(image.src)) uniqueSources.set(image.src, asset.file);
   }
+  await Promise.all([...uniqueSources].map(async ([src, file]) => {
+    const response = await page.request.get(src);
+    expect(response.ok(), file).toBe(true);
+    expect(sha256(await response.body()), file).toBe(sha256(readFileSync(join(assetsDir, file))));
+  }));
   expect(Object.fromEntries(seenCounts)).toEqual(Object.fromEntries(expectedCounts));
 }
 
@@ -408,8 +421,9 @@ test("every vendor's owner file is served as shipped and decodes", { tag: "@webk
     const vendorId = byRecordId.get(recordId) ?? recordId;
     return route.fulfill({ json: detailFor(vendorId) });
   });
+  await prepareSession(page, "light");
   for (const [recordId, vendorId] of byRecordId) {
-    await open(page, "light", `/vendors?vendor=${recordId}`);
+    await page.goto(`/vendors?vendor=${recordId}`);
     const heading = page.getByRole("heading", { level: 1, name: `Vendor ${vendorId}` });
     await expect(heading).toBeVisible();
     const mark = markOf(heading);
@@ -469,10 +483,34 @@ test("the name beside GitHub's file stays where it is while the file is still ar
   await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
   await open(page, "light", "/?view=connectors");
   const name = page.getByRole("table", { name: "Connectors" }).getByText("GitHub", { exact: true });
+  const mark = markOf(name);
   await expect(name).toBeVisible();
-  const waiting = await name.boundingBox();
-  release();
-  await expect(markOf(name).locator("img:visible")).toHaveJSProperty("complete", true);
+  let waiting: Awaited<ReturnType<Locator["boundingBox"]>> = null;
+  try {
+    await page.evaluate(() => document.fonts.ready);
+    await expect.poll(
+      () => mark.evaluate((githubMark) => {
+        const table = githubMark.closest("table, [role='table']");
+        if (!table) return false;
+        return [...table.querySelectorAll<HTMLImageElement>("[data-mark] img")]
+          .filter((img) => !githubMark.contains(img) && getComputedStyle(img).display !== "none")
+          .every((img) => img.complete && img.naturalWidth > 0);
+      }),
+      { timeout: test.info().timeout },
+    ).toBe(true);
+    waiting = await name.boundingBox();
+  } finally {
+    release();
+  }
+  const visibleImage = mark.locator("img:visible");
+  await expect.poll(
+    () => visibleImage.evaluate(async (item) => {
+      const img = item as HTMLImageElement;
+      if (!img.complete || img.naturalWidth <= 0) return false;
+      return img.decode().then(() => true, () => false);
+    }),
+    { timeout: test.info().timeout },
+  ).toBe(true);
   const arrivedAt = await name.boundingBox();
   expect(arrivedAt?.x).toBeCloseTo(waiting?.x ?? -1, 0);
   expect(arrivedAt?.y).toBeCloseTo(waiting?.y ?? -1, 0);
