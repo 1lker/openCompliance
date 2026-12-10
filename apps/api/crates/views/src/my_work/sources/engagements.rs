@@ -9,13 +9,17 @@ pub(super) const SOURCE: Source = Source {
     asks: Admits::external(&[Role::Reviewer]),
     grouped: false,
     items,
+    everyone_items: None,
+    no_owner_items: None,
 };
 
 fn items() -> String {
     concat!(
         "SELECT engagement.id AS id,NULL::text AS parent_id,NULL::int AS revision,NULL::text AS check_id,
             NULL::text AS evidence_revision_digest,engagement.title AS title,NULL::text AS detail,
-            NULL::date AS due_on,NULL::date AS waiting_since
+            NULL::date AS due_on,NULL::date AS waiting_since,
+            reviewer.member_id AS owner_member_id,NULL::boolean AS owner_active,
+            FALSE AS can_move_due_date
      FROM audit_engagements engagement
      JOIN audit_engagement_reviewers reviewer
        ON (reviewer.workspace_id,reviewer.engagement_id)=(engagement.workspace_id,engagement.id)
