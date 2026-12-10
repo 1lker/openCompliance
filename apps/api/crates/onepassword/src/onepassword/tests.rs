@@ -3342,49 +3342,57 @@ async fn mfa_audit_events_errors_yield_insufficient_evidence_never_pass_or_na() 
         ))],
     );
 
-    let cases: Vec<(&str, SourceError, CoverageReason, Vec<Page>, Option<Page>)> = vec![
-        (
-            "permission_denied",
-            SourceError::ScopeDenied,
-            CoverageReason::MissingPermission,
-            vec![Page::json_status(
+    struct GapCase {
+        label: &'static str,
+        expected_err: SourceError,
+        expected_reason: CoverageReason,
+        first_pages: Vec<Page>,
+        page2: Option<Page>,
+    }
+
+    let cases = [
+        GapCase {
+            label: "permission_denied",
+            expected_err: SourceError::ScopeDenied,
+            expected_reason: CoverageReason::MissingPermission,
+            first_pages: vec![Page::json_status(
                 StatusCode::FORBIDDEN,
                 json!({ "code": "permission_denied", "message": "missing audit-events.view" }),
             )],
-            None,
-        ),
-        (
-            "authentication_empty_403",
-            SourceError::Authentication,
-            CoverageReason::SourceUnavailable,
-            vec![Page::empty(StatusCode::FORBIDDEN)],
-            None,
-        ),
-        (
-            "authentication_401",
-            SourceError::Authentication,
-            CoverageReason::SourceUnavailable,
-            vec![Page::json_status(
+            page2: None,
+        },
+        GapCase {
+            label: "authentication_empty_403",
+            expected_err: SourceError::Authentication,
+            expected_reason: CoverageReason::SourceUnavailable,
+            first_pages: vec![Page::empty(StatusCode::FORBIDDEN)],
+            page2: None,
+        },
+        GapCase {
+            label: "authentication_401",
+            expected_err: SourceError::Authentication,
+            expected_reason: CoverageReason::SourceUnavailable,
+            first_pages: vec![Page::json_status(
                 StatusCode::UNAUTHORIZED,
                 json!({ "code": "unauthenticated", "message": "token revoked" }),
             )],
-            None,
-        ),
-        (
-            "rate_limited_429",
-            SourceError::RateLimited,
-            CoverageReason::RateLimit,
-            vec![Page::json_status(
+            page2: None,
+        },
+        GapCase {
+            label: "rate_limited_429",
+            expected_err: SourceError::RateLimited,
+            expected_reason: CoverageReason::RateLimit,
+            first_pages: vec![Page::json_status(
                 StatusCode::TOO_MANY_REQUESTS,
                 json!({ "code": "slow_down" }),
             )],
-            None,
-        ),
-        (
-            "pagination_gap_page2",
-            SourceError::PaginationGap,
-            CoverageReason::PaginationGap,
-            vec![Page::ok(events_page(
+            page2: None,
+        },
+        GapCase {
+            label: "pagination_gap_page2",
+            expected_err: SourceError::PaginationGap,
+            expected_reason: CoverageReason::PaginationGap,
+            first_pages: vec![Page::ok(events_page(
                 vec![sign_in_event(
                     "evt-page1",
                     now - chrono::Duration::hours(1),
@@ -3395,14 +3403,21 @@ async fn mfa_audit_events_errors_yield_insufficient_evidence_never_pass_or_na() 
                 )],
                 Some("cursor-mfa-gap"),
             ))],
-            Some(Page::json_status(
+            page2: Some(Page::json_status(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 json!({ "code": "internal", "message": "page 2 failed" }),
             )),
-        ),
+        },
     ];
 
-    for (label, expected_err, expected_reason, first_pages, page2) in cases {
+    for GapCase {
+        label,
+        expected_err,
+        expected_reason,
+        first_pages,
+        page2,
+    } in cases
+    {
         fake.set_first_events_pages(first_pages);
         if let Some(p2) = page2 {
             fake.set(

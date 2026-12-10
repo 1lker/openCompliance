@@ -1901,35 +1901,42 @@ async fn mfa_audit_events_gaps_yield_insufficient_evidence_and_no_coverage() {
         ))],
     );
 
-    let cases: Vec<(&str, &str, Vec<Page>, Option<Page>)> = vec![
-        (
-            "permission_denied",
-            "missing_permission",
-            vec![Page::json_status(
+    struct RouterGapCase {
+        label: &'static str,
+        expected_reason: &'static str,
+        first_pages: Vec<Page>,
+        page2: Option<Page>,
+    }
+
+    let cases = [
+        RouterGapCase {
+            label: "permission_denied",
+            expected_reason: "missing_permission",
+            first_pages: vec![Page::json_status(
                 StatusCode::FORBIDDEN,
                 json!({ "code": "permission_denied", "message": "missing audit-events.view" }),
             )],
-            None,
-        ),
-        (
-            "authentication_empty_403",
-            "source_unavailable",
-            vec![Page::empty(StatusCode::FORBIDDEN)],
-            None,
-        ),
-        (
-            "rate_limited_429",
-            "rate_limit",
-            vec![Page::json_status(
+            page2: None,
+        },
+        RouterGapCase {
+            label: "authentication_empty_403",
+            expected_reason: "source_unavailable",
+            first_pages: vec![Page::empty(StatusCode::FORBIDDEN)],
+            page2: None,
+        },
+        RouterGapCase {
+            label: "rate_limited_429",
+            expected_reason: "rate_limit",
+            first_pages: vec![Page::json_status(
                 StatusCode::TOO_MANY_REQUESTS,
                 json!({ "code": "slow_down" }),
             )],
-            None,
-        ),
-        (
-            "pagination_gap_page2",
-            "pagination_gap",
-            vec![Page::ok(events_page(
+            page2: None,
+        },
+        RouterGapCase {
+            label: "pagination_gap_page2",
+            expected_reason: "pagination_gap",
+            first_pages: vec![Page::ok(events_page(
                 vec![sign_in_event(
                     "evt-router-p1",
                     now - chrono::Duration::hours(1),
@@ -1940,11 +1947,11 @@ async fn mfa_audit_events_gaps_yield_insufficient_evidence_and_no_coverage() {
                 )],
                 Some("cursor-router-gap"),
             ))],
-            Some(Page::json_status(
+            page2: Some(Page::json_status(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 json!({ "code": "internal", "message": "page 2 failed" }),
             )),
-        ),
+        },
     ];
 
     let mut run_number = 0i64;
@@ -1961,7 +1968,13 @@ async fn mfa_audit_events_gaps_yield_insufficient_evidence_and_no_coverage() {
         .await;
         assert_eq!(status, StatusCode::OK);
 
-        for (label, expected_reason, first_pages, page2) in &cases {
+        for RouterGapCase {
+            label,
+            expected_reason,
+            first_pages,
+            page2,
+        } in &cases
+        {
             fake.set_first_events_pages(first_pages.clone());
             if let Some(p2) = page2 {
                 fake.set(
