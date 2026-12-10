@@ -3918,13 +3918,12 @@ mod roster_tests {
             "{malformed_logs}"
         );
         assert!(!malformed_logs.contains(secret_path), "{malformed_logs}");
-        let malformed_state_rows: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM entra_roster_state WHERE workspace_id = $1",
-        )
-        .bind(&malformed_workspace)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+        let malformed_state_rows: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM entra_roster_state WHERE workspace_id = $1")
+                .bind(&malformed_workspace)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
         assert_eq!(malformed_state_rows, 0);
 
         // Partial-valid OPEN_COMPLIANCE_ENTRA_ACCOUNTS logs one warning with zero values and
@@ -3942,7 +3941,10 @@ mod roster_tests {
         .unwrap()
         .unwrap();
         assert!(with_partial.legacy_accounts_set());
-        assert_eq!(with_partial.legacy_accounts(), Some(&[PRIYA.to_owned()][..]));
+        assert_eq!(
+            with_partial.legacy_accounts(),
+            Some(&[PRIYA.to_owned()][..])
+        );
         let partial_sink = microsoft::Sink::default();
         let carried_partial =
             roster::apply_legacy_accounts_at_startup(&pool, Some(&with_partial), false)
@@ -4002,11 +4004,10 @@ mod roster_tests {
         assert_eq!(legacy, &[PRIYA.to_owned(), MARCUS.to_owned()]);
 
         let sink = microsoft::Sink::default();
-        let carried =
-            roster::apply_legacy_accounts_at_startup(&pool, Some(&with_accounts), false)
-                .with_subscriber(warn_subscriber(sink.clone()))
-                .await
-                .unwrap();
+        let carried = roster::apply_legacy_accounts_at_startup(&pool, Some(&with_accounts), false)
+            .with_subscriber(warn_subscriber(sink.clone()))
+            .await
+            .unwrap();
         assert!(carried);
 
         let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
@@ -4472,7 +4473,7 @@ mod roster_tests {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn entra_guests_and_service_principals_in_roster_never_count_as_selected_and_keep_coverage_partial()
-    {
+     {
         let (pool, state) = setup().await;
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
@@ -4543,8 +4544,11 @@ mod roster_tests {
         let decisions = roster::read(&mut pool.acquire().await.unwrap(), &workspace)
             .await
             .unwrap();
-        let now = Utc::now();
-        let evaluated = rules::result_with_roster(&snapshot, &settings, &decisions, now, now);
+        let run1_at = Utc::now() - chrono::Duration::seconds(2);
+        let run2_at = run1_at + chrono::Duration::seconds(1);
+        let run3_at = run2_at + chrono::Duration::seconds(1);
+        let evaluated =
+            rules::result_with_roster(&snapshot, &settings, &decisions, run1_at, run1_at);
         let claim = requested(&pool, &settings).await;
         run::record_run(&pool, &settings, &claim, &evaluated, None)
             .await
@@ -4586,7 +4590,7 @@ mod roster_tests {
             .await
             .unwrap();
         let clean_evaluated =
-            rules::result_with_roster(&snapshot, &settings, &clean_decisions, now, now);
+            rules::result_with_roster(&snapshot, &settings, &clean_decisions, run2_at, run2_at);
         let claim = requested(&pool, &settings).await;
         run::record_run(&pool, &settings, &claim, &clean_evaluated, None)
             .await
@@ -4613,6 +4617,57 @@ mod roster_tests {
             readded["result"]["evidence"]["differences"],
             json!([{ "userId": GUEST, "kind": "removed" }])
         );
+
+        // Excluding Guest and Service Principal via API never counts them as selected, surfaces
+        // Removed immediately, and keeps the next run Partial (unconfirmed_roster).
+        let guest_removed = json!([{ "userId": GUEST, "kind": "removed" }]);
+        let both_removed = json!([
+            { "userId": GUEST, "kind": "removed" },
+            { "userId": AUTOMATION, "kind": "removed" },
+        ]);
+        for (id, expected_diffs) in [(GUEST, &guest_removed), (AUTOMATION, &both_removed)] {
+            let (status, excluded) = post_json(
+                &router,
+                &format!("/api/connectors/entra/roster/{id}"),
+                &operator,
+                json!({
+                    "change": "excluded",
+                    "reason": "External vendor",
+                    "expiresOn": "2999-12-31",
+                }),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{excluded}");
+            assert_eq!(excluded["selectedAccounts"], 1, "{excluded}");
+            assert_eq!(
+                excluded["result"]["evidence"]["differences"],
+                *expected_diffs
+            );
+        }
+
+        let excl_decisions = roster::read(&mut pool.acquire().await.unwrap(), &workspace)
+            .await
+            .unwrap();
+        let excl_evaluated =
+            rules::result_with_roster(&snapshot, &settings, &excl_decisions, run3_at, run3_at);
+        let claim = requested(&pool, &settings).await;
+        run::record_run(&pool, &settings, &claim, &excl_evaluated, None)
+            .await
+            .unwrap();
+        let (status, view) = get_json(&router, "/api/connectors/entra", &operator).await;
+        assert_eq!(status, StatusCode::OK, "{view}");
+        assert_eq!(view["selectedAccounts"], 1, "{view}");
+        assert_eq!(view["result"]["result"], "insufficient_evidence", "{view}");
+        assert_eq!(view["result"]["coverage"], "partial", "{view}");
+        assert_eq!(
+            view["result"]["coverageReasons"],
+            json!(["unconfirmed_roster"]),
+            "{view}"
+        );
+        let evaluated_accounts = view["result"]["evidence"]["accounts"].as_array().unwrap();
+        assert_eq!(evaluated_accounts.len(), 1);
+        assert_eq!(evaluated_accounts[0]["objectId"], PRIYA);
+        assert_eq!(view["result"]["evidence"]["differences"], both_removed);
     }
 
     #[tokio::test]

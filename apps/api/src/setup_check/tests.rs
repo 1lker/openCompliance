@@ -792,7 +792,10 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         )];
         if let Some(owner) = owner {
             entries.extend([
-                ("OPEN_COMPLIANCE_ENTRA_WORKSPACE".to_owned(), owner.to_owned()),
+                (
+                    "OPEN_COMPLIANCE_ENTRA_WORKSPACE".to_owned(),
+                    owner.to_owned(),
+                ),
                 (
                     "OPEN_COMPLIANCE_ENTRA_TENANT_ID".to_owned(),
                     "11111111-1111-1111-1111-111111111111".to_owned(),
@@ -823,7 +826,11 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         status_of(&retired_json, "entra_connection"),
         ("warning", "retired_accounts_setting")
     );
-    assert!(!retired_json.to_string().contains("not-a-guid-setup-check-token"));
+    assert!(
+        !retired_json
+            .to_string()
+            .contains("not-a-guid-setup-check-token")
+    );
 
     let mut other_retired = configured_target(&other_workspace);
     other_retired.entra =

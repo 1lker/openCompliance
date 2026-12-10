@@ -251,8 +251,14 @@ pub async fn validate_timed_change<'a>(
 /// Sorts differences canonically by `(user_id, kind == Removed)` and removes duplicates.
 pub fn sort_and_dedup_differences(differences: &mut Vec<Difference>) {
     differences.sort_by(|a, b| {
-        (a.user_id.as_str(), matches!(a.kind, DifferenceKind::Removed))
-            .cmp(&(b.user_id.as_str(), matches!(b.kind, DifferenceKind::Removed)))
+        (
+            a.user_id.as_str(),
+            matches!(a.kind, DifferenceKind::Removed),
+        )
+            .cmp(&(
+                b.user_id.as_str(),
+                matches!(b.kind, DifferenceKind::Removed),
+            ))
     });
     differences.dedup();
 }

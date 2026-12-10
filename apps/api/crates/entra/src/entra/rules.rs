@@ -783,6 +783,7 @@ pub fn evaluate_with_roster(
     as_of: DateTime<Utc>,
 ) -> (Evidence, Coverage, Outcome) {
     let expected = decisions.expected();
+    let excluded_ids = decisions.excluded_ids();
     let active_exclusions = decisions.active_exclusions(as_of);
     let holdings: Vec<_> = [&snapshot.active, &snapshot.eligible, &snapshot.via_groups]
         .into_iter()
@@ -981,22 +982,10 @@ pub fn evaluate_with_roster(
     // Every exclusion in force is listed, even when discovery was partial or it holds no role;
     // guests and service principals stay non-members rather than member exclusions.
     for exclusion in active_exclusions.values() {
-        let user = user_of(exclusion.object_id.as_str());
         if not_member(exclusion.object_id.as_str()) {
-            if let Some(user) = user.filter(|user| user.guest) {
-                others
-                    .entry(exclusion.object_id.clone())
-                    .or_insert_with(|| HolderEvidence {
-                        object_id: exclusion.object_id.clone(),
-                        display_name: user.display_name.clone(),
-                        user_principal_name: user.user_principal_name.clone(),
-                        kind: HolderKind::Guest,
-                        roles: Vec::new(),
-                        exclusion: None,
-                    });
-            }
             continue;
         }
+        let user = user_of(exclusion.object_id.as_str());
         others
             .entry(exclusion.object_id.clone())
             .or_insert_with(|| HolderEvidence {
@@ -1008,8 +997,9 @@ pub fn evaluate_with_roster(
                 exclusion: Some((*exclusion).clone()),
             });
     }
-    // A selected guest that holds no role is still listed apart.
-    for id in &expected {
+    // A guest in the roster (expected or excluded, active or expired) that holds no role is still
+    // listed apart so non-member classification never drops when an exclusion expires.
+    for id in expected.iter().chain(&excluded_ids) {
         if let Some(user) = user_of(id.as_str()).filter(|user| user.guest) {
             others.entry(id.clone()).or_insert_with(|| HolderEvidence {
                 object_id: id.clone(),
@@ -1041,11 +1031,13 @@ pub fn evaluate_with_roster(
         discovered_members,
         roles_read,
     );
-    // Guests and service principals in the expected roster are never evaluated and always raise a
-    // difference (even when a role listing was incomplete) so coverage stays partial until removed.
+    // Guests and service principals in the roster (expected or excluded) are never evaluated and
+    // always raise a difference (even when a role listing was incomplete) so coverage stays
+    // partial until removed.
     differences.extend(
         expected
             .iter()
+            .chain(&excluded_ids)
             .filter(|id| not_member(id.as_str()))
             .map(|id| Difference {
                 user_id: id.clone(),

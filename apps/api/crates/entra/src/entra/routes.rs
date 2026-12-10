@@ -257,14 +257,13 @@ pub async fn read(
 
 /// Reconciles stored run evidence differences with the workspace's current roster:
 /// - For pre-PR stored runs that predated the persisted `differences` field, derives open
-///   differences uniformly against `roster` as of `as_of`.
-/// - For all runs, ensures any guest or service principal still marked `Expected` in `roster`
-///   surfaces as a `Removed` difference so it never reads as confirmed or selected.
+///   differences uniformly against `roster` as of PostgreSQL's UTC date `pre_pr_today`.
+/// - For all runs, ensures any guest or service principal present in `roster` (whether expected or
+///   excluded) surfaces as a `Removed` difference so it never reads as confirmed or selected.
 fn reconcile_evidence_differences(
     evidence: &mut Evidence,
-    missing_differences: bool,
     roster: &[Entry],
-    as_of: DateTime<Utc>,
+    pre_pr_today: Option<NaiveDate>,
 ) {
     let non_member_ids: BTreeSet<&str> = evidence
         .other_holders
@@ -277,7 +276,7 @@ fn reconcile_evidence_differences(
         })
         .map(|holder| holder.object_id.as_str())
         .collect();
-    if missing_differences {
+    if let Some(today) = pre_pr_today {
         let expected_ids: BTreeSet<&str> = roster
             .iter()
             .filter(|entry| entry.decision == Decision::Expected)
@@ -287,9 +286,7 @@ fn reconcile_evidence_differences(
             .iter()
             .filter(|entry| {
                 entry.decision == Decision::Excluded
-                    && entry.expires_on.is_some_and(|expires_on| {
-                        admin_roster::is_exclusion_in_force(expires_on, as_of)
-                    })
+                    && entry.expires_on.is_some_and(|date| today <= date)
                     && !expected_ids.contains(entry.object_id.as_str())
             })
             .map(|entry| entry.object_id.as_str())
@@ -327,30 +324,25 @@ fn reconcile_evidence_differences(
             expected_ids
                 .iter()
                 .copied()
-                .filter(|id| no_role_ids.contains(id) || non_member_ids.contains(id))
+                .filter(|id| no_role_ids.contains(id))
                 .map(|id| Difference {
                     user_id: id.to_owned(),
                     kind: DifferenceKind::Removed,
                 }),
         );
-        admin_roster::sort_and_dedup_differences(&mut diffs);
         evidence.differences = diffs;
-    } else {
-        let non_member_expected: Vec<Difference> = roster
-            .iter()
-            .filter(|entry| {
-                entry.decision == Decision::Expected
-                    && non_member_ids.contains(entry.object_id.as_str())
-            })
-            .map(|entry| Difference {
-                user_id: entry.object_id.clone(),
-                kind: DifferenceKind::Removed,
-            })
-            .collect();
-        if !non_member_expected.is_empty() {
-            evidence.differences.extend(non_member_expected);
-            admin_roster::sort_and_dedup_differences(&mut evidence.differences);
-        }
+    }
+    let non_member_roster: Vec<Difference> = roster
+        .iter()
+        .filter(|entry| non_member_ids.contains(entry.object_id.as_str()))
+        .map(|entry| Difference {
+            user_id: entry.object_id.clone(),
+            kind: DifferenceKind::Removed,
+        })
+        .collect();
+    if pre_pr_today.is_some() || !non_member_roster.is_empty() {
+        evidence.differences.extend(non_member_roster);
+        admin_roster::sort_and_dedup_differences(&mut evidence.differences);
     }
 }
 
@@ -444,8 +436,13 @@ async fn describe(
                 && !non_member_ids.contains(entry.object_id.as_str())
         })
         .count();
-    let evidence = stored_evidence.map(|(mut evidence, missing_differences)| {
-        reconcile_evidence_differences(&mut evidence, missing_differences, &roster, Utc::now());
+    let pre_pr_today = if let Some((_, true)) = &stored_evidence {
+        Some(admin_roster::utc_today(&mut *tx).await?)
+    } else {
+        None
+    };
+    let evidence = stored_evidence.map(|(mut evidence, _)| {
+        reconcile_evidence_differences(&mut evidence, &roster, pre_pr_today);
         evidence
     });
     Ok(Connection {
@@ -650,10 +647,16 @@ pub async fn decide(
     roster::lock(&mut tx, &workspace)
         .await
         .map_err(errors::database_unavailable)?;
-    let decision_id = roster::apply(&mut tx, &workspace, &member.member_id, &object_id, validated)
-        .await
-        .map_err(errors::database_input)?
-        .ok_or_else(|| errors::conflict(ErrorCode::RosterEntryNotFound))?;
+    let decision_id = roster::apply(
+        &mut tx,
+        &workspace,
+        &member.member_id,
+        &object_id,
+        validated,
+    )
+    .await
+    .map_err(errors::database_input)?
+    .ok_or_else(|| errors::conflict(ErrorCode::RosterEntryNotFound))?;
     admin_roster::record_decision_event(
         &mut tx,
         &workspace,

@@ -1121,7 +1121,7 @@ async fn selected_guests_and_service_principals_are_listed_apart_and_never_evalu
 
 #[tokio::test]
 async fn guests_and_service_principals_in_roster_raise_removed_difference_and_keep_coverage_partial()
-{
+ {
     use chrono::{NaiveDate, TimeZone, Utc};
 
     use super::roster::{Decisions, RosterExclusion};
@@ -1269,17 +1269,26 @@ async fn guests_and_service_principals_in_roster_raise_removed_difference_and_ke
         ]
     );
 
-    // 5. Manually excluded Guest (with or without a role) stays HolderKind::Guest with
-    //    exclusion: None rather than turning into HolderKind::Excluded.
+    // 5. Manually excluded Guest (with or without a role, active or expired) stays
+    //    HolderKind::Guest with exclusion: None, emits Removed, and keeps coverage Partial so it
+    //    never turns into HolderKind::Excluded or vanishes on expiry.
     let guest_exclusion = RosterExclusion {
         object_id: GUEST.to_owned(),
         reason: "External consultant".to_owned(),
         expires_on: NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
     };
     let excluded_guest = Decisions::new(&[PRIYA], vec![guest_exclusion]);
-    for fetch_case in [&clean, &no_role_guest] {
+    let after_expiry = Utc.with_ymd_and_hms(2027, 1, 1, 12, 0, 0).unwrap();
+    for (fetch_case, eval_at) in [
+        (&clean, at),
+        (&no_role_guest, at),
+        (&no_role_guest, after_expiry),
+    ] {
         let snap = collect::snapshot_core_with_roster(fetch_case, &cfg, &excluded_guest).await;
-        let (_, evidence) = rules::result_with_roster(&snap, &cfg, &excluded_guest, at, at);
+        let (check, evidence) =
+            rules::result_with_roster(&snap, &cfg, &excluded_guest, eval_at, eval_at);
+        assert_eq!(evidence.accounts.len(), 1);
+        assert_eq!(evidence.accounts[0].object_id, PRIYA);
         let holder = evidence
             .other_holders
             .iter()
@@ -1287,6 +1296,56 @@ async fn guests_and_service_principals_in_roster_raise_removed_difference_and_ke
             .unwrap();
         assert_eq!(holder.kind, HolderKind::Guest);
         assert_eq!(holder.exclusion, None);
+        assert_eq!(
+            evidence.differences,
+            vec![Difference {
+                user_id: GUEST.to_owned(),
+                kind: DifferenceKind::Removed,
+            }]
+        );
+        assert_eq!(check.collection().coverage.state(), CoverageState::Partial);
+        assert_eq!(
+            check.collection().coverage.reasons(),
+            &[CoverageReason::UnconfirmedRoster]
+        );
+        assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+    }
+
+    // 6. Manually excluded role-holding Service Principal (active or expired) stays
+    //    HolderKind::ServicePrincipal with exclusion: None, emits Removed, and keeps coverage
+    //    Partial so it never reads as confirmed or cleanly excluded.
+    let sp_exclusion = RosterExclusion {
+        object_id: AUTOMATION.to_owned(),
+        reason: "Deployment automation".to_owned(),
+        expires_on: NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+    };
+    let excluded_sp = Decisions::new(&[PRIYA], vec![sp_exclusion]);
+    for eval_at in [at, after_expiry] {
+        let snap = collect::snapshot_core_with_roster(&clean, &cfg, &excluded_sp).await;
+        let (check, evidence) =
+            rules::result_with_roster(&snap, &cfg, &excluded_sp, eval_at, eval_at);
+        assert_eq!(evidence.accounts.len(), 1);
+        assert_eq!(evidence.accounts[0].object_id, PRIYA);
+        let holder = evidence
+            .other_holders
+            .iter()
+            .find(|holder| holder.object_id == AUTOMATION)
+            .unwrap();
+        assert_eq!(holder.kind, HolderKind::ServicePrincipal);
+        assert_eq!(holder.exclusion, None);
+        assert_eq!(
+            evidence.differences,
+            vec![Difference {
+                user_id: AUTOMATION.to_owned(),
+                kind: DifferenceKind::Removed,
+            }]
+        );
+        assert_eq!(check.collection().coverage.state(), CoverageState::Partial);
+        assert_eq!(
+            check.collection().coverage.reasons(),
+            &[CoverageReason::UnconfirmedRoster]
+        );
+        assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
     }
 }
 

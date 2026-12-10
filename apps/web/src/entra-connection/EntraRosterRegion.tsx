@@ -674,7 +674,12 @@ function AddAccountDrawer({
 
   const trimmedReason = reason.trim();
   const validSelection = candidates.some((candidate) => candidate.objectId === selectedId);
-  const disabledReason = !validSelection ? "Choose an administrator." : undefined;
+  const effectiveSelectedId = validSelection ? selectedId : "";
+  const disabledReason = candidates.length === 0
+    ? "No eligible administrator to add."
+    : !validSelection
+      ? "Choose an administrator."
+      : undefined;
 
   return (
     <FormDrawer
@@ -684,18 +689,18 @@ function AddAccountDrawer({
       subtitle="Evaluated on the next run."
       submitLabel="Add to roster"
       isSubmitting={busy}
-      isDirty={selectedId.length > 0 || trimmedReason.length > 0}
+      isDirty={effectiveSelectedId.length > 0 || trimmedReason.length > 0}
       error={error || undefined}
       disabledReason={disabledReason}
       onSubmit={() => {
-        if (validSelection) onSave(selectedId, trimmedReason || null);
+        if (effectiveSelectedId) onSave(effectiveSelectedId, trimmedReason || null);
       }}
       onClose={onClose}
     >
       {candidates.length > 0 ? (
         <RadioList
           label="Administrator"
-          value={selectedId}
+          value={effectiveSelectedId}
           onChange={setSelectedId}
           isDisabled={busy}
         >

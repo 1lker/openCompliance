@@ -419,7 +419,7 @@ test("confirms an unexpected discovered role holder, keeps Tests above Administr
 });
 
 test("adds discovered member role holders via Add account picker without GUID input and hides button when none remain", async ({ page }) => {
-  const { posts, serve } = await openEntra(
+  const { posts, serve, connectionReads } = await openEntra(
     page,
     makeConnection(
       { roster: [priyaRosterEntry] },
@@ -501,6 +501,48 @@ test("adds discovered member role holders via Add account picker without GUID in
   // Once 0 eligible candidates remain (even with Guests, SPs, and no-role accounts present), Add account is hidden.
   await expect(rosterRegion(page).getByRole("button", { name: "Add account", exact: true })).toHaveCount(0);
 
+  // If a selected candidate disappears during a background refetch, Submit disables and Cancel closes without a discard prompt.
+  serve(makeConnection(
+    { roster: [priyaRosterEntry] },
+    {
+      accounts: [priyaAccount, marcusAccount],
+      otherHolders: [chloeHolder],
+      differences: [{ userId: CHLOE_ID, kind: "unexpected" }],
+    },
+  ));
+  await page.reload();
+  await rosterRegion(page).getByRole("button", { name: "Add account", exact: true }).click();
+  const staleDrawer = page.getByRole("dialog");
+  await expect(staleDrawer).toBeVisible();
+  await staleDrawer.getByRole("radio", { name: /Chloe Martin/ }).check();
+  await expect(submitButton(staleDrawer)).toBeEnabled();
+
+  serve(makeConnection(
+    {
+      roster: [
+        priyaRosterEntry,
+        makeRosterEntry(CHLOE_ID, {
+          displayName: "Chloe Martin",
+          userPrincipalName: "chloe.martin@northwind.example",
+          decidedAt,
+        }),
+      ],
+    },
+    {
+      accounts: [priyaAccount, marcusAccount],
+      otherHolders: [chloeHolder],
+      differences: [],
+    },
+  ));
+  const readsBeforeRefetch = connectionReads();
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(() => connectionReads()).toBeGreaterThan(readsBeforeRefetch);
+  await expect(staleDrawer.getByRole("radio", { name: /Chloe Martin/ })).toHaveCount(0);
+  await expect(submitButton(staleDrawer)).toBeDisabled();
+  await staleDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(staleDrawer).toBeHidden();
+
   // Before the first run, Add account is also hidden and the empty state is shown.
   serve(makeConnection({ roster: [], selectedAccounts: 0, lastRun: null, result: null }));
   await page.reload();
@@ -517,7 +559,7 @@ test("shows guests and service principals in the roster as not evaluated in Conf
   const spRosterEntry = makeRosterEntry(SP_ID, {
     displayName: "Northwind Provisioning",
   });
-  const { posts } = await openEntra(
+  const { posts, serve } = await openEntra(
     page,
     makeConnection(
       { roster: [priyaRosterEntry, guestRosterEntry, spRosterEntry] },
@@ -600,6 +642,56 @@ test("shows guests and service principals in the roster as not evaluated in Conf
   expect(posts[0]!.pathname).toBe(`/api/connectors/entra/roster/${GUEST_ID}`);
   expect(posts[0]!.body.change).toBe("removed");
   await expect(guestDiffRow.getByRole("button", { name: /^Roster actions for / })).toHaveCount(0);
+
+  // An excluded Service Principal in roster also renders Not evaluated (never Excluded) and offers only confirmed End exclusion.
+  const excludedSpEntry = makeRosterEntry(SP_ID, {
+    displayName: "Northwind Provisioning",
+    decision: "excluded",
+    reason: "Legacy automation entry",
+    expiresOn: "2999-01-31",
+  });
+  serve(makeConnection(
+    { roster: [priyaRosterEntry, excludedSpEntry] },
+    {
+      accounts: [priyaAccount],
+      otherHolders: [spHolder],
+      differences: [{ userId: SP_ID, kind: "removed" }],
+    },
+  ));
+  await page.reload();
+
+  await expect(rosterRegion(page)).toContainText("1 checked · 1 not evaluated");
+  await expect(rosterRegion(page)).not.toContainText("1 excluded");
+  const excludedSpRow = rowWith(rosterTable(page), "Northwind Provisioning");
+  await expect(excludedSpRow.locator('[data-status-form="attention"]')).toHaveCount(1);
+  await expect(excludedSpRow).toContainText("Not evaluated");
+  await expect(excludedSpRow).toContainText("Service principal");
+  await expect(excludedSpRow).not.toContainText("Excluded");
+
+  await openRowActions(rosterTable(page), "Northwind Provisioning");
+  await expect(page.getByRole("menuitem", { name: "End exclusion", exact: true })).toBeVisible();
+  for (const forbidden of ["Add to roster", "Exclude", "Change exclusion", "Remove from roster"]) {
+    await expect(page.getByRole("menuitem", { name: forbidden, exact: true })).toHaveCount(0);
+  }
+  await page.getByRole("menuitem", { name: "End exclusion", exact: true }).click();
+
+  const cancelSpEndDialog = page.getByRole("alertdialog", { name: /Northwind Provisioning/ });
+  await expect(cancelSpEndDialog).toBeVisible();
+  await cancelSpEndDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  expect(posts).toHaveLength(1);
+
+  await openRowActions(rosterTable(page), "Northwind Provisioning");
+  await page.getByRole("menuitem", { name: "End exclusion", exact: true }).click();
+  const confirmSpEndDialog = page.getByRole("alertdialog", { name: /Northwind Provisioning/ });
+  await expect(confirmSpEndDialog).toBeVisible();
+  await confirmSpEndDialog.getByRole("button", { name: "End exclusion", exact: true }).click();
+
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(rowWith(rosterTable(page), "Northwind Provisioning")).toHaveCount(0);
+  expect(posts).toHaveLength(2);
+  expect(posts[1]!.pathname).toBe(`/api/connectors/entra/roster/${SP_ID}`);
+  expect(posts[1]!.body.change).toBe("removed");
 });
 
 test("excludes an account with required reason and UTC expiry, shows held roles, changes it, and confirms ending the exclusion", async ({ page }) => {
@@ -794,7 +886,7 @@ test("keeps a single partial-coverage banner for open differences, distinguishes
     reason: "Expired temporary window",
     expiresOn: "2020-01-31",
   });
-  const { serve } = await openEntra(
+  const { posts, serve } = await openEntra(
     page,
     makeConnection(
       { roster: [priyaRosterEntry, expiredEntry] },
@@ -816,6 +908,38 @@ test("keeps a single partial-coverage banner for open differences, distinguishes
   const expiredRow = rowWith(rosterTable(page), "Chloe Martin");
   await expect(expiredRow.locator('[data-status-form="attention"]')).toHaveCount(1);
   await expect(expiredRow).toContainText("31 Jan 2020");
+
+  // Opening Change exclusion on an expired row starts with Submit disabled and closes cleanly without a discard prompt.
+  await openRowActions(rosterTable(page), "Chloe Martin");
+  await page.getByRole("menuitem", { name: "Change exclusion", exact: true }).click();
+  const expiredChangeDrawer = page.getByRole("dialog");
+  await expect(expiredChangeDrawer).toBeVisible();
+  await expect(submitButton(expiredChangeDrawer)).toBeDisabled();
+  await expiredChangeDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(expiredChangeDrawer).toBeHidden();
+  expect(posts).toEqual([]);
+
+  // Reopening and setting a future UTC date enables Submit and saves the renewed exclusion.
+  await openRowActions(rosterTable(page), "Chloe Martin");
+  await page.getByRole("menuitem", { name: "Change exclusion", exact: true }).click();
+  const renewDrawer = page.getByRole("dialog");
+  await expect(renewDrawer).toBeVisible();
+  await expect(submitButton(renewDrawer)).toBeDisabled();
+  await renewDrawer.getByLabel("Excluded until (UTC)").fill("2999-01-31");
+  await expect(submitButton(renewDrawer)).toBeEnabled();
+  await submitButton(renewDrawer).click();
+  await expect(renewDrawer).toBeHidden();
+  expect(posts).toHaveLength(1);
+  expect(posts[0]!.pathname).toBe(`/api/connectors/entra/roster/${CHLOE_ID}`);
+  expect(posts[0]!.body).toEqual({
+    change: "excluded",
+    reason: "Expired temporary window",
+    expiresOn: "2999-01-31",
+  });
+  await expect(rosterRegion(page)).toContainText("1 checked · 1 excluded");
+  await expect(rosterRegion(page)).not.toContainText("expired exclusion");
+  await expect(rowWith(rosterTable(page), "Chloe Martin").locator('[data-status-form="attention"]')).toHaveCount(0);
 
   // Once all differences are decided and reflected in a clean run, Differences and the banner clear.
   const activeExclusion = { objectId: CHLOE_ID, reason: "Renewed exclusion", expiresOn: "2999-01-31" };

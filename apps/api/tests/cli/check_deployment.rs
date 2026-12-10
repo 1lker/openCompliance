@@ -823,7 +823,10 @@ async fn live_preflight_is_green_on_a_working_install_and_names_each_broken_depe
                         "OPEN_COMPLIANCE_ENTRA_CLIENT_ID",
                         "22222222-2222-2222-2222-222222222222",
                     ),
-                    ("OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE", secret_s.as_str()),
+                    (
+                        "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE",
+                        secret_s.as_str(),
+                    ),
                 ]);
             }
             run(&["check-deployment", "--live"], Some(&db_url), &settings)
