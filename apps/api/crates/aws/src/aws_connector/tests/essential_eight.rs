@@ -433,7 +433,9 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
         page(vec![
             LogGroup {
                 name: CW_LOG_GROUP.to_owned(),
-                arn: Some(format!("arn:aws:logs:{r}:{ACCOUNT}:log-group:{CW_LOG_GROUP}:*")),
+                arn: Some(format!(
+                    "arn:aws:logs:{r}:{ACCOUNT}:log-group:{CW_LOG_GROUP}:*"
+                )),
                 retention_days: Some(90),
                 deletion_protection_enabled: Some(true),
                 kms_key_id: Some(KMS_KEY_ARN.to_owned()),

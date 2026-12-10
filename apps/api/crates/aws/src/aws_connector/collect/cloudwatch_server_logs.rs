@@ -205,7 +205,8 @@ fn evaluate_confirmed_no_server_log_groups(
                 ));
             }
             Ok(instances) => {
-                let (internet_facing, non_internet_facing) = count_running_ec2_by_exposure(instances);
+                let (internet_facing, non_internet_facing) =
+                    count_running_ec2_by_exposure(instances);
                 let mut acc = RegionAccumulator {
                     read_any: true,
                     ..RegionAccumulator::default()
@@ -536,7 +537,13 @@ async fn verify_log_group_forwarding<S: Source>(
         return;
     };
 
-    evaluate_metric_filter_alarms(group_name, ctx.required_alarms, &metric_filters, alarms, acc);
+    evaluate_metric_filter_alarms(
+        group_name,
+        ctx.required_alarms,
+        &metric_filters,
+        alarms,
+        acc,
+    );
 }
 
 async fn evaluate_region_log_groups<S: Source>(
@@ -661,7 +668,9 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
     deadline: Instant,
 ) -> Evaluation {
     let queried_server_log_groups = settings.names(SERVER_LOG_GROUPS.key).unwrap_or_default();
-    let queried_siem_destinations = settings.names(SIEM_DESTINATION_ARNS.key).unwrap_or_default();
+    let queried_siem_destinations = settings
+        .names(SIEM_DESTINATION_ARNS.key)
+        .unwrap_or_default();
     let queried_required_alarms = settings
         .names(REQUIRED_METRIC_FILTER_ALARMS.key)
         .unwrap_or_default();
@@ -712,7 +721,8 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
         let has_running_ec2 = match ec2_map.get(region).copied() {
             Some(Ok(instances)) => {
                 acc.read_any = true;
-                let (internet_facing, non_internet_facing) = count_running_ec2_by_exposure(instances);
+                let (internet_facing, non_internet_facing) =
+                    count_running_ec2_by_exposure(instances);
                 if !checked_add_count(&mut inputs.running_internet_facing_ec2, internet_facing)
                     || !checked_add_count(
                         &mut inputs.running_non_internet_facing_ec2,

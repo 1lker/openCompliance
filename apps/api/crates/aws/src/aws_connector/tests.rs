@@ -176,7 +176,8 @@ struct Fake {
     log_metric_filters: HashMap<(String, String, Option<String>), Answer<Page<LogMetricFilter>>>,
     log_subscription_filters:
         HashMap<(String, String, Option<String>), Answer<Page<LogSubscriptionFilter>>>,
-    cloudwatch_metric_alarms: HashMap<(String, Option<String>), Answer<Page<CloudWatchMetricAlarm>>>,
+    cloudwatch_metric_alarms:
+        HashMap<(String, Option<String>), Answer<Page<CloudWatchMetricAlarm>>>,
     guardduty_detector: HashMap<(String, String), Answer<GuardDutyDetector>>,
     guardduty_coverage:
         HashMap<(String, String, Option<String>), Answer<Page<GuardDutyCoverageResource>>>,
@@ -1247,11 +1248,7 @@ impl Source for Fake {
     ) -> Answer<Page<CloudWatchMetricAlarm>> {
         get(&self.cloudwatch_metric_alarms, &(region.to_owned(), token))
     }
-    async fn guardduty_detector(
-        &self,
-        region: &str,
-        detector: &str,
-    ) -> Answer<GuardDutyDetector> {
+    async fn guardduty_detector(&self, region: &str, detector: &str) -> Answer<GuardDutyDetector> {
         get(
             &self.guardduty_detector,
             &(region.to_owned(), detector.to_owned()),
@@ -5253,11 +5250,7 @@ impl Source for Hanging {
     ) -> Answer<Page<CloudWatchMetricAlarm>> {
         self.0.cloudwatch_metric_alarms(region, token).await
     }
-    async fn guardduty_detector(
-        &self,
-        region: &str,
-        detector: &str,
-    ) -> Answer<GuardDutyDetector> {
+    async fn guardduty_detector(&self, region: &str, detector: &str) -> Answer<GuardDutyDetector> {
         self.0.guardduty_detector(region, detector).await
     }
     async fn guardduty_coverage(

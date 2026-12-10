@@ -100,10 +100,13 @@ async fn s3_get_subresource(
     bucket_region: Option<&str>,
     subresource: &str,
 ) -> Result<String, AwsHttpError> {
-    let creds = session.signing_credentials().await.map_err(|_| AwsHttpError {
-        status: 0,
-        code: None,
-    })?;
+    let creds = session
+        .signing_credentials()
+        .await
+        .map_err(|_| AwsHttpError {
+            status: 0,
+            code: None,
+        })?;
     let mut region = bucket_region
         .filter(|r| !r.is_empty())
         .unwrap_or_else(|| session.home_region())
@@ -481,7 +484,8 @@ mod tests {
             })
         );
 
-        let suspended = r#"<VersioningConfiguration><Status>Suspended</Status></VersioningConfiguration>"#;
+        let suspended =
+            r#"<VersioningConfiguration><Status>Suspended</Status></VersioningConfiguration>"#;
         assert_eq!(
             parse_s3_bucket_versioning_xml(suspended),
             Ok(S3BucketVersioning {
@@ -547,8 +551,7 @@ mod tests {
 
     #[test]
     fn policy_status_xml_parser_requires_valid_boolean() {
-        let private_xml =
-            r#"<PolicyStatus xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><IsPublic>false</IsPublic></PolicyStatus>"#;
+        let private_xml = r#"<PolicyStatus xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><IsPublic>false</IsPublic></PolicyStatus>"#;
         assert_eq!(parse_s3_policy_status_xml(private_xml), Ok(false));
 
         let public_xml = r#"<PolicyStatus><IsPublic>TRUE</IsPublic></PolicyStatus>"#;

@@ -5,11 +5,11 @@ use chrono::{DateTime, Utc};
 
 use super::{
     ACCOUNT, Authorization, CLOUDTRAIL_BUCKET, CallError, CoverageReason, CoverageState, EU,
-    EssentialEightSettings, Fake, Outcome, Page, PasswordStandard, PublicAccessBlock,
-    RuleIdentity, S3Bucket, S3BucketPolicyRead, S3BucketPolicyStatusRead,
-    S3BucketPublicAccessBlockRead, S3BucketVersioning, S3BucketVersioningRead, S3ObjectLock,
-    S3ObjectLockRead, Trail, TrailStatus, US, collect, details, healthy, inline, lease, logging,
-    multi_region_trail, principal, regions, replayed, rules, settled_with,
+    EssentialEightSettings, Fake, Outcome, Page, PasswordStandard, PublicAccessBlock, RuleIdentity,
+    S3Bucket, S3BucketPolicyRead, S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead,
+    S3BucketVersioning, S3BucketVersioningRead, S3ObjectLock, S3ObjectLockRead, Trail, TrailStatus,
+    US, collect, details, healthy, inline, lease, logging, multi_region_trail, principal, regions,
+    replayed, rules, settled_with,
 };
 use crate::aws_connector::essential_eight_settings::{
     CLOUDTRAIL_APPROVED_LOG_ADMIN_PRINCIPALS, CLOUDTRAIL_MIN_RETENTION_DAYS,
@@ -219,7 +219,8 @@ async fn cloudtrail_log_protection_fails_on_log_file_validation_false_and_unprov
 }
 
 #[tokio::test]
-async fn cloudtrail_log_protection_rejects_governance_mode_missing_object_lock_and_short_retention() {
+async fn cloudtrail_log_protection_rejects_governance_mode_missing_object_lock_and_short_retention()
+{
     let settings = cloudtrail_settings();
 
     // GOVERNANCE mode must fail (bypassable via s3:BypassGovernanceRetention).
@@ -472,7 +473,7 @@ async fn cloudtrail_log_protection_enforces_bucket_policy_and_iam_principal_guar
 
 #[tokio::test]
 async fn cloudtrail_log_protection_cross_account_bucket_403_yields_insufficient_evidence_naming_bucket()
-{
+ {
     const ARCHIVE_BUCKET: &str = "central-log-archive-999988887777";
     let settings = cloudtrail_settings();
     let mut fake = cloudtrail_healthy();
@@ -519,7 +520,9 @@ async fn cloudtrail_log_protection_gaps_truncated_pagination_unset_settings_and_
 
     // 1. Missing active covering trail in one Region -> InsufficientEvidence naming the Region.
     let mut missing_region_trail = cloudtrail_healthy();
-    missing_region_trail.trails.insert(US.to_owned(), Ok(Vec::new()));
+    missing_region_trail
+        .trails
+        .insert(US.to_owned(), Ok(Vec::new()));
     let (eval, finished_at) = evaluated(&missing_region_trail, &settings).await;
     assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
     assert!(details(&eval).contains(US));
@@ -545,7 +548,12 @@ async fn cloudtrail_log_protection_gaps_truncated_pagination_unset_settings_and_
     let (eval, finished_at) = evaluated(&stopped, &settings).await;
     assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
     assert_eq!(
-        replay_eval(&stopped, rules::CLOUDTRAIL_LOG_PROTECTION, eval, finished_at),
+        replay_eval(
+            &stopped,
+            rules::CLOUDTRAIL_LOG_PROTECTION,
+            eval,
+            finished_at
+        ),
         Outcome::InsufficientEvidence
     );
 
@@ -594,8 +602,7 @@ async fn cloudtrail_log_protection_gaps_truncated_pagination_unset_settings_and_
     );
 
     // 5. Unset approved_log_admin_principals -> InsufficientEvidence + SettingNotSet.
-    let unset_admins =
-        EssentialEightSettings::defaults().with_cloudtrail_min_retention_days(90);
+    let unset_admins = EssentialEightSettings::defaults().with_cloudtrail_min_retention_days(90);
     let fake = cloudtrail_healthy();
     let (eval, finished_at) = evaluated(&fake, &unset_admins).await;
     assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
@@ -690,14 +697,14 @@ async fn cloudtrail_log_protection_gaps_truncated_pagination_unset_settings_and_
         s3_bucket_name: Some(CLOUDTRAIL_BUCKET.to_owned()),
         cloudwatch_logs_log_group_arn: None,
     };
+    two_regional.status.insert(eu_trail.arn.clone(), logging());
+    two_regional.status.insert(us_trail.arn.clone(), logging());
     two_regional
-        .status
-        .insert(eu_trail.arn.clone(), logging());
+        .trails
+        .insert(EU.to_owned(), Ok(vec![eu_trail]));
     two_regional
-        .status
-        .insert(us_trail.arn.clone(), logging());
-    two_regional.trails.insert(EU.to_owned(), Ok(vec![eu_trail]));
-    two_regional.trails.insert(US.to_owned(), Ok(vec![us_trail]));
+        .trails
+        .insert(US.to_owned(), Ok(vec![us_trail]));
     assert_eq!(
         settled_with(&two_regional, rules::CLOUDTRAIL_LOG_PROTECTION, &settings).await,
         (Outcome::Passed, CoverageState::Complete, Vec::new())

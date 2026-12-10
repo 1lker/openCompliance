@@ -830,7 +830,8 @@ mod tests {
             actions: CLOUDWATCH_LOGS_TAMPER_ACTIONS,
             resources: vec![
                 ProtectedResourceArn::Exact(
-                    "arn:aws:logs:us-east-1:111122223333:log-group:/aws/cloudtrail/audit".to_owned(),
+                    "arn:aws:logs:us-east-1:111122223333:log-group:/aws/cloudtrail/audit"
+                        .to_owned(),
                 ),
                 ProtectedResourceArn::Prefix(
                     "arn:aws:logs:us-east-1:111122223333:log-group:/aws/cloudtrail/audit:"

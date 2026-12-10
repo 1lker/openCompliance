@@ -42,7 +42,9 @@ fn server_log_group(region: &str, name: &str, retention_days: Option<i32>) -> Lo
     LogGroup {
         name: name.to_owned(),
         retention_days,
-        arn: Some(format!("arn:aws:logs:{region}:{ACCOUNT}:log-group:{name}:*")),
+        arn: Some(format!(
+            "arn:aws:logs:{region}:{ACCOUNT}:log-group:{name}:*"
+        )),
         deletion_protection_enabled: Some(true),
         kms_key_id: Some(format!(
             "arn:aws:kms:{region}:{ACCOUNT}:key/12345678-1234-1234-1234-1234567890ab"
@@ -852,13 +854,20 @@ async fn receipts_replay_offline_reject_tampering_and_never_leak_credentials_or_
 
     let mut no_ec2 = server_logs_healthy();
     for region in regions() {
-        no_ec2.ec2_instances.insert((region, None), page(Vec::new()));
+        no_ec2
+            .ec2_instances
+            .insert((region, None), page(Vec::new()));
     }
 
     let cases: [(&str, &Fake, &EssentialEightSettings, Outcome); 7] = [
         ("siem-pass", &siem_pass, &siem_cfg, Outcome::Passed),
         ("alarm-pass", &alarm_pass, &alarm_cfg, Outcome::Passed),
-        ("retention-fail", &retention_fail, &siem_cfg, Outcome::Failed),
+        (
+            "retention-fail",
+            &retention_fail,
+            &siem_cfg,
+            Outcome::Failed,
+        ),
         ("disabled-fail", &disabled_fail, &alarm_cfg, Outcome::Failed),
         (
             "unset-insufficient",
@@ -1022,7 +1031,9 @@ fn parameter_validators_enforce_aws_bounds_and_arn_structure() {
 
     // Metric filter and CloudWatch alarm names.
     assert!(valid_cw_filter_or_alarm_name("UnauthorizedServerEvents"));
-    assert!(valid_cw_filter_or_alarm_name("High Auth Failure Rate (EC2)"));
+    assert!(valid_cw_filter_or_alarm_name(
+        "High Auth Failure Rate (EC2)"
+    ));
     assert!(!valid_cw_filter_or_alarm_name(""));
     assert!(!valid_cw_filter_or_alarm_name("bad:colon"));
     assert!(!valid_cw_filter_or_alarm_name("bad*wildcard"));

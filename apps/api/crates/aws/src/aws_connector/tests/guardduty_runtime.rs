@@ -10,8 +10,7 @@ use super::{
     lease, page, regions, replayed, rules, settled_with,
 };
 use crate::{
-    aws_connector::essential_eight_settings::EssentialEightSettings,
-    connector_contract::portable,
+    aws_connector::essential_eight_settings::EssentialEightSettings, connector_contract::portable,
 };
 
 const LINUX_INSTANCE_ID: &str = "i-0lnx123456789abcd";
@@ -119,8 +118,14 @@ async fn guardduty_runtime_passes_with_healthy_internet_internal_ec2_and_cluster
     assert_eq!(eval.outcome, Outcome::Passed);
     let text = details(&eval);
     assert!(text.contains(&us_det), "missing detector ID: {text}");
-    assert!(text.contains("FLOW_LOGS=ENABLED"), "missing FLOW_LOGS: {text}");
-    assert!(text.contains("DNS_LOGS=ENABLED"), "missing DNS_LOGS: {text}");
+    assert!(
+        text.contains("FLOW_LOGS=ENABLED"),
+        "missing FLOW_LOGS: {text}"
+    );
+    assert!(
+        text.contains("DNS_LOGS=ENABLED"),
+        "missing DNS_LOGS: {text}"
+    );
     assert!(
         text.contains("RUNTIME_MONITORING=ENABLED"),
         "missing RUNTIME_MONITORING: {text}"
@@ -471,8 +476,10 @@ async fn guardduty_runtime_disabled_detector_and_errors_yield_insufficient_evide
 
     // Acceptance 2: Denied GuardDuty ListCoverage -> InsufficientEvidence with MissingPermission.
     let mut fake = healthy();
-    fake.guardduty_coverage
-        .insert((US.to_owned(), us_det.clone(), None), Err(CallError::Denied));
+    fake.guardduty_coverage.insert(
+        (US.to_owned(), us_det.clone(), None),
+        Err(CallError::Denied),
+    );
     let (outcome, state, reasons) = settled_with(
         &fake,
         rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
@@ -485,8 +492,10 @@ async fn guardduty_runtime_disabled_detector_and_errors_yield_insufficient_evide
 
     // Acceptance 2: HTTP 429 throttled GetDetector -> InsufficientEvidence with RateLimit.
     let mut fake = healthy();
-    fake.guardduty_detector
-        .insert((EU.to_owned(), format!("detector-{EU}")), Err(CallError::Throttled));
+    fake.guardduty_detector.insert(
+        (EU.to_owned(), format!("detector-{EU}")),
+        Err(CallError::Throttled),
+    );
     let (outcome, state, reasons) = settled_with(
         &fake,
         rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,

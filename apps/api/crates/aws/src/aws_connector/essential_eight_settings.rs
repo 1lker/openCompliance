@@ -307,9 +307,9 @@ pub(crate) fn email_matches_security_contact_allowlist(email: &str, allowlist: &
 /// Source: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_CreateLogGroup.html
 pub fn valid_cw_log_group_name_or_prefix(value: &str) -> bool {
     (1..=512).contains(&value.len())
-        && value.bytes().all(|b| {
-            b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'/' | b'#')
-        })
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'/' | b'#'))
 }
 
 /// Validates a CloudWatch Logs subscription filter destination ARN or ARN prefix ending in `*`:
@@ -1204,9 +1204,7 @@ impl EssentialEightSettings {
             cloudtrail_log_protection: Settings::defaults(
                 CLOUDTRAIL_LOG_PROTECTION_PARAMS.parameters,
             ),
-            cw_log_group_protection: Settings::defaults(
-                CW_LOG_GROUP_PROTECTION_PARAMS.parameters,
-            ),
+            cw_log_group_protection: Settings::defaults(CW_LOG_GROUP_PROTECTION_PARAMS.parameters),
             cw_server_log_forwarding: Settings::defaults(
                 CW_SERVER_LOG_FORWARDING_PARAMS.parameters,
             ),
@@ -3264,9 +3262,7 @@ impl AccountSecurityContactInputs {
             return !self.populated && self.email_address.is_none();
         }
         if let Some(email) = &self.email_address
-            && (email.is_empty()
-                || email != email.trim()
-                || email != &email.to_ascii_lowercase())
+            && (email.is_empty() || email != email.trim() || email != &email.to_ascii_lowercase())
         {
             return false;
         }
@@ -3441,9 +3437,9 @@ pub(crate) fn cloudtrail_log_protection_outcome(
                 }
                 let narrowed_to_approved = allow.narrowing_arn_sets.iter().any(|set| {
                     !set.is_empty()
-                        && set
-                            .iter()
-                            .all(|arn| vault_principal_is_approved(arn, &inputs.account_id, &approved))
+                        && set.iter().all(|arn| {
+                            vault_principal_is_approved(arn, &inputs.account_id, &approved)
+                        })
                 });
                 if narrowed_to_approved {
                     continue;
@@ -3654,7 +3650,9 @@ pub(crate) struct CloudWatchServerLogsInputs {
 impl CloudWatchServerLogsInputs {
     fn consistent(&self, settings: &Settings) -> bool {
         let expected_groups = settings.names(SERVER_LOG_GROUPS.key).unwrap_or_default();
-        let expected_siem = settings.names(SIEM_DESTINATION_ARNS.key).unwrap_or_default();
+        let expected_siem = settings
+            .names(SIEM_DESTINATION_ARNS.key)
+            .unwrap_or_default();
         let expected_alarms = settings
             .names(REQUIRED_METRIC_FILTER_ALARMS.key)
             .unwrap_or_default();
@@ -3907,8 +3905,10 @@ fn judge_security_findings_triage(judged: &Judged<'_>) -> Option<Outcome> {
     {
         return None;
     }
-    match serde_json::from_value::<JudgedPayload<SecurityFindingsTriageInputs>>(judged.judged.clone())
-        .ok()?
+    match serde_json::from_value::<JudgedPayload<SecurityFindingsTriageInputs>>(
+        judged.judged.clone(),
+    )
+    .ok()?
     {
         JudgedPayload::Unreadable { call } => {
             (!call.is_empty()).then_some(Outcome::InsufficientEvidence)

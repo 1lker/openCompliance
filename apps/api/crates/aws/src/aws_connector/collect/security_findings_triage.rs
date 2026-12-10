@@ -658,7 +658,10 @@ pub(crate) fn evaluate_security_findings_triage(
             }
         }
 
-        let services = match (region_read.guardduty_active, region_read.security_hub_active) {
+        let services = match (
+            region_read.guardduty_active,
+            region_read.security_hub_active,
+        ) {
             (true, true) => "GuardDuty and Security Hub active",
             (true, false) => "GuardDuty active (Security Hub disabled)",
             (false, true) => "Security Hub active (GuardDuty disabled)",

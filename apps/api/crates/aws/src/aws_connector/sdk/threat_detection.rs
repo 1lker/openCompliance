@@ -98,7 +98,9 @@ impl TokenBucket {
     /// Reserves one request token at `now` and returns the duration the caller must wait before
     /// sending the request. Never returns a negative or NaN duration.
     fn reserve(&mut self, now: Instant) -> Duration {
-        let elapsed = now.saturating_duration_since(self.last_refill).as_secs_f64();
+        let elapsed = now
+            .saturating_duration_since(self.last_refill)
+            .as_secs_f64();
         if elapsed > 0.0 && elapsed.is_finite() {
             self.tokens = (self.tokens + elapsed * self.rate_per_sec).min(self.burst);
             self.last_refill = now;
@@ -222,7 +224,8 @@ fn parse_guardduty_detector(
     let mut features = Vec::with_capacity(output.features().len());
     for feat in output.features() {
         let name = named(feat.name().map(|n| n.as_str()))?;
-        let mut additional_configuration = Vec::with_capacity(feat.additional_configuration().len());
+        let mut additional_configuration =
+            Vec::with_capacity(feat.additional_configuration().len());
         for cfg in feat.additional_configuration() {
             let cfg_name = named(cfg.name().map(|n| n.as_str()))?;
             additional_configuration.push(GuardDutyAdditionalConfig {
@@ -876,12 +879,23 @@ mod tests {
         assert_eq!(page.items[0].resource_id, "i-0abc123");
         assert_eq!(page.items[0].resource_type.as_deref(), Some("EC2"));
         assert_eq!(page.items[0].agent_version.as_deref(), Some("1.9.1"));
-        assert_eq!(page.items[0].updated_at, DateTime::from_timestamp(1_796_558_400, 0));
+        assert_eq!(
+            page.items[0].updated_at,
+            DateTime::from_timestamp(1_796_558_400, 0)
+        );
         assert_eq!(page.items[1].resource_id, "prod-eks");
         assert_eq!(page.items[1].agent_version.as_deref(), Some("1.5.0"));
-        assert_eq!(page.items[1].issue.as_deref(), Some("Addon version outdated"));
+        assert_eq!(
+            page.items[1].issue.as_deref(),
+            Some("Addon version outdated")
+        );
         assert_eq!(page.items[2].resource_id, "prod-ecs");
-        assert!(!page.items.iter().any(|r| r.resource_id.contains("111122223333")));
+        assert!(
+            !page
+                .items
+                .iter()
+                .any(|r| r.resource_id.contains("111122223333"))
+        );
 
         let unnamed = ListCoverageOutput::builder()
             .resources(CoverageResource::builder().build())
@@ -1011,9 +1025,17 @@ mod tests {
                     .product_name("GuardDuty")
                     .title("Backdoor detected")
                     .types("TTPs/Command and Control")
-                    .severity(Severity::builder().label(SeverityLabel::from("HIGH")).build())
+                    .severity(
+                        Severity::builder()
+                            .label(SeverityLabel::from("HIGH"))
+                            .build(),
+                    )
                     .record_state(RecordState::from("ACTIVE"))
-                    .workflow(Workflow::builder().status(WorkflowStatus::from("NEW")).build())
+                    .workflow(
+                        Workflow::builder()
+                            .status(WorkflowStatus::from("NEW"))
+                            .build(),
+                    )
                     .resources(
                         SecurityHubResource::builder()
                             .id("arn:aws:ec2:us-east-1:111122223333:instance/i-0abc123")
@@ -1028,9 +1050,17 @@ mod tests {
                     .id("sh-cspm-1")
                     .product_name("Security Hub")
                     .compliance(Compliance::builder().security_control_id("S3.8").build())
-                    .severity(Severity::builder().label(SeverityLabel::from("HIGH")).build())
+                    .severity(
+                        Severity::builder()
+                            .label(SeverityLabel::from("HIGH"))
+                            .build(),
+                    )
                     .record_state(RecordState::from("ACTIVE"))
-                    .workflow(Workflow::builder().status(WorkflowStatus::from("NEW")).build())
+                    .workflow(
+                        Workflow::builder()
+                            .status(WorkflowStatus::from("NEW"))
+                            .build(),
+                    )
                     .created_at("bad-date")
                     .build(),
             )
@@ -1118,9 +1148,8 @@ mod tests {
 
     #[test]
     fn guardduty_probe_error_classification_is_strict() {
-        let err = |code: &str| {
-            ListCoverageError::generic(ErrorMetadata::builder().code(code).build())
-        };
+        let err =
+            |code: &str| ListCoverageError::generic(ErrorMetadata::builder().code(code).build());
         assert_eq!(
             granted_or_not_found(&err("BadRequestException"), GUARDDUTY_MISSING_DETECTOR),
             Ok(())

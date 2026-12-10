@@ -468,7 +468,10 @@ mod tests {
         .unwrap();
         assert_eq!(retry_attempts, 3);
         assert_eq!(retry_sleeps, 2);
-        assert_eq!(recovered.email_address.as_deref(), Some("secops@example.com"));
+        assert_eq!(
+            recovered.email_address.as_deref(),
+            Some("secops@example.com")
+        );
         assert!(recovered.name_present);
         assert!(recovered.phone_number_present);
     }

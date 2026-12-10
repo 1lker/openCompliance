@@ -114,7 +114,12 @@ async fn assess_log_bucket<S: Source>(
     .await
     {
         Err(error) => {
-            gaps.push(bucket_gap(S3_OBJECT_LOCK_CALL, bucket, cross_account, error));
+            gaps.push(bucket_gap(
+                S3_OBJECT_LOCK_CALL,
+                bucket,
+                cross_account,
+                error,
+            ));
             ("unread".to_owned(), "unread".to_owned())
         }
         Ok(S3ObjectLockRead::BucketNotFound) => {
@@ -181,36 +186,32 @@ async fn assess_log_bucket<S: Source>(
     };
 
     // 2. S3 Bucket Versioning (must be Status == Enabled).
-    let (versioning_desc, mfa_delete_desc) = match by(
-        deadline,
-        source.s3_bucket_versioning(bucket, bucket_region),
-    )
-    .await
-    {
-        Err(error) => {
-            gaps.push(bucket_gap(S3_VERSIONING_CALL, bucket, cross_account, error));
-            ("unread".to_owned(), "unread".to_owned())
-        }
-        Ok(S3BucketVersioningRead::BucketNotFound) => {
-            unproven.push(format!(
-                "S3 bucket {bucket} returned NoSuchBucket when reading versioning status."
-            ));
-            ("bucket_not_found".to_owned(), "unknown".to_owned())
-        }
-        Ok(S3BucketVersioningRead::Configured(v)) => {
-            let status_norm = v.status.as_deref().map(normalize_token);
-            if status_norm.as_deref() != Some("enabled") {
-                unconditional_failures.push(format!(
-                    "S3 bucket {bucket} versioning status is {} instead of Enabled.",
-                    v.status.as_deref().unwrap_or("not enabled")
-                ));
+    let (versioning_desc, mfa_delete_desc) =
+        match by(deadline, source.s3_bucket_versioning(bucket, bucket_region)).await {
+            Err(error) => {
+                gaps.push(bucket_gap(S3_VERSIONING_CALL, bucket, cross_account, error));
+                ("unread".to_owned(), "unread".to_owned())
             }
-            (
-                v.status.unwrap_or_else(|| "Disabled".to_owned()),
-                v.mfa_delete.unwrap_or_else(|| "Disabled".to_owned()),
-            )
-        }
-    };
+            Ok(S3BucketVersioningRead::BucketNotFound) => {
+                unproven.push(format!(
+                    "S3 bucket {bucket} returned NoSuchBucket when reading versioning status."
+                ));
+                ("bucket_not_found".to_owned(), "unknown".to_owned())
+            }
+            Ok(S3BucketVersioningRead::Configured(v)) => {
+                let status_norm = v.status.as_deref().map(normalize_token);
+                if status_norm.as_deref() != Some("enabled") {
+                    unconditional_failures.push(format!(
+                        "S3 bucket {bucket} versioning status is {} instead of Enabled.",
+                        v.status.as_deref().unwrap_or("not enabled")
+                    ));
+                }
+                (
+                    v.status.unwrap_or_else(|| "Disabled".to_owned()),
+                    v.mfa_delete.unwrap_or_else(|| "Disabled".to_owned()),
+                )
+            }
+        };
 
     // 3. S3 Bucket Block Public Access (all 4 flags must be true).
     let bpa_desc = match by(
@@ -324,9 +325,7 @@ async fn assess_log_bucket<S: Source>(
                         ));
                     }
                     for finding in guard.unauthorized {
-                        policy_auth_failures.push(format!(
-                            "S3 bucket {bucket} policy {finding}."
-                        ));
+                        policy_auth_failures.push(format!("S3 bucket {bucket} policy {finding}."));
                     }
                     for finding in guard.unjudged {
                         unproven.push(format!("S3 bucket {bucket} policy {finding}."));
@@ -450,7 +449,10 @@ pub(crate) async fn cloudtrail_log_protection<S: Source>(
             continue;
         }
         let (cross_account, bucket_region) = match owned_buckets.get(&bucket_norm) {
-            Some(region) => (false, region.as_deref().or(Some(trail.home_region.as_str()))),
+            Some(region) => (
+                false,
+                region.as_deref().or(Some(trail.home_region.as_str())),
+            ),
             None => (s3_list_error.is_none(), Some(trail.home_region.as_str())),
         };
         let assessment = assess_log_bucket(
@@ -808,10 +810,8 @@ pub(crate) async fn cloudtrail_log_protection<S: Source>(
             "Test settings",
         ));
         if eval.outcome == Outcome::InsufficientEvidence {
-            eval = eval.setting_not_set(
-                observed_any,
-                [CLOUDTRAIL_APPROVED_LOG_ADMIN_PRINCIPALS.key],
-            );
+            eval =
+                eval.setting_not_set(observed_any, [CLOUDTRAIL_APPROVED_LOG_ADMIN_PRINCIPALS.key]);
         }
     }
 

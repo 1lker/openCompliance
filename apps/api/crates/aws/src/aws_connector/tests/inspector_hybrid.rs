@@ -340,11 +340,7 @@ async fn inspector_pending_undocumented_omitted_scan_mode_or_disabled_yields_ins
 {
     let cases: &[(&str, Option<&str>, Option<&str>)] = &[
         ("hybrid pending", Some("EC2_HYBRID"), Some("PENDING")),
-        (
-            "ssm pending",
-            Some("EC2_SSM_AGENT_BASED"),
-            Some("PENDING"),
-        ),
+        ("ssm pending", Some("EC2_SSM_AGENT_BASED"), Some("PENDING")),
         (
             "undocumented mode",
             Some("EC2_AGENTLESS_V3"),
@@ -818,9 +814,10 @@ async fn inspector_api_errors_throttling_and_truncated_list_coverage_yield_insuf
     );
 
     let mut truncated_throttled = paged_ok.clone();
-    truncated_throttled
-        .inspector_coverage
-        .insert((US.to_owned(), Some("page-2".to_owned())), Err(CallError::Throttled));
+    truncated_throttled.inspector_coverage.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        Err(CallError::Throttled),
+    );
     assert_eq!(
         settled_with(
             &truncated_throttled,
@@ -843,8 +840,12 @@ async fn inspector_api_errors_throttling_and_truncated_list_coverage_yield_insuf
             next: Some("page-2".to_owned()),
         }),
     );
-    let (loop_outcome, loop_state, loop_reasons) =
-        settled_with(&truncated_loop, rules::INSPECTOR_SCANNING_COVERAGE, &defaults).await;
+    let (loop_outcome, loop_state, loop_reasons) = settled_with(
+        &truncated_loop,
+        rules::INSPECTOR_SCANNING_COVERAGE,
+        &defaults,
+    )
+    .await;
     assert_eq!(loop_outcome, Outcome::InsufficientEvidence);
     assert_eq!(loop_state, CoverageState::Partial);
     assert_eq!(loop_reasons, vec![CoverageReason::SourceUnavailable]);

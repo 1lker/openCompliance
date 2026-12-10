@@ -131,7 +131,12 @@ fn format_coverage_metadata(res: &GuardDutyCoverageResource) -> String {
     {
         parts.push(format!("agentVersion={version}"));
     }
-    if let Some(issue) = res.issue.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(issue) = res
+        .issue
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         parts.push(format!("issue=\"{issue}\""));
     }
     if let Some(updated_at) = res.updated_at {
@@ -290,7 +295,8 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
         let mut info = Vec::new();
         let mut read_any = read_any_detector;
 
-        let ec2_state: Option<RegionEc2Inventory<'_>> = match ec2_map.get(region.as_str()).copied() {
+        let ec2_state: Option<RegionEc2Inventory<'_>> = match ec2_map.get(region.as_str()).copied()
+        {
             Some(Ok(instances)) => {
                 read_any = true;
                 let (internet_facing, non_internet_facing) =

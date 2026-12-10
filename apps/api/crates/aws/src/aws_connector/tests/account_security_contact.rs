@@ -72,7 +72,10 @@ async fn populated_security_contact_passes_without_allowlist_and_records_evidenc
     assert!(eval.coverage.reasons().is_empty());
 
     let detail = details(&eval);
-    assert!(detail.contains("AlternateContactType: SECURITY"), "{detail}");
+    assert!(
+        detail.contains("AlternateContactType: SECURITY"),
+        "{detail}"
+    );
     assert!(detail.contains("Title: Security Operations"), "{detail}");
     assert!(
         detail.contains("EmailAddress: security@example.com"),
@@ -110,8 +113,8 @@ async fn allowlist_matches_exact_email_and_domain_and_fails_mismatch_or_suffix_b
     fake.security_alternate_contact = Ok(Some(populated_contact("  CISO@Example.COM ")));
 
     // Exact email match (case-insensitive normalization).
-    let exact = EssentialEightSettings::defaults()
-        .with_approved_security_contacts(&["ciso@example.com"]);
+    let exact =
+        EssentialEightSettings::defaults().with_approved_security_contacts(&["ciso@example.com"]);
     let (exact_eval, exact_finished) = evaluate_contact(&fake, &exact).await;
     assert_eq!(exact_eval.outcome, Outcome::Passed);
     assert!(
@@ -131,8 +134,8 @@ async fn allowlist_matches_exact_email_and_domain_and_fails_mismatch_or_suffix_b
     verify_offline_bundle(&exact_check);
 
     // Exact @domain.tld match (case-insensitive normalization).
-    let domain = EssentialEightSettings::defaults()
-        .with_approved_security_contacts(&["@EXAMPLE.COM"]);
+    let domain =
+        EssentialEightSettings::defaults().with_approved_security_contacts(&["@EXAMPLE.COM"]);
     let (domain_eval, domain_finished) = evaluate_contact(&fake, &domain).await;
     assert_eq!(domain_eval.outcome, Outcome::Passed);
     let domain_check = collect::recorded(
@@ -375,8 +378,8 @@ async fn denied_throttled_and_server_errors_return_insufficient_evidence_never_p
 #[tokio::test]
 async fn offline_replay_rejects_tampering_and_re_evaluates_allowlist_changes() {
     let fake = healthy();
-    let settings = EssentialEightSettings::defaults()
-        .with_approved_security_contacts(&["@example.com"]);
+    let settings =
+        EssentialEightSettings::defaults().with_approved_security_contacts(&["@example.com"]);
     let (eval, finished_at) = evaluate_contact(&fake, &settings).await;
     assert_eq!(eval.outcome, Outcome::Passed);
 

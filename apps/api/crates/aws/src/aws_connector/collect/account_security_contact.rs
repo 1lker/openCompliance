@@ -128,9 +128,7 @@ pub(crate) async fn account_security_contact<S: Source>(
         missing_fields.push("Title");
     }
 
-    let email_valid = email_norm
-        .as_deref()
-        .is_some_and(is_valid_contact_email);
+    let email_valid = email_norm.as_deref().is_some_and(is_valid_contact_email);
     let populated = missing_fields.is_empty() && email_valid;
 
     let inputs = AccountSecurityContactInputs {
@@ -152,7 +150,9 @@ pub(crate) async fn account_security_contact<S: Source>(
     let allowlist_sentence = match allowlist {
         None => "Allowlist: not configured (any populated SECURITY alternate contact accepted).",
         Some(names) => match email_norm.as_deref() {
-            Some(email) if email_valid && email_matches_security_contact_allowlist(email, names) => {
+            Some(email)
+                if email_valid && email_matches_security_contact_allowlist(email, names) =>
+            {
                 "Allowlist: EmailAddress matched approved_security_contacts."
             }
             Some(_) if email_valid => {

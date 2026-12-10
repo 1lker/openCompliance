@@ -319,13 +319,12 @@ fn xml_unescape(text: &str) -> Result<String, ()> {
                 let Some(rest) = other.strip_prefix('#') else {
                     return Err(());
                 };
-                let code = if let Some(hex) =
-                    rest.strip_prefix('x').or_else(|| rest.strip_prefix('X'))
-                {
-                    u32::from_str_radix(hex, 16).map_err(|_| ())?
-                } else {
-                    rest.parse::<u32>().map_err(|_| ())?
-                };
+                let code =
+                    if let Some(hex) = rest.strip_prefix('x').or_else(|| rest.strip_prefix('X')) {
+                        u32::from_str_radix(hex, 16).map_err(|_| ())?
+                    } else {
+                        rest.parse::<u32>().map_err(|_| ())?
+                    };
                 let ch = char::from_u32(code).ok_or(())?;
                 out.push(ch);
             }
@@ -622,7 +621,8 @@ fn parse_describe_alarms_xml(xml: &str) -> Result<Page<CloudWatchMetricAlarm>, C
         });
     };
 
-    let next = xml_direct_raw_token(result_inner, "NextToken").map_err(|()| CallError::Unavailable)?;
+    let next =
+        xml_direct_raw_token(result_inner, "NextToken").map_err(|()| CallError::Unavailable)?;
     let mut items = Vec::new();
     for alarms_xml in xml_direct_children(result_inner, "MetricAlarms")
         .map_err(|()| CallError::Unavailable)?
@@ -1038,7 +1038,10 @@ mod tests {
         );
         // Invalid boolean in ActionsEnabled.
         let bad_bool = "<DescribeAlarmsResponse><DescribeAlarmsResult><MetricAlarms><member><AlarmName>X</AlarmName><ActionsEnabled>maybe</ActionsEnabled></member></MetricAlarms></DescribeAlarmsResult></DescribeAlarmsResponse>";
-        assert_eq!(parse_describe_alarms_xml(bad_bool), Err(CallError::Unavailable));
+        assert_eq!(
+            parse_describe_alarms_xml(bad_bool),
+            Err(CallError::Unavailable)
+        );
         // Missing AlarmName.
         let missing_name = "<DescribeAlarmsResponse><DescribeAlarmsResult><MetricAlarms><member><ActionsEnabled>true</ActionsEnabled></member></MetricAlarms></DescribeAlarmsResult></DescribeAlarmsResponse>";
         assert_eq!(

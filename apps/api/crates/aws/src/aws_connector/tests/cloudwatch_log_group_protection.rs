@@ -36,7 +36,9 @@ fn protected_group(region: &str, name: &str, retention_days: Option<i32>) -> Log
     LogGroup {
         name: name.to_owned(),
         retention_days,
-        arn: Some(format!("arn:aws:logs:{region}:{ACCOUNT}:log-group:{name}:*")),
+        arn: Some(format!(
+            "arn:aws:logs:{region}:{ACCOUNT}:log-group:{name}:*"
+        )),
         deletion_protection_enabled: Some(true),
         kms_key_id: Some(LOG_KMS_KEY.to_owned()),
     }
@@ -427,7 +429,8 @@ async fn cloudwatch_log_group_protection_enforces_iam_principal_guard() {
 }
 
 #[tokio::test]
-async fn cloudwatch_log_group_protection_missing_params_gaps_truncated_paging_and_tamper_detection() {
+async fn cloudwatch_log_group_protection_missing_params_gaps_truncated_paging_and_tamper_detection()
+{
     let settings = cw_log_group_settings();
 
     // 1. Unset security_log_group_prefixes with zero CloudTrail-linked log groups -> InsufficientEvidence + SettingNotSet.
@@ -435,7 +438,9 @@ async fn cloudwatch_log_group_protection_missing_params_gaps_truncated_paging_an
     let mut trail = multi_region_trail();
     trail.cloudwatch_logs_log_group_arn = None;
     for region in regions() {
-        no_ct_log_group.trails.insert(region, Ok(vec![trail.clone()]));
+        no_ct_log_group
+            .trails
+            .insert(region, Ok(vec![trail.clone()]));
     }
     let unset_prefixes = EssentialEightSettings::defaults()
         .with_cw_log_group_min_retention_days(90)
@@ -634,7 +639,11 @@ async fn cloudwatch_log_group_protection_missing_params_gaps_truncated_paging_an
     let mut tampered = serde_json::to_value(&check).unwrap();
     tampered["outcome"] = serde_json::Value::String("passed".to_owned());
     assert!(
-        replayed(tampered, rules::CLOUDWATCH_LOG_GROUP_PROTECTION.check_prefix).is_err(),
+        replayed(
+            tampered,
+            rules::CLOUDWATCH_LOG_GROUP_PROTECTION.check_prefix
+        )
+        .is_err(),
         "offline replay must reject a tampered outcome"
     );
 }

@@ -9,9 +9,8 @@ use super::{
     details, healthy, lease, page, regions, replayed, rules, settled_with,
 };
 use crate::aws_connector::essential_eight_settings::{
-    CRITICAL_TRIAGE_SLA_HOURS, EssentialEightSettings, HIGH_TRIAGE_SLA_HOURS,
-    LOW_TRIAGE_SLA_HOURS, MEDIUM_TRIAGE_SLA_HOURS, SECURITYHUB_THREAT_PRODUCTS,
-    TRIAGE_MIN_SEVERITY,
+    CRITICAL_TRIAGE_SLA_HOURS, EssentialEightSettings, HIGH_TRIAGE_SLA_HOURS, LOW_TRIAGE_SLA_HOURS,
+    MEDIUM_TRIAGE_SLA_HOURS, SECURITYHUB_THREAT_PRODUCTS, TRIAGE_MIN_SEVERITY,
 };
 
 fn triage_settings() -> EssentialEightSettings {
@@ -370,7 +369,8 @@ async fn security_findings_triage_fails_on_overdue_guardduty_and_security_hub_fi
 }
 
 #[tokio::test]
-async fn security_findings_triage_batches_guardduty_get_findings_at_50_and_applies_product_filter() {
+async fn security_findings_triage_batches_guardduty_get_findings_at_50_and_applies_product_filter()
+{
     let mut fake = healthy();
     let us_det = format!("detector-{US}");
     let settings = triage_settings().with_securityhub_threat_products(&["GuardDuty", "Macie"]);
@@ -437,7 +437,10 @@ async fn security_findings_triage_batches_guardduty_get_findings_at_50_and_appli
     let (eval, finished_at) = evaluated(&fake, &settings).await;
     assert_eq!(eval.outcome, Outcome::Failed);
     let text = details(&eval);
-    assert!(text.contains("gd-f-119"), "missing 3rd-batch finding: {text}");
+    assert!(
+        text.contains("gd-f-119"),
+        "missing 3rd-batch finding: {text}"
+    );
     assert!(
         !text.contains("sh-inspector-ignored"),
         "non-matching product must be excluded: {text}"
@@ -505,9 +508,15 @@ async fn security_findings_triage_unset_settings_disabled_services_and_errors_ne
     let (eval, finished_at) = evaluated(&fake, &defaults).await;
     assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
     assert!(eval.blocking_settings.contains(&TRIAGE_MIN_SEVERITY.key));
-    assert!(eval.blocking_settings.contains(&CRITICAL_TRIAGE_SLA_HOURS.key));
+    assert!(
+        eval.blocking_settings
+            .contains(&CRITICAL_TRIAGE_SLA_HOURS.key)
+    );
     assert!(eval.blocking_settings.contains(&HIGH_TRIAGE_SLA_HOURS.key));
-    assert!(eval.blocking_settings.contains(&MEDIUM_TRIAGE_SLA_HOURS.key));
+    assert!(
+        eval.blocking_settings
+            .contains(&MEDIUM_TRIAGE_SLA_HOURS.key)
+    );
     assert!(eval.blocking_settings.contains(&LOW_TRIAGE_SLA_HOURS.key));
     let check = collect::result(
         ACCOUNT,
@@ -550,7 +559,13 @@ async fn security_findings_triage_unset_settings_disabled_services_and_errors_ne
         .with_critical_triage_sla_hours(4)
         .with_high_triage_sla_hours(24);
     assert_eq!(
-        settled_with(&overdue_fake, rules::SECURITY_FINDINGS_TIMELY_TRIAGE, &no_min).await.0,
+        settled_with(
+            &overdue_fake,
+            rules::SECURITY_FINDINGS_TIMELY_TRIAGE,
+            &no_min
+        )
+        .await
+        .0,
         Outcome::InsufficientEvidence
     );
 
@@ -632,8 +647,10 @@ async fn security_findings_triage_unset_settings_disabled_services_and_errors_ne
 
     // Acceptance 2: Denied GuardDuty ListFindings -> InsufficientEvidence (MissingPermission).
     let mut fake = healthy();
-    fake.guardduty_finding_ids
-        .insert((US.to_owned(), us_det.clone(), None), Err(CallError::Denied));
+    fake.guardduty_finding_ids.insert(
+        (US.to_owned(), us_det.clone(), None),
+        Err(CallError::Denied),
+    );
     assert_eq!(
         settled_with(&fake, rules::SECURITY_FINDINGS_TIMELY_TRIAGE, &settings).await,
         (
