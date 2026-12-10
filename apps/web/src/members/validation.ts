@@ -5,7 +5,7 @@ import {
 } from "./transport";
 
 export type MemberDraft = {
-  memberId: string;
+  memberId?: string;
   displayName: string;
   contactEmail: string;
   role: string | undefined;
@@ -14,10 +14,12 @@ export type MemberDraft = {
   oidcSubject: string;
 };
 
+export type AddMemberDraft = Omit<MemberDraft, "memberId">;
+
 export type MemberFieldErrors = Partial<Record<keyof MemberDraft, string>>;
 
-export const emptyDraft: MemberDraft = {
-  memberId: "", displayName: "", contactEmail: "", role: undefined, presets: DEFAULT_OPERATOR_PRESETS, oidcSubject: "",
+export const emptyDraft: AddMemberDraft = {
+  displayName: "", contactEmail: "", role: undefined, presets: DEFAULT_OPERATOR_PRESETS, oidcSubject: "",
 };
 
 function hasControl(value: string) {
@@ -27,14 +29,18 @@ function hasControl(value: string) {
   });
 }
 
+export function validateDraft(draft: MemberDraft & { memberId: string }, method: SignInMethod):
+  { input: NewMember & { newMemberId: string }; errors?: undefined } | { input?: undefined; errors: MemberFieldErrors };
+export function validateDraft(draft: MemberDraft, method: SignInMethod):
+  { input: NewMember; errors?: undefined } | { input?: undefined; errors: MemberFieldErrors };
 export function validateDraft(draft: MemberDraft, method: SignInMethod):
   { input: NewMember; errors?: undefined } | { input?: undefined; errors: MemberFieldErrors } {
   const errors: MemberFieldErrors = {};
-  const memberId = draft.memberId.trim();
+  const memberId = draft.memberId?.trim();
   const displayName = draft.displayName.trim();
   const contactEmail = draft.contactEmail.trim();
   const subject = draft.oidcSubject.trim();
-  if (!isValidId(memberId)) {
+  if (draft.memberId !== undefined && (!memberId || !isValidId(memberId))) {
     errors.memberId = "Use up to 64 lowercase letters, digits, hyphens or underscores.";
   }
   if (!displayName || hasControl(displayName) || [...displayName].length > TITLE_MAX) {
@@ -44,7 +50,7 @@ export function validateDraft(draft: MemberDraft, method: SignInMethod):
     errors.contactEmail = "Enter an email address such as name@example.com, or leave it empty.";
   }
   if (!draft.role || !(draft.role in memberRoles)) errors.role = "Choose a role.";
-  if (draft.role === "operator" && !draft.presets.length) errors.presets = "Choose at least one preset.";
+  if (draft.role === "operator" && !draft.presets.length) errors.presets = "Choose at least one permission.";
   if (method === "oidc" && (!subject || new TextEncoder().encode(subject).length > OIDC_SUBJECT_MAX_BYTES
     || !/^[\x21-\x7e]+$/.test(subject))) {
     errors.oidcSubject = "Enter the subject your identity provider sends for this person.";
@@ -52,7 +58,7 @@ export function validateDraft(draft: MemberDraft, method: SignInMethod):
   if (Object.keys(errors).length) return { errors };
   return {
     input: {
-      newMemberId: memberId,
+      ...(memberId ? { newMemberId: memberId } : {}),
       displayName,
       contactEmail: contactEmail || null,
       role: draft.role as MemberRole,

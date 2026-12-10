@@ -18,6 +18,7 @@ import {
   ContentStack,
   InlineRow,
   MachineText,
+  PageFailure,
   Region,
   RegisterTable,
   Rows,
@@ -82,12 +83,11 @@ export function PageNotice({
 }) {
   if (refreshFailure) {
     return (
-      <Banner
-        status="warning"
-        role="status"
+      <PageFailure
+        kind="refresh"
         title="Azure DevOps data could not be refreshed"
-        description={<>Showing results loaded at <DateText value={refreshFailure.loadedAt} withTime />.</>}
-        endContent={<Button label="Retry" onClick={refreshFailure.retry} />}
+        loadedAt={refreshFailure.loadedAt}
+        onRetry={refreshFailure.retry}
       />
     );
   }
@@ -580,12 +580,11 @@ export function EmergencyChangesSection({
         ) : settingsState === "loading" ? (
           <RegionSkeleton label="Loading emergency-change settings" rows={2} />
         ) : settingsState === "error" ? (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Emergency-change settings could not be loaded"
             description="The emergency-change label and retrospective approval window could not be read from the test catalogue."
-            endContent={<Button label="Retry" onClick={onRetrySettings} />}
+            onRetry={onRetrySettings}
           />
         ) : (
           <RegisterTable

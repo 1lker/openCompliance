@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -10,7 +9,8 @@ import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadA
 import { BODY_LIMIT_1K } from "./shared/limits";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 import { useActionToast } from "./ui/feedback";
-import { Actions, ContentStack, PageHeaderMenu, Region, TightStack } from "./ui/layout";
+import { Actions, ContentStack, PageFailure, PageHeaderMenu, Region, TightStack } from "./ui/layout";
+import { RegionSkeleton } from "./ui/states/PageSkeleton";
 import { signInErrorNotice, type SignInErrorNotice } from "./workspace-session/signInError";
 
 export function EvidenceSignIn({
@@ -44,18 +44,15 @@ export function EvidenceSignIn({
   return (
     <ContentStack as={showHeading ? "section" : "div"}>
       {showHeading && <Heading level={2}>Sign in to view evidence</Heading>}
-      {method === "loading" && <Spinner label="Loading sign-in options" />}
+      {method === "loading" && <RegionSkeleton label="Loading sign-in options" rows={2} />}
       {method === "unavailable" && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load sign-in options."
-          endContent={(
-            <Button label="Retry" onClick={() => {
-              setMethod("loading");
-              setAttempt((previous) => previous + 1);
-            }} />
-          )}
+          onRetry={() => {
+            setMethod("loading");
+            setAttempt((previous) => previous + 1);
+          }}
         />
       )}
       {method === "oidc" && <OidcSignIn headingLevel={sectionLevel} returnTo={returnTo} />}

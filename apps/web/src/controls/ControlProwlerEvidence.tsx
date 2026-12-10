@@ -27,6 +27,7 @@ import {
   InlineRow,
   ItemLines,
   MachineText,
+  PageFailure,
   Region,
   RowWithAction,
   TightStack,
@@ -287,9 +288,8 @@ export default function ControlProwlerEvidence({
       )}
 
       {vm.findingsState.kind === "scope_unavailable" && (
-        <Banner
-          status="warning"
-          role="alert"
+        <PageFailure
+          kind="denied"
           title="Prowler scanner results unavailable in this scope."
           description={
             vm.findingsState.reason === "unauthorized"
@@ -302,17 +302,10 @@ export default function ControlProwlerEvidence({
       )}
 
       {vm.findingsState.kind === "error" && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title={vm.findingsState.message}
-          endContent={
-            <Button
-              label="Retry"
-              variant="secondary"
-              onClick={() => void vm.loadFindings(null)}
-            />
-          }
+          onRetry={() => void vm.loadFindings(null)}
         />
       )}
 
@@ -404,17 +397,10 @@ export default function ControlProwlerEvidence({
               )}
 
               {vm.findingsState.kind === "ready" && vm.findingsState.pagingStatus === "error" && (
-                <Banner
-                  status="error"
-                  role="alert"
+                <PageFailure
+                  kind="load"
                   title="Could not load Prowler scan findings."
-                  endContent={
-                    <Button
-                      label="Retry"
-                      variant="secondary"
-                      onClick={vm.retryFindingsPage}
-                    />
-                  }
+                  onRetry={vm.retryFindingsPage}
                 />
               )}
 
@@ -535,17 +521,10 @@ export default function ControlProwlerEvidence({
       )}
 
       {vm.listState.kind === "error" && vm.findingsState.kind !== "error" && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title={vm.listState.message}
-          endContent={
-            <Button
-              label="Retry"
-              variant="secondary"
-              onClick={() => void vm.load(null)}
-            />
-          }
+          onRetry={() => void vm.load(null)}
         />
       )}
 
@@ -726,18 +705,17 @@ export default function ControlProwlerEvidence({
           ) : null}
 
           {vm.listState.pagingStatus === "error" && (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind="load"
               title="Could not load older Prowler scanner results."
-              endContent={
+              action={(
                 <Button
                   label="Retry"
                   variant="secondary"
                   isDisabled={formOpen}
                   onClick={() => void vm.load(nextBefore)}
                 />
-              }
+              )}
             />
           )}
 
@@ -784,21 +762,14 @@ export default function ControlProwlerEvidence({
           )}
 
           {vm.verificationState.kind === "error" && (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind="load"
               title={vm.verificationState.message}
-              endContent={vm.verificationState.retryable ? (
-                <Button
-                  label="Retry"
-                  variant="secondary"
-                  onClick={() => {
-                    if (vm.verificationState.kind === "error") {
-                      void vm.openVerification(vm.verificationState.finding);
-                    }
-                  }}
-                />
-              ) : undefined}
+              onRetry={vm.verificationState.retryable ? () => {
+                if (vm.verificationState.kind === "error") {
+                  void vm.openVerification(vm.verificationState.finding);
+                }
+              } : undefined}
             />
           )}
 

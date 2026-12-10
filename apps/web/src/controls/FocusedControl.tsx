@@ -11,7 +11,7 @@ import { ApiError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
-import { Actions, ContentStack, Page } from "../ui/layout";
+import { Actions, ContentStack, Page, PageFailure } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { changesControl } from "../workspace-session/capabilities";
 import ControlDefinitionForm from "./ControlDefinitionForm";
@@ -358,7 +358,7 @@ export default function FocusedControl({
       <Page type="record" title="Controls">
         <ContentStack>
           {back}
-          <Banner status="warning" role="alert" title="Control unavailable." />
+          <PageFailure kind="refresh" announcement="alert" title="Control unavailable." />
         </ContentStack>
       </Page>
     );
@@ -368,11 +368,10 @@ export default function FocusedControl({
       <Page type="record" title="Controls">
         <ContentStack>
           {back}
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Could not load the control."
-            endContent={<Button label="Retry" variant="secondary" onClick={() => setAttempt((n) => n + 1)} />}
+            onRetry={() => setAttempt((n) => n + 1)}
           />
         </ContentStack>
       </Page>

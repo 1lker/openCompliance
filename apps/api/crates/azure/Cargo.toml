@@ -7,23 +7,24 @@ publish.workspace = true
 
 [features]
 # Test helpers other crates' tests use. Enabled only through [dev-dependencies].
-test-support = []
+test-support = ["open-compliance-connectors/test-support"]
 
 [dependencies]
 axum.workspace = true
-base64.workspace = true
 chrono.workspace = true
-jsonwebtoken.workspace = true
 reqwest.workspace = true
 rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-sha2.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-url.workspace = true
 utoipa.workspace = true
 open-compliance-core.workspace = true
 open-compliance-connectors.workspace = true
 open-compliance-google-workspace.workspace = true
+
+[dev-dependencies]
+open-compliance-connectors = { workspace = true, features = ["test-support"] }
+sha2.workspace = true
+url.workspace = true

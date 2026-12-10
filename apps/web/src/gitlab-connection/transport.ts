@@ -279,11 +279,11 @@ export function describeConnectError(error: unknown): string {
       case "gitlab_base_url_forbidden":
         return "That GitLab URL resolves to a forbidden local or link-local address.";
       case "gitlab_token_scope_must_be_read_api_only":
-        return "The server token in OPEN_COMPLIANCE_GITLAB_TOKEN_FILE must have only the read_api scope.";
+        return "The server GitLab token must have only the read_api scope.";
       case "gitlab_token_file_unreadable":
-        return "The server could not read OPEN_COMPLIANCE_GITLAB_TOKEN_FILE. Check the file path, permissions, and token syntax.";
+        return "The server could not read the GitLab token file. Ask the server administrator to check the file path, permissions, and token syntax.";
       case "gitlab_token_refused":
-        return "GitLab refused the access token from OPEN_COMPLIANCE_GITLAB_TOKEN_FILE. Check that the token is active and not expired.";
+        return "GitLab refused the server access token. Check that the token is active and not expired.";
       case "gitlab_scope_denied":
         return "GitLab denied access for the configured token. Ensure it grants read_api.";
       case "invalid_expiry_warning_days":

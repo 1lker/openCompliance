@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -20,7 +19,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
-import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
+import { Actions, ContentStack, InlineRow, PageFailure, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -424,8 +423,8 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
 
   const starterContent = !library ? (
     libraryRead.isError ? (
-      <Banner status="error" role="alert" title="Could not load the starter set."
-        endContent={<Button label="Retry" variant="secondary" onClick={() => void libraryRead.refetch()} />} />
+      <PageFailure kind="load" title="Could not load the starter set."
+        onRetry={() => void libraryRead.refetch()} />
     ) : (
       <RegionSkeleton label="Loading the starter set" rows={2} />
     )

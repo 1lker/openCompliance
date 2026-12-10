@@ -1,15 +1,12 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { publicTrustCenterHref } from "../../routes/paths";
-import { DateText } from "../../ui/DateText";
 import { useActionToast } from "../../ui/feedback";
-import { Facts, Page, ProseMeasure } from "../../ui/layout";
+import { Facts, Page, PageFailure, ProseMeasure } from "../../ui/layout";
 import { useRecentlySavedRow } from "../../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
@@ -241,12 +238,12 @@ export default function TrustCenterView({
   if (vm.status === "unavailable") {
     return (
       <Page type="register">
-        <Banner
-          status="warning"
-          role="alert"
-          title={<Heading level={2}>Trust Center unavailable</Heading>}
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          title="Trust Center unavailable"
           description="Could not confirm that you have program management access here. An administrator of this workspace can update your presets."
-          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       </Page>
     );
@@ -259,12 +256,12 @@ export default function TrustCenterView({
   if (!vm.overview) {
     return (
       <Page type="register">
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load Trust Center</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load Trust Center"
           description="The Trust Center settings and published documents could not be retrieved. Try again."
-          endContent={<Button label="Retry" onClick={vm.retry} />}
+          onRetry={vm.retry}
         />
       </Page>
     );
@@ -314,14 +311,13 @@ export default function TrustCenterView({
         />
       )}
       notice={vm.status === "error" ? (
-        <Banner
-          status="warning"
-          role="status"
-          title={<Heading level={2}>Trust Center could not be refreshed</Heading>}
-          description={vm.loadedAt
-            ? <>Showing results loaded at <DateText value={vm.loadedAt} withTime />.</>
-            : "Showing the last loaded Trust Center state."}
-          endContent={<Button label="Retry" variant="secondary" onClick={vm.retry} />}
+        <PageFailure
+          kind="refresh"
+          headingLevel={2}
+          title="Trust Center could not be refreshed"
+          description={vm.loadedAt ? undefined : "Showing the last loaded Trust Center state."}
+          loadedAt={vm.loadedAt || undefined}
+          onRetry={vm.retry}
         />
       ) : undefined}
       facts={(

@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
@@ -20,7 +19,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Actions, Facts, IndentedRow, Region, Rows, TightStack } from "../ui/layout";
+import { Actions, Facts, IndentedRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { InlineRowSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText, type TimeState } from "../ui/status/DueText";
@@ -103,8 +102,12 @@ function ReviewRemediation({ access, control, review, onAccessError }: {
   const item = tasks.data?.[0];
   // A failed load has nothing to show; a failed refresh keeps the row it had.
   const failed = tasks.isError && !isAccessFailure(failure) && (
-    <Banner status="error" role="alert" title={item ? "Could not refresh the remediation item." : "Could not load the remediation item."}
-      endContent={<Button label="Retry" variant="secondary" onClick={() => void tasks.refetch()} />} />
+    <PageFailure
+      kind={item ? "refresh" : "load"}
+      announcement="alert"
+      title={item ? "Could not refresh the remediation item." : "Could not load the remediation item."}
+      onRetry={() => void tasks.refetch()}
+    />
   );
   if (tasks.isPending && !tasks.isError) return <RemediationPending />;
   if (!item) return failed || null;
@@ -317,8 +320,11 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
     <Region title="Reviews" level={sectionLevel} headingId="control-reviews-heading" actions={actions} menu={menu}>
       {reviews.isPending && !reviews.isError && <ReviewsPending />}
       {reviews.isError && !reviews.data && !isScopeFailure(reviews.error) && (
-        <Banner status="error" role="alert" title="Could not load reviews."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void reviews.refetch()} />} />
+        <PageFailure
+          kind="load"
+          title="Could not load reviews."
+          onRetry={() => void reviews.refetch()}
+        />
       )}
       {schedule && (
         <>
@@ -330,12 +336,12 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
             <MetadataListItem label="Review interval">{intervalText(schedule.intervalMonths)}</MetadataListItem>
           </Facts>
           {refreshFailed && (
-            <Banner status="error" role="alert"
+            <PageFailure
+              kind="refresh"
+              announcement="alert"
               title={reviews.isFetchNextPageError ? "Could not load older reviews." : "Could not refresh reviews."}
-              endContent={(
-                <Button label="Retry" variant="secondary"
-                  onClick={() => void (reviews.isFetchNextPageError ? reviews.fetchNextPage() : reviews.refetch())} />
-              )} />
+              onRetry={() => void (reviews.isFetchNextPageError ? reviews.fetchNextPage() : reviews.refetch())}
+            />
           )}
           {recorded.length === 0 ? (
             <EmptyState isCompact headingLevel={subsectionLevel} title="No reviews recorded yet"

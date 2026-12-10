@@ -1,7 +1,5 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -24,6 +22,7 @@ import {
   InlineFacts,
   ItemLines,
   Page,
+  PageFailure,
   Region,
   RegisterTable,
 } from "../ui/layout";
@@ -428,25 +427,24 @@ export function DataSubjectRequestsPage({
   ];
 
   const notice = listQuery.isError && !scopeError ? (
-    <Banner
-      status={page ? "warning" : "error"}
-      role={page ? "status" : "alert"}
-      title={
-        <Heading level={2}>
-          {page ? "Could not refresh data subject requests" : "Could not load data subject requests"}
-        </Heading>
-      }
-      description={
-        page && lastLoadedAt ? (
-          <>Showing results loaded at <DateText value={lastLoadedAt} withTime />.</>
-        ) : page ? (
-          "Showing the last loaded list."
-        ) : (
-          "Try loading data subject requests again."
-        )
-      }
-      endContent={<Button label="Retry" variant="secondary" onClick={() => void listQuery.refetch()} />}
-    />
+    page ? (
+      <PageFailure
+        kind="refresh"
+        headingLevel={2}
+        title="Could not refresh data subject requests"
+        description={lastLoadedAt ? undefined : "Showing the last loaded list."}
+        loadedAt={lastLoadedAt || undefined}
+        onRetry={() => void listQuery.refetch()}
+      />
+    ) : (
+      <PageFailure
+        kind="load"
+        headingLevel={2}
+        title="Could not load data subject requests"
+        description="Try loading data subject requests again."
+        onRetry={() => void listQuery.refetch()}
+      />
+    )
   ) : undefined;
 
   const facts = page ? (

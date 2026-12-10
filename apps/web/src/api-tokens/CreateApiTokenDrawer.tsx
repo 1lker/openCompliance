@@ -1,5 +1,4 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -16,6 +15,7 @@ import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { formatDate } from "../ui/format";
+import { PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -190,13 +190,20 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
         ))}
       </CheckboxList>
       {pushes && (rulesOutOfScope ? (
-        <Banner status="warning" role="status" title="The custom rules cannot be read."
-          description="Reload the page to read them again." />
+        <PageFailure
+          kind="denied"
+          announcement="status"
+          title="The custom rules cannot be read."
+          description="Reload the page to read them again."
+        />
       ) : rules.isPending ? (
         <RegionSkeleton label="Loading custom rules" rows={3} />
       ) : !rules.data ? (
-        <Banner status="error" role="alert" title="Could not load the custom rules."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void rules.refetch()} />} />
+        <PageFailure
+          kind="load"
+          title="Could not load the custom rules."
+          onRetry={() => void rules.refetch()}
+        />
       ) : !ruleChoices.length ? (
         <EmptyState isCompact headingLevel={3} title="No custom rules yet"
           description="Define a custom rule on Tests, then create a token that reports for it." />
@@ -210,9 +217,12 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
             ))}
           </CheckboxList>
           {rules.isFetchNextPageError && (
-            <Banner status="error" role="alert" title="Could not load more custom rules."
-              endContent={<Button label="Retry" variant="secondary" isLoading={rules.isFetchingNextPage}
-                onClick={() => void rules.fetchNextPage()} />} />
+            <PageFailure
+              kind="load"
+              title="Could not load more custom rules."
+              isRetrying={rules.isFetchingNextPage}
+              onRetry={() => void rules.fetchNextPage()}
+            />
           )}
           {rules.hasNextPage && !rules.isFetchNextPageError && (
             <Button label="Load more custom rules" variant="ghost" isLoading={rules.isFetchingNextPage}

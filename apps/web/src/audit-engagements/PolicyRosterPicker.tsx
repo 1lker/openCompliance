@@ -1,10 +1,8 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -14,7 +12,8 @@ import { isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, DividerRows, InlineFacts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, DividerRows, InlineFacts, InlineRow, MachineText, PageFailure, Rows, TightStack } from "../ui/layout";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { truncateMiddle } from "../ui/truncate";
 import { dayBefore, useAsOfDate } from "./assurance";
@@ -529,9 +528,17 @@ export default function PolicyRosterPicker({
 
       {browsing && (
         <ContentStack id="engagement-policy-roster-controls">
-          {policiesError && <Banner status="error" role="alert" title={policiesError} />}
+          {policiesError && (
+            <PageFailure
+              kind={loadedPolicies ? "refresh" : "load"}
+              announcement="alert"
+              title={policiesError}
+              isRetrying={loadingPolicies}
+              onRetry={() => readPolicies(loadedPolicies ? olderPolicies : null)}
+            />
+          )}
           {availablePolicies === undefined && !loadedPolicies && !policiesError && (
-            <Spinner label="Loading published policies" />
+            <RegionSkeleton label="Loading published policies" rows={2} />
           )}
 
           {(availablePolicies !== undefined || loadedPolicies !== undefined) && (
@@ -545,7 +552,7 @@ export default function PolicyRosterPicker({
             isDisabled={disabled || publishedPolicies.length === 0}
           />
 
-          {availablePolicies === undefined && olderPolicies && (
+          {availablePolicies === undefined && olderPolicies && !policiesError && (
             <Actions stretchBelow="narrow">
               <Button
                 label="Load older policies"
@@ -564,21 +571,14 @@ export default function PolicyRosterPicker({
           )}
 
           {selectedPolicy && periodValid && timelineLoading && (
-            <Spinner label="Loading policy versions" />
+            <RegionSkeleton label="Loading policy versions" rows={2} />
           )}
 
           {selectedPolicy && periodValid && timelineError && (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind="load"
               title={timelineError}
-              endContent={(
-                <Button
-                  label="Retry"
-                  variant="secondary"
-                  onClick={() => setTimelineRetry((value) => value + 1)}
-                />
-              )}
+              onRetry={() => setTimelineRetry((value) => value + 1)}
             />
           )}
 
@@ -670,20 +670,13 @@ export default function PolicyRosterPicker({
                       status={rosterDateError ? { type: "error", message: rosterDateError } : undefined}
                     />
 
-                    {rosterLoading && <Spinner label="Loading acknowledgement roster preview" />}
+                    {rosterLoading && <RegionSkeleton label="Loading acknowledgement roster preview" rows={2} />}
 
                     {rosterError && (
-                      <Banner
-                        status="error"
-                        role="alert"
+                      <PageFailure
+                        kind="load"
                         title={rosterError}
-                        endContent={(
-                          <Button
-                            label="Retry"
-                            variant="secondary"
-                            onClick={() => setRosterRetry((value) => value + 1)}
-                          />
-                        )}
+                        onRetry={() => setRosterRetry((value) => value + 1)}
                       />
                     )}
 

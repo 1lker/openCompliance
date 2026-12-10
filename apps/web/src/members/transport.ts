@@ -28,16 +28,16 @@ export const memberRoles: Record<MemberRole, string> = {
 
 /** The presets of the permission matrix an operator can hold, in the order the API lists them. */
 export const memberPresets: Record<MemberPreset, { label: string; description: string }> = {
-  administrator: { label: "Administrator", description: "Members, connectors and workspace settings." },
+  administrator: { label: "Administrator", description: "Members, connectors, legal holds and workspace settings." },
   compliance_manager: {
     label: "Compliance manager",
-    description: "Frameworks, controls, risks, policies, vendors and audits, and their approvals.",
+    description: "Frameworks, controls, risks, policies, vendors, audits and approvals.",
   },
   control_owner: { label: "Control owner", description: "Works on the controls they own and reads the others." },
   contributor: { label: "Contributor", description: "Only the evidence requests and tasks assigned to them." },
   approver: {
     label: "Approver",
-    description: "Approves policies, vendors, check exceptions and risk acceptances, with read-only access to those records.",
+    description: "Approves policies, vendors, check exceptions and risk acceptances.",
   },
 };
 
@@ -72,9 +72,9 @@ function isMemberRow(value: unknown): value is MemberRow {
     && typeof value.exampleRoster === "boolean";
 }
 
-function decodeChange(payload: Record<string, unknown>, memberId: string): MemberChange {
+function decodeChange(payload: Record<string, unknown>, memberId?: string | null): MemberChange {
   const { member, accessCode } = payload;
-  if (!isMemberRow(member) || member.memberId !== memberId) throw new Error("Invalid member change");
+  if (!isMemberRow(member) || (memberId != null && member.memberId !== memberId)) throw new Error("Invalid member change");
   if (accessCode === null) return { member, accessCode: null };
   if (!isRecord(accessCode) || typeof accessCode.code !== "string" || !/^[0-9a-f]{64}$/.test(accessCode.code)
     || !isTimestamp(accessCode.expiresAt)) {

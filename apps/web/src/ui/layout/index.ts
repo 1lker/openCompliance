@@ -1,7 +1,7 @@
 export { Actions, type ActionsProps } from "./Actions";
 export { Facts, type FactItem, type FactsProps } from "./Facts";
 export { FilterBar, type FilterBarProps } from "./FilterBar";
-export { MetricTile, SecretCard, Tile, TileGrid } from "./Grids";
+export { SecretCard, Tile, TileGrid } from "./Grids";
 export { InlineFact, InlineFacts, InlineRow, TokenList, type InlineFactsProps } from "./InlineFacts";
 export { ItemLines, type ItemLinesProps } from "./ItemLines";
 export { Page, type PageProps, type PageType } from "./Page";

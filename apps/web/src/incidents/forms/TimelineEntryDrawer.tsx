@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -9,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { formatDateTime } from "../../ui/format";
-import { TightStack } from "../../ui/layout";
+import { PageFailure, TightStack } from "../../ui/layout";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { CSF_FUNCTION_LABELS, TIMELINE_KIND_LABELS } from "../display";
@@ -283,11 +282,10 @@ export function TimelineEntryDrawer({
       {entryKind === "correction" && (correctionOptions.length > 0 || correctionPageNumber > 1 || correctionNextBefore !== null) && (
         <TightStack>
           {correctionCursors.length > 0 && pagedTimeline.isError && (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind="load"
               title="Could not load older timeline entries."
-              endContent={(
+              action={(
                 <Button
                   type="button"
                   label="Retry"

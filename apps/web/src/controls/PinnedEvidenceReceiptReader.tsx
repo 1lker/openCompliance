@@ -1,5 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -11,7 +9,7 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineFacts, InlineRow, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
@@ -120,12 +118,11 @@ export default function PinnedEvidenceReceiptReader({
       )}
 
       {state.kind === "error" && failure && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title={failure.title}
           description={failure.description}
-          endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />}
+          onRetry={onRetry}
         />
       )}
 

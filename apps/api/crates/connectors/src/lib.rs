@@ -12,6 +12,7 @@ pub mod hr_roster;
 pub mod http;
 pub mod http_support;
 pub mod lifecycle_catalog;
+pub mod microsoft_graph;
 pub mod repository_scope;
 pub mod secret_file;
 pub mod test_settings;

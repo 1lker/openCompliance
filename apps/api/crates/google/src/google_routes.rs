@@ -7,7 +7,7 @@ use std::{io, sync::Arc};
 
 use axum::{
     Extension, Form, Json,
-    extract::{Query, State},
+    extract::{Query, State, rejection::QueryRejection},
     http::{HeaderMap, StatusCode, header},
     response::{Html, IntoResponse, Redirect, Response},
 };
@@ -398,6 +398,18 @@ pub async fn start(
     }))
 }
 
+/// What Google sends back to the callback: the code and state of an approved consent, or the
+/// error of one the administrator cancelled.
+#[derive(Deserialize)]
+pub struct Return {
+    #[serde(default)]
+    state: Option<String>,
+    #[serde(default)]
+    code: Option<String>,
+    #[serde(default)]
+    error: Option<String>,
+}
+
 #[derive(Deserialize, ToSchema)]
 #[schema(as = GoogleConsentCallback)]
 pub struct Callback {
@@ -405,27 +417,87 @@ pub struct Callback {
     pub code: String,
 }
 
-// The top-level cross-site redirect cannot carry the Strict session cookie. An
-// explicit same-origin form submission restores the original session binding.
-#[utoipa::path(get,path="/api/connectors/google-workspace/callback",operation_id="returnGoogleWorkspaceConsent",
-params(("code"=String, Query),("state"=String, Query)),
-responses((status=200,description="Same-origin consent confirmation",body=String,content_type="text/html"),(status=400,description="Invalid Google consent response")))]
-pub async fn callback(Query(input): Query<Callback>) -> Result<Response, AppError> {
-    if access::digest_token(&input.state).is_none()
-        || input.code.is_empty()
-        || input.code.len() > 2048
-        || !input
-            .code
+fn valid_callback(state: &str, code: &str) -> bool {
+    access::digest_token(state).is_some()
+        && !code.is_empty()
+        && code.len() <= 2048
+        && code
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"-_./~".contains(&b))
-    {
-        return Err(invalid_consent());
+}
+
+/// Clears a pending consent started with `state` so a cancelled or invalid callback cannot be
+/// completed later, matching the single-use guarantee of other refusals.
+async fn clear_pending_consent(pool: &sqlx::PgPool, config: &Config, state: Option<&str>) {
+    let Some(digest) = state.and_then(access::digest_token) else {
+        return;
+    };
+    let _ = sqlx::query(
+        "UPDATE sessions
+         SET google_pkce_verifier = NULL,
+             google_state_digest = NULL,
+             google_consent_scope = NULL,
+             google_consent_expires_at = NULL
+         WHERE workspace_id = $1
+           AND google_state_digest = $2
+           AND google_consent_scope = $3",
+    )
+    .bind(&config.workspace)
+    .bind(digest.as_slice())
+    .bind(&config.fingerprint)
+    .execute(pool)
+    .await;
+}
+
+// The top-level cross-site redirect cannot carry the Strict session cookie. An
+// explicit same-origin form submission restores the original session binding.
+#[utoipa::path(
+    get,
+    path = "/api/connectors/google-workspace/callback",
+    operation_id = "returnGoogleWorkspaceConsent",
+    params(
+        ("code" = Option<String>, Query),
+        ("state" = Option<String>, Query),
+        ("error" = Option<String>, Query),
+    ),
+    responses(
+        (status = 200, description = "Same-origin consent confirmation", body = String, content_type = "text/html"),
+        (status = 303, description = "The consent was cancelled or its answer is invalid; back to the Google Workspace screen, which names the reason in the consentError search parameter"),
+        (status = 404, description = "No Google Workspace connector on this server"),
+    )
+)]
+pub async fn callback(
+    State(state): State<AppState>,
+    config: Option<Extension<Arc<Config>>>,
+    input: Result<Query<Return>, QueryRejection>,
+) -> Response {
+    let Some(Extension(config)) = config else {
+        return hidden().into_response();
+    };
+    let Ok(Query(input)) = input else {
+        return consent_refused("invalid_google_consent");
+    };
+    if let Some(error) = input.error.as_deref() {
+        clear_pending_consent(&state.pool, &config, input.state.as_deref()).await;
+        return consent_refused(match error {
+            "access_denied" => "google_consent_cancelled",
+            "" => "invalid_google_consent",
+            _ => "google_not_connected",
+        });
+    }
+    let (Some(consent_state), Some(code)) = (input.state.as_deref(), input.code.as_deref()) else {
+        clear_pending_consent(&state.pool, &config, input.state.as_deref()).await;
+        return consent_refused("invalid_google_consent");
+    };
+    if !valid_callback(consent_state, code) {
+        clear_pending_consent(&state.pool, &config, Some(consent_state)).await;
+        return consent_refused("invalid_google_consent");
     }
     let html = format!(
         r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Google Workspace consent</title><main><h1>Google Workspace</h1><form method="post" action="/api/connectors/google-workspace/complete"><input type="hidden" name="state" value="{}"><input type="hidden" name="code" value="{}"><button>Collect administrator evidence</button></form></main></html>"#,
-        input.state, input.code
+        consent_state, code
     );
-    Ok((
+    (
         [
             (header::REFERRER_POLICY, "origin"),
             (
@@ -435,7 +507,7 @@ pub async fn callback(Query(input): Query<Callback>) -> Result<Response, AppErro
         ],
         Html(html),
     )
-        .into_response())
+        .into_response()
 }
 
 /// A stored run receipt: an administrator collection, or a collection of the earlier selected
@@ -480,7 +552,7 @@ pub struct GoogleLatestRun {
 }
 
 /// Back to the Google Workspace screen, naming why the consent did not finish.
-fn consent_refused(reason: &str) -> Response {
+fn consent_refused(reason: &'static str) -> Response {
     Redirect::to(&format!("{SCREEN}?{CONSENT_ERROR}={reason}")).into_response()
 }
 
@@ -681,13 +753,10 @@ async fn complete_run(
     })
 }
 
-/// Whether the request is a page the browser navigates to, which asks for HTML first.
+/// Whether the request is a page the browser navigates to, determined by the shared RFC 9110
+/// `Accept` negotiation helper.
 fn browser_page(headers: &HeaderMap) -> bool {
-    headers
-        .get_all(header::ACCEPT)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .any(|accept| accept.to_ascii_lowercase().contains("text/html"))
+    open_compliance_connectors::http::accepts_html_page(headers)
 }
 
 fn record_failure(error: collect::RecordError) -> AppError {

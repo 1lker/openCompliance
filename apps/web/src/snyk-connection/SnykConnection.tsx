@@ -1,6 +1,4 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,7 +11,7 @@ import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, MachineText, Page, PageHeaderMenu, Region, TightStack } from "../ui/layout";
+import { ContentStack, Facts, MachineText, Page, PageFailure, PageHeaderMenu, Region, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -314,10 +312,11 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={SNYK_MARK} actions={null}>
-        <Banner
-          status="warning"
-          role="status"
-          title={<Heading level={2}>The Snyk connection is unavailable</Heading>}
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          announcement="status"
+          title="The Snyk connection is unavailable"
           description="Only an operator of this workspace can see the Snyk connection."
         />
       </Page>
@@ -327,12 +326,12 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
   if (load.kind === "error") {
     return (
       <Page type="connection" mark={SNYK_MARK} actions={null}>
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load the Snyk connection</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load the Snyk connection"
           description="The connection and the latest results could not be read. Try again."
-          endContent={<Button label="Retry" onClick={() => void query.refetch()} />}
+          onRetry={() => void query.refetch()}
         />
       </Page>
     );

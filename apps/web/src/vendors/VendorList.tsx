@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -18,6 +17,7 @@ import {
   InlineRow,
   ItemLines,
   Page,
+  PageFailure,
   RegisterTable,
 } from "../ui/layout";
 import { personName } from "../ui/personName";
@@ -212,12 +212,12 @@ export function VendorList({
   );
 
   const notice = state.status === "failed" ? (
-    <Banner
-      status="error"
-      role="alert"
+    <PageFailure
+      kind={page ? "refresh" : "load"}
+      announcement="alert"
       title={page ? "Vendors could not be refreshed." : "Vendors could not be loaded."}
       description={page ? "Showing the last loaded list." : undefined}
-      endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />}
+      onRetry={onRetry}
     />
   ) : undefined;
 

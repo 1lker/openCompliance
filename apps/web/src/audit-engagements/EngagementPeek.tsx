@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -14,7 +13,7 @@ import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError"
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { clearToasts } from "../ui/feedback";
-import { Facts, InlineRow, Rows } from "../ui/layout";
+import { Facts, InlineRow, PageFailure, Rows } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -247,11 +246,10 @@ export function EngagementPeek({
                 <RegionSkeleton label="Loading engagement summary" rows={3} />
               )}
               {activeLoad.status === "error" && (
-                <Banner
-                  status="error"
-                  role="alert"
+                <PageFailure
+                  kind="load"
                   title={activeLoad.message}
-                  endContent={<Button label="Retry" variant="secondary" onClick={() => setAttempt((value) => value + 1)} />}
+                  onRetry={() => setAttempt((value) => value + 1)}
                 />
               )}
               {detail && (
