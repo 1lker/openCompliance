@@ -531,7 +531,7 @@ run_area2() {
   )
   if [[ -f "$REPO_ROOT/.semgrepignore" ]]; then
     local line
-    while IFS= read -r line; do
+    while IFS= read -r line || [[ -n "$line" ]]; do
       line="${line%%#*}"
       line="${line#"${line%%[![:space:]]*}"}"
       line="${line%"${line##*[![:space:]]}"}"
@@ -724,29 +724,29 @@ with open(out_path, "w", encoding="utf-8") as fh:
 PY
 
   log "Area 2: Web baseline tsc/eslint + strict tsc overlay + TypeScript AST audit"
-  local web_dir="$TOOLS_DIR/web-check"
+  local cached_web_dir="$TOOLS_DIR/web-check"
   local temp_web=""
-  if [[ "$SRC_DIR" != "$REPO_ROOT" ]] || [[ ! -d "$web_dir/node_modules" ]]; then
-    temp_web="$(mktemp -d "$TOOLS_DIR/web-check-run.XXXXXX")"
-    register_cleanup "$temp_web"
-    cp -a "$SRC_DIR/apps/web/." "$temp_web/"
-    if [[ -d "$web_dir/node_modules" ]] && cmp -s "$SRC_DIR/apps/web/pnpm-lock.yaml" "$web_dir/pnpm-lock.yaml"; then
-      ln -s "$web_dir/node_modules" "$temp_web/node_modules"
-    else
-      pnpm --dir "$temp_web" install --frozen-lockfile --ignore-scripts --offline --store-dir "$TOOLS_DIR/cache/pnpm-store" \
-        > "$dir/pnpm-install.log" 2>&1 || warn "offline pnpm install failed; check $dir/pnpm-install.log"
-    fi
-    web_dir="$temp_web"
+  local web_dir=""
+  temp_web="$(mktemp -d "$TOOLS_DIR/web-check-run.XXXXXX")"
+  register_cleanup "$temp_web"
+  tar -C "$SRC_DIR/apps/web" --exclude='./node_modules' -cf - . | tar -C "$temp_web" -xf -
+  rm -rf "$temp_web/node_modules"
+  if [[ -d "$cached_web_dir/node_modules" ]] && cmp -s "$SRC_DIR/apps/web/pnpm-lock.yaml" "$cached_web_dir/pnpm-lock.yaml"; then
+    ln -s "$cached_web_dir/node_modules" "$temp_web/node_modules"
+  else
+    pnpm --dir "$temp_web" install --frozen-lockfile --ignore-scripts --offline --store-dir "$TOOLS_DIR/cache/pnpm-store" \
+      > "$dir/pnpm-install.log" 2>&1 || warn "offline pnpm install failed; check $dir/pnpm-install.log"
   fi
+  web_dir="$temp_web"
 
   if [[ -x "$web_dir/node_modules/.bin/tsc" ]]; then
     (cd "$web_dir" && ./node_modules/.bin/tsc --noEmit) > "$dir/tsc-baseline.txt" 2>&1 || true
     (cd "$web_dir" && ./node_modules/.bin/eslint .) > "$dir/eslint-baseline.txt" 2>&1 || true
 
-    local strict_cfg="$dir/tsconfig.strict-audit.json"
-    cat > "$strict_cfg" <<EOF
+    local strict_cfg="$web_dir/tsconfig.strict-audit.json"
+    cat > "$strict_cfg" <<'EOF'
 {
-  "extends": "$web_dir/tsconfig.json",
+  "extends": "./tsconfig.json",
   "compilerOptions": {
     "strict": true,
     "noUncheckedIndexedAccess": true,
@@ -760,7 +760,8 @@ PY
   }
 }
 EOF
-    (cd "$web_dir" && ./node_modules/.bin/tsc -p "$strict_cfg" --noEmit) > "$dir/tsc-strict.txt" 2>&1 || true
+    cp "$strict_cfg" "$dir/tsconfig.strict-audit.json"
+    (cd "$web_dir" && ./node_modules/.bin/tsc -p ./tsconfig.strict-audit.json --noEmit) > "$dir/tsc-strict.txt" 2>&1 || true
 
     node - "$web_dir" "$dir/ts-ast-audit.json" <<'NODE' || true
 const fs = require("fs");
@@ -977,6 +978,7 @@ PY
   local overlay_dir="$dir/bookworm-overlay"
   mkdir -p "$overlay_dir/etc" "$overlay_dir/var/lib/dpkg"
   python3 - "$overlay_dir" "$TOOLS_DIR/cache/debian-bookworm" <<'PY' || warn "Bookworm package index overlay skipped (network/cache unavailable)"
+import json
 import lzma
 import os
 import sys
@@ -1017,6 +1019,18 @@ for name, url in sources:
             found[pkg] = "\n".join(lines)
 
 if len(found) == len(wanted):
+    debian_ver = "12.15"
+    base_report = os.path.join(os.path.dirname(overlay_dir), "trivy-image-debian_bookworm-slim.json")
+    if os.path.isfile(base_report):
+        try:
+            with open(base_report, "r", encoding="utf-8") as fh:
+                os_name = ((json.load(fh).get("Metadata") or {}).get("OS") or {}).get("Name", "").strip()
+                if os_name and os_name[0].isdigit():
+                    debian_ver = os_name
+        except Exception:
+            pass
+    with open(os.path.join(overlay_dir, "etc", "debian_version"), "w", encoding="utf-8") as fh:
+        fh.write(f"{debian_ver}\n")
     with open(os.path.join(overlay_dir, "etc", "os-release"), "w", encoding="utf-8") as fh:
         fh.write('PRETTY_NAME="Debian GNU/Linux 12 (bookworm)"\nID=debian\nVERSION_ID="12"\n')
     with open(os.path.join(overlay_dir, "var", "lib", "dpkg", "status"), "w", encoding="utf-8") as fh:
@@ -1042,6 +1056,7 @@ PY
     --skip-check-update \
     --skip-version-check \
     --include-non-failures \
+    "${trivy_ignore_args[@]}" \
     --format json \
     --output "$dir/trivy-config.json" \
     "$SRC_DIR" || true
@@ -1442,14 +1457,36 @@ _, _, op_tok, _, _ = sign_in_example("example-operator")
 role_tokens["example-operator"] = op_tok
 
 # 5.3 Optional cross-workspace isolation check (only if DATABASE_URL env var + --api-bin present)
+def psql_env_from_database_url(base_env, url):
+    env = dict(base_env)
+    parsed = urllib.parse.urlparse(url)
+    if parsed.hostname:
+        env["PGHOST"] = parsed.hostname
+    if parsed.port:
+        env["PGPORT"] = str(parsed.port)
+    if parsed.username is not None:
+        env["PGUSER"] = urllib.parse.unquote(parsed.username)
+    if parsed.password is not None:
+        env["PGPASSWORD"] = urllib.parse.unquote(parsed.password)
+        env.pop("PGPASSFILE", None)
+    db_name = urllib.parse.unquote(parsed.path.lstrip("/"))
+    if db_name:
+        env["PGDATABASE"] = db_name
+    qs = urllib.parse.parse_qs(parsed.query)
+    if "sslmode" in qs and qs["sslmode"]:
+        env["PGSSLMODE"] = qs["sslmode"][0]
+    return env
+
+
 db_url = os.environ.get("DATABASE_URL", "")
 if db_url and SERVER_BIN and os.path.isfile(SERVER_BIN):
     ws2_id = "sec-scan-ws2"
     iso = {"executed": True, "cross_workspace_failures": []}
     try:
+        psql_env = psql_env_from_database_url(os.environ, db_url)
         subprocess.run(
             ["psql", "-v", "ON_ERROR_STOP=1", "-c", f"INSERT INTO workspaces (id) VALUES ('{ws2_id}') ON CONFLICT DO NOTHING;"],
-            env=os.environ.copy(),
+            env=psql_env,
             check=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
@@ -2166,19 +2203,46 @@ RS
   cat > "$fuzz_dir/fuzz_targets/csv_change_records_public.rs" <<'RS'
 #![no_main]
 use libfuzzer_sys::fuzz_target;
-use open_compliance_controls::change_records::csv_import::{
-    compute_dedup_key, parse_category, parse_change_type, parse_flexible_timestamp, parse_outcome,
+use open_compliance_controls::change_records::{
+    ChangeCategory, ChangeType,
+    csv_import::{
+        compute_dedup_key, parse_category, parse_change_type, parse_flexible_timestamp,
+        parse_outcome,
+    },
 };
 
 fuzz_target!(|data: &[u8]| {
     let Ok(text) = std::str::from_utf8(data) else {
         return;
     };
-    let _ = parse_category(text);
-    let _ = parse_change_type(text);
+    let category = parse_category(text).unwrap_or(ChangeCategory::CloudConsoleAndIam);
+    let change_type = parse_change_type(text).unwrap_or(ChangeType::Normal);
     let _ = parse_outcome(text);
-    let _ = parse_flexible_timestamp(text);
-    let _ = compute_dedup_key(text, text, text);
+    let ts = parse_flexible_timestamp(text);
+    let _ = compute_dedup_key(
+        text,
+        Some(text),
+        None,
+        text,
+        category,
+        change_type,
+        None,
+        ts,
+        ts,
+        text,
+    );
+    let _ = compute_dedup_key(
+        text,
+        None,
+        None,
+        text,
+        category,
+        change_type,
+        Some(1),
+        ts,
+        None,
+        text,
+    );
 });
 RS
 
