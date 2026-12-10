@@ -2631,7 +2631,8 @@ fn essential_eight_aws_gcp_azure_parameterized_rules_are_registered_without_defa
         assert!(judge_versions.contains(&(rule_id, v2.as_str())), "{v2}");
     }
 
-    // All five ISM-1407 OS release-currency rules are registered, parameterized, and judged.
+    // All five ISM-1407 OS release-currency rules and the five new parameterized AWS @1 rules
+    // (IAN-495..IAN-498, IAN-501) are registered, parameterized (with default: None), and judged.
     for rule_id in [
         "aws-ssm-os-release-currency",
         "google-cloud.vm-os-release-currency",
@@ -2642,11 +2643,21 @@ fn essential_eight_aws_gcp_azure_parameterized_rules_are_registered_without_defa
         "aws-cloudtrail-log-protection",
         "aws-cloudwatch-log-group-protection",
         "aws-cloudwatch-server-log-forwarding-and-alerts",
+        "aws-security-findings-timely-triage",
     ] {
         let v1 = format!("{rule_id}@1");
         assert!(replayable_versions.contains(v1.as_str()), "{v1}");
         assert!(judge_versions.contains(&(rule_id, v1.as_str())), "{v1}");
-        assert!(super::parameters(rule_id).is_some(), "{rule_id}");
+        let params = super::parameters(rule_id)
+            .unwrap_or_else(|| panic!("{rule_id} missing from test_catalog::parameters"));
+        assert!(!params.parameters.is_empty(), "{rule_id}");
+        for parameter in params.parameters {
+            assert!(
+                parameter.default.is_none(),
+                "{rule_id}.{} must not declare a default value",
+                parameter.key
+            );
+        }
     }
 }
 
@@ -2666,7 +2677,7 @@ async fn essential_eight_test_settings_routes_enforce_provider_bounds_roles_and_
     // Provider-documented out-of-range and invalid inputs across AWS, Google Cloud, and Azure
     // (including out-of-u16 JsonDataError values -1 and 70000) return HTTP 400 naming the
     // parameter in both `parameter` and `detail`.
-    let refused_cases: [(&str, &str, Value); 26] = [
+    let refused_cases: [(&str, &str, Value); 28] = [
         // Out-of-u16 JsonDataError -> must still return invalid_test_setting naming the parameter.
         (
             "aws-backup-plan-coverage-and-jobs",
@@ -2756,6 +2767,16 @@ async fn essential_eight_test_settings_routes_enforce_provider_bounds_roles_and_
             "aws-inspector-scanning-coverage",
             "require_ec2_hybrid_discovery",
             json!({"state": "operator", "value": {"kind": "label", "label": "maybe"}}),
+        ),
+        (
+            "aws-security-findings-timely-triage",
+            "min_severity",
+            json!({"state": "operator", "value": {"kind": "label", "label": "severe"}}),
+        ),
+        (
+            "aws-security-findings-timely-triage",
+            "high_triage_sla_hours",
+            json!({"state": "operator", "value": {"kind": "label", "label": "0"}}),
         ),
         // Google Cloud provider bounds
         (

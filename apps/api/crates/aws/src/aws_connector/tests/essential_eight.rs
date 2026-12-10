@@ -96,6 +96,10 @@ pub(super) fn healthy_settings() -> EssentialEightSettings {
             "arn:aws:firehose:us-east-1:111122223333:deliverystream/central-siem*",
             "arn:aws:firehose:eu-west-1:111122223333:deliverystream/central-siem*",
         ])
+        .with_triage_min_severity("medium")
+        .with_critical_triage_sla_hours(4)
+        .with_high_triage_sla_hours(24)
+        .with_medium_triage_sla_hours(72)
 }
 
 async fn evaluated_with(
@@ -227,6 +231,8 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
         r.clone(),
         Ok(InspectorConfiguration {
             ecr_rescan_duration: Some("LIFETIME".to_owned()),
+            ec2_scan_mode: Some("EC2_HYBRID".to_owned()),
+            ec2_scan_mode_status: Some("SUCCESS".to_owned()),
         }),
     );
     fake.inspector_coverage.insert(
@@ -507,6 +513,8 @@ pub(super) fn failing_account(fake: &mut Fake) {
         US.to_owned(),
         Ok(InspectorConfiguration {
             ecr_rescan_duration: Some("SCAN_ON_PUSH".to_owned()),
+            ec2_scan_mode: Some("EC2_HYBRID".to_owned()),
+            ec2_scan_mode_status: Some("SUCCESS".to_owned()),
         }),
     );
 
@@ -1221,7 +1229,7 @@ fn removed_essential_eight_env_vars_are_ignored_while_baseline_password_policy_e
 
 #[test]
 fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
-    assert_eq!(rules::ALL.len(), 61);
+    assert_eq!(rules::ALL.len(), 62);
     let v1_only = [
         rules::CATALOG_INSPECTOR_VULNERABILITY_SLA,
         rules::CATALOG_SSM_WINDOWS_FEATURE_INVENTORY,
@@ -1232,6 +1240,7 @@ fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
         rules::CATALOG_CLOUDWATCH_LOG_GROUP_PROTECTION,
         rules::CATALOG_CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
         rules::CATALOG_GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
+        rules::CATALOG_SECURITY_FINDINGS_TIMELY_TRIAGE,
     ];
     let parameterized = [
         rules::CATALOG_BACKUP_VAULT_ACCESS_CONTROLS,
@@ -1295,8 +1304,8 @@ fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
     }
 
     assert_eq!(replayable_v1_rules().len(), 10);
-    assert_eq!(rule_parameters().len(), 15);
-    assert_eq!(replay_judges().len(), 15);
+    assert_eq!(rule_parameters().len(), 16);
+    assert_eq!(replay_judges().len(), 16);
     for exported in parameterized {
         assert!(
             replayable_v1_rules()
@@ -1811,6 +1820,8 @@ async fn inspector_scanning_coverage_checks_cadence_ecr_rescan_and_ec2_coverage(
         US.to_owned(),
         Ok(InspectorConfiguration {
             ecr_rescan_duration: Some("FUTURE_UNKNOWN_MODE".to_owned()),
+            ec2_scan_mode: Some("EC2_HYBRID".to_owned()),
+            ec2_scan_mode_status: Some("SUCCESS".to_owned()),
         }),
     );
     assert_eq!(
@@ -4039,6 +4050,7 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
         rules::CLOUDTRAIL_LOG_PROTECTION,
         rules::CLOUDWATCH_LOG_GROUP_PROTECTION,
         rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
+        rules::SECURITY_FINDINGS_TIMELY_TRIAGE,
     ];
     let region_list = regions();
     let healthy_cfg = healthy_settings();

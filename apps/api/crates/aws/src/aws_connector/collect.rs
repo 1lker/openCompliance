@@ -17,8 +17,8 @@ use super::{
     rules::{self},
     source::{
         AccountSummary, AnalyzerKind, AnalyzerStatus, CallError, ConfigState, ConsolePasswords,
-        CredentialReport, Ec2Instance, LogGroup, Page, PasswordPolicy, RecorderLastStatus, Source, StandardStatus, Trail,
-        TrailStatus,
+        CredentialReport, Ec2Instance, LogGroup, Page, PasswordPolicy, RecorderLastStatus, Source,
+        StandardStatus, Trail, TrailStatus,
     },
 };
 use crate::{
@@ -43,6 +43,7 @@ mod policy;
 mod public;
 mod rds;
 mod redshift;
+mod security_findings_triage;
 mod storage;
 
 pub(crate) use essential_eight::cloudwatch_app_control_log_groups;
@@ -95,7 +96,7 @@ pub(crate) async fn read_trails<S: Source>(
         out.push((region.clone(), trails));
     }
     out
-
+}
 
 /// Reads CloudWatch log groups once per selected Region for reuse across log-group protection and
 /// server log forwarding checks.
@@ -1328,6 +1329,14 @@ pub(crate) async fn run_all<S: Source>(
         deadline,
     )
     .await;
+    let triage_read = security_findings_triage::read_security_findings_triage(
+        source,
+        regions,
+        &regional_guardduty_detectors,
+        &essential_eight.security_findings_triage,
+        deadline,
+    )
+    .await;
     let iam = IamFacts {
         report: report_when_ready(source, requested, deadline).await,
         summary,
@@ -1342,6 +1351,11 @@ pub(crate) async fn run_all<S: Source>(
             &iam.authorization,
             &essential_eight.cw_log_group_protection,
         );
+    let security_findings_triage_eval = security_findings_triage::evaluate_security_findings_triage(
+        &triage_read,
+        &essential_eight.security_findings_triage,
+        finished_at,
+    );
     let backup_vault_access = essential_eight_backup::backup_vault_access_controls(
         source.account_id(),
         &vault_details,
@@ -1477,6 +1491,10 @@ pub(crate) async fn run_all<S: Source>(
             (
                 rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
                 guardduty_runtime_eval,
+            ),
+            (
+                rules::SECURITY_FINDINGS_TIMELY_TRIAGE,
+                security_findings_triage_eval,
             ),
         ],
         finished_at,

@@ -3572,6 +3572,23 @@
       ]
     },
     {
+      "rule": "aws-security-findings-timely-triage",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-security-findings-timely-triage"
+      },
+      "review": "Provides partial automated AWS evidence for ISM-1228 by verifying that unarchived Amazon GuardDuty findings and active NEW AWS Security Hub threat findings do not exceed the workspace's configured per-severity triage SLAs in any selected Region. External SIEM/SOAR workflows and analyst investigation quality remain outside automated connector scope.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1228"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-securityhub-enabled",
       "source": {
         "file": "tests-aws.json",

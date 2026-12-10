@@ -7,6 +7,7 @@
 //! `insufficient_evidence` instead of inventing numbers.
 
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 
 /// Standard calendar unit conversions used only with checked arithmetic.
 pub(crate) const SECONDS_PER_HOUR: i64 = 3_600;
@@ -83,10 +84,14 @@ pub(crate) const AWS_BACKUP_MAX_RETENTION_DAYS: u16 = 36_500;
 /// - https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock-overview.html
 pub(crate) const AWS_S3_OBJECT_LOCK_MAX_RETENTION_DAYS: u16 = 36_500;
 
+/// Amazon CloudWatch Logs `PutRetentionPolicy` maximum numeric retention in days: 3,653 days
+/// (10 years).
 ///
 /// Source: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutRetentionPolicy.html
 pub(crate) const AWS_CLOUDWATCH_LOGS_MAX_RETENTION_DAYS: u16 = 3_653;
 
+/// Amazon GuardDuty maximum page size (`maxResults`) for `ListDetectors`, `ListCoverage`, and
+/// `ListFindings`: 50.
 ///
 /// Sources:
 /// - https://docs.aws.amazon.com/guardduty/latest/APIReference/API_ListDetectors.html
@@ -95,8 +100,83 @@ pub(crate) const AWS_CLOUDWATCH_LOGS_MAX_RETENTION_DAYS: u16 = 3_653;
 pub(crate) const GUARDDUTY_LIST_MAX_RESULTS: i32 = 50;
 
 /// Amazon GuardDuty `GetFindings` maximum `findingIds` per request: 50.
+///
+/// Source: https://docs.aws.amazon.com/guardduty/latest/APIReference/API_GetFindings.html
+pub(crate) const GUARDDUTY_GET_FINDINGS_BATCH_MAX: usize = 50;
 
-/// Amazon GuardDuty maximum page size (`maxResults`) for `ListDetectors`, `ListCoverage`, and
+/// AWS Security Hub `GetFindings` documented steady-state rate limit (3 requests/second) and
+/// burst limit (6 requests/second).
+///
+/// Source: https://docs.aws.amazon.com/securityhub/1.0/APIReference/Welcome.html
+pub(crate) const SECURITYHUB_GET_FINDINGS_RATE_PER_SEC: u32 = 3;
+pub(crate) const SECURITYHUB_GET_FINDINGS_BURST: u32 = 6;
+
+/// Threat finding severity band shared across Amazon GuardDuty (numeric ranges) and AWS Security
+/// Hub (`Severity.Label`) for `ISM-1228` timely triage.
+///
+/// Sources:
+/// - https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings-severity.html
+///   (Critical 9.0-10.0, High 7.0-8.9, Medium 4.0-6.9, Low 1.0-3.9)
+/// - https://docs.aws.amazon.com/securityhub/1.0/APIReference/API_Severity.html
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ThreatSeverity {
+    Low,
+    Medium,
+    High,
+    Critical,
+}
+
+impl ThreatSeverity {
+    pub(crate) fn parse_label(raw: &str) -> Option<Self> {
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case("critical") {
+            Some(Self::Critical)
+        } else if trimmed.eq_ignore_ascii_case("high") {
+            Some(Self::High)
+        } else if trimmed.eq_ignore_ascii_case("medium") {
+            Some(Self::Medium)
+        } else if trimmed.eq_ignore_ascii_case("low") {
+            Some(Self::Low)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn from_guardduty_score(score: f64) -> Option<Self> {
+        if !score.is_finite() {
+            return None;
+        }
+        if (9.0..=10.0).contains(&score) {
+            Some(Self::Critical)
+        } else if (7.0..9.0).contains(&score) {
+            Some(Self::High)
+        } else if (4.0..7.0).contains(&score) {
+            Some(Self::Medium)
+        } else if (1.0..4.0).contains(&score) {
+            Some(Self::Low)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Critical => "critical",
+        }
+    }
+}
+
+/// Canonical severity choices for `aws-security-findings-timely-triage`.
+pub(crate) const THREAT_SEVERITIES: &[&str] = &[
+    ThreatSeverity::Critical.as_str(),
+    ThreatSeverity::High.as_str(),
+    ThreatSeverity::Medium.as_str(),
+    ThreatSeverity::Low.as_str(),
+];
 
 /// AWS Security Hub CSPM controls that evaluate supported online service runtimes against
 /// AWS's own vendor support schedules (`ISM-1905`, E8-PA, ML1-ML3).

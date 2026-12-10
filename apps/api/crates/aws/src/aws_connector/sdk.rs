@@ -36,16 +36,17 @@ use super::{
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
         BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError,
-        CloudWatchMetricAlarm, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
-        DbInstance, DbResource, Domain, Ec2Instance, FileSystem, FunctionUrl, GuardDutyCoverageResource,
-        GuardDutyDetector, InlinePolicy,
+        CloudWatchMetricAlarm, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport,
+        CredentialRow, DaxCluster, DbInstance, DbResource, Domain, Ec2Instance, FileSystem,
+        FunctionUrl, GuardDutyCoverageResource, GuardDutyDetector, GuardDutyFinding, InlinePolicy,
         InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
-        LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter, ManagedInstance, ManagedPolicy, ManagementEvents,
-        NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
-        ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster,
-        ReplicationGroup, RestoreJob, S3Bucket, S3BucketPolicyRead, S3BucketPolicyStatusRead,
-        S3BucketPublicAccessBlockRead, S3BucketVersioningRead, S3ObjectLockRead, SecurityAlternateContact, SecurityGroupRule,
-        SecurityHubControlStatus, SecurityHubRuntimeFinding, Snapshots, Source, SsmAssociation,
+        LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter, ManagedInstance,
+        ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy, PolicyRead,
+        PolicyResource, Principal, ProtectedResource, PublicAccessBlock, RecorderLastStatus,
+        RecoveryPoint, RedshiftCluster, ReplicationGroup, RestoreJob, S3Bucket, S3BucketPolicyRead,
+        S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead, S3BucketVersioningRead,
+        S3ObjectLockRead, SecurityAlternateContact, SecurityGroupRule, SecurityHubControlStatus,
+        SecurityHubRuntimeFinding, SecurityHubThreatFinding, Snapshots, Source, SsmAssociation,
         SsmComplianceItem, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
     },
 };
@@ -465,6 +466,12 @@ impl Session {
                 cloudwatch_server_logs::probe_cloudwatch_metric_alarms(self, region).await
             }
             Probe::GuardDutyCoverage => threat_detection::probe_guardduty_coverage(&config).await,
+            Probe::GuardDutyListFindings => {
+                threat_detection::probe_guardduty_list_findings(&config).await
+            }
+            Probe::GuardDutyGetFindings => {
+                threat_detection::probe_guardduty_get_findings(&config).await
+            }
         };
         result.err()
     }
@@ -545,6 +552,8 @@ enum Probe {
     LogSubscriptionFilters,
     CloudWatchAlarms,
     GuardDutyCoverage,
+    GuardDutyListFindings,
+    GuardDutyGetFindings,
 }
 
 impl Probe {
@@ -593,6 +602,8 @@ impl Probe {
             "logs:DescribeSubscriptionFilters" => Self::LogSubscriptionFilters,
             "cloudwatch:DescribeAlarms" => Self::CloudWatchAlarms,
             "guardduty:ListCoverage" => Self::GuardDutyCoverage,
+            "guardduty:ListFindings" => Self::GuardDutyListFindings,
+            "guardduty:GetFindings" => Self::GuardDutyGetFindings,
             _ => {
                 return resources::ResourceProbe::of(action)
                     .map(Self::Resource)
@@ -2220,7 +2231,6 @@ impl Source for Session {
         account::security_alternate_contact(self).await
     }
 
-
     async fn s3_bucket_versioning(
         &self,
         bucket: &str,
@@ -2253,7 +2263,6 @@ impl Source for Session {
         log_protection::s3_bucket_policy(self, bucket, bucket_region).await
     }
 
-
     async fn log_metric_filters(
         &self,
         region: &str,
@@ -2280,7 +2289,6 @@ impl Source for Session {
         cloudwatch_server_logs::cloudwatch_metric_alarms(self, region, token).await
     }
 
-
     async fn guardduty_detector(
         &self,
         region: &str,
@@ -2298,6 +2306,33 @@ impl Source for Session {
         threat_detection::guardduty_coverage(&self.regional(region), detector, token).await
     }
 
+    async fn guardduty_finding_ids(
+        &self,
+        region: &str,
+        detector: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        threat_detection::guardduty_finding_ids(&self.regional(region), detector, token).await
+    }
+
+    async fn guardduty_findings(
+        &self,
+        region: &str,
+        detector: &str,
+        finding_ids: &[String],
+    ) -> Result<Vec<GuardDutyFinding>, CallError> {
+        threat_detection::guardduty_findings(&self.regional(region), detector, finding_ids).await
+    }
+
+    async fn security_hub_threat_findings(
+        &self,
+        region: &str,
+        products: &[String],
+        token: Option<String>,
+    ) -> Result<Page<SecurityHubThreatFinding>, CallError> {
+        threat_detection::security_hub_threat_findings(&self.regional(region), products, token)
+            .await
+    }
 
     fn account_id(&self) -> &str {
         &self.account

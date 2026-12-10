@@ -1,10 +1,12 @@
-//! Per-workspace test settings, provider-bound validators, and offline replay judges for the ten
-//! parameterized AWS Essential Eight rules (nine `@2` rules plus `aws-ssm-os-release-currency@1`).
+//! Per-workspace test settings, provider-bound validators, and offline replay judges for the
+//! sixteen parameterized AWS Essential Eight and security posture rules (ten `@2` rules plus six
+//! `@1` rules).
 //!
 //! Every parameter has `default: None` so unset settings evaluate as `insufficient_evidence`
 //! naming the parameter and this test's Settings page (except `support_date_overrides` on
-//! `aws-ssm-os-version-and-eol` and `release_currency_overrides` on `aws-ssm-os-release-currency`,
-//! which read the shipped lifecycle catalog by default).
+//! `aws-ssm-os-version-and-eol`, `release_currency_overrides` on `aws-ssm-os-release-currency`,
+//! optional allowlists such as `approved_security_contacts`, and optional mode flags documented
+//! per rule).
 
 use std::{
     cmp::Ordering,
@@ -18,16 +20,18 @@ use sqlx::PgConnection;
 use super::{
     essential_eight_constants::{
         AWS_BACKUP_JOB_HISTORY_WINDOW_DAYS, AWS_BACKUP_MAX_RETENTION_DAYS,
-        AWS_CLOUDWATCH_LOGS_MAX_RETENTION_DAYS, AWS_S3_OBJECT_LOCK_MAX_RETENTION_DAYS, BACKUP_RESILIENCE_MODES, BackupResilienceMode,
-        exceeds_days_checked, normalize_token,
+        AWS_CLOUDWATCH_LOGS_MAX_RETENTION_DAYS, AWS_S3_OBJECT_LOCK_MAX_RETENTION_DAYS,
+        BACKUP_RESILIENCE_MODES, BackupResilienceMode, THREAT_SEVERITIES, ThreatSeverity,
+        exceeds_days_checked, exceeds_hours_checked, normalize_token,
     },
     rules::{
-        ACCOUNT_SECURITY_CONTACT, BACKUP_PLAN_COVERAGE_AND_JOBS, BACKUP_RESTORE_TESTING, BACKUP_VAULT_ACCESS_CONTROLS,
-        BACKUP_VAULT_LOCK_IMMUTABILITY, BACKUP_VAULT_SECURITY_AND_RESILIENCE, CLOUDTRAIL_LOG_PROTECTION,
+        ACCOUNT_SECURITY_CONTACT, BACKUP_PLAN_COVERAGE_AND_JOBS, BACKUP_RESTORE_TESTING,
+        BACKUP_VAULT_ACCESS_CONTROLS, BACKUP_VAULT_LOCK_IMMUTABILITY,
+        BACKUP_VAULT_SECURITY_AND_RESILIENCE, CLOUDTRAIL_LOG_PROTECTION,
         CLOUDWATCH_APP_CONTROL_EVENT_LOGGING, CLOUDWATCH_LOG_GROUP_PROTECTION,
         CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS, INSPECTOR_SCANNING_COVERAGE,
-        S3_OBJECT_LOCK_COMPLIANCE,
-        SSM_APP_CONTROL_COMPLIANCE, SSM_OS_RELEASE_CURRENCY, SSM_OS_VERSION_AND_EOL,
+        S3_OBJECT_LOCK_COMPLIANCE, SECURITY_FINDINGS_TIMELY_TRIAGE, SSM_APP_CONTROL_COMPLIANCE,
+        SSM_OS_RELEASE_CURRENCY, SSM_OS_VERSION_AND_EOL,
     },
 };
 use crate::{
@@ -300,7 +304,6 @@ pub(crate) fn email_matches_security_contact_allowlist(email: &str, allowlist: &
 /// Validates a CloudWatch Logs group name or prefix: 1 to 512 characters matching AWS's
 /// `logGroupNamePattern` `[\.\-_/#A-Za-z0-9]+`.
 ///
-
 /// Source: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_CreateLogGroup.html
 pub fn valid_cw_log_group_name_or_prefix(value: &str) -> bool {
     (1..=512).contains(&value.len())
@@ -310,7 +313,6 @@ pub fn valid_cw_log_group_name_or_prefix(value: &str) -> bool {
 }
 
 /// Validates a CloudWatch Logs subscription filter destination ARN or ARN prefix ending in `*`:
-
 /// 1 to 2048 chars, no whitespace/control chars, `arn:aws...:<service>:<region>:<account>:<resource>`.
 ///
 /// Source: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutSubscriptionFilter.html
@@ -372,6 +374,18 @@ pub fn valid_cw_filter_or_alarm_name(value: &str) -> bool {
 }
 
 /// Validates one canonical threat severity choice (`low`, `medium`, `high`, or `critical`,
+/// ASCII case-insensitive).
+pub fn valid_threat_severity(value: &str) -> bool {
+    value.trim() == value && ThreatSeverity::parse_label(value).is_some()
+}
+
+/// Validates an AWS Security Hub ASFF `ProductName` entry (1 to 256 chars, no control chars).
+///
+/// Source: https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-findings-format-syntax.html
+pub fn valid_securityhub_product_name(value: &str) -> bool {
+    let len = value.chars().count();
+    (1..=256).contains(&len) && value.trim() == value && !value.chars().any(char::is_control)
+}
 
 // ---------------------------------------------------------------------------
 // Parameter definitions (all default: None)
@@ -531,6 +545,17 @@ pub const S3_BACKUP_BUCKETS: Parameter = Parameter {
     ignore_case: false,
 };
 
+pub const S3_OBJECT_LOCK_MIN_RETENTION_DAYS: Parameter = Parameter {
+    key: "s3_object_lock_min_retention_days",
+    label: "Minimum S3 Object Lock retention",
+    description: "Minimum S3 Object Lock COMPLIANCE default retention period in days required on every configured S3 backup bucket (1 to 36500 days).",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::valid_days_in_range::<1, AWS_S3_OBJECT_LOCK_MAX_RETENTION_DAYS>,
+    name_hint: "1 to 36500 days (S3 Object Lock DefaultRetention limit)",
+    ignore_case: false,
+};
+
 pub const APPROVED_SECURITY_CONTACTS: Parameter = Parameter {
     key: "approved_security_contacts",
     label: "Approved security contacts",
@@ -541,7 +566,6 @@ pub const APPROVED_SECURITY_CONTACTS: Parameter = Parameter {
     name_hint: "exact email address (user@domain.tld) or domain suffix (@domain.tld), 1 to 254 chars",
     ignore_case: true,
 };
-
 
 pub const CLOUDTRAIL_APPROVED_LOG_ADMIN_PRINCIPALS: Parameter = Parameter {
     key: "approved_log_admin_principals",
@@ -564,7 +588,6 @@ pub const CLOUDTRAIL_MIN_RETENTION_DAYS: Parameter = Parameter {
     name_hint: "1 to 36500 days (S3 Object Lock DefaultRetention limit)",
     ignore_case: false,
 };
-
 
 pub const CW_SECURITY_LOG_GROUP_PREFIXES: Parameter = Parameter {
     key: "security_log_group_prefixes",
@@ -610,7 +633,6 @@ pub const CW_APPROVED_LOG_ADMIN_PRINCIPALS: Parameter = Parameter {
     ignore_case: true,
 };
 
-
 pub const SERVER_LOG_GROUPS: Parameter = Parameter {
     key: "server_log_groups",
     label: "Server log groups",
@@ -655,7 +677,6 @@ pub const VERIFY_SSM_MANAGE_AGENT: Parameter = Parameter {
     ignore_case: true,
 };
 
-
 pub const REQUIRE_EC2_HYBRID_DISCOVERY: Parameter = Parameter {
     key: "require_ec2_hybrid_discovery",
     label: "Require EC2 hybrid discovery",
@@ -667,15 +688,69 @@ pub const REQUIRE_EC2_HYBRID_DISCOVERY: Parameter = Parameter {
     ignore_case: true,
 };
 
-
-pub const S3_OBJECT_LOCK_MIN_RETENTION_DAYS: Parameter = Parameter {
-    key: "s3_object_lock_min_retention_days",
-    label: "Minimum S3 Object Lock retention",
-    description: "Minimum S3 Object Lock COMPLIANCE default retention period in days required on every configured S3 backup bucket (1 to 36500 days).",
-    kind: Kind::Days,
+pub const TRIAGE_MIN_SEVERITY: Parameter = Parameter {
+    key: "min_severity",
+    label: "Minimum finding severity",
+    description: "Lowest threat finding severity band evaluated against triage SLAs: low, medium, high, or critical.",
+    kind: Kind::Label,
     default: None,
-    valid_name: test_settings::valid_days_in_range::<1, AWS_S3_OBJECT_LOCK_MAX_RETENTION_DAYS>,
-    name_hint: "1 to 36500 days (S3 Object Lock DefaultRetention limit)",
+    valid_name: valid_threat_severity,
+    name_hint: "low, medium, high, or critical",
+    ignore_case: true,
+};
+
+pub const CRITICAL_TRIAGE_SLA_HOURS: Parameter = Parameter {
+    key: "critical_triage_sla_hours",
+    label: "Critical finding triage SLA (hours)",
+    description: "Maximum age in whole hours an un-triaged Critical threat finding (GuardDuty 9.0-10.0 or Security Hub CRITICAL) may remain open.",
+    kind: Kind::Label,
+    default: None,
+    valid_name: test_settings::valid_positive_hours,
+    name_hint: "positive whole number of hours (e.g. 4)",
+    ignore_case: false,
+};
+
+pub const HIGH_TRIAGE_SLA_HOURS: Parameter = Parameter {
+    key: "high_triage_sla_hours",
+    label: "High finding triage SLA (hours)",
+    description: "Maximum age in whole hours an un-triaged High threat finding (GuardDuty 7.0-8.9 or Security Hub HIGH) may remain open.",
+    kind: Kind::Label,
+    default: None,
+    valid_name: test_settings::valid_positive_hours,
+    name_hint: "positive whole number of hours (e.g. 24)",
+    ignore_case: false,
+};
+
+pub const MEDIUM_TRIAGE_SLA_HOURS: Parameter = Parameter {
+    key: "medium_triage_sla_hours",
+    label: "Medium finding triage SLA (hours)",
+    description: "Maximum age in whole hours an un-triaged Medium threat finding (GuardDuty 4.0-6.9 or Security Hub MEDIUM) may remain open.",
+    kind: Kind::Label,
+    default: None,
+    valid_name: test_settings::valid_positive_hours,
+    name_hint: "positive whole number of hours (e.g. 72)",
+    ignore_case: false,
+};
+
+pub const LOW_TRIAGE_SLA_HOURS: Parameter = Parameter {
+    key: "low_triage_sla_hours",
+    label: "Low finding triage SLA (hours)",
+    description: "Maximum age in whole hours an un-triaged Low threat finding (GuardDuty 1.0-3.9 or Security Hub LOW) may remain open.",
+    kind: Kind::Label,
+    default: None,
+    valid_name: test_settings::valid_positive_hours,
+    name_hint: "positive whole number of hours (e.g. 168)",
+    ignore_case: false,
+};
+
+pub const SECURITYHUB_THREAT_PRODUCTS: Parameter = Parameter {
+    key: "securityhub_threat_products",
+    label: "Security Hub threat product names",
+    description: "Optional Security Hub ProductName values included as threat detectors (for example GuardDuty, Inspector, Macie). Leave unset or confirm none to evaluate all non-posture Security Hub threat findings.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_securityhub_product_name,
+    name_hint: "Security Hub ProductName (1 to 256 chars, e.g. GuardDuty, Inspector, Macie)",
     ignore_case: false,
 };
 
@@ -724,11 +799,15 @@ pub const CW_APP_CONTROL_PARAMS: RuleParameters = RuleParameters {
     parameters: &[CW_APP_CONTROL_PARAMETER, CW_APP_CONTROL_EVENT_WINDOW_HOURS],
 };
 
+pub const S3_OBJECT_LOCK_PARAMS: RuleParameters = RuleParameters {
+    rule_id: S3_OBJECT_LOCK_COMPLIANCE.id,
+    parameters: &[S3_BACKUP_BUCKETS, S3_OBJECT_LOCK_MIN_RETENTION_DAYS],
+};
+
 pub const ACCOUNT_SECURITY_CONTACT_PARAMS: RuleParameters = RuleParameters {
     rule_id: ACCOUNT_SECURITY_CONTACT.id,
     parameters: &[APPROVED_SECURITY_CONTACTS],
 };
-
 
 pub const CLOUDTRAIL_LOG_PROTECTION_PARAMS: RuleParameters = RuleParameters {
     rule_id: CLOUDTRAIL_LOG_PROTECTION.id,
@@ -737,7 +816,6 @@ pub const CLOUDTRAIL_LOG_PROTECTION_PARAMS: RuleParameters = RuleParameters {
         CLOUDTRAIL_MIN_RETENTION_DAYS,
     ],
 };
-
 
 pub const CW_LOG_GROUP_PROTECTION_PARAMS: RuleParameters = RuleParameters {
     rule_id: CLOUDWATCH_LOG_GROUP_PROTECTION.id,
@@ -749,7 +827,6 @@ pub const CW_LOG_GROUP_PROTECTION_PARAMS: RuleParameters = RuleParameters {
     ],
 };
 
-
 pub const CW_SERVER_LOG_FORWARDING_PARAMS: RuleParameters = RuleParameters {
     rule_id: CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS.id,
     parameters: &[
@@ -760,20 +837,25 @@ pub const CW_SERVER_LOG_FORWARDING_PARAMS: RuleParameters = RuleParameters {
     ],
 };
 
-
 pub const INSPECTOR_SCANNING_COVERAGE_PARAMS: RuleParameters = RuleParameters {
     rule_id: INSPECTOR_SCANNING_COVERAGE.id,
     parameters: &[REQUIRE_EC2_HYBRID_DISCOVERY],
 };
 
-
-pub const S3_OBJECT_LOCK_PARAMS: RuleParameters = RuleParameters {
-    rule_id: S3_OBJECT_LOCK_COMPLIANCE.id,
-    parameters: &[S3_BACKUP_BUCKETS, S3_OBJECT_LOCK_MIN_RETENTION_DAYS],
+pub const SECURITY_FINDINGS_TRIAGE_PARAMS: RuleParameters = RuleParameters {
+    rule_id: SECURITY_FINDINGS_TIMELY_TRIAGE.id,
+    parameters: &[
+        TRIAGE_MIN_SEVERITY,
+        CRITICAL_TRIAGE_SLA_HOURS,
+        HIGH_TRIAGE_SLA_HOURS,
+        MEDIUM_TRIAGE_SLA_HOURS,
+        LOW_TRIAGE_SLA_HOURS,
+        SECURITYHUB_THREAT_PRODUCTS,
+    ],
 };
 
-/// Parameter definitions for all ten parameterized AWS Essential Eight rules.
-pub const PARAMETERS: [RuleParameters; 15] = [
+/// Parameter definitions for all sixteen parameterized AWS rules.
+pub const PARAMETERS: [RuleParameters; 16] = [
     BACKUP_VAULT_ACCESS_PARAMS,
     INSPECTOR_SCANNING_COVERAGE_PARAMS,
     SSM_APP_CONTROL_PARAMS,
@@ -789,10 +871,11 @@ pub const PARAMETERS: [RuleParameters; 15] = [
     CLOUDTRAIL_LOG_PROTECTION_PARAMS,
     CW_LOG_GROUP_PROTECTION_PARAMS,
     CW_SERVER_LOG_FORWARDING_PARAMS,
+    SECURITY_FINDINGS_TRIAGE_PARAMS,
 ];
 
 /// Input control metadata, provider-documented numeric bounds, and allowed options for
-/// parameterized AWS Essential Eight settings whose controls extend [`ParameterInput::default_for`].
+/// parameterized AWS settings whose controls extend [`ParameterInput::default_for`].
 pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
     RuleParameterInput {
         rule_id: INSPECTOR_SCANNING_COVERAGE.id,
@@ -941,10 +1024,55 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
             options: &[],
         },
     },
+    RuleParameterInput {
+        rule_id: SECURITY_FINDINGS_TIMELY_TRIAGE.id,
+        key: TRIAGE_MIN_SEVERITY.key,
+        input: ParameterInput {
+            control: Control::Choice,
+            bounds: None,
+            options: THREAT_SEVERITIES,
+        },
+    },
+    RuleParameterInput {
+        rule_id: SECURITY_FINDINGS_TIMELY_TRIAGE.id,
+        key: CRITICAL_TRIAGE_SLA_HOURS.key,
+        input: ParameterInput {
+            control: Control::Hours,
+            bounds: Some(Bounds { min: 1, max: None }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: SECURITY_FINDINGS_TIMELY_TRIAGE.id,
+        key: HIGH_TRIAGE_SLA_HOURS.key,
+        input: ParameterInput {
+            control: Control::Hours,
+            bounds: Some(Bounds { min: 1, max: None }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: SECURITY_FINDINGS_TIMELY_TRIAGE.id,
+        key: MEDIUM_TRIAGE_SLA_HOURS.key,
+        input: ParameterInput {
+            control: Control::Hours,
+            bounds: Some(Bounds { min: 1, max: None }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: SECURITY_FINDINGS_TIMELY_TRIAGE.id,
+        key: LOW_TRIAGE_SLA_HOURS.key,
+        input: ParameterInput {
+            control: Control::Hours,
+            bounds: Some(Bounds { min: 1, max: None }),
+            options: &[],
+        },
+    },
 ];
 
-/// Offline replay judges for all ten judged AWS Essential Eight rules.
-pub const JUDGES: [Judge; 15] = [
+/// Offline replay judges for all sixteen judged AWS rules.
+pub const JUDGES: [Judge; 16] = [
     Judge {
         rule_id: BACKUP_VAULT_ACCESS_CONTROLS.id,
         rule_version: BACKUP_VAULT_ACCESS_CONTROLS.version,
@@ -1020,13 +1148,18 @@ pub const JUDGES: [Judge; 15] = [
         rule_version: CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS.version,
         judge: judge_cw_server_logs,
     },
+    Judge {
+        rule_id: SECURITY_FINDINGS_TIMELY_TRIAGE.id,
+        rule_version: SECURITY_FINDINGS_TIMELY_TRIAGE.version,
+        judge: judge_security_findings_triage,
+    },
 ];
 
 // ---------------------------------------------------------------------------
 // Resolved per-run workspace settings
 // ---------------------------------------------------------------------------
 
-/// Resolved per-workspace test settings for all ten parameterized AWS Essential Eight rules.
+/// Resolved per-workspace test settings for all sixteen parameterized AWS rules.
 #[derive(Clone, Debug)]
 pub(crate) struct EssentialEightSettings {
     pub(crate) backup_vault_access: Settings,
@@ -1044,6 +1177,7 @@ pub(crate) struct EssentialEightSettings {
     pub(crate) cloudtrail_log_protection: Settings,
     pub(crate) cw_log_group_protection: Settings,
     pub(crate) cw_server_log_forwarding: Settings,
+    pub(crate) security_findings_triage: Settings,
 }
 
 impl EssentialEightSettings {
@@ -1076,11 +1210,14 @@ impl EssentialEightSettings {
             cw_server_log_forwarding: Settings::defaults(
                 CW_SERVER_LOG_FORWARDING_PARAMS.parameters,
             ),
+            security_findings_triage: Settings::defaults(
+                SECURITY_FINDINGS_TRIAGE_PARAMS.parameters,
+            ),
         }
     }
 
-    /// Loads stored test settings for all ten parameterized AWS Essential Eight rules from
-    /// Postgres in one pass before network collection starts.
+    /// Loads stored test settings for all sixteen parameterized AWS rules from Postgres in one
+    /// pass before network collection starts.
     pub(crate) async fn resolve(
         connection: &mut PgConnection,
         workspace: &str,
@@ -1172,11 +1309,17 @@ impl EssentialEightSettings {
                 &CW_SERVER_LOG_FORWARDING_PARAMS,
             )
             .await?,
+            security_findings_triage: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &SECURITY_FINDINGS_TRIAGE_PARAMS,
+            )
+            .await?,
         })
     }
 
-    /// Returns the resolved [`Settings`] for `rule_id` if it is one of the ten judged AWS
-    /// Essential Eight rules.
+    /// Returns the resolved [`Settings`] for `rule_id` if it is one of the sixteen judged AWS
+    /// rules.
     pub(crate) fn for_rule(&self, rule_id: &str) -> Option<&Settings> {
         match rule_id {
             id if id == BACKUP_VAULT_ACCESS_CONTROLS.id => Some(&self.backup_vault_access),
@@ -1200,6 +1343,7 @@ impl EssentialEightSettings {
             id if id == CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS.id => {
                 Some(&self.cw_server_log_forwarding)
             }
+            id if id == SECURITY_FINDINGS_TIMELY_TRIAGE.id => Some(&self.security_findings_triage),
             _ => None,
         }
     }
@@ -1405,6 +1549,16 @@ impl EssentialEightSettings {
     }
 
     #[cfg(test)]
+    pub(crate) fn with_s3_object_lock_min_retention_days(mut self, days: u16) -> Self {
+        self.s3_object_lock = self.s3_object_lock.with_for(
+            S3_OBJECT_LOCK_PARAMS.parameters,
+            S3_OBJECT_LOCK_MIN_RETENTION_DAYS.key,
+            SettingValue::Days { days },
+        );
+        self
+    }
+
+    #[cfg(test)]
     pub(crate) fn with_approved_security_contacts(mut self, contacts: &[&str]) -> Self {
         self.account_security_contact = self.account_security_contact.with_for(
             ACCOUNT_SECURITY_CONTACT_PARAMS.parameters,
@@ -1425,7 +1579,6 @@ impl EssentialEightSettings {
         );
         self
     }
-
 
     #[cfg(test)]
     pub(crate) fn with_cloudtrail_log_admin_principals(mut self, principals: &[&str]) -> Self {
@@ -1458,7 +1611,6 @@ impl EssentialEightSettings {
         );
         self
     }
-
 
     #[cfg(test)]
     pub(crate) fn with_cw_security_log_group_prefixes(mut self, prefixes: &[&str]) -> Self {
@@ -1515,7 +1667,6 @@ impl EssentialEightSettings {
         );
         self
     }
-
 
     #[cfg(test)]
     pub(crate) fn with_server_log_groups(mut self, groups: &[&str]) -> Self {
@@ -1595,7 +1746,6 @@ impl EssentialEightSettings {
         self
     }
 
-
     #[cfg(test)]
     pub(crate) fn with_require_ec2_hybrid_discovery(mut self, require: bool) -> Self {
         self.inspector_scanning_coverage = self.inspector_scanning_coverage.with_for(
@@ -1608,13 +1758,74 @@ impl EssentialEightSettings {
         self
     }
 
+    #[cfg(test)]
+    pub(crate) fn with_triage_min_severity(mut self, severity: &str) -> Self {
+        self.security_findings_triage = self.security_findings_triage.with_for(
+            SECURITY_FINDINGS_TRIAGE_PARAMS.parameters,
+            TRIAGE_MIN_SEVERITY.key,
+            SettingValue::Label {
+                label: severity.to_owned(),
+            },
+        );
+        self
+    }
 
     #[cfg(test)]
-    pub(crate) fn with_s3_object_lock_min_retention_days(mut self, days: u16) -> Self {
-        self.s3_object_lock = self.s3_object_lock.with_for(
-            S3_OBJECT_LOCK_PARAMS.parameters,
-            S3_OBJECT_LOCK_MIN_RETENTION_DAYS.key,
-            SettingValue::Days { days },
+    pub(crate) fn with_critical_triage_sla_hours(mut self, hours: u32) -> Self {
+        self.security_findings_triage = self.security_findings_triage.with_for(
+            SECURITY_FINDINGS_TRIAGE_PARAMS.parameters,
+            CRITICAL_TRIAGE_SLA_HOURS.key,
+            SettingValue::Label {
+                label: hours.to_string(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_high_triage_sla_hours(mut self, hours: u32) -> Self {
+        self.security_findings_triage = self.security_findings_triage.with_for(
+            SECURITY_FINDINGS_TRIAGE_PARAMS.parameters,
+            HIGH_TRIAGE_SLA_HOURS.key,
+            SettingValue::Label {
+                label: hours.to_string(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_medium_triage_sla_hours(mut self, hours: u32) -> Self {
+        self.security_findings_triage = self.security_findings_triage.with_for(
+            SECURITY_FINDINGS_TRIAGE_PARAMS.parameters,
+            MEDIUM_TRIAGE_SLA_HOURS.key,
+            SettingValue::Label {
+                label: hours.to_string(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_low_triage_sla_hours(mut self, hours: u32) -> Self {
+        self.security_findings_triage = self.security_findings_triage.with_for(
+            SECURITY_FINDINGS_TRIAGE_PARAMS.parameters,
+            LOW_TRIAGE_SLA_HOURS.key,
+            SettingValue::Label {
+                label: hours.to_string(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_securityhub_threat_products(mut self, products: &[&str]) -> Self {
+        self.security_findings_triage = self.security_findings_triage.with_for(
+            SECURITY_FINDINGS_TRIAGE_PARAMS.parameters,
+            SECURITYHUB_THREAT_PRODUCTS.key,
+            SettingValue::Names {
+                names: products.iter().map(|s| (*s).to_owned()).collect(),
+            },
         );
         self
     }
@@ -3035,66 +3246,6 @@ fn judge_s3_object_lock(judged: &Judged<'_>) -> Option<Outcome> {
 }
 
 // ---------------------------------------------------------------------------
-// 14. aws-inspector-scanning-coverage@2 (IAN-500)
-// ---------------------------------------------------------------------------
-
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct InspectorScanningCoverageInputs {
-    pub(crate) region_count: usize,
-    pub(crate) regions_with_gaps: usize,
-    pub(crate) unconditional_failures: usize,
-    pub(crate) unproven: usize,
-    pub(crate) ec2_ssm_agent_based_regions: usize,
-}
-
-impl InspectorScanningCoverageInputs {
-    fn consistent(&self) -> bool {
-        self.regions_with_gaps <= self.region_count
-            && self.ec2_ssm_agent_based_regions <= self.region_count
-    }
-}
-
-pub(crate) fn inspector_scanning_coverage_outcome(
-    inputs: &InspectorScanningCoverageInputs,
-    settings: &Settings,
-) -> Outcome {
-    let require_hybrid =
-        test_settings::parse_bool_setting(settings, REQUIRE_EC2_HYBRID_DISCOVERY.key)
-            .unwrap_or(false);
-    if inputs.unconditional_failures > 0
-        || (require_hybrid && inputs.ec2_ssm_agent_based_regions > 0)
-    {
-        Outcome::Failed
-    } else if inputs.region_count == 0 || inputs.regions_with_gaps > 0 || inputs.unproven > 0 {
-        Outcome::InsufficientEvidence
-    } else {
-        Outcome::Passed
-    }
-}
-
-fn judge_inspector_scanning_coverage(judged: &Judged<'_>) -> Option<Outcome> {
-    if !judged
-        .settings
-        .conforms(INSPECTOR_SCANNING_COVERAGE_PARAMS.parameters)
-    {
-        return None;
-    }
-    match serde_json::from_value::<JudgedPayload<InspectorScanningCoverageInputs>>(
-        judged.judged.clone(),
-    )
-    .ok()?
-    {
-        JudgedPayload::Unreadable { call } => {
-            (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
-        }
-        JudgedPayload::Evaluated(inputs) => inputs
-            .consistent()
-            .then(|| inspector_scanning_coverage_outcome(&inputs, &judged.settings)),
-    }
-}
-
-// ---------------------------------------------------------------------------
 // 10. aws-account-security-contact@1 (IAN-495)
 // ---------------------------------------------------------------------------
 
@@ -3581,5 +3732,191 @@ fn judge_cw_server_logs(judged: &Judged<'_>) -> Option<Outcome> {
         JudgedPayload::Evaluated(inputs) => inputs
             .consistent(&judged.settings)
             .then(|| cw_server_logs_outcome(&inputs, &judged.settings)),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 14. aws-inspector-scanning-coverage@2 (IAN-500)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct InspectorScanningCoverageInputs {
+    pub(crate) region_count: usize,
+    pub(crate) regions_with_gaps: usize,
+    pub(crate) unconditional_failures: usize,
+    pub(crate) unproven: usize,
+    pub(crate) ec2_ssm_agent_based_regions: usize,
+}
+
+impl InspectorScanningCoverageInputs {
+    fn consistent(&self) -> bool {
+        self.regions_with_gaps <= self.region_count
+            && self.ec2_ssm_agent_based_regions <= self.region_count
+    }
+}
+
+pub(crate) fn inspector_scanning_coverage_outcome(
+    inputs: &InspectorScanningCoverageInputs,
+    settings: &Settings,
+) -> Outcome {
+    let require_hybrid =
+        test_settings::parse_bool_setting(settings, REQUIRE_EC2_HYBRID_DISCOVERY.key)
+            .unwrap_or(false);
+    if inputs.unconditional_failures > 0
+        || (require_hybrid && inputs.ec2_ssm_agent_based_regions > 0)
+    {
+        Outcome::Failed
+    } else if inputs.region_count == 0 || inputs.regions_with_gaps > 0 || inputs.unproven > 0 {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_inspector_scanning_coverage(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged
+        .settings
+        .conforms(INSPECTOR_SCANNING_COVERAGE_PARAMS.parameters)
+    {
+        return None;
+    }
+    match serde_json::from_value::<JudgedPayload<InspectorScanningCoverageInputs>>(
+        judged.judged.clone(),
+    )
+    .ok()?
+    {
+        JudgedPayload::Unreadable { call } => {
+            (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
+        }
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent()
+            .then(|| inspector_scanning_coverage_outcome(&inputs, &judged.settings)),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 15. aws-security-findings-timely-triage@1 (IAN-501)
+// ---------------------------------------------------------------------------
+
+/// Reads the operator's triage SLA in hours for `severity` from `settings`, or `None` while unset.
+pub(crate) fn triage_sla_hours_for(settings: &Settings, severity: ThreatSeverity) -> Option<u32> {
+    let key = match severity {
+        ThreatSeverity::Critical => CRITICAL_TRIAGE_SLA_HOURS.key,
+        ThreatSeverity::High => HIGH_TRIAGE_SLA_HOURS.key,
+        ThreatSeverity::Medium => MEDIUM_TRIAGE_SLA_HOURS.key,
+        ThreatSeverity::Low => LOW_TRIAGE_SLA_HOURS.key,
+    };
+    test_settings::parse_hours_setting(settings, key)
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct RecordedSeverityTriageSummary {
+    pub(crate) severity: ThreatSeverity,
+    pub(crate) untriaged_count: usize,
+    pub(crate) oldest_created_at: DateTime<Utc>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct SecurityFindingsTriageInputs {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) queried_securityhub_products: Vec<String>,
+    pub(crate) region_count: usize,
+    pub(crate) regions_with_gaps: usize,
+    pub(crate) regions_without_detector_or_hub: usize,
+    pub(crate) unparseable_or_missing_timestamps: usize,
+    pub(crate) unknown_severity_findings: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) bands: Vec<RecordedSeverityTriageSummary>,
+}
+
+impl SecurityFindingsTriageInputs {
+    fn consistent(&self, settings: &Settings, finished_at: DateTime<Utc>) -> bool {
+        let expected_products = settings
+            .names(SECURITYHUB_THREAT_PRODUCTS.key)
+            .unwrap_or_default();
+        self.queried_securityhub_products == expected_products
+            && self.regions_with_gaps <= self.region_count
+            && self.regions_without_detector_or_hub <= self.region_count
+            && self.bands.windows(2).all(|p| p[0].severity < p[1].severity)
+            && self
+                .bands
+                .iter()
+                .all(|b| b.untriaged_count > 0 && b.oldest_created_at <= finished_at)
+    }
+}
+
+pub(crate) fn security_findings_triage_outcome(
+    inputs: &SecurityFindingsTriageInputs,
+    settings: &Settings,
+    finished_at: DateTime<Utc>,
+) -> Outcome {
+    let min_sev = settings
+        .label(TRIAGE_MIN_SEVERITY.key)
+        .and_then(|raw| ThreatSeverity::parse_label(&raw));
+    let mut any_fail = false;
+    let mut any_unproven = inputs.region_count == 0
+        || inputs.regions_with_gaps > 0
+        || inputs.regions_without_detector_or_hub > 0
+        || inputs.unparseable_or_missing_timestamps > 0
+        || inputs.unknown_severity_findings > 0
+        || min_sev.is_none();
+
+    if let Some(min) = min_sev {
+        for severity in [
+            ThreatSeverity::Low,
+            ThreatSeverity::Medium,
+            ThreatSeverity::High,
+            ThreatSeverity::Critical,
+        ] {
+            if severity < min {
+                continue;
+            }
+            let sla = triage_sla_hours_for(settings, severity);
+            if sla.is_none() {
+                any_unproven = true;
+                continue;
+            }
+            if let Some(hours) = sla
+                && let Some(band) = inputs.bands.iter().find(|b| b.severity == severity)
+            {
+                match exceeds_hours_checked(finished_at, band.oldest_created_at, i64::from(hours)) {
+                    Some(true) => any_fail = true,
+                    Some(false) => {}
+                    None => any_unproven = true,
+                }
+            }
+        }
+    }
+
+    if any_fail {
+        Outcome::Failed
+    } else if any_unproven {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_security_findings_triage(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged
+        .settings
+        .conforms(SECURITY_FINDINGS_TRIAGE_PARAMS.parameters)
+    {
+        return None;
+    }
+    match serde_json::from_value::<JudgedPayload<SecurityFindingsTriageInputs>>(judged.judged.clone())
+        .ok()?
+    {
+        JudgedPayload::Unreadable { call } => {
+            (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
+        }
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent(&judged.settings, judged.finished_at)
+            .then(|| {
+                security_findings_triage_outcome(&inputs, &judged.settings, judged.finished_at)
+            }),
     }
 }

@@ -5543,6 +5543,7 @@
         "aws-guardduty-runtime-and-server-coverage@1",
         "aws-config-recorder-enabled@1",
         "aws-securityhub-enabled@1",
+        "aws-security-findings-timely-triage@1",
         "google-cloud.cloud-logging-app-control-events@2",
         "aws-cloudwatch-app-control-event-logging@2",
         "aws-cloudwatch-log-group-protection@1",
@@ -6443,6 +6444,7 @@
       "reviewInterval": "yearly",
       "connectorTests": [
         "aws-account-security-contact@1",
+        "aws-security-findings-timely-triage@1",
         "azure-defender-security-contact@1",
         "azure-defender-alert-notifications@1",
         "pagerduty-service-oncall-coverage@1",

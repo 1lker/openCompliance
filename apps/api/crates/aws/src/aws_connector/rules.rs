@@ -592,7 +592,6 @@ pub(crate) const INSPECTOR_SCANNING_COVERAGE: RuleIdentity = identity(
 
 pub const INSPECTOR_SCANNING_COVERAGE_V1: RuleIdentity = identity(
     "aws-inspector-scanning-coverage",
-    "aws-inspector-scanning-coverage",
     "aws-inspector-scanning-coverage@1",
     "aws-inspector-scanning-coverage",
     &[
@@ -947,8 +946,25 @@ pub(crate) const GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE: RuleIdentity = identity(
     "Enabled GuardDuty detectors activate VPC Flow Logs, DNS Query Logs, and Runtime Monitoring (with EC2 agent management) and report HEALTHY coverage across every running server in every selected Region.",
 );
 
+pub(crate) const SECURITY_FINDINGS_TIMELY_TRIAGE: RuleIdentity = identity(
+    "aws-security-findings-timely-triage",
+    "aws-security-findings-timely-triage@1",
+    "aws-security-findings-timely-triage",
+    &[
+        "ec2:DescribeRegions",
+        "guardduty:ListDetectors",
+        "guardduty:GetDetector",
+        "guardduty:ListFindings",
+        "guardduty:GetFindings",
+        "securityhub:DescribeHub",
+        "securityhub:GetFindings",
+    ],
+    "GuardDuty and Security Hub threat findings timely triage",
+    "Unarchived Amazon GuardDuty findings and active NEW AWS Security Hub threat findings do not exceed the workspace's configured triage SLA for their severity band in any selected Region.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 61] = [
+pub const ALL: [RuleIdentity; 62] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -1010,9 +1026,10 @@ pub const ALL: [RuleIdentity; 61] = [
     CLOUDWATCH_LOG_GROUP_PROTECTION,
     CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
     GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
+    SECURITY_FINDINGS_TIMELY_TRIAGE,
 ];
 
-/// Historical `@1` versions of the nine parameterized AWS Essential Eight rules, kept so older
+/// Historical `@1` versions of the ten parameterized AWS Essential Eight rules, kept so older
 /// recorded checks continue to replay offline.
 pub const ESSENTIAL_EIGHT_V1: [RuleIdentity; 10] = [
     BACKUP_VAULT_ACCESS_CONTROLS_V1,
@@ -1719,6 +1736,9 @@ pub const CATALOG_INSPECTOR_SCANNING_COVERAGE: CatalogRule = catalog(
         },
     ],
 );
+
+pub const CATALOG_SSM_WINDOWS_FEATURE_INVENTORY: CatalogRule = catalog(
+    SSM_WINDOWS_FEATURE_INVENTORY,
     REGION_SCOPE,
     "Enroll all Windows Server instances in AWS Systems Manager Inventory (AWS-GatherSoftwareInventory) and disable or remove Windows PowerShell 2.0, Internet Explorer 11, and .NET Framework 3.5.",
     &[RuleVersion {
@@ -1994,5 +2014,18 @@ pub const CATALOG_GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE: CatalogRule = catalog(
         passes_when: "Every selected Region with running servers has an ENABLED GuardDuty detector with FLOW_LOGS, DNS_LOGS, and RUNTIME_MONITORING enabled (plus EC2_AGENT_MANAGEMENT where EC2 instances run) and coverageStatus HEALTHY for every in-scope running server.",
         fails_when: "GuardDuty is enabled in a Region with running servers, but a required feature (FLOW_LOGS, DNS_LOGS, RUNTIME_MONITORING, or EC2_AGENT_MANAGEMENT) is DISABLED or any in-scope server is UNHEALTHY or absent from ListCoverage.",
         insufficient_when: "No GuardDuty detector is enabled in a selected Region (paid service), an EC2 instance's exposure or coverage status cannot be classified, or any GuardDuty or EC2 call failed, throttled past retry budget, or truncated pagination.",
+    }],
+);
+
+pub const CATALOG_SECURITY_FINDINGS_TIMELY_TRIAGE: CatalogRule = catalog(
+    SECURITY_FINDINGS_TIMELY_TRIAGE,
+    REGION_SCOPE,
+    "Set min_severity and per-severity triage SLA hours on this test's Settings page, ensure GuardDuty or Security Hub is active in every selected Region, and triage or resolve overdue security findings within SLA.",
+    &[RuleVersion {
+        version: "aws-security-findings-timely-triage@1",
+        checks: "Unarchived Amazon GuardDuty findings (service.archived == false) and active NEW AWS Security Hub threat findings (excluding CSPM posture controls) across every selected Region against min_severity, per-severity triage SLA hours, and optional securityhub_threat_products set on this test's Settings page (ISM-1228).",
+        passes_when: "min_severity and triage SLA hours for every in-scope severity band are set on this test's Settings page, at least one threat-detection service (GuardDuty or Security Hub) is active in every selected Region, and zero unarchived GuardDuty or ACTIVE NEW Security Hub threat findings exceed their severity band's triage SLA.",
+        fails_when: "Any unarchived GuardDuty finding or ACTIVE NEW Security Hub threat finding in scope exceeds the configured triage SLA for its severity band.",
+        insufficient_when: "min_severity or any in-scope severity band's triage SLA is unset on this test's Settings page (while no already-configured band is overdue), neither GuardDuty nor Security Hub is active in a selected Region, a finding has an unclassified severity or missing/future/corrupt createdAt timestamp, or any GuardDuty or Security Hub call failed, throttled past retry budget, or truncated pagination.",
     }],
 );

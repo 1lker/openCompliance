@@ -15,18 +15,21 @@ use super::{
     essential_eight_settings::EssentialEightSettings,
     rules::{self},
     source::{
-        AccountSummary, AlarmMetricRef, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
-        BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError, CloudWatchMetricAlarm, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
-        DbInstance, DbResource, Domain, Ec2Instance, FileSystem, FunctionUrl, GuardDutyAdditionalConfig,
-        GuardDutyCoverageResource, GuardDutyDetector, GuardDutyDetectorFeature, InlinePolicy,
-        InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
-        LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter,
-        ManagedInstance, ManagedPolicy, ManagementEvents, MetricTransformation, NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
-        ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster,
-        ReplicationGroup, RestoreJob, S3Bucket, S3BucketPolicyRead, S3BucketPolicyStatusRead,
+        AccountSummary, AlarmMetricRef, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest,
+        Authorization, BackupJob, BackupPlan, BackupSelection, BackupVaultDetails,
+        BlockPublicAccess, CallError, CloudWatchMetricAlarm, ConfigRecorder, ConfigState,
+        ConsolePasswords, CredentialReport, CredentialRow, DaxCluster, DbInstance, DbResource,
+        Domain, Ec2Instance, FileSystem, FunctionUrl, GuardDutyAdditionalConfig,
+        GuardDutyCoverageResource, GuardDutyDetector, GuardDutyDetectorFeature, GuardDutyFinding,
+        InlinePolicy, InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource,
+        InspectorFinding, LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter,
+        ManagedInstance, ManagedPolicy, ManagementEvents, MetricTransformation, NetworkInterface,
+        Page, PasswordPolicy, PolicyRead, PolicyResource, Principal, ProtectedResource,
+        PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster, ReplicationGroup,
+        RestoreJob, S3Bucket, S3BucketPolicyRead, S3BucketPolicyStatusRead,
         S3BucketPublicAccessBlockRead, S3BucketVersioning, S3BucketVersioningRead, S3ObjectLock,
-        S3ObjectLockRead, SecurityAlternateContact, SecurityGroupRule,
-        SecurityHubControlStatus, SecurityHubRuntimeFinding, Snapshots, Source, SsmAssociation,
+        S3ObjectLockRead, SecurityAlternateContact, SecurityGroupRule, SecurityHubControlStatus,
+        SecurityHubRuntimeFinding, SecurityHubThreatFinding, Snapshots, Source, SsmAssociation,
         SsmComplianceItem, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
     },
 };
@@ -40,6 +43,7 @@ mod essential_eight_backup_r2;
 mod guardduty_runtime;
 mod inspector_hybrid;
 mod resources;
+mod security_findings_triage;
 mod storage;
 use crate::connector_contract::{
     CoverageReason, CoverageState, Outcome, RuleIdentity, schedule::LEASE_SECONDS,
@@ -176,6 +180,12 @@ struct Fake {
     guardduty_detector: HashMap<(String, String), Answer<GuardDutyDetector>>,
     guardduty_coverage:
         HashMap<(String, String, Option<String>), Answer<Page<GuardDutyCoverageResource>>>,
+    guardduty_finding_ids: HashMap<(String, String, Option<String>), Answer<Page<String>>>,
+    guardduty_findings: HashMap<(String, String), Answer<Vec<GuardDutyFinding>>>,
+    guardduty_get_findings_batches: Arc<Mutex<Vec<usize>>>,
+    security_hub_threat_findings:
+        HashMap<(String, Option<String>), Answer<Page<SecurityHubThreatFinding>>>,
+    security_hub_threat_products_queried: Arc<Mutex<Vec<Vec<String>>>>,
 }
 
 fn regions() -> Vec<String> {
@@ -582,6 +592,11 @@ fn healthy() -> Fake {
         cloudwatch_metric_alarms: HashMap::new(),
         guardduty_detector: HashMap::new(),
         guardduty_coverage: HashMap::new(),
+        guardduty_finding_ids: HashMap::new(),
+        guardduty_findings: HashMap::new(),
+        guardduty_get_findings_batches: Arc::new(Mutex::new(Vec::new())),
+        security_hub_threat_findings: HashMap::new(),
+        security_hub_threat_products_queried: Arc::new(Mutex::new(Vec::new())),
     };
     essential_eight::healthy_account(&mut fake);
     fake.s3_object_lock.insert(
@@ -649,6 +664,11 @@ fn healthy() -> Fake {
                 },
             ]),
         );
+        fake.guardduty_finding_ids
+            .insert((region.clone(), detector.clone(), None), page(Vec::new()));
+        fake.guardduty_findings
+            .insert((region.clone(), detector), Ok(Vec::new()));
+        fake.security_hub_threat_findings
             .insert((region.clone(), None), page(Vec::new()));
         fake.log_subscription_filters.insert(
             (region.clone(), SERVER_LOG_GROUP.to_owned(), None),
@@ -666,6 +686,7 @@ fn healthy() -> Fake {
             page(Vec::new()),
         );
         fake.cloudwatch_metric_alarms
+            .insert((region.clone(), None), page(Vec::new()));
         fake.ebs.insert(region.clone(), Ok(true));
         fake.analyzers.insert(
             (region.clone(), None),
@@ -1245,6 +1266,51 @@ impl Source for Fake {
         get(
             &self.guardduty_coverage,
             &(region.to_owned(), detector.to_owned(), token),
+        )
+    }
+    async fn guardduty_finding_ids(
+        &self,
+        region: &str,
+        detector: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        get(
+            &self.guardduty_finding_ids,
+            &(region.to_owned(), detector.to_owned(), token),
+        )
+    }
+    async fn guardduty_findings(
+        &self,
+        region: &str,
+        detector: &str,
+        finding_ids: &[String],
+    ) -> Answer<Vec<GuardDutyFinding>> {
+        self.guardduty_get_findings_batches
+            .lock()
+            .unwrap()
+            .push(finding_ids.len());
+        let all = get(
+            &self.guardduty_findings,
+            &(region.to_owned(), detector.to_owned()),
+        )?;
+        Ok(all
+            .into_iter()
+            .filter(|f| finding_ids.iter().any(|id| id == &f.id))
+            .collect())
+    }
+    async fn security_hub_threat_findings(
+        &self,
+        region: &str,
+        products: &[String],
+        token: Option<String>,
+    ) -> Answer<Page<SecurityHubThreatFinding>> {
+        self.security_hub_threat_products_queried
+            .lock()
+            .unwrap()
+            .push(products.to_vec());
+        get(
+            &self.security_hub_threat_findings,
+            &(region.to_owned(), token),
         )
     }
     fn account_id(&self) -> &str {
@@ -4546,6 +4612,25 @@ fn failing() -> Fake {
                 updated_at: Some(fake.now_utc - chrono::Duration::hours(1)),
             },
         ]),
+    );
+    fake.guardduty_finding_ids.insert(
+        (US.to_owned(), us_detector.clone(), None),
+        page(vec!["gd-overdue-high-1".to_owned()]),
+    );
+    fake.guardduty_findings.insert(
+        (US.to_owned(), us_detector),
+        Ok(vec![GuardDutyFinding {
+            id: "gd-overdue-high-1".to_owned(),
+            finding_type: Some("UnauthorizedAccess:EC2/SSHBruteForce".to_owned()),
+            title: Some("SSH brute force".to_owned()),
+            severity: Some(8.0),
+            archived: Some(false),
+            resource_id: Some("i-0lnx123456789abcd".to_owned()),
+            created_at: Some(fake.now_utc - chrono::Duration::hours(48)),
+            updated_at: Some(fake.now_utc - chrono::Duration::hours(1)),
+            created_at_unparseable: false,
+        }]),
+    );
     fake
 }
 
@@ -4576,13 +4661,20 @@ fn denied() -> Fake {
         );
         fake.cloudwatch_metric_alarms
             .insert((region.clone(), None), Err(CallError::Denied));
+        fake.guardduty_detector
             .insert((region.clone(), detector.clone()), Err(CallError::Denied));
         fake.guardduty_coverage.insert(
             (region.clone(), detector.clone(), None),
             Err(CallError::Denied),
         );
         fake.guardduty_finding_ids.insert(
-        fake.guardduty_detector
+            (region.clone(), detector.clone(), None),
+            Err(CallError::Denied),
+        );
+        fake.guardduty_findings
+            .insert((region.clone(), detector), Err(CallError::Denied));
+        fake.security_hub_threat_findings
+            .insert((region.clone(), None), Err(CallError::Denied));
         fake.group_rules
             .insert((region.clone(), None), Err(CallError::Denied));
         fake.volumes
@@ -5176,6 +5268,34 @@ impl Source for Hanging {
     ) -> Answer<Page<GuardDutyCoverageResource>> {
         self.0.guardduty_coverage(region, detector, token).await
     }
+    async fn guardduty_finding_ids(
+        &self,
+        region: &str,
+        detector: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        self.0.guardduty_finding_ids(region, detector, token).await
+    }
+    async fn guardduty_findings(
+        &self,
+        region: &str,
+        detector: &str,
+        finding_ids: &[String],
+    ) -> Answer<Vec<GuardDutyFinding>> {
+        self.0
+            .guardduty_findings(region, detector, finding_ids)
+            .await
+    }
+    async fn security_hub_threat_findings(
+        &self,
+        region: &str,
+        products: &[String],
+        token: Option<String>,
+    ) -> Answer<Page<SecurityHubThreatFinding>> {
+        self.0
+            .security_hub_threat_findings(region, products, token)
+            .await
+    }
     fn account_id(&self) -> &str {
         self.0.account_id()
     }
@@ -5562,8 +5682,10 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         "es:DescribeDomain",
         "es:ListDomainNames",
         "guardduty:GetDetector",
+        "guardduty:GetFindings",
         "guardduty:ListCoverage",
         "guardduty:ListDetectors",
+        "guardduty:ListFindings",
         "iam:GenerateCredentialReport",
         "iam:GetAccountAuthorizationDetails",
         "iam:GetAccountPasswordPolicy",

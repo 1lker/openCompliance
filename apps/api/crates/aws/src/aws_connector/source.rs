@@ -725,7 +725,6 @@ pub(crate) struct SecurityAlternateContact {
     pub(crate) phone_number_present: bool,
 }
 
-
 /// S3 bucket versioning settings (`s3:GetBucketVersioning`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct S3BucketVersioning {
@@ -765,7 +764,6 @@ pub(crate) enum S3BucketPolicyRead {
     NoPolicy,
     BucketNotFound,
 }
-
 
 /// One metric transformation declared by a CloudWatch Logs metric filter.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -808,7 +806,6 @@ pub(crate) struct CloudWatchMetricAlarm {
     pub(crate) metrics: Vec<AlarmMetricRef>,
 }
 
-
 /// Additional configuration entry on a GuardDuty detector feature (`GetDetector`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct GuardDutyAdditionalConfig {
@@ -847,6 +844,43 @@ pub(crate) struct GuardDutyCoverageResource {
     pub(crate) updated_at: Option<DateTime<Utc>>,
 }
 
+/// One GuardDuty threat finding from `guardduty:GetFindings`.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct GuardDutyFinding {
+    pub(crate) id: String,
+    pub(crate) finding_type: Option<String>,
+    pub(crate) title: Option<String>,
+    /// Numeric GuardDuty severity (`9.0..=10.0` Critical, `7.0..9.0` High, `4.0..7.0` Medium, `1.0..4.0` Low).
+    pub(crate) severity: Option<f64>,
+    pub(crate) archived: Option<bool>,
+    pub(crate) resource_id: Option<String>,
+    pub(crate) created_at: Option<DateTime<Utc>>,
+    pub(crate) updated_at: Option<DateTime<Utc>>,
+    /// True if raw `createdAt` string was present but failed RFC-3339 parsing.
+    pub(crate) created_at_unparseable: bool,
+}
+
+/// One AWS Security Hub threat finding from `securityhub:GetFindings`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SecurityHubThreatFinding {
+    /// Short finding ID (never leaking credentials).
+    pub(crate) id: String,
+    pub(crate) product_name: Option<String>,
+    pub(crate) title: Option<String>,
+    pub(crate) finding_type: Option<String>,
+    /// `CRITICAL`, `HIGH`, `MEDIUM`, `LOW`, `INFORMATIONAL`.
+    pub(crate) severity_label: Option<String>,
+    /// `ACTIVE` or `ARCHIVED`.
+    pub(crate) record_state: Option<String>,
+    /// `NEW`, `NOTIFIED`, `RESOLVED`, `SUPPRESSED`.
+    pub(crate) workflow_status: Option<String>,
+    /// True when `compliance.security_control_id` is populated (CSPM posture check -> excluded from threat triage).
+    pub(crate) has_compliance_control: bool,
+    pub(crate) resource_id: Option<String>,
+    pub(crate) created_at: Option<DateTime<Utc>>,
+    pub(crate) updated_at: Option<DateTime<Utc>>,
+    pub(crate) created_at_unparseable: bool,
+}
 
 /// Every read the shipped AWS tests make. Methods named per Region take that Region.
 pub(crate) trait Source: Sync {
@@ -1316,6 +1350,27 @@ pub(crate) trait Source: Sync {
         detector: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<GuardDutyCoverageResource>, CallError>> + Send;
+    /// One page of unarchived GuardDuty finding IDs (`guardduty:ListFindings`).
+    fn guardduty_finding_ids(
+        &self,
+        region: &str,
+        detector: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// Batch read of up to 50 GuardDuty findings by ID (`guardduty:GetFindings`).
+    fn guardduty_findings(
+        &self,
+        region: &str,
+        detector: &str,
+        finding_ids: &[String],
+    ) -> impl Future<Output = Result<Vec<GuardDutyFinding>, CallError>> + Send;
+    /// One page of active Security Hub `NEW` threat findings (`securityhub:GetFindings`).
+    fn security_hub_threat_findings(
+        &self,
+        region: &str,
+        products: &[String],
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<SecurityHubThreatFinding>, CallError>> + Send;
     /// The connected AWS account ID, used when inspecting cross-account Backup CopyActions.
     fn account_id(&self) -> &str;
     /// Wall-clock UTC time used for SLA, scan-recency, and lock-expiry comparisons.
