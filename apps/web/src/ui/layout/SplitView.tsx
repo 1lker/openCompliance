@@ -12,7 +12,7 @@ const PANE_MIN_WIDTH = 320;
 const LIST_MIN_WIDTH = 320;
 const SCROLL_EPSILON_PX = 1;
 const RESTORE_SETTLE_MS = 250;
-const RESTORE_MAX_MS = 1000;
+const RESTORE_TIMEOUT_MS = 1000;
 const USER_SCROLL_KEYS = new Set([
   "ArrowUp",
   "ArrowDown",
@@ -329,7 +329,7 @@ export function SplitView({
       if (cancelled) return;
       applyAll();
       cancel();
-    }, RESTORE_MAX_MS);
+    }, RESTORE_TIMEOUT_MS);
 
     scheduleReapply();
 
