@@ -2340,7 +2340,7 @@ impl Visit for SqlFieldVisitor {
 
 fn is_ignored_sql(sql: &str) -> bool {
     let trimmed = sql.trim_start();
-    if trimmed.contains("pg_catalog.") {
+    if trimmed.contains("pg_catalog.") || trimmed.contains("::regtype::oid") {
         return true;
     }
     let upper = trimmed.to_ascii_uppercase();
@@ -3107,7 +3107,8 @@ async fn batched_and_shared_readiness_match_single_pack_figures_across_seeded_pa
     f.approve(&sec_policy, "approve-carrier-sec").await;
     f.link(&sec_policy, "link-carrier-sec", sec_carrier).await;
 
-    // - risk-management-policy: adopted across all 4 shipped packs with a draft policy (not_in_force).
+    // - risk-management-policy: adopted across all 4 shipped packs with a draft policy
+    //   (not_in_force).
     let risk_carrier = f
         .adopt_starter(
             "adopt-risk",
@@ -3123,9 +3124,7 @@ async fn batched_and_shared_readiness_match_single_pack_figures_across_seeded_pa
         .await;
 
     // - acceptable-use: adopted on ISO 27001 (RequiredWhenApplicable) and excluded.
-    let aup_carrier = f
-        .adopt_starter("adopt-aup", "acceptable-use", &[ISO])
-        .await;
+    let aup_carrier = f.adopt_starter("adopt-aup", "acceptable-use", &[ISO]).await;
     f.exclude_control(aup_carrier, "exclude-aup", "Acceptable use of assets")
         .await;
     // Remaining required-policy carriers stay unadopted (control_not_adopted).
@@ -3157,7 +3156,7 @@ async fn batched_and_shared_readiness_match_single_pack_figures_across_seeded_pa
         (Origin::Custom, "custom", "readiness-ops", "2026"),
     ];
 
-    let mut conn = f.pool.acquire().await.unwrap();
+    let mut connection = f.pool.acquire().await.unwrap();
     for (origin, origin_slug, framework, edition) in active_packs {
         let listed = listed_packs
             .iter()
@@ -3199,14 +3198,26 @@ async fn batched_and_shared_readiness_match_single_pack_figures_across_seeded_pa
         let readiness_pack_figure = &readiness_view["pack"]["readiness"];
 
         let direct = ok(of_pack(
-            &mut conn, &member, origin, framework, edition, window, None,
+            &mut connection,
+            &member,
+            origin,
+            framework,
+            edition,
+            window,
+            None,
         )
         .await)
         .unwrap_or_else(|| panic!("of_pack returned None for {framework}/{edition}"));
         let direct_figure = serde_json::to_value(direct.figure()).unwrap();
 
         let computed = ok(compute_for_pack(
-            &mut conn, &member, origin, framework, edition, window, None,
+            &mut connection,
+            &member,
+            origin,
+            framework,
+            edition,
+            window,
+            None,
         )
         .await)
         .unwrap_or_else(|| panic!("compute_for_pack returned None for {framework}/{edition}"));

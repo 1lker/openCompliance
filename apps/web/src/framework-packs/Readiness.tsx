@@ -485,7 +485,7 @@ export function MissingList({ pack, part, readiness, onClose }: {
           },
           {
             // A check a script reported says so beside when it was checked, as a control's linked evidence does.
-            key: "checkedAt", header: "Checked", width: proportional(1.7, { minWidth: 0 }), narrow: "supporting",
+            key: "checkedAt", header: "Checked", width: proportional(1.5, { minWidth: 0 }), narrow: "supporting",
             renderCell: (row) => row.selfReported ? (
               <InlineFacts
                 tone="body"
@@ -501,7 +501,7 @@ export function MissingList({ pack, part, readiness, onClose }: {
             ],
           },
           {
-            key: "requirements", header: "Requirements", width: proportional(1.3, { minWidth: 0 }),
+            key: "requirements", header: "Requirements", width: proportional(1.5, { minWidth: 0 }),
             renderCell: (row, isNarrow) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrow} />,
           },
         ];

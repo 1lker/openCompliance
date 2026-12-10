@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { UNAVAILABLE_DATE_TEXT } from "../src/ui/format";
 import { scanAccessibility } from "./support/accessibility";
 import { mockConnectorCoverage } from "./support/connectorCoverage";
 import { mockReadiness } from "./support/readiness";
@@ -214,7 +215,7 @@ test("requirement detail formats EU NIS2 entityScope acronyms, renders scope-onl
   const malformedDetail = page.getByRole("region", { name: /ART-MALFORMED Malformed metadata/ });
   await expect(malformedDetail).toBeVisible();
   await expect(malformedDetail.getByLabel("Requirement levels")).toHaveCount(0);
-  await expect(malformedDetail).not.toContainText("Date unavailable");
+  await expect(malformedDetail).not.toContainText(UNAVAILABLE_DATE_TEXT);
   await expect(malformedDetail).not.toContainText("not-a-date");
   await expect(malformedDetail).not.toContainText("Not set");
 });

@@ -916,10 +916,8 @@ async fn finish_batch(
         }
         let pack_requirements = requirements_by_pack.remove(&target.id).unwrap_or_default();
         let pack_mappings = mappings_by_pack.remove(&target.id).unwrap_or_default();
-        let pack_mapped_ids: HashSet<i64> = pack_mappings
-            .iter()
-            .map(|(_, control)| *control)
-            .collect();
+        let pack_mapped_ids: HashSet<i64> =
+            pack_mappings.iter().map(|(_, control)| *control).collect();
         let pack_controls: Vec<ControlRow> = pack_mapped_ids
             .iter()
             .filter_map(|id| controls_by_id.get(id))
@@ -2399,11 +2397,9 @@ mod tests {
         )]);
         let judged = judge(read);
         assert_eq!(judged.requirements[&1], RequirementReadiness::NotApplicable);
-        assert_eq!(
-            (judged.report.policies.met, judged.report.policies.total),
-            (0, 0)
-        );
-        assert!(judged.report.policies.missing.is_empty());
+        let report = &judged.report;
+        assert_eq!((report.policies.met, report.policies.total), (0, 0));
+        assert!(report.policies.missing.is_empty());
         let ids: Vec<&str> = judged
             .policies_by_control
             .get(&10)
