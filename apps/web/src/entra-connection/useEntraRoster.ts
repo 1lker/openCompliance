@@ -97,7 +97,11 @@ export function useEntraRoster(
       const targetKey = keyRef.current;
       pendingRef.current = true;
       try {
+        await queryClient.cancelQueries({ queryKey: targetKey, exact: true });
+        if (signal.aborted) return { status: "ignored" };
         const updated = await mutateAsync({ objectId, request, signal });
+        if (signal.aborted) return { status: "ignored" };
+        await queryClient.cancelQueries({ queryKey: targetKey, exact: true });
         if (signal.aborted) return { status: "ignored" };
         queryClient.setQueryData(targetKey, updated);
         toast.done(options?.successMessage ?? defaultSuccessMessage(request.change));

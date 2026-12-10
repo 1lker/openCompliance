@@ -620,7 +620,6 @@ test("shows the connection health in the header and the facts in the strip and A
   await expect(connection).toContainText("Every 24 hours");
   await expect(connection.locator("time").first()).toHaveAttribute("datetime", readAt);
   await expect(connection.locator('[data-status-form="attention"]')).toHaveCount(1);
-  await expect(connection).toContainText("5 accounts");
   const access = section(page, "Access");
   await expect(access).toContainText("Client secret file");
   await expect(access.getByRole("button", { name: "Copy application client ID" })).toBeVisible();
@@ -629,7 +628,7 @@ test("shows the connection health in the header and the facts in the strip and A
 test("every region's facts are one list of at most five", async ({ page }) => {
   await openConnection(page, configured);
   expect(await factLabels(connectionRegion(page))).toEqual([
-    "Tenant", "Schedule", "Latest run", "Next run", "Accounts selected",
+    "Tenant", "Schedule", "Latest run", "Next run",
   ]);
   expect(await factLabels(section(page, "Selected accounts"))).toEqual(["MFA capable", "MFA enforced"]);
   expect(await factLabels(section(page, "Access"))).toEqual(["Application", "Signs in with"]);

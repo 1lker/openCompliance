@@ -5,9 +5,8 @@ import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Region, RegisterTable, Rows, TightStack } from "../ui/layout";
-import { Person } from "../ui/Person";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { truncateMiddle } from "../ui/truncate";
+import { EntraAccountIdentity, HELD_LABELS, SCOPE_LABELS } from "./EntraAccountIdentity";
 import type {
   EntraAccount,
   EntraCapability,
@@ -16,22 +15,7 @@ import type {
   EntraHolderKind,
   EntraRoleHolder,
   EntraRoleHolding,
-  EntraRoleHeld,
-  EntraRoleScope,
 } from "./transport";
-
-const heldLabels: Record<EntraRoleHeld, string> = {
-  active: "Active",
-  eligible: "Eligible through PIM",
-  group: "Through a group",
-};
-
-/** A role scoped to part of the directory still makes the account an administrator there; a tenant-wide role needs no words. */
-const scopeLabels: Record<Exclude<EntraRoleScope, "tenant">, string> = {
-  administrative_unit: "Scoped to an administrative unit",
-  object: "Scoped to one directory object",
-  other: "Scoped to part of the directory",
-};
 
 const capabilityLabels: Record<EntraCapability, string> = {
   capable: "Capable",
@@ -68,34 +52,6 @@ function ObservedAt({ value }: { value: string }) {
   return <Text type="supporting" color="secondary">Read <DateText value={value} withTime /></Text>;
 }
 
-/** Shown where Microsoft Graph returned no name: it is not a person with an avatar and not an empty name. */
-const NAME_NOT_READ_LABEL = "Name not read";
-
-/**
- * A person is a name: the display name, else the sign-in name. With neither, the row says the name was
- * not read. The object ID is plain, shortened secondary text, never a copy chip in a list row.
- */
-function Holder({ objectId, displayName, userPrincipalName }: {
-  objectId: string;
-  displayName: string | null;
-  userPrincipalName?: string | null;
-}) {
-  const name = displayName?.trim() || userPrincipalName?.trim() || "";
-  return (
-    <TightStack>
-      {name ? (
-        <Person
-          person={{ id: "", displayName: name }}
-          secondary={displayName?.trim() && userPrincipalName ? <bdi>{userPrincipalName}</bdi> : undefined}
-        />
-      ) : (
-        <Text color="secondary">{NAME_NOT_READ_LABEL}</Text>
-      )}
-      <Text type="supporting" color="secondary">ID {truncateMiddle(objectId)}</Text>
-    </TightStack>
-  );
-}
-
 function Roles({ roles, empty }: { roles: EntraRoleHolding[]; empty: string }) {
   if (roles.length === 0) return <Text color="secondary">{empty}</Text>;
   return (
@@ -106,8 +62,8 @@ function Roles({ roles, empty }: { roles: EntraRoleHolding[]; empty: string }) {
           label={<bdi>{holding.role}</bdi>}
           description={(
             <Text type="supporting" color="secondary">
-              {heldLabels[holding.held]}
-              {holding.scope !== "tenant" && <> · {scopeLabels[holding.scope]}</>}
+              {HELD_LABELS[holding.held]}
+              {holding.scope !== "tenant" && <> · {SCOPE_LABELS[holding.scope]}</>}
             </Text>
           )}
         />
@@ -208,7 +164,11 @@ function OutcomeCell({ account }: { account: EntraAccount }) {
 
 function AccountsTable({ accounts }: { accounts: EntraAccount[] }) {
   const person = (account: EntraAccount) => (
-    <Holder objectId={account.objectId} displayName={account.displayName} userPrincipalName={account.userPrincipalName} />
+    <EntraAccountIdentity
+      objectId={account.objectId}
+      displayName={account.displayName}
+      userPrincipalName={account.userPrincipalName}
+    />
   );
   const narrowColumns: TableColumn<EntraAccount>[] = [{
     key: "account",
@@ -266,7 +226,7 @@ function HolderKindCell({ item }: { item: EntraRoleHolder }) {
 
 function HoldersTable({ holders }: { holders: EntraRoleHolder[] }) {
   const holder = (item: EntraRoleHolder) => (
-    <Holder
+    <EntraAccountIdentity
       objectId={item.objectId}
       displayName={item.displayName}
       userPrincipalName={item.userPrincipalName}
@@ -337,21 +297,21 @@ export function EntraAccounts({ accounts, lagHours, summary }: {
   );
 }
 
-/** Guests, service principals and accounts nobody selected: listed, never evaluated. */
+/** Guests, service principals, excluded accounts and unselected member role holders: listed, never evaluated. */
 export function EntraOtherHolders({ holders }: { holders: EntraRoleHolder[] }) {
   return (
     <Region
       level={2}
       title="Other role holders, not evaluated"
       meta={holders.length === 1 ? "1 holder" : `${holders.length} holders`}
-      description="Guests, service principals and excluded accounts are not evaluated. Member accounts outside the roster keep coverage partial until decided."
+      description="Guests, service principals, excluded accounts and member role holders outside the roster."
     >
       {holders.length === 0 ? (
         <EmptyState
           isCompact
           headingLevel={3}
           title="No other role holders"
-          description="No guest, service principal or unselected account was found holding a role in this run."
+          description="No guest, service principal, excluded account or member outside the roster held a role in this run."
         />
       ) : (
         <HoldersTable holders={holders} />

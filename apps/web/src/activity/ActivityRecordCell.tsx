@@ -31,11 +31,90 @@ import {
   type NamedTarget,
 } from "./eventLabels";
 import { isChangeEventKind, isProcessingEventKind, recordLinkFor } from "./recordLinks";
-import { oktaRosterDecisionLabels, reviewerEventKinds, scopeFirstDayCorrected, type ActivityEvent } from "./transport";
+import {
+  reviewerEventKinds,
+  scopeFirstDayCorrected,
+  timedRosterDecisionLabels,
+  type ActivityEvent,
+  type TimedRosterDecisionRecord,
+} from "./transport";
 
 export type InlinePersonRenderer = (member: PersonRecord | string, relationship?: string) => ReactNode;
 
 type CompactFact = { key: string; content: ReactNode; supporting?: boolean };
+
+type TimedRosterFields = {
+  administrator: string | null;
+  decision: TimedRosterDecisionRecord | null;
+  expiresOn: string | null;
+  reason: string | null;
+};
+
+function hasTimedRosterFields(fields: TimedRosterFields): boolean {
+  return fields.administrator !== null
+    || fields.decision !== null
+    || fields.expiresOn !== null
+    || fields.reason !== null;
+}
+
+function pushTimedRosterCompactFacts(
+  facts: CompactFact[],
+  prefix: "okta" | "entra",
+  fields: TimedRosterFields,
+) {
+  if (fields.administrator !== null) {
+    facts.push({
+      key: `${prefix}-admin`,
+      content: <>Administrator: <bdi>{fields.administrator}</bdi></>,
+    });
+  }
+  if (fields.decision !== null) {
+    facts.push({
+      key: `${prefix}-decision`,
+      content: <>Decision: <bdi>{timedRosterDecisionLabels[fields.decision]}</bdi></>,
+      supporting: true,
+    });
+  }
+  if (fields.expiresOn !== null) {
+    facts.push({
+      key: `${prefix}-expiry`,
+      content: <>Excluded until <DateText value={fields.expiresOn} /></>,
+      supporting: true,
+    });
+  }
+  if (fields.reason !== null) {
+    facts.push({
+      key: `${prefix}-reason`,
+      content: <>Reason: <bdi>{fields.reason}</bdi></>,
+      supporting: true,
+    });
+  }
+}
+
+function TimedRosterDetails({ fields }: { fields: TimedRosterFields }) {
+  return (
+    <>
+      {fields.administrator !== null && (
+        <ActivityText label="Administrator" value={fields.administrator} />
+      )}
+      {(fields.decision !== null || fields.expiresOn !== null) && (
+        <InlineFacts
+          items={[
+            fields.decision !== null && (
+              <>Decision: <bdi>{timedRosterDecisionLabels[fields.decision]}</bdi></>
+            ),
+            fields.expiresOn !== null && (
+              <>Excluded until <DateText value={fields.expiresOn} /></>
+            ),
+          ]}
+        />
+      )}
+      {fields.reason !== null && (
+        <ActivityText label="Reason" value={fields.reason} supporting />
+      )}
+    </>
+  );
+}
 
 const MISSING_RECORD_TEXT = "No longer exists";
 
@@ -517,6 +596,18 @@ export function ActivityRecordDetails({
   const oidcText = oidcPolicySummary(event);
   const drillText = restoreDrillSummary(event);
   const fallbackLink = named.length === 0 && ids.length === 0 ? registerFallbackLink(event) : null;
+  const oktaRoster: TimedRosterFields = {
+    administrator: event.oktaAdministrator,
+    decision: event.oktaRosterDecision,
+    expiresOn: event.oktaRosterExpiresOn,
+    reason: event.oktaRosterReason,
+  };
+  const entraRoster: TimedRosterFields = {
+    administrator: event.entraAdministrator,
+    decision: event.entraRosterDecision,
+    expiresOn: event.entraRosterExpiresOn,
+    reason: event.entraRosterReason,
+  };
   const hasContent = named.length > 0
     || ids.length > 0
     || hasSetting
@@ -530,14 +621,8 @@ export function ActivityRecordDetails({
     || event.exceptionDecision !== null
     || event.exceptionReasonCode !== null
     || event.exceptionReason !== null
-    || event.oktaAdministrator !== null
-    || event.oktaRosterDecision !== null
-    || event.oktaRosterReason !== null
-    || event.oktaRosterExpiresOn !== null
-    || event.entraAdministrator !== null
-    || event.entraRosterDecision !== null
-    || event.entraRosterReason !== null
-    || event.entraRosterExpiresOn !== null
+    || hasTimedRosterFields(oktaRoster)
+    || hasTimedRosterFields(entraRoster)
     || event.riskAcceptance !== null
     || event.accessEndsOn !== null
     || event.accessChangeReason !== null
@@ -601,60 +686,8 @@ export function ActivityRecordDetails({
         supporting: target.supporting,
       });
     }
-    if (event.oktaAdministrator !== null) {
-      primaryFacts.push({
-        key: "okta-admin",
-        content: <>Administrator: <bdi>{event.oktaAdministrator}</bdi></>,
-      });
-    }
-    if (event.oktaRosterDecision !== null) {
-      primaryFacts.push({
-        key: "okta-decision",
-        content: <>Decision: <bdi>{oktaRosterDecisionLabels[event.oktaRosterDecision]}</bdi></>,
-        supporting: true,
-      });
-    }
-    if (event.oktaRosterExpiresOn !== null) {
-      primaryFacts.push({
-        key: "okta-expiry",
-        content: <>Excluded until <DateText value={event.oktaRosterExpiresOn} /></>,
-        supporting: true,
-      });
-    }
-    if (event.oktaRosterReason !== null) {
-      primaryFacts.push({
-        key: "okta-reason",
-        content: <>Reason: <bdi>{event.oktaRosterReason}</bdi></>,
-        supporting: true,
-      });
-    }
-    if (event.entraAdministrator !== null) {
-      primaryFacts.push({
-        key: "entra-admin",
-        content: <>Administrator: <bdi>{event.entraAdministrator}</bdi></>,
-      });
-    }
-    if (event.entraRosterDecision !== null) {
-      primaryFacts.push({
-        key: "entra-decision",
-        content: <>Decision: <bdi>{oktaRosterDecisionLabels[event.entraRosterDecision]}</bdi></>,
-        supporting: true,
-      });
-    }
-    if (event.entraRosterExpiresOn !== null) {
-      primaryFacts.push({
-        key: "entra-expiry",
-        content: <>Excluded until <DateText value={event.entraRosterExpiresOn} /></>,
-        supporting: true,
-      });
-    }
-    if (event.entraRosterReason !== null) {
-      primaryFacts.push({
-        key: "entra-reason",
-        content: <>Reason: <bdi>{event.entraRosterReason}</bdi></>,
-        supporting: true,
-      });
-    }
+    pushTimedRosterCompactFacts(primaryFacts, "okta", oktaRoster);
+    pushTimedRosterCompactFacts(primaryFacts, "entra", entraRoster);
     if (event.githubRepositoryName !== null) {
       primaryFacts.push({
         key: "repo",
@@ -839,42 +872,8 @@ export function ActivityRecordDetails({
       ) : named.map((target, index) => (
         <ActivityNamedTarget key={`${target.label}-${index}`} target={target} />
       ))}
-      {event.oktaAdministrator !== null && (
-        <ActivityText label="Administrator" value={event.oktaAdministrator} />
-      )}
-      {(event.oktaRosterDecision !== null || event.oktaRosterExpiresOn !== null) && (
-        <InlineFacts
-          items={[
-            event.oktaRosterDecision !== null && (
-              <>Decision: <bdi>{oktaRosterDecisionLabels[event.oktaRosterDecision]}</bdi></>
-            ),
-            event.oktaRosterExpiresOn !== null && (
-              <>Excluded until <DateText value={event.oktaRosterExpiresOn} /></>
-            ),
-          ]}
-        />
-      )}
-      {event.oktaRosterReason !== null && (
-        <ActivityText label="Reason" value={event.oktaRosterReason} supporting />
-      )}
-      {event.entraAdministrator !== null && (
-        <ActivityText label="Administrator" value={event.entraAdministrator} />
-      )}
-      {(event.entraRosterDecision !== null || event.entraRosterExpiresOn !== null) && (
-        <InlineFacts
-          items={[
-            event.entraRosterDecision !== null && (
-              <>Decision: <bdi>{oktaRosterDecisionLabels[event.entraRosterDecision]}</bdi></>
-            ),
-            event.entraRosterExpiresOn !== null && (
-              <>Excluded until <DateText value={event.entraRosterExpiresOn} /></>
-            ),
-          ]}
-        />
-      )}
-      {event.entraRosterReason !== null && (
-        <ActivityText label="Reason" value={event.entraRosterReason} supporting />
-      )}
+      <TimedRosterDetails fields={oktaRoster} />
+      <TimedRosterDetails fields={entraRoster} />
       {event.githubRepositoryName !== null && (
         <Text>
           Repository:{" "}

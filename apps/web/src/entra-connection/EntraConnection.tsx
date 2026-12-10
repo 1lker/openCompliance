@@ -16,15 +16,15 @@ import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText } from "../ui/status/CoverageText";
-import { reasonText } from "../test-catalog/display";
 import { views } from "../workspace-nav";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { EntraAccounts, EntraOtherHolders } from "./EntraAccounts";
 import EntraNotice from "./EntraNotice";
 import EntraPermissions from "./EntraPermissions";
-import EntraResultRegion from "./EntraResultRegion";
+import EntraResultRegion, { EntraAccountCounts } from "./EntraResultRegion";
 import { useEntraRosterPanel } from "./EntraRosterRegion";
 import { notObservedReads } from "./notObserved";
-import type { EntraConnection as Connection, EntraResult, EntraRun } from "./transport";
+import type { EntraConnection as Connection, EntraRun } from "./transport";
 import { useEntraConnection } from "./useEntraConnection";
 
 const ENTRA_MARK = { kind: "connector", id: "entra" } as const;
@@ -50,31 +50,18 @@ function LatestRun({ connection }: { connection: Connection }) {
   return (
     <TightStack>
       <Text><DateText value={run.finishedAt} withTime /></Text>
-      <RunCoverage
-        coverage={run.coverage}
-        coverageReasons={connection.result?.coverage === "partial" ? connection.result.coverageReasons : undefined}
-      />
+      <RunCoverage coverage={run.coverage} />
     </TightStack>
   );
 }
 
 /** A finished run's coverage is the coverage of the check it stored; a run that stored none assessed nothing. */
-function RunCoverage({
-  coverage,
-  coverageReasons,
-}: {
-  coverage: EntraRun["coverage"];
-  coverageReasons?: readonly EntraResult["coverageReasons"][number][];
-}) {
+function RunCoverage({ coverage }: { coverage: EntraRun["coverage"] }) {
   switch (coverage) {
     case "complete":
       return <CoverageText coverage="covered" />;
-    case "partial": {
-      const detail = coverageReasons && coverageReasons.length === 1 && coverageReasons[0] === "unconfirmed_roster"
-        ? reasonText([...coverageReasons])
-        : "Not every part of the tenant could be read";
-      return <CoverageText coverage="partial" detail={detail} />;
-    }
+    case "partial":
+      return <CoverageText coverage="partial" />;
     case "unknown":
       return <CoverageText coverage="not_assessed" detail="Nothing was read from Microsoft Graph" />;
     default:
@@ -97,9 +84,6 @@ function EntraFacts({ connection }: { connection: Connection }) {
         <MetadataListItem label="Next run">
           {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
             : connection.disconnected ? "Stopped" : "Not scheduled"}
-        </MetadataListItem>
-        <MetadataListItem label="Accounts selected">
-          {connection.selectedAccounts === 1 ? "1 account" : `${connection.selectedAccounts} accounts`}
         </MetadataListItem>
       </Facts>
     </ContentStack>
@@ -288,12 +272,22 @@ export default function EntraConnection({ access }: {
       facts={<EntraFacts connection={connection} />}
       overlays={<>{overlays}{rosterPanel.overlays}</>}
     >
-      {rosterPanel.region}
       <EntraResultRegion
         connection={connection}
         catalogEntries={catalogEntries}
         catalogState={catalogState}
       />
+      {rosterPanel.region}
+      {connection.result?.evidence && (
+        <>
+          <EntraAccounts
+            accounts={connection.result.evidence.accounts}
+            lagHours={connection.registrationLagHours}
+            summary={<EntraAccountCounts evidence={connection.result.evidence} />}
+          />
+          <EntraOtherHolders holders={connection.result.evidence.otherHolders} />
+        </>
+      )}
       <EntraPermissions
         permissions={connection.permissions}
         description="The app registration reads with these application permissions. Microsoft answers a missing permission and a missing licence the same way, so a refused read names both."
