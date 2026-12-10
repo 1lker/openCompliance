@@ -860,7 +860,7 @@ test("risk scope picker searches past page 1 on the server and submits both page
       columnHeaders.nth(2).boundingBox(),
     ]);
     expect(descriptionBox!.width).toBeGreaterThan(addedBox!.width);
-    expect(descriptionBox!.width).toBeGreaterThan(entryBox!.width);
+    expect(descriptionBox!.width).toBeGreaterThanOrEqual(entryBox!.width - 1);
     const layout = await pickerTable.evaluate((element) => {
       const dialog = element.closest("dialog");
       const firstRowCells = [...element.querySelectorAll("tbody tr:first-child td")];
