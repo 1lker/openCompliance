@@ -492,3 +492,154 @@ fn trims_excess_non_required_policies_within_portable_export_limit_and_replays()
     assert_eq!(replay(&result), Outcome::Failed);
     assert_eq!(SYSTEM_ALERT_NOTIFICATIONS.permissions, &[POLICY_SCOPE]);
 }
+
+#[test]
+fn unidentifiable_policies_yield_insufficient_evidence_and_replay_offline() {
+    let granted = granted();
+    let compliant = policy(
+        "rule-1",
+        "Suspicious login",
+        AlertRuleState::Active,
+        AlertCenterStatus::Enabled,
+        Some("HIGH"),
+        Some(vec!["ciso@northwind.example"]),
+    );
+    let mut unidentifiable = policy(
+        "rule-2",
+        "",
+        AlertRuleState::Unknown("missing".to_owned()),
+        AlertCenterStatus::Unknown("missing".to_owned()),
+        None,
+        None,
+    );
+    unidentifiable.unreadable = true;
+
+    // 1. Only unidentifiable policy returned -> InsufficientEvidence (NOT false Failed/Missing),
+    // replays offline as InsufficientEvidence, and tampering to Failed is rejected.
+    let only_bad = system_alert_notifications_result(
+        &run(&granted),
+        &SystemAlertsReading {
+            policies: Ok(vec![unidentifiable.clone()]),
+        },
+        &settings(Some(&["Suspicious login"]), None),
+    );
+    assert_eq!(only_bad.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        only_bad.collection().coverage.state(),
+        CoverageState::Partial
+    );
+    assert_eq!(
+        only_bad.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+    assert!(
+        !only_bad
+            .observations()
+            .iter()
+            .any(|obs| obs.key.starts_with("missing-rule-"))
+    );
+    assert!(
+        only_bad
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "unverified-rule-0")
+    );
+    assert_eq!(replay(&only_bad), Outcome::InsufficientEvidence);
+
+    let forged_fail = readdressed(&only_bad, |doc| {
+        doc["outcome"] = json!("failed");
+    });
+    assert!(
+        forged_fail
+            .replay_judged(
+                [SYSTEM_ALERT_NOTIFICATIONS],
+                &[SYSTEM_ALERT_NOTIFICATIONS_JUDGE],
+            )
+            .is_err()
+    );
+
+    // 2. Compliant matching policy alongside an unidentifiable policy -> InsufficientEvidence
+    // (NOT false Passed), replays offline as InsufficientEvidence, and tampering to Passed fails.
+    let with_compliant = system_alert_notifications_result(
+        &run(&granted),
+        &SystemAlertsReading {
+            policies: Ok(vec![compliant, unidentifiable]),
+        },
+        &settings(Some(&["Suspicious login"]), None),
+    );
+    assert_eq!(with_compliant.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        with_compliant.collection().coverage.state(),
+        CoverageState::Partial
+    );
+    assert_eq!(
+        with_compliant.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+    assert_eq!(replay(&with_compliant), Outcome::InsufficientEvidence);
+
+    let forged_pass = readdressed(&with_compliant, |doc| {
+        doc["outcome"] = json!("passed");
+    });
+    assert!(
+        forged_pass
+            .replay_judged(
+                [SYSTEM_ALERT_NOTIFICATIONS],
+                &[SYSTEM_ALERT_NOTIFICATIONS_JUDGE],
+            )
+            .is_err()
+    );
+}
+
+#[test]
+fn duplicate_matching_policies_attribute_issues_individually() {
+    let granted = granted();
+    let compliant = policy(
+        "a",
+        "Suspicious login",
+        AlertRuleState::Active,
+        AlertCenterStatus::Enabled,
+        Some("HIGH"),
+        Some(vec!["ciso@northwind.example"]),
+    );
+    let non_compliant = policy(
+        "b",
+        "Suspicious login",
+        AlertRuleState::Inactive,
+        AlertCenterStatus::Disabled,
+        Some("HIGH"),
+        Some(vec![]),
+    );
+    let result = system_alert_notifications_result(
+        &run(&granted),
+        &SystemAlertsReading {
+            policies: Ok(vec![compliant, non_compliant]),
+        },
+        &settings(Some(&["Suspicious login"]), None),
+    );
+    assert_eq!(result.outcome(), Outcome::Failed);
+
+    let obs_a = result
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "alert-policy-policies/a")
+        .expect("compliant policy observation");
+    assert_eq!(obs_a.label, "Required alert rule");
+    assert!(
+        !obs_a.detail.contains("Issues:"),
+        "compliant sibling must not inherit failing sibling's issues: {}",
+        obs_a.detail
+    );
+
+    let obs_b = result
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "alert-policy-policies/b")
+        .expect("non-compliant policy observation");
+    assert_eq!(obs_b.label, "Required alert rule non-compliant");
+    assert!(obs_b.detail.contains("Issues:"), "{}", obs_b.detail);
+    assert!(obs_b.detail.contains("INACTIVE"), "{}", obs_b.detail);
+    assert!(obs_b.detail.contains("DISABLED"), "{}", obs_b.detail);
+    assert!(obs_b.detail.contains("empty"), "{}", obs_b.detail);
+    assert_eq!(replay(&result), Outcome::Failed);
+}

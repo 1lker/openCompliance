@@ -99,6 +99,15 @@ pub struct SystemAlertPolicy {
     pub unreadable: bool,
 }
 
+impl SystemAlertPolicy {
+    /// Whether this policy lacks a readable `display_name` (for example missing or non-object
+    /// `setting.value`, or missing, empty, non-string, or control-character `display_name`),
+    /// preventing reliable matching against operator-required alert rule names.
+    pub fn is_unidentifiable(&self) -> bool {
+        self.display_name.trim().is_empty() || self.display_name.chars().any(char::is_control)
+    }
+}
+
 /// What one collection read from Cloud Identity `rule.system_defined_alerts` policies.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SystemAlertsReading {
@@ -146,9 +155,16 @@ pub fn decode_policy(policy: &Policy) -> SystemAlertPolicy {
     };
 
     let display_name = match value.get("display_name") {
-        Some(serde_json::Value::String(text)) => text.trim().to_owned(),
-        None | Some(serde_json::Value::Null) => String::new(),
-        Some(_) => {
+        Some(serde_json::Value::String(text)) => {
+            let trimmed = text.trim();
+            if trimmed.is_empty() || text.chars().any(char::is_control) {
+                unreadable = true;
+                String::new()
+            } else {
+                trimmed.to_owned()
+            }
+        }
+        None | Some(serde_json::Value::Null) | Some(_) => {
             unreadable = true;
             String::new()
         }
@@ -248,7 +264,11 @@ pub fn decode_policy(policy: &Policy) -> SystemAlertPolicy {
                             match item {
                                 serde_json::Value::String(email) => {
                                     let trimmed = email.trim();
-                                    if !trimmed.is_empty() {
+                                    if email.chars().any(char::is_control)
+                                        || !valid_email_address(trimmed)
+                                    {
+                                        malformed = true;
+                                    } else {
                                         parsed.insert(trimmed.to_ascii_lowercase());
                                     }
                                 }
@@ -341,6 +361,9 @@ impl Directory {
                 return Err(SourceError::InvalidResponse);
             }
             let decoded = decode_policy(&policy);
+            if decoded.is_unidentifiable() {
+                return Err(SourceError::InvalidResponse);
+            }
             match by_name.get(&decoded.name) {
                 Some(seen) if *seen != decoded => return Err(SourceError::InvalidResponse),
                 Some(_) => {}
@@ -410,6 +433,23 @@ fn valid_email_local_part(local: &str) -> bool {
     local
         .bytes()
         .all(|byte| byte.is_ascii_alphanumeric() || b"!#$%&'*+-/=?^_`{|}~.".contains(&byte))
+}
+
+fn valid_email_address(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
+    {
+        return false;
+    }
+    match trimmed.split_once('@') {
+        Some((local, domain)) => {
+            !domain.contains('@') && valid_email_local_part(local) && valid_dns_domain(domain)
+        }
+        None => false,
+    }
 }
 
 /// Whether `raw` is an approved security recipient email (`local@domain`) or domain
@@ -510,8 +550,63 @@ pub struct RequiredRuleAssessment {
 pub struct SystemAlertsEvaluation {
     pub outcome: Outcome,
     pub total_policies: usize,
+    pub unidentifiable_policies: usize,
     pub assessments: Vec<RequiredRuleAssessment>,
     pub required_rules_unset: bool,
+}
+
+fn normalize_entries(entries: Option<&[String]>) -> Vec<String> {
+    entries
+        .unwrap_or_default()
+        .iter()
+        .map(|entry| entry.trim().to_ascii_lowercase())
+        .filter(|entry| !entry.is_empty())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+fn policy_issues_normalized(
+    policy: &SystemAlertPolicy,
+    normalized_approved: &[String],
+) -> Vec<RuleFindingKind> {
+    let mut issues = BTreeSet::new();
+    if policy.state == AlertRuleState::Inactive {
+        issues.insert(RuleFindingKind::Inactive);
+    }
+    if policy.alert_center_status == AlertCenterStatus::Disabled {
+        issues.insert(RuleFindingKind::AlertCenterDisabled);
+    }
+    if let Some(recipients) = &policy.recipients {
+        if recipients.is_empty() {
+            issues.insert(RuleFindingKind::EmptyRecipients);
+        } else if !normalized_approved.is_empty()
+            && !recipients
+                .iter()
+                .any(|r| recipient_matches_approved(r, normalized_approved))
+        {
+            issues.insert(RuleFindingKind::MissingApprovedRecipient);
+        }
+    }
+    let policy_has_unknown_state = matches!(policy.state, AlertRuleState::Unknown(_))
+        || matches!(policy.alert_center_status, AlertCenterStatus::Unknown(_))
+        || policy.recipients.is_none()
+        || policy.unreadable
+        || policy.is_unidentifiable();
+    if policy_has_unknown_state {
+        issues.insert(RuleFindingKind::Unreadable);
+    }
+    issues.into_iter().collect()
+}
+
+/// Evaluates compliance issues for one individual matched system-defined alert policy against
+/// optional approved recipient emails or domains.
+pub fn policy_issues(
+    policy: &SystemAlertPolicy,
+    approved_recipients: Option<&[String]>,
+) -> Vec<RuleFindingKind> {
+    let normalized_approved = normalize_entries(approved_recipients);
+    policy_issues_normalized(policy, &normalized_approved)
 }
 
 /// Evaluates a complete `rule.system_defined_alerts` listing against operator-required alert rule
@@ -523,43 +618,51 @@ pub struct SystemAlertsEvaluation {
 ///   configured email recipient. When non-empty, at least one configured recipient on each
 ///   required rule must match an approved email or domain.
 /// - Definitive failures (`Missing`, `Inactive`, `AlertCenterDisabled`, `EmptyRecipients`,
-///   `MissingApprovedRecipient`) always produce [`Outcome::Failed`]; unreadable fields never pass
-///   and yield [`Outcome::InsufficientEvidence`] when no definitive failure occurred.
+///   `MissingApprovedRecipient`) always produce [`Outcome::Failed`]; unreadable fields or
+///   unidentifiable policies never pass and yield [`Outcome::InsufficientEvidence`] when no
+///   definitive failure occurred.
 pub fn evaluate(
     policies: &[SystemAlertPolicy],
     required_rules: Option<&[String]>,
     approved_recipients: Option<&[String]>,
 ) -> SystemAlertsEvaluation {
-    let normalized_required: Vec<String> = required_rules
-        .unwrap_or_default()
-        .iter()
-        .map(|entry| entry.trim().to_ascii_lowercase())
-        .filter(|entry| !entry.is_empty())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
+    let unidentifiable = policies.iter().filter(|p| p.is_unidentifiable()).count();
+    evaluate_with_unidentifiable(
+        policies,
+        unidentifiable,
+        required_rules,
+        approved_recipients,
+    )
+}
+
+/// Evaluates `policies` while also accounting for `unidentifiable_policies` whose missing or
+/// malformed `setting.value` or `display_name` prevented rule-name matching (used both live and
+/// during offline replay so neither a pass nor a missing-rule failure can result).
+pub fn evaluate_with_unidentifiable(
+    policies: &[SystemAlertPolicy],
+    unidentifiable_policies: usize,
+    required_rules: Option<&[String]>,
+    approved_recipients: Option<&[String]>,
+) -> SystemAlertsEvaluation {
+    let unidentifiable_policies =
+        unidentifiable_policies.max(policies.iter().filter(|p| p.is_unidentifiable()).count());
+    let normalized_required = normalize_entries(required_rules);
 
     if normalized_required.is_empty() {
         return SystemAlertsEvaluation {
             outcome: Outcome::InsufficientEvidence,
             total_policies: policies.len(),
+            unidentifiable_policies,
             assessments: Vec::new(),
             required_rules_unset: true,
         };
     }
 
-    let normalized_approved: Vec<String> = approved_recipients
-        .unwrap_or_default()
-        .iter()
-        .map(|entry| entry.trim().to_ascii_lowercase())
-        .filter(|entry| !entry.is_empty())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
+    let normalized_approved = normalize_entries(approved_recipients);
 
     let mut assessments = Vec::with_capacity(normalized_required.len());
     let mut any_failed = false;
-    let mut any_unreadable = false;
+    let mut any_unreadable = unidentifiable_policies > 0;
 
     for required in normalized_required {
         let matched: Vec<&SystemAlertPolicy> = policies
@@ -568,32 +671,15 @@ pub fn evaluate(
             .collect();
         let mut issues = BTreeSet::new();
         if matched.is_empty() {
-            issues.insert(RuleFindingKind::Missing);
+            if unidentifiable_policies > 0 {
+                issues.insert(RuleFindingKind::Unreadable);
+            } else {
+                issues.insert(RuleFindingKind::Missing);
+            }
         } else {
             for policy in &matched {
-                if policy.state == AlertRuleState::Inactive {
-                    issues.insert(RuleFindingKind::Inactive);
-                }
-                if policy.alert_center_status == AlertCenterStatus::Disabled {
-                    issues.insert(RuleFindingKind::AlertCenterDisabled);
-                }
-                if let Some(recipients) = &policy.recipients {
-                    if recipients.is_empty() {
-                        issues.insert(RuleFindingKind::EmptyRecipients);
-                    } else if !normalized_approved.is_empty()
-                        && !recipients
-                            .iter()
-                            .any(|r| recipient_matches_approved(r, &normalized_approved))
-                    {
-                        issues.insert(RuleFindingKind::MissingApprovedRecipient);
-                    }
-                }
-                let policy_has_unknown_state = matches!(policy.state, AlertRuleState::Unknown(_))
-                    || matches!(policy.alert_center_status, AlertCenterStatus::Unknown(_))
-                    || policy.recipients.is_none()
-                    || policy.unreadable;
-                if policy_has_unknown_state {
-                    issues.insert(RuleFindingKind::Unreadable);
+                for issue in policy_issues_normalized(policy, &normalized_approved) {
+                    issues.insert(issue);
                 }
             }
         }
@@ -627,6 +713,7 @@ pub fn evaluate(
     SystemAlertsEvaluation {
         outcome,
         total_policies: policies.len(),
+        unidentifiable_policies,
         assessments,
         required_rules_unset: false,
     }

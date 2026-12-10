@@ -6,7 +6,7 @@
 //! `approved_recipients`) and judged policy inputs so offline replay reproduces the exact same
 //! outcome.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use open_compliance_google_workspace::{
     POLICY_SCOPE,
@@ -134,6 +134,10 @@ impl RecordedAlertPolicy {
         }
     }
 
+    fn is_unidentifiable(&self) -> bool {
+        self.display_name.trim().is_empty() || self.display_name.chars().any(char::is_control)
+    }
+
     fn consistent(&self) -> bool {
         if self.name.is_empty() {
             return false;
@@ -151,11 +155,17 @@ impl RecordedAlertPolicy {
     }
 }
 
+fn is_zero(value: &usize) -> bool {
+    *value == 0
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct SystemAlertInputs {
     read: bool,
     total_policies: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    unidentifiable_policies: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     policies: Vec<RecordedAlertPolicy>,
 }
@@ -165,15 +175,32 @@ impl SystemAlertInputs {
         Self {
             read: false,
             total_policies: 0,
+            unidentifiable_policies: 0,
             policies: Vec::new(),
         }
     }
 
     fn consistent(&self) -> bool {
         if !self.read {
-            return self.total_policies == 0 && self.policies.is_empty();
+            return self.total_policies == 0
+                && self.unidentifiable_policies == 0
+                && self.policies.is_empty();
         }
-        self.policies.len() <= self.total_policies
+        let recorded_unidentifiable = self
+            .policies
+            .iter()
+            .filter(|policy| policy.is_unidentifiable())
+            .count();
+        let Some(unmatched_unidentifiable) = self
+            .unidentifiable_policies
+            .checked_sub(recorded_unidentifiable)
+        else {
+            return false;
+        };
+        self.policies
+            .len()
+            .checked_add(unmatched_unidentifiable)
+            .is_some_and(|count| count <= self.total_policies)
             && self
                 .policies
                 .windows(2)
@@ -202,7 +229,12 @@ fn judge_system_alerts(judged: &Judged<'_>) -> Option<Outcome> {
         .iter()
         .map(RecordedAlertPolicy::to_policy)
         .collect();
-    let evaluation = system_alerts::evaluate(&policies, required.as_deref(), approved.as_deref());
+    let evaluation = system_alerts::evaluate_with_unidentifiable(
+        &policies,
+        inputs.unidentifiable_policies,
+        required.as_deref(),
+        approved.as_deref(),
+    );
     Some(evaluated(evaluation.outcome))
 }
 
@@ -421,15 +453,10 @@ pub fn system_alert_notifications_result(
     let approved = listed(settings, APPROVED_RECIPIENTS.key);
     let evaluation = system_alerts::evaluate(policies, required.as_deref(), approved.as_deref());
 
-    let mut matched_issues_by_policy: BTreeMap<&str, BTreeSet<RuleFindingKind>> = BTreeMap::new();
     let mut required_policy_names: BTreeSet<&str> = BTreeSet::new();
     for assessment in &evaluation.assessments {
         for name in &assessment.matched_policies {
             required_policy_names.insert(name.as_str());
-            let entry = matched_issues_by_policy.entry(name.as_str()).or_default();
-            for issue in &assessment.issues {
-                entry.insert(*issue);
-            }
         }
     }
 
@@ -443,12 +470,21 @@ pub fn system_alert_notifications_result(
     let inputs = SystemAlertInputs {
         read: true,
         total_policies: policies.len(),
+        unidentifiable_policies: evaluation.unidentifiable_policies,
         policies: recorded_policies,
     };
 
     let mut facts = Vec::new();
     let mut coverage = Coverage::complete();
     let mut blocking_settings: Vec<&'static str> = Vec::new();
+    let any_policy_unreadable = evaluation.unidentifiable_policies > 0
+        || evaluation
+            .assessments
+            .iter()
+            .any(|assessment| assessment.issues.contains(&RuleFindingKind::Unreadable));
+    if any_policy_unreadable {
+        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+    }
 
     if evaluation.required_rules_unset {
         coverage = coverage.and(true, CoverageReason::SettingNotSet);
@@ -500,16 +536,30 @@ pub fn system_alert_notifications_result(
 
     for (idx, assessment) in evaluation.assessments.iter().enumerate() {
         if assessment.matched_policies.is_empty() {
-            facts.push(run.observation(
-                format!("missing-rule-{idx}"),
-                "Required alert rule missing",
-                format!(
-                    "Required system-defined alert rule '{}' was not found in the tenant's {} policies.",
-                    assessment.required_rule,
-                    system_alerts::SETTING,
-                ),
-                POLICY_SOURCE.to_owned(),
-            ));
+            if assessment.issues.contains(&RuleFindingKind::Missing) {
+                facts.push(run.observation(
+                    format!("missing-rule-{idx}"),
+                    "Required alert rule missing",
+                    format!(
+                        "Required system-defined alert rule '{}' was not found in the tenant's {} policies.",
+                        assessment.required_rule,
+                        system_alerts::SETTING,
+                    ),
+                    POLICY_SOURCE.to_owned(),
+                ));
+            } else {
+                facts.push(run.observation(
+                    format!("unverified-rule-{idx}"),
+                    "Required alert rule unverified",
+                    format!(
+                        "Required system-defined alert rule '{}' could not be verified because {} returned {} policy(ies) had an unreadable setting.value or display_name.",
+                        assessment.required_rule,
+                        evaluation.unidentifiable_policies,
+                        system_alerts::SETTING,
+                    ),
+                    POLICY_SOURCE.to_owned(),
+                ));
+            }
         }
     }
 
@@ -520,15 +570,20 @@ pub fn system_alert_notifications_result(
         if is_required {
             required_policy_keys.insert(key.clone());
         }
-        let issues: Option<Vec<RuleFindingKind>> = matched_issues_by_policy
-            .get(policy.name.as_str())
-            .map(|set| set.iter().copied().collect());
+        let issues: Option<Vec<RuleFindingKind>> = if is_required {
+            Some(system_alerts::policy_issues(policy, approved.as_deref()))
+        } else if policy.is_unidentifiable() {
+            Some(vec![RuleFindingKind::Unreadable])
+        } else {
+            None
+        };
         let label = match issues.as_deref() {
             Some([]) => "Required alert rule",
             Some(list) if list.iter().any(|kind| kind.is_definitive_failure()) => {
                 "Required alert rule non-compliant"
             }
-            Some(_) => "Required alert rule unreadable",
+            Some(_) if is_required => "Required alert rule unreadable",
+            Some(_) => "System-defined alert rule unreadable",
             None => "System-defined alert rule",
         };
         facts.push(run.observation(

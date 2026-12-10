@@ -518,3 +518,176 @@ fn recipient_validation_and_domain_matching_prevent_spoofing() {
         &["@northwind.example".to_owned()]
     ));
 }
+
+#[tokio::test]
+async fn unidentifiable_setting_value_or_display_name_fails_closed_at_listing_and_evaluation() {
+    let cases = [
+        (
+            "null setting.value",
+            json!({
+                "name": "policies/rule-null-value",
+                "customer": "customers/Cfixture",
+                "setting": { "type": format!("settings/{SETTING}"), "value": null }
+            }),
+        ),
+        (
+            "non-object setting.value",
+            json!({
+                "name": "policies/rule-scalar-value",
+                "customer": "customers/Cfixture",
+                "setting": { "type": format!("settings/{SETTING}"), "value": "unexpected" }
+            }),
+        ),
+        (
+            "missing display_name",
+            json!({
+                "name": "policies/rule-missing-name",
+                "customer": "customers/Cfixture",
+                "setting": {
+                    "type": format!("settings/{SETTING}"),
+                    "value": {
+                        "state": "ACTIVE",
+                        "action": {
+                            "alertCenterAction": {
+                                "alertCenterConfig": { "status": "ENABLED", "severity": "HIGH" },
+                                "recipients": ["ciso@northwind.example"]
+                            }
+                        }
+                    }
+                }
+            }),
+        ),
+        (
+            "empty display_name",
+            alert_policy_json(
+                "rule-empty-name",
+                "   ",
+                "ACTIVE",
+                "ENABLED",
+                Some("HIGH"),
+                Some(vec!["ciso@northwind.example"]),
+            ),
+        ),
+        (
+            "non-string display_name",
+            json!({
+                "name": "policies/rule-int-name",
+                "customer": "customers/Cfixture",
+                "setting": {
+                    "type": format!("settings/{SETTING}"),
+                    "value": {
+                        "display_name": 123,
+                        "state": "ACTIVE",
+                        "action": {
+                            "alertCenterAction": {
+                                "alertCenterConfig": { "status": "ENABLED", "severity": "HIGH" },
+                                "recipients": ["ciso@northwind.example"]
+                            }
+                        }
+                    }
+                }
+            }),
+        ),
+    ];
+
+    let compliant = decoded(alert_policy_json(
+        "rule-login",
+        "Suspicious login",
+        "ACTIVE",
+        "ENABLED",
+        Some("HIGH"),
+        Some(vec!["ciso@northwind.example"]),
+    ));
+
+    for (label, raw) in cases {
+        // 1. Live listing rejects unidentifiable policies as InvalidResponse.
+        let payload = raw.clone();
+        let app = Router::new().route(
+            POLICIES,
+            get(async move || Json(json!({ "policies": [payload] }))),
+        );
+        let directory = directory_serving(app).await;
+        let reading = directory
+            .read_system_alert_policies("Cfixture", &all_scopes(), "fixture-access")
+            .await;
+        assert_eq!(
+            reading.policies,
+            Err(SourceError::InvalidResponse),
+            "list_system_alert_policies: {label}"
+        );
+
+        // 2. Decoded policy marks unreadable + unidentifiable.
+        let bad = decoded(raw);
+        assert!(bad.unreadable, "decode_policy unreadable: {label}");
+        assert!(bad.is_unidentifiable(), "is_unidentifiable: {label}");
+
+        // 3. Evaluator with only the unidentifiable policy returns InsufficientEvidence (NOT
+        // false Failed/Missing).
+        let only_bad = evaluate(
+            std::slice::from_ref(&bad),
+            Some(&["Suspicious login".to_owned()]),
+            None,
+        );
+        assert_eq!(
+            only_bad.outcome,
+            Outcome::InsufficientEvidence,
+            "only unidentifiable: {label}"
+        );
+        assert_eq!(
+            only_bad.assessments[0].issues,
+            vec![RuleFindingKind::Unreadable],
+            "must not emit Missing: {label}"
+        );
+
+        // 4. Evaluator with a compliant required policy alongside the unidentifiable policy
+        // returns InsufficientEvidence (NOT false Passed).
+        let with_compliant = evaluate(
+            &[compliant.clone(), bad],
+            Some(&["Suspicious login".to_owned()]),
+            None,
+        );
+        assert_eq!(
+            with_compliant.outcome,
+            Outcome::InsufficientEvidence,
+            "compliant + unidentifiable: {label}"
+        );
+        assert_eq!(with_compliant.unidentifiable_policies, 1, "{label}");
+    }
+}
+
+#[test]
+fn non_email_empty_or_control_char_recipients_fail_closed_as_unreadable() {
+    for bad_recipient in [
+        "",
+        "   ",
+        "not-an-email",
+        "user@localhost",
+        "bad\nrecipient@northwind.example",
+        "ciso@northwind.example\n",
+        "bad email@northwind.example",
+    ] {
+        let policy = decoded(alert_policy_json(
+            "rule-bad-rec",
+            "Suspicious login",
+            "ACTIVE",
+            "ENABLED",
+            Some("HIGH"),
+            Some(vec![bad_recipient]),
+        ));
+        assert!(
+            policy.unreadable,
+            "expected unreadable for {bad_recipient:?}"
+        );
+        assert_eq!(
+            policy.recipients, None,
+            "expected None recipients for {bad_recipient:?}"
+        );
+        let res = evaluate(&[policy], Some(&["Suspicious login".to_owned()]), None);
+        assert_eq!(
+            res.outcome,
+            Outcome::InsufficientEvidence,
+            "must never pass on {bad_recipient:?}"
+        );
+        assert_eq!(res.assessments[0].issues, vec![RuleFindingKind::Unreadable]);
+    }
+}
