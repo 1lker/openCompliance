@@ -46,10 +46,11 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import JiraAccessRegion, { jiraSiteHost } from "./JiraAccessRegion";
-import JiraNotice, { PARAMETER_LABELS, type DataFailure } from "./JiraNotice";
-import JiraTicketsRegion, { approvalSummary } from "./JiraTicketsRegion";
+import JiraNotice, { ACCESS_PARAMETER_LABELS, PARAMETER_LABELS, type DataFailure } from "./JiraNotice";
+import JiraTicketsRegion, { approvalSummary, JiraAccessRequestsRegion } from "./JiraTicketsRegion";
 import { jiraConnectionKeys, jiraConnectionQuery, jiraTestsQuery } from "./queries";
 import {
+  JIRA_ACCESS_RULE_ID,
   JIRA_RULE_ID,
   runJiraCheck,
   scheduleJiraCheck,
@@ -72,6 +73,10 @@ const SHIPPED_TESTS = [
   {
     ruleId: JIRA_RULE_ID,
     title: "Jira Cloud change and access request approvals",
+  },
+  {
+    ruleId: JIRA_ACCESS_RULE_ID,
+    title: "Jira Cloud access request approvals",
   },
 ] as const;
 
@@ -122,44 +127,60 @@ function buildTestRows(
     const entry = byId.get(ruleId);
     const scope = latestScope(entry, connection.cloudId);
     const run = connection.latestRun;
-    const isApprovalRule = ruleId === JIRA_RULE_ID;
-    const summary = isApprovalRule
+    const runCheck = !run
+      ? null
+      : ruleId === JIRA_RULE_ID
+        ? {
+          assessment: run.assessment,
+          checkId: run.checkId || null,
+          overlappingKeys: ["approved_statuses", "implemented_statuses"] as const,
+          parameterLabels: PARAMETER_LABELS,
+        }
+        : ruleId === JIRA_ACCESS_RULE_ID && run.accessRequests
+          ? {
+            assessment: run.accessRequests.assessment,
+            checkId: run.accessRequests.checkId || null,
+            overlappingKeys: ["approved_statuses", "granted_statuses"] as const,
+            parameterLabels: ACCESS_PARAMETER_LABELS,
+          }
+          : null;
+    const summary = runCheck
       && run
       && run.failure === null
-      && hasCompleteCollection(run.assessment)
-      && run.assessment.sampledTickets > 0
-      ? approvalSummary(run.assessment)
+      && hasCompleteCollection(runCheck.assessment)
+      && runCheck.assessment.sampledTickets > 0
+      ? approvalSummary(runCheck.assessment)
       : null;
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
-    if (isApprovalRule && run && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
+    if (run && runCheck && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
       const scopeMatchesRun = scope !== undefined
-        && ((run.checkId !== "" && scope.checkId === run.checkId)
+        && ((runCheck.checkId !== null && scope.checkId === runCheck.checkId)
           || (Number.isFinite(runFinishedAt) && timestampMs(scope.checkedAt) === runFinishedAt));
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
         summary,
         status: "ready",
-        result: run.assessment.outcome,
-        coverage: COVERAGE_KINDS[run.assessment.coverage],
-        coverageReasons: run.assessment.coverageReasons,
+        result: runCheck.assessment.outcome,
+        coverage: COVERAGE_KINDS[runCheck.assessment.coverage],
+        coverageReasons: runCheck.assessment.coverageReasons,
         unsetSettings: resolveRunUnsetSettings(
-          run.assessment.coverageReasons,
+          runCheck.assessment.coverageReasons,
           scope,
           scopeMatchesRun,
-          run.assessment.missingParameters,
-          (name) => PARAMETER_LABELS[name] ?? name,
+          runCheck.assessment.missingParameters,
+          (name) => runCheck.parameterLabels[name] ?? name,
         ),
         overlappingSettings: resolveRunOverlappingSettings(
-          run.assessment.coverageReasons,
+          runCheck.assessment.coverageReasons,
           scope,
           scopeMatchesRun,
-          ["approved_statuses", "implemented_statuses"],
-          (name) => PARAMETER_LABELS[name] ?? name,
+          runCheck.overlappingKeys,
+          (name) => runCheck.parameterLabels[name] ?? name,
         ),
         checkedAt: run.finishedAt,
-        checkId: run.checkId || null,
+        checkId: runCheck.checkId ?? (scopeMatchesRun ? (scope?.checkId ?? null) : null),
       };
     }
 
@@ -657,12 +678,14 @@ export default function JiraConnection({ access }: {
       <Region
         title="Tests"
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description="The Jira Cloud check that runs on this site. Open the test to inspect its history and configure its settings."
+        description="The Jira Cloud checks that run on this site. Open a test to inspect its history and configure its settings."
       >
         <JiraTestsTable rows={testRows} running={running} />
       </Region>
 
       <JiraTicketsRegion connection={connection} />
+
+      <JiraAccessRequestsRegion connection={connection} />
 
       <JiraAccessRegion
         scopes={connection.scopes}

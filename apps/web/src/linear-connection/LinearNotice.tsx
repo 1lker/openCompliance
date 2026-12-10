@@ -6,7 +6,10 @@ import { testRecordHref } from "../test-catalog/route";
 import { DateText } from "../ui/DateText";
 import { SettingCode } from "../ui/layout";
 import {
+  LINEAR_ACCESS_RULE_ID,
   LINEAR_RULE_ID,
+  type LinearAccessParameters,
+  type LinearAssessment,
   type LinearAuthMode,
   type LinearConnection,
   type LinearParameters,
@@ -44,21 +47,42 @@ export const PARAMETER_LABELS: Record<string, string> = {
   retrospectiveApprovalDays: "Retrospective approval window",
 };
 
-export function overlappingLinearStates(parameters: LinearParameters): string[] {
-  if (!parameters.approvedStates || !parameters.implementedStates) return [];
-  const implemented = new Set(
-    parameters.implementedStates.map((state) => state.trim().toLowerCase()).filter(Boolean),
+export const ACCESS_PARAMETER_LABELS: Record<string, string> = {
+  team_keys: "Linear access request team keys",
+  ticket_labels: "Access request issue labels",
+  approved_states: "Approved workflow states",
+  granted_states: "Access granted workflow states",
+  lookback_days: "Audit period in days",
+  teamKeys: "Linear access request team keys",
+  ticketLabels: "Access request issue labels",
+  approvedStates: "Approved workflow states",
+  grantedStates: "Access granted workflow states",
+  lookbackDays: "Audit period in days",
+};
+
+function overlappingValues(first: readonly string[] | null, second: readonly string[] | null): string[] {
+  if (!first || !second) return [];
+  const secondSet = new Set(
+    second.map((state) => state.trim().toLowerCase()).filter(Boolean),
   );
   const seen = new Set<string>();
   const overlapping: string[] = [];
-  for (const raw of parameters.approvedStates) {
+  for (const raw of first) {
     const trimmed = raw.trim();
     const key = trimmed.toLowerCase();
-    if (!key || seen.has(key) || !implemented.has(key)) continue;
+    if (!key || seen.has(key) || !secondSet.has(key)) continue;
     seen.add(key);
     overlapping.push(trimmed);
   }
   return overlapping;
+}
+
+export function overlappingLinearStates(parameters: LinearParameters): string[] {
+  return overlappingValues(parameters.approvedStates, parameters.implementedStates);
+}
+
+export function overlappingLinearAccessStates(parameters: LinearAccessParameters): string[] {
+  return overlappingValues(parameters.approvedStates, parameters.grantedStates);
 }
 
 function failureNotice(
@@ -134,8 +158,35 @@ function failureNotice(
   }
 }
 
-function missingParameterNames(names: readonly string[]): string {
-  return listFormat.format(names.map((name) => PARAMETER_LABELS[name] ?? name));
+function missingParameterNames(names: readonly string[], labels: Record<string, string>): string {
+  return listFormat.format(names.map((name) => labels[name] ?? name));
+}
+
+type CheckSettingsState = {
+  hasUnset: boolean;
+  hasOverlap: boolean;
+  overlapOnly: boolean;
+  overlapping: string[];
+  missingParameters: readonly string[];
+};
+
+function settingsState(assessment: LinearAssessment | null, overlapping: string[]): CheckSettingsState | null {
+  if (!assessment) return null;
+  const hasUnset = assessment.missingParameters.length > 0
+    || assessment.coverageReasons.includes("setting_not_set");
+  const hasOverlap = assessment.coverageReasons.includes("overlapping_settings");
+  if (!hasUnset && !hasOverlap) return null;
+  const legacyOverlapOnly = !hasOverlap
+    && assessment.coverageReasons.includes("setting_not_set")
+    && assessment.missingParameters.length === 0
+    && overlapping.length > 0;
+  return {
+    hasUnset,
+    hasOverlap,
+    overlapOnly: (hasOverlap && !hasUnset) || legacyOverlapOnly,
+    overlapping,
+    missingParameters: assessment.missingParameters,
+  };
 }
 
 /**
@@ -267,9 +318,13 @@ export default function LinearNotice({ connection, dataFailure }: {
     />
   );
 
-  const assessment = run?.assessment;
-  if (assessment && assessment.coverage !== "complete") {
-    if (assessment.coverageReasons.includes("rate_limit")) {
+  const changeAssessment = run?.assessment ?? null;
+  const accessAssessment = run?.accessRequests?.assessment ?? null;
+  const incompleteAssessments = [changeAssessment, accessAssessment].filter(
+    (item): item is LinearAssessment => item !== null && item.coverage !== "complete",
+  );
+  if (incompleteAssessments.length > 0) {
+    if (incompleteAssessments.some((item) => item.coverageReasons.includes("rate_limit"))) {
       return (
         <Banner
           status="warning"
@@ -279,7 +334,7 @@ export default function LinearNotice({ connection, dataFailure }: {
         />
       );
     }
-    if (assessment.coverageReasons.includes("pagination_gap")) {
+    if (incompleteAssessments.some((item) => item.coverageReasons.includes("pagination_gap"))) {
       return (
         <Banner
           status="warning"
@@ -292,7 +347,7 @@ export default function LinearNotice({ connection, dataFailure }: {
     if (connection.health === "revoked") {
       return revokedBanner;
     }
-    if (assessment.coverageReasons.includes("missing_permission")) {
+    if (incompleteAssessments.some((item) => item.coverageReasons.includes("missing_permission"))) {
       return (
         <Banner
           status="warning"
@@ -304,7 +359,7 @@ export default function LinearNotice({ connection, dataFailure }: {
         />
       );
     }
-    if (assessment.coverageReasons.includes("source_unavailable")) {
+    if (incompleteAssessments.some((item) => item.coverageReasons.includes("source_unavailable"))) {
       return (
         <Banner
           status="warning"
@@ -316,30 +371,70 @@ export default function LinearNotice({ connection, dataFailure }: {
     }
   }
 
-  const hasUnset = assessment
-    ? assessment.missingParameters.length > 0 || assessment.coverageReasons.includes("setting_not_set")
-    : false;
-  const hasOverlap = assessment
-    ? assessment.coverageReasons.includes("overlapping_settings")
-    : false;
-  if (assessment && (hasUnset || hasOverlap)) {
-    const overlapping = overlappingLinearStates(connection.parameters);
-    const legacyOverlapOnly = !hasOverlap
-      && assessment.coverageReasons.includes("setting_not_set")
-      && assessment.missingParameters.length === 0
-      && overlapping.length > 0;
-    if ((hasOverlap && !hasUnset) || legacyOverlapOnly) {
+  const changeSettings = settingsState(changeAssessment, overlappingLinearStates(connection.parameters));
+  const accessSettings = settingsState(
+    accessAssessment,
+    overlappingLinearAccessStates(connection.accessRequestParameters),
+  );
+
+  if (changeSettings && accessSettings) {
+    if (changeSettings.overlapOnly && accessSettings.overlapOnly) {
       return (
         <Banner
           status="warning"
           role="status"
-          title={overlapping.length > 0
+          title="Approved workflow states overlap on both Linear checks"
+          description={(
+            <>
+              Make approved workflow states disjoint from implemented workflow states on{" "}
+              <Link href={testRecordHref(LINEAR_RULE_ID, "settings")} hasUnderline>Change approval Settings</Link>{" "}
+              and from access granted workflow states on{" "}
+              <Link href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")} hasUnderline>Access request Settings</Link>,
+              then run again.
+            </>
+          )}
+        />
+      );
+    }
+    const anyOverlap = changeSettings.hasOverlap || accessSettings.hasOverlap
+      || changeSettings.overlapOnly || accessSettings.overlapOnly;
+    return (
+      <Banner
+        status="warning"
+        role="status"
+        title={anyOverlap
+          ? "Update Linear change and access-request test settings"
+          : "Set Linear change and access-request test settings"}
+        description={(
+          <>
+            Both checks record insufficient evidence until an operator{" "}
+            {anyOverlap
+              ? "configures missing settings and makes approved workflow states disjoint"
+              : "sets the required parameters"}{" "}
+            on <Link href={testRecordHref(LINEAR_RULE_ID, "settings")} hasUnderline>Change approval Settings</Link>{" "}
+            and{" "}
+            <Link href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")} hasUnderline>Access request Settings</Link>,
+            then runs again.
+          </>
+        )}
+      />
+    );
+  }
+
+  if (changeSettings) {
+    if (changeSettings.overlapOnly) {
+      return (
+        <Banner
+          status="warning"
+          role="status"
+          title={changeSettings.overlapping.length > 0
             ? "Approved and implemented workflow states overlap"
             : "Approved and implemented workflow states overlapped in the latest run"}
-          description={overlapping.length > 0 ? (
+          description={changeSettings.overlapping.length > 0 ? (
             <>
-              {listFormat.format(overlapping)} {overlapping.length === 1 ? "appears" : "appear"} in both approved and
-              implemented workflow states. Make them disjoint on{" "}
+              {listFormat.format(changeSettings.overlapping)}{" "}
+              {changeSettings.overlapping.length === 1 ? "appears" : "appear"} in both approved and implemented
+              workflow states. Make them disjoint on{" "}
               <Link href={testRecordHref(LINEAR_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
               then run again.
             </>
@@ -353,11 +448,11 @@ export default function LinearNotice({ connection, dataFailure }: {
         />
       );
     }
-    const labelText = assessment.missingParameters.length > 0
-      ? missingParameterNames(assessment.missingParameters)
+    const labelText = changeSettings.missingParameters.length > 0
+      ? missingParameterNames(changeSettings.missingParameters, PARAMETER_LABELS)
       : "test settings";
-    const emergencyOnly = assessment.missingParameters.length > 0
-      && assessment.missingParameters.every(
+    const emergencyOnly = changeSettings.missingParameters.length > 0
+      && changeSettings.missingParameters.every(
         (param) => param === "emergency_label" || param === "retrospective_approval_days",
       );
     return (
@@ -365,7 +460,7 @@ export default function LinearNotice({ connection, dataFailure }: {
         status="warning"
         role="status"
         title={`Set ${labelText} before deciding issue approvals`}
-        description={emergencyOnly && !hasOverlap ? (
+        description={emergencyOnly && !changeSettings.hasOverlap ? (
           <>
             Set both the emergency change label and retrospective approval window (or clear both) on{" "}
             <Link href={testRecordHref(LINEAR_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
@@ -374,9 +469,60 @@ export default function LinearNotice({ connection, dataFailure }: {
         ) : (
           <>
             Configure the Linear teams, issue labels, approved workflow states, implemented workflow states, and audit
-            period{hasOverlap ? ", and make approved and implemented workflow states disjoint," : ""} on{" "}
+            period{changeSettings.hasOverlap ? ", and make approved and implemented workflow states disjoint," : ""} on{" "}
             <Link href={testRecordHref(LINEAR_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
             then run again.
+          </>
+        )}
+      />
+    );
+  }
+
+  if (accessSettings) {
+    if (accessSettings.overlapOnly) {
+      return (
+        <Banner
+          status="warning"
+          role="status"
+          title={accessSettings.overlapping.length > 0
+            ? "Approved and access granted workflow states overlap"
+            : "Approved and access granted workflow states overlapped in the latest run"}
+          description={accessSettings.overlapping.length > 0 ? (
+            <>
+              {listFormat.format(accessSettings.overlapping)}{" "}
+              {accessSettings.overlapping.length === 1 ? "appears" : "appear"} in both approved and access granted
+              workflow states. Make them disjoint on{" "}
+              <Link href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")} hasUnderline>
+                the access-request test&apos;s Settings page
+              </Link>, then run again.
+            </>
+          ) : (
+            <>
+              Approved and access granted workflow states overlapped during the latest run. Confirm they are disjoint on{" "}
+              <Link href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")} hasUnderline>
+                the access-request test&apos;s Settings page
+              </Link>, then run again.
+            </>
+          )}
+        />
+      );
+    }
+    const labelText = accessSettings.missingParameters.length > 0
+      ? missingParameterNames(accessSettings.missingParameters, ACCESS_PARAMETER_LABELS)
+      : "access-request test settings";
+    return (
+      <Banner
+        status="warning"
+        role="status"
+        title={`Set ${labelText} before deciding access-request approvals`}
+        description={(
+          <>
+            Configure the Linear access request teams, issue labels, approved workflow states, access granted workflow
+            states, and audit period
+            {accessSettings.hasOverlap ? ", and make approved and access granted workflow states disjoint," : ""} on{" "}
+            <Link href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")} hasUnderline>
+              the access-request test&apos;s Settings page
+            </Link>, then run again.
           </>
         )}
       />

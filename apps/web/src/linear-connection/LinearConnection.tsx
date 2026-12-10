@@ -45,10 +45,11 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import LinearAccessRegion from "./LinearAccessRegion";
-import LinearNotice, { PARAMETER_LABELS, type DataFailure } from "./LinearNotice";
-import LinearTicketsRegion, { approvalSummary } from "./LinearTicketsRegion";
+import LinearNotice, { ACCESS_PARAMETER_LABELS, PARAMETER_LABELS, type DataFailure } from "./LinearNotice";
+import LinearTicketsRegion, { approvalSummary, LinearAccessRequestsRegion } from "./LinearTicketsRegion";
 import { linearConnectionKeys, linearConnectionQuery, linearTestsQuery } from "./queries";
 import {
+  LINEAR_ACCESS_RULE_ID,
   LINEAR_RULE_ID,
   runLinearCheck,
   scheduleLinearCheck,
@@ -71,6 +72,10 @@ const SHIPPED_TESTS = [
   {
     ruleId: LINEAR_RULE_ID,
     title: "Linear change and access request approvals",
+  },
+  {
+    ruleId: LINEAR_ACCESS_RULE_ID,
+    title: "Linear access request approvals",
   },
 ] as const;
 
@@ -121,44 +126,60 @@ function buildTestRows(
     const entry = byId.get(ruleId);
     const scope = latestScope(entry, connection.organization);
     const run = connection.latestRun;
-    const isApprovalRule = ruleId === LINEAR_RULE_ID;
-    const summary = isApprovalRule
+    const runCheck = !run
+      ? null
+      : ruleId === LINEAR_RULE_ID
+        ? {
+          assessment: run.assessment,
+          checkId: run.checkId || null,
+          overlappingKeys: ["approved_states", "implemented_states"] as const,
+          parameterLabels: PARAMETER_LABELS,
+        }
+        : ruleId === LINEAR_ACCESS_RULE_ID && run.accessRequests
+          ? {
+            assessment: run.accessRequests.assessment,
+            checkId: run.accessRequests.checkId || null,
+            overlappingKeys: ["approved_states", "granted_states"] as const,
+            parameterLabels: ACCESS_PARAMETER_LABELS,
+          }
+          : null;
+    const summary = runCheck
       && run
       && run.failure === null
-      && hasCompleteCollection(run.assessment)
-      && run.assessment.sampledTickets > 0
-      ? approvalSummary(run.assessment)
+      && hasCompleteCollection(runCheck.assessment)
+      && runCheck.assessment.sampledTickets > 0
+      ? approvalSummary(runCheck.assessment)
       : null;
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
-    if (isApprovalRule && run && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
+    if (run && runCheck && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
       const scopeMatchesRun = scope !== undefined
-        && ((run.checkId !== "" && scope.checkId === run.checkId)
+        && ((runCheck.checkId !== null && scope.checkId === runCheck.checkId)
           || (Number.isFinite(runFinishedAt) && timestampMs(scope.checkedAt) === runFinishedAt));
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
         summary,
         status: "ready",
-        result: run.assessment.outcome,
-        coverage: COVERAGE_KINDS[run.assessment.coverage],
-        coverageReasons: run.assessment.coverageReasons,
+        result: runCheck.assessment.outcome,
+        coverage: COVERAGE_KINDS[runCheck.assessment.coverage],
+        coverageReasons: runCheck.assessment.coverageReasons,
         unsetSettings: resolveRunUnsetSettings(
-          run.assessment.coverageReasons,
+          runCheck.assessment.coverageReasons,
           scope,
           scopeMatchesRun,
-          run.assessment.missingParameters,
-          (name) => PARAMETER_LABELS[name] ?? name,
+          runCheck.assessment.missingParameters,
+          (name) => runCheck.parameterLabels[name] ?? name,
         ),
         overlappingSettings: resolveRunOverlappingSettings(
-          run.assessment.coverageReasons,
+          runCheck.assessment.coverageReasons,
           scope,
           scopeMatchesRun,
-          ["approved_states", "implemented_states"],
-          (name) => PARAMETER_LABELS[name] ?? name,
+          runCheck.overlappingKeys,
+          (name) => runCheck.parameterLabels[name] ?? name,
         ),
         checkedAt: run.finishedAt,
-        checkId: run.checkId || null,
+        checkId: runCheck.checkId ?? (scopeMatchesRun ? (scope?.checkId ?? null) : null),
       };
     }
 
@@ -650,12 +671,14 @@ export default function LinearConnection({ access }: {
       <Region
         title="Tests"
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description="The Linear check that runs on this workspace. Open the test to inspect its history and configure its settings."
+        description="The Linear checks that run on this workspace. Open a test to inspect its history and configure its settings."
       >
         <LinearTestsTable rows={testRows} running={running} />
       </Region>
 
       <LinearTicketsRegion connection={connection} />
+
+      <LinearAccessRequestsRegion connection={connection} />
 
       <LinearAccessRegion
         scopes={connection.scopes}

@@ -22,6 +22,9 @@ const SITE_URL = "https://northwind.atlassian.net";
 const RULE_ID = "jira.change-and-access-approvals";
 const RULE_TITLE = "Jira Cloud change and access request approvals";
 const SETTINGS_HREF = `/tests?rule=${RULE_ID}&tab=settings`;
+const ACCESS_RULE_ID = "jira.access-request-approvals";
+const ACCESS_RULE_TITLE = "Jira Cloud access request approvals";
+const ACCESS_SETTINGS_HREF = `/tests?rule=${ACCESS_RULE_ID}&tab=settings`;
 
 const defaultScopes: JiraConnection["scopes"] = [
   {
@@ -265,7 +268,7 @@ test("shows the not-configured state with every required scope and reason and ne
   await expect(page.getByRole("heading", { name: "Jira Cloud", level: 1 })).toBeVisible();
   await expectNotSetUp(page.getByRole("group", { name: "Jira Cloud", exact: true }), { isOperator: true });
 
-  const accessRegion = page.getByRole("region", { name: "Access" });
+  const accessRegion = page.getByRole("region", { name: "Access", exact: true });
   await expect(accessRegion.locator("dl")).toHaveCount(0);
   const scopeList = accessRegion.getByRole("list", { name: "Jira Cloud scopes" });
   for (const expected of defaultScopes) {
@@ -324,12 +327,12 @@ test("renders a passing run with approved ticket evidence, linked PR, test links
   await expect(testsTable.locator('[data-status-form="done"]', { hasText: "Covered" })).toHaveCount(1);
   await expect(testsTable).toContainText("1 of 1 approved");
 
-  // Sampled tickets region links directly to the test's Settings tab and renders ticket evidence.
-  const ticketsRegion = page.getByRole("region", { name: "Sampled tickets" });
+  // Change tickets region links directly to the test's Settings tab and renders ticket evidence.
+  const ticketsRegion = page.getByRole("region", { name: "Change tickets" });
   await expect(ticketsRegion).toContainText("1 of 1 approved");
   await expect(ticketsRegion.getByRole("link", { name: "Test settings" }))
     .toHaveAttribute("href", SETTINGS_HREF);
-  const ticketsTable = page.getByRole("table", { name: "Jira Cloud sampled tickets" });
+  const ticketsTable = page.getByRole("table", { name: "Jira Cloud sampled change tickets" });
   const row = ticketsTable.getByRole("row").filter({ hasText: "CHG-101" });
   await expect(row).toContainText("Rotate payment signing key");
   await expect(row).toContainText("Priya Shah");
@@ -340,7 +343,7 @@ test("renders a passing run with approved ticket evidence, linked PR, test links
     .toHaveAttribute("href", "https://github.com/northwind/payments-api/pull/412");
   await expect(row.locator('[data-status-form="done"]')).toHaveCount(1);
 
-  const accessRegion = page.getByRole("region", { name: "Access" });
+  const accessRegion = page.getByRole("region", { name: "Access", exact: true });
   await expect(accessRegion.getByRole("button", { name: "Copy cloud ID" })).toBeVisible();
   await expect(accessRegion.locator('[data-status-form="on"]')).toHaveCount(3);
   await expectAccessible(page);
@@ -357,7 +360,7 @@ test("marks self-approved, unapproved, and approved-after-implementation tickets
   await expect(testsTable.getByRole("link", { name: "Open check" }))
     .toHaveAttribute("href", "/evidence?check=chk-jira-failed");
 
-  const ticketsTable = page.getByRole("table", { name: "Jira Cloud sampled tickets" });
+  const ticketsTable = page.getByRole("table", { name: "Jira Cloud sampled change tickets" });
   const selfApprovedRow = ticketsTable.getByRole("row").filter({ hasText: "CHG-102" });
   await expect(selfApprovedRow.locator('[data-status-form="failure"]')).toContainText("Self-approved");
   await expect(selfApprovedRow).toContainText("Omar Haddad");
@@ -434,7 +437,7 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
   await expect(page.getByRole("alert")).toContainText("read:servicedesk-request");
   const testsTable = page.getByRole("table", { name: "Jira Cloud tests" });
   await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
-  const accessRegion = page.getByRole("region", { name: "Access" });
+  const accessRegion = page.getByRole("region", { name: "Access", exact: true });
   const missingScopeItem = accessRegion.getByRole("listitem").filter({ hasText: "read:servicedesk-request" });
   await expect(missingScopeItem.locator('[data-status-form="attention"]')).toHaveCount(1);
 
@@ -461,7 +464,7 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
   await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
   await expect(pageMainStatuses(page).first()).toContainText(/pagination|ended early/i);
   await expect(testsTable).not.toContainText("1 of 2 approved");
-  await expect(page.getByRole("region", { name: "Sampled tickets" })).not.toContainText("1 of 2 approved");
+  await expect(page.getByRole("region", { name: "Change tickets" })).not.toContainText("1 of 2 approved");
 
   // Undecided ticket standings (unavailable JSM approval, unreadable history/approval, missing requester/approver) -> insufficient evidence.
   state = passedConnection({
@@ -534,7 +537,7 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
   await page.reload();
   await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
   await expect(pageMainStatuses(page).first()).toContainText(/approval/i);
-  const ticketsTable = page.getByRole("table", { name: "Jira Cloud sampled tickets" });
+  const ticketsTable = page.getByRole("table", { name: "Jira Cloud sampled change tickets" });
   const undecidedCases = [
     ["ENG-55", "Approval record unavailable"],
     ["ENG-56", "History unreadable"],
@@ -718,7 +721,7 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
   await page.reload();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(pageMainStatuses(page)).toHaveCount(0);
-  const ticketsRegion = page.getByRole("region", { name: "Sampled tickets" });
+  const ticketsRegion = page.getByRole("region", { name: "Change tickets" });
   await expect(ticketsRegion).toContainText("1 of 1 approved");
   await expect(ticketsRegion).toContainText(/Issue Linking is disabled/i);
   await expect(ticketsTable.getByRole("row").filter({ hasText: "ENG-301" })).toContainText("Workflow transition");
@@ -847,7 +850,7 @@ test("shows overlapping approved and implemented statuses as overlapping rather 
 
   await page.goto("/jira");
   const testsTable = page.getByRole("table", { name: "Jira Cloud tests" });
-  const ticketsRegion = page.getByRole("region", { name: "Sampled tickets" });
+  const ticketsRegion = page.getByRole("region", { name: "Change tickets" });
   await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
   await expect(testsTable).toContainText("Approved statuses and Implemented statuses overlap");
   await expect(testsTable).not.toContainText(/not set/i);
@@ -944,7 +947,7 @@ test("starts a manual run and handles 409 conflict, 404, and 500 errors", async 
   state = passedConnection({ running: false });
   await page.reload();
   await expect(page.getByRole("button", { name: "Run again" })).toBeEnabled();
-  await expect(page.getByRole("table", { name: "Jira Cloud sampled tickets" })).toContainText("CHG-101");
+  await expect(page.getByRole("table", { name: "Jira Cloud sampled change tickets" })).toContainText("CHG-101");
 
   // Conflict: jira_run_in_progress refreshes connection without Retry and never leaks raw code.
   const readsBeforeConflict = connectionReads;
@@ -1209,14 +1212,14 @@ test("displays retrospectively approved emergency changes distinctly on the Test
   await expect(testsTable.locator('[data-status-form="done"]', { hasText: "Passed" })).toHaveCount(1);
   await expect(testsTable).toContainText("2 of 2 approved (1 retrospective)");
 
-  const ticketsRegion = page.getByRole("region", { name: "Sampled tickets" });
+  const ticketsRegion = page.getByRole("region", { name: "Change tickets" });
   await expect(ticketsRegion).toContainText("2 of 2 approved (1 retrospective)");
-  await expect(ticketsRegion.locator('[aria-label="Approval check parameters"] dt')).toHaveCount(5);
+  await expect(ticketsRegion.locator('[aria-label="Change approval check parameters"] dt')).toHaveCount(5);
   await expect(ticketsRegion).toContainText(
     "Emergency changes labeled emergency may be approved within 3 days after implementation.",
   );
 
-  const ticketsTable = page.getByRole("table", { name: "Jira Cloud sampled tickets" });
+  const ticketsTable = page.getByRole("table", { name: "Jira Cloud sampled change tickets" });
   const preImplRow = ticketsTable.getByRole("row").filter({ hasText: "CHG-101" });
   await expect(preImplRow.locator('[data-status-form="done"]')).toContainText("Approved");
   await expect(preImplRow.locator('[data-status-form="done"]')).not.toContainText("Retrospectively approved");
@@ -1287,8 +1290,8 @@ test("shows pending emergency retrospective approvals, half-configured emergency
   // Pending emergency ticket inside retrospective window -> Insufficient evidence, Awaiting retrospective approval, and deadline.
   await page.goto("/jira");
   const testsTable = page.getByRole("table", { name: "Jira Cloud tests" });
-  const ticketsTable = page.getByRole("table", { name: "Jira Cloud sampled tickets" });
-  const ticketsRegion = page.getByRole("region", { name: "Sampled tickets" });
+  const ticketsTable = page.getByRole("table", { name: "Jira Cloud sampled change tickets" });
+  const ticketsRegion = page.getByRole("region", { name: "Change tickets" });
   await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
   await expect(testsTable).toContainText("1 of 2 approved");
   await expect(testsTable).not.toContainText("retrospective");
@@ -1365,6 +1368,290 @@ test("shows pending emergency retrospective approvals, half-configured emergency
     parameters: {
       ...passedConnection().parameters,
       retrospectiveApprovalDays: -1,
+    },
+  };
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Could not load the Jira Cloud connection" })).toBeVisible();
+});
+
+test("displays separate Jira change and access-request checks, regions, Granted column, and approved-after-grant failures", { tag: ["@narrow"] }, async ({ page }) => {
+  await mockSession(page, operator);
+  await mockCatalog(page);
+
+  const approvedAccessTicket = makeTicket({
+    key: "IT-201",
+    issueId: "20201",
+    projectKey: "IT",
+    issueType: "Access Request",
+    title: "Grant production analytics read role",
+    currentStatus: "Access Granted",
+    requester: { accountId: "acct-priya", displayName: "Priya Shah" },
+    approver: { accountId: "acct-daniel", displayName: "Daniel Okafor" },
+    approvalAt: "2026-12-08T07:30:00Z",
+    implementedAt: "2026-12-08T08:00:00Z",
+    linkedPullRequests: [],
+    approvalRule: "jsm_approval_record",
+    emergencyLabelMatched: null,
+    retrospectiveDeadline: null,
+    standing: "approved",
+    reason: "Access request independently approved before access was granted.",
+  });
+  const lateAccessTicket = makeTicket({
+    key: "IT-202",
+    issueId: "20202",
+    projectKey: "IT",
+    issueType: "Access Request",
+    title: "Grant emergency admin access to billing DB",
+    currentStatus: "Access Granted",
+    requester: { accountId: "acct-cara", displayName: "Cara Diaz" },
+    approver: { accountId: "acct-daniel", displayName: "Daniel Okafor" },
+    approvalAt: "2026-12-08T09:15:00Z",
+    implementedAt: "2026-12-08T08:20:00Z",
+    linkedPullRequests: [],
+    approvalRule: "workflow_status_transition",
+    emergencyLabelMatched: "emergency",
+    retrospectiveDeadline: null,
+    standing: "approved_after_grant",
+    reason: "Access request was approved only after access was granted.",
+  });
+
+  await page.route(connectionPath, (route) => route.fulfill({
+    json: passedConnection({
+      accessRequestParameters: {
+        projectKeys: ["it", "sec"],
+        issueTypes: ["access request"],
+        approvedStatuses: ["approved"],
+        grantedStatuses: ["access granted"],
+        lookbackDays: 14,
+      },
+      latestRun: {
+        ...passedConnection().latestRun!,
+        checkId: "chk-jira-change-1",
+        accessRequests: {
+          outcome: "failed",
+          checkId: "chk-jira-access-1",
+          assessment: {
+            outcome: "failed",
+            coverage: "complete",
+            coverageReasons: [],
+            missingParameters: [],
+            issueLinkingDisabled: false,
+            sampledTickets: 2,
+            approved: 1,
+            retrospectivelyApproved: 0,
+            selfApproved: 0,
+            unapproved: 0,
+            approvedAfterImplementation: 0,
+            approvedAfterGrant: 1,
+            emergencyPending: 0,
+            undecided: 0,
+            tickets: [approvedAccessTicket, lateAccessTicket],
+            ticketsWithoutApproval: ["IT-202"],
+            ticketsRetrospectivelyApproved: [],
+          },
+        },
+      },
+    }),
+  }));
+
+  await page.goto("/jira");
+  const testsTable = page.getByRole("table", { name: "Jira Cloud tests" });
+  const changeRow = testsTable.getByRole("row").filter({ hasText: RULE_TITLE });
+  await expect(changeRow.getByRole("link", { name: RULE_TITLE })).toHaveAttribute("href", `/tests?rule=${RULE_ID}`);
+  await expect(changeRow.getByRole("link", { name: "Open check" })).toHaveAttribute("href", "/evidence?check=chk-jira-change-1");
+  await expect(changeRow.locator('[data-status-form="done"]', { hasText: "Passed" })).toHaveCount(1);
+  await expect(changeRow).toContainText("1 of 1 approved");
+
+  const accessRow = testsTable.getByRole("row").filter({ hasText: ACCESS_RULE_TITLE });
+  await expect(accessRow.getByRole("link", { name: ACCESS_RULE_TITLE })).toHaveAttribute("href", `/tests?rule=${ACCESS_RULE_ID}`);
+  await expect(accessRow.getByRole("link", { name: "Open check" })).toHaveAttribute("href", "/evidence?check=chk-jira-access-1");
+  await expect(accessRow.locator('[data-status-form="badge"]', { hasText: "Failed" })).toHaveCount(1);
+  await expect(accessRow).toContainText("1 of 2 approved");
+
+  // Change tickets region and Access requests region link to distinct test settings and show independent samples.
+  const changeRegion = page.getByRole("region", { name: "Change tickets" });
+  await expect(changeRegion.getByRole("link", { name: "Test settings" })).toHaveAttribute("href", SETTINGS_HREF);
+  await expect(changeRegion.locator('[aria-label="Change approval check parameters"] dt')).toHaveCount(5);
+  await expect(page.getByRole("table", { name: "Jira Cloud sampled change tickets" })).toContainText("CHG-101");
+
+  const accessRegion = page.getByRole("region", { name: "Access requests" });
+  await expect(accessRegion).toContainText("1 of 2 approved");
+  await expect(accessRegion.getByRole("link", { name: "Test settings" })).toHaveAttribute("href", ACCESS_SETTINGS_HREF);
+  await expect(accessRegion.locator('[aria-label="Access request approval check parameters"] dt')).toHaveCount(5);
+  await expect(accessRegion).toContainText("it, sec");
+  await expect(accessRegion).toContainText("access granted");
+  await expect(accessRegion).toContainText("14 days");
+
+  const accessTable = page.getByRole("table", { name: "Jira Cloud sampled access requests" });
+  if ((page.viewportSize()?.width ?? 1440) >= 640) {
+    await expect(accessTable.getByRole("columnheader", { name: "Granted" })).toBeVisible();
+  }
+  const okAccessRow = accessTable.getByRole("row").filter({ hasText: "IT-201" });
+  await expect(okAccessRow.locator('[data-status-form="done"]')).toContainText("Approved");
+  await expect(okAccessRow.locator('time[datetime="2026-12-08T07:30:00Z"]')).toHaveCount(1);
+  await expect(okAccessRow.locator('time[datetime="2026-12-08T08:00:00Z"]')).toHaveCount(1);
+
+  const lateAccessRow = accessTable.getByRole("row").filter({ hasText: "IT-202" });
+  await expect(lateAccessRow.locator('[data-status-form="failure"]')).toContainText("Approved after grant");
+  await expect(lateAccessRow).not.toContainText("Emergency:");
+  await expect(lateAccessRow.locator('time[datetime="2026-12-08T09:15:00Z"]')).toHaveCount(1);
+  await expect(lateAccessRow.locator('time[datetime="2026-12-08T08:20:00Z"]')).toHaveCount(1);
+  if ((page.viewportSize()?.width ?? 1440) < 640) {
+    await expect(lateAccessRow).toContainText("Granted");
+  }
+
+  await expectAccessible(page);
+});
+
+test("routes Jira access-request overlap, single-check or dual-check unset notices, and fails closed on invalid access payloads", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockCatalog(page);
+
+  // 1. Access-request overlap only -> change check stays Passed while access row & banner report overlap on granted_statuses.
+  let state: unknown = passedConnection({
+    accessRequestParameters: {
+      projectKeys: ["it"],
+      issueTypes: ["access request"],
+      approvedStatuses: ["Approved", "Access Granted"],
+      grantedStatuses: ["Access Granted"],
+      lookbackDays: 30,
+    },
+    latestRun: {
+      ...passedConnection().latestRun!,
+      accessRequests: {
+        outcome: "insufficient_evidence",
+        checkId: "chk-jira-access-overlap",
+        assessment: {
+          outcome: "insufficient_evidence",
+          coverage: "partial",
+          coverageReasons: ["overlapping_settings"],
+          missingParameters: [],
+          issueLinkingDisabled: false,
+          sampledTickets: 0,
+          approved: 0,
+          selfApproved: 0,
+          unapproved: 0,
+          approvedAfterImplementation: 0,
+          approvedAfterGrant: 0,
+          undecided: 0,
+          tickets: [],
+          ticketsWithoutApproval: [],
+        },
+      },
+    },
+  });
+  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
+
+  await page.goto("/jira");
+  const testsTable = page.getByRole("table", { name: "Jira Cloud tests" });
+  const changeRow = testsTable.getByRole("row").filter({ hasText: RULE_TITLE });
+  const accessRow = testsTable.getByRole("row").filter({ hasText: ACCESS_RULE_TITLE });
+  await expect(changeRow.locator('[data-status-form="done"]', { hasText: "Passed" })).toHaveCount(1);
+  await expect(accessRow.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
+  await expect(accessRow).toContainText("Approved statuses and Access granted statuses overlap");
+  await expect(accessRow).not.toContainText(/not set/i);
+  await expect(pageMainStatuses(page).first()).toContainText("Approved and access granted statuses overlap");
+  await expect(pageMainStatuses(page).first()).toContainText("Access Granted");
+  await expect(page.getByRole("link", { name: "the access-request test's Settings page" }))
+    .toHaveAttribute("href", ACCESS_SETTINGS_HREF);
+  const accessRegion = page.getByRole("region", { name: "Access requests" });
+  await expect(accessRegion).toContainText("Approved and access granted statuses overlap (Access Granted)");
+
+  // 2. Access-request unset only -> change check stays Passed while notice points to access-request Settings.
+  state = passedConnection({
+    latestRun: {
+      ...passedConnection().latestRun!,
+      accessRequests: {
+        outcome: "insufficient_evidence",
+        checkId: "chk-jira-access-unset",
+        assessment: {
+          outcome: "insufficient_evidence",
+          coverage: "partial",
+          coverageReasons: ["setting_not_set"],
+          missingParameters: ["project_keys", "granted_statuses"],
+          issueLinkingDisabled: false,
+          sampledTickets: 0,
+          approved: 0,
+          selfApproved: 0,
+          unapproved: 0,
+          approvedAfterImplementation: 0,
+          approvedAfterGrant: 0,
+          undecided: 0,
+          tickets: [],
+          ticketsWithoutApproval: [],
+        },
+      },
+    },
+  });
+  await page.reload();
+  await expect(changeRow.locator('[data-status-form="done"]', { hasText: "Passed" })).toHaveCount(1);
+  await expect(accessRow).toContainText("Jira access request project keys");
+  await expect(accessRow).toContainText("Access granted statuses");
+  await expect(pageMainStatuses(page).first()).toContainText("Jira access request project keys and Access granted statuses");
+  await expect(page.getByRole("link", { name: "the access-request test's Settings page" }))
+    .toHaveAttribute("href", ACCESS_SETTINGS_HREF);
+
+  // 3. Both checks missing settings -> single prioritized notice links to BOTH Settings pages.
+  state = passedConnection({
+    parameters: {
+      projectKeys: null,
+      issueTypes: null,
+      approvedStatuses: null,
+      implementedStatuses: null,
+      lookbackDays: null,
+      emergencyLabel: null,
+      retrospectiveApprovalDays: null,
+    },
+    latestRun: {
+      ...passedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        missingParameters: ["project_keys", "implemented_statuses"],
+        sampledTickets: 0,
+        approved: 0,
+        tickets: [],
+      },
+      accessRequests: {
+        outcome: "insufficient_evidence",
+        checkId: "chk-jira-access-unset-both",
+        assessment: {
+          outcome: "insufficient_evidence",
+          coverage: "partial",
+          coverageReasons: ["setting_not_set"],
+          missingParameters: ["project_keys", "granted_statuses"],
+          issueLinkingDisabled: false,
+          sampledTickets: 0,
+          approved: 0,
+          selfApproved: 0,
+          unapproved: 0,
+          approvedAfterImplementation: 0,
+          approvedAfterGrant: 0,
+          undecided: 0,
+          tickets: [],
+          ticketsWithoutApproval: [],
+        },
+      },
+    },
+  });
+  await page.reload();
+  await expect(pageMainStatuses(page).first()).toContainText("Set Jira Cloud change and access-request test settings");
+  await expect(page.getByRole("link", { name: "Change approval Settings" })).toHaveAttribute("href", SETTINGS_HREF);
+  await expect(page.getByRole("link", { name: "Access request Settings" })).toHaveAttribute("href", ACCESS_SETTINGS_HREF);
+  await expectAccessible(page);
+
+  // 4. Malformed accessRequestParameters fails closed in the transport decoder.
+  state = {
+    ...passedConnection(),
+    accessRequestParameters: {
+      projectKeys: ["it"],
+      issueTypes: null,
+      approvedStatuses: null,
+      grantedStatuses: "Access Granted",
+      lookbackDays: 30,
     },
   };
   await page.reload();

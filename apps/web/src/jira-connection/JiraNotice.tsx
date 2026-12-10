@@ -6,7 +6,10 @@ import { testRecordHref } from "../test-catalog/route";
 import { DateText } from "../ui/DateText";
 import { SettingCode } from "../ui/layout";
 import {
+  JIRA_ACCESS_RULE_ID,
   JIRA_RULE_ID,
+  type JiraAccessParameters,
+  type JiraAssessment,
   type JiraConnection,
   type JiraParameters,
   type JiraRunFailure,
@@ -41,21 +44,42 @@ export const PARAMETER_LABELS: Record<string, string> = {
   retrospectiveApprovalDays: "Retrospective approval window",
 };
 
-export function overlappingJiraStatuses(parameters: JiraParameters): string[] {
-  if (!parameters.approvedStatuses || !parameters.implementedStatuses) return [];
-  const implemented = new Set(
-    parameters.implementedStatuses.map((status) => status.trim().toLowerCase()).filter(Boolean),
+export const ACCESS_PARAMETER_LABELS: Record<string, string> = {
+  project_keys: "Jira access request project keys",
+  issue_types: "Access request issue types",
+  approved_statuses: "Approved statuses",
+  granted_statuses: "Access granted statuses",
+  lookback_days: "Audit period in days",
+  projectKeys: "Jira access request project keys",
+  issueTypes: "Access request issue types",
+  approvedStatuses: "Approved statuses",
+  grantedStatuses: "Access granted statuses",
+  lookbackDays: "Audit period in days",
+};
+
+function overlappingValues(first: readonly string[] | null, second: readonly string[] | null): string[] {
+  if (!first || !second) return [];
+  const secondSet = new Set(
+    second.map((status) => status.trim().toLowerCase()).filter(Boolean),
   );
   const seen = new Set<string>();
   const overlapping: string[] = [];
-  for (const raw of parameters.approvedStatuses) {
+  for (const raw of first) {
     const trimmed = raw.trim();
     const key = trimmed.toLowerCase();
-    if (!key || seen.has(key) || !implemented.has(key)) continue;
+    if (!key || seen.has(key) || !secondSet.has(key)) continue;
     seen.add(key);
     overlapping.push(trimmed);
   }
   return overlapping;
+}
+
+export function overlappingJiraStatuses(parameters: JiraParameters): string[] {
+  return overlappingValues(parameters.approvedStatuses, parameters.implementedStatuses);
+}
+
+export function overlappingJiraAccessStatuses(parameters: JiraAccessParameters): string[] {
+  return overlappingValues(parameters.approvedStatuses, parameters.grantedStatuses);
 }
 
 const FAILURES: Record<JiraRunFailure, { status: "error" | "warning"; title: string; description: ReactNode }> = {
@@ -91,8 +115,35 @@ const FAILURES: Record<JiraRunFailure, { status: "error" | "warning"; title: str
   },
 };
 
-function missingParameterNames(names: readonly string[]): string {
-  return listFormat.format(names.map((name) => PARAMETER_LABELS[name] ?? name));
+function missingParameterNames(names: readonly string[], labels: Record<string, string>): string {
+  return listFormat.format(names.map((name) => labels[name] ?? name));
+}
+
+type CheckSettingsState = {
+  hasUnset: boolean;
+  hasOverlap: boolean;
+  overlapOnly: boolean;
+  overlapping: string[];
+  missingParameters: readonly string[];
+};
+
+function settingsState(assessment: JiraAssessment | null, overlapping: string[]): CheckSettingsState | null {
+  if (!assessment) return null;
+  const hasUnset = assessment.missingParameters.length > 0
+    || assessment.coverageReasons.includes("setting_not_set");
+  const hasOverlap = assessment.coverageReasons.includes("overlapping_settings");
+  if (!hasUnset && !hasOverlap) return null;
+  const legacyOverlapOnly = !hasOverlap
+    && assessment.coverageReasons.includes("setting_not_set")
+    && assessment.missingParameters.length === 0
+    && overlapping.length > 0;
+  return {
+    hasUnset,
+    hasOverlap,
+    overlapOnly: (hasOverlap && !hasUnset) || legacyOverlapOnly,
+    overlapping,
+    missingParameters: assessment.missingParameters,
+  };
 }
 
 /**
@@ -217,9 +268,13 @@ export default function JiraNotice({ connection, dataFailure }: {
     />
   );
 
-  const assessment = run?.assessment;
-  if (assessment && assessment.coverage !== "complete") {
-    if (assessment.coverageReasons.includes("rate_limit")) {
+  const changeAssessment = run?.assessment ?? null;
+  const accessAssessment = run?.accessRequests?.assessment ?? null;
+  const incompleteAssessments = [changeAssessment, accessAssessment].filter(
+    (item): item is JiraAssessment => item !== null && item.coverage !== "complete",
+  );
+  if (incompleteAssessments.length > 0) {
+    if (incompleteAssessments.some((item) => item.coverageReasons.includes("rate_limit"))) {
       return (
         <Banner
           status="warning"
@@ -229,7 +284,7 @@ export default function JiraNotice({ connection, dataFailure }: {
         />
       );
     }
-    if (assessment.coverageReasons.includes("pagination_gap")) {
+    if (incompleteAssessments.some((item) => item.coverageReasons.includes("pagination_gap"))) {
       return (
         <Banner
           status="warning"
@@ -242,7 +297,7 @@ export default function JiraNotice({ connection, dataFailure }: {
     if (connection.health === "revoked") {
       return revokedBanner;
     }
-    if (assessment.coverageReasons.includes("out_of_licence")) {
+    if (incompleteAssessments.some((item) => item.coverageReasons.includes("out_of_licence"))) {
       return (
         <Banner
           status="warning"
@@ -252,8 +307,10 @@ export default function JiraNotice({ connection, dataFailure }: {
         />
       );
     }
-    if (assessment.coverageReasons.includes("source_unavailable")) {
-      const missingApprovalRecord = assessment.tickets.some((ticket) => ticket.standing === "approval_record_unavailable");
+    if (incompleteAssessments.some((item) => item.coverageReasons.includes("source_unavailable"))) {
+      const missingApprovalRecord = incompleteAssessments.some((item) =>
+        item.tickets.some((ticket) => ticket.standing === "approval_record_unavailable"),
+      );
       return (
         <Banner
           status="warning"
@@ -269,30 +326,70 @@ export default function JiraNotice({ connection, dataFailure }: {
     }
   }
 
-  const hasUnset = assessment
-    ? assessment.missingParameters.length > 0 || assessment.coverageReasons.includes("setting_not_set")
-    : false;
-  const hasOverlap = assessment
-    ? assessment.coverageReasons.includes("overlapping_settings")
-    : false;
-  if (assessment && (hasUnset || hasOverlap)) {
-    const overlapping = overlappingJiraStatuses(connection.parameters);
-    const legacyOverlapOnly = !hasOverlap
-      && assessment.coverageReasons.includes("setting_not_set")
-      && assessment.missingParameters.length === 0
-      && overlapping.length > 0;
-    if ((hasOverlap && !hasUnset) || legacyOverlapOnly) {
+  const changeSettings = settingsState(changeAssessment, overlappingJiraStatuses(connection.parameters));
+  const accessSettings = settingsState(
+    accessAssessment,
+    overlappingJiraAccessStatuses(connection.accessRequestParameters),
+  );
+
+  if (changeSettings && accessSettings) {
+    if (changeSettings.overlapOnly && accessSettings.overlapOnly) {
       return (
         <Banner
           status="warning"
           role="status"
-          title={overlapping.length > 0
+          title="Approved statuses overlap on both Jira Cloud checks"
+          description={(
+            <>
+              Make approved statuses disjoint from implemented statuses on{" "}
+              <Link href={testRecordHref(JIRA_RULE_ID, "settings")} hasUnderline>Change approval Settings</Link>{" "}
+              and from access granted statuses on{" "}
+              <Link href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")} hasUnderline>Access request Settings</Link>,
+              then run again.
+            </>
+          )}
+        />
+      );
+    }
+    const anyOverlap = changeSettings.hasOverlap || accessSettings.hasOverlap
+      || changeSettings.overlapOnly || accessSettings.overlapOnly;
+    return (
+      <Banner
+        status="warning"
+        role="status"
+        title={anyOverlap
+          ? "Update Jira Cloud change and access-request test settings"
+          : "Set Jira Cloud change and access-request test settings"}
+        description={(
+          <>
+            Both checks record insufficient evidence until an operator{" "}
+            {anyOverlap
+              ? "configures missing settings and makes approved statuses disjoint"
+              : "sets the required parameters"}{" "}
+            on <Link href={testRecordHref(JIRA_RULE_ID, "settings")} hasUnderline>Change approval Settings</Link>{" "}
+            and{" "}
+            <Link href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")} hasUnderline>Access request Settings</Link>,
+            then runs again.
+          </>
+        )}
+      />
+    );
+  }
+
+  if (changeSettings) {
+    if (changeSettings.overlapOnly) {
+      return (
+        <Banner
+          status="warning"
+          role="status"
+          title={changeSettings.overlapping.length > 0
             ? "Approved and implemented statuses overlap"
             : "Approved and implemented statuses overlapped in the latest run"}
-          description={overlapping.length > 0 ? (
+          description={changeSettings.overlapping.length > 0 ? (
             <>
-              {listFormat.format(overlapping)} {overlapping.length === 1 ? "appears" : "appear"} in both approved and
-              implemented statuses. Make them disjoint on{" "}
+              {listFormat.format(changeSettings.overlapping)}{" "}
+              {changeSettings.overlapping.length === 1 ? "appears" : "appear"} in both approved and implemented
+              statuses. Make them disjoint on{" "}
               <Link href={testRecordHref(JIRA_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
               then run again.
             </>
@@ -306,11 +403,11 @@ export default function JiraNotice({ connection, dataFailure }: {
         />
       );
     }
-    const labelText = assessment.missingParameters.length > 0
-      ? missingParameterNames(assessment.missingParameters)
+    const labelText = changeSettings.missingParameters.length > 0
+      ? missingParameterNames(changeSettings.missingParameters, PARAMETER_LABELS)
       : "test settings";
-    const emergencyOnly = assessment.missingParameters.length > 0
-      && assessment.missingParameters.every(
+    const emergencyOnly = changeSettings.missingParameters.length > 0
+      && changeSettings.missingParameters.every(
         (param) => param === "emergency_label" || param === "retrospective_approval_days",
       );
     return (
@@ -318,7 +415,7 @@ export default function JiraNotice({ connection, dataFailure }: {
         status="warning"
         role="status"
         title={`Set ${labelText} before deciding ticket approvals`}
-        description={emergencyOnly && !hasOverlap ? (
+        description={emergencyOnly && !changeSettings.hasOverlap ? (
           <>
             Set both the emergency change label and retrospective approval window (or clear both) on{" "}
             <Link href={testRecordHref(JIRA_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
@@ -328,9 +425,60 @@ export default function JiraNotice({ connection, dataFailure }: {
           <>
             Configure the Jira projects, issue types, approved statuses for non-Service Management projects, implemented
             statuses, and audit period
-            {hasOverlap ? ", and make approved and implemented statuses disjoint," : ""} on{" "}
+            {changeSettings.hasOverlap ? ", and make approved and implemented statuses disjoint," : ""} on{" "}
             <Link href={testRecordHref(JIRA_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
             then run again.
+          </>
+        )}
+      />
+    );
+  }
+
+  if (accessSettings) {
+    if (accessSettings.overlapOnly) {
+      return (
+        <Banner
+          status="warning"
+          role="status"
+          title={accessSettings.overlapping.length > 0
+            ? "Approved and access granted statuses overlap"
+            : "Approved and access granted statuses overlapped in the latest run"}
+          description={accessSettings.overlapping.length > 0 ? (
+            <>
+              {listFormat.format(accessSettings.overlapping)}{" "}
+              {accessSettings.overlapping.length === 1 ? "appears" : "appear"} in both approved and access granted
+              statuses. Make them disjoint on{" "}
+              <Link href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")} hasUnderline>
+                the access-request test&apos;s Settings page
+              </Link>, then run again.
+            </>
+          ) : (
+            <>
+              Approved and access granted statuses overlapped during the latest run. Confirm they are disjoint on{" "}
+              <Link href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")} hasUnderline>
+                the access-request test&apos;s Settings page
+              </Link>, then run again.
+            </>
+          )}
+        />
+      );
+    }
+    const labelText = accessSettings.missingParameters.length > 0
+      ? missingParameterNames(accessSettings.missingParameters, ACCESS_PARAMETER_LABELS)
+      : "access-request test settings";
+    return (
+      <Banner
+        status="warning"
+        role="status"
+        title={`Set ${labelText} before deciding access-request approvals`}
+        description={(
+          <>
+            Configure the Jira access request projects, issue types, approved statuses for non-Service Management
+            projects, access granted statuses, and audit period
+            {accessSettings.hasOverlap ? ", and make approved and access granted statuses disjoint," : ""} on{" "}
+            <Link href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")} hasUnderline>
+              the access-request test&apos;s Settings page
+            </Link>, then run again.
           </>
         )}
       />

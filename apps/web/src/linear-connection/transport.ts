@@ -17,6 +17,8 @@ export type LinearRun = NonNullable<LinearConnection["latestRun"]>;
 export type LinearSchedule = NonNullable<LinearConnection["schedule"]>;
 export type LinearScope = LinearConnection["scopes"][number];
 export type LinearParameters = LinearConnection["parameters"];
+export type LinearAccessParameters = LinearConnection["accessRequestParameters"];
+export type LinearAccessRequestRun = NonNullable<LinearRun["accessRequests"]>;
 export type LinearAssessment = LinearRun["assessment"];
 export type LinearTicketResult = LinearAssessment["tickets"][number];
 export type LinearActor = NonNullable<LinearTicketResult["requester"]>;
@@ -27,6 +29,7 @@ export type LinearTicketStanding = LinearTicketResult["standing"];
 
 export const LINEAR_PATH = "/api/connectors/linear";
 export const LINEAR_RULE_ID = "linear.change-and-access-approvals";
+export const LINEAR_ACCESS_RULE_ID = "linear.access-request-approvals";
 
 const healthStates = new Set(["not_configured", "configured", "verified", "degraded", "revoked"]);
 const authModes = new Set(["token_file", "oauth_app"]);
@@ -81,6 +84,15 @@ function isParameters(value: unknown): value is LinearParameters {
     && isNullableCount(value.lookbackDays)
     && isNullableString(value.emergencyLabel)
     && isNullableCount(value.retrospectiveApprovalDays);
+}
+
+function isAccessParameters(value: unknown): value is LinearAccessParameters {
+  return isRecord(value)
+    && (value.teamKeys === null || isStringArray(value.teamKeys))
+    && (value.ticketLabels === null || isStringArray(value.ticketLabels))
+    && (value.approvedStates === null || isStringArray(value.approvedStates))
+    && (value.grantedStates === null || isStringArray(value.grantedStates))
+    && isNullableCount(value.lookbackDays);
 }
 
 function isActor(value: unknown): value is LinearActor {
@@ -143,6 +155,13 @@ function isAssessment(value: unknown): value is LinearAssessment {
     && (value.ticketsRetrospectivelyApproved === undefined || isStringArray(value.ticketsRetrospectivelyApproved));
 }
 
+function isAccessRequestRun(value: unknown): value is LinearAccessRequestRun {
+  return isRecord(value)
+    && isOutcome(value.outcome)
+    && isNullableString(value.checkId)
+    && isAssessment(value.assessment);
+}
+
 function isRun(value: unknown): value is LinearRun {
   return isRecord(value)
     && (value.trigger === "manual" || value.trigger === "scheduled")
@@ -151,7 +170,18 @@ function isRun(value: unknown): value is LinearRun {
     && isOutcome(value.outcome)
     && (value.failure === null || (typeof value.failure === "string" && failures.has(value.failure)))
     && typeof value.checkId === "string"
-    && isAssessment(value.assessment);
+    && isAssessment(value.assessment)
+    && (value.accessRequests === null || isAccessRequestRun(value.accessRequests));
+}
+
+function normalizeAssessment(assessment: LinearAssessment): LinearAssessment {
+  return {
+    ...assessment,
+    retrospectivelyApproved: assessment.retrospectivelyApproved ?? 0,
+    approvedAfterGrant: assessment.approvedAfterGrant ?? 0,
+    emergencyPending: assessment.emergencyPending ?? 0,
+    ticketsRetrospectivelyApproved: assessment.ticketsRetrospectivelyApproved ?? [],
+  };
 }
 
 function decodeConnection(payload: unknown): LinearConnection {
@@ -168,6 +198,7 @@ function decodeConnection(payload: unknown): LinearConnection {
     || typeof payload.running !== "boolean"
     || !Array.isArray(payload.scopes) || !payload.scopes.every(isScope)
     || !isParameters(payload.parameters)
+    || !isAccessParameters(payload.accessRequestParameters)
     || !(payload.latestRun === null || isRun(payload.latestRun))
   ) {
     throw new Error("Invalid Linear connection");
@@ -178,12 +209,13 @@ function decodeConnection(payload: unknown): LinearConnection {
     ...connection,
     latestRun: {
       ...connection.latestRun,
-      assessment: {
-        ...connection.latestRun.assessment,
-        retrospectivelyApproved: connection.latestRun.assessment.retrospectivelyApproved ?? 0,
-        emergencyPending: connection.latestRun.assessment.emergencyPending ?? 0,
-        ticketsRetrospectivelyApproved: connection.latestRun.assessment.ticketsRetrospectivelyApproved ?? [],
-      },
+      assessment: normalizeAssessment(connection.latestRun.assessment),
+      accessRequests: connection.latestRun.accessRequests
+        ? {
+          ...connection.latestRun.accessRequests,
+          assessment: normalizeAssessment(connection.latestRun.accessRequests.assessment),
+        }
+        : null,
     },
   };
 }
