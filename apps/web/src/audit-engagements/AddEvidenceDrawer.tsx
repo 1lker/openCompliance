@@ -388,6 +388,16 @@ export default function AddEvidenceDrawer({
     && effectiveCount <= MAX_ENGAGEMENT_SELECTIONS;
   const showIso27001Selectors = browsingIso27001 || !canAddNewRecords;
 
+  useEffect(() => {
+    if (canAddNewRecords) return;
+    setBundle(emptyEvidenceSelectionBundle());
+    setSelectionLabels(new Map());
+    setPendingCheckCount(0);
+    setPolicyVersions([]);
+    setPolicyRosters([]);
+    setRefusedRecords([]);
+  }, [canAddNewRecords]);
+
   const heldCountRef = useRef(heldCount);
   heldCountRef.current = heldCount;
   const frozenPolicyCountRef = useRef(policyVersions.length + policyRosters.length);
@@ -396,6 +406,7 @@ export default function AddEvidenceDrawer({
   isoSlotsRef.current = isoSlots;
 
   const addSelection = useCallback((selection: AuditSelection, label?: string) => {
+    if (heldCountRef.current >= MAX_ENGAGEMENT_SELECTIONS) return;
     if (label) setSelectionLabels((prev) => new Map(prev).set(selectionKey(selection), label));
     setBundle((prev) => {
       if (prev.selections.some((entry) => selectionMatches(entry, selection))) return prev;
@@ -758,6 +769,13 @@ export default function AddEvidenceDrawer({
             title="This engagement is closed"
             description="Close this drawer to return to the updated engagement."
           />
+        ) : error ? (
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="No more records can be added"
+            description="Close this drawer to return to the updated engagement."
+          />
         ) : (
           <EmptyState
             isCompact
@@ -861,11 +879,13 @@ export default function AddEvidenceDrawer({
             </AsOfDateContext.Provider>
           ) : (
             <>
-              <Banner
-                status="info"
-                title={`This engagement already holds ${MAX_ENGAGEMENT_SELECTIONS} records`}
-                description="No additional records can be added, but you can still replace the selected ISO 27001 Statement of Applicability below."
-              />
+              {!engagementClosed && !error && (
+                <Banner
+                  status="info"
+                  title={`This engagement already holds ${MAX_ENGAGEMENT_SELECTIONS} records`}
+                  description="No additional records can be added, but you can still replace the selected ISO 27001 Statement of Applicability below."
+                />
+              )}
               <FormDrawerFooterContent>
                 <SelectionTray
                   items={isoTrayItems}
@@ -881,7 +901,7 @@ export default function AddEvidenceDrawer({
               </FormDrawerFooterContent>
             </>
           )}
-          <Divider />
+          {(canAddNewRecords || (!engagementClosed && !error)) && <Divider />}
           <ContentStack as="section" aria-labelledby="add-evidence-iso27001-heading">
             <InlineRow justify="between">
               <Heading level={3} accessibilityLevel={2} id="add-evidence-iso27001-heading">

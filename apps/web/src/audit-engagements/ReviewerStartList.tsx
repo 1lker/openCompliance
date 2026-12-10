@@ -10,7 +10,21 @@ import { AccessEndText } from "./EngagementList";
 import { engagementHref } from "./helpers";
 import type { AuditEngagement } from "./types";
 
-export function itemsToReviewText({ itemsToReview, reviewItems, openFollowUps }: AuditEngagement): string {
+export function itemsToReviewText(engagement: AuditEngagement): string {
+  const { itemsToReview, reviewItems, openFollowUps } = engagement;
+  const closed = Boolean(
+    engagement.revokedAt
+    || engagement.completedAt
+    || engagement.state === "completed"
+    || engagement.state === "access_ended",
+  );
+  if (closed) {
+    if (reviewItems === 0) return "No review items";
+    if (itemsToReview === 0) {
+      return reviewItems === 1 ? "1 item dispositioned" : `All ${reviewItems} items dispositioned`;
+    }
+    return `${Math.max(0, reviewItems - itemsToReview)} of ${reviewItems} dispositioned`;
+  }
   const openCount = openFollowUps ?? 0;
   const remaining: string[] = [];
   if (itemsToReview > 0) {
