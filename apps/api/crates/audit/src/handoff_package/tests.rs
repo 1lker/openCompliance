@@ -1382,3 +1382,188 @@ async fn withdrawn_or_tombstoned_entries_carrying_file_or_evidence_fail_offline_
     let report = check(&properly_omitted, Some(&fp));
     assert!(report.passed(), "{}", report.render());
 }
+
+#[tokio::test]
+async fn tombstoned_document_with_verified_redacted_copy_passes_while_originals_and_forgeries_fail()
+{
+    let (bytes, fp, key, secret, doc_path) = signed_redacted_package().await;
+    let original_doc = b"%PDF-1.4 original policy with alice@example.com\n";
+    let original_doc_hex = sha256_hex(original_doc);
+
+    // 1. Tombstoned original with a verified redacted derivative passes offline verification.
+    let tombstoned_redacted = resign_handoff(&bytes, &key, &secret, |handoff| {
+        handoff["documentVersions"][0]["tombstonedAt"] = json!("2026-01-15T00:00:00Z");
+    });
+    let report = check(&tombstoned_redacted, Some(&fp));
+    assert!(report.passed(), "{}", report.render());
+    assert!(
+        report
+            .verified
+            .iter()
+            .any(|line| line.contains("redaction: 2 redacted derivative(s) verified")),
+        "{}",
+        report.render()
+    );
+
+    // 2. Unredacted tombstoned document carrying a file still fails even when manifest marks
+    //    redaction included for another record (the redacted check).
+    let unredacted_tombstoned_with_file =
+        resign_handoff(&tombstoned_redacted, &key, &secret, |handoff| {
+            handoff["redactions"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|entry| entry["targetKind"] != "document_version");
+            let doc = handoff["documentVersions"][0].as_object_mut().unwrap();
+            doc.remove("redacted");
+            doc.remove("originalDigest");
+            doc.remove("redactedDigest");
+            doc.remove("redactedFields");
+        });
+    let report = check(&unredacted_tombstoned_with_file, Some(&fp));
+    assert!(!report.passed(), "{}", report.render());
+    assert!(
+        report
+            .problems
+            .iter()
+            .any(|line| line.contains("documentVersions[0]") && line.contains("file payload")),
+        "{}",
+        report.render()
+    );
+
+    // 3. Tombstoned original's bytes packed under the redacted filename with unchanged digest
+    //    (redactedDigest == originalDigest) must fail.
+    let original_disguised_as_redacted = {
+        let mut entries = files(&tombstoned_redacted);
+        let mut manifest_json: Value = serde_json::from_slice(&entries[0].1).unwrap();
+        let mut handoff: Value = serde_json::from_slice(&entries[2].1).unwrap();
+        let orig_digest = handoff["redactions"][0]["originalDigest"].clone();
+        handoff["redactions"][0]["redactedDigest"] = orig_digest.clone();
+        handoff["documentVersions"][0]["digest"] = orig_digest.clone();
+        handoff["documentVersions"][0]["redactedDigest"] = orig_digest;
+
+        let (_, doc_bytes) = entries
+            .iter_mut()
+            .find(|(name, _)| name == &doc_path)
+            .unwrap();
+        *doc_bytes = original_doc.to_vec();
+
+        let new_handoff = serde_json::to_vec(&handoff).unwrap();
+        let files_array = manifest_json["files"].as_array_mut().unwrap();
+        let handoff_entry = files_array
+            .iter_mut()
+            .find(|file| file["path"] == HANDOFF_FILE)
+            .unwrap();
+        handoff_entry["size"] = json!(new_handoff.len() as u64);
+        handoff_entry["sha256"] = json!(sha256_hex(&new_handoff));
+        let doc_entry = files_array
+            .iter_mut()
+            .find(|file| file["path"] == doc_path)
+            .unwrap();
+        doc_entry["size"] = json!(original_doc.len() as u64);
+        doc_entry["sha256"] = json!(original_doc_hex);
+
+        entries[0].1 = serde_json::to_vec_pretty(&manifest_json).unwrap();
+        entries[1].1 = key.sign(&secret, "northwind", &entries[0].1).unwrap();
+        entries[2].1 = new_handoff;
+        archive(&entries)
+    };
+    let report = check(&original_disguised_as_redacted, Some(&fp));
+    assert!(!report.passed(), "{}", report.render());
+    assert!(
+        report
+            .problems
+            .iter()
+            .any(|line| line.contains("documentVersions[0]") && line.contains("file payload")),
+        "{}",
+        report.render()
+    );
+
+    // 4. Substituting the tombstoned original's bytes into the archive without re-signing fails
+    //    and never marks redactions as verified.
+    let substituted_without_resign = {
+        let mut entries = files(&tombstoned_redacted);
+        let (_, doc_bytes) = entries
+            .iter_mut()
+            .find(|(name, _)| name == &doc_path)
+            .unwrap();
+        *doc_bytes = original_doc.to_vec();
+        archive(&entries)
+    };
+    let report = check(&substituted_without_resign, Some(&fp));
+    assert!(!report.passed(), "{}", report.render());
+    assert!(names_file(&report, &doc_path), "{}", report.render());
+    assert!(
+        report
+            .problems
+            .iter()
+            .any(|line| line.contains("documentVersions[0]") && line.contains("file payload")),
+        "{}",
+        report.render()
+    );
+    assert!(
+        !report
+            .verified
+            .iter()
+            .any(|line| line.contains("redacted derivative(s) verified")),
+        "{}",
+        report.render()
+    );
+
+    // 5. Sneaking a sibling original file under documents/12/v1/ alongside the redacted copy fails.
+    let sibling_original = {
+        let mut entries = files(&tombstoned_redacted);
+        let sibling_path = package::document_path("12", 1, "policy-original.pdf");
+        entries.push((sibling_path.clone(), original_doc.to_vec()));
+        let mut manifest_json: Value = serde_json::from_slice(&entries[0].1).unwrap();
+        manifest_json["files"].as_array_mut().unwrap().push(json!({
+            "path": sibling_path,
+            "size": original_doc.len() as u64,
+            "sha256": original_doc_hex,
+        }));
+        entries[0].1 = serde_json::to_vec_pretty(&manifest_json).unwrap();
+        entries[1].1 = key.sign(&secret, "northwind", &entries[0].1).unwrap();
+        archive(&entries)
+    };
+    let report = check(&sibling_original, Some(&fp));
+    assert!(!report.passed(), "{}", report.render());
+    assert!(
+        report
+            .problems
+            .iter()
+            .any(|line| line.contains("documentVersions[0]") && line.contains("file payload")),
+        "{}",
+        report.render()
+    );
+
+    // 6. Withdrawn document carrying a file still fails even when tombstoned and redacted.
+    let withdrawn_and_tombstoned = resign_handoff(&tombstoned_redacted, &key, &secret, |handoff| {
+        handoff["documentVersions"][0]["withdrawnAt"] = json!("2026-01-16T00:00:00Z");
+    });
+    let report = check(&withdrawn_and_tombstoned, Some(&fp));
+    assert!(!report.passed(), "{}", report.render());
+    assert!(
+        report
+            .problems
+            .iter()
+            .any(|line| line.contains("documentVersions[0]") && line.contains("file payload")),
+        "{}",
+        report.render()
+    );
+
+    // 7. Manifest marking redaction included while redactions[] is empty still rejects a
+    //    tombstoned document carrying a file.
+    let empty_redactions_tombstoned =
+        resign_handoff(&tombstoned_redacted, &key, &secret, |handoff| {
+            handoff["redactions"] = json!([]);
+        });
+    let report = check(&empty_redactions_tombstoned, Some(&fp));
+    assert!(!report.passed(), "{}", report.render());
+    assert!(
+        report
+            .problems
+            .iter()
+            .any(|line| line.contains("documentVersions[0]") && line.contains("file payload")),
+        "{}",
+        report.render()
+    );
+}
