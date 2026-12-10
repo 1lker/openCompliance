@@ -143,7 +143,7 @@ export function escapeHtml(value: string): string {
 
 /** Builds a standalone, print-friendly HTML document for sending to a vendor or printing to PDF. */
 export function buildPrintableQuestionnaireHtml(
-  vendor: Pick<Vendor, "name" | "service">,
+  vendor: Pick<Vendor, "name">,
   questionSet: VendorReviewQuestionsResponse,
   answers: Readonly<QuestionnaireAnswers>,
   exportedOn: string,

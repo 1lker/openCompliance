@@ -10,6 +10,7 @@ import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../ui/breakpoints";
@@ -71,7 +72,7 @@ function QuestionField({
   onClear: () => void;
 }) {
   const label = `${question.id}: ${question.text}`;
-  const description = question.conditionalOn?.note;
+  const conditionNote = question.conditionalOn?.note.trim() || undefined;
   const scalarValue = typeof value === "string" ? value : "";
   const listValue = Array.isArray(value) ? value : [];
 
@@ -82,7 +83,6 @@ function QuestionField({
           <TightStack>
             <RadioList
               label={label}
-              description={description}
               value={scalarValue}
               orientation={narrow ? "vertical" : "horizontal"}
               onChange={(next) => onChange(next)}
@@ -91,7 +91,7 @@ function QuestionField({
               <RadioListItem value="no" label="No" />
             </RadioList>
             {scalarValue && (
-              <Actions>
+              <Actions align="end">
                 <Button label="Clear" aria-label={`Clear ${question.id}`} variant="ghost" onClick={onClear} />
               </Actions>
             )}
@@ -102,7 +102,6 @@ function QuestionField({
           <TightStack>
             <RadioList
               label={label}
-              description={description}
               value={scalarValue}
               orientation={narrow ? "vertical" : "horizontal"}
               onChange={(next) => onChange(next)}
@@ -112,7 +111,7 @@ function QuestionField({
               <RadioListItem value="na" label="Not applicable" />
             </RadioList>
             {scalarValue && (
-              <Actions>
+              <Actions align="end">
                 <Button label="Clear" aria-label={`Clear ${question.id}`} variant="ghost" onClick={onClear} />
               </Actions>
             )}
@@ -122,7 +121,6 @@ function QuestionField({
         return (
           <Selector
             label={label}
-            description={description}
             placeholder="Choose an answer"
             value={scalarValue || null}
             hasClear
@@ -137,7 +135,6 @@ function QuestionField({
         return (
           <CheckboxList
             label={label}
-            description={description}
             value={listValue}
             onChange={(next) => onChange(next)}
           >
@@ -150,7 +147,6 @@ function QuestionField({
         return (
           <DateField
             label={label}
-            description={description}
             value={scalarValue ? toDateValue(scalarValue) : undefined}
             onChange={(next) => {
               if (next) onChange(next);
@@ -162,7 +158,6 @@ function QuestionField({
         return (
           <TextInput
             label={label}
-            description={description}
             placeholder="Document title or https://..."
             value={scalarValue}
             onChange={(next) => onChange(next)}
@@ -173,7 +168,6 @@ function QuestionField({
         return (
           <TextInput
             label={label}
-            description={description}
             value={scalarValue}
             onChange={(next) => onChange(next)}
             onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
@@ -194,11 +188,16 @@ function QuestionField({
       )}
       <Collapsible
         defaultIsOpen={false}
-        trigger={<Text as="span" type="supporting" color="secondary">Evidence and rule</Text>}
+        trigger={(
+          <Text as="span" type="supporting" color="secondary">
+            Evidence and rule<VisuallyHidden> for {question.id}</VisuallyHidden>
+          </Text>
+        )}
       >
         <Facts
           placement="stack"
           items={[
+            ...(conditionNote ? [{ label: "Applies when", value: <Text>{conditionNote}</Text> }] : []),
             { label: "Evidence expected", value: <Text>{question.evidenceExpected}</Text> },
             { label: "Finding rule", value: <Text>{question.findingTrigger}</Text> },
           ]}
@@ -234,12 +233,96 @@ export function VendorQuestionnaireDrawer({
   const narrow = useIsNarrow();
   const toast = useActionToast();
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [liveAnnouncement, setLiveAnnouncement] = useState("");
   const wasPickerOpen = useRef(false);
   const formRef = useRef<HTMLFormElement | null>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
+  const settledScopeRef = useRef<string | null>(null);
+  const prevQuestionIdsRef = useRef<Set<string> | null>(null);
+  const prevTriggeredIdsRef = useRef<Set<string> | null>(null);
 
-  const vm = useVendorQuestionnaire({ access, vendorId: vendor.id, todayUtc });
+  const vm = useVendorQuestionnaire({
+    access,
+    vendorId: vendor.id,
+    vendorRevision: vendor.revision,
+    todayUtc,
+  });
   const documentPicker = useVendorDocumentPicker(pickerOpen, onAccessChange);
+
+  const scopeKey = `${vendor.id}:${vendor.revision}`;
+  const isVendorEnded = vendor.status === "ended";
+  const actionsBlocked = vm.isUpdating || vm.refreshFailed || vm.isPlaceholderData;
+  const staleReason = vm.refreshFailed
+    ? isVendorEnded
+      ? "Retry updating conditional questions before exporting."
+      : "Retry updating conditional questions before exporting or continuing."
+    : (vm.isUpdating || vm.isPlaceholderData)
+      ? "Updating conditional questions."
+      : undefined;
+
+  useEffect(() => {
+    if (settledScopeRef.current !== scopeKey) {
+      settledScopeRef.current = scopeKey;
+      prevQuestionIdsRef.current = null;
+      prevTriggeredIdsRef.current = null;
+      setLiveAnnouncement("");
+    }
+    if (!vm.data || vm.isUpdating || vm.isPlaceholderData || vm.refreshFailed) return;
+
+    const currentQuestions = new Set(vm.data.questions.map((question) => question.id));
+    const currentTriggered = new Set(vm.triggeredRules.map((rule) => rule.questionId));
+
+    if (prevQuestionIdsRef.current === null || prevTriggeredIdsRef.current === null) {
+      prevQuestionIdsRef.current = currentQuestions;
+      prevTriggeredIdsRef.current = currentTriggered;
+      settledScopeRef.current = scopeKey;
+      return;
+    }
+
+    const prevQuestions = prevQuestionIdsRef.current;
+    const prevTriggered = prevTriggeredIdsRef.current;
+    const messages: string[] = [];
+
+    let addedQuestions = 0;
+    for (const id of currentQuestions) {
+      if (!prevQuestions.has(id)) addedQuestions += 1;
+    }
+    let removedQuestions = 0;
+    for (const id of prevQuestions) {
+      if (!currentQuestions.has(id)) removedQuestions += 1;
+    }
+    if (addedQuestions > 0 && removedQuestions === 0) {
+      messages.push(
+        `${addedQuestions} conditional follow-up ${addedQuestions === 1 ? "question" : "questions"} shown. ${currentQuestions.size} questions in total.`,
+      );
+    } else if (removedQuestions > 0 && addedQuestions === 0) {
+      messages.push(
+        `${removedQuestions} conditional follow-up ${removedQuestions === 1 ? "question" : "questions"} hidden. ${currentQuestions.size} questions in total.`,
+      );
+    } else if (addedQuestions > 0 || removedQuestions > 0) {
+      messages.push(`Questionnaire updated: ${currentQuestions.size} questions shown.`);
+    }
+
+    const addedRules = [...currentTriggered].filter((id) => !prevTriggered.has(id));
+    const removedRules = [...prevTriggered].filter((id) => !currentTriggered.has(id));
+    if (addedRules.length === 1 && removedRules.length === 0) {
+      messages.push(
+        `Finding rule triggered for ${addedRules[0]}. ${currentTriggered.size} triggered finding ${currentTriggered.size === 1 ? "rule" : "rules"} in total.`,
+      );
+    } else if (addedRules.length > 0) {
+      messages.push(
+        `${addedRules.length} finding ${addedRules.length === 1 ? "rule" : "rules"} triggered. ${currentTriggered.size} in total.`,
+      );
+    } else if (removedRules.length > 0) {
+      messages.push(`Triggered finding rules updated: ${currentTriggered.size} active.`);
+    }
+
+    if (messages.length > 0) {
+      setLiveAnnouncement(messages.join(" "));
+    }
+    prevQuestionIdsRef.current = currentQuestions;
+    prevTriggeredIdsRef.current = currentTriggered;
+  }, [scopeKey, vm.data, vm.triggeredRules, vm.isUpdating, vm.isPlaceholderData, vm.refreshFailed]);
 
   useLayoutEffect(() => {
     if (pickerOpen) {
@@ -272,27 +355,28 @@ export function VendorQuestionnaireDrawer({
   }
 
   function handleExportCsv() {
-    if (!vm.data) return;
+    if (!vm.data || actionsBlocked) return;
     const csv = buildQuestionnaireCsv(vm.data, vm.answers);
     downloadTextFile(csv, `${questionnaireFileSlug(vendor.name, vm.data.tier)}.csv`, "text/csv;charset=utf-8");
     toast.done("Questionnaire CSV downloaded.");
   }
 
   function handleExportJson() {
-    if (!vm.data) return;
+    if (!vm.data || actionsBlocked) return;
     const json = buildQuestionnaireJson(vendor, vm.data, vm.answers, todayUtc);
     downloadTextFile(json, `${questionnaireFileSlug(vendor.name, vm.data.tier)}.json`, "application/json;charset=utf-8");
     toast.done("Questionnaire JSON downloaded.");
   }
 
   function handlePrint() {
-    if (!vm.data) return;
+    if (!vm.data || actionsBlocked) return;
     const html = buildPrintableQuestionnaireHtml(vendor, vm.data, vm.answers, todayUtc);
     const outcome = printQuestionnaireDocument(html, `${questionnaireFileSlug(vendor.name, vm.data.tier)}.html`);
     toast.done(outcome === "printed" ? "Printable questionnaire opened." : "Printable questionnaire downloaded.");
   }
 
   function handleContinueToReview() {
+    if (isVendorEnded || actionsBlocked) return;
     onContinueToReview({
       questionnaire: vm.attachedDocument,
       findings: vm.selectedFindings,
@@ -323,14 +407,17 @@ export function VendorQuestionnaireDrawer({
       controlSize="lg"
       formRef={formRef}
       onClose={pickerOpen ? () => setPickerOpen(false) : onClose}
-      onSubmit={pickerOpen ? confirmDocument : (vm.phase === "ready" ? handleContinueToReview : undefined)}
+      onSubmit={pickerOpen ? confirmDocument : (vm.phase === "ready" && !isVendorEnded ? handleContinueToReview : undefined)}
       submitLabel={pickerOpen ? "Use this version" : "Continue to review"}
-      cancelLabel={pickerOpen || vm.phase === "ready" ? "Cancel" : "Close"}
+      cancelLabel={pickerOpen || (vm.phase === "ready" && !isVendorEnded) ? "Cancel" : "Close"}
       isSubmitting={false}
-      isSubmitDisabled={pickerOpen ? !documentPicker.selectedChoice : vm.phase !== "ready"}
+      isSubmitDisabled={pickerOpen ? !documentPicker.selectedChoice : (vm.phase !== "ready" || actionsBlocked)}
       isDirty={pickerOpen ? documentPicker.isDirty : vm.isDirty}
-      disabledReason={pickerOpen ? documentPicker.disabledReason : undefined}
+      disabledReason={pickerOpen ? documentPicker.disabledReason : (vm.phase === "ready" ? staleReason : undefined)}
     >
+      <VisuallyHidden as="div" role="status" aria-live="polite" aria-atomic="true" aria-label="Questionnaire updates">
+        {liveAnnouncement}
+      </VisuallyHidden>
       {pickerOpen ? (
         <VendorDocumentPickerFields picker={documentPicker} containerRef={pickerRef} />
       ) : vm.phase === "loading" ? (
@@ -341,7 +428,7 @@ export function VendorQuestionnaireDrawer({
           headingLevel={2}
           title="Tier required"
           description="Answer the vendor's tier questions first."
-          actions={<Button label="Answer tier questions" variant="secondary" onClick={onAnswerTier} />}
+          actions={!isVendorEnded ? <Button label="Answer tier questions" variant="secondary" onClick={onAnswerTier} /> : undefined}
         />
       ) : vm.phase === "missing" ? (
         <EmptyState
@@ -355,7 +442,7 @@ export function VendorQuestionnaireDrawer({
           status="error"
           role="alert"
           title="The review questionnaire could not be loaded."
-          endContent={<Button label="Retry" variant="secondary" onClick={vm.retry} />}
+          endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={vm.retry} />}
         />
       ) : (
         <ContentStack aria-busy={vm.isUpdating}>
@@ -364,7 +451,7 @@ export function VendorQuestionnaireDrawer({
               status="error"
               role="alert"
               title="Conditional questions could not be updated."
-              endContent={<Button label="Retry" variant="secondary" onClick={vm.retry} />}
+              endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={vm.retry} />}
             />
           )}
           {showHighTierNote && (
@@ -372,19 +459,21 @@ export function VendorQuestionnaireDrawer({
               High-tier reviews still require a report or certificate.
             </Text>
           )}
-          <Actions aria-label="Export questionnaire">
-            <Button label="Print" variant="secondary" onClick={handlePrint} />
-            <Button label="Export CSV" variant="secondary" onClick={handleExportCsv} />
-            <Button label="Export JSON" variant="secondary" onClick={handleExportJson} />
+          <Actions aria-label="Export questionnaire" stretchBelow="narrow">
+            <Button label="Print" variant="secondary" isDisabled={actionsBlocked} onClick={handlePrint} />
+            <Button label="Export CSV" variant="secondary" isDisabled={actionsBlocked} onClick={handleExportCsv} />
+            <Button label="Export JSON" variant="secondary" isDisabled={actionsBlocked} onClick={handleExportJson} />
           </Actions>
-          <DocumentField
-            id={QUESTIONNAIRE_DOCUMENT_FIELD_ID}
-            label="Completed questionnaire"
-            value={vm.attachedDocument}
-            isDisabled={false}
-            onChoose={() => setPickerOpen(true)}
-            onClear={() => vm.setAttachedDocument(null)}
-          />
+          {!isVendorEnded && (
+            <DocumentField
+              id={QUESTIONNAIRE_DOCUMENT_FIELD_ID}
+              label="Completed questionnaire"
+              value={vm.attachedDocument}
+              isDisabled={false}
+              onChoose={() => setPickerOpen(true)}
+              onClear={() => vm.setAttachedDocument(null)}
+            />
+          )}
           {domainOptions.length > 2 && (
             <Selector
               label="Domain"
@@ -399,21 +488,25 @@ export function VendorQuestionnaireDrawer({
               <ContentStack as="section" aria-label="Triggered finding rules">
                 <InlineRow justify="between">
                   <Heading level={3} accessibilityLevel={2}>Triggered finding rules</Heading>
-                  <Text type="supporting" color="secondary" hasTabularNumbers>
-                    {vm.selectedFindings.length} of {vm.triggeredRules.length} selected
-                  </Text>
+                  {!isVendorEnded && (
+                    <Text type="supporting" color="secondary" hasTabularNumbers>
+                      {vm.selectedFindings.length} of {vm.triggeredRules.length} selected
+                    </Text>
+                  )}
                 </InlineRow>
                 <DividerRows aria-label="Triggered finding rules">
                   {vm.triggeredRules.map((rule) => (
                     <DividerRow key={rule.questionId}>
                       <TightStack>
-                        <StatusMark form="attention" label={rule.questionId} detail={rule.answerDisplay} />
+                        <StatusMark form="attention" label={`${rule.questionId}: ${rule.questionText}`} detail={rule.answerDisplay} />
                         <Text color="secondary">{rule.findingTrigger}</Text>
-                        <CheckboxInput
-                          label={`Include ${rule.questionId} as review finding`}
-                          value={vm.isRuleIncluded(rule.questionId)}
-                          onChange={() => vm.toggleRuleIncluded(rule.questionId)}
-                        />
+                        {!isVendorEnded && (
+                          <CheckboxInput
+                            label={`Include ${rule.questionId} as review finding`}
+                            value={vm.isRuleIncluded(rule.questionId)}
+                            onChange={() => vm.toggleRuleIncluded(rule.questionId)}
+                          />
+                        )}
                       </TightStack>
                     </DividerRow>
                   ))}

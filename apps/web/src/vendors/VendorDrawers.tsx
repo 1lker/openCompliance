@@ -7,7 +7,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listRisks, type Risk } from "../risk-register/transport";
 import { ApiError } from "../shared/apiError";
@@ -90,14 +90,15 @@ function options<T extends string>(labels: Record<T, string>) {
   return (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
 }
 
-function Shell({ task, subtitle, size, busy, waiting = false, error, missing, isDirty, onClose, onSubmit, children }: {
+function Shell({ task, subtitle, size, busy, waiting = false, error, missing, isDirty, returnFocusFallbackRef, onClose, onSubmit, children }: {
   task: VendorTask; subtitle?: string; size?: "default" | "wide"; busy: boolean; waiting?: boolean; error: string | null;
-  missing: string | null; isDirty: boolean; onClose: () => void; onSubmit: () => void; children: ReactNode;
+  missing: string | null; isDirty: boolean; returnFocusFallbackRef?: RefObject<HTMLElement | null>;
+  onClose: () => void; onSubmit: () => void; children: ReactNode;
 }) {
   return (
     <FormDrawer title={titles[task]} subtitle={subtitle} size={size} controlSize="lg" onClose={onClose} onSubmit={onSubmit}
       submitLabel={submitLabels[task]} isSubmitting={busy} isSubmitDisabled={waiting} isDirty={isDirty}
-      disabledReason={missing ?? undefined} error={error ?? undefined}>
+      disabledReason={missing ?? undefined} error={error ?? undefined} returnFocusFallbackRef={returnFocusFallbackRef}>
       {children}
     </FormDrawer>
   );
@@ -314,9 +315,9 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   );
 }
 
-export function TierDrawer({ access, vendor, tiering, onClose, onSaved, onAccessChange }: {
-  access: WorkspaceAccess; vendor: Vendor; tiering: Tiering; onClose: () => void;
-  onSaved: (message: string) => void; onAccessChange: (error?: ApiError) => void;
+export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, onClose, onSaved, onAccessChange }: {
+  access: WorkspaceAccess; vendor: Vendor; tiering: Tiering; returnFocusFallbackRef?: RefObject<HTMLElement | null>;
+  onClose: () => void; onSaved: (message: string) => void; onAccessChange: (error?: ApiError) => void;
 }) {
   const [answers, setAnswers] = useState<Record<string, string>>(() => ({ ...(vendor.tierAnswers ?? {}) }));
   const write = useWrite(onAccessChange);
@@ -324,7 +325,7 @@ export function TierDrawer({ access, vendor, tiering, onClose, onSaved, onAccess
   const isDirty = tiering.questions.some((question) => (answers[question.id] ?? "") !== (vendor.tierAnswers?.[question.id] ?? ""));
   return (
     <Shell task="tier" subtitle={`${vendor.name} · ${dataSharedLabels[vendor.dataShared]}`} busy={write.busy}
-      error={write.error} missing={missing} isDirty={isDirty} onClose={onClose}
+      error={write.error} missing={missing} isDirty={isDirty} returnFocusFallbackRef={returnFocusFallbackRef} onClose={onClose}
       onSubmit={() => { if (!missing) void write.run((requestId, signal) => changeVendor(access, vendor, "tier", requestId, { answers }, signal), () => onSaved(`Tier set for ${vendor.name}.`)); }}>
       <Text color="secondary">
         The tier is the highest of the data shared and your answers. It sets the review interval and what a review must examine.
@@ -415,6 +416,7 @@ export function ReviewDrawer({
   today,
   initialQuestionnaire = null,
   initialFindings = [],
+  returnFocusFallbackRef,
   onClose,
   onSaved,
   onAccessChange,
@@ -425,6 +427,7 @@ export function ReviewDrawer({
   today: string;
   initialQuestionnaire?: DocumentVersionChoice | null;
   initialFindings?: readonly ReviewFindingDraft[];
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onClose: () => void;
   onSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -530,6 +533,7 @@ export function ReviewDrawer({
       size="wide"
       controlSize="lg"
       formRef={formRef}
+      returnFocusFallbackRef={returnFocusFallbackRef}
       onClose={picker ? () => setPicker(null) : onClose}
       onSubmit={picker ? confirmDocument : submit}
       submitLabel={picker ? "Use this version" : submitLabels.review}
@@ -580,9 +584,11 @@ export function ReviewDrawer({
               <Heading level={3} accessibilityLevel={2}>Questionnaire findings</Heading>
               {prefilledFindings.map((entry, index) => (
                 <TightStack key={entry.key}>
-                  <TextInput
+                  <TextArea
                     label={`Finding ${index + 1}`}
                     value={entry.title}
+                    rows={3}
+                    maxLength={TITLE_MAX}
                     isDisabled={write.busy}
                     status={characterCount(entry.title.trim()) > TITLE_MAX
                       ? { type: "error", message: `Use ${TITLE_MAX} characters or fewer.` }
@@ -602,7 +608,7 @@ export function ReviewDrawer({
                         current.map((item) => (item.key === entry.key ? { ...item, riskId: next ?? "" } : item)))}
                     />
                   )}
-                  <Actions>
+                  <Actions align="end">
                     <Button
                       label="Remove"
                       aria-label={`Remove finding ${index + 1}`}

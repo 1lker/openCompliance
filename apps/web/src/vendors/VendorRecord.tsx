@@ -47,7 +47,7 @@ import {
   type VendorReview,
 } from "./transport";
 import type { Loaded } from "./useVendors";
-import { ReviewDrawer, type VendorTask } from "./VendorDrawers";
+import { ReviewDrawer, TierDrawer, type VendorTask } from "./VendorDrawers";
 import { CertificateText, ReviewDue, VendorOwner, VendorStatusText } from "./VendorFacts";
 import { History } from "./VendorHistory";
 import { VendorQuestionnaireDrawer, type QuestionnaireReviewHandoff } from "./VendorQuestionnaireDrawer";
@@ -82,7 +82,8 @@ export interface VendorRecordProps {
 
 type QuestionnaireOverlay =
   | { kind: "questionnaire" }
-  | { kind: "review"; handoff: QuestionnaireReviewHandoff };
+  | { kind: "review"; handoff: QuestionnaireReviewHandoff }
+  | { kind: "tier" };
 
 function todayUtc() {
   return new Date().toISOString().slice(0, 10);
@@ -92,6 +93,7 @@ export function VendorRecord({
   route, state, access, overlays, onTask, onRetry, onSaved, onBack, onTab, onAccessChange,
 }: VendorRecordProps) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const questionnaireTriggerRef = useRef<HTMLButtonElement>(null);
   const tabBase = useId();
   const [localOverlay, setLocalOverlay] = useState<QuestionnaireOverlay | null>(null);
   const operator = access.role === "operator";
@@ -149,7 +151,7 @@ export function VendorRecord({
   const vendor = detail.vendor;
   const mark = vendorMark(vendor.catalogVendorId) ?? undefined;
   const primary = operator ? primaryTask(vendor) : null;
-  const canOpenQuestionnaire = canReadReviewQuestions(access) && vendor.tier !== null && vendor.status !== "ended";
+  const canOpenQuestionnaire = canReadReviewQuestions(access) && vendor.tier !== null;
   const menu = operator && vendor.status !== "ended" ? [
     { label: "Edit details", onClick: () => runTask("edit") },
     ...(primary !== "tier" ? [{ label: "Answer tier questions", onClick: () => runTask("tier") }] : []),
@@ -159,6 +161,7 @@ export function VendorRecord({
   ] : [];
   const questionnaireButton = canOpenQuestionnaire ? (
     <Button
+      ref={questionnaireTriggerRef}
       label="Review questionnaire"
       variant="secondary"
       onClick={(event) => {
@@ -168,6 +171,7 @@ export function VendorRecord({
       }}
     />
   ) : null;
+  const questionnaireFallbackRef = canOpenQuestionnaire ? questionnaireTriggerRef : heading;
   const headerMenu = menu.length > 0 ? <PageHeaderMenu label={`More actions for ${vendor.name}`} items={menu} /> : null;
   const secondaryActions = questionnaireButton && headerMenu ? (
     <Actions>
@@ -183,7 +187,20 @@ export function VendorRecord({
         todayUtc={todayUtc()}
         onClose={() => setLocalOverlay(null)}
         onContinueToReview={(handoff) => setLocalOverlay({ kind: "review", handoff })}
-        onAnswerTier={() => runTask("tier")}
+        onAnswerTier={() => setLocalOverlay({ kind: "tier" })}
+        onAccessChange={onAccessChange}
+      />
+    ) : localOverlay.kind === "tier" ? (
+      <TierDrawer
+        access={access}
+        vendor={vendor}
+        tiering={detail.tiering}
+        returnFocusFallbackRef={questionnaireFallbackRef}
+        onClose={() => setLocalOverlay(null)}
+        onSaved={(message) => {
+          setLocalOverlay(null);
+          onSaved(message);
+        }}
         onAccessChange={onAccessChange}
       />
     ) : (
@@ -194,6 +211,7 @@ export function VendorRecord({
         today={todayUtc()}
         initialQuestionnaire={localOverlay.handoff.questionnaire}
         initialFindings={localOverlay.handoff.findings}
+        returnFocusFallbackRef={questionnaireFallbackRef}
         onClose={() => setLocalOverlay(null)}
         onSaved={(message) => {
           setLocalOverlay(null);

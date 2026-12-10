@@ -1,6 +1,6 @@
 import type { WorkspaceAccess } from "../api";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
-import { meets, READ_VENDOR_CATALOG_REQUIRES } from "../workspace-session/capabilities";
+import { reachesSection } from "../workspace-session/capabilities";
 import type { ReviewQuestion, VendorReviewQuestionsResponse } from "./transport";
 
 /** Answer value held for one questionnaire question: string for scalar fields, string[] for multi-choice. */
@@ -49,7 +49,7 @@ const SINGLE_CHOICE_TRIGGER_OPTIONS: Readonly<Record<string, ReadonlySet<string>
 
 /** Whether the signed-in session meets the route guard for `GET /api/vendors/{id}/review-questions`. */
 export function canReadReviewQuestions(access: WorkspaceAccess): boolean {
-  return meets(access, READ_VENDOR_CATALOG_REQUIRES);
+  return reachesSection(access, "vendorReviewQuestions");
 }
 
 /** Question IDs referenced by `conditionalOn.field === "answers.<id>"` across a question list. */

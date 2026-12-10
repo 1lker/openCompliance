@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
-import { vendorReviewQuestionsQuery } from "./queries";
+import { vendorKeys, vendorReviewQuestionsQuery } from "./queries";
 import {
   evaluateTriggeredFindingRules,
   extractGateAnswerParams,
@@ -18,6 +18,9 @@ import type { DocumentVersionChoice } from "./VendorDocumentPicker";
 
 export type QuestionnairePhase = "loading" | "tier_required" | "missing" | "failed" | "ready";
 
+const EMPTY_GATE_IDS: ReadonlySet<string> = new Set();
+const EMPTY_QUESTIONS: readonly ReviewQuestion[] = [];
+
 /**
  * Manages loading, conditional `?answers=` re-evaluation, triggered finding rules,
  * domain filtering, and completed-document attachment for one vendor's review questionnaire.
@@ -25,61 +28,129 @@ export type QuestionnairePhase = "loading" | "tier_required" | "missing" | "fail
 export function useVendorQuestionnaire({
   access,
   vendorId,
+  vendorRevision,
   todayUtc,
 }: {
   access: WorkspaceAccess;
   vendorId: string;
+  vendorRevision: number;
   todayUtc: string;
 }) {
+  const revisionScope = useMemo(
+    () => JSON.stringify(vendorKeys.reviewQuestionsForRevision(access, vendorId, vendorRevision)),
+    [access, vendorId, vendorRevision],
+  );
+
   const [answers, setAnswers] = useState<QuestionnaireAnswers>({});
-  const [knownGateIds, setKnownGateIds] = useState<Set<string>>(() => new Set());
-  const [knownQuestions, setKnownQuestions] = useState<ReviewQuestion[]>([]);
+  const [knownMetadata, setKnownMetadata] = useState<{
+    scope: string;
+    questions: ReviewQuestion[];
+    gateIds: Set<string>;
+  }>(() => ({
+    scope: revisionScope,
+    questions: [],
+    gateIds: new Set(),
+  }));
   const [selectedDomain, setSelectedDomain] = useState<string>("all");
   const [excludedRuleIds, setExcludedRuleIds] = useState<Set<string>>(() => new Set());
   const [attachedDocument, setAttachedDocument] = useState<DocumentVersionChoice | null>(null);
+
+  const prevVendorIdRef = useRef(vendorId);
+  useEffect(() => {
+    if (prevVendorIdRef.current === vendorId) return;
+    prevVendorIdRef.current = vendorId;
+    setAnswers({});
+    setSelectedDomain("all");
+    setExcludedRuleIds(new Set());
+    setAttachedDocument(null);
+  }, [vendorId]);
+
+  const knownQuestions = knownMetadata.scope === revisionScope ? knownMetadata.questions : EMPTY_QUESTIONS;
+  const knownGateIds = knownMetadata.scope === revisionScope ? knownMetadata.gateIds : EMPTY_GATE_IDS;
 
   const gateAnswerParams = useMemo(
     () => extractGateAnswerParams(knownQuestions, knownGateIds, answers),
     [knownQuestions, knownGateIds, answers],
   );
 
-  const query = useQuery({
-    ...vendorReviewQuestionsQuery(access, vendorId, gateAnswerParams),
-    placeholderData: (previous) => (previous?.vendorId === vendorId ? previous : undefined),
-  });
+  const query = useQuery(
+    vendorReviewQuestionsQuery(access, vendorId, vendorRevision, gateAnswerParams),
+  );
 
-  const data: VendorReviewQuestionsResponse | undefined = query.data;
+  const hasTerminalError = Boolean(
+    query.error
+    && (
+      isAuthError(query.error)
+      || isNotFoundError(query.error)
+      || (query.error instanceof ApiError && query.error.status === 409 && query.error.reason === "tier_required")
+    ),
+  );
+
+  const settledData = !hasTerminalError && query.data !== undefined && !query.isPlaceholderData && !query.isError
+    ? query.data
+    : undefined;
+
+  const keptRef = useRef<{ scope: string; data: VendorReviewQuestionsResponse } | undefined>(undefined);
+  if (hasTerminalError) {
+    keptRef.current = undefined;
+  } else if (settledData !== undefined) {
+    keptRef.current = { scope: revisionScope, data: settledData };
+  }
+
+  const keptForScope = keptRef.current?.scope === revisionScope ? keptRef.current.data : undefined;
+  const data: VendorReviewQuestionsResponse | undefined = hasTerminalError
+    ? undefined
+    : (query.data ?? keptForScope);
+  const isPlaceholderData = !hasTerminalError
+    && (query.isPlaceholderData || (query.data === undefined && keptForScope !== undefined));
 
   useEffect(() => {
-    if (!data) return;
-    setKnownQuestions((previous) => {
-      if (previous.length === 0) return data.questions;
-      const byId = new Map(previous.map((item) => [item.id, item]));
-      let changed = false;
-      for (const item of data.questions) {
-        if (!byId.has(item.id)) {
-          byId.set(item.id, item);
-          changed = true;
+    setKnownMetadata((previous) => {
+      const sameScope = previous.scope === revisionScope;
+      const baseQuestions = sameScope ? previous.questions : [];
+      const baseGateIds = sameScope ? previous.gateIds : new Set<string>();
+
+      if (!settledData) {
+        return sameScope ? previous : { scope: revisionScope, questions: [], gateIds: new Set() };
+      }
+
+      let nextQuestions = baseQuestions;
+      if (baseQuestions.length === 0) {
+        nextQuestions = settledData.questions;
+      } else {
+        const byId = new Map(baseQuestions.map((item) => [item.id, item]));
+        let questionsChanged = false;
+        for (const item of settledData.questions) {
+          if (!byId.has(item.id)) {
+            byId.set(item.id, item);
+            questionsChanged = true;
+          }
+        }
+        if (questionsChanged) nextQuestions = [...byId.values()];
+      }
+
+      const discovered = extractGateQuestionIds(settledData.questions);
+      let nextGateIds = baseGateIds;
+      if (discovered.length > 0) {
+        let gatesChanged = false;
+        for (const id of discovered) {
+          if (!baseGateIds.has(id)) {
+            gatesChanged = true;
+            break;
+          }
+        }
+        if (gatesChanged) {
+          nextGateIds = new Set(baseGateIds);
+          for (const id of discovered) nextGateIds.add(id);
         }
       }
-      return changed ? [...byId.values()] : previous;
-    });
-    const discovered = extractGateQuestionIds(data.questions);
-    if (discovered.length === 0) return;
-    setKnownGateIds((previous) => {
-      let changed = false;
-      for (const id of discovered) {
-        if (!previous.has(id)) {
-          changed = true;
-          break;
-        }
+
+      if (sameScope && nextQuestions === previous.questions && nextGateIds === previous.gateIds) {
+        return previous;
       }
-      if (!changed) return previous;
-      const next = new Set(previous);
-      for (const id of discovered) next.add(id);
-      return next;
+      return { scope: revisionScope, questions: nextQuestions, gateIds: nextGateIds };
     });
-  }, [data]);
+  }, [revisionScope, settledData]);
 
   const setAnswer = useCallback((questionId: string, value: QuestionnaireAnswerValue) => {
     setAnswers((previous) => ({ ...previous, [questionId]: value }));
@@ -108,9 +179,10 @@ export function useVendorQuestionnaire({
     [excludedRuleIds],
   );
 
+  const { isFetching, refetch } = query;
   const retry = useCallback(() => {
-    void query.refetch();
-  }, [query]);
+    if (!isFetching) void refetch();
+  }, [isFetching, refetch]);
 
   const phase: QuestionnairePhase = useMemo(() => {
     if (query.error && isAuthError(query.error)) return "loading";
@@ -176,7 +248,9 @@ export function useVendorQuestionnaire({
   return {
     phase,
     data,
-    isUpdating: query.isFetching && Boolean(data),
+    isFetching,
+    isPlaceholderData,
+    isUpdating: isFetching && Boolean(data),
     refreshFailed,
     answers,
     setAnswer,
