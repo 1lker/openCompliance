@@ -13,6 +13,8 @@ type PolicyRevision = components["schemas"]["PolicyRevision"];
 type Vendor = components["schemas"]["Vendor"];
 type Connector = components["schemas"]["ConnectorInventoryItem"];
 type StarterLibrary = components["schemas"]["StarterLibrary"];
+type ApiTokenRow = components["schemas"]["ApiTokenRow"];
+type CreateApiToken = components["schemas"]["CreateApiToken"];
 
 const priya = person("priya-shah", "Priya Shah");
 
@@ -1546,5 +1548,109 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     await expect(peekB).toHaveCount(0);
     await waitForFiniteAnimations(page);
     await expect(rowB).toBeFocused();
+  });
+
+  test("ApiTokensView overlays stay mounted through exit transitions and restore focus", async ({ page }) => {
+    await mockSession(page);
+    const expiry = { defaultExpiresOn: "2027-01-05", earliestExpiresOn: "2026-12-07", latestExpiresOn: "2027-12-07" };
+    const existingToken: ApiTokenRow = {
+      id: "7",
+      name: "Nightly export",
+      scopes: ["read_status"],
+      customRules: [],
+      controls: [],
+      evidenceRequests: [],
+      hint: "oct_1a2b3c4d5e6f7081",
+      state: "active",
+      createdBy: priya,
+      createdAt: "2026-12-01T09:00:00Z",
+      expiresAt: "2027-01-01T00:00:00Z",
+      lastUsedAt: "2026-12-05T08:30:00Z",
+      revokedAt: null,
+      revokedBy: null,
+    };
+    const secret = `oct_9f8e7d6c5b4a3921_${"c".repeat(64)}`;
+    let tokens: ApiTokenRow[] = [existingToken];
+
+    await page.route(/\/api\/api-tokens(?:\?|$)/, (route) => {
+      if (route.request().method() === "POST") {
+        const body = route.request().postDataJSON() as CreateApiToken;
+        const created: ApiTokenRow = {
+          ...existingToken,
+          id: "8",
+          name: body.name,
+          scopes: body.scopes,
+          hint: secret.slice(0, 20),
+          createdAt: "2026-12-06T10:00:00Z",
+          expiresAt: `${body.expiresOn}T00:00:00Z`,
+          lastUsedAt: null,
+        };
+        tokens = [created, ...tokens];
+        return route.fulfill({ json: { access: operator, token: created, value: secret } });
+      }
+      return route.fulfill({
+        json: { access: operator, tokens, nextAfter: null, expiry, requestsPerMinute: 60 },
+      });
+    });
+
+    await page.goto("/tokens");
+    await expect(page.getByRole("table", { name: "API tokens" }).getByText(existingToken.name)).toBeVisible();
+
+    // 1. CreateApiTokenDrawer: Cancel animates out via OverlayPresence and restores focus to Create API token
+    const createButton = page.getByRole("button", { name: "Create API token", exact: true });
+    await createButton.click();
+    const createDrawer = page.getByRole("dialog", { name: "Create API token", exact: true });
+    const createExit = await observeOverlayExit(
+      page,
+      createDrawer,
+      "drawer",
+      "Create API token",
+      () => createDrawer.getByRole("button", { name: "Cancel", exact: true }).click(),
+    );
+    expect(createExit.observedExitMotion).toBe(true);
+    expect(createExit.keptHeadingDuringExit).toBe(true);
+    expect(createExit.computedDurationMs).toBeGreaterThanOrEqual(200);
+    await expect(createButton).toBeFocused();
+
+    // 2. Revoke ConfirmDialog: Cancel animates out via OverlayPresence and restores focus to the row menu
+    const actionsButton = page.getByRole("button", { name: `Actions for ${existingToken.name}`, exact: true });
+    await actionsButton.click();
+    await page.getByRole("menuitem", { name: "Revoke", exact: true }).click();
+    const revokeAlert = page.getByRole("alertdialog", { name: `Revoke ${existingToken.name}?` });
+    const revokeExit = await observeOverlayExit(
+      page,
+      revokeAlert,
+      "dialog",
+      "Revoke",
+      () => revokeAlert.getByRole("button", { name: "Cancel", exact: true }).click(),
+    );
+    expect(revokeExit.observedExitMotion).toBe(true);
+    expect(revokeExit.keptHeadingDuringExit).toBe(true);
+    expect(revokeExit.computedDurationMs).toBeGreaterThanOrEqual(100);
+    await expect(actionsButton).toBeFocused();
+
+    // 3. ApiTokenValueDialog: Done animates out via OverlayPresence, restores focus, and drops the secret from DOM
+    await createButton.click();
+    await expect(createDrawer).toBeVisible();
+    await waitForFiniteAnimations(page);
+    await createDrawer.getByRole("textbox", { name: /Name/ }).fill("Status dashboard");
+    await createDrawer.getByRole("button", { name: "Create API token", exact: true }).click();
+
+    const valueDialog = page.getByRole("alertdialog", { name: "New API token" });
+    await expect(valueDialog).toBeVisible();
+    await expect(valueDialog.getByText(secret)).toBeVisible();
+    await valueDialog.getByRole("checkbox", { name: "I stored this API token" }).check();
+    const valueExit = await observeOverlayExit(
+      page,
+      valueDialog,
+      "dialog",
+      "New API token",
+      () => valueDialog.getByRole("button", { name: "Done", exact: true }).click(),
+    );
+    expect(valueExit.observedExitMotion).toBe(true);
+    expect(valueExit.keptHeadingDuringExit).toBe(true);
+    expect(valueExit.computedDurationMs).toBeGreaterThanOrEqual(100);
+    await expect(createButton).toBeFocused();
+    await expect(page.locator("body")).not.toContainText(secret.slice(21));
   });
 });
