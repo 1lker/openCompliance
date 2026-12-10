@@ -69,6 +69,12 @@ export const kindLabels: Record<WorkKind, string> = {
   setup_evidence: "Required evidence",
   setup_policy: "Required policy",
   setup_step: "Setup step",
+  processing_activity: "Processing activity",
+  data_subject_request: "Data subject request",
+  vulnerability: "Vulnerability",
+  change_record: "Change record",
+  security_incident: "Security incident",
+  incident_follow_up: "Incident follow-up",
 };
 
 const actionLabels: Record<WorkAction, string> = {
@@ -93,6 +99,12 @@ const actionLabels: Record<WorkAction, string> = {
   collect_evidence: "Collect evidence",
   publish_policy: "Publish policy",
   complete_setup: "Open step",
+  open_processing_activity: "Open activity",
+  open_data_subject_request: "Open request",
+  open_vulnerability: "Open vulnerability",
+  open_change_record: "Open change",
+  open_incident: "Open incident",
+  open_incident_follow_up: "Open follow-up",
 };
 
 /** The next step an empty queue offers: the list that holds this role's work. */
@@ -419,6 +431,12 @@ const askedPhrases: Record<WorkKind, string> = {
   setup_evidence: "required evidence",
   setup_policy: "required policies",
   setup_step: "setup steps",
+  processing_activity: "processing activities",
+  data_subject_request: "data subject requests",
+  vulnerability: "vulnerabilities",
+  change_record: "change records",
+  security_incident: "security incidents",
+  incident_follow_up: "incident follow-ups",
 };
 
 /** Who sends an external member their work, said after what arrives in an empty queue. */
