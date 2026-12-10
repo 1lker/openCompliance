@@ -617,6 +617,11 @@ const REPORT: &str = concat!(
 );
 
 impl Report {
+    /// Number of installation repositories included in this coverage snapshot.
+    pub fn repository_count(&self) -> usize {
+        self.repositories.len()
+    }
+
     /// The report as an audit handoff carries it: who decided is named without whether they
     /// still belong to the workspace, which only operators see.
     pub fn for_handoff(mut self) -> Self {

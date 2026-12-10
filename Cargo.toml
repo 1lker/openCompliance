@@ -114,6 +114,7 @@ open-compliance-onepassword = { path = "apps/api/crates/onepassword" }
 open-compliance-pagerduty = { path = "apps/api/crates/pagerduty" }
 open-compliance-jira = { path = "apps/api/crates/jira" }
 open-compliance-linear = { path = "apps/api/crates/linear" }
+open-compliance-snyk = { path = "apps/api/crates/snyk" }
 # Router tests of a feature crate reach the router through this dev-dependency.
 open-compliance-api = { path = "apps/api" }
 

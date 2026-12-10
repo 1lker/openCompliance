@@ -2296,6 +2296,88 @@
         "x-required-capability": "program_management:workspace | reviewer"
       }
     },
+    "/api/audit-engagements/{id}/export-preview": {
+      "get": {
+        "tags": [
+          "audit_engagement::handoff"
+        ],
+        "operationId": "previewAuditHandoff",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read-only preview of what exporting the handoff package includes, omits, or blocks on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoffPreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Handoff exceeds 50 selections, 12 MiB of uncompressed PostgreSQL receipt text, or 1,000 feedback events",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Handoff preview or selected evidence unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
     "/api/audit-engagements/{id}/export-restrictions": {
       "put": {
         "tags": [
@@ -15843,7 +15925,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear or snyk",
             "required": true,
             "schema": {
               "type": "string"
@@ -15915,7 +15997,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear or snyk",
             "required": true,
             "schema": {
               "type": "string"
@@ -15987,7 +16069,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear or snyk",
             "required": true,
             "schema": {
               "type": "string"
@@ -16079,7 +16161,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear or snyk",
             "required": true,
             "schema": {
               "type": "string"
@@ -16181,7 +16263,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear or snyk",
             "required": true,
             "schema": {
               "type": "string"
@@ -20758,6 +20840,239 @@
           },
           "502": {
             "description": "Slack was unavailable"
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/snyk": {
+      "get": {
+        "tags": [
+          "snyk::routes"
+        ],
+        "operationId": "readSnykConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Snyk connection, required read-only permissions, current test parameters, and latest run assessments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnykConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/snyk/runs": {
+      "post": {
+        "tags": [
+          "snyk::routes"
+        ],
+        "operationId": "runSnykCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnykOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnykConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Snyk connection is configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (snyk_run_in_progress), the connector is disconnected in the inventory (connector_disconnected), or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/snyk/schedule": {
+      "post": {
+        "tags": [
+          "snyk::routes"
+        ],
+        "operationId": "scheduleSnykCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnykScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; returns the updated connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnykConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Snyk connection is configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "workspace_administration:workspace"
@@ -69798,7 +70113,8 @@
           "bamboohr",
           "deel",
           "jira",
-          "linear"
+          "linear",
+          "snyk"
         ]
       },
       "ConnectorResourceCheck": {
@@ -83716,6 +84032,7 @@
           "slack_team_mismatch",
           "slack_token_refused",
           "slack_unavailable",
+          "snyk_run_in_progress",
           "source_authentication_failed",
           "source_coverage_incomplete",
           "source_page_limit",
@@ -90622,6 +90939,206 @@
           "selectedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "HandoffPreview": {
+        "type": "object",
+        "description": "Read-only preview of what `POST /api/audit-engagements/{id}/export` includes, omits, or blocks on.",
+        "required": [
+          "access",
+          "restrictedExportClasses",
+          "sections",
+          "redacted",
+          "omitted",
+          "blocking"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "blocking": {
+            "$ref": "#/components/schemas/HandoffPreviewBlocking",
+            "description": "Records that block the export."
+          },
+          "omitted": {
+            "$ref": "#/components/schemas/HandoffPreviewOmitted",
+            "description": "Records left out of a successful export."
+          },
+          "redacted": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Active checks and document versions included as redacted derivatives.",
+            "minimum": 0
+          },
+          "restrictedExportClasses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestrictedExportClass"
+            },
+            "description": "Record types restricted to redacted derivatives only in this engagement (always serialized,\nincluding `[]`, so loaded preview is strictly authoritative over any prior prop)."
+          },
+          "sections": {
+            "$ref": "#/components/schemas/HandoffPreviewSections"
+          }
+        }
+      },
+      "HandoffPreviewBlocking": {
+        "type": "object",
+        "description": "Selected records that block exporting until redacted copies are prepared (`POST /export` returns 409).",
+        "required": [
+          "awaitingRedaction"
+        ],
+        "properties": {
+          "awaitingRedaction": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Restricted checks and document versions awaiting a redacted copy.",
+            "minimum": 0
+          }
+        }
+      },
+      "HandoffPreviewOmitted": {
+        "type": "object",
+        "description": "Selected records left out of a successful export (payloads/bytes omitted while digest markers stay).",
+        "required": [
+          "withdrawn",
+          "tombstoned"
+        ],
+        "properties": {
+          "tombstoned": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Checks and document versions removed under retention without a redacted copy.",
+            "minimum": 0
+          },
+          "withdrawn": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Withdrawn checks, external reports, and document versions.",
+            "minimum": 0
+          }
+        }
+      },
+      "HandoffPreviewSections": {
+        "type": "object",
+        "description": "Counts of active records included in a handoff package, by section.",
+        "required": [
+          "checks",
+          "reports",
+          "documentVersions",
+          "manualEvidence",
+          "prowlerEvidence",
+          "policies",
+          "policyRosters",
+          "risks",
+          "riskSnapshots",
+          "iso27001Soa",
+          "applicabilityStatement",
+          "githubWindowSample",
+          "githubRepositories",
+          "internalAudits",
+          "managementReviews",
+          "nonconformities",
+          "scopeEntries",
+          "feedback",
+          "auditTeam"
+        ],
+        "properties": {
+          "applicabilityStatement": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "auditTeam": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "checks": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "documentVersions": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "feedback": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "githubRepositories": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "githubWindowSample": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "internalAudits": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "iso27001Soa": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "managementReviews": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "manualEvidence": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "nonconformities": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "policies": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "policyRosters": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "prowlerEvidence": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "reports": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "riskSnapshots": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "risks": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "scopeEntries": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -114686,6 +115203,8 @@
           "jira_workspace",
           "linear_connection",
           "linear_workspace",
+          "snyk_connection",
+          "snyk_workspace",
           "tls_certificate",
           "evidence_directory",
           "clock_skew",
@@ -128582,6 +129101,962 @@
           }
         }
       },
+      "SnykConnection": {
+        "type": "object",
+        "description": "Full connection response for `GET /api/connectors/snyk` and POST mutations.",
+        "required": [
+          "access",
+          "configured",
+          "region",
+          "orgId",
+          "scopeId",
+          "credentialSource",
+          "health",
+          "healthReason",
+          "healthCoverageReason",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "permissions",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has Snyk configured in deployment settings."
+          },
+          "credentialSource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Static display hint describing where the server reads the token; never a host path or\nsecret value."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when disconnected in the inventory: scheduled runs stop and Run now is refused."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "healthCoverageReason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorCoverageReason",
+                "description": "Machine-readable coverage reason recorded on health; null when verified, configured, or\nrevoked."
+              }
+            ]
+          },
+          "healthReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Human-readable reason when `health` is degraded or revoked; null otherwise."
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SnykRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "orgId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional pinned Snyk organization UUID; null when discovering all accessible orgs."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/SnykParametersView"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnykPermission"
+            }
+          },
+          "region": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SnykRegion"
+              }
+            ]
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run currently holds the schedule lease."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SnykSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator enables\nit."
+              }
+            ]
+          },
+          "scopeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SnykFindingSummary": {
+        "type": "object",
+        "description": "One open critical or high Snyk security finding on an active project of an in-scope repository\nwithout an active Open Compliance disposition (`accepted` or `false_positive`).",
+        "required": [
+          "id",
+          "orgId",
+          "key",
+          "title",
+          "severity",
+          "repository",
+          "projectName",
+          "createdAt",
+          "ageDays",
+          "deadlineDays",
+          "overdue",
+          "fixAvailable",
+          "problemIds",
+          "ignoredInSnyk",
+          "ignoreId"
+        ],
+        "properties": {
+          "ageDays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deadlineDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "fixAvailable": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ignoreId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ignoredInSnyk": {
+            "type": "boolean",
+            "description": "Whether Snyk marks this finding as ignored (informational context only; still counts toward\nSLA until accepted or marked false positive in Open Compliance)."
+          },
+          "key": {
+            "type": "string"
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "problemIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnykIgnoredIssue": {
+        "type": "object",
+        "description": "One Snyk-ignored open issue on an active project of an in-scope repository that is outside\nactive critical/high SLA counting (either excluded by an active Open Compliance disposition or\nlower severity). Strictly disjoint from [`SlaAssessment::open_findings`].",
+        "required": [
+          "id",
+          "orgId",
+          "key",
+          "title",
+          "severity",
+          "ignoreId",
+          "disposition",
+          "repository",
+          "projectName",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "disposition": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SnykVulnerabilityDisposition",
+                "description": "Active Open Compliance disposition excluding this issue from SLA, or `null` for lower\nseverity informational Snyk ignores."
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "ignoreId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "type": "string"
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnykMonitoredAssessment": {
+        "type": "object",
+        "description": "Assessment of Rule 1 (`snyk.repositories-monitored@1`).",
+        "required": [
+          "outcome",
+          "reason",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "scopeSource",
+          "inScopeRepositories",
+          "monitoredRecent",
+          "neverScanned",
+          "staleScan",
+          "notDecided",
+          "repositories"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "inScopeRepositories": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "monitoredRecent": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "neverScanned": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "notDecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SnykOutcome"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "repositories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnykRepositoryStatus"
+            }
+          },
+          "scopeSource": {
+            "$ref": "#/components/schemas/SnykScopeSource"
+          },
+          "staleScan": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnykOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnykOrgSummary": {
+        "type": "object",
+        "description": "Summary of one accessible Snyk organization read during the latest run.",
+        "required": [
+          "id",
+          "name",
+          "slug"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SnykOutcome": {
+        "type": "string",
+        "description": "Check outcome recorded on a Snyk assessment.",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "SnykParametersView": {
+        "type": "object",
+        "description": "Current operator test parameters across both Snyk rules.",
+        "required": [
+          "scanWindowDays",
+          "slaScanWindowDays",
+          "criticalDays",
+          "highDays",
+          "inScopeRepositories",
+          "slaInScopeRepositories"
+        ],
+        "properties": {
+          "criticalDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "highDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "inScopeRepositories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scanWindowDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "slaInScopeRepositories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "slaScanWindowDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "SnykPermission": {
+        "type": "object",
+        "description": "One required Snyk read-only permission and whether the latest run held it.",
+        "required": [
+          "permission",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run succeeded under this permission; null before the first run, or when\nauthentication failed before reading the endpoint."
+          },
+          "permission": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        }
+      },
+      "SnykRegion": {
+        "type": "string",
+        "description": "Official Snyk regional REST API deployments.\nSource: <https://docs.snyk.io/developer-tools/snyk-api/rest-api/about-the-rest-api.md#api-urls>",
+        "enum": [
+          "SNYK-US-01",
+          "SNYK-US-02",
+          "SNYK-EU-01",
+          "SNYK-AU-01"
+        ]
+      },
+      "SnykRepositoryStanding": {
+        "type": "string",
+        "description": "Monitoring status established for one in-scope repository.",
+        "enum": [
+          "monitored_recent",
+          "never_scanned",
+          "stale_scan",
+          "not_decided"
+        ]
+      },
+      "SnykRepositoryStatus": {
+        "type": "object",
+        "description": "Per-repository scan monitoring detail exposed in the assessment and connection page.",
+        "required": [
+          "canonicalKey",
+          "displayName",
+          "webUrl",
+          "scmProvider",
+          "targetIds",
+          "orgIds",
+          "activeProjects",
+          "inactiveProjects",
+          "lastScannedAt",
+          "staleProjects",
+          "openCritical",
+          "openHigh",
+          "openMedium",
+          "openLow",
+          "ignoredCount",
+          "standing",
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "activeProjects": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "canonicalKey": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "ignoredCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "inactiveProjects": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "lastScannedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "openCritical": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openHigh": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openLow": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openMedium": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "orgIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SnykOutcome"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "scmProvider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "staleProjects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of active projects whose latest scan timestamp is missing or exceeds\n`scan_window_days`."
+          },
+          "standing": {
+            "$ref": "#/components/schemas/SnykRepositoryStanding"
+          },
+          "targetIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "webUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnykRun": {
+        "type": "object",
+        "description": "Latest recorded Snyk collection run, both rule assessments, and vulnerabilities register sync.",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "complete",
+          "failure",
+          "monitoredCheckId",
+          "slaCheckId",
+          "orgs",
+          "tests",
+          "monitored",
+          "sla",
+          "vulnerabilitySync"
+        ],
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SnykRunFailure",
+                "description": "Why the run failed before reading organization data; null when authentication succeeded."
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "monitored": {
+            "$ref": "#/components/schemas/SnykMonitoredAssessment"
+          },
+          "monitoredCheckId": {
+            "type": "string"
+          },
+          "orgs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnykOrgSummary"
+            }
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SnykOutcome"
+          },
+          "sla": {
+            "$ref": "#/components/schemas/SnykSlaAssessment"
+          },
+          "slaCheckId": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnykTestSummary"
+            }
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/SnykRunTrigger"
+          },
+          "vulnerabilitySync": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VulnerabilityFeedSyncSummary"
+              }
+            ]
+          }
+        }
+      },
+      "SnykRunFailure": {
+        "type": "string",
+        "description": "Why a Snyk collection run could not authenticate, locate the pinned organization, or reach Snyk.",
+        "enum": [
+          "secret_unreadable",
+          "token_refused",
+          "org_not_found",
+          "unavailable"
+        ]
+      },
+      "SnykRunTrigger": {
+        "type": "string",
+        "description": "Who started a Snyk collection run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "SnykSchedule": {
+        "type": "object",
+        "description": "The workspace's Snyk schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "SnykScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnykScopeSource": {
+        "type": "string",
+        "description": "Where a Snyk rule's in-scope repository list came from.",
+        "enum": [
+          "parameter",
+          "scm_connectors",
+          "snyk_targets"
+        ]
+      },
+      "SnykSlaAssessment": {
+        "type": "object",
+        "description": "Assessment of Rule 2 (`snyk.critical-high-within-sla@1`).",
+        "required": [
+          "outcome",
+          "reason",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "scopeSource",
+          "inScopeRepositories",
+          "monitoredRecentRepositories",
+          "openCritical",
+          "openHigh",
+          "openMedium",
+          "openLow",
+          "openInfo",
+          "overdueCritical",
+          "overdueHigh",
+          "orphanIssueCount",
+          "ignoredCount",
+          "ignoredCritical",
+          "ignoredHigh",
+          "openFindings",
+          "ignoredIssues"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "ignoredCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "ignoredCritical": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "ignoredHigh": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "ignoredIssues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnykIgnoredIssue"
+            }
+          },
+          "inScopeRepositories": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "monitoredRecentRepositories": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openCritical": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openFindings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnykFindingSummary"
+            }
+          },
+          "openHigh": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openInfo": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openLow": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openMedium": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "orphanIssueCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SnykOutcome"
+          },
+          "overdueCritical": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "overdueHigh": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          },
+          "scopeSource": {
+            "$ref": "#/components/schemas/SnykScopeSource"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnykTestSummary": {
+        "type": "object",
+        "description": "Per-rule summary shown in the latest run's Tests table.",
+        "required": [
+          "ruleId",
+          "title",
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "checkId"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SnykOutcome"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "SnykVulnerabilityDisposition": {
+        "type": "string",
+        "description": "Active Open Compliance dual-control disposition taking a finding out of\n`snyk.critical-high-within-sla@1`.",
+        "enum": [
+          "accepted",
+          "false_positive"
+        ]
+      },
       "SoaLinkedControl": {
         "type": "object",
         "required": [
@@ -134833,6 +136308,45 @@
           },
           "vulnerability": {
             "$ref": "#/components/schemas/Vulnerability"
+          }
+        }
+      },
+      "VulnerabilityFeedSyncSummary": {
+        "type": "object",
+        "description": "Outcome of syncing one connector scan into the IAN-121 vulnerabilities register.",
+        "required": [
+          "batchId",
+          "createdCount",
+          "updatedCount",
+          "unchangedCount",
+          "closedAsFixedCount",
+          "closeMissingApplied"
+        ],
+        "properties": {
+          "batchId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closeMissingApplied": {
+            "type": "boolean"
+          },
+          "closedAsFixedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "createdCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unchangedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedCount": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

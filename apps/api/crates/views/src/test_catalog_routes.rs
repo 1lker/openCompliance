@@ -25,7 +25,7 @@ use crate::{
     knowbe4, linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
     onepassword,
     page_cursor::{AfterQuery, after_cursor},
-    pagerduty_connector, render_connector, rippling, supabase,
+    pagerduty_connector, render_connector, rippling, snyk, supabase,
     test_catalog::{SHIPPED, direct},
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
     vercel,
@@ -73,6 +73,7 @@ pub(crate) type BamboohrConfig = Option<Extension<Arc<bamboohr::Config>>>;
 pub(crate) type DeelConfig = Option<Extension<Arc<deel::Config>>>;
 pub(crate) type JiraConfig = Option<Extension<Arc<jira::Config>>>;
 pub(crate) type LinearConfig = Option<Extension<Arc<linear::Config>>>;
+pub(crate) type SnykConfig = Option<Extension<Arc<snyk::Config>>>;
 
 /// Deployment configurations of the platform, device, and code-host connectors bundled into one
 /// extractor so handlers stay within Axum's extractor limit.
@@ -102,6 +103,7 @@ pub struct PlatformConfigs {
     pub deel: DeelConfig,
     pub jira: JiraConfig,
     pub linear: LinearConfig,
+    pub snyk: SnykConfig,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
@@ -227,6 +229,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             linear: parts
                 .extensions
                 .get::<Arc<linear::Config>>()
+                .cloned()
+                .map(Extension),
+            snyk: parts
+                .extensions
+                .get::<Arc<snyk::Config>>()
                 .cloned()
                 .map(Extension),
         })
@@ -1098,6 +1105,35 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    // Snyk is configured by the deployment for one workspace; before its first run it reads as
+    // configured.
+    let snyk_configured = snyk::routes::configured_for(&platforms.snyk, workspace).is_some();
+    let snyk = if snyk_configured {
+        match connector_inventory::collection_state(tx, workspace, Provider::Snyk, true)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::Snyk)
+                .await
+                .map_err(errors::database_unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let snyk_interval_hours = if snyk != HealthState::NotConfigured {
+        snyk::interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -1138,6 +1174,7 @@ pub(crate) async fn sources(
             (Provider::Deel, deel),
             (Provider::Jira, jira),
             (Provider::Linear, linear),
+            (Provider::Snyk, snyk),
         ],
         github_installation,
         github_interval_hours,
@@ -1173,6 +1210,7 @@ pub(crate) async fn sources(
         deel_interval_hours,
         jira_interval_hours,
         linear_interval_hours,
+        snyk_interval_hours,
     })
 }
 
