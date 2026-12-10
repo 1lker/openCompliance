@@ -361,7 +361,10 @@ async fn only_the_engagement_team_and_operators_reach_its_packages_and_keys() {
         let (preview_status, preview_body) = f.preview(cookie).await;
         assert_eq!(preview_status, refused, "{member}: {preview_body}");
         if refused == StatusCode::FORBIDDEN {
-            assert_eq!(preview_body["error"], "role_not_allowed", "{member}: {preview_body}");
+            assert_eq!(
+                preview_body["error"], "role_not_allowed",
+                "{member}: {preview_body}"
+            );
         }
     }
     let foreign_export = send(
@@ -381,7 +384,9 @@ async fn only_the_engagement_team_and_operators_reach_its_packages_and_keys() {
     )
     .await;
     assert_eq!(foreign_preview.status(), StatusCode::NOT_FOUND);
-    let foreign_preview_body = to_bytes(foreign_preview.into_body(), usize::MAX).await.unwrap();
+    let foreign_preview_body = to_bytes(foreign_preview.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let missing_preview = send(
         &f.app,
         &format!("{ENGAGEMENTS}/nonexistent-engagement/export-preview"),
@@ -390,7 +395,9 @@ async fn only_the_engagement_team_and_operators_reach_its_packages_and_keys() {
     )
     .await;
     assert_eq!(missing_preview.status(), StatusCode::NOT_FOUND);
-    let missing_preview_body = to_bytes(missing_preview.into_body(), usize::MAX).await.unwrap();
+    let missing_preview_body = to_bytes(missing_preview.into_body(), usize::MAX)
+        .await
+        .unwrap();
     assert_eq!(foreign_preview_body, missing_preview_body);
     assert_eq!(
         send(
@@ -927,7 +934,10 @@ async fn send_raw(
         .unwrap();
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     let status = response.status();
-    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap().to_vec();
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap()
+        .to_vec();
     (status, bytes)
 }
 
@@ -1172,7 +1182,10 @@ fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_aud
     });
     assert_eq!(preview["sections"], expected_sections, "{preview}");
     assert_eq!(preview["sections"]["auditTeam"], expected_audit_team);
-    assert_eq!(preview["redacted"], handoff["redactions"].as_array().unwrap().len());
+    assert_eq!(
+        preview["redacted"],
+        handoff["redactions"].as_array().unwrap().len()
+    );
     assert_eq!(
         preview["omitted"],
         json!({
@@ -1192,7 +1205,10 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     let dir = TempDir::new().unwrap();
     let store = EvidenceStore::create(dir.path().join("evidence")).unwrap();
     let github = Some(Arc::new(github_connection(&workspace)));
-    let app = signed_app(state_with_store(&pool, Some(store), github), Path::new("unused"));
+    let app = signed_app(
+        state_with_store(&pool, Some(store), github),
+        Path::new("unused"),
+    );
 
     let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
     let approver = sign_in(&app, &pool, &workspace, "approver", Role::Operator, None).await;
@@ -1414,7 +1430,11 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     .await;
     let doc_red_resp: Value = serde_json::from_slice(&doc_red_raw).unwrap();
     assert_eq!(status, StatusCode::CREATED, "{doc_red_resp}");
-    let doc_red_id: i64 = doc_red_resp["redaction"]["id"].as_str().unwrap().parse().unwrap();
+    let doc_red_id: i64 = doc_red_resp["redaction"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
 
     let doc_unred_tomb = upload_pdf_document(
         &app,
@@ -1511,7 +1531,11 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{chk_red_resp}");
-    let chk_red_id: i64 = chk_red_resp["redaction"]["id"].as_str().unwrap().parse().unwrap();
+    let chk_red_id: i64 = chk_red_resp["redaction"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
 
     insert_check_with_observation(
         &pool,
@@ -1603,9 +1627,27 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     assert_eq!(status, StatusCode::CREATED, "{rep_active}");
     let rep_active_id = rep_active["id"].as_str().unwrap().to_owned();
 
+    let (status, finding_withdrawn_resp) = call(
+        &app,
+        FINDINGS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-finding-2",
+            "title": "Superseded external assessment",
+            "scope": "Fixture",
+            "testerMemberId": "tester",
+            "remediationOwnerMemberId": "operator",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{finding_withdrawn_resp}");
+    let finding_withdrawn_id = finding_withdrawn_resp["id"].as_str().unwrap().to_owned();
+
     let (status, rep_withdrawn) = call(
         &app,
-        &format!("{FINDINGS}/{finding_id}/reports"),
+        &format!("{FINDINGS}/{finding_withdrawn_id}/reports"),
         &tester,
         Some(json!({
             "workspaceId": workspace,
@@ -1637,7 +1679,10 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{pol_resp}");
-    let policy_id = pol_resp["revision"]["policyId"].as_str().unwrap().to_owned();
+    let policy_id = pol_resp["revision"]["policyId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let (status, pol_rev) = call(
         &app,
         &format!("/api/program/policies/{policy_id}/revisions/1/review"),
@@ -1871,7 +1916,7 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
                 chk_unred_tomb_sel,
                 chk_withdrawn_sel,
                 { "kind": "report", "findingId": finding_id, "reportId": rep_active_id },
-                { "kind": "report", "findingId": finding_id, "reportId": rep_withdrawn_id },
+                { "kind": "report", "findingId": finding_withdrawn_id, "reportId": rep_withdrawn_id },
             ],
             "documentVersionSelections": [
                 { "controlId": control_id, "pinId": pin_normal },
@@ -2003,7 +2048,9 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
         &app,
         &format!(
             "{ENGAGEMENTS}/{eng_id}/checks/chk-withdrawn/revisions/{}/withdraw",
-            chk_withdrawn_sel["evidenceRevisionDigest"].as_str().unwrap()
+            chk_withdrawn_sel["evidenceRevisionDigest"]
+                .as_str()
+                .unwrap()
         ),
         &operator,
         Some(json!({
@@ -2019,7 +2066,7 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     let (status, w_rep) = call(
         &app,
         &format!(
-            "{ENGAGEMENTS}/{eng_id}/findings/{finding_id}/reports/{rep_withdrawn_id}/withdraw"
+            "{ENGAGEMENTS}/{eng_id}/findings/{finding_withdrawn_id}/reports/{rep_withdrawn_id}/withdraw"
         ),
         &operator,
         Some(json!({
@@ -2180,7 +2227,9 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     for (cookie, expected_team) in [(&f.operator, 2), (&f.auditor, 1)] {
         let (status, blocked_preview) = f.preview(cookie).await;
         assert_eq!(status, StatusCode::OK, "{blocked_preview}");
-        let classes = blocked_preview["restrictedExportClasses"].as_array().unwrap();
+        let classes = blocked_preview["restrictedExportClasses"]
+            .as_array()
+            .unwrap();
         assert_eq!(classes.len(), 2, "{blocked_preview}");
         assert!(classes.contains(&json!("check_receipts")));
         assert!(classes.contains(&json!("document_versions")));
@@ -2196,6 +2245,13 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     let (status, conflict_body, _) = f.export(&f.operator, "operator").await;
     assert_eq!(status, StatusCode::CONFLICT);
     let conflict_json: Value = serde_json::from_slice(&conflict_body).unwrap();
-    assert_eq!(conflict_json["error"], "redacted_derivative_required", "{conflict_json}");
-    assert_eq!(conflict_json["missing"].as_array().unwrap().len(), 2, "{conflict_json}");
+    assert_eq!(
+        conflict_json["error"], "redacted_derivative_required",
+        "{conflict_json}"
+    );
+    assert_eq!(
+        conflict_json["missing"].as_array().unwrap().len(),
+        2,
+        "{conflict_json}"
+    );
 }

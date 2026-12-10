@@ -409,27 +409,24 @@ async fn collect_handoff(
     include_payloads: bool,
 ) -> Result<CollectedHandoff, AppError> {
     let mut selected = selections(
-        &mut **tx,
+        tx,
         &member.workspace_id,
         &engagement.id,
         Some(MAX_SELECTIONS as i64 + 1),
     )
     .await?;
-    let manual_selections = manual_evidence::selections(&mut **tx, &engagement).await?;
-    let prowler_evidence = prowler::selected(&mut **tx, &engagement).await?;
-    let statement_id = applicability_statement::selection_id(&mut **tx, &engagement).await?;
+    let manual_selections = manual_evidence::selections(tx, &engagement).await?;
+    let prowler_evidence = prowler::selected(tx, &engagement).await?;
+    let statement_id = applicability_statement::selection_id(tx, &engagement).await?;
     let github_window_sample = github_window_sample::read(tx, &engagement).await?;
-    let document_selections =
-        document_versions::selections(&mut **tx, &engagement, false, true).await?;
-    let mut selected_policies = policies::selected(&mut **tx, &engagement, include_payloads).await?;
-    let frozen_rosters = policy_rosters::selected_for_export(&mut **tx, &engagement).await?;
-    let mut risks = risks::selected(&mut **tx, &engagement).await?;
-    let mut internal_audits =
-        governance_records::selected_internal_audits(&mut **tx, &engagement).await?;
+    let document_selections = document_versions::selections(tx, &engagement, false, true).await?;
+    let mut selected_policies = policies::selected(tx, &engagement, include_payloads).await?;
+    let frozen_rosters = policy_rosters::selected_for_export(tx, &engagement).await?;
+    let mut risks = risks::selected(tx, &engagement).await?;
+    let mut internal_audits = governance_records::selected_internal_audits(tx, &engagement).await?;
     let mut management_reviews =
-        governance_records::selected_management_reviews(&mut **tx, &engagement).await?;
-    let mut nonconformities =
-        governance_records::selected_nonconformities(&mut **tx, &engagement).await?;
+        governance_records::selected_management_reviews(tx, &engagement).await?;
+    let mut nonconformities = governance_records::selected_nonconformities(tx, &engagement).await?;
     if include_payloads {
         crate::people::as_seen_by(crate::access::Role::Reviewer, &mut selected_policies);
         crate::people::as_seen_by(crate::access::Role::Reviewer, &mut risks);
@@ -437,8 +434,8 @@ async fn collect_handoff(
         crate::people::as_seen_by(crate::access::Role::Reviewer, &mut management_reviews);
         crate::people::as_seen_by(crate::access::Role::Reviewer, &mut nonconformities);
     }
-    let iso27001_soa = iso27001_soa::export_for_handoff(&mut **tx, &engagement).await?;
-    let risk_snapshots = risk_snapshots::selected_for_handoff(&mut **tx, &engagement).await?;
+    let iso27001_soa = iso27001_soa::export_for_handoff(tx, &engagement).await?;
+    let risk_snapshots = risk_snapshots::selected_for_handoff(tx, &engagement).await?;
     let scope_entry_count = engagement.scope_entries.as_ref().map_or(0, Vec::len);
     if selected.len()
         + manual_selections.len()
@@ -480,7 +477,7 @@ async fn collect_handoff(
         return Err(too_large());
     }
     let feedback = feedback::handoff_history(
-        &mut **tx,
+        tx,
         &member.workspace_id,
         &engagement.id,
         MAX_FEEDBACK_EVENTS + 1,
@@ -505,7 +502,7 @@ async fn collect_handoff(
                 evidence_revision_digest,
             } => {
                 let meta = selected_check_meta(
-                    &mut **tx,
+                    tx,
                     member,
                     &engagement,
                     &check_id,
@@ -532,7 +529,7 @@ async fn collect_handoff(
                 let restricted = engagement.restricts_checks() || meta.redaction_id.is_some();
                 let outcome = if restricted {
                     if let Some(resolved) = redactions::resolve_check_redaction(
-                        &mut **tx,
+                        tx,
                         &member.workspace_id,
                         &check_id,
                         &evidence_revision_digest,
@@ -626,7 +623,7 @@ async fn collect_handoff(
                 } = *payload;
 
                 let exception = check_review::exceptions::on_revision(
-                    &mut **tx,
+                    tx,
                     &member.workspace_id,
                     &check_id,
                     &evidence_revision_digest,
@@ -635,7 +632,7 @@ async fn collect_handoff(
                 .map_err(errors::database_unavailable)?
                 .map(check_review::exceptions::CheckException::for_handoff);
                 let covered_by = check_review::exceptions::coverage::covering_selected(
-                    &mut **tx,
+                    tx,
                     &member.workspace_id,
                     &check_id,
                 )
@@ -691,14 +688,9 @@ async fn collect_handoff(
                 finding_id,
                 report_id,
             } => {
-                let withdrawn = selected_report_withdrawal(
-                    &mut **tx,
-                    member,
-                    &engagement,
-                    &finding_id,
-                    &report_id,
-                )
-                .await?;
+                let withdrawn =
+                    selected_report_withdrawal(tx, member, &engagement, &finding_id, &report_id)
+                        .await?;
                 if withdrawn.withdrawn_at.is_some() {
                     omitted.withdrawn += 1;
                     if include_payloads {
@@ -716,7 +708,7 @@ async fn collect_handoff(
                     sections.reports += 1;
                     if include_payloads {
                         let mut report =
-                            selected_report(&mut **tx, member, &engagement, &finding_id, &report_id)
+                            selected_report(tx, member, &engagement, &finding_id, &report_id)
                                 .await?;
                         crate::people::as_seen_by(crate::access::Role::Reviewer, [&mut report]);
                         reports.push(HandoffReport::Active(Box::new(report)));
@@ -816,7 +808,7 @@ async fn collect_handoff(
     {
         Some(connection) => Some(
             crate::github_repositories::report(
-                &mut **tx,
+                tx,
                 &member.workspace_id,
                 connection.installation_id(),
             )
@@ -826,7 +818,7 @@ async fn collect_handoff(
         ),
         None => None,
     };
-    let audit_team = team::reviewers(&mut **tx, member, &engagement.id).await?;
+    let audit_team = team::reviewers(tx, member, &engagement.id).await?;
     let restricted_export_classes = engagement.restricted_export_classes_vec();
 
     sections.manual_evidence = count_u32(manual_selections.len());
