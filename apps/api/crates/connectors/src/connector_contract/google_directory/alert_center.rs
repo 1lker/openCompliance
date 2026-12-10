@@ -53,7 +53,7 @@ pub const ALERT_CENTER_ALERTS_TRIAGED_CATALOG: CatalogRule = CatalogRule {
         version: ALERT_CENTER_ALERTS_TRIAGED.version,
         checks: "Reads every page of Google Workspace Alert Center alerts through GET https://alertcenter.googleapis.com/v1beta1/alerts using opt-in service-account domain-wide delegation strictly scoped to https://www.googleapis.com/auth/apps.alerts. Ignores deleted alerts (deleted == true), classifies each non-deleted alert's status (NOT_STARTED, IN_PROGRESS, CLOSED) and severity (HIGH, MEDIUM, LOW, or empty), and checks that no alert at or above the minimum severity threshold remains NOT_STARTED beyond its severity's triage SLA hours (or IN_PROGRESS beyond the optional max_in_progress_hours limit) measured from createTime. Provides partial automated evidence for ISM-1228 covering Google Workspace Alert Center alerts only.",
         passes_when: "Alert Center alerts were read to the last page, the minimum severity and required per-severity triage SLA hours are configured, no alert has corrupt/future createTime or unrecognized status/severity, any open alert with empty metadata.severity is governed by an explicit operator policy, and zero non-deleted alerts at or above threshold exceed their triage SLA (or optional IN_PROGRESS limit).",
-        fails_when: "Required triage SLAs are configured and at least one non-deleted alert at or above the configured minimum severity remains NOT_STARTED older than its severity SLA hours (or IN_PROGRESS older than max_in_progress_hours when configured) measured from createTime.",
+        fails_when: "At least one non-deleted alert at or above the configured minimum severity remains NOT_STARTED older than its configured severity SLA hours (or IN_PROGRESS older than max_in_progress_hours when configured) measured from createTime.",
         insufficient_when: "Alert Center service-account domain-wide delegation is not configured on the server, the service account lacks https://www.googleapis.com/auth/apps.alerts delegation or the delegated admin lacks Alert Center view privilege (HTTP 403 / unauthorized_client), the Alert Center API is disabled, HTTP 503 quota errors persist past the exponential backoff retry budget, pagination truncates before the last page, required minimum severity or triage SLA settings are unset, an open non-deleted alert has empty metadata.severity with no operator default policy (or the operator chose insufficient-evidence), or an alert carries an unreadable status, severity, or createTime.",
     }],
 };
@@ -481,13 +481,13 @@ fn exceeds_sla_hours(
 
 fn bucket_violates(
     bucket: &SeverityBucketInputs,
-    not_started_sla_hours: u32,
+    not_started_sla_hours: Option<u32>,
     max_in_progress_hours: Option<u32>,
     finished_at: DateTime<Utc>,
 ) -> Option<bool> {
-    let not_started_overdue = match bucket.oldest_not_started_create_time {
-        Some(ts) => exceeds_sla_hours(ts, finished_at, not_started_sla_hours)?,
-        None => false,
+    let not_started_overdue = match (bucket.oldest_not_started_create_time, not_started_sla_hours) {
+        (Some(ts), Some(sla)) => exceeds_sla_hours(ts, finished_at, sla)?,
+        _ => false,
     };
     let in_progress_overdue = match (bucket.oldest_in_progress_create_time, max_in_progress_hours) {
         (Some(ts), Some(limit)) => exceeds_sla_hours(ts, finished_at, limit)?,
@@ -559,17 +559,33 @@ fn evaluate_inputs(
     }
 
     let cfg = ResolvedConfig::from_settings(settings);
+    let unreadable_gap = inputs.unreadable_alerts > 0;
     let mut blocking = Vec::new();
+    let mut empty_blocks_setting = false;
+    let mut explicit_empty_insufficient = false;
+    if inputs.empty_severity.has_open() {
+        match cfg.empty_policy {
+            None => empty_blocks_setting = true,
+            Some(EmptySeverityPolicy::InsufficientEvidence) => {
+                explicit_empty_insufficient = true;
+            }
+            Some(EmptySeverityPolicy::Exclude) | Some(EmptySeverityPolicy::TreatAs(_)) => {}
+        }
+    }
+
     let Some(min_sev) = cfg.min_severity else {
         blocking.push(MIN_SEVERITY.key);
         if cfg.high_sla.is_none() {
             blocking.push(HIGH_SEVERITY_TRIAGE_SLA_HOURS.key);
         }
+        if empty_blocks_setting {
+            blocking.push(EMPTY_SEVERITY_POLICY.key);
+        }
         return Some(EvaluationDecision {
             outcome: Outcome::InsufficientEvidence,
             blocking_settings: blocking,
-            explicit_empty_insufficient: false,
-            unreadable_gap: false,
+            explicit_empty_insufficient,
+            unreadable_gap,
         });
     };
 
@@ -582,14 +598,6 @@ fn evaluate_inputs(
     if Severity::Low.meets_threshold(min_sev) && cfg.low_sla.is_none() {
         blocking.push(LOW_SEVERITY_TRIAGE_SLA_HOURS.key);
     }
-    if !blocking.is_empty() {
-        return Some(EvaluationDecision {
-            outcome: Outcome::InsufficientEvidence,
-            blocking_settings: blocking,
-            explicit_empty_insufficient: false,
-            unreadable_gap: false,
-        });
-    }
 
     let mut any_violation = false;
     for (severity, bucket) in [
@@ -597,61 +605,51 @@ fn evaluate_inputs(
         (Severity::Medium, &inputs.medium),
         (Severity::Low, &inputs.low),
     ] {
-        if severity.meets_threshold(min_sev) {
-            let sla = cfg.sla_for(severity)?;
-            if bucket_violates(bucket, sla, cfg.max_in_progress, finished_at)? {
-                any_violation = true;
-            }
+        if severity.meets_threshold(min_sev)
+            && bucket_violates(bucket, cfg.sla_for(severity), cfg.max_in_progress, finished_at)?
+        {
+            any_violation = true;
         }
     }
 
-    let mut empty_blocks_setting = false;
-    let mut explicit_empty_insufficient = false;
-    if inputs.empty_severity.has_open() {
-        match cfg.empty_policy {
-            None => empty_blocks_setting = true,
-            Some(EmptySeverityPolicy::InsufficientEvidence) => {
-                explicit_empty_insufficient = true;
-            }
-            Some(EmptySeverityPolicy::Exclude) => {}
-            Some(EmptySeverityPolicy::TreatAs(effective)) => {
-                if effective.meets_threshold(min_sev) {
-                    let sla = cfg.sla_for(effective)?;
-                    if bucket_violates(
-                        &inputs.empty_severity,
-                        sla,
-                        cfg.max_in_progress,
-                        finished_at,
-                    )? {
-                        any_violation = true;
-                    }
-                }
-            }
-        }
+    if inputs.empty_severity.has_open()
+        && let Some(EmptySeverityPolicy::TreatAs(effective)) = cfg.empty_policy
+        && effective.meets_threshold(min_sev)
+        && bucket_violates(
+            &inputs.empty_severity,
+            cfg.sla_for(effective),
+            cfg.max_in_progress,
+            finished_at,
+        )?
+    {
+        any_violation = true;
     }
 
     if any_violation {
         return Some(EvaluationDecision {
             outcome: Outcome::Failed,
             blocking_settings: Vec::new(),
-            explicit_empty_insufficient: false,
-            unreadable_gap: inputs.unreadable_alerts > 0,
+            explicit_empty_insufficient,
+            unreadable_gap,
         });
     }
     if empty_blocks_setting {
+        blocking.push(EMPTY_SEVERITY_POLICY.key);
+    }
+    if !blocking.is_empty() {
         return Some(EvaluationDecision {
             outcome: Outcome::InsufficientEvidence,
-            blocking_settings: vec![EMPTY_SEVERITY_POLICY.key],
-            explicit_empty_insufficient: false,
-            unreadable_gap: inputs.unreadable_alerts > 0,
+            blocking_settings: blocking,
+            explicit_empty_insufficient,
+            unreadable_gap,
         });
     }
-    if explicit_empty_insufficient || inputs.unreadable_alerts > 0 {
+    if explicit_empty_insufficient || unreadable_gap {
         return Some(EvaluationDecision {
             outcome: Outcome::InsufficientEvidence,
             blocking_settings: Vec::new(),
             explicit_empty_insufficient,
-            unreadable_gap: inputs.unreadable_alerts > 0,
+            unreadable_gap,
         });
     }
     Some(EvaluationDecision {
@@ -1160,7 +1158,8 @@ pub fn alert_center_result(
             details.join(" "),
             "Open Compliance test settings".to_owned(),
         ));
-    } else if decision.explicit_empty_insufficient {
+    }
+    if decision.explicit_empty_insufficient {
         observations.push(obs(
             run,
             "evidence-gap-empty-severity".to_owned(),
