@@ -1680,5 +1680,9 @@ async fn control_catalog_rule_ids_excludes_non_prowler_connector_rules() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{aws_body}");
-    assert_eq!(aws_body["catalogRuleIds"], json!(["aws-root-mfa"]), "{aws_body}");
+    assert_eq!(
+        aws_body["catalogRuleIds"],
+        json!(["aws-root-mfa"]),
+        "{aws_body}"
+    );
 }

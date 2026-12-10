@@ -2262,7 +2262,13 @@ async fn a_pinned_document_updates_control_freshness_and_covers_a_periodic_perio
         .control("pinned-event", "event_driven", None, None, None)
         .await;
     let periodic_control = fixture
-        .control("pinned-periodic", "periodic_manual", Some("monthly"), None, None)
+        .control(
+            "pinned-periodic",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
         .await;
     assert_eq!(
         fixture.row(event_control).await["freshness"]["state"],
@@ -2297,7 +2303,10 @@ async fn a_pinned_document_updates_control_freshness_and_covers_a_periodic_perio
     .await
     .unwrap();
 
-    for (control, req) in [(event_control, "pin-event"), (periodic_control, "pin-periodic")] {
+    for (control, req) in [
+        (event_control, "pin-event"),
+        (periodic_control, "pin-periodic"),
+    ] {
         sqlx::query(
             "INSERT INTO control_document_pins
                 (workspace_id,control_id,control_revision,document_id,document_version,

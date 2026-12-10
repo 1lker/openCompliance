@@ -1005,7 +1005,10 @@ async fn example_controls_evidence_items_and_freshness_tell_one_story() {
     )
     .await;
     let access_ctrl = &items(&access_revisions, "revisions")[0];
-    assert_eq!(access_ctrl["freshness"]["state"], "current", "{access_ctrl}");
+    assert_eq!(
+        access_ctrl["freshness"]["state"], "current",
+        "{access_ctrl}"
+    );
     let access_items = get(
         &app,
         &operator,
@@ -1024,7 +1027,11 @@ async fn example_controls_evidence_items_and_freshness_tell_one_story() {
         &format!("/api/controls/{access_review}/prowler-findings"),
     )
     .await;
-    assert_eq!(access_prowler["catalogRuleIds"], json!([]), "{access_prowler}");
+    assert_eq!(
+        access_prowler["catalogRuleIds"],
+        json!([]),
+        "{access_prowler}"
+    );
 
     // Change approval control has linked GitHub checks covering its automated evidence item:
     // both the control's freshness and the automated item report current, and Prowler has no scope.
@@ -1047,5 +1054,9 @@ async fn example_controls_evidence_items_and_freshness_tell_one_story() {
         &format!("/api/controls/{change_approval}/prowler-findings"),
     )
     .await;
-    assert_eq!(change_prowler["catalogRuleIds"], json!([]), "{change_prowler}");
+    assert_eq!(
+        change_prowler["catalogRuleIds"],
+        json!([]),
+        "{change_prowler}"
+    );
 }

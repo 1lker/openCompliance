@@ -4036,6 +4036,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/evidence-items/{item}/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["linkControlEvidenceItemCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls/{id}/evidence-items/{item}/documents": {
         parameters: {
             query?: never;
@@ -10127,6 +10143,8 @@ export interface components {
         AzureDevopsAuthKind: "entra_client_secret" | "entra_client_certificate" | "entra_managed_identity" | "pat" | "delegated_token";
         AzureDevopsConnectConflictError: components["schemas"]["AzureDevopsOrganizationConflictError"] | components["schemas"]["ApiError"];
         AzureDevopsConnectRequest: {
+            /** @description Test-only loopback override; absent in production builds. */
+            apiBaseUrl?: string | null;
             /** @description Optional operator confirmation that organisation auditing policy is turned `"off"`. */
             auditingPolicyConfirmed?: string | null;
             /**
@@ -10143,6 +10161,8 @@ export interface components {
              *     verified Entra domain).
              */
             tenantId?: string | null;
+            /** @description Test-only loopback override; absent in production builds. */
+            tokenEndpointUrl?: string | null;
         };
         AzureDevopsConnectionDetails: {
             auditingPolicyConfirmed: string | null;
@@ -10563,6 +10583,8 @@ export interface components {
         BitbucketConnectRequest: {
             /** @description Optional Atlassian account email for Basic authentication with the scoped API token. */
             accountEmail?: string | null;
+            /** @description Test-only loopback origin override; absent from production builds. */
+            apiBaseUrl?: string | null;
             /** @description Bitbucket Cloud workspace slug (lowercase letters, digits, hyphens, underscores, or braced UUID). */
             bbWorkspace: string;
             /**
@@ -15801,6 +15823,11 @@ export interface components {
         EvidenceItem: components["schemas"]["EvidenceItemDefinition"] & {
             /**
              * Format: int64
+             * @description Check revisions covering the item.
+             */
+            checkCount: number;
+            /**
+             * Format: int64
              * @description Document versions linked to the item.
              */
             documentCount: number;
@@ -15810,6 +15837,7 @@ export interface components {
              */
             dueOn: string | null;
             id: string;
+            latestCheck: null | components["schemas"]["LinkedEvidenceCheck"];
             latestDocument: null | components["schemas"]["LinkedEvidenceDocument"];
             /** @description The shipped item it was attached from; absent for items the team added. */
             libraryItemId: string | null;
@@ -20389,6 +20417,10 @@ export interface components {
          * @enum {string}
          */
         LinearTicketStanding: "approved" | "retrospectively_approved" | "self_approved" | "unapproved" | "approved_after_implementation" | "approved_after_grant" | "emergency_approval_pending" | "unreadable_history" | "missing_requester" | "approver_identity_missing" | "setting_not_set";
+        LinkItemCheck: components["schemas"]["WriteBinding"] & {
+            checkId: string;
+            evidenceRevisionDigest: string;
+        };
         LinkItemDocument: components["schemas"]["WriteBinding"] & {
             documentId: string;
             /**
@@ -20450,6 +20482,24 @@ export interface components {
             controlRevision: number;
             controlTitle: string;
             id: string;
+        };
+        /**
+         * @description The newest check revision covering an item: either explicitly linked to the item, or pinned
+         *     to the control's current revision for the item's automated rule.
+         */
+        LinkedEvidenceCheck: {
+            checkId: string;
+            checkTitle: string;
+            /** Format: date-time */
+            checkedAt: string;
+            evidenceRevisionDigest: string;
+            linkId: string;
+            result: components["schemas"]["CheckStatus"];
+            /**
+             * @description Present when a script reported the linked check for a custom rule through an API token:
+             *     the result is self-reported.
+             */
+            selfReported?: components["schemas"]["SelfReportedSource"];
         };
         /** @description The newest document linked to an item. */
         LinkedEvidenceDocument: {
@@ -49226,6 +49276,98 @@ export interface operations {
                 };
             };
             /** @description The changes could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    linkControlEvidenceItemCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+                /** @description Evidence item ID */
+                item: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkItemCheck"];
+            };
+        };
+        responses: {
+            /** @description The link already recorded for this request ID or check revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceItemResponse"];
+                };
+            };
+            /** @description The exact check revision pinned to the control's current revision and linked to the item */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceItemResponse"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control, item or check unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The item was retired, the check revision changed or was tombstoned, or the request ID was reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The link could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;

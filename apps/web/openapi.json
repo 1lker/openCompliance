@@ -22522,6 +22522,127 @@
         "x-required-capability": "contribution:own_controls"
       }
     },
+    "/api/controls/{id}/evidence-items/{item}/checks": {
+      "post": {
+        "tags": [
+          "control_register::evidence_items"
+        ],
+        "operationId": "linkControlEvidenceItemCheck",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "description": "Evidence item ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkItemCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The link already recorded for this request ID or check revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceItemResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The exact check revision pinned to the control's current revision and linked to the item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceItemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control, item or check unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The item was retired, the check revision changed or was tombstoned, or the request ID was reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The link could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
     "/api/controls/{id}/evidence-items/{item}/documents": {
       "post": {
         "tags": [
@@ -63681,6 +63802,13 @@
           "organization"
         ],
         "properties": {
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
+          },
           "auditingPolicyConfirmed": {
             "type": [
               "string",
@@ -63714,6 +63842,13 @@
               "null"
             ],
             "description": "Required for deployment-configured Entra service principal authentication (GUID or\nverified Entra domain)."
+          },
+          "tokenEndpointUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
           }
         },
         "additionalProperties": false
@@ -65269,6 +65404,13 @@
               "null"
             ],
             "description": "Optional Atlassian account email for Basic authentication with the scoped API token."
+          },
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback origin override; absent from production builds."
           },
           "bbWorkspace": {
             "type": "string",
@@ -84872,10 +85014,17 @@
               "dueOn",
               "latestDocument",
               "documentCount",
+              "latestCheck",
+              "checkCount",
               "revisedBy",
               "revisedAt"
             ],
             "properties": {
+              "checkCount": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Check revisions covering the item."
+              },
               "documentCount": {
                 "type": "integer",
                 "format": "int64",
@@ -84891,6 +85040,16 @@
               },
               "id": {
                 "type": "string"
+              },
+              "latestCheck": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/LinkedEvidenceCheck"
+                  }
+                ]
               },
               "latestDocument": {
                 "oneOf": [
@@ -101240,6 +101399,28 @@
           "setting_not_set"
         ]
       },
+      "LinkItemCheck": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "checkId",
+              "evidenceRevisionDigest"
+            ],
+            "properties": {
+              "checkId": {
+                "type": "string"
+              },
+              "evidenceRevisionDigest": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
       "LinkItemDocument": {
         "allOf": [
           {
@@ -101450,6 +101631,43 @@
           },
           "id": {
             "type": "string"
+          }
+        }
+      },
+      "LinkedEvidenceCheck": {
+        "type": "object",
+        "description": "The newest check revision covering an item: either explicitly linked to the item, or pinned\nto the control's current revision for the item's automated rule.",
+        "required": [
+          "linkId",
+          "checkId",
+          "checkTitle",
+          "result",
+          "checkedAt",
+          "evidenceRevisionDigest"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkTitle": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "evidenceRevisionDigest": {
+            "type": "string"
+          },
+          "linkId": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "selfReported": {
+            "$ref": "#/components/schemas/SelfReportedSource",
+            "description": "Present when a script reported the linked check for a custom rule through an API token:\nthe result is self-reported."
           }
         }
       },

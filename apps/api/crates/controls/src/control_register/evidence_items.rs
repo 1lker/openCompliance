@@ -301,7 +301,9 @@ impl ItemRow {
         let latest_document = self.latest_document.map(|DbJson(document)| document);
         let latest_check = self.latest_check.map(|DbJson(check)| check);
         let latest_evidence_on = [
-            latest_document.as_ref().map(|document| document.evidence_on),
+            latest_document
+                .as_ref()
+                .map(|document| document.evidence_on),
             latest_check
                 .as_ref()
                 .map(|check| check.checked_at.date_naive()),
