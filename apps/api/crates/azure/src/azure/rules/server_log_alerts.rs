@@ -2884,9 +2884,11 @@ mod tests {
         assert_eq!(PARAMETER_INPUTS[0].input.bounds, None);
         assert_eq!(PARAMETER_INPUTS[0].input.options, SYSLOG_FACILITIES);
         for &facility in SYSLOG_FACILITIES {
-            assert!(REQUIRED_LINUX_SYSLOG_FACILITIES.accepts(&SettingValue::Names {
-                names: vec![facility.to_owned()],
-            }));
+            assert!(
+                REQUIRED_LINUX_SYSLOG_FACILITIES.accepts(&SettingValue::Names {
+                    names: vec![facility.to_owned()],
+                })
+            );
         }
 
         // Tampered replay (forged outcome re-addressed with matching digest) must be refused!
