@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { ScopeRegisterEntry } from "../src/program-scope/transport";
+import type { Vulnerability, VulnerabilitySummary } from "../src/vulnerabilities/types";
 import { scanAccessibility } from "./support/accessibility";
 import { waitForFiniteAnimations } from "./support/animations";
 import { releasedTeam } from "./support/auditTeam";
@@ -1124,4 +1125,557 @@ test("scrolling InfoDrawer content is reachable and scrollable by keyboard at 36
 
   const drawer = page.getByRole("dialog", { name: "SPF record published" });
   await expectScrollableDrawerKeyboardAccessible(page, drawer, "Email domain ResultDrawer InfoDrawer");
+});
+
+test("StatementPeek Export statement dialog, running export, and ready file survive crossing 640 px", { tag: "@webkit" }, async ({ page }) => {
+  type StatementHeader = components["schemas"]["StatementHeader"];
+  type StatementEntry = components["schemas"]["StatementEntry"];
+
+  const statementTimestamp = "2026-12-03T11:12:13.123456Z";
+  const statement: StatementHeader = {
+    id: "48",
+    title: "Operating scope statement",
+    entryCount: 1,
+    createdAt: statementTimestamp,
+    createdByMemberId: operator.memberId,
+    createdBy: priya,
+  };
+  const statementEntries: StatementEntry[] = [{
+    controlId: "12",
+    controlRevision: 2,
+    controlTitle: control.title,
+    controlScope: control.scope,
+    applicability: "applicable",
+    controlApplicabilityRationale: null,
+    rationale: null,
+    implementationStatus: "implemented",
+    frameworkCitations: [{ id: "19", framework: "soc2", edition: "2017", referenceCode: "CC6.1" }],
+  }];
+  const { createdBy: _author, ...exportedStatement } = statement;
+  const expectedFilename = `applicability-statement-${statement.id}.json`;
+  const exportBytes = `${JSON.stringify({ formatVersion: 1, statement: exportedStatement, entries: statementEntries }, null, 2)}\n`;
+
+  let markExportRequested!: () => void;
+  const exportRequested = new Promise<void>((resolve) => {
+    markExportRequested = resolve;
+  });
+  let releaseExport!: () => void;
+  const exportGate = new Promise<void>((resolve) => {
+    releaseExport = resolve;
+  });
+  let exportAborted = false;
+  page.on("requestfailed", (request) => {
+    if (request.url().includes(`/api/program/applicability-statements/${statement.id}/export`)) {
+      exportAborted = true;
+    }
+  });
+
+  await mockSession(page);
+  await page.route(/\/api\/program\/applicability-statements(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, statements: [statement], nextBefore: null } }));
+  await page.route(`**/api/program/applicability-statements/${statement.id}`, (route) =>
+    route.fulfill({ json: { access: operator, statement, entries: statementEntries, nextBefore: null } }));
+  await page.route(`**/api/program/applicability-statements/${statement.id}/export`, async (route) => {
+    markExportRequested();
+    await exportGate;
+    await route.fulfill({
+      status: 200,
+      headers: {
+        "content-type": "application/json",
+        "content-disposition": `attachment; filename=${expectedFilename}`,
+      },
+      body: exportBytes,
+    });
+  });
+
+  await page.setViewportSize({ width: 768, height: 800 });
+  await page.goto(`/applicability-statements?peek=statement%3A${statement.id}`);
+  const statementPeek = page.getByRole("dialog", { name: statement.title, exact: true });
+  await expect(statementPeek).toBeVisible();
+  await waitForFiniteAnimations(page);
+  const peekFooter = statementPeek.locator(".oc-actions").last();
+  await expect.poll(() => actionDomLabels(peekFooter)).toEqual(["Open full record", "Export statement"]);
+
+  await peekFooter.getByRole("button", { name: "Export statement", exact: true }).click();
+  const exportDialog = page.getByRole("dialog", { name: "Export statement" });
+  await expect(exportDialog).toBeVisible();
+  await waitForFiniteAnimations(page);
+  const exportFooter = exportDialog.locator(".oc-actions");
+  await expect.poll(() => actionDomLabels(exportFooter)).toEqual(["Cancel", "Download JSON"]);
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect.poll(() => actionDomLabels(exportFooter)).toEqual(["Download JSON", "Cancel"]);
+  await expect.poll(() => actionDomLabels(peekFooter)).toEqual(["Export statement", "Open full record"]);
+  await expect(exportDialog).toBeVisible();
+
+  await page.setViewportSize({ width: 768, height: 800 });
+  await expect.poll(() => actionDomLabels(exportFooter)).toEqual(["Cancel", "Download JSON"]);
+  await expect.poll(() => actionDomLabels(peekFooter)).toEqual(["Open full record", "Export statement"]);
+  await expect(exportDialog).toBeVisible();
+
+  // Start export, resize 768 -> 360 while in flight, finish export, then resize 360 -> 768 with ready file.
+  const downloadPromise = page.waitForEvent("download");
+  await exportFooter.getByRole("button", { name: "Download JSON", exact: true }).click();
+  await exportRequested;
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect.poll(() => actionDomLabels(exportFooter)).toEqual([expect.stringContaining("Download JSON"), "Cancel"]);
+  await expect(exportDialog).toBeVisible();
+  expect(exportAborted, "in-flight statement export must not abort across 640 px").toBe(false);
+
+  releaseExport();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe(expectedFilename);
+
+  const readyLink = exportDialog.getByRole("link", { name: `Download ${expectedFilename}`, exact: true });
+  await expect(readyLink).toBeVisible();
+  const readyHrefBefore = await readyLink.getAttribute("href");
+  expect(readyHrefBefore).toMatch(/^blob:/);
+
+  await page.setViewportSize({ width: 768, height: 800 });
+  await expect.poll(() => actionDomLabels(peekFooter)).toEqual(["Open full record", "Export statement"]);
+  await expect(exportDialog).toBeVisible();
+  await expect(readyLink).toBeVisible();
+  expect(await readyLink.getAttribute("href")).toBe(readyHrefBefore);
+
+  await exportDialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(exportDialog).toBeHidden();
+});
+
+test("RetireScopeDialog and FormDrawer keep focus and button identity on Cancel when resizing across 640 px", { tag: "@webkit" }, async ({ page }) => {
+  await mockSession(page);
+  await mockScopeRoutes(page);
+
+  // 1. RetireScopeDialog (custom children footer): focus and DOM node identity survive 768 -> 360 -> 768.
+  await page.setViewportSize({ width: 768, height: 800 });
+  await page.goto("/program-scope?entry=22");
+  const scopePeek = page.getByRole("dialog", { name: scopeEntry.name, exact: true });
+  await expect(scopePeek).toBeVisible();
+  await waitForFiniteAnimations(page);
+  await scopePeek.getByRole("button", { name: `More actions for ${scopeEntry.name}` }).click();
+  await page.getByRole("menuitem", { name: /Retire entry/ }).click();
+
+  const retireDialog = page.getByRole("dialog", { name: `Retire ${scopeEntry.name}?` });
+  await expect(retireDialog).toBeVisible();
+  await waitForFiniteAnimations(page);
+  const retireFooter = retireDialog.locator(".oc-actions");
+  const retireCancel = retireFooter.getByRole("button", { name: "Cancel", exact: true });
+  const retireConfirm = retireFooter.getByRole("button", { name: "Retire entry", exact: true });
+  await expect(retireCancel).toBeFocused();
+  await expect.poll(() => actionDomLabels(retireFooter)).toEqual(["Cancel", "Retire entry"]);
+
+  const retireCancelHandle = await retireCancel.elementHandle();
+  const retireConfirmHandle = await retireConfirm.elementHandle();
+  expect(retireCancelHandle).not.toBeNull();
+  expect(retireConfirmHandle).not.toBeNull();
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect.poll(() => actionDomLabels(retireFooter)).toEqual(["Retire entry", "Cancel"]);
+  await expect(retireCancel, "Cancel stays focused when RetireScopeDialog shrinks below 640 px").toBeFocused();
+  expect(await page.evaluate((el) => document.activeElement === el, retireCancelHandle!)).toBe(true);
+  expect(await retireCancel.evaluate((node, orig) => node === orig, retireCancelHandle!)).toBe(true);
+  expect(await retireConfirm.evaluate((node, orig) => node === orig, retireConfirmHandle!)).toBe(true);
+
+  await page.setViewportSize({ width: 768, height: 800 });
+  await expect.poll(() => actionDomLabels(retireFooter)).toEqual(["Cancel", "Retire entry"]);
+  await expect(retireCancel, "Cancel stays focused when RetireScopeDialog widens past 640 px").toBeFocused();
+  expect(await page.evaluate((el) => document.activeElement === el, retireCancelHandle!)).toBe(true);
+  expect(await retireCancel.evaluate((node, orig) => node === orig, retireCancelHandle!)).toBe(true);
+  expect(await retireConfirm.evaluate((node, orig) => node === orig, retireConfirmHandle!)).toBe(true);
+
+  await retireConfirm.focus();
+  await expect(retireConfirm).toBeFocused();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect.poll(() => actionDomLabels(retireFooter)).toEqual(["Retire entry", "Cancel"]);
+  await expect(retireConfirm, "Destructive action stays focused when shrinking below 640 px").toBeFocused();
+  await page.setViewportSize({ width: 768, height: 800 });
+  await expect.poll(() => actionDomLabels(retireFooter)).toEqual(["Cancel", "Retire entry"]);
+  await expect(retireConfirm, "Destructive action stays focused when widening past 640 px").toBeFocused();
+
+  await retireCancelHandle!.dispose();
+  await retireConfirmHandle!.dispose();
+  await retireCancel.click();
+  await expect(retireDialog).toBeHidden();
+
+  // 2. FormDrawer (structured mode): focusing Cancel and crossing 640 px keeps focus on the same Cancel button.
+  await page.setViewportSize({ width: 768, height: 800 });
+  await page.goto("/program-scope");
+  await page.getByRole("button", { name: "Add scope entry", exact: true }).click();
+  const formDrawer = page.getByRole("dialog", { name: "Add scope entry", exact: true });
+  await expect(formDrawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+  const drawerFooter = formDrawer.locator(".oc-actions");
+  const drawerCancel = drawerFooter.getByRole("button", { name: "Cancel", exact: true });
+  const drawerSave = drawerFooter.getByRole("button", { name: "Save scope entry", exact: true });
+  await expect.poll(() => actionDomLabels(drawerFooter)).toEqual(["Cancel", "Save scope entry"]);
+
+  await drawerCancel.focus();
+  await expect(drawerCancel).toBeFocused();
+  const drawerCancelHandle = await drawerCancel.elementHandle();
+  const drawerSaveHandle = await drawerSave.elementHandle();
+  expect(drawerCancelHandle).not.toBeNull();
+  expect(drawerSaveHandle).not.toBeNull();
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect.poll(() => actionDomLabels(drawerFooter)).toEqual(["Save scope entry", "Cancel"]);
+  await expect(drawerCancel, "Cancel stays focused when FormDrawer shrinks below 640 px").toBeFocused();
+  expect(await page.evaluate((el) => document.activeElement === el, drawerCancelHandle!)).toBe(true);
+  expect(await drawerCancel.evaluate((node, orig) => node === orig, drawerCancelHandle!)).toBe(true);
+  expect(await drawerSave.evaluate((node, orig) => node === orig, drawerSaveHandle!)).toBe(true);
+
+  await page.setViewportSize({ width: 768, height: 800 });
+  await expect.poll(() => actionDomLabels(drawerFooter)).toEqual(["Cancel", "Save scope entry"]);
+  await expect(drawerCancel, "Cancel stays focused when FormDrawer widens past 640 px").toBeFocused();
+  expect(await page.evaluate((el) => document.activeElement === el, drawerCancelHandle!)).toBe(true);
+  expect(await drawerCancel.evaluate((node, orig) => node === orig, drawerCancelHandle!)).toBe(true);
+  expect(await drawerSave.evaluate((node, orig) => node === orig, drawerSaveHandle!)).toBe(true);
+
+  await drawerCancelHandle!.dispose();
+  await drawerSaveHandle!.dispose();
+  await drawerCancel.click();
+  await expect(formDrawer).toBeHidden();
+});
+
+test("VendorRecord nested Review questionnaire and More actions group stays on one row at 360 px after tier is set", { tag: "@narrow" }, async ({ page }) => {
+  const viewportWidth = page.viewportSize()?.width ?? 1440;
+  const tieringWithQuestions: Tiering = {
+    ...vendorTiering,
+    questions: [
+      {
+        id: "system_access",
+        text: "Does the vendor get access to your systems or networks?",
+        source: "ISO/IEC 27001:2022 A.5.19",
+        options: [
+          { id: "no", label: "No system access", tier: "low" },
+          { id: "yes", label: "Has system access", tier: "medium" },
+        ],
+      },
+      {
+        id: "operational_criticality",
+        text: "Would an outage stop core operations?",
+        source: "ISO/IEC 27001:2022 A.5.30",
+        options: [
+          { id: "low", label: "No operational impact", tier: "low" },
+          { id: "high", label: "Stops core operations", tier: "high" },
+        ],
+      },
+    ],
+  };
+
+  let currentVendor: Vendor = {
+    ...payrollVendor,
+    id: "19",
+    name: "Untiered Relay",
+    status: "proposed",
+    tier: null,
+    tierAnswers: null,
+    tierAssessedOn: null,
+    lastReviewedOn: null,
+    nextReviewOn: null,
+    reviewState: "not_scheduled",
+    certificateState: "no_certificate",
+    certificateName: null,
+    certificateExpiresOn: null,
+    approvedOn: null,
+    approvedByMemberId: null,
+    approvedBy: null,
+    approvalConditions: null,
+    change: "created",
+    revision: 1,
+  };
+  let releaseReload!: () => void;
+  const reloadGate = new Promise<void>((resolve) => {
+    releaseReload = resolve;
+  });
+  let detailCalls = 0;
+
+  await mockSession(page);
+  await page.route(`**/api/vendors/${currentVendor.id}`, async (route) => {
+    detailCalls += 1;
+    // Wait until TierDrawer finishes exiting before returning the tiered record so no exit-transition
+    // re-render masks an inner unstretched <Actions> wiping data-oc-inline-with-compact.
+    if (detailCalls >= 2) await reloadGate;
+    await route.fulfill({
+      json: {
+        access: operator,
+        tiering: tieringWithQuestions,
+        vendor: currentVendor,
+        reviews: [],
+        revisions: [currentVendor],
+        revisionsNextBefore: null,
+      } satisfies VendorDetail,
+    });
+  });
+  await page.route(`**/api/vendors/${currentVendor.id}/tier`, (route) => {
+    const body = route.request().postDataJSON() as { answers: Record<string, string> };
+    currentVendor = {
+      ...currentVendor,
+      tier: "high",
+      tierAnswers: body.answers,
+      tierAssessedOn: "2026-12-10",
+      change: "tiered",
+      revision: 2,
+    };
+    return route.fulfill({ status: 201, json: { access: operator, vendor: currentVendor } });
+  });
+
+  await page.goto(`/?view=vendors&vendor=${currentVendor.id}`);
+  const vendorHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: currentVendor.name }) });
+  await expect(vendorHeader.getByRole("button", { name: "Answer tier questions", exact: true })).toBeVisible();
+  await expect(vendorHeader.getByRole("button", { name: "Review questionnaire", exact: true })).toHaveCount(0);
+
+  await vendorHeader.getByRole("button", { name: "Answer tier questions", exact: true }).click();
+  const tierDrawer = page.getByRole("dialog", { name: "Answer tier questions", exact: true });
+  await expect(tierDrawer).toBeVisible();
+  await tierDrawer.getByRole("radio", { name: "Has system access", exact: true }).check();
+  await tierDrawer.getByRole("radio", { name: "Stops core operations", exact: true }).check();
+  await tierDrawer.getByRole("button", { name: "Set tier", exact: true }).click();
+  await expect(tierDrawer).toBeHidden();
+  await waitForFiniteAnimations(page);
+
+  const outerVendorActions = vendorHeader.locator(".oc-actions-stretched");
+  if (viewportWidth < 640) {
+    await outerVendorActions.evaluate((outerEl) => {
+      const holder = outerEl as HTMLElement & { __ocNestedWipes?: number; __ocWipeObs?: MutationObserver };
+      holder.__ocNestedWipes = 0;
+      const obs = new MutationObserver((records) => {
+        for (const record of records) {
+          if (
+            record.target !== outerEl
+            && record.target instanceof Element
+            && record.target.classList.contains("oc-actions")
+            && record.oldValue === "true"
+          ) {
+            holder.__ocNestedWipes = (holder.__ocNestedWipes ?? 0) + 1;
+          }
+        }
+      });
+      obs.observe(outerEl, {
+        subtree: true,
+        attributes: true,
+        attributeOldValue: true,
+        attributeFilter: ["data-oc-inline-with-compact"],
+      });
+      holder.__ocWipeObs = obs;
+    });
+  }
+  releaseReload();
+
+  const reviewQuestionnaireBtn = vendorHeader.getByRole("button", { name: "Review questionnaire", exact: true });
+  const vendorMoreBtn = vendorHeader.getByRole("button", { name: `More actions for ${currentVendor.name}`, exact: true });
+  await expect(reviewQuestionnaireBtn).toBeVisible();
+  await expect(vendorMoreBtn).toBeVisible();
+
+  const nestedVendorActions = vendorHeader.locator(".oc-actions .oc-actions");
+  await expect(nestedVendorActions).toHaveCount(1);
+  if (viewportWidth < 640) {
+    await expect(nestedVendorActions).toHaveAttribute("data-oc-inline-with-compact", "true");
+    const nestedWipes = await outerVendorActions.evaluate((outerEl) => {
+      const holder = outerEl as HTMLElement & { __ocNestedWipes?: number; __ocWipeObs?: MutationObserver };
+      holder.__ocWipeObs?.disconnect();
+      return holder.__ocNestedWipes ?? 0;
+    });
+    expect(nestedWipes, "nested unstretched Actions must never wipe parent-owned data-oc-inline-with-compact").toBe(0);
+    await expectRowWithMoreMenu(
+      nestedVendorActions,
+      [reviewQuestionnaireBtn],
+      vendorMoreBtn,
+      ["Review questionnaire", `More actions for ${currentVendor.name}`],
+      viewportWidth,
+      "VendorRecord nested header group after setting tier",
+    );
+  }
+});
+
+test("Vulnerabilities header recovers from list unavailable and typing in a FormDrawer leaves Actions observer stable at 360 px", { tag: "@narrow" }, async ({ page }) => {
+  const viewportWidth = page.viewportSize()?.width ?? 1440;
+  const vulnFinding: Vulnerability = {
+    id: "101",
+    source: "scanner_import",
+    title: "OpenSSL TLS heap overflow in payments gateway",
+    description: "Scanner detected an unpatched OpenSSL library on the payments gateway container image.",
+    affectedScopeId: "22",
+    affectedScope: { id: "22", kind: "environment", name: "Production" },
+    severity: "high",
+    severityScale: "cvss_v3",
+    cvssScore: 8.1,
+    cvssVector: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    foundAt: "2026-11-01",
+    dueDate: "2026-12-01",
+    policyDaysAtRecording: 30,
+    ownerMemberId: priya.id,
+    owner: priya,
+    ownerActive: true,
+    status: "open",
+    timeliness: "open_past_due",
+    closedTimeliness: null,
+    everClosedLate: false,
+    closedAt: null,
+    closedByMemberId: null,
+    closedBy: null,
+    closureEvidenceNote: null,
+    closureEvidenceReference: null,
+    closureEvidenceDocumentId: null,
+    closureEvidenceDocumentTitle: null,
+    closureScanBatchId: null,
+    references: ["CVE-2026-41001"],
+    scannerName: "Trivy",
+    externalKey: "trivy:payments-api:CVE-2026-41001",
+    importBatchId: "batch-7",
+    acceptance: null,
+    acceptanceExpired: false,
+    falsePositiveProposal: null,
+    createdAt: "2026-11-01T09:00:00Z",
+    createdByMemberId: priya.id,
+    createdBy: priya,
+    updatedAt: "2026-11-01T09:00:00Z",
+    updatedByMemberId: priya.id,
+    updatedBy: priya,
+  };
+  const vulnSummary: VulnerabilitySummary = {
+    total: 1,
+    open: 1,
+    inProgress: 0,
+    openPastDue: 1,
+    fixedOnTime: 0,
+    fixedLate: 0,
+    accepted: 0,
+    falsePositive: 0,
+  };
+  let vulnCalls = 0;
+
+  await mockSession(page);
+  await mockScopeRoutes(page);
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) => {
+    vulnCalls += 1;
+    if (vulnCalls === 1) {
+      return route.fulfill({
+        json: {
+          access: { ...operator, workspaceId: "stale-workspace" },
+          vulnerabilities: [],
+          nextBefore: null,
+          summary: vulnSummary,
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        vulnerabilities: [vulnFinding],
+        nextBefore: null,
+        summary: vulnSummary,
+      },
+    });
+  });
+
+  // 1. Vulnerabilities header recovers from list.unavailable and keeps [Add vulnerability][More actions] on one row.
+  await page.goto("/vulnerabilities");
+  const vulnHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Vulnerabilities" }) });
+  const addVulnBtn = vulnHeader.getByRole("button", { name: "Add vulnerability", exact: true });
+  const vulnMoreBtn = vulnHeader.getByRole("button", { name: "More vulnerability register actions", exact: true });
+  await expect(addVulnBtn).toBeVisible();
+  await expect(vulnMoreBtn).toBeVisible();
+  expect(vulnCalls).toBeGreaterThanOrEqual(2);
+
+  if (viewportWidth < 640) {
+    const nestedVulnActions = vulnHeader.locator(".oc-actions .oc-actions").filter({
+      has: page.getByRole("button", { name: "Add vulnerability", exact: true }),
+    });
+    await expect(nestedVulnActions).toHaveAttribute("data-oc-inline-with-compact", "true");
+    await expectRowWithMoreMenu(
+      nestedVulnActions,
+      [addVulnBtn],
+      vulnMoreBtn,
+      ["Add vulnerability", "More vulnerability register actions"],
+      viewportWidth,
+      "Vulnerabilities header after list.unavailable recovery",
+    );
+
+    // Also prove dynamically mounting nested <Actions> inside a stretched header across 768 -> 360.
+    await page.setViewportSize({ width: 768, height: 800 });
+    await expect(vulnHeader.locator(".oc-actions .oc-actions")).toHaveCount(0);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await expect(nestedVulnActions).toHaveAttribute("data-oc-inline-with-compact", "true");
+    await expectRowWithMoreMenu(
+      nestedVulnActions,
+      [addVulnBtn],
+      vulnMoreBtn,
+      ["Add vulnerability", "More vulnerability register actions"],
+      360,
+      "Vulnerabilities header after dynamic narrow mount",
+    );
+
+    // Typing in the register search re-renders the header without churning data-oc-inline-with-compact.
+    await nestedVulnActions.evaluate((el) => {
+      const target = el as HTMLElement & { __ocAttrMutations?: number; __ocAttrObserver?: MutationObserver };
+      target.__ocAttrMutations = 0;
+      const obs = new MutationObserver((records) => {
+        target.__ocAttrMutations = (target.__ocAttrMutations ?? 0) + records.length;
+      });
+      obs.observe(el, { attributes: true, attributeFilter: ["data-oc-inline-with-compact"] });
+      target.__ocAttrObserver = obs;
+    });
+    const searchInput = page.getByRole("searchbox", { name: "Search", exact: true });
+    await searchInput.click();
+    await searchInput.pressSequentially("tls");
+    await expect(searchInput).toHaveValue("tls");
+    const vulnAttrMutations = await nestedVulnActions.evaluate((el) => {
+      const target = el as HTMLElement & { __ocAttrMutations?: number; __ocAttrObserver?: MutationObserver };
+      target.__ocAttrObserver?.disconnect();
+      return target.__ocAttrMutations ?? 0;
+    });
+    expect(vulnAttrMutations, "parent re-renders must not churn data-oc-inline-with-compact").toBe(0);
+    await expect(nestedVulnActions).toHaveAttribute("data-oc-inline-with-compact", "true");
+
+    // 2. Typing in a FormDrawer leaves the footer Actions observer and attribute stable.
+    await page.goto("/program-scope");
+    await page.getByRole("button", { name: "Add scope entry", exact: true }).click();
+    const formDrawer = page.getByRole("dialog", { name: "Add scope entry", exact: true });
+    await expect(formDrawer).toBeVisible();
+    await waitForFiniteAnimations(page);
+    const drawerFooter = formDrawer.locator(".oc-actions-stretched");
+    await expect(drawerFooter).toBeVisible();
+
+    await drawerFooter.evaluate((footerEl) => {
+      const state = { observeCalls: 0, attrCalls: 0, restore: () => {} };
+      const origObserve = MutationObserver.prototype.observe;
+      const origSetAttr = Element.prototype.setAttribute;
+      const origRemoveAttr = Element.prototype.removeAttribute;
+      MutationObserver.prototype.observe = function (target, options) {
+        if (target === footerEl) state.observeCalls += 1;
+        return origObserve.call(this, target, options);
+      };
+      Element.prototype.setAttribute = function (name, value) {
+        if (this === footerEl && name === "data-oc-inline-with-compact") state.attrCalls += 1;
+        return origSetAttr.call(this, name, value);
+      };
+      Element.prototype.removeAttribute = function (name) {
+        if (this === footerEl && name === "data-oc-inline-with-compact") state.attrCalls += 1;
+        return origRemoveAttr.call(this, name);
+      };
+      state.restore = () => {
+        MutationObserver.prototype.observe = origObserve;
+        Element.prototype.setAttribute = origSetAttr;
+        Element.prototype.removeAttribute = origRemoveAttr;
+      };
+      (footerEl as HTMLElement & { __ocSpy?: typeof state }).__ocSpy = state;
+    });
+
+    const nameInput = formDrawer.getByRole("textbox", { name: "Name" });
+    await nameInput.click();
+    await nameInput.pressSequentially("Staging");
+    await expect(nameInput).toHaveValue("Staging");
+
+    const spyResult = await drawerFooter.evaluate((footerEl) => {
+      const holder = footerEl as HTMLElement & {
+        __ocSpy?: { observeCalls: number; attrCalls: number; restore: () => void };
+      };
+      const spy = holder.__ocSpy;
+      spy?.restore();
+      delete holder.__ocSpy;
+      return { observeCalls: spy?.observeCalls ?? -1, attrCalls: spy?.attrCalls ?? -1 };
+    });
+    expect(spyResult.observeCalls, "typing in FormDrawer must not recreate Actions MutationObserver").toBe(0);
+    expect(spyResult.attrCalls, "typing in FormDrawer must not churn data-oc-inline-with-compact").toBe(0);
+  }
 });
