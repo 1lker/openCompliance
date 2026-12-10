@@ -85,6 +85,21 @@ pub(super) fn healthy_settings() -> EssentialEightSettings {
         .with_cw_app_control_event_window_hours(24)
         .with_s3_backup_buckets(&[BACKUP_BUCKET])
         .with_s3_object_lock_min_retention_days(30)
+        .with_cloudtrail_log_admin_principals(&[&admin_arn])
+        .with_cloudtrail_min_retention_days(90)
+        .with_cw_security_log_group_prefixes(&[super::CLOUDTRAIL_LOG_GROUP])
+        .with_cw_log_group_min_retention_days(90)
+        .with_cw_log_group_allow_never_expire(false)
+        .with_cw_log_admin_principals(&[&admin_arn])
+        .with_server_log_groups(&[super::SERVER_LOG_GROUP])
+        .with_siem_destination_arns(&[
+            "arn:aws:firehose:us-east-1:111122223333:deliverystream/central-siem*",
+            "arn:aws:firehose:eu-west-1:111122223333:deliverystream/central-siem*",
+        ])
+        .with_triage_min_severity("medium")
+        .with_critical_triage_sla_hours(4)
+        .with_high_triage_sla_hours(24)
+        .with_medium_triage_sla_hours(72)
 }
 
 async fn evaluated_with(
@@ -218,6 +233,8 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
         r.clone(),
         Ok(InspectorConfiguration {
             ecr_rescan_duration: Some("LIFETIME".to_owned()),
+            ec2_scan_mode: Some("EC2_HYBRID".to_owned()),
+            ec2_scan_mode_status: Some("SUCCESS".to_owned()),
         }),
     );
     fake.inspector_coverage.insert(
@@ -415,10 +432,37 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
     );
     fake.log_groups.insert(
         (r.clone(), None),
-        page(vec![LogGroup {
-            name: CW_LOG_GROUP.to_owned(),
-            retention_days: Some(90),
-        }]),
+        page(vec![
+            LogGroup {
+                name: CW_LOG_GROUP.to_owned(),
+                arn: Some(format!(
+                    "arn:aws:logs:{r}:{ACCOUNT}:log-group:{CW_LOG_GROUP}:*"
+                )),
+                retention_days: Some(90),
+                deletion_protection_enabled: Some(true),
+                kms_key_id: Some(KMS_KEY_ARN.to_owned()),
+            },
+            LogGroup {
+                name: super::CLOUDTRAIL_LOG_GROUP.to_owned(),
+                arn: Some(format!(
+                    "arn:aws:logs:{r}:{ACCOUNT}:log-group:{}:*",
+                    super::CLOUDTRAIL_LOG_GROUP
+                )),
+                retention_days: Some(90),
+                deletion_protection_enabled: Some(true),
+                kms_key_id: Some(KMS_KEY_ARN.to_owned()),
+            },
+            LogGroup {
+                name: super::SERVER_LOG_GROUP.to_owned(),
+                arn: Some(format!(
+                    "arn:aws:logs:{r}:{ACCOUNT}:log-group:{}:*",
+                    super::SERVER_LOG_GROUP
+                )),
+                retention_days: Some(90),
+                deletion_protection_enabled: Some(true),
+                kms_key_id: Some(KMS_KEY_ARN.to_owned()),
+            },
+        ]),
     );
     fake.has_log_events.insert(
         (r.clone(), CW_LOG_GROUP.to_owned(), None),
@@ -473,6 +517,8 @@ pub(super) fn failing_account(fake: &mut Fake) {
         US.to_owned(),
         Ok(InspectorConfiguration {
             ecr_rescan_duration: Some("SCAN_ON_PUSH".to_owned()),
+            ec2_scan_mode: Some("EC2_HYBRID".to_owned()),
+            ec2_scan_mode_status: Some("SUCCESS".to_owned()),
         }),
     );
 
@@ -1187,16 +1233,22 @@ fn removed_essential_eight_env_vars_are_ignored_while_baseline_password_policy_e
 
 #[test]
 fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
-    assert_eq!(rules::ALL.len(), 59);
+    assert_eq!(rules::ALL.len(), 65);
     let v1_only = [
         rules::CATALOG_INSPECTOR_VULNERABILITY_SLA,
-        rules::CATALOG_INSPECTOR_SCANNING_COVERAGE,
         rules::CATALOG_SSM_WINDOWS_FEATURE_INVENTORY,
         rules::CATALOG_SSM_OS_RELEASE_CURRENCY,
         rules::CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+        rules::CATALOG_ACCOUNT_SECURITY_CONTACT,
+        rules::CATALOG_CLOUDTRAIL_LOG_PROTECTION,
+        rules::CATALOG_CLOUDWATCH_LOG_GROUP_PROTECTION,
+        rules::CATALOG_CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
+        rules::CATALOG_GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
+        rules::CATALOG_SECURITY_FINDINGS_TIMELY_TRIAGE,
     ];
     let parameterized = [
         rules::CATALOG_BACKUP_VAULT_ACCESS_CONTROLS,
+        rules::CATALOG_INSPECTOR_SCANNING_COVERAGE,
         rules::CATALOG_SSM_APP_CONTROL_COMPLIANCE,
         rules::CATALOG_SSM_OS_VERSION_AND_EOL,
         rules::CATALOG_BACKUP_PLAN_COVERAGE_AND_JOBS,
@@ -1255,9 +1307,9 @@ fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
         }
     }
 
-    assert_eq!(replayable_v1_rules().len(), 9);
-    assert_eq!(rule_parameters().len(), 10);
-    assert_eq!(replay_judges().len(), 10);
+    assert_eq!(replayable_v1_rules().len(), 10);
+    assert_eq!(rule_parameters().len(), 16);
+    assert_eq!(replay_judges().len(), 16);
     for exported in parameterized {
         assert!(
             replayable_v1_rules()
@@ -1280,6 +1332,40 @@ fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
                     && judge.rule_version == exported.rule.version),
             "missing Judge for {}@2",
             exported.rule.id
+        );
+    }
+
+    let parameterized_v1 = [
+        rules::CATALOG_SSM_OS_RELEASE_CURRENCY,
+        rules::CATALOG_ACCOUNT_SECURITY_CONTACT,
+        rules::CATALOG_CLOUDTRAIL_LOG_PROTECTION,
+        rules::CATALOG_CLOUDWATCH_LOG_GROUP_PROTECTION,
+        rules::CATALOG_CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
+        rules::CATALOG_SECURITY_FINDINGS_TIMELY_TRIAGE,
+    ];
+    assert_eq!(
+        parameterized.len() + parameterized_v1.len(),
+        rule_parameters().len()
+    );
+    assert_eq!(
+        parameterized.len() + parameterized_v1.len(),
+        replay_judges().len()
+    );
+    for exported in parameterized_v1 {
+        assert!(
+            rule_parameters()
+                .iter()
+                .any(|params| params.rule_id == exported.rule.id),
+            "missing RuleParameters for {}",
+            exported.rule.id
+        );
+        assert!(
+            replay_judges()
+                .iter()
+                .any(|judge| judge.rule_id == exported.rule.id
+                    && judge.rule_version == exported.rule.version),
+            "missing Judge for {}",
+            exported.rule.version
         );
     }
 }
@@ -1772,6 +1858,8 @@ async fn inspector_scanning_coverage_checks_cadence_ecr_rescan_and_ec2_coverage(
         US.to_owned(),
         Ok(InspectorConfiguration {
             ecr_rescan_duration: Some("FUTURE_UNKNOWN_MODE".to_owned()),
+            ec2_scan_mode: Some("EC2_HYBRID".to_owned()),
+            ec2_scan_mode_status: Some("SUCCESS".to_owned()),
         }),
     );
     assert_eq!(
@@ -3022,7 +3110,12 @@ async fn cloudwatch_app_control_logging_checks_channels_retention_and_opt_in_per
         (US.to_owned(), None),
         page(vec![LogGroup {
             name: CW_LOG_GROUP.to_owned(),
+            arn: Some(format!(
+                "arn:aws:logs:{US}:{ACCOUNT}:log-group:{CW_LOG_GROUP}:*"
+            )),
             retention_days: None,
+            deletion_protection_enabled: Some(true),
+            kms_key_id: Some(KMS_KEY_ARN.to_owned()),
         }]),
     );
     assert_eq!(
@@ -3852,6 +3945,8 @@ async fn p2_281_13_inspector_scanning_coverage_accepts_days_3_and_days_7_ecr_res
             US.to_owned(),
             Ok(InspectorConfiguration {
                 ecr_rescan_duration: Some(duration.to_owned()),
+                ec2_scan_mode: Some("EC2_HYBRID".to_owned()),
+                ec2_scan_mode_status: Some("SUCCESS".to_owned()),
             }),
         );
         assert_eq!(
@@ -3979,6 +4074,7 @@ async fn state_none_semantics_for_backup_admins_s3_buckets_and_os_overrides() {
 async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export() {
     let judged_rules = [
         rules::BACKUP_VAULT_ACCESS_CONTROLS,
+        rules::INSPECTOR_SCANNING_COVERAGE,
         rules::SSM_APP_CONTROL_COMPLIANCE,
         rules::SSM_OS_VERSION_AND_EOL,
         rules::SSM_OS_RELEASE_CURRENCY,
@@ -3988,6 +4084,11 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
         rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
         rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
         rules::S3_OBJECT_LOCK_COMPLIANCE,
+        rules::ACCOUNT_SECURITY_CONTACT,
+        rules::CLOUDTRAIL_LOG_PROTECTION,
+        rules::CLOUDWATCH_LOG_GROUP_PROTECTION,
+        rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
+        rules::SECURITY_FINDINGS_TIMELY_TRIAGE,
     ];
     let region_list = regions();
     let healthy_cfg = healthy_settings();
@@ -4040,7 +4141,7 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
             assert_eq!(verified.outcome, check.outcome(), "{label}/{}", rule.id);
 
             // Tampering outcome (e.g. Failed/InsufficientEvidence -> Passed or Passed -> Failed)
-            // must be rejected by the @2 judge.
+            // must be rejected by the replay judge.
             let mut tampered_outcome = record.clone();
             tampered_outcome["outcome"] =
                 serde_json::json!(if check.outcome() == Outcome::Passed {
@@ -4054,7 +4155,7 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
                 rule.id
             );
 
-            // Stripping `judged` from a @2 judged rule must be rejected.
+            // Stripping `judged` from a judged rule must be rejected.
             let mut stripped_judged = record.clone();
             stripped_judged.as_object_mut().unwrap().remove("judged");
             assert!(
@@ -4063,7 +4164,7 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
                 rule.id
             );
 
-            // Stripping `settings` from a @2 judged rule must be rejected.
+            // Stripping `settings` from a judged rule must be rejected.
             let mut stripped_settings = record.clone();
             stripped_settings["settings"] = serde_json::json!([]);
             assert!(
@@ -4083,8 +4184,8 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
         }
     }
 
-    // Unreadable / timeout path (`collect::not_read`) replays to InsufficientEvidence for all 10
-    // judged Essential Eight rules and rejects outcome tampering to Passed.
+    // Unreadable / timeout path (`collect::not_read`) replays to InsufficientEvidence for all 16
+    // judged AWS rules and rejects outcome tampering to Passed.
     let now = fixed_now();
     for (rule, eval) in collect::not_read(
         CallError::Unavailable,
