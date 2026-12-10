@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQueryClient, type InfiniteData, type QueryKey } from "@tanstack/react-query";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ScopePage } from "../program-scope/transport";
 import { isScopeFailure, merge } from "../program-scope/useScopeRecords";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -21,6 +21,10 @@ export function usePagedRecordsQuery<T extends { id: string }>(
   const keyHash = JSON.stringify(queryKey);
   const keyRef = useRef(queryKey);
   keyRef.current = queryKey;
+  const onAccessErrorRef = useRef(onAccessError);
+  onAccessErrorRef.current = onAccessError;
+  const unavailableRef = useRef(false);
+  const withdrawnKeyRef = useRef<QueryKey | null>(null);
 
   const query = useInfiniteQuery({
     queryKey,
@@ -38,25 +42,53 @@ export function usePagedRecordsQuery<T extends { id: string }>(
 
   const rejectScope = useCallback((failure: unknown) => {
     if (!isScopeFailure(failure)) return false;
+    if (unavailableRef.current) return true;
+    unavailableRef.current = true;
     lifetime.current?.abort();
+    withdrawnKeyRef.current = keyRef.current;
     setUnavailable(true);
     void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
-    queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
-    onAccessError?.(failure);
+    // Remove inactive entries immediately; the active entry is purged in the passive effect
+    // below once useInfiniteQuery's effect has applied `enabled: false` to its observer, so
+    // removing it never triggers a second page-1 fetch.
+    queryClient.removeQueries({ queryKey: keyRef.current, exact: true, type: "inactive" });
+    onAccessErrorRef.current?.(failure);
     return true;
-  }, [onAccessError, queryClient]);
+  }, [queryClient]);
 
   const failure = query.error;
+  const failureOutOfScope = failure !== null && isScopeFailure(failure);
   useLayoutEffect(() => {
-    if (failure) rejectScope(failure);
-  }, [failure, rejectScope]);
+    if (unavailable || !failureOutOfScope) return;
+    rejectScope(failure);
+  }, [failure, failureOutOfScope, rejectScope, unavailable]);
 
-  const data = unavailable ? undefined : query.data;
+  // Runs after useInfiniteQuery's passive effect has disabled the observer (`enabled: false`),
+  // safely purging the active query without triggering a page-1 refetch.
+  useEffect(() => {
+    if (!unavailable) return;
+    const targetKey = withdrawnKeyRef.current;
+    if (!targetKey) return;
+    withdrawnKeyRef.current = null;
+    void queryClient.cancelQueries({ queryKey: targetKey, exact: true });
+    queryClient.removeQueries({ queryKey: targetKey, exact: true });
+  }, [unavailable, queryClient]);
+
+  useEffect(() => () => {
+    if (withdrawnKeyRef.current) {
+      const targetKey = withdrawnKeyRef.current;
+      withdrawnKeyRef.current = null;
+      queryClient.removeQueries({ queryKey: targetKey, exact: true });
+    }
+  }, [queryClient]);
+
+  const outOfScope = unavailable || failureOutOfScope;
+  const data = outOfScope ? undefined : query.data;
   const page = useMemo<ScopePage<T> | undefined>(() => data && {
     items: data.pages.reduce<T[]>((items, next) => merge(items, next.items), []),
     nextBefore: data.pages[data.pages.length - 1]?.nextBefore ?? null,
   }, [data]);
-  const status = unavailable
+  const status = outOfScope
     ? "unavailable"
     : query.isFetchingNextPage || (query.isFetching && !data)
       ? "loading"
@@ -69,7 +101,7 @@ export function usePagedRecordsQuery<T extends { id: string }>(
     /** Whether a read is in flight, the first page's refresh included, while `status` still says `ready`. */
     busy,
     load: (before: string | null = null) => {
-      if (busy || unavailable) return;
+      if (busy || outOfScope) return;
       void (before === null ? query.refetch() : query.fetchNextPage());
     },
     rejectScope,

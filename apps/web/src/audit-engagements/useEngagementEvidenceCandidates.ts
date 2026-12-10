@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CheckStatus, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
@@ -81,20 +81,9 @@ export function useEngagementEvidenceCandidates({
   const onAuthFailureRef = useRef(onAuthFailure);
   onAuthFailureRef.current = onAuthFailure;
   const handledFailure = useRef<unknown>(null);
+  const withdrawnKeyRef = useRef<QueryKey | null>(null);
 
   const scopeSession = sessionScopeKey(access).join("|");
-  useEffect(() => {
-    const controller = new AbortController();
-    lifetimeRef.current = controller;
-    setUnavailable(false);
-    awaitedRef.current.clear();
-    resolvingRef.current = {};
-    digestsRef.current = {};
-    setResolving({});
-    setResolutionFailure(undefined);
-    return () => controller.abort();
-  }, [scopeSession]);
-
   const queryKey = useMemo(
     () => engagementCandidateKeys.page(access, { search, kinds, results }),
     [access, kinds, results, search],
@@ -115,6 +104,24 @@ export function useEngagementEvidenceCandidates({
     enabled: !unavailable,
   });
 
+  useEffect(() => {
+    const controller = new AbortController();
+    lifetimeRef.current = controller;
+    if (withdrawnKeyRef.current !== null) {
+      const targetKey = withdrawnKeyRef.current;
+      withdrawnKeyRef.current = null;
+      queryClient.removeQueries({ queryKey: targetKey, exact: true });
+    }
+    handledFailure.current = null;
+    setUnavailable(false);
+    awaitedRef.current.clear();
+    resolvingRef.current = {};
+    digestsRef.current = {};
+    setResolving({});
+    setResolutionFailure(undefined);
+    return () => controller.abort();
+  }, [scopeSession, queryClient]);
+
   // Changing or clearing search/filters drops the prior filter's cached pages once inactive, so
   // returning to an earlier search starts fresh at page 1 instead of showing stale extra pages.
   // Reopening an unmounted drawer keeps its cached pages intact.
@@ -129,16 +136,39 @@ export function useEngagementEvidenceCandidates({
 
   const failure = query.error;
   useLayoutEffect(() => {
-    if (!failure || handledFailure.current === failure) return;
+    if (unavailable || !failure || handledFailure.current === failure) return;
     if (!isScopeFailure(failure)) return;
     handledFailure.current = failure;
+    withdrawnKeyRef.current = keyRef.current;
     setUnavailable(true);
     void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
-    queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
+    // Remove inactive entries immediately; the active entry is purged in the passive effect
+    // below once useInfiniteQuery's effect has applied `enabled: false` to its observer, so
+    // removing it never triggers a second page-1 fetch.
+    queryClient.removeQueries({ queryKey: keyRef.current, exact: true, type: "inactive" });
     if (failure instanceof ControlScopeError) {
       onAuthFailureRef.current();
     }
-  }, [failure, queryClient]);
+  }, [failure, queryClient, unavailable]);
+
+  // Runs after useInfiniteQuery's passive effect has disabled the observer (`enabled: false`),
+  // safely purging the active query without triggering a page-1 refetch.
+  useEffect(() => {
+    if (!unavailable) return;
+    const targetKey = withdrawnKeyRef.current;
+    if (!targetKey) return;
+    withdrawnKeyRef.current = null;
+    void queryClient.cancelQueries({ queryKey: targetKey, exact: true });
+    queryClient.removeQueries({ queryKey: targetKey, exact: true });
+  }, [unavailable, queryClient]);
+
+  useEffect(() => () => {
+    if (withdrawnKeyRef.current) {
+      const targetKey = withdrawnKeyRef.current;
+      withdrawnKeyRef.current = null;
+      queryClient.removeQueries({ queryKey: targetKey, exact: true });
+    }
+  }, [queryClient]);
 
   const scopeFailed = unavailable || (failure !== null && isScopeFailure(failure));
   const data = scopeFailed ? undefined : query.data;
