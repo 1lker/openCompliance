@@ -852,11 +852,42 @@ async fn finish_batch(
     if !applicable_all.is_empty() {
         let items = sqlx::query_as::<_, ItemRow>(
             "SELECT i.control_id, i.id::text AS id, latest.definition,
-                    (SELECT max(p.evidence_on) FROM control_evidence_item_documents l
-                     JOIN control_document_pins p ON (p.workspace_id, p.id) = (l.workspace_id, l.pin_id)
-                     WHERE (l.workspace_id, l.item_id) = (i.workspace_id, i.id)
-                       AND ($3::timestamptz IS NULL OR (l.linked_at < $3 AND p.pinned_at < $3))) AS latest_on
+                    GREATEST(
+                        (SELECT max(p.evidence_on) FROM control_evidence_item_documents l
+                         JOIN control_document_pins p ON (p.workspace_id, p.id) = (l.workspace_id, l.pin_id)
+                         WHERE (l.workspace_id, l.item_id) = (i.workspace_id, i.id)
+                           AND ($3::timestamptz IS NULL OR (l.linked_at < $3 AND p.pinned_at < $3))),
+                        (SELECT max((l.checked_at AT TIME ZONE 'UTC')::date)
+                         FROM control_evidence_links l
+                         WHERE (l.workspace_id, l.control_id) = (i.workspace_id, i.control_id)
+                           AND l.result <> 'not_applicable'
+                           AND ($3::timestamptz IS NULL OR l.linked_at < $3)
+                           AND (
+                               EXISTS (
+                                   SELECT 1 FROM control_evidence_item_checks ic
+                                   WHERE (ic.workspace_id, ic.control_id, ic.item_id, ic.link_id)
+                                       = (i.workspace_id, i.control_id, i.id, l.id)
+                                     AND ($3::timestamptz IS NULL OR ic.linked_at < $3)
+                               )
+                               OR (
+                                   NULLIF(latest.definition->>'rule', '') IS NOT NULL
+                                   AND l.control_revision = current_rev.revision
+                                   AND EXISTS (
+                                       SELECT 1 FROM checks ch
+                                       WHERE (ch.workspace_id, ch.id) = (l.workspace_id, l.check_id)
+                                         AND (ch.rule = latest.definition->>'rule'
+                                              OR split_part(ch.rule, '@', 1) = split_part(latest.definition->>'rule', '@', 1))
+                                   )
+                               )
+                           ))
+                    ) AS latest_on
              FROM control_evidence_items i
+             CROSS JOIN LATERAL (
+                 SELECT COALESCE(max(r.revision), 1) AS revision
+                 FROM program_control_revisions r
+                 WHERE (r.workspace_id, r.control_id) = (i.workspace_id, i.control_id)
+                   AND ($3::timestamptz IS NULL OR r.revised_at < $3)
+             ) current_rev
              CROSS JOIN LATERAL (
                  SELECT r.definition, r.status FROM control_evidence_item_revisions r
                  WHERE (r.workspace_id, r.item_id) = (i.workspace_id, i.id)

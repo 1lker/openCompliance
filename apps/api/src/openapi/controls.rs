@@ -150,6 +150,7 @@ define_openapi! {
         control_register::evidence_items::revise,
         control_register::evidence_items::revisions,
         control_register::evidence_items::link_document,
+        control_register::evidence_items::link_check,
         control_register::evidence_items::read_library_changes,
         control_register::evidence_items::apply_library_changes,
         framework_packs::packs::list,

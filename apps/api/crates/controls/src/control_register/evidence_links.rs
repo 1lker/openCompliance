@@ -277,24 +277,83 @@ pub async fn attach(
     require_control(&mut tx, &member, id, true).await?;
     super::revisions::require_own_control(&mut tx, &member, id).await?;
 
-    if let Some(link) = existing_link(&mut tx, &member, id, &input).await? {
-        tx.commit().await.map_err(errors::database_unavailable)?;
-        return Ok((
-            StatusCode::OK,
-            Json(EvidenceLinkResponse {
-                access: member,
-                link,
-            }),
-        ));
+    let (link, created) = ensure_link_row(
+        &state,
+        &mut tx,
+        &member,
+        id,
+        input.expected_revision,
+        &input.check_id,
+        &input.evidence_revision_digest,
+    )
+    .await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok((
+        if created {
+            StatusCode::CREATED
+        } else {
+            StatusCode::OK
+        },
+        Json(EvidenceLinkResponse {
+            access: member,
+            link,
+        }),
+    ))
+}
+
+/// Ensures the exact check revision is pinned to `(control_id, expected_revision)` and returns the
+/// link ID together with whether a new row was created.
+pub(crate) async fn ensure_link(
+    state: &AppState,
+    tx: &mut PgConnection,
+    member: &Member,
+    control_id: i64,
+    expected_revision: i32,
+    check_id: &str,
+    evidence_revision_digest: &str,
+) -> Result<(i64, bool), AppError> {
+    let (link, created) = ensure_link_row(
+        state,
+        tx,
+        member,
+        control_id,
+        expected_revision,
+        check_id,
+        evidence_revision_digest,
+    )
+    .await?;
+    Ok((positive_id(&link.id)?, created))
+}
+
+async fn ensure_link_row(
+    state: &AppState,
+    tx: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    expected_revision: i32,
+    check_id: &str,
+    evidence_revision_digest: &str,
+) -> Result<(EvidenceLink, bool), AppError> {
+    if let Some(link) = existing_link(
+        tx,
+        member,
+        id,
+        expected_revision,
+        check_id,
+        evidence_revision_digest,
+    )
+    .await?
+    {
+        return Ok((link, false));
     }
-    if current_revision(&mut tx, &member, id).await? != input.expected_revision {
+    if current_revision(tx, member, id).await? != expected_revision {
         return Err(errors::conflict(ErrorCode::RevisionChanged));
     }
     let tombstoned: bool = sqlx::query_scalar(
         "SELECT tombstoned_at IS NOT NULL FROM checks WHERE workspace_id=$1 AND id=$2 FOR SHARE",
     )
     .bind(&member.workspace_id)
-    .bind(&input.check_id)
+    .bind(check_id)
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?
@@ -303,17 +362,16 @@ pub async fn attach(
         return Err(errors::conflict(ErrorCode::EvidenceTombstoned));
     }
 
-    let revision =
-        check_review::evidence_revision(&state, &mut tx, &member, &input.check_id).await?;
-    if revision.digest != input.evidence_revision_digest {
+    let revision = check_review::evidence_revision(state, tx, member, check_id).await?;
+    if revision.digest != evidence_revision_digest {
         return Err(errors::conflict(ErrorCode::EvidenceRevisionChanged));
     }
     let pinned =
         PinnedCheck::deserialize(&revision.evidence).map_err(|_| evidence_unavailable())?;
     reviews::save_receipt(
-        &mut tx,
-        &member,
-        &input.check_id,
+        tx,
+        member,
+        check_id,
         &revision.digest,
         &revision.evidence,
         revision.capture_digest(),
@@ -338,8 +396,8 @@ pub async fn attach(
     ))
     .bind(&member.workspace_id)
     .bind(id)
-    .bind(input.expected_revision)
-    .bind(&input.check_id)
+    .bind(expected_revision)
+    .bind(check_id)
     .bind(&revision.digest)
     .bind(&pinned.title)
     .bind(pinned.status)
@@ -349,37 +407,32 @@ pub async fn attach(
     .await
     .map_err(errors::database_input)?;
     record_activity(
-        &mut tx,
-        &member,
+        tx,
+        member,
         id,
-        input.expected_revision,
+        expected_revision,
         ControlActivity::EvidenceAttached,
     )
     .await?;
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok((
-        StatusCode::CREATED,
-        Json(EvidenceLinkResponse {
-            access: member,
-            link,
-        }),
-    ))
+    Ok((link, true))
 }
 
 async fn existing_link(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
-    input: &AttachEvidence,
+    expected_revision: i32,
+    check_id: &str,
+    evidence_revision_digest: &str,
 ) -> Result<Option<EvidenceLink>, AppError> {
     sqlx::query_as(&format!(
         "{LINK_SELECT} AND control_revision=$3 AND check_id=$4 AND evidence_revision_digest=$5"
     ))
     .bind(&member.workspace_id)
     .bind(id)
-    .bind(input.expected_revision)
-    .bind(&input.check_id)
-    .bind(&input.evidence_revision_digest)
+    .bind(expected_revision)
+    .bind(check_id)
+    .bind(evidence_revision_digest)
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)

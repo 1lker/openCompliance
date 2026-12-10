@@ -1,7 +1,7 @@
 //! The evidence a control asks for, item by item: what to collect, its type, how often, which
 //! role usually provides it and whether it is required. Adoption attaches the shipped items of
 //! the starter entry; operators add, change, mark not applicable or retire items, each change a
-//! new revision. An item's state comes from the document versions linked to it.
+//! new revision. An item's state comes from the document versions and check revisions covering it.
 
 use axum::{
     Extension, Json,
@@ -17,13 +17,15 @@ use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, document_pins,
+    PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, document_pins, evidence_links,
     evidence_schedule::EvidenceInterval,
     revisions::{current_revision, require_control, require_own_control},
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    check_review,
+    checks::{CheckStatus, SelfReportedSource},
     config::DueSoonWindow,
     errors::{self, conflict, invalid, invalid_code, not_found},
     framework_packs::WriteBinding,
@@ -225,6 +227,24 @@ pub struct LinkedEvidenceDocument {
     uploaded_through: Option<String>,
 }
 
+/// The newest check revision covering an item: either explicitly linked to the item, or pinned
+/// to the control's current revision for the item's automated rule.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedEvidenceCheck {
+    link_id: String,
+    check_id: String,
+    check_title: String,
+    result: CheckStatus,
+    checked_at: DateTime<Utc>,
+    evidence_revision_digest: String,
+    /// Present when a script reported the linked check for a custom rule through an API token:
+    /// the result is self-reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    self_reported: Option<SelfReportedSource>,
+}
+
 /// One item of a control with its state.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -248,6 +268,10 @@ pub struct EvidenceItem {
     latest_document: Option<LinkedEvidenceDocument>,
     /// Document versions linked to the item.
     document_count: i64,
+    #[schema(required = true)]
+    latest_check: Option<LinkedEvidenceCheck>,
+    /// Check revisions covering the item.
+    check_count: i64,
     /// Who recorded the item's current revision (for a not applicable item, who marked it).
     revised_by: PersonRef,
     revised_at: DateTime<Utc>,
@@ -265,6 +289,8 @@ struct ItemRow {
     revised_at: DateTime<Utc>,
     latest_document: Option<DbJson<LinkedEvidenceDocument>>,
     document_count: i64,
+    latest_check: Option<DbJson<LinkedEvidenceCheck>>,
+    check_count: i64,
     today: NaiveDate,
 }
 
@@ -273,12 +299,20 @@ impl ItemRow {
         let DbJson(definition) = self.definition;
         let DbJson(status) = self.status;
         let latest_document = self.latest_document.map(|DbJson(document)| document);
+        let latest_check = self.latest_check.map(|DbJson(check)| check);
+        let latest_evidence_on = [
+            latest_document.as_ref().map(|document| document.evidence_on),
+            latest_check
+                .as_ref()
+                .map(|check| check.checked_at.date_naive()),
+        ]
+        .into_iter()
+        .flatten()
+        .max();
         let (state, due_on) = item_state(
             &definition,
             status,
-            latest_document
-                .as_ref()
-                .map(|document| document.evidence_on),
+            latest_evidence_on,
             self.today,
             due_soon_days,
         );
@@ -293,22 +327,49 @@ impl ItemRow {
             due_on,
             latest_document,
             document_count: self.document_count,
+            latest_check,
+            check_count: self.check_count,
             revised_by: self.revised_by.0,
             revised_at: self.revised_at,
         }
     }
 }
 
-/// SQL: items of the control `$2` in workspace `$1` with their current revision and newest
-/// linked document. Alias `i` is the item.
+/// SQL: items of the control `$2` in workspace `$1` with their current revision, newest
+/// linked document and newest covering check. Alias `i` is the item.
 fn item_query(filter: &str) -> String {
+    let covering_check = "(l.workspace_id, l.control_id) = (i.workspace_id, i.control_id)
+        AND l.result <> 'not_applicable'
+        AND (
+            EXISTS (
+                SELECT 1 FROM control_evidence_item_checks ic
+                WHERE (ic.workspace_id, ic.control_id, ic.item_id, ic.link_id)
+                    = (i.workspace_id, i.control_id, i.id, l.id)
+            )
+            OR (
+                NULLIF(latest.definition->>'rule', '') IS NOT NULL
+                AND l.control_revision = current_rev.revision
+                AND EXISTS (
+                    SELECT 1 FROM checks ch
+                    WHERE (ch.workspace_id, ch.id) = (l.workspace_id, l.check_id)
+                      AND (ch.rule = latest.definition->>'rule'
+                           OR split_part(ch.rule, '@', 1) = split_part(latest.definition->>'rule', '@', 1))
+                )
+            )
+        )";
     format!(
         "SELECT i.id::text AS id, i.library_item_id, latest.revision, latest.definition,
                 to_jsonb(latest.status) AS status, latest.not_applicable_reason,
                 {revised_by} AS revised_by, latest.revised_at,
                 newest.document AS latest_document, linked.count AS document_count,
+                newest_check.linked_check AS latest_check, linked_checks.count AS check_count,
                 {TODAY_UTC} AS today
          FROM control_evidence_items i
+         CROSS JOIN LATERAL (
+             SELECT COALESCE(max(r.revision), 1) AS revision
+             FROM program_control_revisions r
+             WHERE (r.workspace_id, r.control_id) = (i.workspace_id, i.control_id)
+         ) current_rev
          CROSS JOIN LATERAL (
              SELECT r.revision, r.definition, r.status, r.not_applicable_reason,
                     r.revised_by_member_id, r.revised_at
@@ -335,6 +396,30 @@ fn item_query(filter: &str) -> String {
              WHERE (l.workspace_id, l.item_id) = (i.workspace_id, i.id)
              ORDER BY p.evidence_on DESC, p.id DESC LIMIT 1
          ) newest ON TRUE
+         CROSS JOIN LATERAL (
+             SELECT count(*) AS count
+             FROM control_evidence_links l
+             WHERE {covering_check}
+         ) linked_checks
+         LEFT JOIN LATERAL (
+             SELECT jsonb_strip_nulls(jsonb_build_object(
+                        'linkId', l.id::text,
+                        'checkId', l.check_id,
+                        'checkTitle', l.check_title,
+                        'result', l.result,
+                        'checkedAt', l.checked_at,
+                        'evidenceRevisionDigest', l.evidence_revision_digest,
+                        'selfReported', (
+                            SELECT receipt.evidence->'selfReported'
+                            FROM review_evidence_receipts receipt
+                            WHERE (receipt.workspace_id, receipt.check_id, receipt.evidence_revision_digest)
+                                = (l.workspace_id, l.check_id, l.evidence_revision_digest)
+                        )
+                    )) AS linked_check
+             FROM control_evidence_links l
+             WHERE {covering_check}
+             ORDER BY l.checked_at DESC, l.id DESC LIMIT 1
+         ) newest_check ON TRUE
          WHERE i.workspace_id = $1 AND i.control_id = $2 AND {filter}",
         revised_by = person_sql!("i.workspace_id", "latest.revised_by_member_id"),
     )
@@ -1025,6 +1110,143 @@ pub async fn link_document(
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
+        Json(EvidenceItemResponse {
+            access: member,
+            item,
+        }),
+    ))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkItemCheck {
+    #[serde(flatten)]
+    binding: WriteBinding,
+    check_id: String,
+    evidence_revision_digest: String,
+}
+
+#[utoipa::path(
+    post, path = "/api/controls/{id}/evidence-items/{item}/checks",
+    operation_id = "linkControlEvidenceItemCheck",
+    params(
+        ("id" = String, Path, description = "Control ID"),
+        ("item" = String, Path, description = "Evidence item ID")
+    ),
+    request_body = LinkItemCheck,
+    responses(
+        (status = 200, description = "The link already recorded for this request ID or check revision", body = EvidenceItemResponse),
+        (status = 201, description = "The exact check revision pinned to the control's current revision and linked to the item", body = EvidenceItemResponse),
+        (status = 400, description = "Invalid input", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or session binding refused", body = ApiError),
+        (status = 404, description = "Control, item or check unavailable in this scope", body = ApiError),
+        (status = 409, description = "The item was retired, the check revision changed or was tombstoned, or the request ID was reused", body = ApiError),
+        (status = 500, description = "The link could not be recorded", body = ApiError)
+    )
+)]
+pub async fn link_check(
+    State(state): State<AppState>,
+    path: Result<Path<(String, String)>, axum::extract::rejection::PathRejection>,
+    headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
+    payload: Result<Json<LinkItemCheck>, JsonRejection>,
+) -> Result<(StatusCode, Json<EvidenceItemResponse>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let path = item_path(path)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    input.binding.authorize(&member)?;
+    if input.check_id.is_empty()
+        || input.check_id.len() > 256
+        || input.check_id.contains('\0')
+        || !check_review::valid_revision(&input.evidence_revision_digest)
+    {
+        return Err(invalid());
+    }
+    require_control(&mut tx, &member, path.id, true).await?;
+    require_own_control(&mut tx, &member, path.id).await?;
+    let (_, status) = lock_item(&mut tx, &member, path).await?;
+    let request_id = &input.binding.request_id;
+    let recorded = sqlx::query_as::<_, (i64, i64, String, String)>(
+        "SELECT ic.control_id, ic.item_id, l.check_id, l.evidence_revision_digest
+         FROM control_evidence_item_checks ic
+         JOIN control_evidence_links l
+           ON (l.workspace_id, l.control_id, l.id) = (ic.workspace_id, ic.control_id, ic.link_id)
+         WHERE ic.workspace_id = $1 AND ic.linked_by_member_id = $2 AND ic.request_id = $3",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if let Some(recorded) = recorded {
+        if recorded.0 != path.id
+            || recorded.1 != path.item
+            || recorded.2 != input.check_id
+            || recorded.3 != input.evidence_revision_digest
+        {
+            return Err(conflict(ErrorCode::RequestIdReused));
+        }
+        let item = read_item(&mut tx, &member, path.id, path.item, due_soon_days(window)).await?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok((
+            StatusCode::OK,
+            Json(EvidenceItemResponse {
+                access: member,
+                item,
+            }),
+        ));
+    }
+    if status == EvidenceItemStatus::Retired {
+        return Err(conflict(ErrorCode::EvidenceItemRetired));
+    }
+    let revision = current_revision(&mut tx, &member, path.id).await?;
+    let (link_id, _) = evidence_links::ensure_link(
+        &state,
+        &mut tx,
+        &member,
+        path.id,
+        revision,
+        &input.check_id,
+        &input.evidence_revision_digest,
+    )
+    .await?;
+    let already_linked: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+            SELECT 1 FROM control_evidence_item_checks
+            WHERE workspace_id = $1 AND item_id = $2 AND link_id = $3
+        )",
+    )
+    .bind(&member.workspace_id)
+    .bind(path.item)
+    .bind(link_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let status_code = if already_linked {
+        StatusCode::OK
+    } else {
+        sqlx::query(
+            "INSERT INTO control_evidence_item_checks
+                (workspace_id, item_id, control_id, link_id, linked_by_member_id, request_id)
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(&member.workspace_id)
+        .bind(path.item)
+        .bind(path.id)
+        .bind(link_id)
+        .bind(&member.member_id)
+        .bind(request_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
+        StatusCode::CREATED
+    };
+    let item = read_item(&mut tx, &member, path.id, path.item, due_soon_days(window)).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok((
+        status_code,
         Json(EvidenceItemResponse {
             access: member,
             item,

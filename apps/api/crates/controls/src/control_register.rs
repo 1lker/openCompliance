@@ -244,13 +244,24 @@ fn restore_drill_evidence_on(workspace: &str, control: &str, revision: &str) -> 
     )
 }
 
-/// SQL predicate: the given control revision has manual, pinned check, or passing restore-drill evidence.
+/// SQL predicate: a document version is pinned to the given control revision.
+fn document_pin_evidence_on(workspace: &str, control: &str, revision: &str) -> String {
+    format!(
+        "EXISTS (
+            SELECT 1 FROM control_document_pins pin
+            WHERE (pin.workspace_id,pin.control_id,pin.control_revision)=({workspace},{control},{revision})
+         )"
+    )
+}
+
+/// SQL predicate: the given control revision has manual, pinned check, passing restore-drill or pinned document evidence.
 fn evidence_on(workspace: &str, control: &str, revision: &str) -> String {
     format!(
-        "({} OR {} OR {})",
+        "({} OR {} OR {} OR {})",
         manual_evidence_on(workspace, control, revision),
         check_evidence_on(workspace, control, revision),
-        restore_drill_evidence_on(workspace, control, revision)
+        restore_drill_evidence_on(workspace, control, revision),
+        document_pin_evidence_on(workspace, control, revision)
     )
 }
 
