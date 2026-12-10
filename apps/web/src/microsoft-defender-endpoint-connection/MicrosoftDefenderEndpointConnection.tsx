@@ -175,14 +175,14 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
               ? "Microsoft Defender for Endpoint is disconnected."
               : error.code === "collection_paused"
                 ? "Collection is paused until an administrator confirms this restored installation."
-                : "The Microsoft Defender for Endpoint check could not start right now.";
+                : "Microsoft Defender for Endpoint checks could not start right now.";
           toast.failed(message);
           refresh();
         } else if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
           toast.failed("Microsoft Defender for Endpoint is not configured for this workspace.");
           refresh();
         } else {
-          toast.failed("The Microsoft Defender for Endpoint check could not run.", { retry: runNow });
+          toast.failed("Microsoft Defender for Endpoint checks could not run.", { retry: runNow });
         }
       },
     });

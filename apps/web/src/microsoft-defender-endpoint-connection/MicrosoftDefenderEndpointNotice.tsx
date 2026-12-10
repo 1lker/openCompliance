@@ -119,7 +119,7 @@ function failureNotice(
       return {
         title: "Microsoft Entra ID throttled token requests",
         description:
-          "Token acquisition exceeded the retry budget after requests were throttled. Wait briefly and run again; connection health shows when requests succeed.",
+          "Token acquisition exceeded the retry budget after requests were throttled. Wait briefly and run again.",
       };
     case "token_unavailable":
       return {
@@ -413,6 +413,25 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
     }
 
     if (!hasCompleteCollection(assessment)) {
+      if (connection.health === "revoked") {
+        const machinesUnauthorized = run.machinesError === "unauthorized"
+          || run.machinesError === "authentication";
+        return machinesUnauthorized ? (
+          <Banner
+            status="error"
+            role="alert"
+            title="Microsoft Defender for Endpoint rejected the bearer token"
+            description="The machines endpoint rejected the credentials as unauthorized. Check the Entra app registration credentials on the server and run again."
+          />
+        ) : (
+          <Banner
+            status="error"
+            role="alert"
+            title="A Defender or Microsoft Graph endpoint rejected the bearer token"
+            description="One or more Defender or Microsoft Graph checks received an unauthorized response. Check the Entra app registration credentials on the server and run again."
+          />
+        );
+      }
       if (assessment.coverageReasons.includes("rate_limit")) {
         return (
           <Banner
@@ -433,23 +452,13 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
           />
         );
       }
-      if (connection.health === "revoked") {
-        return (
-          <Banner
-            status="error"
-            role="alert"
-            title="Microsoft Defender for Endpoint rejected the bearer token"
-            description="The machines endpoint rejected the credentials as unauthorized. Check the Entra app registration credentials on the server and run again."
-          />
-        );
-      }
       if (isNoMachinesInRetention(connection)) {
         return (
           <Banner
             status="warning"
             role="status"
             title="No machines reported within Defender's retention window"
-            description="Microsoft Defender for Endpoint reported no machines within the tenant retention period. This is recorded as insufficient evidence, never a pass."
+            description="Check that devices are onboarded and reporting to Defender, then run again."
           />
         );
       }
@@ -495,7 +504,7 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
           status="error"
           role="alert"
           title="A Defender or Microsoft Graph endpoint rejected the bearer token"
-          description="One or more companion checks received an unauthorized response. Check the Entra app registration credentials on the server and run again."
+          description="One or more Defender or Microsoft Graph checks received an unauthorized response. Check the Entra app registration credentials on the server and run again."
         />
       );
     }

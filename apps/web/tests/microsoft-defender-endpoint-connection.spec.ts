@@ -1168,7 +1168,12 @@ test("optional ThreatHunting.Read.All ungranted emits no blocking banner and mis
     }),
   });
   await page.goto("/microsoft-defender-endpoint");
-  await expect(pageStatuses(page).first()).toContainText("No device roster is recorded for this workspace");
+  const unshadowedRosterBanner = pageStatuses(page).first();
+  await expect(unshadowedRosterBanner).toBeVisible();
+  await expect(unshadowedRosterBanner).toContainText(/device roster/i);
+  await expect(unshadowedRosterBanner.locator('a[href="/connectors"]')).toBeVisible();
+  await expect(unshadowedRosterBanner).not.toContainText(/ThreatHunting\.Read\.All|retention/i);
+  await expect(page.getByRole("table", { name: "Managed computers" })).toHaveCount(0);
 
   // 5. Missing Microsoft Graph permission names Graph scope and never blames Machine.Read.All or sensor coverage.
   current = makeConnection({
@@ -1220,42 +1225,60 @@ test("optional ThreatHunting.Read.All ungranted emits no blocking banner and mis
 
 test("Graph-only token failure keeps Managed computers visible and attributes Graph", async ({ page }) => {
   await mockSession(page, operator);
-  let current = makeConnection({
-    health: "degraded",
-    permissions: makeFivePermissions({
-      "SecurityAlert.Read.All": false,
-      "SecurityIncident.Read.All": false,
-      "ThreatHunting.Read.All": false,
-    }),
-    latestRun: makeRun({
-      failure: null,
-      graphFailure: "consent_missing",
-      machinesError: null,
-    }),
-  });
+  let current = makeConnection();
   await page.route(connectionPath, (route) => route.fulfill({ json: current }));
 
-  // 1. Graph consent_missing surfaces warning Graph token banner ahead of missingPermissions while keeping Managed computers and sensor scope visible.
-  await page.goto("/microsoft-defender-endpoint");
-  await expect(pageAlerts(page)).toHaveCount(0);
-  const consentBanner = pageStatuses(page).first();
-  await expect(consentBanner).toBeVisible();
-  const consentText = (await consentBanner.innerText()).trim();
-  expect(consentText).toContain("Microsoft Graph");
-  expect(consentText).toContain("https://graph.microsoft.com/.default");
-  expect(consentText).not.toContain("Machine.Read.All");
-  expect(consentText).not.toContain("consent_missing");
-  expect(consentText).not.toMatch(/\bHTTP\s+[45]\d\d\b/i);
-
   const computersTable = page.getByRole("table", { name: "Managed computers" });
-  await expect(computersTable).toBeVisible();
-  await expect(computersTable).toContainText("northwind-win-01.corp.example");
   const sensorRow = testRow(page, ruleTitle);
-  await expect(sensorRow).toContainText("1 of 3 onboarded");
-  await expect(sensorRow).not.toContainText("Authentication failed");
 
-  // 2. Graph token_refused renders an error alert banner attributing Microsoft Graph while keeping Managed computers visible.
+  // All 6 Graph-only token failure modes preserve Managed computers and sensor scope while attributing Graph with the right banner role.
+  const graphFailureCases = [
+    { failure: "consent_missing", role: "status", health: "degraded", graphPermsGranted: false },
+    { failure: "token_refused", role: "alert", health: "revoked", graphPermsGranted: null },
+    { failure: "rate_limited", role: "status", health: "degraded", graphPermsGranted: null },
+    { failure: "credential_unreadable", role: "alert", health: "revoked", graphPermsGranted: null },
+    { failure: "not_rsa_key", role: "alert", health: "revoked", graphPermsGranted: null },
+    { failure: "token_unavailable", role: "status", health: "degraded", graphPermsGranted: null },
+  ] as const;
+
+  const graphFailureTexts: string[] = [];
+  for (const item of graphFailureCases) {
+    current = makeConnection({
+      health: item.health,
+      permissions: makeFivePermissions({
+        "SecurityAlert.Read.All": item.graphPermsGranted,
+        "SecurityIncident.Read.All": item.graphPermsGranted,
+        "ThreatHunting.Read.All": item.graphPermsGranted,
+      }),
+      latestRun: makeRun({
+        failure: null,
+        graphFailure: item.failure,
+        machinesError: null,
+      }),
+    });
+    await page.goto("/microsoft-defender-endpoint");
+    const banner = item.role === "alert" ? pageAlerts(page).first() : pageStatuses(page).first();
+    await expect(banner, item.failure).toBeVisible();
+    await expect(item.role === "alert" ? pageStatuses(page) : pageAlerts(page), item.failure).toHaveCount(0);
+    const text = (await banner.innerText()).trim();
+    expect(text, item.failure).toContain("Microsoft Graph");
+    expect(text, item.failure).toContain("https://graph.microsoft.com/.default");
+    expect(text, item.failure).not.toContain("Machine.Read.All");
+    expect(text, item.failure).not.toContain("api.securitycenter.microsoft.com");
+    expect(text, item.failure).not.toContain(item.failure);
+    expect(text, item.failure).not.toMatch(/\bHTTP\s+[45]\d\d\b/i);
+    graphFailureTexts.push(text);
+
+    await expect(computersTable, item.failure).toBeVisible();
+    await expect(computersTable, item.failure).toContainText("northwind-win-01.corp.example");
+    await expect(sensorRow, item.failure).toContainText("1 of 3 onboarded");
+    await expect(sensorRow, item.failure).not.toContainText("Authentication failed");
+  }
+  expect(new Set(graphFailureTexts).size).toBe(graphFailureCases.length);
+
+  // Graph credential_unreadable names the certificate env var when client_certificate is configured.
   current = makeConnection({
+    credentialSource: "client_certificate",
     health: "revoked",
     permissions: makeFivePermissions({
       "SecurityAlert.Read.All": null,
@@ -1264,42 +1287,14 @@ test("Graph-only token failure keeps Managed computers visible and attributes Gr
     }),
     latestRun: makeRun({
       failure: null,
-      graphFailure: "token_refused",
+      graphFailure: "credential_unreadable",
       machinesError: null,
     }),
   });
   await page.goto("/microsoft-defender-endpoint");
-  const refusedBanner = pageAlerts(page).first();
-  await expect(refusedBanner).toBeVisible();
-  const refusedText = (await refusedBanner.innerText()).trim();
-  expect(refusedText).toContain("Microsoft Graph");
-  expect(refusedText).toContain("https://graph.microsoft.com/.default");
-  expect(refusedText).not.toContain("Nothing was read from Microsoft Defender for Endpoint");
-  expect(refusedText).not.toContain("token_refused");
-  expect(refusedText).not.toMatch(/\bHTTP\s+[45]\d\d\b/i);
-  await expect(computersTable).toBeVisible();
-  await expect(sensorRow).toContainText("1 of 3 onboarded");
-
-  // 3. Graph rate_limited renders a warning banner attributing Microsoft Graph while keeping Managed computers visible.
-  current = makeConnection({
-    health: "degraded",
-    permissions: makeFivePermissions({
-      "SecurityAlert.Read.All": null,
-      "SecurityIncident.Read.All": null,
-      "ThreatHunting.Read.All": null,
-    }),
-    latestRun: makeRun({
-      failure: null,
-      graphFailure: "rate_limited",
-      machinesError: null,
-    }),
-  });
-  await page.goto("/microsoft-defender-endpoint");
-  const throttledText = (await pageStatuses(page).first().innerText()).trim();
-  expect(throttledText).toContain("Microsoft Graph");
-  expect(throttledText).toContain("https://graph.microsoft.com/.default");
-  expect(throttledText).not.toContain("rate_limited");
-  expect(throttledText).not.toMatch(/\bHTTP\s+[45]\d\d\b/i);
+  await expect(pageAlerts(page).first()).toContainText(
+    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE",
+  );
   await expect(computersTable).toBeVisible();
 });
 
@@ -1333,15 +1328,20 @@ test("missing roster with degraded companion check does not misreport retention 
 
   // 1. Missing device roster + degraded companion check (machinesError === null) reports missing roster, NEVER retention 404.
   await page.goto("/microsoft-defender-endpoint");
-  const rosterBannerText = (await pageStatuses(page).first().innerText()).trim();
-  expect(rosterBannerText).toContain("No device roster is recorded for this workspace");
+  const rosterBanner = pageStatuses(page).first();
+  await expect(rosterBanner).toBeVisible();
+  const rosterBannerText = (await rosterBanner.innerText()).trim();
+  expect(rosterBannerText).toMatch(/device roster/i);
   expect(rosterBannerText).not.toMatch(/retention/i);
   expect(rosterBannerText).not.toMatch(/\bHTTP\s+[45]\d\d\b/i);
+  await expect(rosterBanner.locator('a[href="/connectors"]')).toBeVisible();
   const sensorRow = testRow(page, ruleTitle);
-  await expect(sensorRow).toContainText("No device roster");
-  await expect(sensorRow).not.toContainText("No machines in retention");
-  const computersRegionText = (await page.getByRole("region", { name: "Managed computers" }).innerText()).trim();
-  expect(computersRegionText).toContain("No device roster is recorded for this workspace yet");
+  await expect(sensorRow).toContainText(/device roster/i);
+  await expect(sensorRow).not.toContainText(/retention/i);
+  const computersRegion = page.getByRole("region", { name: "Managed computers" });
+  await expect(computersRegion.getByRole("table", { name: "Managed computers" })).toHaveCount(0);
+  const computersRegionText = (await computersRegion.innerText()).trim();
+  expect(computersRegionText).toMatch(/device roster/i);
   expect(computersRegionText).not.toMatch(/retention/i);
 
   // 2. Complete sensor-coverage + degraded companion check renders a fallback warning notice while keeping Managed computers visible.
@@ -1360,7 +1360,8 @@ test("missing roster with degraded companion check does not misreport retention 
   const degradedBanner = pageStatuses(page).first();
   await expect(degradedBanner).toBeVisible();
   const degradedText = (await degradedBanner.innerText()).trim();
-  expect(degradedText).toMatch(/companion/i);
+  expect(degradedText).toMatch(/Defender|Microsoft Graph/i);
+  expect(degradedText).not.toMatch(/machines endpoint|retention|device roster/i);
   expect(degradedText).not.toMatch(/\bHTTP\s+[45]\d\d\b/i);
   await expect(page.getByRole("table", { name: "Managed computers" })).toBeVisible();
 
@@ -1380,7 +1381,97 @@ test("missing roster with degraded companion check does not misreport retention 
   const revokedBanner = pageAlerts(page).first();
   await expect(revokedBanner).toBeVisible();
   const revokedText = (await revokedBanner.innerText()).trim();
-  expect(revokedText).toMatch(/unauthorized|bearer token/i);
+  expect(revokedText).toMatch(/Defender|Microsoft Graph/i);
+  expect(revokedText).not.toMatch(/machines endpoint|retention|device roster/i);
   expect(revokedText).not.toMatch(/\bHTTP\s+[45]\d\d\b/i);
   await expect(page.getByRole("table", { name: "Managed computers" })).toBeVisible();
+
+  // 4. Missing roster (machinesError === null) + companion revoked renders error alert naming Defender / Graph without blaming machines endpoint.
+  current = makeConnection({
+    health: "revoked",
+    permissions: makeFivePermissions({ "ThreatHunting.Read.All": false }),
+    latestRun: makeRun({
+      outcome: "insufficient_evidence",
+      failure: null,
+      graphFailure: null,
+      machinesError: null,
+      assessment: makeAssessment({
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["source_unavailable"],
+        rosterSource: null,
+        rosterAsOf: null,
+        inScope: 0,
+        onboarded: 0,
+        stale: 0,
+        unmatched: 0,
+        computers: [],
+        unmatchedComputers: [],
+        unmatchedMachines: [],
+      }),
+    }),
+  });
+  await page.goto("/microsoft-defender-endpoint");
+  const missingRosterRevokedBanner = pageAlerts(page).first();
+  await expect(missingRosterRevokedBanner).toBeVisible();
+  await expect(pageStatuses(page)).toHaveCount(0);
+  const missingRosterRevokedText = (await missingRosterRevokedBanner.innerText()).trim();
+  expect(missingRosterRevokedText).toMatch(/Defender|Microsoft Graph/i);
+  expect(missingRosterRevokedText).not.toMatch(/machines endpoint|retention|device roster/i);
+  expect(missingRosterRevokedText).not.toMatch(/\bHTTP\s+[45]\d\d\b/i);
+  await expect(computersRegion.getByRole("table", { name: "Managed computers" })).toHaveCount(0);
+
+  // 5. Companion revoked ahead of rate_limit warning: error alert takes priority and does not blame machines endpoint.
+  current = makeConnection({
+    health: "revoked",
+    permissions: makeFivePermissions({ "ThreatHunting.Read.All": false }),
+    latestRun: makeRun({
+      outcome: "insufficient_evidence",
+      failure: null,
+      graphFailure: null,
+      machinesError: "rate_limited",
+      assessment: makeAssessment({
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["rate_limit"],
+        computers: [],
+        unmatchedComputers: [],
+        unmatchedMachines: [],
+      }),
+    }),
+  });
+  await page.goto("/microsoft-defender-endpoint");
+  const rateLimitRevokedBanner = pageAlerts(page).first();
+  await expect(rateLimitRevokedBanner).toBeVisible();
+  await expect(pageStatuses(page)).toHaveCount(0);
+  const rateLimitRevokedText = (await rateLimitRevokedBanner.innerText()).trim();
+  expect(rateLimitRevokedText).toMatch(/Defender|Microsoft Graph/i);
+  expect(rateLimitRevokedText).not.toMatch(/machines endpoint/i);
+  expect(rateLimitRevokedText).not.toMatch(/\bHTTP\s+[45]\d\d\b/i);
+
+  // 6. Machines-specific unauthorized error (machinesError === "unauthorized") attributes the machines endpoint.
+  current = makeConnection({
+    health: "revoked",
+    permissions: makeFivePermissions({ "ThreatHunting.Read.All": false }),
+    latestRun: makeRun({
+      outcome: "insufficient_evidence",
+      failure: null,
+      graphFailure: null,
+      machinesError: "unauthorized",
+      assessment: makeAssessment({
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["source_unavailable"],
+        computers: [],
+        unmatchedComputers: [],
+        unmatchedMachines: [],
+      }),
+    }),
+  });
+  await page.goto("/microsoft-defender-endpoint");
+  const machinesRevokedBanner = pageAlerts(page).first();
+  await expect(machinesRevokedBanner).toBeVisible();
+  const machinesRevokedText = (await machinesRevokedBanner.innerText()).trim();
+  expect(machinesRevokedText).toMatch(/machines endpoint/i);
+  expect(machinesRevokedText).not.toMatch(/\bHTTP\s+[45]\d\d\b/i);
 });
