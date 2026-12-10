@@ -4,19 +4,23 @@ set -eu
 umask 077
 cd "$(dirname "$0")/.."
 exec python3 - <<'PY'
+import base64
 import hashlib
 import http.cookiejar
+import io
 import json
 import os
 import re
 import secrets
 import shutil
+import signal
 import socket
 import subprocess
 import sys
 import tarfile
 import tempfile
 import time
+import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -39,10 +43,42 @@ def require(condition, message):
         raise TestFailure(message)
 
 
+def run_subprocess(args, data=None, environment=None):
+    with subprocess.Popen(
+        args,
+        stdin=subprocess.PIPE if data is not None else None,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=environment,
+        start_new_session=True,
+    ) as proc:
+        try:
+            stdout, stderr = proc.communicate(input=data)
+        except BaseException:
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                proc.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.communicate()
+            raise
+        return proc.returncode, stdout, stderr
+
+
+def execute_output(args, data=None, environment=None):
+    returncode, stdout, stderr = run_subprocess(args, data=data, environment=environment)
+    require(returncode == 0, f"{args[0]} failed during {phase} (exit {returncode})")
+    return stdout, stderr
+
+
 def execute(args, data=None, environment=None):
-    result = subprocess.run(args, input=data, env=environment, capture_output=True)
-    require(result.returncode == 0, f"{args[0]} failed during {phase} (exit {result.returncode})")
-    return result.stdout
+    return execute_output(args, data, environment)[0]
 
 
 def sha256_file(path):
@@ -65,15 +101,25 @@ def run(scratch):
     image_override = scratch / "image.yaml"
     wrong_volume_override = scratch / "wrong-evidence-volume.yaml"
     wrong_volume_name = target + "_wrong-evidence-data"
+    encryption_secret_value = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
+    encryption_secret_file = scratch / "encryption-secret"
+    encryption_secret_file.write_text(encryption_secret_value + "\n")
+    # Readable by container UID 10001 (Dockerfile USER 10001:10001) inside the 0700 scratch dir.
+    encryption_secret_file.chmod(0o644)
     owned = []
     ext_cleanup = {"projects": [], "containers": [], "networks": []}
 
     def environment(project):
-        return {**os.environ, "OPEN_COMPLIANCE_PORT": str(ports[project])}
+        return {
+            **os.environ,
+            "OPEN_COMPLIANCE_PORT": str(ports[project]),
+            "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE": str(encryption_secret_file),
+        }
 
     def options(project):
         flags = ["--env-file", "/dev/null", "-p", project, "-f", "compose.yaml",
-                 "-f", "compose.approval-example.yaml", "-f", "compose.evidence-store.yaml"]
+                 "-f", "compose.approval-example.yaml", "-f", "compose.evidence-store.yaml",
+                 "-f", "compose.encryption-secret.yaml"]
         if image_override.exists() and (project == target or image):
             flags += ["-f", str(image_override)]
         return flags
@@ -94,17 +140,19 @@ def run(scratch):
         if diagnostic is None:
             execute(args, environment=environment(project))
             return
-        result = subprocess.run(args, env=environment(project), capture_output=True)
-        require(result.returncode != 0, f"{operation} unexpectedly succeeded during {phase}")
-        require(re.search(diagnostic, result.stderr.decode(errors="replace"), re.IGNORECASE),
+        returncode, _, stderr = run_subprocess(args, environment=environment(project))
+        require(returncode != 0, f"{operation} unexpectedly succeeded during {phase}")
+        require(re.search(diagnostic, stderr.decode(errors="replace"), re.IGNORECASE),
                 f"{operation} did not report the expected evidence archive diagnostic during {phase}")
 
     def verify_recovery(project, expected, exit_code):
-        result = subprocess.run(["docker", "compose", *options(project), "run", "--rm", "--no-deps",
-                                 "--pull", "never", "-T", "app", "verify-recovery"],
-                                env=environment(project), capture_output=True)
-        require(result.returncode == exit_code, f"Unexpected recovery verification exit during {phase}")
-        require(json.loads(result.stdout) == expected, f"Unexpected recovery verification report during {phase}")
+        returncode, stdout, _ = run_subprocess(
+            ["docker", "compose", *options(project), "run", "--rm", "--no-deps",
+             "--pull", "never", "-T", "app", "verify-recovery"],
+            environment=environment(project),
+        )
+        require(returncode == exit_code, f"Unexpected recovery verification exit during {phase}")
+        require(json.loads(stdout) == expected, f"Unexpected recovery verification report during {phase}")
 
     def request(project, path, *, data=None, cookie_jar=None):
         origin = f"http://127.0.0.1:{ports[project]}"
@@ -192,7 +240,25 @@ def run(scratch):
     def bundle(project, jar, check, workspace=WORKSPACE):
         return request(project, f"/api/checks/{check}/bundle", data={"workspaceId": workspace}, cookie_jar=jar)
 
-    def audit_handoff_fixture(project, operator, check):
+    def as_handed_off_feedback(event):
+        return {key: value for key, value in event.items() if key != "author"}
+
+    def unpack_signed_handoff(package_bytes, verifier_image, label, expected_fingerprint=None):
+        package_path = scratch / f"handoff-{label}.zip"
+        package_path.write_bytes(package_bytes)
+        package_path.chmod(0o644)
+        verify_args = ["verify-handoff", "/handoff.zip"]
+        if expected_fingerprint is not None:
+            verify_args.extend(["--fingerprint", expected_fingerprint])
+        execute(["docker", "run", "--rm", "--pull", "never", "--network", "none", "--read-only",
+                 "--mount", f"type=bind,source={package_path},target=/handoff.zip,readonly",
+                 verifier_image, *verify_args])
+        with zipfile.ZipFile(io.BytesIO(package_bytes), "r") as package:
+            manifest_doc = json.loads(package.read("manifest.json"))
+            handoff_bytes = package.read("handoff.json")
+        return manifest_doc, handoff_bytes, json.loads(handoff_bytes)
+
+    def audit_handoff_fixture(project, operator, check, verifier_image):
         owner = {"workspaceId": WORKSPACE, "memberId": "bundle-owner"}
         actor = {"workspaceId": WORKSPACE, "memberId": "audit-reviewer"}
         auditor = sign_in(project, issue_access(project, WORKSPACE, actor["memberId"], "reviewer"))
@@ -246,15 +312,20 @@ def run(scratch):
         resolution = json_request(f"{path}/feedback", auditor, {
             **actor, "requestId": "recovery-resolution", "action": "resolution", "followUpId": follow_up["id"],
         }, 201)
-        status, handoff = request(project, f"{path}/export", data=actor, cookie_jar=auditor)
+        status, handoff_zip = request(project, f"{path}/export", data=actor, cookie_jar=auditor)
         require(status == 200, f"Source handoff export failed (HTTP {status})")
-        contents = json.loads(handoff)
+        source_manifest, source_handoff_bytes, contents = unpack_signed_handoff(
+            handoff_zip, verifier_image, "source")
+        source_fingerprint = source_manifest.get("signingKey", {}).get("fingerprint") or ""
+        require(bool(source_fingerprint), "Source handoff manifest did not report a signing key fingerprint")
         selected_checks = [(item["checkId"], item["evidenceRevisionDigest"]) for item in contents["checks"]]
         require(selected_checks == [(check, revision)]
                 and contents["reports"] == [reports[0]]
-                and contents["feedback"] == [follow_up, reply, resolution],
+                and "active" not in contents["reports"][0].get("recordedBy", {})
+                and contents["feedback"] == [as_handed_off_feedback(item) for item in (follow_up, reply, resolution)],
                 "Source handoff did not contain exactly the chosen evidence and feedback")
-        return path, actor, auditor, handoff, reports
+        operator_reports = json_request(f"/api/external-findings/{finding['id']}", operator)["reports"]
+        return path, actor, auditor, source_handoff_bytes, source_fingerprint, reports, operator_reports
 
     def disk_records(project):
         payload = sql(project, """
@@ -321,8 +392,15 @@ FROM github_change_captures WHERE workspace_id = 'approval-example';
             numbers[number] = entry["id"]
         originals = {check: object_bytes(source, digest) for check, digest in records.items()}
         issue_access(source, WORKSPACE, "bundle-reviewer", "reviewer", numbers[101])
-        audit_path, audit_actor, source_auditor, source_handoff, source_reports = audit_handoff_fixture(
-            source, operator, numbers[101])
+        (
+            audit_path,
+            audit_actor,
+            source_auditor,
+            source_handoff_bytes,
+            source_fingerprint,
+            source_reports,
+            source_operator_reports,
+        ) = audit_handoff_fixture(source, operator, numbers[101], image_id)
         document_path, document_versions = document_fixture(source, operator)
         require_documents(source, operator, document_path, document_versions)
         compose(source, "stop", "app")
@@ -334,13 +412,20 @@ FROM github_change_captures WHERE workspace_id = 'approval-example';
         archive = backup / "evidence.tar"
         manifest = backup / "manifest"
         require(database.is_file() and archive.is_file(), "V3 split backup is missing database.dump or evidence.tar")
-        manifest_doc = json.loads(manifest.read_bytes())
+        manifest_text = manifest.read_text()
+        require(encryption_secret_value not in manifest_text,
+                "V3 split backup manifest leaked the server encryption secret")
+        manifest_doc = json.loads(manifest_text)
         require(manifest_doc.get("format") == "open-compliance-postgres-v3"
                 and manifest_doc.get("storageMode") == "external"
                 and manifest_doc.get("databaseDigest") == sha256_file(database)
                 and manifest_doc.get("evidenceDigest") == sha256_file(archive)
                 and bool(manifest_doc.get("backupTakenAt"))
-                and isinstance(manifest_doc.get("secretReferences"), list),
+                and isinstance(manifest_doc.get("secretReferences"), list)
+                and any(ref.get("kind") == "env" and ref.get("name") == "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE"
+                        for ref in manifest_doc.get("secretReferences", []))
+                and any(ref.get("kind") == "compose_secret" and ref.get("name") == "encryption_secret"
+                        for ref in manifest_doc.get("secretReferences", [])),
                 "V3 split manifest did not bind both archive hashes and backup metadata")
         print("V3 split backup bound PostgreSQL, separate evidence archive, and secret references", flush=True)
 
@@ -460,13 +545,18 @@ CREATE OR REPLACE FUNCTION public.evidence_recovery_guard(integer) RETURNS boole
         require(request(target, audit_path, cookie_jar=source_auditor)[0] == 401,
                 "The backup restored the old audit reviewer session")
         auditor = sign_in(target, issue_access(target, WORKSPACE, audit_actor["memberId"], "reviewer"))
-        status, handoff = request(target, f"{audit_path}/export", data=audit_actor, cookie_jar=auditor)
-        require(status == 200 and handoff == source_handoff,
+        status, handoff_zip = request(target, f"{audit_path}/export", data=audit_actor, cookie_jar=auditor)
+        require(status == 200, f"Restored handoff export failed (HTTP {status})")
+        restored_manifest, restored_handoff_bytes, _ = unpack_signed_handoff(
+            handoff_zip, image_id, "restored", expected_fingerprint=source_fingerprint)
+        require(restored_manifest.get("signingKey", {}).get("fingerprint") == source_fingerprint,
+                "Restored audit handoff was not signed with the restored workspace signing key")
+        require(restored_handoff_bytes == source_handoff_bytes,
                 "Restored audit handoff differs from the source")
         finding = source_reports[0]["findingId"]
         status, body = request(target, f"/api/external-findings/{finding}", cookie_jar=operator)
         require(status == 200 and {report["id"]: report for report in json.loads(body)["reports"]}
-                == {report["id"]: report for report in source_reports},
+                == {report["id"]: report for report in source_operator_reports},
                 "Restored finding lost an original report")
         reports_url = f"{audit_path}/findings/{finding}/reports"
         status, body = request(target, f"{reports_url}/{source_reports[0]['id']}", cookie_jar=auditor)
@@ -526,7 +616,8 @@ CREATE OR REPLACE FUNCTION public.evidence_recovery_guard(integer) RETURNS boole
                 require(bundle(target, other, private_check, "bundle-other")[0] == 404,
                         "A different workspace could distinguish damaged evidence from a missing check")
         finally:
-            compose(target, "exec", "-T", "app", "mv", "-f", saved, object_path)
+            if not terminating:
+                compose(target, "exec", "-T", "app", "mv", "-f", saved, object_path)
         require(bundle(target, operator, private_check)[0] == 200, "Restoring the original object did not restore bundle access")
         print("Scoped grants survived; missing/corrupt objects failed safely after authorization", flush=True)
 
@@ -572,19 +663,18 @@ volumes:
         ext_pg = prefix + "-ext-pg"
         ext_target = prefix + "-ext-target"
         ext_secret_pw = "ext-sep-pass-" + secrets.token_hex(8)
-        execute(["docker", "network", "create", ext_network])
         ext_cleanup["networks"].append(ext_network)
+        execute(["docker", "network", "create", ext_network])
+        ext_cleanup["containers"].append(ext_pg)
         execute(["docker", "run", "-d", "--name", ext_pg, "--network", ext_network,
                  "-e", "POSTGRES_USER=extuser",
                  "-e", f"POSTGRES_PASSWORD={ext_secret_pw}",
                  "-e", "POSTGRES_DB=extsep",
                  pg_image])
-        ext_cleanup["containers"].append(ext_pg)
         for _ in range(40):
-            if subprocess.run(
-                ["docker", "exec", ext_pg, "pg_isready", "-h", "127.0.0.1", "-U", "extuser", "-d", "extsep"],
-                capture_output=True,
-            ).returncode == 0:
+            if run_subprocess(
+                ["docker", "exec", ext_pg, "pg_isready", "-h", "127.0.0.1", "-U", "extuser", "-d", "extsep"]
+            )[0] == 0:
                 break
             time.sleep(0.5)
         else:
@@ -610,8 +700,24 @@ networks:
         ext_opts = ["--env-file", "/dev/null", "-p", ext_target, "-f", "compose.yaml",
                     "-f", "compose.external-postgres.yaml", "-f", "compose.evidence-store.yaml",
                     "-f", str(ext_override)]
-        ext_cleanup["projects"].append((ext_opts, ext_env))
-        execute(["scripts/workspace-recovery.sh", "restore", str(backup), *ext_opts], environment=ext_env)
+        ext_cleanup["projects"].append((ext_target, ext_opts, ext_env))
+        ext_restore_stdout, ext_restore_stderr = execute_output(
+            ["scripts/workspace-recovery.sh", "restore", str(backup), *ext_opts],
+            environment=ext_env,
+        )
+        ext_restore_out = ext_restore_stdout.decode(errors="replace")
+        ext_restore_err = ext_restore_stderr.decode(errors="replace")
+        ext_restore_combined = ext_restore_out + "\n" + ext_restore_err
+        require(
+            encryption_secret_value not in ext_restore_combined
+            and ext_secret_pw not in ext_restore_combined,
+            "External PG restore output leaked a secret value",
+        )
+        require(
+            "Missing secret reference: env:OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE" in ext_restore_out
+            and "Missing secret reference: compose_secret:app:encryption_secret" in ext_restore_out,
+            "External PG restore did not report the expected missing secret references",
+        )
         ext_verify = json.loads(execute(
             ["docker", "compose", *ext_opts, "run", "--rm", "--no-deps", "--pull", "never", "-T",
              "app", "verify-recovery"], environment=ext_env).decode())
@@ -623,10 +729,26 @@ networks:
         require(ext_id["mode"] == "unconfirmed" and ext_id["collectionPaused"] is True,
                 f"External PG separated-evidence restore did not start paused: {ext_id}")
         ext_backup = scratch / "ext-sep-backup"
-        execute(["scripts/workspace-recovery.sh", "backup", str(ext_backup), *ext_opts], environment=ext_env)
+        ext_backup_stdout, ext_backup_stderr = execute_output(
+            ["scripts/workspace-recovery.sh", "backup", str(ext_backup), *ext_opts],
+            environment=ext_env,
+        )
+        ext_backup_combined = (
+            ext_backup_stdout.decode(errors="replace")
+            + "\n"
+            + ext_backup_stderr.decode(errors="replace")
+        )
+        require(
+            ext_secret_pw not in ext_backup_combined
+            and encryption_secret_value not in ext_backup_combined,
+            "External PG separated-evidence backup output leaked a secret value",
+        )
         ext_manifest_text = (ext_backup / "manifest").read_text()
-        require(ext_secret_pw not in ext_manifest_text,
-                "External PG separated-evidence manifest leaked DB password")
+        require(
+            ext_secret_pw not in ext_manifest_text
+            and encryption_secret_value not in ext_manifest_text,
+            "External PG separated-evidence manifest leaked a secret value",
+        )
         ext_manifest = json.loads(ext_manifest_text)
         require(ext_manifest["format"] == "open-compliance-postgres-v3"
                 and ext_manifest["storageMode"] == "external"
@@ -638,15 +760,15 @@ networks:
         print("External PostgreSQL separated-evidence restore, verification, pause check, and backup passed", flush=True)
     finally:
         cleanup_failed = False
-        for ext_opts, ext_env in reversed(ext_cleanup["projects"]):
-            subprocess.run(["docker", "compose", *ext_opts, "down", "--volumes"],
+        for _, ext_opts, ext_env in reversed(ext_cleanup["projects"]):
+            subprocess.run(["docker", "compose", *ext_opts, "down", "--volumes", "--remove-orphans"],
                            env=ext_env, capture_output=True)
         for container in reversed(ext_cleanup["containers"]):
-            subprocess.run(["docker", "rm", "-f", container], capture_output=True)
+            subprocess.run(["docker", "rm", "-f", "-v", container], capture_output=True)
         for network in reversed(ext_cleanup["networks"]):
             subprocess.run(["docker", "network", "rm", network], capture_output=True)
         for project in reversed(owned):
-            result = subprocess.run(["docker", "compose", *options(project), "down", "--volumes"],
+            result = subprocess.run(["docker", "compose", *options(project), "down", "--volumes", "--remove-orphans"],
                                     env=environment(project), capture_output=True)
             if result.returncode:
                 print(f"Could not clean up the owned fixture project {project}", file=sys.stderr)
@@ -662,9 +784,56 @@ networks:
                 elif subprocess.run(["docker", "volume", "rm", wrong_volume_name], capture_output=True).returncode:
                     print("Could not clean up the owned alternate evidence volume", file=sys.stderr)
                     cleanup_failed = True
+        if terminating:
+            time.sleep(2)
+            for _, ext_opts, ext_env in reversed(ext_cleanup["projects"]):
+                subprocess.run(["docker", "compose", *ext_opts, "down", "--volumes", "--remove-orphans"],
+                               env=ext_env, capture_output=True)
+            for project in reversed(owned):
+                subprocess.run(["docker", "compose", *options(project), "down", "--volumes", "--remove-orphans"],
+                               env=environment(project), capture_output=True)
+            sweep_projects = [proj for proj, _, _ in reversed(ext_cleanup["projects"])] + list(reversed(owned))
+            for proj in sweep_projects:
+                cids = subprocess.run(
+                    ["docker", "ps", "-aq", "--filter", f"label=com.docker.compose.project={proj}"],
+                    capture_output=True,
+                ).stdout.decode(errors="replace").split()
+                for cid in cids:
+                    subprocess.run(["docker", "rm", "-f", "-v", cid], capture_output=True)
+            for container in reversed(ext_cleanup["containers"]):
+                subprocess.run(["docker", "rm", "-f", "-v", container], capture_output=True)
+            for proj in sweep_projects:
+                vols = subprocess.run(
+                    ["docker", "volume", "ls", "-q", "--filter", f"label=com.docker.compose.project={proj}"],
+                    capture_output=True,
+                ).stdout.decode(errors="replace").split()
+                for vol in vols:
+                    subprocess.run(["docker", "volume", "rm", "-f", vol], capture_output=True)
+                nets = subprocess.run(
+                    ["docker", "network", "ls", "-q", "--filter", f"label=com.docker.compose.project={proj}"],
+                    capture_output=True,
+                ).stdout.decode(errors="replace").split()
+                for net in nets:
+                    subprocess.run(["docker", "network", "rm", net], capture_output=True)
+            for network in reversed(ext_cleanup["networks"]):
+                subprocess.run(["docker", "network", "rm", network], capture_output=True)
         if cleanup_failed and sys.exc_info()[0] is None:
             raise TestFailure("Owned project cleanup failed")
 
+
+terminating = False
+
+
+def handle_termination_signal(signum, _frame):
+    global terminating
+    if terminating:
+        return
+    terminating = True
+    raise SystemExit(128 + signum)
+
+
+for _sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+    signal.signal(_sig, handle_termination_signal)
 
 phase = "setting up separate-evidence fixture"
 try:

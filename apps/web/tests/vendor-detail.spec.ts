@@ -673,3 +673,114 @@ test("details tab for a minimal untiered unapproved vendor shows unanswered tier
   await expect(links.locator("a")).toHaveCount(0);
   await expect(links).toContainText(/none/i);
 });
+
+test("failed earlier vendor revisions page retries in place without re-reading vendor detail and restores paging until exhausted", async ({ page }) => {
+  const rev4: Vendor = {
+    ...activeVendor,
+    revision: 4,
+    change: "in_use",
+    status: "in_use",
+    lastReviewedOn: null,
+    certificateName: null,
+    certificateExpiresOn: null,
+    certificateState: "no_certificate",
+    revisedAt: "2026-10-15T10:00:00Z",
+  };
+  const rev3: Vendor = {
+    ...rev4,
+    revision: 3,
+    change: "approved",
+    status: "approved",
+    dpaReference: null,
+    dpaSignedOn: null,
+    dpaExemptionReason: "Covered by SCCs.",
+    revisedAt: "2026-09-15T10:00:00Z",
+  };
+  const rev2: Vendor = {
+    ...rev3,
+    revision: 2,
+    change: "tiered",
+    status: "proposed",
+    approvedOn: null,
+    approvedByMemberId: null,
+    approvedBy: null,
+    approvalConditions: null,
+    revisedAt: "2026-08-15T10:00:00Z",
+  };
+
+  let detailReads = 0;
+  let remainingPage2Failures = 2;
+  const revisionCursors: string[] = [];
+
+  await routeVendorDetail(page, operator, () => {
+    detailReads += 1;
+    return {
+      ...makeDetail(operator, activeVendor, [fullReview], [activeVendor, rev4]),
+      revisionsNextBefore: "cursor-4",
+    };
+  });
+  await page.route(new RegExp(`/api/vendors/${activeVendor.id}/revisions\\?`), (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before") ?? "";
+    revisionCursors.push(before);
+    if (before === "cursor-4") {
+      if (remainingPage2Failures > 0) {
+        remainingPage2Failures -= 1;
+        return route.fulfill({ status: 500, json: { error: "internal_error" } });
+      }
+      return route.fulfill({ json: { access: operator, revisions: [rev3], nextBefore: "cursor-3" } });
+    }
+    if (before === "cursor-3") {
+      return route.fulfill({ json: { access: operator, revisions: [rev2], nextBefore: null } });
+    }
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+
+  await page.goto(`/?view=vendors&vendor=${activeVendor.id}&tab=history`);
+  const panel = page.getByRole("tabpanel");
+  const list = panel.getByRole("list", { name: "Revisions", exact: true });
+  const showEarlier = panel.getByRole("button", { name: "Show earlier revisions", exact: true });
+  const alert = panel.getByRole("alert");
+  const banner = panel.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
+  const retry = banner.getByRole("button", { name: "Retry", exact: true });
+
+  await expect(list.getByRole("heading", { level: 2, name: /Revision 5/ })).toBeVisible();
+  await expect(list.getByRole("heading", { level: 2, name: /Revision 4/ })).toBeVisible();
+  await expect(showEarlier).toBeVisible();
+  expect(detailReads).toBe(1);
+
+  await showEarlier.click();
+  await expect(alert).toBeVisible();
+  await expect(retry).toBeVisible();
+  await expect(showEarlier).toHaveCount(0);
+  await expect(list.getByRole("heading", { level: 2, name: /Revision 5/ })).toBeVisible();
+  await expect(list.getByRole("heading", { level: 2, name: /Revision 4/ })).toBeVisible();
+  expect(revisionCursors).toEqual(["cursor-4"]);
+  expect(detailReads).toBe(1);
+
+  // A consecutive failure on Retry keeps the banner, Retry button, loaded revisions, and cursor intact.
+  await retry.click();
+  await expect.poll(() => revisionCursors.length).toBe(2);
+  await expect(alert).toBeVisible();
+  await expect(retry).toBeVisible();
+  await expect(showEarlier).toHaveCount(0);
+  await expect(list.getByRole("heading", { level: 2, name: /Revision 5/ })).toBeVisible();
+  await expect(list.getByRole("heading", { level: 2, name: /Revision 4/ })).toBeVisible();
+  expect(revisionCursors).toEqual(["cursor-4", "cursor-4"]);
+  expect(detailReads).toBe(1);
+
+  await retry.click();
+  await expect(alert).toHaveCount(0);
+  await expect(list.getByRole("heading", { level: 2, name: /Revision 5/ })).toBeVisible();
+  await expect(list.getByRole("heading", { level: 2, name: /Revision 4/ })).toBeVisible();
+  await expect(list.getByRole("heading", { level: 2, name: /Revision 3/ })).toBeVisible();
+  expect(revisionCursors).toEqual(["cursor-4", "cursor-4", "cursor-4"]);
+  expect(detailReads).toBe(1);
+  await expect(showEarlier).toBeVisible();
+
+  await showEarlier.click();
+  await expect(list.getByRole("heading", { level: 2, name: /Revision 2/ })).toBeVisible();
+  await expect(showEarlier).toHaveCount(0);
+  await expect(alert).toHaveCount(0);
+  expect(revisionCursors).toEqual(["cursor-4", "cursor-4", "cursor-4", "cursor-3"]);
+  expect(detailReads).toBe(1);
+});
