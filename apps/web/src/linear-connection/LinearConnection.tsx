@@ -71,7 +71,7 @@ type CatalogLoadState = "loading" | "error" | "ready";
 const SHIPPED_TESTS = [
   {
     ruleId: LINEAR_RULE_ID,
-    title: "Linear change and access request approvals",
+    title: "Linear change approvals",
   },
   {
     ruleId: LINEAR_ACCESS_RULE_ID,
@@ -337,7 +337,7 @@ function scheduleErrorMessage(error: unknown, enabled: boolean): string {
   return enabled ? "The schedule could not be saved. Try again." : "The schedule could not be turned off. Try again.";
 }
 
-/** The Linear workspace this workspace reads: its approval test, sampled issues, and read-only scope. */
+/** The Linear workspace this workspace reads: its approval tests, sampled issues, and read-only scope. */
 export default function LinearConnection({ access }: {
   access: WorkspaceAccess;
 }) {
@@ -523,14 +523,13 @@ export default function LinearConnection({ access }: {
           capability="Linear"
           labelledBy={headingId}
           access={access}
-          consequence="Change and access approval checks cannot run until the server administrator connects a Linear workspace with an OAuth 2.0 client credentials app or server-managed OAuth token file."
+          consequence="Change and access approval checks cannot run until a Linear workspace is connected."
         />
         <LinearAccessRegion
           scopes={connection.scopes}
           configured={false}
           authMode={null}
-          credentialSource={null}
-          description="Read-only Linear GraphQL scope using either a server-managed OAuth 2.0 client credentials app (recommended for unattended schedules) or a server-managed OAuth bearer token file. No credential is entered or stored in Open Compliance."
+          description="Read-only GraphQL scope required to read Linear teams, issues, and workflow history."
         />
       </Page>
     );
@@ -684,10 +683,7 @@ export default function LinearConnection({ access }: {
         scopes={connection.scopes}
         configured
         authMode={connection.authMode}
-        credentialSource={connection.credentialSource}
-        description={connection.authMode === "oauth_app"
-          ? "Read-only Linear OAuth scope used on each run. Each run exchanges the server OAuth client secret file for an in-memory app token to run read-only GraphQL queries."
-          : "Read-only Linear OAuth scope used on each run. The server token file is read fresh for read-only GraphQL queries."}
+        description="Read-only GraphQL scope used on each run."
       />
     </Page>
   );

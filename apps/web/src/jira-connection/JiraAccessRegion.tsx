@@ -28,12 +28,12 @@ const REQUIRED_JIRA_SCOPES: readonly JiraScope[] = [
 
 function authModeLabel(authMode: JiraAuthMode | null): string {
   if (authMode === "scoped_api_token") {
-    return "Atlassian Scoped API Token file on the server";
+    return "Atlassian Scoped API Token";
   }
   if (authMode === "oauth_bearer") {
-    return "OAuth 2.0 bearer token file on the server";
+    return "OAuth 2.0 bearer token";
   }
-  return "Token file on the server";
+  return "Atlassian API token";
 }
 
 export function jiraSiteHost(siteUrl: string | null): string | null {
@@ -42,9 +42,7 @@ export function jiraSiteHost(siteUrl: string | null): string | null {
 }
 
 /**
- * The Jira Cloud read-only API scopes, credential model, project permissions, and approval rule notes.
- * Open Compliance never accepts or stores Jira tokens in the browser; each run reads the
- * operator-managed server token file fresh against the official Atlassian Cloud API gateway.
+ * The Jira Cloud read-only API scopes, authentication mode, and project access notes.
  */
 export default function JiraAccessRegion({
   scopes,
@@ -105,11 +103,8 @@ export default function JiraAccessRegion({
         })}
       </Rows>
       <Text color="secondary">
-        The dedicated read-only Atlassian account needs Browse projects permission on each configured project and
-        visibility into relevant issue security levels; Jira Service Management projects also require customer-request
-        view access and a plan with JSM approvals (JSM Premium or Enterprise for Change Management). Service Management
-        projects verify JSM approval records only, while Jira Software and other project types verify workflow status
-        transitions using configured approved statuses.
+        The Atlassian account needs Browse projects access and visibility into relevant issue security levels; Jira
+        Service Management approvals also require customer-request access and a JSM plan with approvals.
       </Text>
     </Region>
   );

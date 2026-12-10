@@ -1,10 +1,8 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
-import type { ReactNode } from "react";
 import { testRecordHref } from "../test-catalog/route";
 import { DateText } from "../ui/DateText";
-import { SettingCode } from "../ui/layout";
 import {
   JIRA_ACCESS_RULE_ID,
   JIRA_RULE_ID,
@@ -24,19 +22,18 @@ export type DataFailure = {
   retry: () => void;
 };
 
-const TOKEN_FILE_SETTING = "OPEN_COMPLIANCE_JIRA_TOKEN_FILE";
 const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 
 export const PARAMETER_LABELS: Record<string, string> = {
   project_keys: "Jira project keys",
-  issue_types: "Change and access issue types",
+  issue_types: "Change issue types",
   approved_statuses: "Approved statuses",
   implemented_statuses: "Implemented statuses",
   lookback_days: "Audit period in days",
   emergency_label: "Emergency change label",
   retrospective_approval_days: "Retrospective approval window",
   projectKeys: "Jira project keys",
-  issueTypes: "Change and access issue types",
+  issueTypes: "Change issue types",
   approvedStatuses: "Approved statuses",
   implementedStatuses: "Implemented statuses",
   lookbackDays: "Audit period in days",
@@ -82,26 +79,16 @@ export function overlappingJiraAccessStatuses(parameters: JiraAccessParameters):
   return overlappingValues(parameters.approvedStatuses, parameters.grantedStatuses);
 }
 
-const FAILURES: Record<JiraRunFailure, { status: "error" | "warning"; title: string; description: ReactNode }> = {
+const FAILURES: Record<JiraRunFailure, { status: "error" | "warning"; title: string; description: string }> = {
   token_unreadable: {
     status: "error",
-    title: "The Jira Cloud token file could not be read",
-    description: (
-      <>
-        Nothing was read from Jira Cloud. Check that <SettingCode value={TOKEN_FILE_SETTING} /> names a readable
-        regular file on the server holding a read-only Atlassian token, then run again.
-      </>
-    ),
+    title: "Jira Cloud credentials could not be read",
+    description: "Nothing was read from Jira Cloud. Ask the server administrator to verify the Jira Cloud credentials in Setup check, then run again.",
   },
   token_refused: {
     status: "error",
-    title: "Jira Cloud refused the API token",
-    description: (
-      <>
-        Nothing was read from Jira Cloud. The token may have expired or been revoked: replace the server token file at{" "}
-        <SettingCode value={TOKEN_FILE_SETTING} /> and run again.
-      </>
-    ),
+    title: "Jira Cloud refused the credentials",
+    description: "Nothing was read from Jira Cloud. The credentials may have expired or been revoked; ask the server administrator to update them, then run again.",
   },
   rate_limited: {
     status: "warning",
@@ -260,11 +247,7 @@ export default function JiraNotice({ connection, dataFailure }: {
       status="error"
       role="alert"
       title="Jira Cloud credentials were refused"
-      description={(
-        <>
-          Replace the token in <SettingCode value={TOKEN_FILE_SETTING} /> on the server, then run again.
-        </>
-      )}
+      description="Ask the server administrator to update the Jira Cloud credentials, then run again."
     />
   );
 

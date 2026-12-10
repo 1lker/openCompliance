@@ -72,7 +72,7 @@ type CatalogLoadState = "loading" | "error" | "ready";
 const SHIPPED_TESTS = [
   {
     ruleId: JIRA_RULE_ID,
-    title: "Jira Cloud change and access request approvals",
+    title: "Jira Cloud change approvals",
   },
   {
     ruleId: JIRA_ACCESS_RULE_ID,
@@ -338,7 +338,7 @@ function scheduleErrorMessage(error: unknown, enabled: boolean): string {
   return enabled ? "The schedule could not be saved. Try again." : "The schedule could not be turned off. Try again.";
 }
 
-/** The Jira Cloud site this workspace reads: its approval test, sampled tickets, and read-only scopes. */
+/** The Jira Cloud site this workspace reads: its approval tests, sampled tickets, and read-only scopes. */
 export default function JiraConnection({ access }: {
   access: WorkspaceAccess;
 }) {
@@ -524,7 +524,7 @@ export default function JiraConnection({ access }: {
           capability="Jira Cloud"
           labelledBy={headingId}
           access={access}
-          consequence="Change and access approval checks cannot run until the server administrator connects a Jira Cloud site with a server-managed token file."
+          consequence="Change and access approval checks cannot run until a Jira Cloud site is connected."
         />
         <JiraAccessRegion
           scopes={connection.scopes}
@@ -532,7 +532,7 @@ export default function JiraConnection({ access }: {
           cloudId={connection.cloudId}
           siteUrl={connection.siteUrl}
           configured={false}
-          description="Read-only Atlassian Cloud API scopes against Atlassian's official gateway. Uses a server-managed OAuth 2.0 bearer token or Atlassian Scoped API Token file; no credential is entered or stored in Open Compliance."
+          description="Read-only Atlassian Cloud API scopes required to read Jira projects, changelogs, and approvals."
         />
       </Page>
     );
@@ -693,7 +693,7 @@ export default function JiraConnection({ access }: {
         cloudId={connection.cloudId}
         siteUrl={connection.siteUrl}
         configured
-        description="Read-only Atlassian Cloud API scopes used on each run. The server token file is read fresh for read-only GET requests."
+        description="Read-only Atlassian Cloud API scopes used on each run."
       />
     </Page>
   );

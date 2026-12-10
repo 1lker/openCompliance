@@ -137,7 +137,7 @@ function changeEmptyReason(connection: LinearConnection): string {
   }
   if (connection.scopes.some((scope) => scope.granted === false) || run.assessment.coverageReasons.includes("missing_permission")) {
     return connection.authMode === "oauth_app"
-      ? "Linear refused read access or hid a configured private team, so no issues were evaluated. Check the OAuth app's read scope and private-team access on its app details page, then run again."
+      ? "Linear refused read access or hid a configured private team, so no issues were evaluated. Check the OAuth app's read scope and private-team access on its Linear app settings page, then run again."
       : "Linear refused read access or hid a configured private team, so no issues were evaluated. Check token scope and team membership, then run again.";
   }
   if (run.assessment.coverageReasons.includes("rate_limit")) {
@@ -148,8 +148,8 @@ function changeEmptyReason(connection: LinearConnection): string {
   }
   if (connection.health === "revoked") {
     return connection.authMode === "oauth_app"
-      ? "Linear refused the OAuth app credentials. Check the client ID and replace the server client secret file, then run again."
-      : "Linear refused the OAuth token. Replace the server token file and run again.";
+      ? "Linear refused the OAuth app credentials. Ask the server administrator to update them, then run again."
+      : "Linear refused the OAuth credentials. Ask the server administrator to update them, then run again.";
   }
   if (run.assessment.coverage !== "complete") {
     return "The latest run did not read Linear issues in full. Run again or inspect the latest check for details.";
@@ -196,7 +196,7 @@ function accessEmptyReason(connection: LinearConnection): string {
   }
   if (connection.scopes.some((scope) => scope.granted === false) || assessment.coverageReasons.includes("missing_permission")) {
     return connection.authMode === "oauth_app"
-      ? "Linear refused read access or hid a configured private team, so no access-request issues were evaluated. Check the OAuth app's read scope and private-team access on its app details page, then run again."
+      ? "Linear refused read access or hid a configured private team, so no access-request issues were evaluated. Check the OAuth app's read scope and private-team access on its Linear app settings page, then run again."
       : "Linear refused read access or hid a configured private team, so no access-request issues were evaluated. Check token scope and team membership, then run again.";
   }
   if (assessment.coverageReasons.includes("rate_limit")) {
@@ -207,8 +207,8 @@ function accessEmptyReason(connection: LinearConnection): string {
   }
   if (connection.health === "revoked") {
     return connection.authMode === "oauth_app"
-      ? "Linear refused the OAuth app credentials. Check the client ID and replace the server client secret file, then run again."
-      : "Linear refused the OAuth token. Replace the server token file and run again.";
+      ? "Linear refused the OAuth app credentials. Ask the server administrator to update them, then run again."
+      : "Linear refused the OAuth credentials. Ask the server administrator to update them, then run again.";
   }
   if (assessment.coverage !== "complete") {
     return "The latest run did not read Linear access-request issues in full. Run again or inspect the latest check for details.";
@@ -296,6 +296,9 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
       const requester = actorText(item.requester);
       const approver = actorText(item.approver);
       const safeLinks = item.linkedPullRequests.filter((pr) => isHttpsLink(pr.url));
+      const showDeadline = !isAccess
+        && item.retrospectiveDeadline !== null
+        && item.standing !== "retrospectively_approved";
       const deadlineLabel = item.standing === "emergency_approval_pending" ? "Due" : "Deadline";
       const approvalFact = approver && item.approvalAt
         ? <>Approved by {approver}, <DateText value={item.approvalAt} withTime /></>
@@ -303,9 +306,10 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
           ? `Approved by ${approver}`
           : item.approvalAt
             ? <>Approved <DateText value={item.approvalAt} withTime /></>
-            : !isAccess && item.retrospectiveDeadline && item.standing !== "retrospectively_approved"
-              ? <>{deadlineLabel} <DateText value={item.retrospectiveDeadline} withTime /></>
-              : null;
+            : null;
+      const deadlineFact = showDeadline && item.retrospectiveDeadline
+        ? <>{deadlineLabel} <DateText value={item.retrospectiveDeadline} withTime /></>
+        : null;
       return (
         <TightStack>
           <InlineRow>
@@ -316,6 +320,7 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
             items={[
               requester ? `Creator ${requester}` : "Creator missing",
               approvalFact,
+              deadlineFact,
               item.implementedAt ? <>{completionLabel} <DateText value={item.implementedAt} withTime /></> : null,
             ]}
           />
@@ -377,7 +382,7 @@ export default function LinearTicketsRegion({
     <Region
       title="Change tickets"
       meta={meta}
-      description="Implemented change issues from configured Linear teams, verified for an independent approved workflow state transition before implementation, or retrospectively for labeled emergency changes."
+      description="Implemented change issues from configured Linear teams."
       actions={<Link href={testRecordHref(LINEAR_RULE_ID, "settings")} hasUnderline>Test settings</Link>}
     >
       <Facts placement="page" aria-label="Change approval check parameters">
@@ -434,7 +439,7 @@ export function LinearAccessRequestsRegion({
     <Region
       title="Access requests"
       meta={meta}
-      description="Granted access-request issues from configured Linear teams, verified for an independent approved workflow state transition before access is granted."
+      description="Granted access requests from configured Linear teams."
       actions={<Link href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")} hasUnderline>Test settings</Link>}
     >
       <Facts placement="page" aria-label="Access request approval check parameters">

@@ -803,7 +803,7 @@ export const connections = {
     },
     connected: {
       access: operator, configured: true, organization: "northwind-eng",
-      authMode: "oauth_app", credentialSource: "OAuth 2.0 client secret file on the server",
+      authMode: "oauth_app", credentialSource: "OAuth 2.0 client credentials app",
       health: "verified", disconnected: false,
       schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-09T09:00:00Z", running: false,
       scopes: [

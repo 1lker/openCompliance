@@ -16,29 +16,24 @@ const REQUIRED_LINEAR_SCOPES: readonly LinearScope[] = [
 ];
 
 function authModeLabel(authMode: LinearAuthMode | null): string {
-  if (authMode === "oauth_app") return "OAuth 2.0 client credentials app";
-  if (authMode === "token_file") return "OAuth 2.0 bearer token file";
+  if (authMode === "oauth_app") return "OAuth 2.0 client credentials";
+  if (authMode === "token_file") return "OAuth 2.0 bearer token";
   return "Not configured";
 }
 
 /**
- * The Linear read-only OAuth scope, credential model, private-team visibility, and plan notes.
- * Open Compliance never accepts Linear Personal API Keys (`lin_api_`) or browser credentials;
- * each run reads server-managed OAuth credentials fresh (exchanging `client_credentials` or reading
- * the bearer token file) against `api.linear.app/graphql`.
+ * The Linear read-only OAuth scope, authentication mode, private-team visibility, and plan support.
  */
 export default function LinearAccessRegion({
   scopes,
   description,
   configured,
   authMode,
-  credentialSource,
 }: {
   scopes: readonly LinearScope[];
   description: string;
   configured: boolean;
   authMode: LinearAuthMode | null;
-  credentialSource: string | null;
 }) {
   const narrow = useIsNarrow();
   const displayedScopes = scopes.length > 0 ? scopes : REQUIRED_LINEAR_SCOPES;
@@ -52,7 +47,6 @@ export default function LinearAccessRegion({
       {configured && (
         <Facts placement="page" aria-label="Credential model">
           <MetadataListItem label="Signs in with">{authModeLabel(authMode)}</MetadataListItem>
-          <MetadataListItem label="Credential source">{credentialSource ?? "Server secret file"}</MetadataListItem>
           <MetadataListItem label="Plan support">Every Linear plan, including Free</MetadataListItem>
         </Facts>
       )}
@@ -80,16 +74,11 @@ export default function LinearAccessRegion({
         })}
       </Rows>
       <Text color="secondary">
-        {!configured ? "Works on every Linear plan, including Free. " : ""}
-        Personal API keys (lin_api_) are refused because they use a different authentication header format and their
-        scopes cannot be checked from the key string.{" "}
         {authMode === "oauth_app"
-          ? "Each run obtains a fresh 30-day read-only app token in memory from Linear's OAuth client credentials endpoint using the server client secret file, so scheduled runs keep working without manual token rotation; private teams must be granted to the OAuth app on its app details page."
+          ? "Grant the OAuth app access to each configured private team on its Linear app settings page."
           : authMode === "token_file"
-            ? "OAuth bearer tokens expire (24 hours for authorization-code tokens; 30 days for client_credentials app tokens), so rotate the server token file externally or switch to OAuth client credentials for unattended runs; private teams must be granted to the token's user or OAuth app."
-            : "Configure an OAuth 2.0 client credentials app so scheduled runs mint fresh 30-day read-only app tokens automatically without manual rotation, or point to an externally rotated OAuth bearer token file (24-hour authorization-code tokens; 30-day app tokens). Private teams must be granted to the OAuth app on its app details page or to the token's user."}
-        {" "}Approvals are verified from workflow state transitions into configured approved states by an actor other
-        than the issue creator, and Enterprise Audit Logs are not read.
+            ? "Grant the token access to each configured private team; switch to an OAuth client credentials app to avoid manual token renewal."
+            : "Works on every Linear plan, including Free. Private teams must be granted to the OAuth app or token."}
       </Text>
     </Region>
   );

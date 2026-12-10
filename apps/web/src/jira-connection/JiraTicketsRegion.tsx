@@ -152,7 +152,7 @@ function changeEmptyReason(connection: JiraConnection): string {
     return "The Jira Cloud ticket listing ended early due to a pagination gap. Run again to verify the full sample.";
   }
   if (connection.health === "revoked") {
-    return "Jira Cloud refused the API credentials. Replace the server token file and run again.";
+    return "Jira Cloud refused the credentials. Ask the server administrator to update them, then run again.";
   }
   if (run.assessment.coverage !== "complete") {
     return "The latest run did not read Jira Cloud tickets in full. Run again or inspect the latest check for details.";
@@ -205,7 +205,7 @@ function accessEmptyReason(connection: JiraConnection): string {
     return "The Jira Cloud ticket listing ended early due to a pagination gap. Run again to verify the full sample.";
   }
   if (connection.health === "revoked") {
-    return "Jira Cloud refused the API credentials. Replace the server token file and run again.";
+    return "Jira Cloud refused the credentials. Ask the server administrator to update them, then run again.";
   }
   if (assessment.coverage !== "complete") {
     return "The latest run did not read Jira Cloud access-request tickets in full. Run again or inspect the latest check for details.";
@@ -291,6 +291,9 @@ function TicketsTable({ tickets, kind }: { tickets: readonly JiraTicketResult[];
       const requester = actorText(item.requester);
       const approver = actorText(item.approver);
       const safeLinks = item.linkedPullRequests.filter((pr) => isHttpsLink(pr.url));
+      const showDeadline = !isAccess
+        && item.retrospectiveDeadline !== null
+        && item.standing !== "retrospectively_approved";
       const deadlineLabel = item.standing === "emergency_approval_pending" ? "Due" : "Deadline";
       const approvalFact = approver && item.approvalAt
         ? <>Approved by {approver}, <DateText value={item.approvalAt} withTime /></>
@@ -298,9 +301,10 @@ function TicketsTable({ tickets, kind }: { tickets: readonly JiraTicketResult[];
           ? `Approved by ${approver}`
           : item.approvalAt
             ? <>Approved <DateText value={item.approvalAt} withTime /></>
-            : !isAccess && item.retrospectiveDeadline && item.standing !== "retrospectively_approved"
-              ? <>{deadlineLabel} <DateText value={item.retrospectiveDeadline} withTime /></>
-              : null;
+            : null;
+      const deadlineFact = showDeadline && item.retrospectiveDeadline
+        ? <>{deadlineLabel} <DateText value={item.retrospectiveDeadline} withTime /></>
+        : null;
       return (
         <TightStack>
           <InlineRow>
@@ -311,6 +315,7 @@ function TicketsTable({ tickets, kind }: { tickets: readonly JiraTicketResult[];
             items={[
               requester ? `Requester ${requester}` : "Requester missing",
               approvalFact,
+              deadlineFact,
               item.implementedAt ? <>{completionLabel} <DateText value={item.implementedAt} withTime /></> : null,
             ]}
           />
@@ -372,7 +377,7 @@ export default function JiraTicketsRegion({
     <Region
       title="Change tickets"
       meta={meta}
-      description="Implemented change tickets from configured Jira projects, verified via Jira Service Management approval records or workflow status transitions before implementation, or retrospectively for labeled emergency changes."
+      description="Implemented change tickets from configured Jira projects."
       actions={<Link href={testRecordHref(JIRA_RULE_ID, "settings")} hasUnderline>Test settings</Link>}
     >
       <Facts placement="page" aria-label="Change approval check parameters">
@@ -435,7 +440,7 @@ export function JiraAccessRequestsRegion({
     <Region
       title="Access requests"
       meta={meta}
-      description="Granted access-request tickets from configured Jira projects, verified for independent approval via Jira Service Management approval records or workflow status transitions before access is granted."
+      description="Granted access requests from configured Jira projects."
       actions={<Link href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")} hasUnderline>Test settings</Link>}
     >
       <Facts placement="page" aria-label="Access request approval check parameters">
@@ -458,12 +463,6 @@ export function JiraAccessRequestsRegion({
         <TicketsTable tickets={tickets} kind="access" />
       ) : (
         <Text color="secondary">{accessEmptyReason(connection)}</Text>
-      )}
-
-      {assessment?.issueLinkingDisabled && (
-        <Text color="secondary">
-          Jira Issue Linking is disabled on this site, so linked pull requests could not be read.
-        </Text>
       )}
     </Region>
   );

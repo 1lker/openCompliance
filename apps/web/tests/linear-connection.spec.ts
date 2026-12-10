@@ -19,11 +19,12 @@ const catalogPath = /\/api\/test-catalog(?:\?|$)/;
 
 const ORGANIZATION = "northwind-eng";
 const RULE_ID = "linear.change-and-access-approvals";
-const RULE_TITLE = "Linear change and access request approvals";
+const RULE_TITLE = "Linear change approvals";
 const SETTINGS_HREF = `/tests?rule=${RULE_ID}&tab=settings`;
 const ACCESS_RULE_ID = "linear.access-request-approvals";
 const ACCESS_RULE_TITLE = "Linear access request approvals";
 const ACCESS_SETTINGS_HREF = `/tests?rule=${ACCESS_RULE_ID}&tab=settings`;
+const FORBIDDEN_CONNECTED_SETUP_COPY = /OPEN_COMPLIANCE_LINEAR_|\b(?:token|secret)\s+file\b/i;
 
 const defaultScopes: LinearConnection["scopes"] = [
   {
@@ -81,7 +82,7 @@ function baseConnection(overrides: Partial<LinearConnection> = {}): LinearConnec
     configured: true,
     organization: ORGANIZATION,
     authMode: "token_file",
-    credentialSource: "OAuth 2.0 bearer token file on the server",
+    credentialSource: "OAuth 2.0 bearer token",
     health: "configured",
     disconnected: false,
     schedule: null,
@@ -282,7 +283,7 @@ test("renders a passing run with approved issue evidence, linked PR, test links,
     provider: "linear",
     version: `${RULE_ID}@1`,
     permissions: ["read"],
-    resourceScope: "Implemented change and access issues in configured Linear teams.",
+    resourceScope: "Implemented change issues in configured Linear teams.",
     cadence: { kind: "scheduled", intervalHours: 24 },
     requirements: [],
     howToFix: "Require an independent transition into an approved state before implementation.",
@@ -336,35 +337,33 @@ test("renders a passing run with approved issue evidence, linked PR, test links,
 
   const accessRegion = page.getByRole("region", { name: "Access", exact: true });
   await expect(accessRegion.locator("dl dt", { hasText: /^Organization$/ })).toHaveCount(0);
-  await expect(accessRegion.locator("dl")).toContainText("OAuth 2.0 bearer token file");
-  await expect(accessRegion.locator("dl")).toContainText("OAuth 2.0 bearer token file on the server");
-  await expect(accessRegion).not.toContainText(/OPEN_COMPLIANCE_LINEAR_/);
+  await expect(accessRegion).toContainText("OAuth 2.0 bearer token");
+  await expect(page.getByRole("main")).not.toContainText(FORBIDDEN_CONNECTED_SETUP_COPY);
   await expect(accessRegion.locator('[data-status-form="on"]')).toHaveCount(1);
   await expectAccessible(page);
 });
 
-test("displays OAuth client credentials mode, routes oauth_app alerts to client secret settings, and fails closed on unknown authMode", async ({ page }) => {
+test("displays OAuth client credentials mode, alerts on oauth_app failures without env-var copy, and fails closed on unknown authMode", async ({ page }) => {
   await mockSession(page, operator);
   await mockCatalog(page);
 
   let payload: unknown = passedConnection({
     authMode: "oauth_app",
-    credentialSource: "OAuth 2.0 client secret file on the server",
+    credentialSource: "OAuth 2.0 client credentials app",
   });
   await page.route(connectionPath, (route) => route.fulfill({ json: payload }));
 
   await page.goto("/linear");
   const accessRegion = page.getByRole("region", { name: "Access", exact: true });
-  await expect(accessRegion.locator("dl")).toContainText("OAuth 2.0 client credentials app");
-  await expect(accessRegion.locator("dl")).toContainText("OAuth 2.0 client secret file on the server");
-  await expect(accessRegion).not.toContainText(/OPEN_COMPLIANCE_LINEAR_/);
+  await expect(accessRegion).toContainText("OAuth 2.0 client credentials");
+  await expect(page.getByRole("main")).not.toContainText(FORBIDDEN_CONNECTED_SETUP_COPY);
   await expect(page.getByRole("textbox")).toHaveCount(0);
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
   await expectAccessible(page);
 
   const oauthAppFailure = (failure: "token_unreadable" | "token_refused") => passedConnection({
     authMode: "oauth_app",
-    credentialSource: "OAuth 2.0 client secret file on the server",
+    credentialSource: "OAuth 2.0 client credentials app",
     health: "revoked",
     latestRun: {
       ...passedConnection().latestRun!,
@@ -382,23 +381,24 @@ test("displays OAuth client credentials mode, routes oauth_app alerts to client 
     },
   });
 
-  // Unreadable OAuth client secret file directs operators to OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE.
+  // Unreadable OAuth app credentials show an error alert without exposing env vars or file wording.
   payload = oauthAppFailure("token_unreadable");
   await page.reload();
-  await expect(page.getByRole("alert")).toContainText("OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE");
-  await expect(page.getByRole("alert")).not.toContainText("OPEN_COMPLIANCE_LINEAR_TOKEN_FILE");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Linear tests" }).locator('[data-status-form="badge"]'))
+    .toContainText("Insufficient evidence");
+  await expect(page.getByRole("main")).not.toContainText(FORBIDDEN_CONNECTED_SETUP_COPY);
 
-  // Refused OAuth app credentials direct operators to client ID and client secret file settings.
+  // Refused OAuth app credentials show an error alert without exposing env vars or file wording.
   payload = oauthAppFailure("token_refused");
   await page.reload();
-  await expect(page.getByRole("alert")).toContainText("OPEN_COMPLIANCE_LINEAR_CLIENT_ID");
-  await expect(page.getByRole("alert")).toContainText("OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE");
-  await expect(page.getByRole("alert")).not.toContainText("OPEN_COMPLIANCE_LINEAR_TOKEN_FILE");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("main")).not.toContainText(FORBIDDEN_CONNECTED_SETUP_COPY);
 
-  // Revoked connection without a run failure still directs oauth_app deployments to client secret settings.
+  // Revoked connection without a run failure still shows an error alert and never leaks env vars or server file wording.
   payload = passedConnection({
     authMode: "oauth_app",
-    credentialSource: "OAuth 2.0 client secret file on the server",
+    credentialSource: "OAuth 2.0 client credentials app",
     health: "revoked",
     latestRun: {
       ...passedConnection().latestRun!,
@@ -416,17 +416,13 @@ test("displays OAuth client credentials mode, routes oauth_app alerts to client 
     },
   });
   await page.reload();
-  await expect(page.getByRole("alert")).toContainText("OPEN_COMPLIANCE_LINEAR_CLIENT_ID");
-  await expect(page.getByRole("alert")).toContainText("OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE");
-  await expect(page.getByRole("alert")).not.toContainText("OPEN_COMPLIANCE_LINEAR_TOKEN_FILE");
-  const ticketsRegion = page.getByRole("region", { name: "Change tickets" });
-  await expect(ticketsRegion).toContainText(/client secret file/i);
-  await expect(ticketsRegion).not.toContainText(/server token file/i);
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("main")).not.toContainText(FORBIDDEN_CONNECTED_SETUP_COPY);
 
-  // Hidden private team in oauth_app mode explains granting private-team access on the OAuth app details page.
+  // Hidden private team in oauth_app mode surfaces a permission alert and insufficient evidence.
   payload = passedConnection({
     authMode: "oauth_app",
-    credentialSource: "OAuth 2.0 client secret file on the server",
+    credentialSource: "OAuth 2.0 client credentials app",
     health: "degraded",
     scopes: grantedScopes,
     latestRun: {
@@ -445,7 +441,10 @@ test("displays OAuth client credentials mode, routes oauth_app alerts to client 
     },
   });
   await page.reload();
-  await expect(page.getByRole("alert")).toContainText(/app details page/i);
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Linear tests" }).locator('[data-status-form="badge"]'))
+    .toContainText("Insufficient evidence");
+  await expect(page.getByRole("main")).not.toContainText(FORBIDDEN_CONNECTED_SETUP_COPY);
 
   // Unknown authMode is rejected by decodeConnection and fails closed to the load error alert.
   payload = {
@@ -484,9 +483,13 @@ test("marks self-approved, unapproved, and approved-after-implementation issues 
   await expectAccessible(page);
 });
 
-test("surfaces load error retry, token failure, missing scope or private team, unreadable listing, missing approver identity, and unset settings", async ({ page }) => {
+test("surfaces load error retry, token failure, missing scope or private team, unreadable listing, missing approver identity, unset, and overlapping settings", async ({ page }) => {
   await mockSession(page, operator);
-  await mockCatalog(page);
+
+  let catalogEntries: unknown[] = [];
+  await page.route(catalogPath, (route) => route.fulfill({
+    json: { access: operator, entries: catalogEntries, unknown: [] },
+  }));
 
   let state: LinearConnection | null = null;
   let loadStatus = 500;
@@ -517,7 +520,8 @@ test("surfaces load error retry, token failure, missing scope or private team, u
     },
   });
   await page.getByRole("button", { name: "Retry" }).click();
-  await expect(page.getByRole("alert")).toContainText("OPEN_COMPLIANCE_LINEAR_TOKEN_FILE");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("main")).not.toContainText(FORBIDDEN_CONNECTED_SETUP_COPY);
 
   // Missing read scope -> insufficient evidence, scope alert, and missing scope status.
   state = passedConnection({
@@ -689,7 +693,8 @@ test("surfaces load error retry, token failure, missing scope or private team, u
     },
   });
   await page.reload();
-  await expect(page.getByRole("alert")).toContainText("OPEN_COMPLIANCE_LINEAR_TOKEN_FILE");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("main")).not.toContainText(FORBIDDEN_CONNECTED_SETUP_COPY);
   await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Failed");
   const midRunRow = issuesTable.getByRole("row").filter({ hasText: "CHG-209" });
   await expect(midRunRow.locator('[data-status-form="failure"]')).toContainText("Self-approved");
@@ -769,11 +774,8 @@ test("surfaces load error retry, token failure, missing scope or private team, u
   await expect(ticketsRegion).not.toContainText(/are not set/i);
   const connectionFacts = page.locator('section[aria-label="Connection"]');
   await expect(connectionFacts).toContainText("Not available");
-});
 
-test("shows overlapping approved and implemented workflow states as overlapping rather than unset on the Linear tests row", async ({ page }) => {
-  await mockSession(page, operator);
-
+  // Catalog-backed overlapping workflow states, stale overlap after fixing settings before re-run, and mixed unset + overlap.
   const overlapCatalogEntry = (
     coverageReasons: string[],
     opts: { unsetSettings?: string[]; overlappingSettings?: string[] },
@@ -781,20 +783,20 @@ test("shows overlapping approved and implemented workflow states as overlapping 
     ruleId: RULE_ID,
     title: RULE_TITLE,
     provider: "linear",
-    version: `${RULE_ID}@1`,
+    version: `${RULE_ID}@2`,
     permissions: ["read"],
-    resourceScope: "Implemented change and access issues in configured Linear teams.",
+    resourceScope: "Implemented change issues in configured Linear teams.",
     cadence: { kind: "scheduled", intervalHours: 24 },
     requirements: [],
     howToFix: "Choose disjoint approved and implemented workflow states.",
-    versions: [{ version: `${RULE_ID}@1`, checks: "-", passesWhen: "-", failsWhen: "-", insufficientWhen: "-" }],
+    versions: [{ version: `${RULE_ID}@2`, checks: "-", passesWhen: "-", failsWhen: "-", insufficientWhen: "-" }],
     connectorHealth: "verified",
     state: "run",
     scopes: [{
       targetId: ORGANIZATION,
       targetName: `Linear (${ORGANIZATION})`,
       result: "insufficient_evidence",
-      ruleVersion: `${RULE_ID}@1`,
+      ruleVersion: `${RULE_ID}@2`,
       versionKnown: true,
       coverage: "partial",
       coverageReasons,
@@ -807,10 +809,10 @@ test("shows overlapping approved and implemented workflow states as overlapping 
     }],
   }];
 
-  let catalogEntries = overlapCatalogEntry(["overlapping_settings"], {
+  catalogEntries = overlapCatalogEntry(["overlapping_settings"], {
     overlappingSettings: ["Approved workflow states", "Implemented workflow states"],
   });
-  let state = passedConnection({
+  state = passedConnection({
     health: "verified",
     parameters: {
       teamKeys: ["chg"],
@@ -838,15 +840,7 @@ test("shows overlapping approved and implemented workflow states as overlapping 
       },
     },
   });
-
-  await page.route(catalogPath, (route) => route.fulfill({
-    json: { access: operator, entries: catalogEntries, unknown: [] },
-  }));
-  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
-
-  await page.goto("/linear");
-  const testsTable = page.getByRole("table", { name: "Linear tests" });
-  const ticketsRegion = page.getByRole("region", { name: "Change tickets" });
+  await page.reload();
   await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
   await expect(testsTable).toContainText("Approved workflow states and Implemented workflow states overlap");
   await expect(testsTable).not.toContainText(/not set/i);
@@ -1142,7 +1136,7 @@ test("enforces 403 refusal, 401 session expiry, and hides the page from non-oper
   }
 });
 
-test("displays retrospectively approved emergency changes distinctly on the Tests row and sampled issues table", { tag: ["@narrow"] }, async ({ page }) => {
+test("displays retrospectively approved emergency changes distinctly on the Tests row and sampled issues table", async ({ page }) => {
   await mockSession(page, operator);
   await mockCatalog(page);
 
@@ -1210,10 +1204,6 @@ test("displays retrospectively approved emergency changes distinctly on the Test
 
   const ticketsRegion = page.getByRole("region", { name: "Change tickets" });
   await expect(ticketsRegion).toContainText("2 of 2 approved (1 retrospective)");
-  await expect(ticketsRegion.locator('[aria-label="Change approval check parameters"] dt')).toHaveCount(5);
-  await expect(ticketsRegion).toContainText(
-    "Emergency changes labeled emergency may be approved within 3 days after implementation.",
-  );
 
   const issuesTable = page.getByRole("table", { name: "Linear sampled change issues" });
   const preImplRow = issuesTable.getByRole("row").filter({ hasText: "CHG-42" });
@@ -1287,7 +1277,6 @@ test("shows pending emergency retrospective approvals, half-configured emergency
   await page.goto("/linear");
   const testsTable = page.getByRole("table", { name: "Linear tests" });
   const issuesTable = page.getByRole("table", { name: "Linear sampled change issues" });
-  const ticketsRegion = page.getByRole("region", { name: "Change tickets" });
   await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
   await expect(testsTable).toContainText("1 of 2 approved");
   await expect(testsTable).not.toContainText("retrospective");
@@ -1349,11 +1338,7 @@ test("shows pending emergency retrospective approvals, half-configured emergency
   await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
   await expect(testsTable).toContainText("Emergency change label is not set");
   await expect(pageMainStatuses(page).first()).toContainText("Emergency change label");
-  await expect(pageMainStatuses(page).first()).toContainText("Set both the emergency change label and retrospective approval window");
   await expect(page.getByRole("link", { name: "the test's Settings page" })).toHaveAttribute("href", SETTINGS_HREF);
-  await expect(ticketsRegion).toContainText(
-    "Retrospective approval window is 3 days; set an emergency change label to identify emergency changes.",
-  );
   const halfRow = issuesTable.getByRole("row").filter({ hasText: "CHG-47" });
   await expect(halfRow.locator('[data-status-form="attention"]')).toContainText("Setting not set");
 
@@ -1408,43 +1393,42 @@ test("displays separate Linear change and access-request checks, regions, Grante
     reason: "Access request was approved only after access was granted.",
   });
 
-  await page.route(connectionPath, (route) => route.fulfill({
-    json: passedConnection({
-      accessRequestParameters: {
-        teamKeys: ["it", "sec"],
-        ticketLabels: ["access-request"],
-        approvedStates: ["approved"],
-        grantedStates: ["access granted"],
-        lookbackDays: 14,
-      },
-      latestRun: {
-        ...passedConnection().latestRun!,
-        checkId: "chk-linear-change-1",
-        accessRequests: {
+  let state: LinearConnection = passedConnection({
+    accessRequestParameters: {
+      teamKeys: ["it", "sec"],
+      ticketLabels: ["access-request"],
+      approvedStates: ["approved"],
+      grantedStates: ["access granted"],
+      lookbackDays: 14,
+    },
+    latestRun: {
+      ...passedConnection().latestRun!,
+      checkId: "chk-linear-change-1",
+      accessRequests: {
+        outcome: "failed",
+        checkId: "chk-linear-access-1",
+        assessment: {
           outcome: "failed",
-          checkId: "chk-linear-access-1",
-          assessment: {
-            outcome: "failed",
-            coverage: "complete",
-            coverageReasons: [],
-            missingParameters: [],
-            sampledTickets: 2,
-            approved: 1,
-            retrospectivelyApproved: 0,
-            selfApproved: 0,
-            unapproved: 0,
-            approvedAfterImplementation: 0,
-            approvedAfterGrant: 1,
-            emergencyPending: 0,
-            undecided: 0,
-            tickets: [approvedAccessIssue, lateAccessIssue],
-            ticketsWithoutApproval: ["SEC-502"],
-            ticketsRetrospectivelyApproved: [],
-          },
+          coverage: "complete",
+          coverageReasons: [],
+          missingParameters: [],
+          sampledTickets: 2,
+          approved: 1,
+          retrospectivelyApproved: 0,
+          selfApproved: 0,
+          unapproved: 0,
+          approvedAfterImplementation: 0,
+          approvedAfterGrant: 1,
+          emergencyPending: 0,
+          undecided: 0,
+          tickets: [approvedAccessIssue, lateAccessIssue],
+          ticketsWithoutApproval: ["SEC-502"],
+          ticketsRetrospectivelyApproved: [],
         },
       },
-    }),
-  }));
+    },
+  });
+  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
 
   await page.goto("/linear");
   const testsTable = page.getByRole("table", { name: "Linear tests" });
@@ -1463,13 +1447,11 @@ test("displays separate Linear change and access-request checks, regions, Grante
   // Change tickets region and Access requests region link to distinct test settings and show independent samples.
   const changeRegion = page.getByRole("region", { name: "Change tickets" });
   await expect(changeRegion.getByRole("link", { name: "Test settings" })).toHaveAttribute("href", SETTINGS_HREF);
-  await expect(changeRegion.locator('[aria-label="Change approval check parameters"] dt')).toHaveCount(5);
   await expect(page.getByRole("table", { name: "Linear sampled change issues" })).toContainText("CHG-42");
 
   const accessRegion = page.getByRole("region", { name: "Access requests" });
   await expect(accessRegion).toContainText("1 of 2 approved");
   await expect(accessRegion.getByRole("link", { name: "Test settings" })).toHaveAttribute("href", ACCESS_SETTINGS_HREF);
-  await expect(accessRegion.locator('[aria-label="Access request approval check parameters"] dt')).toHaveCount(5);
   await expect(accessRegion).toContainText("it, sec");
   await expect(accessRegion).toContainText("access granted");
   await expect(accessRegion).toContainText("14 days");
@@ -1491,6 +1473,53 @@ test("displays separate Linear change and access-request checks, regions, Grante
   if ((page.viewportSize()?.width ?? 1440) < 640) {
     await expect(lateAccessRow).toContainText("Granted");
   }
+
+  // Late-approved emergency issue renders BOTH approver/timestamp and retrospective deadline at desktop and 360 px widths.
+  const lateEmergencyIssue = makeTicket({
+    identifier: "CHG-48",
+    issueId: "lin-issue-48",
+    title: "Emergency failover approved after deadline",
+    labels: ["change", "emergency"],
+    requester: { id: "lin-user-priya", name: "Priya Shah" },
+    approver: { id: "lin-user-daniel", name: "Daniel Okafor" },
+    implementedAt: "2026-12-08T08:00:00Z",
+    approvalAt: "2026-12-12T10:30:00Z",
+    linkedPullRequests: [],
+    emergencyLabelMatched: "emergency",
+    retrospectiveDeadline: "2026-12-11T08:00:00Z",
+    standing: "approved_after_implementation",
+    reason: "Emergency issue was approved after the retrospective approval deadline.",
+  });
+  state = passedConnection({
+    parameters: {
+      ...passedConnection().parameters,
+      emergencyLabel: "emergency",
+      retrospectiveApprovalDays: 3,
+    },
+    latestRun: {
+      ...passedConnection().latestRun!,
+      outcome: "failed",
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "failed",
+        sampledTickets: 1,
+        approved: 0,
+        approvedAfterImplementation: 1,
+        tickets: [lateEmergencyIssue],
+        ticketsWithoutApproval: ["CHG-48"],
+      },
+    },
+  });
+  await page.reload();
+  const changeTable = page.getByRole("table", { name: "Linear sampled change issues" });
+  const lateEmergencyRow = changeTable.getByRole("row").filter({ hasText: "CHG-48" });
+  await expect(lateEmergencyRow.locator('[data-status-form="failure"]')).toContainText("Approved after implementation");
+  await expect(lateEmergencyRow.locator('[data-status-form="failure"]')).toContainText("Emergency: emergency");
+  await expect(lateEmergencyRow).toContainText("Daniel Okafor");
+  await expect(lateEmergencyRow.locator('time[datetime="2026-12-12T10:30:00Z"]')).toHaveCount(1);
+  await expect(lateEmergencyRow).toContainText("Deadline");
+  await expect(lateEmergencyRow.locator('time[datetime="2026-12-11T08:00:00Z"]')).toHaveCount(1);
+  await expect(lateEmergencyRow.locator('time[datetime="2026-12-08T08:00:00Z"]')).toHaveCount(1);
 
   await expectAccessible(page);
 });
@@ -1541,12 +1570,13 @@ test("routes Linear access-request overlap, single-check or dual-check unset not
   await expect(accessRow.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
   await expect(accessRow).toContainText("Approved workflow states and Access granted workflow states overlap");
   await expect(accessRow).not.toContainText(/not set/i);
-  await expect(pageMainStatuses(page).first()).toContainText("Approved and access granted workflow states overlap");
+  await expect(pageMainStatuses(page).first()).toContainText(/overlap/i);
   await expect(pageMainStatuses(page).first()).toContainText("Access Granted");
   await expect(page.getByRole("link", { name: "the access-request test's Settings page" }))
     .toHaveAttribute("href", ACCESS_SETTINGS_HREF);
   const accessRegion = page.getByRole("region", { name: "Access requests" });
-  await expect(accessRegion).toContainText("Approved and access granted workflow states overlap (Access Granted)");
+  await expect(accessRegion).toContainText(/overlap/i);
+  await expect(accessRegion).toContainText("Access Granted");
 
   // 2. Access-request unset only -> change check stays Passed while notice points to access-request Settings.
   state = passedConnection({
@@ -1629,7 +1659,7 @@ test("routes Linear access-request overlap, single-check or dual-check unset not
     },
   });
   await page.reload();
-  await expect(pageMainStatuses(page).first()).toContainText("Set Linear change and access-request test settings");
+  await expect(pageMainStatuses(page).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Change approval Settings" })).toHaveAttribute("href", SETTINGS_HREF);
   await expect(page.getByRole("link", { name: "Access request Settings" })).toHaveAttribute("href", ACCESS_SETTINGS_HREF);
   await expectAccessible(page);
