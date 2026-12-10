@@ -264,3 +264,46 @@ test("multi-detail activity events and numbered audit items keep all details rea
   await expect(extended).toContainText("Access until 30 Apr 2027");
   await expect(extended).toContainText("Fieldwork moved by two weeks at the auditor's request.");
 });
+
+test(
+  "selecting an inline Person's supporting text on Activity never includes a separator",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mockSession(page);
+    await page.route(activityPath, (route) => route.fulfill({
+      json: {
+        access: operator,
+        events: [
+          activityEvent("70", "control_updated", "2026-12-06T17:40:00Z", priya, {
+            controlId: "12",
+            controlRevision: 3,
+            controlTitle: "Production change approval",
+          }),
+        ],
+        nextBefore: null,
+      },
+    }));
+
+    await page.goto("/activity");
+    const actorCell = activityRows(page).first().getByRole("cell").nth(1);
+    await expect(actorCell).toContainText("Priya Shah");
+    await expect(actorCell).toContainText("You");
+
+    const selected = await actorCell.evaluate((element) => {
+      const selection = window.getSelection();
+      if (!selection) return "";
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      const text = selection.toString();
+      selection.removeAllRanges();
+      return text;
+    });
+    expect(selected).toContain("Priya Shah");
+    expect(selected).toContain("You");
+    expect(selected).not.toContain("·");
+    expect(await actorCell.textContent()).not.toContain("·");
+    expect(await actorCell.ariaSnapshot()).not.toContain("·");
+  },
+);
