@@ -847,6 +847,34 @@ test("risk scope picker searches past page 1 on the server and submits both page
   const headers = (await pickerTable.getByRole("columnheader").allInnerTexts()).map((text) => text.trim());
   const isNarrow = page.viewportSize()!.width < 640;
   expect(headers).toEqual(isNarrow ? ["Scope entry"] : ["Scope entry", "Description", "Added"]);
+  if (!isNarrow) {
+    const columnHeaders = pickerTable.getByRole("columnheader");
+    const [entryBox, descriptionBox, addedBox] = await Promise.all([
+      columnHeaders.nth(0).boundingBox(),
+      columnHeaders.nth(1).boundingBox(),
+      columnHeaders.nth(2).boundingBox(),
+    ]);
+    expect(descriptionBox!.width).toBeGreaterThan(addedBox!.width);
+    expect(descriptionBox!.width).toBeGreaterThan(entryBox!.width);
+    const layout = await pickerTable.evaluate((element) => {
+      const dialog = element.closest("dialog");
+      const firstRowCells = [...element.querySelectorAll("tbody tr:first-child td")];
+      const clipped = firstRowCells.filter((cell) =>
+        [cell, ...cell.querySelectorAll("*")].some(
+          (node) => node.clientWidth > 1 && node.scrollWidth > node.clientWidth + 1,
+        )).length;
+      const scrolling: string[] = [];
+      for (let node: Element | null = element; node && node !== document.body; node = node.parentElement) {
+        if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX !== "visible") {
+          scrolling.push(node.tagName);
+        }
+        if (node === dialog) break;
+      }
+      return { clipped, scrolling };
+    });
+    expect(layout.clipped).toBe(0);
+    expect(layout.scrolling).toEqual([]);
+  }
 
   await pickerTable.getByRole("checkbox", { name: firstEntry.name, exact: true }).check();
   await expect(trayCount(form)).toHaveText("1 of 30 selected");

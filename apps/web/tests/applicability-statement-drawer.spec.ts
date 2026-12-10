@@ -436,13 +436,33 @@ test("gives the record picker title column most of the table width without horiz
   expect(titleBox!.width).toBeGreaterThan(dateBox!.width);
   expect(titleBox!.width).toBeGreaterThan(statusBox!.width + dateBox!.width);
 
-  const overflow = await table.evaluate((element) => {
-    const wrapper = element.closest(".astryx-table-scroll-wrapper") ?? element.parentElement;
+  // Status and date cells stay readable without clipping or collapsing, and neither the table nor the drawer scrolls sideways.
+  const layout = await table.evaluate((element) => {
+    const dialog = element.closest("dialog");
+    const firstRowCells = [...element.querySelectorAll("tbody tr:first-child td")];
+    const clippedCells = firstRowCells.filter((cell) =>
+      [cell, ...cell.querySelectorAll("*")].some(
+        (node) => node.clientWidth > 1 && node.scrollWidth > node.clientWidth + 1,
+      )).length;
+    const cellWidths = firstRowCells.map((cell) => cell.getBoundingClientRect().width);
+    const scrollingAncestors: string[] = [];
+    for (let node: Element | null = element; node && node !== document.body; node = node.parentElement) {
+      if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX !== "visible") {
+        scrollingAncestors.push(node.tagName);
+      }
+      if (node === dialog) break;
+    }
     return {
-      tableOverflow: wrapper ? wrapper.scrollWidth - wrapper.clientWidth : 0,
-      docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      clippedCells,
+      cellWidths,
+      scrollingAncestors,
+      dialogOverflow: dialog ? dialog.scrollWidth - dialog.clientWidth : 0,
     };
   });
-  expect(overflow.tableOverflow).toBeLessThanOrEqual(0);
-  expect(overflow.docOverflow).toBeLessThanOrEqual(0);
+  expect(layout.clippedCells).toBe(0);
+  expect(layout.cellWidths).toHaveLength(3);
+  expect(layout.cellWidths[1]!).toBeGreaterThan(0);
+  expect(layout.cellWidths[2]!).toBeGreaterThan(0);
+  expect(layout.scrollingAncestors).toEqual([]);
+  expect(layout.dialogOverflow).toBeLessThanOrEqual(0);
 });
