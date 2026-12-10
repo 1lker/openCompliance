@@ -21,7 +21,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField, toDateValue } from "../ui/DateField";
 import { fieldStatus, useActionToast, useServerError, type FieldProblem } from "../ui/feedback";
-import { Actions, InlineFact, InlineFacts, ItemLines, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, InlineFact, InlineFacts, ItemLines, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -569,11 +569,10 @@ export default function TreatmentItemsSection({
       {query.isPending && !query.data ? (
         <RegionSkeleton label="Loading treatment plan items" rows={2} />
       ) : query.isError && !query.data ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load treatment plan items."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void query.refetch()} />}
+          onRetry={() => void query.refetch()}
         />
       ) : (
         <>

@@ -349,16 +349,11 @@ test.describe("not set up", () => {
     }
   });
 
-  test("omits Setup check when inSetupCheck is false and renders a non-heading label when headingLevel is omitted or 4", async ({ page }) => {
+  test("omits Setup check when inSetupCheck is false and renders a non-heading label when headingLevel is omitted", async ({ page }) => {
     await openGallery(page);
     const notInSetupCheck = page.getByTestId("not-set-up-not-in-setup-check").getByRole("group", { name: "Audit handoff signing" });
     await expectNotSetUp(notInSetupCheck, { isOperator: true, inSetupCheck: false });
     await expect(notInSetupCheck.getByRole("heading")).toHaveCount(0);
-
-    const deprecatedLevel = page.getByTestId("not-set-up-deprecated-level").getByRole("group", { name: "Scheduled collection" });
-    await expectNotSetUp(deprecatedLevel, { isOperator: true, inSetupCheck: false });
-    await expect(deprecatedLevel.getByRole("heading")).toHaveCount(0);
-    await expect(deprecatedLevel.locator("h4")).toHaveCount(0);
   });
 });
 

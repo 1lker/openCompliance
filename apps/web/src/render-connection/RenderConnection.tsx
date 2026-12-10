@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -17,6 +16,7 @@ import {
   ContentStack,
   Facts,
   Page,
+  PageFailure,
   PageHeaderMenu,
   Region,
   Rows,
@@ -61,12 +61,11 @@ function PageNotice({
 }) {
   if (refreshFailure) {
     return (
-      <Banner
-        status="warning"
-        role="status"
+      <PageFailure
+        kind="refresh"
         title="Render data could not be refreshed"
-        description={<>Showing results loaded at <DateText value={refreshFailure.loadedAt} withTime />.</>}
-        endContent={<Button label="Retry" onClick={refreshFailure.retry} />}
+        loadedAt={refreshFailure.loadedAt}
+        onRetry={refreshFailure.retry}
       />
     );
   }
@@ -178,10 +177,11 @@ export default function RenderConnection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={RENDER_MARK} actions={null}>
-        <Banner
-          status="warning"
-          role="status"
-          title={<Heading level={2}>Render is not available here</Heading>}
+        <PageFailure
+          kind="refresh"
+          announcement="status"
+          headingLevel={2}
+          title="Render is not available here"
           description="The Render connector is unavailable in this workspace."
         />
       </Page>
@@ -191,12 +191,12 @@ export default function RenderConnection({ access }: {
   if (load.kind === "error") {
     return (
       <Page type="connection" mark={RENDER_MARK} actions={null}>
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load the Render connection</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load the Render connection"
           description="The connection and the latest results could not be read. Try again."
-          endContent={<Button label="Retry" onClick={refresh} />}
+          onRetry={refresh}
         />
       </Page>
     );

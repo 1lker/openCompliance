@@ -9,7 +9,7 @@ import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { packHref } from "../framework-packs/pack-display";
 import { DateText } from "../ui/DateText";
-import { Actions, InlineRow, Region, Rows, TightStack } from "../ui/layout";
+import { Actions, InlineRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -135,13 +135,25 @@ export default function ControlFrameworkReferences({
       </OverlayPresence>
       {(listBusy || mapped.state.status === "loading") && listed === 0 && <ReferencesPending />}
       {mapped.state.status === "error" && (
-        <Banner status="error" role="alert" title="Could not load framework requirements."
-          endContent={<Button label="Retry" variant="secondary" onClick={mapped.retry} />} />
+        <PageFailure
+          kind="load"
+          title="Could not load framework requirements."
+          onRetry={mapped.retry}
+        />
       )}
       {vm.listStatus === "error" && (
-        <Banner status="error" role="alert" title={nextBefore ? "Could not load older framework references." : "Could not load framework references."}
-          endContent={<Button label="Retry" variant="secondary"
-            isDisabled={vm.busy || vm.formOpen} onClick={() => void vm.load(nextBefore)} />} />
+        <PageFailure
+          kind="load"
+          title={nextBefore ? "Could not load older framework references." : "Could not load framework references."}
+          action={(
+            <Button
+              label="Retry"
+              variant="secondary"
+              isDisabled={vm.busy || vm.formOpen}
+              onClick={() => void vm.load(nextBefore)}
+            />
+          )}
+        />
       )}
       {listed > 0 ? (
         <Rows aria-label="Control framework references">

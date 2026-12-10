@@ -10,11 +10,10 @@ import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
 import { sessionScopeKey } from "../shared/access";
 import type { ApiError } from "../shared/apiError";
 import { useIsNarrow } from "../ui/breakpoints";
-import { Actions, ContentStack, InlineRow } from "../ui/layout";
+import { Actions, ContentStack, InlineRow, PageFailure } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
 import { reachesSection } from "../workspace-session/capabilities";
-import { CheckTimestamp } from "../WorkspaceOverview";
 import { DispositionSection } from "./DispositionSection";
 import { FollowUpComposer } from "./FollowUpComposer";
 import { FollowUpThreadList } from "./FollowUpThreadList";
@@ -127,46 +126,44 @@ export default function AuditorReview({
         )}
 
         {state.kind === "unavailable" && (
-          <Banner
-            status="warning"
+          <PageFailure
+            kind="refresh"
+            announcement="status"
             title="Independent review unavailable"
             description="Independent review records are not available for this check in the current scope. Check observations and evidence export remain available."
-            endContent={<Button label="Retry" variant="secondary" onClick={() => reloadReview(false)} />}
+            onRetry={() => reloadReview(false)}
           />
         )}
 
         {state.kind === "forbidden" && (
-          <Banner
-            status="warning"
-            role="alert"
+          <PageFailure
+            kind="denied"
             title="Independent review access unavailable"
             description="Your current session does not have permission to view independent review records for this check."
           />
         )}
 
         {state.kind === "error" && (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Could not load independent review"
             description={
               state.acknowledgedBeforeError
                 ? "Your submission was already acknowledged and retired so it will not be sent again. Reload independent review records before taking another review action."
                 : "Independent review records could not be retrieved. Reload the current review before taking another review action."
             }
-            endContent={<Button label="Retry" variant="secondary" onClick={() => reloadReview(false)} />}
+            onRetry={() => reloadReview(false)}
           />
         )}
 
         {state.kind === "ready" && (
           <>
             {state.refreshError && (
-              <Banner
-                status="warning"
-                role="status"
+              <PageFailure
+                kind="refresh"
                 title={state.refreshError}
-                description={<>Showing review state loaded at <CheckTimestamp value={state.loadedAt} />.</>}
-                endContent={<Button label="Retry" variant="secondary" onClick={() => reloadReview(false)} />}
+                loadedAt={state.loadedAt}
+                onRetry={() => reloadReview(false)}
               />
             )}
 
@@ -229,9 +226,12 @@ export default function AuditorReview({
               history={state.review.dispositionHistory}
               snapshot={snapshot}
               snapshotSupplement={historicalFailure && (missingHistoricalException === historicalFailure ? (
-                <Banner status="warning" title="Historical exception unavailable"
-                  endContent={<Button label="Retry" variant="secondary"
-                    onClick={() => setMissingHistoricalException(undefined)} />} />
+                <PageFailure
+                  kind="refresh"
+                  announcement="status"
+                  title="Historical exception unavailable"
+                  onRetry={() => setMissingHistoricalException(undefined)}
+                />
               ) : (
                 <ExceptionGovernance
                   key={JSON.stringify([...sessionScopeKey(access), checkId, historicalFailure])}

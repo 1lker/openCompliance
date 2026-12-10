@@ -5,7 +5,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../ui/breakpoints";
-import { Actions, ContentStack, InlineRow } from "../ui/layout";
+import { Actions, ContentStack, InlineRow, PageFailure } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CoverageText } from "../ui/status/CoverageText";
 import { RemediationOwnerPanel } from "./RemediationOwnerPanel";
@@ -136,27 +136,20 @@ export function EvidenceRemediationWorkflow({
           )}
 
           {state.kind === "error" && (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind="load"
               title={state.timedOut ? "Remediation lookup timed out." : "Could not load remediation."}
-              endContent={
-                <Button
-                  label="Retry"
-                  variant="secondary"
-                  onClick={reload}
-                />
-              }
+              onRetry={reload}
             />
           )}
 
           {showFeedback && feedback && (
-            <Banner
-              status={feedback.status}
-              role="alert"
+            <PageFailure
+              kind={feedback.status === "error" ? "load" : "refresh"}
+              announcement="alert"
               title={feedback.title}
               description={feedback.description}
-              endContent={
+              action={
                 feedbackRetryAction ? (
                   <Button
                     label="Retry"
@@ -202,11 +195,10 @@ export function EvidenceRemediationWorkflow({
           )}
 
           {!showFeedback && !reloading && runsRetryMode !== "reload" && isUnconfirmedNonScheduled && (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind="load"
               title={runsFetchError === "timeout" ? "Scheduled run lookup timed out." : "Could not load scheduled runs."}
-              endContent={
+              action={
                 <Button
                   label="Retry"
                   variant="secondary"

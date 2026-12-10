@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -20,6 +19,7 @@ import {
   Facts,
   MachineText,
   Page,
+  PageFailure,
   PageHeaderMenu,
   Region,
   RegisterTable,
@@ -133,12 +133,11 @@ function PageNotice({
 }) {
   if (refreshFailed) {
     return (
-      <Banner
-        status="warning"
-        role="status"
+      <PageFailure
+        kind="refresh"
         title="Google Cloud could not be refreshed"
-        description={<>Showing results loaded at <DateText value={loadedAt} withTime />.</>}
-        endContent={<Button label="Retry" onClick={onRetry} />}
+        loadedAt={loadedAt}
+        onRetry={onRetry}
       />
     );
   }
@@ -364,12 +363,12 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
   if (state.kind === "error") {
     return (
       <Page type="connection" mark={GCP_MARK} actions={null}>
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load Google Cloud</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load Google Cloud"
           description="The connection could not be read. Try again."
-          endContent={<Button label="Retry" onClick={() => void refresh()} />}
+          onRetry={() => void refresh()}
         />
       </Page>
     );

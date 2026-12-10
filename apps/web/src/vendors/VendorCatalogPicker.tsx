@@ -1,9 +1,8 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { Typeahead, TypeaheadItem, type SearchableItem, type SearchSource } from "@astryxdesign/core/Typeahead";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { PageFailure } from "../ui/layout";
 import { meets, READ_VENDOR_CATALOG_REQUIRES } from "../workspace-session/capabilities";
 import { categoryLabels, searchCatalog } from "./catalog";
 import { catalogQuery } from "./queries";
@@ -50,8 +49,12 @@ export function VendorCatalogPicker({ access, pick, isDisabled }: {
   if (!allowed || isRefused(read.error)) return null;
   if (read.isError) {
     return (
-      <Banner status="error" role="alert" title="The vendor catalog could not be loaded."
-        endContent={<Button label="Retry" variant="secondary" isLoading={read.isFetching} onClick={() => { void read.refetch(); }} />} />
+      <PageFailure
+        kind="load"
+        title="The vendor catalog could not be loaded."
+        isRetrying={read.isFetching}
+        onRetry={() => { void read.refetch(); }}
+      />
     );
   }
   return (

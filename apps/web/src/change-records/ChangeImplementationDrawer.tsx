@@ -18,7 +18,7 @@ import {
 } from "../evidence-documents/transport";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
-import { ContentStack, FormRow, ItemLines, TokenList } from "../ui/layout";
+import { ContentStack, FormRow, ItemLines, PageFailure, TokenList } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CHANGE_OUTCOMES, CHANGE_OUTCOME_LABELS, CHANGE_TEXT_MAX } from "./constants";
@@ -499,10 +499,10 @@ export function ChangeImplementationDrawer({
         )}
 
         {docsError && (
-          <Banner
-            status="warning"
+          <PageFailure
+            kind="load"
             title={docsError}
-            endContent={(
+            action={(
               <Button
                 type="button"
                 label="Retry"

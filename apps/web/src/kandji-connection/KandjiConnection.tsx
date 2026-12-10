@@ -1,6 +1,4 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -27,6 +25,7 @@ import {
   InlineRow,
   MachineText,
   Page,
+  PageFailure,
   PageHeaderMenu,
   Region,
   RegisterTable,
@@ -505,10 +504,11 @@ export default function KandjiConnection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={KANDJI_MARK} actions={null}>
-        <Banner
-          status="warning"
-          role="status"
-          title={<Heading level={2}>The Kandji (Iru) connection is not available</Heading>}
+        <PageFailure
+          kind="denied"
+          announcement="status"
+          headingLevel={2}
+          title="The Kandji (Iru) connection is not available"
           description="Only an operator of this workspace can see the Kandji (Iru) connection."
         />
       </Page>
@@ -517,12 +517,12 @@ export default function KandjiConnection({ access }: {
   if (load.kind === "error") {
     return (
       <Page type="connection" mark={KANDJI_MARK} actions={null}>
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load the Kandji (Iru) connection</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load the Kandji (Iru) connection"
           description="The connection and the latest result could not be read. Try again."
-          endContent={<Button label="Retry" onClick={() => refresh()} />}
+          onRetry={() => refresh()}
         />
       </Page>
     );

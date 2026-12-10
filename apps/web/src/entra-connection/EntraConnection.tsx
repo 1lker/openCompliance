@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -11,7 +10,7 @@ import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, Page, PageHeaderMenu, TightStack } from "../ui/layout";
+import { ContentStack, Facts, Page, PageFailure, PageHeaderMenu, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -147,8 +146,9 @@ export default function EntraConnection({ access }: {
   if (viewState.kind === "unavailable") {
     return (
       <Page type="connection" mark={ENTRA_MARK} breadcrumbs={ENTRA_BREADCRUMBS} actions={null}>
-        <Banner
-          status="warning"
+        <PageFailure
+          kind="denied"
+          announcement="status"
           title="The Microsoft Entra ID connection is not available"
           description="Only an operator of this workspace can see the Microsoft Entra ID connection."
         />
@@ -159,12 +159,11 @@ export default function EntraConnection({ access }: {
   if (viewState.kind === "error") {
     return (
       <Page type="connection" mark={ENTRA_MARK} breadcrumbs={ENTRA_BREADCRUMBS} actions={null}>
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load the Microsoft Entra ID connection"
           description="Try again."
-          endContent={<Button label="Retry" onClick={retry} />}
+          onRetry={retry}
         />
       </Page>
     );

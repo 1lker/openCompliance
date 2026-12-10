@@ -1,7 +1,5 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Selector } from "@astryxdesign/core/Selector";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -10,7 +8,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { ContentStack, FilterBar, Page } from "../ui/layout";
+import { ContentStack, FilterBar, Page, PageFailure } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -238,20 +236,24 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       });
   }
 
+  const loadOpenWork = useCallback((entryId: string) => {
+    setOpenWork("loading");
+    openWorkRequest.current?.abort();
+    const controller = new AbortController();
+    openWorkRequest.current = controller;
+    readScopeOpenWork(access, entryId, withRequestTimeout(controller.signal))
+      .then(
+        (result) => { if (!controller.signal.aborted) setOpenWork(result); },
+        (failure: unknown) => { if (!controller.signal.aborted && !records.rejectScope(failure)) setOpenWork("error"); },
+      );
+  }, [access, records.rejectScope]);
+
   function openRetire() {
     if (!selected) return;
     staleConflictRef.current = false;
     setError("");
     setRetiring(true);
-    setOpenWork("loading");
-    openWorkRequest.current?.abort();
-    const controller = new AbortController();
-    openWorkRequest.current = controller;
-    readScopeOpenWork(access, selected.id, withRequestTimeout(controller.signal))
-      .then(
-        (result) => { if (!controller.signal.aborted) setOpenWork(result); },
-        (failure: unknown) => { if (!controller.signal.aborted && !records.rejectScope(failure)) setOpenWork("error"); },
-      );
+    loadOpenWork(selected.id);
   }
 
   function closeRetire() {
@@ -308,11 +310,11 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   );
 
   const notice = records.status === "error" ? (
-    <Banner
-      status="error"
-      role="alert"
-      title={<Heading level={2}>{cursor ? "Could not load older scope entries." : "Could not load scope entries."}</Heading>}
-      endContent={<Button type="button" label="Retry" variant="secondary" onClick={() => void records.load(cursor)} />}
+    <PageFailure
+      kind="load"
+      headingLevel={2}
+      title={cursor ? "Could not load older scope entries." : "Could not load scope entries."}
+      onRetry={() => void records.load(cursor)}
     />
   ) : undefined;
 
@@ -360,8 +362,17 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       </OverlayPresence>
       <OverlayPresence value={selected && retiring ? selected : null}>
         {(activeSelected) => (
-          <RetireScopeDialog key={activeSelected.id} isOpen entry={activeSelected} openWork={openWork} busy={busy} error={error}
-            confirm={retire} close={closeRetire} />
+          <RetireScopeDialog
+            key={activeSelected.id}
+            isOpen
+            entry={activeSelected}
+            openWork={openWork}
+            busy={busy}
+            error={error}
+            onRetryOpenWork={() => loadOpenWork(activeSelected.id)}
+            confirm={retire}
+            close={closeRetire}
+          />
         )}
       </OverlayPresence>
     </>

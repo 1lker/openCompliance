@@ -441,11 +441,20 @@ pub async fn preview(
     {
         return Err(errors::unauthorized(ErrorCode::SessionEnded));
     }
-    let plan = source
-        .build_plan(&mut tx, &member, &doc_limits, &options)
+    let snapshot = source
+        .load_workspace_snapshot(&mut tx, &member, &options)
         .await?;
-    // Explicitly drop without committing: preview performs zero writes.
+    // Release the database connection before CPU-bound planning and policy HTML conversion;
+    // preview performs zero writes.
     drop(tx);
+
+    let member_for_plan = member.clone();
+    let options_for_plan = options.clone();
+    let plan = tokio::task::spawn_blocking(move || {
+        source.plan_with_snapshot(snapshot, &member_for_plan, &doc_limits, &options_for_plan)
+    })
+    .await
+    .map_err(|_| AppError::internal(ErrorCode::MigrationFailed))??;
 
     Ok(Json(plan.into_preview_response(member, &options)))
 }
@@ -561,7 +570,7 @@ pub async fn run(
         tx,
         member,
         &doc_limits,
-        &source,
+        source,
         &options,
         &query.request_id,
     )

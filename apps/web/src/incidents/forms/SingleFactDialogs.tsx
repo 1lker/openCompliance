@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Pagination } from "@astryxdesign/core/Pagination";
@@ -11,6 +10,7 @@ import { listAuditEngagements } from "../../audit-engagements/transport";
 import type { AuditEngagement } from "../../audit-engagements/types";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { formatDate } from "../../ui/format";
+import { PageFailure } from "../../ui/layout";
 import { FormDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../../ui/pickers/PersonPicker";
@@ -503,11 +503,10 @@ function PinEngagementDialog({
       formRef={formRef}
     >
       {loadError && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title={loadError}
-          endContent={(
+          action={(
             <Button
               type="button"
               label="Retry"

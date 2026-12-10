@@ -1,9 +1,8 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { Actions } from "../ui/layout";
+import { Actions, PageFailure } from "../ui/layout";
 import { personName, personStatus, type PersonRecord, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckTimestamp } from "../WorkspaceOverview";
 
 /**
@@ -37,10 +36,15 @@ export function ScopePageActions({
   load: () => void;
 }) {
   if (status === "error") {
-    return <Banner status="error" role="alert" title={`Could not load ${hasOlder ? "older " : ""}${label}.`}
-      endContent={<Button type="button" label="Retry" variant="secondary" isDisabled={disabled} onClick={load} />} />;
+    return (
+      <PageFailure
+        kind="load"
+        title={`Could not load ${hasOlder ? "older " : ""}${label}.`}
+        action={<Button type="button" label="Retry" variant="secondary" isDisabled={disabled} onClick={load} />}
+      />
+    );
   }
-  if (status === "loading") return <Spinner label={`Loading ${label}`} />;
+  if (status === "loading") return <RegionSkeleton label={`Loading ${label}`} rows={2} />;
   return hasOlder ? (
     <Actions>
       <Button type="button" label={`Load older ${label}`} variant="secondary" isDisabled={disabled} onClick={load} />

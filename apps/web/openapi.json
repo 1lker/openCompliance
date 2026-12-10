@@ -14671,7 +14671,7 @@
           {
             "name": "code",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -14679,7 +14679,15 @@
           {
             "name": "state",
             "in": "query",
-            "required": true,
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -14696,8 +14704,11 @@
               }
             }
           },
-          "400": {
-            "description": "Invalid Google consent response"
+          "303": {
+            "description": "The consent was cancelled or its answer is invalid; back to the Google Workspace screen, which names the reason in the consentError search parameter"
+          },
+          "404": {
+            "description": "No Google Workspace connector on this server"
           }
         },
         "x-required-capability": "public"
@@ -60384,7 +60395,6 @@
         "required": [
           "workspaceId",
           "memberId",
-          "newMemberId",
           "displayName",
           "role",
           "requestId"
@@ -60406,7 +60416,11 @@
             "type": "string"
           },
           "newMemberId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional member identifier (`^[a-z0-9_-]+$`, up to 64 bytes). Left out, the server\nderives one from the contact email's local part (or display name) and adds a numeric\nsuffix when that identifier is already in use in the workspace.",
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
@@ -60737,6 +60751,7 @@
           "bodyLimit",
           "bodyLimit64k",
           "bodyLimit256k",
+          "bodyLimit2m",
           "bodyLimit3m"
         ],
         "properties": {
@@ -60774,6 +60789,13 @@
             "default": 2048,
             "maximum": 2048,
             "minimum": 2048
+          },
+          "bodyLimit2m": {
+            "type": "integer",
+            "description": "Request body limit in bytes for custom framework pack and default control/change CSV imports (`2097152`).",
+            "default": 2097152,
+            "maximum": 2097152,
+            "minimum": 2097152
           },
           "bodyLimit3m": {
             "type": "integer",
@@ -137660,6 +137682,7 @@
     "bodyLimit1k": 1024,
     "bodyLimit256k": 262144,
     "bodyLimit2k": 2048,
+    "bodyLimit2m": 2097152,
     "bodyLimit3m": 3145728,
     "bodyLimit64k": 65536,
     "bodyLimit8k": 8192,

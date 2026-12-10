@@ -1,5 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
@@ -14,7 +12,7 @@ import { workspaceHref } from "../routes/paths";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
+import { InlineRow, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
@@ -180,36 +178,29 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
         <RegionSkeleton label="Loading control activity" rows={3} />
       )}
       {state.kind === "denied" && (
-        <Banner
-          status="warning"
+        <PageFailure
+          kind="denied"
+          announcement="status"
           title="Activity is unavailable for your role."
           description="Only operators with workspace activity access can read this log."
         />
       )}
       {state.kind === "error" && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load activity."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => setAttempt((count) => count + 1)} />}
+          onRetry={() => setAttempt((count) => count + 1)}
         />
       )}
       {state.kind === "ready" && (
         <>
           {state.pageError && (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind="load"
               title={paging.page > 1 ? "Could not load older activity." : "Could not load activity."}
               description={<>Showing activity loaded at <DateText value={state.loaded.loadedAt} withTime />.</>}
-              endContent={
-                <Button
-                  label="Retry"
-                  variant="secondary"
-                  isLoading={state.turning}
-                  onClick={() => setAttempt((count) => count + 1)}
-                />
-              }
+              isRetrying={state.turning}
+              onRetry={() => setAttempt((count) => count + 1)}
             />
           )}
           {state.loaded.events.length > 0 ? (

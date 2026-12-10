@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -23,6 +22,7 @@ import {
   Facts,
   MachineText,
   Page,
+  PageFailure,
   PageHeaderMenu,
   Region,
   Rows,
@@ -71,7 +71,7 @@ const REGION_LABELS: Record<JumpcloudRegion, string> = {
 const FAILURES: Record<JumpcloudRunFailure, { title: string; description: string }> = {
   key_unreadable: {
     title: "The sealed API key could not be opened",
-    description: "Nothing was read. Replace the key file in OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE and update the connection, then run again.",
+    description: "Nothing was read. Have the server administrator replace the API key file, update the connection, and run again.",
   },
   key_refused: {
     title: "JumpCloud refused the API key",
@@ -98,7 +98,7 @@ function connectErrorMessage(error: unknown): string {
       case "connector_disconnected":
         return "JumpCloud is disconnected. Reconnect it before connecting again.";
       case "jumpcloud_api_key_unreadable":
-        return "The API key file could not be read. Check OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE on the server.";
+        return "The server could not read the JumpCloud API key file. Ask the server administrator to check it.";
       case "jumpcloud_api_key_refused":
         return "JumpCloud refused the API key. Check the key file on the server.";
       case "jumpcloud_missing_scope":
@@ -157,12 +157,11 @@ function PageNotice({
 }) {
   if (refreshFailure) {
     return (
-      <Banner
-        status="warning"
-        role="status"
+      <PageFailure
+        kind="refresh"
         title="JumpCloud data could not be refreshed"
-        description={<>Showing results loaded at <DateText value={refreshFailure.loadedAt} withTime />.</>}
-        endContent={<Button label="Retry" onClick={refreshFailure.retry} />}
+        loadedAt={refreshFailure.loadedAt}
+        onRetry={refreshFailure.retry}
       />
     );
   }
@@ -477,12 +476,12 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
   if (load.kind === "error") {
     return (
       <Page type="connection" mark={JUMPCLOUD_MARK} actions={null}>
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load the JumpCloud connection</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load the JumpCloud connection"
           description="The connection and the latest result could not be read. Try again."
-          endContent={<Button label="Retry" onClick={() => refresh()} />}
+          onRetry={() => refresh()}
         />
       </Page>
     );

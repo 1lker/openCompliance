@@ -1,5 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { ListItem } from "@astryxdesign/core/List";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -11,7 +9,7 @@ import { apiErrorCode } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import type { StarterLibrary } from "../starter-controls/transport";
-import { ContentStack, Facts, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -138,9 +136,12 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
       onClose={onClose} onSubmit={() => void submit()} submitLabel="Create draft" isSubmitting={create.isPending}
       disabledReason={missing || undefined} error={error || undefined}>
       {loadFailure && (
-        <Banner status="error" role="alert" collapsible={false} title={loadFailure}
+        <PageFailure
+          kind="load"
+          title={loadFailure}
           description={!canRetry ? "Reload the page to try again." : undefined}
-          endContent={canRetry ? <Button label="Retry" variant="secondary" onClick={() => failedReads.forEach(({ read }) => read.refetch())} /> : undefined} />
+          onRetry={canRetry ? () => failedReads.forEach(({ read }) => read.refetch()) : undefined}
+        />
       )}
       <Selector label="Template" options={options} value={chosen}
         onChange={(value) => { setChosen(value ?? undefined); setError(""); }}
