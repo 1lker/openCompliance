@@ -441,7 +441,8 @@ html, body {
 /*
  * Facts on one line, joined by "·" only where two share a line, so a line never begins or ends with the mark. Each fact
  * carries the mark in a slot before it and the facts sit one slot apart; a fact that begins a line has its slot outside
- * the frame, which clips it.
+ * the frame, which clips it. Generated content with empty alt text keeps the separator decorative so it never enters
+ * text selections, the clipboard, Find in page, or accessible text.
  */
 .oc-facts-line {
   --oc-fact-slot: 1em;
@@ -450,6 +451,11 @@ html, body {
   column-gap: var(--oc-fact-slot);
   min-inline-size: 0;
   overflow: hidden;
+}
+
+.oc-person-inline {
+  --oc-fact-slot: var(--text-supporting-size);
+  align-items: baseline;
 }
 
 .oc-inline-row {
@@ -488,6 +494,17 @@ html, body {
   margin-inline-start: calc(-1 * var(--oc-fact-slot));
   padding-inline-start: var(--oc-fact-slot);
   overflow-wrap: anywhere;
+}
+
+.oc-fact:not(:has(> .oc-fact-mark))::before {
+  content: "·";
+  content: "·" / "";
+  position: absolute;
+  inset-inline-start: 0;
+  inline-size: var(--oc-fact-slot);
+  text-align: center;
+  user-select: none;
+  pointer-events: none;
 }
 
 .oc-fact-mark {

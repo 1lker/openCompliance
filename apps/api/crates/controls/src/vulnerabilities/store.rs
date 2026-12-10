@@ -2,6 +2,7 @@
 
 use axum::{Extension, http::HeaderMap};
 use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_connectors::vulnerability_primitives::format_human_date;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction};
@@ -13,7 +14,6 @@ use super::{
         VulnerabilityAcceptance, VulnerabilityDetail, VulnerabilityHistoryEntry,
         VulnerabilityReviewerSelection, VulnerabilityScopeRef, VulnerabilitySeverity,
         VulnerabilitySource, VulnerabilityStatus, VulnerabilityTimeliness, cvss_tenths_to_score,
-        format_human_date,
     },
 };
 use crate::{

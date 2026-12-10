@@ -66,6 +66,7 @@ pub(crate) struct Report {
     deel: OptionalConfiguration,
     jira: OptionalConfiguration,
     linear: OptionalConfiguration,
+    snyk: OptionalConfiguration,
 }
 
 impl Report {
@@ -112,6 +113,7 @@ impl Report {
             && self.deel.valid()
             && self.jira.valid()
             && self.linear.valid()
+            && self.snyk.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
@@ -256,6 +258,7 @@ pub(crate) async fn inspect() -> Report {
         deel,
         jira,
         linear,
+        snyk,
     } = inspect_async_connectors().await;
     let (heroku, render, digitalocean, mongodb_atlas) = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => (
@@ -388,5 +391,6 @@ pub(crate) async fn inspect() -> Report {
         deel,
         jira,
         linear,
+        snyk,
     }
 }
