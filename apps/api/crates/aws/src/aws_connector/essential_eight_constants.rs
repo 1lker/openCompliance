@@ -87,6 +87,15 @@ pub(crate) const AWS_S3_OBJECT_LOCK_MAX_RETENTION_DAYS: u16 = 36_500;
 /// Source: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutRetentionPolicy.html
 pub(crate) const AWS_CLOUDWATCH_LOGS_MAX_RETENTION_DAYS: u16 = 3_653;
 
+///
+/// Sources:
+/// - https://docs.aws.amazon.com/guardduty/latest/APIReference/API_ListDetectors.html
+/// - https://docs.aws.amazon.com/guardduty/latest/APIReference/API_ListCoverage.html
+/// - https://docs.aws.amazon.com/guardduty/latest/APIReference/API_ListFindings.html
+pub(crate) const GUARDDUTY_LIST_MAX_RESULTS: i32 = 50;
+
+/// Amazon GuardDuty `GetFindings` maximum `findingIds` per request: 50.
+
 /// Amazon GuardDuty maximum page size (`maxResults`) for `ListDetectors`, `ListCoverage`, and
 
 /// AWS Security Hub CSPM controls that evaluate supported online service runtimes against

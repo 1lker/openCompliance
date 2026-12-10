@@ -1221,7 +1221,7 @@ fn removed_essential_eight_env_vars_are_ignored_while_baseline_password_policy_e
 
 #[test]
 fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
-    assert_eq!(rules::ALL.len(), 60);
+    assert_eq!(rules::ALL.len(), 61);
     let v1_only = [
         rules::CATALOG_INSPECTOR_VULNERABILITY_SLA,
         rules::CATALOG_SSM_WINDOWS_FEATURE_INVENTORY,
@@ -1231,6 +1231,7 @@ fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
         rules::CATALOG_CLOUDTRAIL_LOG_PROTECTION,
         rules::CATALOG_CLOUDWATCH_LOG_GROUP_PROTECTION,
         rules::CATALOG_CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
+        rules::CATALOG_GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
     ];
     let parameterized = [
         rules::CATALOG_BACKUP_VAULT_ACCESS_CONTROLS,

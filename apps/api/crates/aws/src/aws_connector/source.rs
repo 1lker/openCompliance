@@ -809,6 +809,45 @@ pub(crate) struct CloudWatchMetricAlarm {
 }
 
 
+/// Additional configuration entry on a GuardDuty detector feature (`GetDetector`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GuardDutyAdditionalConfig {
+    pub(crate) name: String,
+    pub(crate) status: Option<String>,
+}
+
+/// One feature entry on a GuardDuty detector (`GetDetector.features[]`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GuardDutyDetectorFeature {
+    pub(crate) name: String,
+    pub(crate) status: Option<String>,
+    pub(crate) additional_configuration: Vec<GuardDutyAdditionalConfig>,
+}
+
+/// Detailed GuardDuty detector state and feature configuration (`guardduty:GetDetector`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GuardDutyDetector {
+    pub(crate) id: String,
+    /// `ENABLED`, `DISABLED`, or undocumented.
+    pub(crate) status: Option<String>,
+    pub(crate) features: Vec<GuardDutyDetectorFeature>,
+}
+
+/// One runtime coverage resource from `guardduty:ListCoverage`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GuardDutyCoverageResource {
+    /// EC2 instance ID, EKS cluster name, ECS cluster name, or short resource ID (never account-bearing ARN).
+    pub(crate) resource_id: String,
+    /// `EC2`, `EKS`, `ECS`, or undocumented.
+    pub(crate) resource_type: Option<String>,
+    /// `HEALTHY`, `UNHEALTHY`, or undocumented.
+    pub(crate) coverage_status: Option<String>,
+    pub(crate) agent_version: Option<String>,
+    pub(crate) issue: Option<String>,
+    pub(crate) updated_at: Option<DateTime<Utc>>,
+}
+
+
 /// Every read the shipped AWS tests make. Methods named per Region take that Region.
 pub(crate) trait Source: Sync {
     fn public_access_block(
@@ -1264,6 +1303,19 @@ pub(crate) trait Source: Sync {
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<CloudWatchMetricAlarm>, CallError>> + Send;
+    /// Full GuardDuty detector details including `features[]` (`guardduty:GetDetector`).
+    fn guardduty_detector(
+        &self,
+        region: &str,
+        detector: &str,
+    ) -> impl Future<Output = Result<GuardDutyDetector, CallError>> + Send;
+    /// One page of GuardDuty Runtime Monitoring coverage resources (`guardduty:ListCoverage`).
+    fn guardduty_coverage(
+        &self,
+        region: &str,
+        detector: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<GuardDutyCoverageResource>, CallError>> + Send;
     /// The connected AWS account ID, used when inspecting cross-account Backup CopyActions.
     fn account_id(&self) -> &str;
     /// Wall-clock UTC time used for SLA, scan-recency, and lock-expiry comparisons.

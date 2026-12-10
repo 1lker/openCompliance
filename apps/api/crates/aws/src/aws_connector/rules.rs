@@ -932,8 +932,23 @@ pub(crate) const CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS: RuleIdentity = ide
     "Configured server CloudWatch Log Groups retain logs, ship via healthy CloudWatch Agent associations where required, and export to an approved SIEM pipeline or enabled CloudWatch metric-filter security alarms.",
 );
 
+pub(crate) const GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE: RuleIdentity = identity(
+    "aws-guardduty-runtime-and-server-coverage",
+    "aws-guardduty-runtime-and-server-coverage@1",
+    "aws-guardduty-runtime-and-server-coverage",
+    &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeInstances",
+        "guardduty:ListDetectors",
+        "guardduty:GetDetector",
+        "guardduty:ListCoverage",
+    ],
+    "GuardDuty Runtime Monitoring and server coverage",
+    "Enabled GuardDuty detectors activate VPC Flow Logs, DNS Query Logs, and Runtime Monitoring (with EC2 agent management) and report HEALTHY coverage across every running server in every selected Region.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 60] = [
+pub const ALL: [RuleIdentity; 61] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -994,6 +1009,7 @@ pub const ALL: [RuleIdentity; 60] = [
     CLOUDTRAIL_LOG_PROTECTION,
     CLOUDWATCH_LOG_GROUP_PROTECTION,
     CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
+    GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
 ];
 
 /// Historical `@1` versions of the nine parameterized AWS Essential Eight rules, kept so older
@@ -1965,5 +1981,18 @@ pub const CATALOG_CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS: CatalogRule = cat
         passes_when: "server_log_groups and at least one of siem_destination_arns or required_metric_filter_alarms are set on this test's Settings page, every configured server log group exists with positive retentionInDays, SSM ManageAgent association is healthy in every Region with running EC2 servers (unless verify_ssm_manage_agent is false), and each log group has an approved SIEM subscription filter or all required metric filters wired to enabled CloudWatch Alarms with non-empty AlarmActions.",
         fails_when: "Any configured server log group is missing or has no retentionInDays, SSM ManageAgent association is missing or failed in a Region with running EC2 servers (when verified), or a log group lacks both an approved SIEM subscription filter and enabled metric-filter CloudWatch Alarms with non-empty AlarmActions.",
         insufficient_when: "server_log_groups is unset or both siem_destination_arns and required_metric_filter_alarms are unset on this test's Settings page (while no unconditional failure is found), or any CloudWatch Logs, CloudWatch Alarms, SSM, or EC2 call failed, throttled past retry budget, or truncated pagination.",
+    }],
+);
+
+pub const CATALOG_GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE: CatalogRule = catalog(
+    GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
+    REGION_SCOPE,
+    "Enable Amazon GuardDuty with VPC Flow Logs, DNS Query Logs, and Runtime Monitoring (including automated agent management) in every selected Region and remediate any UNHEALTHY or uncovered running servers.",
+    &[RuleVersion {
+        version: "aws-guardduty-runtime-and-server-coverage@1",
+        checks: "Amazon GuardDuty GetDetector features (FLOW_LOGS, DNS_LOGS, RUNTIME_MONITORING, and EC2_AGENT_MANAGEMENT / EKS / ECS agent management) and ListCoverage resource coverage joined with running EC2 instances classified as internet-facing (ISM-1906) vs non-internet-facing (ISM-1907) across every selected Region.",
+        passes_when: "Every selected Region with running servers has an ENABLED GuardDuty detector with FLOW_LOGS, DNS_LOGS, and RUNTIME_MONITORING enabled (plus EC2_AGENT_MANAGEMENT where EC2 instances run) and coverageStatus HEALTHY for every in-scope running server.",
+        fails_when: "GuardDuty is enabled in a Region with running servers, but a required feature (FLOW_LOGS, DNS_LOGS, RUNTIME_MONITORING, or EC2_AGENT_MANAGEMENT) is DISABLED or any in-scope server is UNHEALTHY or absent from ListCoverage.",
+        insufficient_when: "No GuardDuty detector is enabled in a selected Region (paid service), an EC2 instance's exposure or coverage status cannot be classified, or any GuardDuty or EC2 call failed, throttled past retry budget, or truncated pagination.",
     }],
 );

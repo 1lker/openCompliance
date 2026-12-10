@@ -2037,6 +2037,24 @@
       ]
     },
     {
+      "rule": "aws-guardduty-runtime-and-server-coverage",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-guardduty-runtime-and-server-coverage"
+      },
+      "review": "Provides partial automated AWS evidence for ISM-1906 (internet-facing servers) and ISM-1907 (non-internet-facing servers) by verifying that enabled Amazon GuardDuty detectors activate VPC Flow Logs, DNS Query Logs, and Runtime Monitoring (with EC2 agent management) and report HEALTHY runtime coverage across running internet-facing and non-internet-facing EC2 servers (plus EKS/ECS clusters) in every selected Region. Non-AWS servers and SIEM/SOC investigation remain outside connector scope.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1906",
+            "ISM-1907"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-iam-admin-users-mfa",
       "source": {
         "file": "tests-aws.json",

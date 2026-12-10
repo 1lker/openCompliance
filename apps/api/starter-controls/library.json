@@ -5540,6 +5540,7 @@
         "aws-cloudtrail-all-regions@1",
         "aws-cloudtrail-log-protection@1",
         "aws-guardduty-enabled@1",
+        "aws-guardduty-runtime-and-server-coverage@1",
         "aws-config-recorder-enabled@1",
         "aws-securityhub-enabled@1",
         "google-cloud.cloud-logging-app-control-events@2",

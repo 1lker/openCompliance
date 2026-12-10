@@ -36,6 +36,7 @@ mod cloudwatch_server_logs;
 mod ec2;
 mod essential_eight;
 mod essential_eight_backup;
+mod guardduty_runtime;
 mod iam;
 mod log_iam_guard;
 mod policy;
@@ -79,6 +80,7 @@ pub(crate) fn count_running_ec2_by_exposure(instances: &[Ec2Instance]) -> (usize
 
 pub(crate) type RegionalTrails = Vec<(String, Result<Vec<Trail>, CallError>)>;
 pub(crate) type RegionalLogGroups = Vec<(String, Result<Vec<LogGroup>, CallError>)>;
+pub(crate) type RegionalGuardDutyDetectors = Vec<(String, Result<Vec<String>, CallError>)>;
 
 /// Reads CloudTrail trails once per selected Region for reuse across CloudTrail and CloudWatch
 /// log-group protection checks.
@@ -110,6 +112,25 @@ pub(crate) async fn read_log_groups<S: Source>(
         )
         .await;
         out.push((region.clone(), groups));
+    }
+    out
+}
+
+/// Reads GuardDuty detector IDs once per selected Region for reuse across GuardDuty runtime
+/// coverage and timely triage checks.
+pub(crate) async fn read_guardduty_detectors<S: Source>(
+    source: &S,
+    regions: &[String],
+    deadline: Instant,
+) -> RegionalGuardDutyDetectors {
+    let mut out = Vec::with_capacity(regions.len());
+    for region in regions {
+        let detectors = by(
+            deadline,
+            all_pages(|token| source.guardduty_detectors(region, token)),
+        )
+        .await;
+        out.push((region.clone(), detectors));
     }
     out
 }
@@ -1276,6 +1297,7 @@ pub(crate) async fn run_all<S: Source>(
         essential_eight::unsupported_online_service_runtimes(source, regions, deadline).await;
     let regional_trails = read_trails(source, regions, deadline).await;
     let regional_log_groups = read_log_groups(source, regions, deadline).await;
+    let regional_guardduty_detectors = read_guardduty_detectors(source, regions, deadline).await;
     let account_security_contact_eval = account_security_contact::account_security_contact(
         source,
         &essential_eight.account_security_contact,
@@ -1299,6 +1321,13 @@ pub(crate) async fn run_all<S: Source>(
             deadline,
         )
         .await;
+    let guardduty_runtime_eval = guardduty_runtime::guardduty_runtime_and_server_coverage(
+        source,
+        &ec2_instances,
+        &regional_guardduty_detectors,
+        deadline,
+    )
+    .await;
     let iam = IamFacts {
         report: report_when_ready(source, requested, deadline).await,
         summary,
@@ -1444,6 +1473,10 @@ pub(crate) async fn run_all<S: Source>(
             (
                 rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
                 cw_server_log_forwarding_eval,
+            ),
+            (
+                rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
+                guardduty_runtime_eval,
             ),
         ],
         finished_at,

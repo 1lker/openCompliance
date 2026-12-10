@@ -1983,6 +1983,10 @@ mod tests {
                 &["ISM-1906", "ISM-1907"],
             ),
             (
+                "aws-guardduty-runtime-and-server-coverage",
+                &["ISM-1906", "ISM-1907"],
+            ),
+            (
                 "google-cloud.backupdr-vault-iam-controls",
                 &[
                     "ISM-1705", "ISM-1706", "ISM-1707", "ISM-1812", "ISM-1813", "ISM-1814",

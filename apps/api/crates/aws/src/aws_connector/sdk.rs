@@ -32,11 +32,13 @@ use aws_smithy_http_client::{
 
 use super::{
     Config,
+    essential_eight_constants::GUARDDUTY_LIST_MAX_RESULTS,
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
         BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError,
         CloudWatchMetricAlarm, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
-        DbInstance, DbResource, Domain, Ec2Instance, FileSystem, FunctionUrl, InlinePolicy,
+        DbInstance, DbResource, Domain, Ec2Instance, FileSystem, FunctionUrl, GuardDutyCoverageResource,
+        GuardDutyDetector, InlinePolicy,
         InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
         LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter, ManagedInstance, ManagedPolicy, ManagementEvents,
         NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
@@ -56,6 +58,7 @@ mod log_protection;
 mod resources;
 mod sigv4;
 mod storage;
+mod threat_detection;
 
 const DENIED: &[&str] = &[
     "AccessDenied",
@@ -461,6 +464,7 @@ impl Session {
             Probe::CloudWatchAlarms => {
                 cloudwatch_server_logs::probe_cloudwatch_metric_alarms(self, region).await
             }
+            Probe::GuardDutyCoverage => threat_detection::probe_guardduty_coverage(&config).await,
         };
         result.err()
     }
@@ -540,6 +544,7 @@ enum Probe {
     LogMetricFilters,
     LogSubscriptionFilters,
     CloudWatchAlarms,
+    GuardDutyCoverage,
 }
 
 impl Probe {
@@ -587,6 +592,7 @@ impl Probe {
             "logs:DescribeMetricFilters" => Self::LogMetricFilters,
             "logs:DescribeSubscriptionFilters" => Self::LogSubscriptionFilters,
             "cloudwatch:DescribeAlarms" => Self::CloudWatchAlarms,
+            "guardduty:ListCoverage" => Self::GuardDutyCoverage,
             _ => {
                 return resources::ResourceProbe::of(action)
                     .map(Self::Resource)
@@ -1473,6 +1479,7 @@ impl Source for Session {
     ) -> Result<Page<String>, CallError> {
         let output = aws_sdk_guardduty::Client::new(&self.regional(region))
             .list_detectors()
+            .max_results(GUARDDUTY_LIST_MAX_RESULTS)
             .set_next_token(token)
             .send()
             .await
@@ -2271,6 +2278,24 @@ impl Source for Session {
         token: Option<String>,
     ) -> Result<Page<CloudWatchMetricAlarm>, CallError> {
         cloudwatch_server_logs::cloudwatch_metric_alarms(self, region, token).await
+    }
+
+
+    async fn guardduty_detector(
+        &self,
+        region: &str,
+        detector: &str,
+    ) -> Result<GuardDutyDetector, CallError> {
+        threat_detection::guardduty_detector(&self.regional(region), detector).await
+    }
+
+    async fn guardduty_coverage(
+        &self,
+        region: &str,
+        detector: &str,
+        token: Option<String>,
+    ) -> Result<Page<GuardDutyCoverageResource>, CallError> {
+        threat_detection::guardduty_coverage(&self.regional(region), detector, token).await
     }
 
 

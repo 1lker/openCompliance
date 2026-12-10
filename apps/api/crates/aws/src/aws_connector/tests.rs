@@ -17,7 +17,8 @@ use super::{
     source::{
         AccountSummary, AlarmMetricRef, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
         BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError, CloudWatchMetricAlarm, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
-        DbInstance, DbResource, Domain, Ec2Instance, FileSystem, FunctionUrl, InlinePolicy,
+        DbInstance, DbResource, Domain, Ec2Instance, FileSystem, FunctionUrl, GuardDutyAdditionalConfig,
+        GuardDutyCoverageResource, GuardDutyDetector, GuardDutyDetectorFeature, InlinePolicy,
         InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
         LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter,
         ManagedInstance, ManagedPolicy, ManagementEvents, MetricTransformation, NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
@@ -36,6 +37,7 @@ mod cloudwatch_log_group_protection;
 mod cloudwatch_server_logs;
 mod essential_eight;
 mod essential_eight_backup_r2;
+mod guardduty_runtime;
 mod inspector_hybrid;
 mod resources;
 mod storage;
@@ -171,6 +173,9 @@ struct Fake {
     log_subscription_filters:
         HashMap<(String, String, Option<String>), Answer<Page<LogSubscriptionFilter>>>,
     cloudwatch_metric_alarms: HashMap<(String, Option<String>), Answer<Page<CloudWatchMetricAlarm>>>,
+    guardduty_detector: HashMap<(String, String), Answer<GuardDutyDetector>>,
+    guardduty_coverage:
+        HashMap<(String, String, Option<String>), Answer<Page<GuardDutyCoverageResource>>>,
 }
 
 fn regions() -> Vec<String> {
@@ -575,6 +580,8 @@ fn healthy() -> Fake {
         log_metric_filters: HashMap::new(),
         log_subscription_filters: HashMap::new(),
         cloudwatch_metric_alarms: HashMap::new(),
+        guardduty_detector: HashMap::new(),
+        guardduty_coverage: HashMap::new(),
     };
     essential_eight::healthy_account(&mut fake);
     fake.s3_object_lock.insert(
@@ -593,7 +600,55 @@ fn healthy() -> Fake {
         let detector = format!("detector-{region}");
         fake.detectors
             .insert((region.clone(), None), page(vec![detector.clone()]));
-        fake.detector_enabled.insert(detector, Ok(true));
+        fake.detector_enabled.insert(detector.clone(), Ok(true));
+        fake.guardduty_detector.insert(
+            (region.clone(), detector.clone()),
+            Ok(GuardDutyDetector {
+                id: detector.clone(),
+                status: Some("ENABLED".to_owned()),
+                features: vec![
+                    GuardDutyDetectorFeature {
+                        name: "FLOW_LOGS".to_owned(),
+                        status: Some("ENABLED".to_owned()),
+                        additional_configuration: Vec::new(),
+                    },
+                    GuardDutyDetectorFeature {
+                        name: "DNS_LOGS".to_owned(),
+                        status: Some("ENABLED".to_owned()),
+                        additional_configuration: Vec::new(),
+                    },
+                    GuardDutyDetectorFeature {
+                        name: "RUNTIME_MONITORING".to_owned(),
+                        status: Some("ENABLED".to_owned()),
+                        additional_configuration: vec![GuardDutyAdditionalConfig {
+                            name: "EC2_AGENT_MANAGEMENT".to_owned(),
+                            status: Some("ENABLED".to_owned()),
+                        }],
+                    },
+                ],
+            }),
+        );
+        fake.guardduty_coverage.insert(
+            (region.clone(), detector.clone(), None),
+            page(vec![
+                GuardDutyCoverageResource {
+                    resource_id: "i-0lnx123456789abcd".to_owned(),
+                    resource_type: Some("EC2".to_owned()),
+                    coverage_status: Some("HEALTHY".to_owned()),
+                    agent_version: Some("1.9.0".to_owned()),
+                    issue: None,
+                    updated_at: Some(fake.now_utc - chrono::Duration::hours(1)),
+                },
+                GuardDutyCoverageResource {
+                    resource_id: "i-0win123456789abcd".to_owned(),
+                    resource_type: Some("EC2".to_owned()),
+                    coverage_status: Some("HEALTHY".to_owned()),
+                    agent_version: Some("1.9.0".to_owned()),
+                    issue: None,
+                    updated_at: Some(fake.now_utc - chrono::Duration::hours(1)),
+                },
+            ]),
+        );
             .insert((region.clone(), None), page(Vec::new()));
         fake.log_subscription_filters.insert(
             (region.clone(), SERVER_LOG_GROUP.to_owned(), None),
@@ -1170,6 +1225,27 @@ impl Source for Fake {
         token: Option<String>,
     ) -> Answer<Page<CloudWatchMetricAlarm>> {
         get(&self.cloudwatch_metric_alarms, &(region.to_owned(), token))
+    }
+    async fn guardduty_detector(
+        &self,
+        region: &str,
+        detector: &str,
+    ) -> Answer<GuardDutyDetector> {
+        get(
+            &self.guardduty_detector,
+            &(region.to_owned(), detector.to_owned()),
+        )
+    }
+    async fn guardduty_coverage(
+        &self,
+        region: &str,
+        detector: &str,
+        token: Option<String>,
+    ) -> Answer<Page<GuardDutyCoverageResource>> {
+        get(
+            &self.guardduty_coverage,
+            &(region.to_owned(), detector.to_owned(), token),
+        )
     }
     fn account_id(&self) -> &str {
         ACCOUNT
@@ -4449,6 +4525,27 @@ fn failing() -> Fake {
         (US.to_owned(), SERVER_LOG_GROUP.to_owned(), None),
         page(Vec::new()),
     );
+    let us_detector = format!("detector-{US}");
+    fake.guardduty_coverage.insert(
+        (US.to_owned(), us_detector.clone(), None),
+        page(vec![
+            GuardDutyCoverageResource {
+                resource_id: "i-0lnx123456789abcd".to_owned(),
+                resource_type: Some("EC2".to_owned()),
+                coverage_status: Some("UNHEALTHY".to_owned()),
+                agent_version: Some("1.9.0".to_owned()),
+                issue: Some("AGENT_UNHEALTHY".to_owned()),
+                updated_at: Some(fake.now_utc - chrono::Duration::hours(1)),
+            },
+            GuardDutyCoverageResource {
+                resource_id: "i-0win123456789abcd".to_owned(),
+                resource_type: Some("EC2".to_owned()),
+                coverage_status: Some("HEALTHY".to_owned()),
+                agent_version: Some("1.9.0".to_owned()),
+                issue: None,
+                updated_at: Some(fake.now_utc - chrono::Duration::hours(1)),
+            },
+        ]),
     fake
 }
 
@@ -4468,6 +4565,7 @@ fn denied() -> Fake {
         .insert(CLOUDTRAIL_BUCKET.to_owned(), Err(CallError::Denied));
     essential_eight::denied_account(&mut fake);
     for region in regions() {
+        let detector = format!("detector-{region}");
         fake.log_subscription_filters.insert(
             (region.clone(), SERVER_LOG_GROUP.to_owned(), None),
             Err(CallError::Denied),
@@ -4478,6 +4576,12 @@ fn denied() -> Fake {
         );
         fake.cloudwatch_metric_alarms
             .insert((region.clone(), None), Err(CallError::Denied));
+            .insert((region.clone(), detector.clone()), Err(CallError::Denied));
+        fake.guardduty_coverage.insert(
+            (region.clone(), detector.clone(), None),
+            Err(CallError::Denied),
+        );
+        fake.guardduty_finding_ids.insert(
         fake.guardduty_detector
         fake.group_rules
             .insert((region.clone(), None), Err(CallError::Denied));
@@ -5057,6 +5161,21 @@ impl Source for Hanging {
     ) -> Answer<Page<CloudWatchMetricAlarm>> {
         self.0.cloudwatch_metric_alarms(region, token).await
     }
+    async fn guardduty_detector(
+        &self,
+        region: &str,
+        detector: &str,
+    ) -> Answer<GuardDutyDetector> {
+        self.0.guardduty_detector(region, detector).await
+    }
+    async fn guardduty_coverage(
+        &self,
+        region: &str,
+        detector: &str,
+        token: Option<String>,
+    ) -> Answer<Page<GuardDutyCoverageResource>> {
+        self.0.guardduty_coverage(region, detector, token).await
+    }
     fn account_id(&self) -> &str {
         self.0.account_id()
     }
@@ -5443,6 +5562,7 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         "es:DescribeDomain",
         "es:ListDomainNames",
         "guardduty:GetDetector",
+        "guardduty:ListCoverage",
         "guardduty:ListDetectors",
         "iam:GenerateCredentialReport",
         "iam:GetAccountAuthorizationDetails",
