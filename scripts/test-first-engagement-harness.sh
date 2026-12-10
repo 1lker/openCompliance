@@ -237,11 +237,17 @@ SH
 run_harness() {
     case_dir=$1
     shift
-    PSQL="$case_dir/fake-psql" \
-    BINARY="$case_dir/fake-api" \
-    WEB_DIST="$dist_dir" \
-    PLAYWRIGHT="$case_dir/fake-playwright" \
-        sh "$harness" "$@"
+    (
+        unset OPEN_COMPLIANCE_FIRST_ENGAGEMENT_E2E \
+              OPEN_COMPLIANCE_FIRST_ENGAGEMENT_DATABASE_URL \
+              OPEN_COMPLIANCE_BASE_URL \
+              OPEN_COMPLIANCE_FIRST_ENGAGEMENT_API_BIN
+        PSQL="$case_dir/fake-psql" \
+        BINARY="$case_dir/fake-api" \
+        WEB_DIST="$dist_dir" \
+        PLAYWRIGHT="$case_dir/fake-playwright" \
+            sh "$harness" "$@"
+    )
 }
 
 run_harness_with_path() {

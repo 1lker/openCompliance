@@ -476,17 +476,17 @@ test("the name beside GitHub's file stays where it is while the file is still ar
   let release = () => {};
   const arrived = new Promise<void>((resolve) => { release = resolve; });
   const stems = githubFiles.map((asset) => asset.file.replace(/\.[^.]+$/, ""));
+  const name = page.getByRole("table", { name: "Connectors" }).getByText("GitHub", { exact: true });
+  const mark = markOf(name);
+  let waiting: Awaited<ReturnType<Locator["boundingBox"]>> = null;
   await page.route(new RegExp(`(?:${stems.join("|")})-[^/]*$`), async (route) => {
     await arrived;
     await route.continue();
   });
-  await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
-  await open(page, "light", "/?view=connectors");
-  const name = page.getByRole("table", { name: "Connectors" }).getByText("GitHub", { exact: true });
-  const mark = markOf(name);
-  await expect(name).toBeVisible();
-  let waiting: Awaited<ReturnType<Locator["boundingBox"]>> = null;
   try {
+    await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
+    await open(page, "light", "/?view=connectors");
+    await expect(name).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     await expect.poll(
       () => mark.evaluate((githubMark) => {

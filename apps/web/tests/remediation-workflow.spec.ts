@@ -1604,9 +1604,9 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
   scheduleCursors.length = 0;
   await searchRetry.click();
   await expect(remediation.getByRole("alert")).toHaveCount(0);
+  await expect(remediation.getByText("Priya Shah").first()).toBeVisible();
   expect(remediationCursors).toEqual(["rem-cursor-6"]);
   expect(scheduleCursors).toEqual([]);
-  await expect(remediation.getByText("Priya Shah").first()).toBeVisible();
 
   const evidenceProof = remediation.getByRole("region", { name: "Verification proof", exact: true });
   const evidenceLoadOlder = evidenceProof.getByRole("button", { name: "Load older runs" });
@@ -2389,11 +2389,11 @@ test("distinguishes cached empty scheduled-run snapshots from confirmed-empty re
   scheduleBehavior = "proof-ok";
   await refreshRetry.click();
   await expect(remediation.getByRole("alert")).toHaveCount(0);
-  expect(remediationGetCount).toBeGreaterThanOrEqual(1);
-  expect(scheduleCursors).toEqual([null]);
   await expect(ownership.getByText("Marco Alvarez")).toBeVisible();
   const proofSelector = proof.getByRole("combobox", { name: "Later passing run check" });
   await expect(proofSelector).toBeVisible();
+  expect(remediationGetCount).toBeGreaterThanOrEqual(1);
+  expect(scheduleCursors).toEqual([null]);
 
   // 2c. Failed `Check for new runs` with loaded candidates retains candidates and Retry requests ONLY schedule (`before=null`).
   scheduleBehavior = "fail-503";
