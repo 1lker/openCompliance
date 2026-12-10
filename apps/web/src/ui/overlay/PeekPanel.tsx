@@ -504,7 +504,7 @@ export function PeekPanel({
           )}
           footer={retained.footer ? (
             <LayoutFooter hasDivider>
-              <Actions align="end">{retained.footer}</Actions>
+              <Actions align="end" stretchBelow="narrow">{retained.footer}</Actions>
             </LayoutFooter>
           ) : undefined}
         />

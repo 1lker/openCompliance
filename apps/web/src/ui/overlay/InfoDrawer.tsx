@@ -195,7 +195,7 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
           )}
           footer={retained.footer ? (
             <LayoutFooter hasDivider>
-              <Actions align="end">{retained.footer}</Actions>
+              <Actions align="end" stretchBelow="narrow">{retained.footer}</Actions>
             </LayoutFooter>
           ) : undefined}
         />

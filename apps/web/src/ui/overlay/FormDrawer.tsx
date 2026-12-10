@@ -207,7 +207,7 @@ export function FormDrawer({
                   <VStack gap={2}>
                     <div ref={setFooterSlot} className="oc-drawer-footer-slot" />
                     {retained.disabledReason && <Text type="supporting" role="status">{retained.disabledReason}</Text>}
-                    <Actions align="end">
+                    <Actions align="end" stretchBelow="narrow">
                       <Button label={retained.cancelLabel} variant="ghost" isDisabled={isSubmitting} onClick={requestClose} />
                       {retained.secondaryActions}
                       {retained.hasSubmit && retained.submitLabel && (

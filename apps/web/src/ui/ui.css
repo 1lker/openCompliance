@@ -223,6 +223,15 @@ html, body {
 .oc-actions-stretched > .oc-portal-slot > :not(.oc-actions):not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
 .oc-actions-stretched > .oc-actions > :not(.oc-actions):not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
 .oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])) {
+  flex: 1 1 100%;
+  inline-size: 100%;
+}
+
+/* When a stretched action row shares space with a compact menu trigger or segmented control, keep sibling buttons flexible on the same row. */
+.oc-actions-stretched:has(.oc-action-fixed, [aria-haspopup="menu"], [role="radiogroup"]) > :not(.oc-actions):not(.oc-portal-slot):not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched:has(.oc-action-fixed, [aria-haspopup="menu"], [role="radiogroup"]) > .oc-portal-slot > :not(.oc-actions):not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-actions:has(.oc-action-fixed, [aria-haspopup="menu"], [role="radiogroup"]) > :not(.oc-actions):not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions:has(.oc-action-fixed, [aria-haspopup="menu"], [role="radiogroup"]) > :not(.oc-actions):not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])) {
   flex: 1 1 auto;
   inline-size: auto;
 }

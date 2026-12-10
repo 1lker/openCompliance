@@ -211,7 +211,7 @@ export function FormDialog({
     <LayoutFooter hasDivider>
       <VStack gap={2}>
         {retained.disabledReason && <Text type="supporting" role="status">{retained.disabledReason}</Text>}
-        <Actions align="end">
+        <Actions align="end" stretchBelow="narrow">
           {hasCustomFooter ? retained.footer : (
             <>
               <Button label={retained.cancelLabel} variant="ghost" isDisabled={isSubmitting || isClosing} onClick={() => close(false)} />
@@ -479,7 +479,7 @@ export function InfoDialog({
             )}
             footer={(
               <LayoutFooter hasDivider>
-                <Actions align="end">
+                <Actions align="end" stretchBelow="narrow">
                   {retained.footer ?? <Button label={retained.closeLabel} variant="secondary" isDisabled={isClosing} onClick={() => close(false)} />}
                 </Actions>
               </LayoutFooter>
