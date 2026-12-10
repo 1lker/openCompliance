@@ -5,7 +5,9 @@ use std::{
     io::{self, Write},
 };
 
+use chrono::NaiveDate;
 use open_compliance_audit::evidence_retention::SYSTEM_RETENTION_ACTOR;
+use open_compliance_connectors::admin_roster::timed_decision_label;
 use open_compliance_core::{AppError, ErrorCode, errors::unprocessable};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -578,10 +580,11 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
     if let Some(repo) = &event.github_repository_name {
         return ("connector", String::new(), repo.clone());
     }
-    if let Some(admin) = &event.okta_administrator {
-        return ("connector", String::new(), admin.clone());
-    }
-    if let Some(admin) = &event.entra_administrator {
+    if let Some(admin) = event
+        .okta_administrator
+        .as_ref()
+        .or(event.entra_administrator.as_ref())
+    {
         return ("connector", String::new(), admin.clone());
     }
     if let Some(drill) = &event.restore_drill {
@@ -654,40 +657,39 @@ fn event_summary(event: &ActivityEvent) -> String {
         }
         (None, None) => {}
     }
-    if let Some(decision) = &event.okta_roster_decision {
-        let label = match decision.as_str() {
-            "expected" => "Added to the roster",
-            "excluded" => "Excluded from the check",
-            "removed" => "Removed from the roster",
-            other => other,
-        };
-        parts.push(format!("Decision: {label}"));
-    }
-    if let Some(expires_on) = event.okta_roster_expires_on {
-        parts.push(format!("Excluded until {expires_on}"));
-    }
-    if let Some(reason) = &event.okta_roster_reason {
-        parts.push(format!("Reason: {reason}"));
-    }
-    if let Some(decision) = &event.entra_roster_decision {
-        let label = match decision.as_str() {
-            "expected" => "Added to the roster",
-            "excluded" => "Excluded from the check",
-            "removed" => "Removed from the roster",
-            other => other,
-        };
-        parts.push(format!("Decision: {label}"));
-    }
-    if let Some(expires_on) = event.entra_roster_expires_on {
-        parts.push(format!("Excluded until {expires_on}"));
-    }
-    if let Some(reason) = &event.entra_roster_reason {
-        parts.push(format!("Reason: {reason}"));
-    }
+    push_timed_roster_summary(
+        &mut parts,
+        event.okta_roster_decision.as_deref(),
+        event.okta_roster_expires_on,
+        event.okta_roster_reason.as_deref(),
+    );
+    push_timed_roster_summary(
+        &mut parts,
+        event.entra_roster_decision.as_deref(),
+        event.entra_roster_expires_on,
+        event.entra_roster_reason.as_deref(),
+    );
     if let Some(refusal) = &event.api_token_refusal {
         parts.push(format!("Refusal: {refusal}"));
     }
     parts.join("; ")
+}
+
+fn push_timed_roster_summary(
+    parts: &mut Vec<String>,
+    decision: Option<&str>,
+    expires_on: Option<NaiveDate>,
+    reason: Option<&str>,
+) {
+    if let Some(decision) = decision {
+        parts.push(format!("Decision: {}", timed_decision_label(decision)));
+    }
+    if let Some(expires_on) = expires_on {
+        parts.push(format!("Excluded until {expires_on}"));
+    }
+    if let Some(reason) = reason {
+        parts.push(format!("Reason: {reason}"));
+    }
 }
 
 fn format_window(seconds: i32) -> String {
@@ -1112,6 +1114,42 @@ mod tests {
                 "\"In scope from 2026-06-01, now 2025-01-01; Reason: Recorded after FY25 audit period started.\""
             ),
             "{csv}"
+        );
+    }
+
+    #[test]
+    fn primary_record_and_summary_format_okta_and_entra_timed_roster_decisions() {
+        let mut okta = sample_event("30", "okta_roster_changed", "owner", "Priya Shah");
+        okta.okta_administrator = Some("lena.novak@northwind.example".to_owned());
+        okta.okta_roster_decision = Some("excluded".to_owned());
+        okta.okta_roster_expires_on = chrono::NaiveDate::from_ymd_opt(2027, 1, 31);
+        okta.okta_roster_reason = Some("Support cover".to_owned());
+
+        assert_eq!(
+            primary_record(&okta),
+            (
+                "connector",
+                String::new(),
+                "lena.novak@northwind.example".to_owned(),
+            )
+        );
+        assert_eq!(
+            event_summary(&okta),
+            "Decision: Excluded from the check; Excluded until 2027-01-31; Reason: Support cover"
+        );
+
+        let mut entra = sample_event("31", "entra_roster_changed", "owner", "Priya Shah");
+        entra.entra_administrator = Some("Marcus Lee".to_owned());
+        entra.entra_roster_decision = Some("expected".to_owned());
+        entra.entra_roster_reason = Some("Confirmed admin".to_owned());
+
+        assert_eq!(
+            primary_record(&entra),
+            ("connector", String::new(), "Marcus Lee".to_owned())
+        );
+        assert_eq!(
+            event_summary(&entra),
+            "Decision: Added to the roster; Reason: Confirmed admin"
         );
     }
 }
