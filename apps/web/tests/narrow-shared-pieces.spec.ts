@@ -114,7 +114,29 @@ async function mockControlRoutes(page: Page) {
   await page.route("**/api/controls/12/evidence-items*", (route) =>
     route.fulfill({ json: { access: operator, items: [], nextAfter: null } }));
   await page.route("**/api/controls/12/evidence-items/library-changes*", (route) =>
-    route.fulfill({ json: { access: operator, version: 1, changes: [] } }));
+    route.fulfill({
+      json: {
+        access: operator,
+        version: 1,
+        changes: [
+          {
+            libraryItemId: "access-review-log",
+            change: "added",
+            shipped: {
+              name: "Quarterly access review sign-off",
+              description: "Record of manager review for production access.",
+              type: "document",
+              cadence: "kept_current",
+              interval: null,
+              providingRole: "Security lead",
+              need: "required",
+              requiredWhen: null,
+              rule: null,
+            },
+          },
+        ],
+      },
+    }));
   await page.route("**/api/controls/12/evidence-links*", (route) =>
     route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
   await page.route("**/api/controls/12/evidence-requests*", (route) =>
@@ -270,20 +292,29 @@ test("region, form drawer, peek panel, and dialog actions are full width below 6
   await mockControlRoutes(page);
   await mockScopeRoutes(page);
 
-  // 1. Region actions on a control record page.
+  // 1. Region actions on a control record page (single-button and two-button regions).
   await page.goto("/controls/12");
+  const evidenceRegion = page.getByRole("region", { name: "Evidence items", exact: true });
+  const reviewButton = evidenceRegion.getByRole("button", { name: "Review items", exact: true });
+  const addItemButton = evidenceRegion.getByRole("button", { name: "Add item", exact: true });
+  await expect(reviewButton).toBeVisible();
+  await expect(addItemButton).toBeVisible();
+  await expectActionsResponsive(
+    evidenceRegion,
+    [reviewButton, addItemButton],
+    viewportWidth,
+    "Two-button Region",
+  );
+
   const pinnedRegion = page.getByRole("region", { name: "Pinned documents", exact: true });
   const pinButton = pinnedRegion.getByRole("button", { name: "Pin document", exact: true });
   await expect(pinButton).toBeVisible();
-  const regionBox = await pinnedRegion.boundingBox();
-  const pinBtnBox = await pinButton.boundingBox();
-  expect(regionBox).not.toBeNull();
-  expect(pinBtnBox).not.toBeNull();
-  if (viewportWidth < 640) {
-    expect(pinBtnBox!.width, "Region action fills width at 360 px").toBeGreaterThanOrEqual(regionBox!.width - 2);
-  } else {
-    expect(pinBtnBox!.width, `Region action stays natural width at ${viewportWidth} px`).toBeLessThan(regionBox!.width * 0.5);
-  }
+  await expectActionsResponsive(
+    pinnedRegion,
+    [pinButton],
+    viewportWidth,
+    "Single-button Region",
+  );
 
   // 2. FormDrawer footer (Add scope entry).
   await page.goto("/program-scope");
