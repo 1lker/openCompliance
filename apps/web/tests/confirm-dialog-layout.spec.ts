@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { waitForFiniteAnimations } from "./support/animations";
 import { releasedTeam } from "./support/auditTeam";
 import { makeHandoffPreview, routeHandoffPreview } from "./support/handoffPreview";
 import { person } from "./support/people";
@@ -133,6 +134,7 @@ async function setupRoutes(page: Page) {
 
 async function expectConfirmDialogSeparated(page: Page, dialog: Locator) {
   await expect(dialog).toBeVisible();
+  await waitForFiniteAnimations(page);
 
   const metrics = await dialog.evaluate((el) => {
     const titleId = el.getAttribute("aria-labelledby");
