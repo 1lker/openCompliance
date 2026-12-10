@@ -9,6 +9,7 @@ use axum::{
         rejection::{JsonRejection, QueryRejection},
     },
     http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::Response,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_core::canonical_json::sha256_hex;
@@ -940,7 +941,7 @@ pub async fn export_download(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ExportRiskSnapshotRequest>, JsonRejection>,
-) -> Result<([(header::HeaderName, HeaderValue); 3], Vec<u8>), AppError> {
+) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(binding) = payload.map_err(|_| invalid())?;
@@ -954,10 +955,7 @@ pub async fn export_download(
     let snapshot = read_snapshot_raw(&mut tx, &member.workspace_id, id).await?;
     let digest_header = HeaderValue::from_str(&snapshot.header.content_digest)
         .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
-    let filename = HeaderValue::from_str(&format!(
-        "attachment; filename=risk-assessment-snapshot-{id}.json"
-    ))
-    .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
+    let file_name = format!("risk-assessment-snapshot-{id}.json");
     let export = RiskAssessmentSnapshotExport {
         format_version: 1,
         snapshot,
@@ -971,15 +969,10 @@ pub async fn export_download(
     record_event(&mut tx, &member, "risk_snapshot_exported", id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
 
-    Ok((
-        [
-            (
-                header::CONTENT_TYPE,
-                HeaderValue::from_static("application/json"),
-            ),
-            (header::CONTENT_DISPOSITION, filename),
-            (CONTENT_DIGEST_HEADER, digest_header),
-        ],
+    Ok(open_compliance_core::attachment::response_with_headers(
+        "application/json",
+        &file_name,
         bytes,
+        [(CONTENT_DIGEST_HEADER, digest_header)],
     ))
 }

@@ -1,15 +1,15 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
-import { type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect } from "react";
 import type { ConnectorHealth, WorkspaceAccess } from "../api";
+import { SIGNED_IN_PERSON_LABEL } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
-import { useActionToast } from "../ui/feedback";
 import "../ui/icons";
 import {
   Facts,
@@ -27,7 +27,7 @@ import {
 import { NotSetUp } from "../ui/NotSetUp";
 import { Person } from "../ui/Person";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
-import { LifecycleText, type LifecycleState } from "../ui/status/LifecycleText";
+import { StatusMark } from "../ui/status/StatusMark";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import {
   deliveryChannels, deliveryStatuses, type ChannelHealth, type ChannelHealthState, type Delivery,
@@ -76,41 +76,73 @@ const emptyFilterTitles: Record<DeliveryStatus, string> = {
 
 const ALL_STATUSES = "all";
 
-// A delivery is work: sent is done, queued or retrying is in progress, held back is plain, and a failed delivery is a failure.
-function deliveryState(delivery: Delivery): LifecycleState<"delivery"> {
+// Delivery statuses use the same icon-based status family as Channels above: check for Sent,
+// warning for Retrying, error for Delivery failed, clock for Queued, plain for Not sent.
+function DeliveryStatusMark({ delivery, size }: { delivery: Delivery; size?: "body" | "supporting" }) {
   const status = delivery.status as DeliveryStatus;
-  if (status === "sent" || status === "failed" || status === "suppressed") return status;
-  return delivery.attempts > 0 ? "retrying" : "queued";
+  if (status === "sent") return <StatusMark form="on" label="Sent" size={size} />;
+  if (status === "failed") return <StatusMark form="failure" label="Delivery failed" size={size} />;
+  if (status === "suppressed") return <StatusMark form="plain" label="Not sent" size={size} />;
+  if (delivery.attempts > 0) return <StatusMark form="attention" label="Retrying" size={size} />;
+  return <StatusMark form="plain" icon="clock" label="Queued" size={size} />;
 }
 
-function DeliveryStatusText({ delivery }: { delivery: Delivery }) {
+function DeliveryStatusText({ delivery, inline = false }: { delivery: Delivery; inline?: boolean }) {
   const failure = delivery.failure ? failureLabels[delivery.failure as DeliveryFailure] : null;
+  const attempts = failure && delivery.attempts > 0
+    ? `${delivery.attempts} ${delivery.attempts === 1 ? "attempt" : "attempts"}`
+    : null;
+  const nextAttempt = delivery.nextAttemptAt && delivery.attempts > 0 ? (
+    <Text type="supporting" color="secondary">Next attempt <DateText value={delivery.nextAttemptAt} withTime /></Text>
+  ) : null;
+  if (inline) {
+    return (
+      <InlineFacts
+        items={[
+          <DeliveryStatusMark key="status" delivery={delivery} size="supporting" />,
+          failure,
+          attempts,
+          nextAttempt,
+        ]}
+      />
+    );
+  }
+  const failureFacts = failure ? <InlineFacts items={[failure, attempts]} /> : null;
   return (
     <TightStack>
-      <LifecycleText kind="delivery" state={deliveryState(delivery)} />
-      {failure && (
-        <InlineFacts
-          items={[
-            failure,
-            delivery.attempts > 0 && `${delivery.attempts} ${delivery.attempts === 1 ? "attempt" : "attempts"}`,
-          ]}
-        />
-      )}
-      {delivery.nextAttemptAt && delivery.attempts > 0 && (
-        <Text type="supporting" color="secondary">Next attempt <DateText value={delivery.nextAttemptAt} withTime /></Text>
-      )}
+      <DeliveryStatusMark delivery={delivery} />
+      {failureFacts}
+      {nextAttempt}
     </TightStack>
   );
 }
 
-function Recipient({ delivery }: { delivery: Delivery }) {
+function Recipient({
+  delivery,
+  viewerMemberId,
+  size = "body",
+}: {
+  delivery: Delivery;
+  viewerMemberId?: string;
+  size?: "body" | "supporting";
+}) {
   if (!delivery.recipientMemberId) return <Text>Webhook endpoint</Text>;
   return (
     <Person
       person={{ id: delivery.recipientMemberId, displayName: delivery.recipientName ?? "", active: true }}
+      secondary={delivery.recipientMemberId === viewerMemberId ? SIGNED_IN_PERSON_LABEL : undefined}
       showId={!delivery.recipientName}
+      inline
+      size={size}
     />
   );
+}
+
+function testRecipientText(settings: NotificationSettings) {
+  if (settings.email && settings.webhook) return "your email and the webhook";
+  if (settings.email) return "your email";
+  if (settings.webhook) return "the webhook";
+  return "configured channels";
 }
 
 // The server judges each channel from the newest message attempted on it in the whole log.
@@ -185,7 +217,7 @@ function Reminders({ settings }: { settings: NotificationSettings }) {
     <SettingsGroup
       title="Reminders"
       headingId="notifications-reminders"
-      description="Schedule and retry behaviour for work digests and collection alerts."
+      description="Schedule and retry behavior for work digests and collection alerts."
     >
       <Facts
         placement="stack"
@@ -195,12 +227,12 @@ function Reminders({ settings }: { settings: NotificationSettings }) {
             label: "Due soon",
             value: (
               <Text>
-                {settings.dueSoonDays == null ? "Not set, digests list overdue work only"
+                {settings.dueSoonDays == null ? "Not set. Digests list overdue work only."
                   : `Within ${settings.dueSoonDays} ${settings.dueSoonDays === 1 ? "day" : "days"}`}
               </Text>
             ),
           },
-          { label: "Collection alert", value: <Text>Operators, once per streak of incomplete scheduled runs</Text> },
+          { label: "Collection alert", value: <Text>Operators, once when scheduled collection is incomplete</Text> },
           { label: "Retries", value: <Text>Up to {settings.maxAttempts} attempts, first retry after {retryWait(settings.retrySeconds)}</Text> },
         ]}
       />
@@ -210,6 +242,7 @@ function Reminders({ settings }: { settings: NotificationSettings }) {
 
 function DeliveryLog({
   loaded,
+  viewerMemberId,
   loading,
   status,
   after,
@@ -220,6 +253,7 @@ function DeliveryLog({
   onStatusChange,
 }: {
   loaded: Loaded;
+  viewerMemberId?: string;
   loading: boolean;
   status: DeliveryStatus | null;
   after: string | null;
@@ -233,21 +267,27 @@ function DeliveryLog({
     {
       key: "message",
       header: "Message",
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (delivery) => (
         <ItemLines
           lead={eventLabels[delivery.event as DeliveryEvent]}
           supporting={(
             <InlineFacts
               items={[
-                channelLabels[delivery.channel as DeliveryChannel],
-                <DateText value={delivery.createdAt} withTime />,
+                delivery.recipientMemberId ? (
+                  <Recipient key="recipient" delivery={delivery} viewerMemberId={viewerMemberId} size="supporting" />
+                ) : (
+                  delivery.channel === "webhook"
+                    ? "Webhook endpoint"
+                    : channelLabels[delivery.channel as DeliveryChannel]
+                ),
+                delivery.recipientMemberId ? channelLabels[delivery.channel as DeliveryChannel] : null,
+                <DateText key="created" value={delivery.createdAt} withTime />,
               ]}
             />
           )}
-        >
-          <Recipient delivery={delivery} />
-          <DeliveryStatusText delivery={delivery} />
-        </ItemLines>
+          body={<DeliveryStatusText delivery={delivery} inline />}
+        />
       ),
     },
   ];
@@ -255,12 +295,33 @@ function DeliveryLog({
     {
       key: "message",
       header: "Message",
+      width: proportional(2.4, { minWidth: 0 }),
       renderCell: (delivery) => <Text weight="semibold">{eventLabels[delivery.event as DeliveryEvent]}</Text>,
     },
-    { key: "recipient", header: "Recipient", renderCell: (delivery) => <Recipient delivery={delivery} /> },
-    { key: "channel", header: "Channel", renderCell: (delivery) => <Text>{channelLabels[delivery.channel as DeliveryChannel]}</Text> },
-    { key: "status", header: "Status", renderCell: (delivery) => <DeliveryStatusText delivery={delivery} /> },
-    { key: "created", header: "Created", renderCell: (delivery) => <DateText value={delivery.createdAt} withTime /> },
+    {
+      key: "recipient",
+      header: "Recipient",
+      width: proportional(1.8, { minWidth: 0 }),
+      renderCell: (delivery) => <Recipient delivery={delivery} viewerMemberId={viewerMemberId} />,
+    },
+    {
+      key: "channel",
+      header: "Channel",
+      width: proportional(1, { minWidth: 0 }),
+      renderCell: (delivery) => <Text>{channelLabels[delivery.channel as DeliveryChannel]}</Text>,
+    },
+    {
+      key: "status",
+      header: "Status",
+      width: proportional(2.7, { minWidth: 0 }),
+      renderCell: (delivery) => <DeliveryStatusText delivery={delivery} />,
+    },
+    {
+      key: "created",
+      header: "Created",
+      width: proportional(1.5, { minWidth: 0 }),
+      renderCell: (delivery) => <DateText value={delivery.createdAt} withTime />,
+    },
   ];
   const count = loaded.deliveries.length;
   const showAll = () => onStatusChange(null);
@@ -269,7 +330,11 @@ function DeliveryLog({
     : undefined;
 
   return (
-    <Region title="Delivery log" headingId="notifications-log">
+    <Region
+      title="Delivery log"
+      headingId="notifications-log"
+      description={loaded.settings ? `Send test queues a test message to ${testRecipientText(loaded.settings)}.` : undefined}
+    >
       {(count > 0 || status !== null || after !== null) && (
         <FilterBar count={countText}>
           <Selector
@@ -304,7 +369,7 @@ function DeliveryLog({
           isCompact
           title="No messages yet"
           description={loaded.settings
-            ? `Each member's first digest is sent from ${hour(loaded.settings.digestHourUtc)} when they have work due. Send a test message to check delivery now.`
+            ? `Daily digests start from ${hour(loaded.settings.digestHourUtc)} for members with work due.`
             : "Every message the server sends or holds back is listed here, newest first."}
           headingLevel={3}
         />
@@ -336,13 +401,19 @@ function DeliveryLog({
 
 export function NotificationsAction({ controller }: { controller: NotificationsController }) {
   const { state, send, sending, refresh } = controller;
-  const loaded = state.kind === "ready" ? state.loaded : state.kind === "unavailable" ? undefined : state.last;
-  if (state.kind === "unavailable") return null;
+  if (state.kind === "unavailable" || state.kind === "error") return null;
+  const loaded = state.kind === "ready" ? state.loaded : state.last;
   return (
     <>
       <Button label="Refresh" variant="secondary" isLoading={state.kind === "loading"} onClick={refresh} />
       {loaded?.settings && (
-        <Button label="Send test" variant="secondary" isLoading={sending} onClick={send} />
+        <Button
+          label="Send test"
+          variant="secondary"
+          isLoading={sending}
+          tooltip={`Send a test message to ${testRecipientText(loaded.settings)}`}
+          onClick={send}
+        />
       )}
     </>
   );
@@ -394,19 +465,9 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
 
 export default function NotificationsView({ controller }: { controller: NotificationsController }) {
   const {
-    access, state, refresh, send, testResult, clearTestResult,
+    access, state, refresh, send, sending, testResult, clearTestResult,
     status, after, nextAfter, pageNumber, firstPageHref, getPageHref, setStatus,
   } = controller;
-  const toast = useActionToast();
-  useEffect(() => {
-    if (!testResult) return;
-    if (testResult.kind === "queued") {
-      toast.done("Test message queued.");
-    } else {
-      toast.failed(testResult.message, testResult.retryable ? { retry: send } : undefined);
-    }
-    clearTestResult();
-  }, [testResult, toast, send, clearTestResult]);
 
   if (state.kind === "unavailable") {
     return (
@@ -437,7 +498,7 @@ export default function NotificationsView({ controller }: { controller: Notifica
   }
   const anyChannelSetUp = deliveryChannels.some((channel) => isChannelSetUp(channel, shown.channels, shown.settings));
   const showDeliveryLog = anyChannelSetUp || shown.deliveries.length > 0 || status !== null || after !== null;
-  const notice = state.kind === "error" ? (
+  const refreshNotice = state.kind === "error" ? (
     <PageFailure
       kind="refresh"
       title="Notifications could not be refreshed"
@@ -445,6 +506,30 @@ export default function NotificationsView({ controller }: { controller: Notifica
       onRetry={refresh}
     />
   ) : undefined;
+  const testNotice = testResult ? (
+    testResult.kind === "queued" ? (
+      <Banner
+        status="info"
+        role="status"
+        title={testResult.settings
+          ? `Test message queued for ${testRecipientText(testResult.settings)}.`
+          : "Test message queued."}
+        isDismissable
+        onDismiss={clearTestResult}
+      />
+    ) : (
+      <Banner
+        status="error"
+        role="alert"
+        collapsible={false}
+        title={testResult.message}
+        endContent={testResult.retryable
+          ? <Button label="Retry" variant="secondary" isDisabled={sending} onClick={send} />
+          : undefined}
+      />
+    )
+  ) : undefined;
+  const notice = refreshNotice ?? testNotice;
   return (
     <Page type="settings" isBusy={state.kind === "loading"} notice={notice}>
       <ChannelsSection shown={shown} access={access} />
@@ -452,6 +537,7 @@ export default function NotificationsView({ controller }: { controller: Notifica
       {showDeliveryLog && (
         <DeliveryLog
           loaded={shown}
+          viewerMemberId={access?.memberId}
           loading={state.kind === "loading"}
           status={status}
           after={after}

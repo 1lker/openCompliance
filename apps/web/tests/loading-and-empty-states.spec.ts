@@ -348,6 +348,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/migrations/MigrationReportView.tsx": { count: 1, reason: "Migration report export action failure with export retry." },
   "src/mongodb-atlas-connection/MongoDbAtlasConnection.tsx": { count: 4, reason: "Connector disconnected, verify/run failure, and partial-scope notices." },
   "src/netlify-connection/NetlifyConnection.tsx": { count: 4, reason: "Connector disconnected, run failure, permission, and non-read-only token notices." },
+  "src/notifications/NotificationsView.tsx": { count: 1, reason: "Send test notification action failure with send retry." },
   "src/okta-connection/OktaConnection.tsx": { count: 4, reason: "Connector disconnected, run failure, missing-scope, and admin-roster difference notices." },
   "src/onepassword-connection/OnePasswordNotice.tsx": { count: 13, reason: "Connector disconnected, run failure, credential, SCIM, scope, roster, and parameter notices." },
   "src/overdue-evidence/OverdueEvidenceRequests.tsx": { count: 1, reason: "Home section scope-withdrawal unavailable notice." },

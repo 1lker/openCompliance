@@ -381,7 +381,12 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     assert_eq!(bundle.headers()[header::CONTENT_TYPE], "application/x-tar");
     assert_eq!(
         bundle.headers()[header::CONTENT_DISPOSITION],
-        "attachment; filename=evidence-bundle.tar"
+        "attachment; filename=\"evidence-bundle.tar\"; filename*=UTF-8''evidence-bundle.tar"
+    );
+    assert_eq!(bundle.headers()[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    assert_eq!(
+        bundle.headers()[header::CONTENT_SECURITY_POLICY],
+        "sandbox; default-src 'none'"
     );
     let archive = to_bytes(bundle.into_body(), 128 * 1024).await.unwrap();
     let verified = crate::portable_bundle::verify(archive.as_ref()).unwrap();

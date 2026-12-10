@@ -3,7 +3,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { notificationsHref, notificationsSearch, parseNotificationsRoute } from "./route";
-import { listDeliveries, sendTest, type DeliveryStatus, type NotificationLog } from "./transport";
+import { listDeliveries, sendTest, type DeliveryStatus, type NotificationLog, type NotificationSettings } from "./transport";
 
 export type NotificationsState =
   | { kind: "loading"; last?: Loaded }
@@ -18,7 +18,7 @@ export type Loaded = NotificationLog & {
 };
 
 export type TestResult =
-  | { kind: "queued" }
+  | { kind: "queued"; settings: NotificationSettings | null }
   | { kind: "failed"; message: string; retryable: boolean }
   | null;
 
@@ -82,9 +82,11 @@ export function useNotifications(
   const fail = useCallback((error: unknown) => {
     if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
       setState({ kind: "unavailable" });
+      setTestResult(null);
       onAccessChange(error);
     } else if (error instanceof ControlScopeError || (error instanceof ApiError && error.status === 404)) {
       setState({ kind: "unavailable" });
+      setTestResult(null);
     } else {
       setState((current) => ({ kind: "error", last: lastOf(current) }));
     }
@@ -100,14 +102,18 @@ export function useNotifications(
       sendAbort.current?.abort();
       sendAbort.current = null;
       setSending(false);
+      setTestResult(null);
       return;
     }
     // The log is kept only for the same member in the same session: scope changes clear it.
     const sameScope = scope.current === scopeKey;
-    if (!sameScope && sendAbort.current) {
-      sendAbort.current.abort();
-      sendAbort.current = null;
-      setSending(false);
+    if (!sameScope) {
+      if (sendAbort.current) {
+        sendAbort.current.abort();
+        sendAbort.current = null;
+        setSending(false);
+      }
+      setTestResult(null);
     }
     scope.current = scopeKey;
     if (
@@ -154,7 +160,10 @@ export function useNotifications(
     sendAbort.current?.abort();
   }, []);
 
-  const refresh = useCallback(() => setAttempt((current) => current + 1), []);
+  const refresh = useCallback(() => {
+    setTestResult(null);
+    setAttempt((current) => current + 1);
+  }, []);
 
   const setStatus = useCallback((nextStatus: DeliveryStatus | null) => {
     onNavigateSearch(notificationsSearch({ status: nextStatus, after: null }), { replace: true });
@@ -179,7 +188,7 @@ export function useNotifications(
           kind: "ready",
           loaded: { ...log, loadedAt: new Date().toISOString(), status: null, after: null },
         });
-        setTestResult({ kind: "queued" });
+        setTestResult({ kind: "queued", settings: log.settings });
         if (routeRef.current.status !== null || routeRef.current.after !== null) {
           skipLoad.current = { scopeKey, attempt: attemptRef.current };
           onNavigateSearch(notificationsSearch({ status: null, after: null }), { replace: true });

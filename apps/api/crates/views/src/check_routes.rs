@@ -6,7 +6,8 @@ use axum::{
         DefaultBodyLimit, Path as RoutePath, Query, State,
         rejection::{JsonRejection, QueryRejection},
     },
-    http::{HeaderMap, HeaderValue, header},
+    http::HeaderMap,
+    response::Response,
 };
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -277,15 +278,15 @@ pub async fn export_check(
     RoutePath(id): RoutePath<String>,
     headers: HeaderMap,
     payload: Result<Json<ExportRequest>, JsonRejection>,
-) -> Result<([(header::HeaderName, HeaderValue); 1], Json<Check>), AppError> {
+) -> Result<Response, AppError> {
     let (tx, member, check) = scoped_export(&state, &id, &headers, payload).await?;
+    let bytes =
+        serde_json::to_vec(&check).map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
     finish_export(tx, &member, &id).await?;
-    Ok((
-        [(
-            header::CONTENT_DISPOSITION,
-            HeaderValue::from_static("attachment; filename=evidence.json"),
-        )],
-        Json(check),
+    Ok(open_compliance_core::attachment::response(
+        "application/json",
+        "evidence.json",
+        bytes,
     ))
 }
 
@@ -308,7 +309,7 @@ pub async fn export_bundle(
     RoutePath(id): RoutePath<String>,
     headers: HeaderMap,
     payload: Result<Json<ExportRequest>, JsonRejection>,
-) -> Result<([(header::HeaderName, HeaderValue); 2], Vec<u8>), AppError> {
+) -> Result<Response, AppError> {
     let (mut tx, member, check) = scoped_export(&state, &id, &headers, payload).await?;
     #[derive(sqlx::FromRow)]
     struct BundleInput {
@@ -353,17 +354,9 @@ pub async fn export_bundle(
     let archive = portable_bundle::build(&check, &member.workspace_id, &capture, window)
         .map_err(|_| failure())?;
     finish_export(tx, &member, &id).await?;
-    Ok((
-        [
-            (
-                header::CONTENT_TYPE,
-                HeaderValue::from_static("application/x-tar"),
-            ),
-            (
-                header::CONTENT_DISPOSITION,
-                HeaderValue::from_static("attachment; filename=evidence-bundle.tar"),
-            ),
-        ],
+    Ok(open_compliance_core::attachment::response(
+        "application/x-tar",
+        "evidence-bundle.tar",
         archive,
     ))
 }

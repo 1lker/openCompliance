@@ -10,7 +10,7 @@ use axum::{
     body::Body,
     extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, HeaderValue, StatusCode, header},
-    response::{IntoResponse, Response},
+    response::Response,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -1239,22 +1239,15 @@ pub async fn export(
     let length = signed.length;
     let digest =
         HeaderValue::try_from(format!("sha256:{}", signed.digest)).map_err(|_| unavailable())?;
-    Ok((
+    Ok(open_compliance_core::attachment::response_with_headers(
+        "application/zip",
+        "open-compliance-audit-handoff.zip",
+        Body::from_stream(signed.into_stream(store)),
         [
-            (
-                header::CONTENT_TYPE,
-                HeaderValue::from_static("application/zip"),
-            ),
-            (
-                header::CONTENT_DISPOSITION,
-                HeaderValue::from_static("attachment; filename=open-compliance-audit-handoff.zip"),
-            ),
             (header::CONTENT_LENGTH, HeaderValue::from(length)),
             (PACKAGE_DIGEST_HEADER, digest),
         ],
-        Body::from_stream(signed.into_stream(store)),
-    )
-        .into_response())
+    ))
 }
 
 fn render_policy_markdown(policy: &policies::SelectedPolicy) -> Vec<u8> {
