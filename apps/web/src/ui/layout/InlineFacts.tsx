@@ -6,15 +6,12 @@ import "../ui.css";
 
 /**
  * One fact inside `InlineFacts`. Kept alongside `InlineFacts` so callers can pass explicit items
- * or plain children; facts sharing a line are joined by "·" without ever starting or ending a line with it.
+ * or plain children; facts sharing a line are joined by a CSS-generated "·" without ever starting
+ * or ending a line with it, and without putting the separator into selections, the clipboard,
+ * Find in page, or accessible text.
  */
 export function InlineFact({ children }: { children: ReactNode }) {
-  return (
-    <span className="oc-fact">
-      <span className="oc-fact-mark" aria-hidden="true">·</span>
-      {children}
-    </span>
-  );
+  return <span className="oc-fact">{children}</span>;
 }
 
 export type InlineFactsProps = {
@@ -53,10 +50,11 @@ export function InlineFacts({
     );
   }
 
-  const wrapped = raw.map((item, index) => {
-    if (isValidElement(item) && (item.type === InlineFact)) return item;
-    const key = isValidElement(item) && item.key != null ? item.key : index;
-    return <InlineFact key={key}>{item}</InlineFact>;
+  const wrapped = raw.flatMap((item, index) => {
+    const fact = isValidElement(item) && (item.type === InlineFact)
+      ? item
+      : <InlineFact key={isValidElement(item) && item.key != null ? item.key : index}>{item}</InlineFact>;
+    return index > 0 ? [" ", fact] : [fact];
   });
 
   if (tone === "body") {

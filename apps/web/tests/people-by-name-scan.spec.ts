@@ -56,7 +56,7 @@ for (const role of roles) {
     await trackInFlightReads(page);
     await page.goto("/");
     const chooser = page.getByRole("region", { name: "Example workspace" });
-    await chooser.getByRole("button", { name: new RegExp(`· ${role}`) }).click();
+    await chooser.getByRole("button", { name: new RegExp(`\\b${role}\\b`) }).click();
     // The role's start screen is a path of its own (/my-work for every role but the operator).
     await expect(chooser).toHaveCount(0);
     await page.waitForURL((url) => url.pathname === startHref({ workspaceId: "approval-example", memberId: `example-${roleKeys[role]}`, role: roleKeys[role] }));
