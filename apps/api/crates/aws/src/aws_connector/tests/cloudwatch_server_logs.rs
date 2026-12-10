@@ -2027,7 +2027,11 @@ async fn composite_alarm_constant_false_or_true_absorption_does_not_wire_metric_
                 Outcome::Failed,
                 "{label} ({lookup}) must fail rather than pass"
             );
-            assert_eq!(eval.coverage.state(), CoverageState::Complete, "{label} ({lookup})");
+            assert_eq!(
+                eval.coverage.state(),
+                CoverageState::Complete,
+                "{label} ({lookup})"
+            );
             assert_eq!(
                 replay_eval(&fake, RULE, eval, finished_at).unwrap(),
                 Outcome::Failed,
@@ -2174,7 +2178,12 @@ async fn unreadable_composite_alarm_rule_yields_insufficient_evidence_never_fail
                     Vec::new(),
                     Some(&format!(r#"ALARM("{ALARM_NAME}")"#)),
                 ),
-                composite_alarm(OPAQUE_NAME, Some(true), vec![alarm_topic_arn(&region)], None),
+                composite_alarm(
+                    OPAQUE_NAME,
+                    Some(true),
+                    vec![alarm_topic_arn(&region)],
+                    None,
+                ),
             ]),
         );
     }
@@ -2198,7 +2207,12 @@ async fn unreadable_composite_alarm_rule_yields_insufficient_evidence_never_fail
         readable_wins.cloudwatch_composite_alarms.insert(
             (region.clone(), None),
             page(vec![
-                composite_alarm(OPAQUE_NAME, Some(true), vec![alarm_topic_arn(&region)], None),
+                composite_alarm(
+                    OPAQUE_NAME,
+                    Some(true),
+                    vec![alarm_topic_arn(&region)],
+                    None,
+                ),
                 composite_alarm(
                     "WorkingComposite",
                     Some(true),
@@ -2220,7 +2234,12 @@ async fn unreadable_composite_alarm_rule_yields_insufficient_evidence_never_fail
     for region in regions() {
         disabled_opaque.cloudwatch_composite_alarms.insert(
             (region.clone(), None),
-            page(vec![composite_alarm(OPAQUE_NAME, Some(false), Vec::new(), None)]),
+            page(vec![composite_alarm(
+                OPAQUE_NAME,
+                Some(false),
+                Vec::new(),
+                None,
+            )]),
         );
     }
     assert_eq!(

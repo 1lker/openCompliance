@@ -785,10 +785,7 @@ fn evaluate_metric_filter_alarms(
                     parents_of.entry(child.clone()).or_default().push(comp);
                 }
                 if !comp_name.is_empty() {
-                    children_of
-                        .entry(comp_name)
-                        .or_default()
-                        .extend(child_refs);
+                    children_of.entry(comp_name).or_default().extend(child_refs);
                 }
             }
             None => {
@@ -1671,9 +1668,8 @@ mod tests {
 
     #[test]
     fn alarm_rule_parser_evaluates_boolean_constants_and_absorption() {
-        let parse = |rule: &str| {
-            parse_alarm_rule_positive_refs(rule, "us-east-1", "111122223333").unwrap()
-        };
+        let parse =
+            |rule: &str| parse_alarm_rule_positive_refs(rule, "us-east-1", "111122223333").unwrap();
 
         // Conjunctions with constant FALSE (directly, via NOT TRUE, or via De Morgan) wire nothing.
         for dead in [
@@ -1711,8 +1707,14 @@ mod tests {
         }
 
         // Constant identities and precedence preserve only alarms that can move the rule to ALARM.
-        assert_eq!(parse(r#"ALARM("x") AND TRUE"#), BTreeSet::from(["x".to_owned()]));
-        assert_eq!(parse(r#"ALARM("x") OR FALSE"#), BTreeSet::from(["x".to_owned()]));
+        assert_eq!(
+            parse(r#"ALARM("x") AND TRUE"#),
+            BTreeSet::from(["x".to_owned()])
+        );
+        assert_eq!(
+            parse(r#"ALARM("x") OR FALSE"#),
+            BTreeSet::from(["x".to_owned()])
+        );
         assert_eq!(
             parse(r#"NOT (NOT ALARM("x") OR FALSE)"#),
             BTreeSet::from(["x".to_owned()])
