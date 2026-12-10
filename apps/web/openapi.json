@@ -134038,7 +134038,13 @@
           "respond",
           "collect_evidence",
           "publish_policy",
-          "complete_setup"
+          "complete_setup",
+          "open_processing_activity",
+          "open_data_subject_request",
+          "open_vulnerability",
+          "open_change_record",
+          "open_incident",
+          "open_incident_follow_up"
         ]
       },
       "WorkGroup": {
@@ -134082,7 +134088,7 @@
         "properties": {
           "dueSoon": {
             "$ref": "#/components/schemas/WorkGroup",
-            "description": "Dated work due within the configured window, soonest first. Empty when no window is configured."
+            "description": "Dated work due within the configured due-soon window (deployment days window, or workspace breach warning hours for personal data breaches), soonest first. Empty when neither window applies."
           },
           "noDate": {
             "$ref": "#/components/schemas/WorkGroup",
@@ -134090,7 +134096,7 @@
           },
           "overdue": {
             "$ref": "#/components/schemas/WorkGroup",
-            "description": "Dated work whose date is before today in UTC, oldest first."
+            "description": "Dated work past its deadline in UTC (before today for date-based items, or past the UTC timestamp for sub-day clocks), oldest first."
           },
           "upcoming": {
             "$ref": "#/components/schemas/WorkGroup",
@@ -134175,7 +134181,7 @@
               "string",
               "null"
             ],
-            "description": "Control that holds an evidence request or whose review opened a remediation task; for a\nvendor finding's remediation task, its vendor."
+            "description": "Control that holds an evidence request or whose review opened a remediation task; for a vendor finding's remediation task, its vendor; for an incident closing follow-up, its parent incident."
           },
           "primaryAction": {
             "$ref": "#/components/schemas/WorkAction",
@@ -134187,7 +134193,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Control revision the link opens."
+            "description": "Control or processing activity revision the link opens."
           },
           "selfReported": {
             "type": "boolean",
@@ -134235,7 +134241,13 @@
           "review_follow_up",
           "setup_evidence",
           "setup_policy",
-          "setup_step"
+          "setup_step",
+          "processing_activity",
+          "data_subject_request",
+          "vulnerability",
+          "change_record",
+          "security_incident",
+          "incident_follow_up"
         ]
       },
       "WorkState": {

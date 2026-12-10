@@ -2113,6 +2113,134 @@
       ]
     },
     {
+      "rule": "aws-identity-center-leavers-deactivated",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-identity-center-leavers-deactivated"
+      },
+      "review": "Evidences that every person the workspace's HR people roster records as having left has no enabled AWS IAM Identity Center (Identity Store) account past the configured grace period, so their AWS SSO access rights are revoked when they leave. For the EU and UK packs, disabling or removing leavers' accounts promptly directly evidences NIS2 access revocation and identity deactivation (CIR-11.2.2, CIR-11.5.4), DORA identity lifecycle and access withdrawal (RTS-1774-ART-20, RTS-1774-ART-21, RTS-1774-ART-33), and Cyber Essentials disabling unneeded accounts (CE-4.3).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2",
+            "CIR-11.5.4"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-20",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-identity-center-privileged-access-approved",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-identity-center-privileged-access-approved"
+      },
+      "review": "Evidences that every workforce principal assigned an administrator permission set (AdministratorAccess or full-admin inline policy) directly or through a group in AWS IAM Identity Center is on the workspace's approved administrator list. For the EU and UK packs, restricting privileged administrator assignments directly evidences NIS2 privileged-account restriction (CIR-11.3.2) and DORA privileged access control (RTS-1774-ART-21, RTS-1774-ART-33).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-identity-center-session-duration",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-identity-center-session-duration"
+      },
+      "review": "Evidences that every AWS IAM Identity Center permission set enforces an absolute session duration at or below the workspace's configured maximum (within AWS's 1 to 12 hour range), limiting credential lifetime. For the EU packs, bounding federated AWS session lifetimes directly evidences DORA authentication and access controls (RTS-1774-ART-21, RTS-1774-ART-33). Deliberately omits tr-big-rehberi 3.1.12.6, which governs idle session timeout rather than absolute session duration.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-inspector-scanning-coverage",
       "source": {
         "file": "tests-aws.json",
