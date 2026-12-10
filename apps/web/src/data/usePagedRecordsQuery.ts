@@ -26,12 +26,15 @@ export function usePagedRecordsQuery<T extends { id: string }>(
   const unavailableRef = useRef(false);
   const withdrawnKeyRef = useRef<QueryKey | null>(null);
 
+  const cachedError = queryClient.getQueryState(queryKey)?.error;
+  const cachedScopeFailure = cachedError != null && isScopeFailure(cachedError) ? cachedError : null;
+
   const query = useInfiniteQuery({
     queryKey,
     queryFn: ({ pageParam, signal }) => read(pageParam, withRequestTimeout(signal)),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextBefore,
-    enabled: !unavailable,
+    enabled: !unavailable && cachedScopeFailure === null,
   });
 
   useLayoutEffect(() => {
@@ -47,16 +50,14 @@ export function usePagedRecordsQuery<T extends { id: string }>(
     lifetime.current?.abort();
     withdrawnKeyRef.current = keyRef.current;
     setUnavailable(true);
+    // Cancel in-flight reads now; purge in the passive effect below (or unmount cleanup) once
+    // useInfiniteQuery's observer has applied `enabled: false`, so removal never refetches page 1.
     void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
-    // Remove inactive entries immediately; the active entry is purged in the passive effect
-    // below once useInfiniteQuery's effect has applied `enabled: false` to its observer, so
-    // removing it never triggers a second page-1 fetch.
-    queryClient.removeQueries({ queryKey: keyRef.current, exact: true, type: "inactive" });
     onAccessErrorRef.current?.(failure);
     return true;
   }, [queryClient]);
 
-  const failure = query.error;
+  const failure = query.error ?? cachedScopeFailure;
   const failureOutOfScope = failure !== null && isScopeFailure(failure);
   useLayoutEffect(() => {
     if (unavailable || !failureOutOfScope) return;
