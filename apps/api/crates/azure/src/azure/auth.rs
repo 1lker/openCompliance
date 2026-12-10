@@ -7,35 +7,22 @@
 use std::{
     io::Read,
     os::unix::process::CommandExt,
-    path::Path,
     process::{Command, Stdio},
 };
 
-use base64::{
-    Engine,
-    engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
-};
-use chrono::{Duration, Utc};
-use jsonwebtoken::{Algorithm, EncodingKey, Header};
+use open_compliance_connectors::microsoft_graph::auth as shared;
+use open_compliance_google_workspace::REQUEST_TIMEOUT;
 use rustix::process::{Pid, Signal, kill_process_group};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
-
-use open_compliance_google_workspace::REQUEST_TIMEOUT;
 
 use super::Credentials;
 
-/// The Microsoft Entra ID sign-in host of the Azure public cloud.
-pub(crate) const LOGIN_HOST: &str = "https://login.microsoftonline.com";
-/// The one scope every token asks for: Azure Resource Manager with the roles granted to the
+/// The one scope every ARM token asks for: Azure Resource Manager with the roles granted to the
 /// identity.
 pub(crate) const ARM_SCOPE: &str = "https://management.azure.com/.default";
 /// Microsoft Graph scope for user directory lookups when the identity holds `User.Read.All`.
-pub(crate) const GRAPH_SCOPE: &str = "https://graph.microsoft.com/.default";
-const ASSERTION_TYPE: &str = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
-/// Lifetime of a signed client assertion: the ten minutes MSAL gives the assertions it signs.
-const ASSERTION_LIFETIME_MINUTES: i64 = 10;
+pub(crate) const GRAPH_SCOPE: &str = shared::GRAPH_SCOPE;
 /// The Azure CLI executable on the server host.
 const AZURE_CLI: &str = "az";
 
@@ -77,9 +64,14 @@ pub enum AuthError {
     Unavailable,
 }
 
-#[derive(Deserialize)]
-struct TokenResponse {
-    access_token: String,
+impl From<shared::AuthError> for AuthError {
+    fn from(error: shared::AuthError) -> Self {
+        match error {
+            shared::AuthError::Unreadable | shared::AuthError::NotRsaKey => Self::Unreadable,
+            shared::AuthError::Refused => Self::Refused,
+            shared::AuthError::Unavailable => Self::Unavailable,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -88,106 +80,33 @@ struct CliToken {
     access_token: String,
 }
 
-#[derive(Serialize)]
-struct AssertionClaims<'a> {
-    aud: &'a str,
-    iss: &'a str,
-    sub: &'a str,
-    jti: String,
-    nbf: i64,
-    exp: i64,
-}
-
 pub fn token_endpoint(tenant: &str) -> String {
-    format!("{LOGIN_HOST}/{tenant}/oauth2/v2.0/token")
-}
-
-/// The PEM block of the first item whose label ends with `suffix`, such as `PRIVATE KEY`.
-fn pem_block<'a>(pem: &'a str, suffix: &str) -> Option<&'a str> {
-    const BEGIN: &str = "-----BEGIN ";
-    let mut search = 0;
-    loop {
-        let start = search + pem[search..].find(BEGIN)?;
-        let label_start = start + BEGIN.len();
-        let label_end = label_start + pem[label_start..].find("-----")?;
-        let label = &pem[label_start..label_end];
-        let end_marker = format!("-----END {label}-----");
-        let end = label_end + pem[label_end..].find(&end_marker)? + end_marker.len();
-        if label.ends_with(suffix) {
-            return Some(&pem[start..end]);
-        }
-        search = end;
-    }
+    shared::token_endpoint(tenant)
 }
 
 /// The base64url SHA-256 thumbprint of the certificate's DER encoding (`x5t#S256`).
 pub fn thumbprint(pem: &str) -> Option<String> {
-    let block = pem_block(pem, "CERTIFICATE")?;
-    let body: String = block
-        .lines()
-        .filter(|line| !line.starts_with("-----"))
-        .flat_map(|line| line.trim().chars())
-        .collect();
-    let der = STANDARD.decode(body).ok()?;
-    Some(URL_SAFE_NO_PAD.encode(Sha256::digest(der)))
+    shared::thumbprint(pem)
 }
 
 /// A client assertion for the token endpoint, signed with the certificate's private key.
 pub fn client_assertion(pem: &str, client_id: &str, audience: &str) -> Option<String> {
-    let key = EncodingKey::from_rsa_pem(pem_block(pem, "PRIVATE KEY")?.as_bytes()).ok()?;
-    let mut header = Header::new(Algorithm::PS256);
-    header.x5t_s256 = Some(thumbprint(pem)?);
-    let now = Utc::now();
-    let claims = AssertionClaims {
-        aud: audience,
-        iss: client_id,
-        sub: client_id,
-        jti: crate::access::random_token().ok()?,
-        nbf: now.timestamp(),
-        exp: (now + Duration::minutes(ASSERTION_LIFETIME_MINUTES)).timestamp(),
-    };
-    jsonwebtoken::encode(&header, &claims, &key).ok()
-}
-
-async fn read_file(path: &Path) -> Result<String, AuthError> {
-    let value = tokio::fs::read_to_string(path)
-        .await
-        .map_err(|_| AuthError::Unreadable)?;
-    let value = value.trim();
-    if value.is_empty() {
-        return Err(AuthError::Unreadable);
-    }
-    Ok(value.to_owned())
+    shared::client_assertion(pem, client_id, audience).ok()
 }
 
 /// Classifies an Entra ID OAuth 2.0 token endpoint failure: throttling (`429`) and server errors
 /// are transient unavailability, whereas client/credential refusals (`400`/`401`/`403` with OAuth
 /// error codes) indicate a refused credential.
+#[cfg(test)]
 pub(crate) fn classify_token_error(
     status: reqwest::StatusCode,
     body: &serde_json::Value,
 ) -> AuthError {
-    if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-        return AuthError::Unavailable;
-    }
-    if matches!(
-        body["error"].as_str(),
-        Some(
-            "invalid_grant"
-                | "invalid_client"
-                | "unauthorized_client"
-                | "access_denied"
-                | "invalid_scope"
-                | "expired_token"
-        )
-    ) {
-        return AuthError::Refused;
-    }
-    if status.is_client_error() {
-        AuthError::Refused
-    } else {
-        AuthError::Unavailable
-    }
+    let body = (!body.is_null()).then_some(body);
+    shared::token_error_status(status, body)
+        .err()
+        .map(AuthError::from)
+        .unwrap_or(AuthError::Unavailable)
 }
 
 #[cfg(test)]
@@ -196,53 +115,12 @@ tokio::task_local! {
     static TEST_AZURE_CLI: String;
 }
 
-fn effective_token_endpoint(tenant: &str) -> String {
-    #[cfg(test)]
-    if let Ok(endpoint) = TEST_TOKEN_ENDPOINT.try_with(Clone::clone) {
-        return endpoint;
-    }
-    token_endpoint(tenant)
-}
-
 fn effective_azure_cli() -> String {
     #[cfg(test)]
     if let Ok(program) = TEST_AZURE_CLI.try_with(Clone::clone) {
         return program;
     }
     AZURE_CLI.to_owned()
-}
-
-async fn client_credentials(
-    client: &reqwest::Client,
-    tenant: &str,
-    form: &[(&str, &str)],
-) -> Result<String, AuthError> {
-    let body = url::form_urlencoded::Serializer::new(String::new())
-        .extend_pairs(form)
-        .finish();
-    let response = client
-        .post(effective_token_endpoint(tenant))
-        .header(
-            reqwest::header::CONTENT_TYPE,
-            "application/x-www-form-urlencoded",
-        )
-        .body(body)
-        .send()
-        .await
-        .map_err(|_| AuthError::Unavailable)?;
-    let status = response.status();
-    if !status.is_success() {
-        let error_body = response
-            .json::<serde_json::Value>()
-            .await
-            .unwrap_or(serde_json::Value::Null);
-        return Err(classify_token_error(status, &error_body));
-    }
-    response
-        .json::<TokenResponse>()
-        .await
-        .map(|token| token.access_token)
-        .map_err(|_| AuthError::Unavailable)
 }
 
 /// The Azure CLI's token for the tenant and scope, from the signed-in CLI on this host. The CLI
@@ -305,43 +183,31 @@ pub async fn token_for_scope(
     credentials: &Credentials,
     scope: &str,
 ) -> Result<String, AuthError> {
-    match credentials {
-        Credentials::ClientSecret { client_id, file } => {
-            let secret = read_file(file).await?;
-            client_credentials(
-                client,
-                tenant,
-                &[
-                    ("grant_type", "client_credentials"),
-                    ("client_id", client_id),
-                    ("client_secret", &secret),
-                    ("scope", scope),
-                ],
-            )
-            .await
-        }
+    let app_credentials = match credentials {
+        Credentials::ClientSecret { client_id, file } => shared::Credentials::ClientSecret {
+            client_id: client_id.clone(),
+            file: file.clone(),
+        },
         Credentials::ClientCertificate { client_id, file } => {
-            let pem = read_file(file).await?;
-            let assertion = client_assertion(&pem, client_id, &token_endpoint(tenant))
-                .ok_or(AuthError::Unreadable)?;
-            client_credentials(
-                client,
-                tenant,
-                &[
-                    ("grant_type", "client_credentials"),
-                    ("client_id", client_id),
-                    ("client_assertion_type", ASSERTION_TYPE),
-                    ("client_assertion", &assertion),
-                    ("scope", scope),
-                ],
-            )
-            .await
+            shared::Credentials::ClientCertificate {
+                client_id: client_id.clone(),
+                file: file.clone(),
+            }
         }
         Credentials::AzureCli => {
             let program = effective_azure_cli();
-            cli_token_for_scope(&program, tenant, scope).await
+            return cli_token_for_scope(&program, tenant, scope).await;
         }
+    };
+    #[cfg(test)]
+    if let Ok(endpoint) = TEST_TOKEN_ENDPOINT.try_with(Clone::clone) {
+        return shared::token_for_scope_at(client, &endpoint, tenant, &app_credentials, scope)
+            .await
+            .map_err(AuthError::from);
     }
+    shared::token_for_scope(client, tenant, &app_credentials, scope)
+        .await
+        .map_err(AuthError::from)
 }
 
 /// A fresh Azure Resource Manager token for the configured identity.
@@ -648,7 +514,7 @@ mod tests {
         );
         assert_eq!(
             cert_form.get("client_assertion_type").map(String::as_str),
-            Some(ASSERTION_TYPE)
+            Some(shared::ASSERTION_TYPE)
         );
         assert!(
             cert_form

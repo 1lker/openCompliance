@@ -18,6 +18,8 @@ pub mod source;
 
 use std::{io, path::PathBuf, sync::Arc};
 
+pub use open_compliance_connectors::microsoft_graph::{Credentials, valid_guid};
+
 use crate::{access, config::setting};
 
 /// Prefix of every Entra connector setting.
@@ -25,15 +27,6 @@ const SETTING_PREFIX: &str = "OPEN_COMPLIANCE_ENTRA_";
 
 /// Retired environment setting formerly used to list administrator object IDs.
 pub const LEGACY_ACCOUNTS_SETTING: &str = "OPEN_COMPLIANCE_ENTRA_ACCOUNTS";
-
-/// Where the server gets a Microsoft Graph token: an app registration in the tenant.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Credentials {
-    /// A client secret read from a server-side file.
-    ClientSecret { client_id: String, file: PathBuf },
-    /// A certificate and its private key in a PEM file on the server.
-    ClientCertificate { client_id: String, file: PathBuf },
-}
 
 pub struct Config {
     pub workspace: String,
@@ -50,19 +43,6 @@ pub struct Config {
 /// Whether the retired `OPEN_COMPLIANCE_ENTRA_ACCOUNTS` setting is present in the environment.
 pub fn legacy_accounts_setting_present() -> bool {
     setting(LEGACY_ACCOUNTS_SETTING).is_some()
-}
-
-/// A GUID as Microsoft prints tenant, client and object IDs.
-pub fn valid_guid(value: &str) -> bool {
-    let groups: Vec<&str> = value.split('-').collect();
-    groups.len() == 5
-        && groups
-            .iter()
-            .zip([8, 4, 4, 4, 12])
-            .all(|(group, length)| group.len() == length)
-        && groups
-            .iter()
-            .all(|group| group.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 impl Config {

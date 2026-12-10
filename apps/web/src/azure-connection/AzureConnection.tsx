@@ -19,6 +19,7 @@ import {
   ContentStack,
   Facts,
   Page,
+  PageFailure,
   PageHeaderMenu,
   Region,
   RegisterTable,
@@ -272,8 +273,9 @@ export default function AzureConnection({ access }: {
   if (viewState.kind === "unavailable") {
     return (
       <Page type="connection" mark={AZURE_MARK} actions={null}>
-        <Banner
-          status="warning"
+        <PageFailure
+          kind="denied"
+          announcement="status"
           title="The Azure connection is not available"
           description="Only an operator of this workspace can see the Azure connection."
         />
@@ -284,12 +286,11 @@ export default function AzureConnection({ access }: {
   if (viewState.kind === "error") {
     return (
       <Page type="connection" mark={AZURE_MARK} actions={null}>
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load the Azure connection"
           description="Try again."
-          endContent={<Button label="Retry" onClick={retry} />}
+          onRetry={retry}
         />
       </Page>
     );

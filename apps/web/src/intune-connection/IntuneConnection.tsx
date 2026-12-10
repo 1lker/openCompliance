@@ -1,6 +1,4 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -12,7 +10,7 @@ import { ApiError, isAuthError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, Page, PageHeaderMenu, Region } from "../ui/layout";
+import { ContentStack, Facts, Page, PageFailure, PageHeaderMenu, Region } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -216,8 +214,9 @@ export default function IntuneConnection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={INTUNE_MARK} actions={null}>
-        <Banner
-          status="warning"
+        <PageFailure
+          kind="denied"
+          announcement="status"
           title="The Microsoft Intune connection is not available"
           description="Only an operator of this workspace can see the Microsoft Intune connection."
         />
@@ -228,12 +227,12 @@ export default function IntuneConnection({ access }: {
   if (load.kind === "error") {
     return (
       <Page type="connection" mark={INTUNE_MARK} actions={null}>
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load the Microsoft Intune connection</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load the Microsoft Intune connection"
           description="The connection and the latest results could not be read. Try again."
-          endContent={<Button label="Retry" onClick={() => void query.refetch()} />}
+          onRetry={() => void query.refetch()}
         />
       </Page>
     );

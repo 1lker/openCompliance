@@ -35,6 +35,7 @@ import {
   FilterBar,
   InlineRow,
   Page,
+  PageFailure,
   RegisterTable,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
@@ -327,10 +328,13 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   const notice = (register.isError || skipped.length > 0) ? (
     <ContentStack>
       {register.isError && (
-        <Banner status="error" role="alert"
+        <PageFailure
+          kind={page ? "refresh" : "load"}
+          announcement="alert"
           title={page ? "The evidence requests could not be refreshed." : "The evidence requests could not be loaded."}
           description={page ? "Showing the last loaded list." : undefined}
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void register.refetch()} />} />
+          onRetry={() => void register.refetch()}
+        />
       )}
       {skipped.length > 0 && (
         <Banner status="warning" title={`${requestCount(skipped.length)} left as they were`}

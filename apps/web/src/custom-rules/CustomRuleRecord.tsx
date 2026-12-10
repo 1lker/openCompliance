@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -25,6 +24,7 @@ import {
   ItemLines,
   MachineText,
   Page,
+  PageFailure,
   Region,
   RegisterTable,
   TightStack,
@@ -101,22 +101,20 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
     }
     return (
       <Page type="record" title="Custom rule" breadcrumbs={crumbs("Custom rule")}>
-        <Banner
-          status="warning"
-          role="alert"
+        <PageFailure
+          kind="denied"
           title="Custom rule unavailable"
           description="Could not confirm access to this custom rule in this workspace."
-          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       </Page>
     );
   }
-  const retry = <Button label="Retry" variant="secondary" onClick={detail.retry} />;
   if (!loaded) {
     if (detail.failure) {
       return (
         <Page type="record" title="Custom rule" breadcrumbs={crumbs("Custom rule")}>
-          <Banner status="error" role="alert" title="Could not load this rule." endContent={retry} />
+          <PageFailure kind="load" title="Could not load this rule." onRetry={detail.retry} />
         </Page>
       );
     }
@@ -157,9 +155,12 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
       description={rule.description}
       headingRef={heading}
       notice={detail.failure ? (
-        <Banner status="warning" role="status" title="Could not refresh this rule."
+        <PageFailure
+          kind="refresh"
+          title="Could not refresh this rule."
           description={<>Showing results loaded <CheckTimestamp value={new Date(detail.loadedAt ?? Date.now()).toISOString()} />.</>}
-          endContent={retry} />
+          onRetry={detail.retry}
+        />
       ) : undefined}
       facts={(
         <Facts placement="page">

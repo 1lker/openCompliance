@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -21,11 +20,13 @@ import {
   DividerRows,
   InlineFacts,
   InlineRow,
+  PageFailure,
   Region,
   RowWithAction,
   TightStack,
 } from "../ui/layout";
 import { Person } from "../ui/Person";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -470,9 +471,14 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
               onConfirm={saveReview} onAuthFailure={onAuthFailure} />
           ) : (
             <TightStack>
-              {busy && <Spinner label="Loading submitted evidence" />}
-              {!busy && error && <Banner status="error" role="alert" title={error}
-                endContent={<Button label="Retry" variant="secondary" onClick={() => loadReview(selected.source, reviewNeedsRefresh)} />} />}
+              {busy && <RegionSkeleton label="Loading submitted evidence" rows={2} />}
+              {!busy && error && (
+                <PageFailure
+                  kind="load"
+                  title={error}
+                  onRetry={() => loadReview(selected.source, reviewNeedsRefresh)}
+                />
+              )}
               <Actions>
                 <Button label="Cancel review" variant="ghost" isDisabled={busy} onClick={close} />
               </Actions>
@@ -513,9 +519,14 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
             <Button label="Back to evidence requests" variant="ghost"
               isDisabled={Boolean(action)} onClick={backToRequests} />
           </InlineRow>
-          {linked.kind === "loading" && <Spinner label="Loading linked evidence request" />}
-          {linked.kind === "error" && <Banner status="error" role="alert" title="Could not load the linked request."
-            endContent={<Button label="Retry" variant="secondary" onClick={() => loadLinked(linked.target)} />} />}
+          {linked.kind === "loading" && <RegionSkeleton label="Loading linked evidence request" rows={2} />}
+          {linked.kind === "error" && (
+            <PageFailure
+              kind="load"
+              title="Could not load the linked request."
+              onRetry={() => loadLinked(linked.target)}
+            />
+          )}
           {linked.kind === "ready" && renderRequest(linked.request)}
         </ContentStack>
       ) : (

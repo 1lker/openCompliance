@@ -1,6 +1,4 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
-import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -14,7 +12,7 @@ import { ExceptionScopeError, loadCheckException, type ExceptionResponse } from 
 import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useRecordTitle } from "../ui/documentTitle";
-import { Page, Region } from "../ui/layout";
+import { Page, PageFailure, Region } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
 import type { ExceptionTarget } from "./exceptionRoute";
@@ -111,12 +109,11 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
       headingRef={headingRef}
     >
       {state.kind === "error" ? (
-        <Banner
-          role="alert"
-          status="error"
+        <PageFailure
+          kind="load"
           title="Could not load exception evidence."
           description="Try again."
-          endContent={<Button label="Retry" variant="secondary" onClick={retry} />}
+          onRetry={retry}
         />
       ) : state.kind === "ready" && target ? (
         <Region title={state.receipt.evidence.title}>

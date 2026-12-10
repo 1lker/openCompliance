@@ -12,7 +12,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Utc};
-use open_compliance_entra::entra::schedule::client as graph_client;
+use open_compliance_connectors::microsoft_graph::http_client as graph_client;
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction, types::Json as Stored};
 use utoipa::ToSchema;

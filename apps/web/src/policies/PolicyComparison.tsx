@@ -1,9 +1,7 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { DividerRows, Region, TightStack } from "../ui/layout";
+import { DividerRows, PageFailure, Region, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { comparePolicyRevisions, type PolicyComparison as Comparison } from "./transport";
@@ -36,8 +34,11 @@ export default function PolicyComparison({ access, policyId, from, to, onScopeEr
   return (
     <Region title={`Changes from revision ${from} to revision ${to}`} headingId={headingId}>
       {failed && (
-        <Banner status="error" role="alert" title="Could not load the comparison."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => setAttempt((count) => count + 1)} />} />
+        <PageFailure
+          kind="load"
+          title="Could not load the comparison."
+          onRetry={() => setAttempt((count) => count + 1)}
+        />
       )}
       {!changes && !failed && <RegionSkeleton label="Loading comparison" rows={2} />}
       {changes && (

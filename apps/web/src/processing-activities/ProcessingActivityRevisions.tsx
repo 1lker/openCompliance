@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -9,7 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineRow, ItemLines, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineRow, ItemLines, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
@@ -210,13 +209,11 @@ export default function ProcessingActivityRevisions({
 
   if (status === "unavailable") {
     return (
-      <Banner
-        status="warning"
-        role="alert"
-        collapsible={false}
+      <PageFailure
+        kind="denied"
         title="Revision history unavailable"
         description="Could not confirm access to revision history in this workspace."
-        endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+        action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
       />
     );
   }
@@ -230,15 +227,13 @@ export default function ProcessingActivityRevisions({
   return (
     <ContentStack>
       {status === "error" && (
-        <Banner
-          status="error"
-          role="alert"
-          collapsible={false}
+        <PageFailure
+          kind={hasLoaded ? "refresh" : "load"}
+          announcement="alert"
           title="Revision history could not be loaded."
           description={hasLoaded ? "Showing the last loaded page." : undefined}
-          endContent={
-            <Button label="Retry" variant="secondary" isLoading={isFetching} onClick={retry} />
-          }
+          isRetrying={isFetching}
+          onRetry={retry}
         />
       )}
 

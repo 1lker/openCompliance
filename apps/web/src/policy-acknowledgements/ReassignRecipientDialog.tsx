@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -12,7 +11,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
-import { Actions, TightStack } from "../ui/layout";
+import { Actions, PageFailure, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   reassignPolicyRecipient,
@@ -243,13 +242,10 @@ export default function ReassignRecipientDialog({
           isDisabled={submitting}
         />
         {peoplePicker.error && (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title={peoplePicker.error}
-            endContent={
-              <Button type="button" label="Retry" variant="secondary" onClick={peoplePicker.retry} />
-            }
+            onRetry={peoplePicker.retry}
           />
         )}
         {peoplePicker.hasMore && (

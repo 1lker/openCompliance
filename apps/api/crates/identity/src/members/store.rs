@@ -1,7 +1,12 @@
+use std::collections::HashSet;
+
 use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
 
-use super::types::{MemberError, MemberRow, NewMember, SignInSetup};
+use super::types::{
+    MemberError, MemberRow, NewMember, SignInSetup, base_member_id, member_id_search_prefix,
+    suffixed_member_id,
+};
 use crate::{
     access::{self, Role},
     capabilities::Preset,
@@ -258,6 +263,55 @@ pub async fn save_profile(
     Ok(())
 }
 
+fn escape_like_prefix(prefix: &str) -> String {
+    let mut pattern = String::with_capacity(prefix.len() + 1);
+    for ch in prefix.chars() {
+        if matches!(ch, '\\' | '%' | '_') {
+            pattern.push('\\');
+        }
+        pattern.push(ch);
+    }
+    pattern.push('%');
+    pattern
+}
+
+/// Allocates the next free member ID for `workspace` inside the caller's workspace-locked
+/// transaction. Checks both active memberships and historical member profiles so a generated ID
+/// never collides with a deactivated member's attribution.
+pub(crate) async fn allocate_member_id(
+    connection: &mut PgConnection,
+    workspace: &str,
+    contact_email: Option<&str>,
+    display_name: &str,
+) -> Result<String, sqlx::Error> {
+    let base = base_member_id(contact_email, display_name);
+    let prefix = member_id_search_prefix(&base);
+    let like_pattern = escape_like_prefix(&prefix);
+    let taken: HashSet<String> = sqlx::query_scalar(
+        "SELECT member_id FROM workspace_members
+          WHERE workspace_id = $1 AND member_id LIKE $2 ESCAPE '\\'
+         UNION
+         SELECT member_id FROM workspace_member_profiles
+          WHERE workspace_id = $1 AND member_id LIKE $2 ESCAPE '\\'",
+    )
+    .bind(workspace)
+    .bind(&like_pattern)
+    .fetch_all(connection)
+    .await?
+    .into_iter()
+    .collect();
+    if !taken.contains(&base) {
+        return Ok(base);
+    }
+    for suffix in 2u64.. {
+        let candidate = suffixed_member_id(&base, suffix);
+        if !taken.contains(&candidate) {
+            return Ok(candidate);
+        }
+    }
+    unreachable!("u64 suffix space cannot be exhausted by finite database rows")
+}
+
 /// Adds a member with a profile, then sets up their sign-in method. A member ID that was
 /// deactivated earlier can be added again; its earlier records keep their attribution.
 pub async fn add(
@@ -497,10 +551,16 @@ pub(crate) async fn page(
                     (SELECT max(c.expires_at) FROM access_codes c
                      WHERE c.workspace_id = $1 AND c.member_id = m.member_id
                        AND c.expires_at > statement_timestamp()) AS code_expires_at,
-                    (SELECT e.occurred_at FROM access_events e
-                     WHERE e.workspace_id = $1 AND e.kind = 'signed_in'
-                       AND e.member_id = COALESCE(m.member_id, p.member_id)
-                     ORDER BY e.occurred_at DESC LIMIT 1) AS last_signed_in_at
+                    GREATEST(
+                        (SELECT e.occurred_at FROM access_events e
+                         WHERE e.workspace_id = $1 AND e.kind = 'signed_in'
+                           AND e.member_id = COALESCE(m.member_id, p.member_id)
+                         ORDER BY e.occurred_at DESC LIMIT 1),
+                        (SELECT e.occurred_at FROM access_events e
+                         WHERE e.workspace_id = $1 AND e.kind = 'example_role_switched'
+                           AND e.member_id = COALESCE(m.member_id, p.member_id)
+                         ORDER BY e.occurred_at DESC LIMIT 1)
+                    ) AS last_signed_in_at
              FROM (SELECT * FROM workspace_members WHERE workspace_id = $1) m
              FULL JOIN (SELECT * FROM workspace_member_profiles WHERE workspace_id = $1) p
                  USING (member_id)

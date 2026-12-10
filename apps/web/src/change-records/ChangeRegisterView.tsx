@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
@@ -23,6 +22,7 @@ import {
   InlineRow,
   ItemLines,
   Page,
+  PageFailure,
   PageHeaderMenu,
   Region,
   RegisterTable,
@@ -500,12 +500,11 @@ export default function ChangeRegisterView({
   if (list.status === "unavailable") {
     return (
       <Page type="register">
-        <Banner
-          status="warning"
-          role="alert"
+        <PageFailure
+          kind="denied"
           title="Changes unavailable"
           description="Could not confirm your access to this workspace's change register."
-          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       </Page>
     );
@@ -670,26 +669,23 @@ export default function ChangeRegisterView({
           )}
 
           {list.status === "error" && list.items && (
-            <Banner
-              status="warning"
-              role="status"
+            <PageFailure
+              kind="refresh"
               title="Changes could not be refreshed."
-              description={list.loadedAt
-                ? <>Showing results loaded at <DateText value={list.loadedAt} withTime />.</>
-                : "Showing the last loaded list."}
-              endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
+              description={list.loadedAt ? undefined : "Showing the last loaded list."}
+              loadedAt={list.loadedAt || undefined}
+              onRetry={list.retry}
             />
           )}
 
           {!list.items && list.status === "loading" ? (
             <RegionSkeleton label="Loading changes" rows={4} />
           ) : !list.items && list.status === "error" ? (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind="load"
               title="Changes could not be loaded."
               description="Try loading the change register again."
-              endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
+              onRetry={list.retry}
             />
           ) : rows.length > 0 ? (
             <RegisterTable

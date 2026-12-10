@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -13,7 +12,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { Actions, InlineRow, Region, Rows, TightStack } from "../ui/layout";
+import { Actions, InlineRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { focusAfterClosingModals } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -143,8 +142,11 @@ export default function ControlDocumentPins({ access, control, onAccessError }: 
     >
       {listBusy && !page && <DocumentPinsPending />}
       {listError && (
-        <Banner status="error" role="alert" title="Could not load pinned documents."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void load()} />} />
+        <PageFailure
+          kind="load"
+          title="Could not load pinned documents."
+          onRetry={() => void load()}
+        />
       )}
       {page?.pins.length ? (
         <Rows aria-label="Pinned document versions">

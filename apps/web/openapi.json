@@ -14671,7 +14671,7 @@
           {
             "name": "code",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -14679,7 +14679,15 @@
           {
             "name": "state",
             "in": "query",
-            "required": true,
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -14696,8 +14704,11 @@
               }
             }
           },
-          "400": {
-            "description": "Invalid Google consent response"
+          "303": {
+            "description": "The consent was cancelled or its answer is invalid; back to the Google Workspace screen, which names the reason in the consentError search parameter"
+          },
+          "404": {
+            "description": "No Google Workspace connector on this server"
           }
         },
         "x-required-capability": "public"
@@ -60384,7 +60395,6 @@
         "required": [
           "workspaceId",
           "memberId",
-          "newMemberId",
           "displayName",
           "role",
           "requestId"
@@ -60406,7 +60416,11 @@
             "type": "string"
           },
           "newMemberId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional member identifier (`^[a-z0-9_-]+$`, up to 64 bytes). Left out, the server\nderives one from the contact email's local part (or display name) and adds a numeric\nsuffix when that identifier is already in use in the workspace.",
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"

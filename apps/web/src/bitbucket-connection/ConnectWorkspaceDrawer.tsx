@@ -1,9 +1,7 @@
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 import { DEFAULT_INTERVAL_HOURS, isInterval, MAX_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
-import { SettingCode } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   isValidEmail,
@@ -16,7 +14,7 @@ const INTERVAL_RULE = `Enter a whole number from 1 to ${MAX_INTERVAL_HOURS}.`;
 
 /**
  * Connects or verifies a Bitbucket Cloud workspace using the scoped API token from the
- * server token file (`OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE`). Never accepts a raw token from the browser.
+ * server token file. Never accepts a raw token from the browser.
  */
 export function ConnectWorkspaceDrawer({
   existing,
@@ -93,7 +91,7 @@ export function ConnectWorkspaceDrawer({
     <FormDrawer
       isOpen
       title={title}
-      subtitle="Reads the scoped API token from the server token file. Tokens are never entered in the browser."
+      subtitle="Reads the scoped API token from the server token file and seals it at rest. Tokens are never entered in the browser."
       submitLabel={submitLabel}
       isSubmitting={busy}
       isDirty={dirty}
@@ -138,9 +136,6 @@ export function ConnectWorkspaceDrawer({
           status={submitted && intervalError ? { type: "error", message: intervalError } : undefined}
         />
       )}
-      <Text color="secondary">
-        The API token is read on the server from <SettingCode value="OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE" /> and sealed at rest.
-      </Text>
     </FormDrawer>
   );
 }

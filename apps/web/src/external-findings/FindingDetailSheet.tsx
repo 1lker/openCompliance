@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -26,6 +25,7 @@ import {
   InlineFacts,
   InlineRow,
   Page,
+  PageFailure,
   Region,
   Rows,
   TightStack,
@@ -253,12 +253,12 @@ export function FindingDetailSheet({
       <Page type="record" hideHeader overlays={overlays}>
         <ContentStack id="finding-detail">
           {crumbs}
-          <Banner
-            status="error"
-            role="alert"
-            title={<Heading level={2}>Could not load finding details</Heading>}
+          <PageFailure
+            kind="load"
+            headingLevel={2}
+            title="Could not load finding details"
             description="The finding and its report history could not be retrieved. Try again."
-            endContent={<Button label="Retry" variant="secondary" onClick={onRetryDetail} />}
+            onRetry={onRetryDetail}
           />
         </ContentStack>
       </Page>
@@ -370,18 +370,11 @@ export function FindingDetailSheet({
             )}
 
             {loadOlderReportsError && (
-              <Banner
-                status="error"
-                role="alert"
+              <PageFailure
+                kind="load"
                 title={loadOlderReportsError}
-                endContent={(
-                  <Button
-                    label="Retry"
-                    variant="secondary"
-                    isDisabled={loadingOlderReports}
-                    onClick={onRetryDetail}
-                  />
-                )}
+                isRetrying={loadingOlderReports}
+                onRetry={onRetryDetail}
               />
             )}
 

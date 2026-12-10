@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -16,7 +15,7 @@ import { SELECTION_LIST_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, DividerRows, Facts, InlineFacts, MachineText, Region, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, Facts, InlineFacts, MachineText, PageFailure, Region, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -170,11 +169,10 @@ function SelectIsoSoaDrawer({
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
       {versions.status === "error" && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load approved Statements of Applicability."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void versions.load(cursor)} />}
+          onRetry={() => void versions.load(cursor)}
         />
       )}
       <Selector
@@ -304,11 +302,10 @@ function IsoSoaInspectorDrawer({
         {detailQuery.isPending && !detailQuery.data ? (
           <PeekSkeleton label="Loading Statement of Applicability entries" />
         ) : detailQuery.isError && !detailQuery.data ? (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Could not load the selected Statement of Applicability."
-            endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
+            onRetry={() => void detailQuery.refetch()}
           />
         ) : (
           <ContentStack>
