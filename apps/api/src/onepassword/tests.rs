@@ -1276,9 +1276,9 @@ async fn unmatched_accounts_and_mfa_disable_end_to_end_settings_coverage_and_rep
     let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
 
     // 1. Catalog metadata: both rules ship, start with all settings unset, expose Control::Boolean
-    //    on sso_enforced, map to starter library v54+, and carry direct requirements only.
+    //    on sso_enforced, map to starter library v55+, and carry direct requirements only.
     let shipped = library::shipped().expect("shipped starter library");
-    assert!(shipped.version >= 54, "got version {}", shipped.version);
+    assert!(shipped.version >= 55, "got version {}", shipped.version);
 
     let (status, enrolment_cat) = get(
         &deployment,
