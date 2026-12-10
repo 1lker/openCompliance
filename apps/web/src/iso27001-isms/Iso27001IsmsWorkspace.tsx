@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -8,7 +7,7 @@ import { ApiError, apiErrorCode, isAuthError, isNotFoundError } from "../shared/
 import { createRequestId } from "../shared/requestId";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { Page, TabPanel } from "../ui/layout";
+import { Page, PageFailure, TabPanel } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -369,24 +368,22 @@ export default function Iso27001IsmsWorkspace({
       primaryAction={primaryAction}
       tabs={tabs}
       notice={data && readinessQuery.isError ? (
-        <Banner
-          status="warning"
-          role="status"
+        <PageFailure
+          kind="refresh"
           title="ISO 27001 ISMS data could not be refreshed"
           description="Showing the last loaded data."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void readinessQuery.refetch()} />}
+          onRetry={() => void readinessQuery.refetch()}
         />
       ) : undefined}
     >
       {readinessQuery.isLoading && !data ? (
         <PageSkeleton kind="register" label="Loading ISO 27001 ISMS" />
       ) : isEngagementNotFound ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Audit engagement not found in this workspace"
           description="The requested audit engagement filter is unavailable. View workspace-wide ISMS readiness instead."
-          endContent={(
+          action={(
             <Button
               label="Clear engagement filter"
               variant="secondary"
@@ -395,12 +392,11 @@ export default function Iso27001IsmsWorkspace({
           )}
         />
       ) : readinessQuery.isError && !data ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load ISO 27001 ISMS workspace"
           description="Try again to load readiness metrics, Statement of Applicability status, risks, clauses, and gaps."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void readinessQuery.refetch()} />}
+          onRetry={() => void readinessQuery.refetch()}
         />
       ) : sectionContent ? (
         embeddedInFramework ? sectionContent : (

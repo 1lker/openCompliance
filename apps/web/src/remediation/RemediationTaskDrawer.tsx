@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { FileInput } from "@astryxdesign/core/FileInput";
@@ -25,7 +24,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { vendorHref } from "../vendors/route";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineRow, MachineText, PageFailure, Rows, TightStack } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -313,13 +312,14 @@ export default function RemediationTaskDrawer({
         {loaded.kind === "loading" && (
           <RegionSkeleton label="Loading remediation task" rows={3} />
         )}
-        {loaded.kind === "unavailable" && <Banner status="warning" role="alert" title="This task is not available to you." />}
+        {loaded.kind === "unavailable" && (
+          <PageFailure kind="denied" title="This task is not available to you." />
+        )}
         {loaded.kind === "error" && (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Could not load the remediation task."
-            endContent={<Button label="Retry" onClick={load} />}
+            onRetry={load}
           />
         )}
       </FormDrawer>

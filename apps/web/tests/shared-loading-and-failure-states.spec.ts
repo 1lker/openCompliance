@@ -139,7 +139,7 @@ test("InviteReviewerDrawer shows a skeleton while loading reviewers and recovers
   });
 
   try {
-    await page.goto("/?view=engagements&engagement=eng-1");
+    await page.goto("/?view=engagements&engagement=eng-1&section=team");
     await page.locator("#engagement-detail").getByRole("button", { name: "Invite reviewer" }).click();
 
     const drawer = page.getByRole("dialog", { name: "Invite reviewer" });
@@ -530,7 +530,7 @@ test("ProcessingActivityLinksPicker renders PageFailure kind denied when linked 
   }));
 
   await page.goto("/processing-activities");
-  await expect(page.getByRole("heading", { name: "Processing activities", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Privacy", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "New processing activity", exact: true }).first().click();
   const drawer = page.getByRole("dialog", { name: "New processing activity" });
   await expect(drawer).toBeVisible();

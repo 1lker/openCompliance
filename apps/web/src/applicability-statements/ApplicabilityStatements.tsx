@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -14,7 +13,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { InlineFact, InlineFacts, ItemLines, Page, RegisterTable } from "../ui/layout";
+import { InlineFact, InlineFacts, ItemLines, Page, PageFailure, RegisterTable } from "../ui/layout";
 import type { MarkRef } from "../ui/marks/manifest";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
@@ -329,12 +328,12 @@ export default function ApplicabilityStatements({
         <Button label="New statement" variant="primary" isDisabled={register.loading} onClick={openForm} />
       ) : undefined}
       notice={register.failure ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind={register.data ? "refresh" : "load"}
+          announcement="alert"
           title="Could not load applicability statements."
           description={register.data ? "Showing the last loaded page." : undefined}
-          endContent={<Button label="Retry" variant="secondary" onClick={register.retry} />}
+          onRetry={register.retry}
         />
       ) : undefined}
       overlays={overlays}

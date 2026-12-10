@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -8,7 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import type { MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
-import { Facts, InlineFact, InlineFacts, Rows } from "../ui/layout";
+import { Facts, InlineFact, InlineFacts, PageFailure, Rows } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
@@ -118,11 +117,10 @@ export default function StatementPeek({
       ) : loadingControls && !statement ? (
         <PeekSkeleton label="Loading statement" />
       ) : detail.failure && !statement ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load this statement."
-          endContent={<Button label="Retry" variant="secondary" onClick={detail.retry} />}
+          onRetry={detail.retry}
         />
       ) : statement ? (
         <>
@@ -141,11 +139,10 @@ export default function StatementPeek({
           </Facts>
           <PeekBlock title="Controls">
             {detail.failure && (
-              <Banner
-                status="error"
-                role="alert"
+              <PageFailure
+                kind="load"
                 title="Could not load statement controls."
-                endContent={<Button label="Retry" variant="secondary" onClick={detail.retry} />}
+                onRetry={detail.retry}
               />
             )}
             {loadingControls ? (

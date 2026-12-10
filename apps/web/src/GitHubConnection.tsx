@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
-import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -31,7 +30,7 @@ import GitHubWindow from "./GitHubWindow";
 import { evidenceHref } from "./WorkspaceOverview";
 import { DateText } from "./ui/DateText";
 import { useActionToast } from "./ui/feedback";
-import { Actions, ContentStack, Facts, Page, PageHeaderMenu, Region } from "./ui/layout";
+import { Actions, ContentStack, Facts, Page, PageFailure, PageHeaderMenu, Region } from "./ui/layout";
 import { ConfirmDialog } from "./ui/overlay/Dialogs";
 import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { WorkspacePending } from "./WorkspaceFeedback";
@@ -570,11 +569,11 @@ export default function GitHubConnection() {
     case "error":
       return (
         <Page type="connection" {...GITHUB_HEADER} actions={null}>
-          <Banner
-            status="error"
-            role="alert"
-            title={<Heading level={2}>Could not load GitHub connection</Heading>}
-            endContent={<Button label="Retry" onClick={refresh} />}
+          <PageFailure
+            kind="load"
+            headingLevel={2}
+            title="Could not load GitHub connection"
+            onRetry={refresh}
           />
         </Page>
       );

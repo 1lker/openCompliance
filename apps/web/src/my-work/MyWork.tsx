@@ -19,6 +19,7 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   Page,
+  PageFailure,
   Region,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
@@ -383,11 +384,10 @@ function WorkGroupSection({
         />
       )}
       {view.status === "error" && (
-        <Banner
-          status="warning"
-          role="status"
+        <PageFailure
+          kind="refresh"
           title="More items could not be loaded"
-          endContent={<Button label="Retry" variant="secondary" onClick={() => onRetryPage(groupKey)} />}
+          onRetry={() => onRetryPage(groupKey)}
         />
       )}
     </Region>
@@ -737,7 +737,7 @@ export default function MyWork({
   if (status === "unavailable") {
     return (
       <Page type="overview" description={scopeDescription} headingRef={headingRef}>
-        <Banner status="warning" role="alert" title="My work is not available in this workspace" />
+        <PageFailure kind="denied" title="My work is not available in this workspace" />
       </Page>
     );
   }
@@ -747,11 +747,10 @@ export default function MyWork({
   if (!data && !hasLoaded && status === "error" && !canManageTeam && !hasFilters) {
     return (
       <Page type="overview" description={scopeDescription} headingRef={headingRef}>
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load your work"
-          endContent={<Button label="Retry" onClick={() => { void retry(); }} />}
+          onRetry={() => { void retry(); }}
         />
       </Page>
     );
@@ -767,12 +766,11 @@ export default function MyWork({
   const nextStep = activeScope === "mine" ? emptyNextSteps[access.role] : undefined;
 
   const refreshBanner = data && status === "error" && loadedAt ? (
-    <Banner
-      status="warning"
-      role="status"
+    <PageFailure
+      kind="refresh"
       title="Your work could not be refreshed"
       description={<>Showing results loaded at <DateText value={loadedAt} withTime />.</>}
-      endContent={<Button label="Retry" variant="secondary" onClick={() => { void retry(); }} />}
+      onRetry={() => { void retry(); }}
     />
   ) : null;
 
@@ -984,11 +982,10 @@ export default function MyWork({
     >
       {!data ? (
         status === "error" ? (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Could not load your work"
-            endContent={<Button label="Retry" onClick={() => { void retry(); }} />}
+            onRetry={() => { void retry(); }}
           />
         ) : (
           <RegionSkeleton label="Loading work queue" rows={5} />

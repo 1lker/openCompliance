@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -9,7 +8,7 @@ import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineFacts, InlineRow, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -104,14 +103,17 @@ export default function CheckPeek({
       {loading ? (
         <PeekSkeleton label="Loading check" />
       ) : failed ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load the check."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void query.refetch()} />}
+          onRetry={() => void query.refetch()}
         />
       ) : unavailable || !check ? (
-        <Banner status="warning" role="alert" title="Check unavailable." />
+        <PageFailure
+          kind="denied"
+          title="Check unavailable."
+          description="It may not exist in this workspace, or you may not have access to it."
+        />
       ) : (
         <>
           <ContentStack>

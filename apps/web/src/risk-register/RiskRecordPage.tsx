@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -12,7 +11,7 @@ import { iso27001Href } from "../iso27001-isms/route";
 import { MemberPerson } from "../people/useMemberPeople";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, Facts, InlineFacts, MachineText, Page, Region } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, MachineText, Page, PageFailure, Region } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import RiskAcceptanceSection from "./RiskAcceptanceSection";
@@ -99,8 +98,11 @@ export default function RiskRecordPage({
         <Page type="record" hideHeader overlays={overlays}>
           <ContentStack>
             {crumbs}
-            <Banner status="error" role="alert" title="Could not load this risk."
-              endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
+            <PageFailure
+              kind="load"
+              title="Could not load this risk."
+              onRetry={onRetry}
+            />
           </ContentStack>
         </Page>
       );

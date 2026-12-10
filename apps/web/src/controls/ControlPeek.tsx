@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
@@ -6,7 +5,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
-import { Actions, ContentStack, Facts, Rows } from "../ui/layout";
+import { Actions, ContentStack, Facts, PageFailure, Rows } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -100,14 +99,17 @@ export default function ControlPeek({
       {peek.kind === "loading" ? (
         <PeekSkeleton label="Loading control" />
       ) : peek.kind === "error" ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load the control."
-          endContent={<Button label="Retry" variant="secondary" onClick={peek.onRetry} />}
+          onRetry={peek.onRetry}
         />
       ) : peek.kind === "invalid" || peek.kind === "unavailable" || !control ? (
-        <Banner status="warning" role="alert" title="Control unavailable." />
+        <PageFailure
+          kind="denied"
+          title="Control unavailable."
+          description="It may not exist in this workspace, or you may not have access to it."
+        />
       ) : (
         <>
           <ContentStack>

@@ -1,13 +1,12 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { LayerProvider } from "@astryxdesign/core/Layer";
 import { Link } from "@astryxdesign/core/Link";
 import { Theme } from "@astryxdesign/core/theme";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { ContentStack, NavigationRoot, Page } from "./ui/layout";
+import { ContentStack, NavigationRoot, Page, PageFailure } from "./ui/layout";
 import { AppearanceMenu, useAppearance } from "./appearance";
 import { isStatementRecordRoute } from "./applicability-statements/route";
 import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
@@ -189,10 +188,10 @@ function WorkspaceApp({
   } else if (protectedView && state.kind === "denied") {
     content = (
       <Page type="register">
-        <Banner
-          status="warning"
-          role="alert"
-          title={<Heading level={2}>{checkView ? "Evidence access unavailable" : "Workspace access unavailable"}</Heading>}
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          title={checkView ? "Evidence access unavailable" : "Workspace access unavailable"}
           description={(
             <>
               {checkView
@@ -205,21 +204,18 @@ function WorkspaceApp({
       </Page>
     );
   } else if (protectedView && state.kind === "error") {
+    const errorTitle = checkView ? "Could not load evidence" : "Could not verify workspace session";
     content = (
       <Page type="register" tabs={!notFound && view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" hasDivider={false} /> : undefined}>
-        <ContentStack as="section" aria-labelledby="workspace-error-heading">
-          <Banner
-            status="error"
-            role="alert"
-            title={(
-              <Heading level={2} id="workspace-error-heading">
-                {checkView ? "Could not load evidence" : "Could not verify workspace session"}
-              </Heading>
-            )}
+        <ContentStack as="section" aria-label={errorTitle}>
+          <PageFailure
+            kind="load"
+            headingLevel={2}
+            title={errorTitle}
             description={checkView
               ? "The checks could not be retrieved. Try again."
               : "Your workspace session could not be verified. Try again."}
-            endContent={<Button label="Retry" onClick={refresh} />}
+            onRetry={refresh}
           />
         </ContentStack>
       </Page>
@@ -265,12 +261,11 @@ function WorkspaceApp({
       <ExampleRoleNotice />
       {protectedView && isReadyWorkspaceState(state) && state.stale && !verifyingNavigation && !hideProtectedContent && (
         <ContentStack as="section" aria-label="Workspace refresh status">
-          <Banner
-            status="warning"
-            role="status"
+          <PageFailure
+            kind="refresh"
             title="Workspace data could not be refreshed"
             description={<>Showing results loaded at <CheckTimestamp value={state.loadedAt} />.</>}
-            endContent={<Button label="Retry" onClick={refresh} />}
+            onRetry={refresh}
           />
         </ContentStack>
       )}

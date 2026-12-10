@@ -30,7 +30,7 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { clearToasts, useActionToast } from "../ui/feedback";
 import { isOpenEnded } from "../ui/format";
-import { ContentStack, Facts, InlineFacts, InlineRow, Page, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, InlineRow, Page, PageFailure, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
 import { InnerNavLayout, type InnerNavGroup } from "../ui/layout/InnerNavLayout";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
@@ -673,11 +673,10 @@ export function EngagementDetailSheet({
     return (
       <PageHostProvider areaTabs={null} title="Audit engagement" areaBreadcrumbs={[{ label: "Audits", href: "/audits" }]}>
         <Page type="record" breadcrumbs={crumbs} title="Audit engagement">
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title={detailError}
-            endContent={<Button label="Retry" variant="secondary" onClick={refreshDetail} />}
+            onRetry={refreshDetail}
           />
         </Page>
       </PageHostProvider>
@@ -910,12 +909,11 @@ export function EngagementDetailSheet({
   const notice = hasNotice ? (
     <ContentStack>
       {detailStale && detailLoadedAt && (
-        <Banner
-          status="warning"
-          role="status"
+        <PageFailure
+          kind="refresh"
           title="Engagement details could not be refreshed"
           description={<>Showing data loaded at <DateText value={detailLoadedAt} withTime />.</>}
-          endContent={<Button label="Retry" variant="secondary" onClick={refreshDetail} />}
+          onRetry={refreshDetail}
         />
       )}
 

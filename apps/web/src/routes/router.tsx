@@ -1,5 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Heading } from "@astryxdesign/core/Heading";
 import {
   createRootRouteWithContext,
   createRoute,
@@ -20,6 +18,7 @@ import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { firstAllowedPrivacyHref } from "../privacy/PrivacyShell";
 import { firstAllowedSettingsHref } from "../settings/sections";
 import { PublicTrustCenterShell } from "../trust-center/public/PublicTrustCenterShell";
+import { PageFailure } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { isRouteRestricted } from "../workspace-session/selectors";
@@ -90,12 +89,12 @@ function PublicTrustCenterRouteError() {
   const appearanceMenu = usePublicAppearanceMenu();
   return (
     <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
-      <Banner
-        status="error"
-        role="alert"
-        title={<Heading level={2}>Could not load Trust Center</Heading>}
+      <PageFailure
+        kind="load"
+        headingLevel={2}
+        title="Could not load Trust Center"
         description="The Trust Center page could not be loaded. Try again."
-        endContent={<GuardedReloadButton />}
+        action={<GuardedReloadButton />}
       />
     </PublicTrustCenterShell>
   );

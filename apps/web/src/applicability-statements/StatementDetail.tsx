@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -10,7 +9,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, Facts, Page, Region } from "../ui/layout";
+import { ContentStack, Facts, Page, PageFailure, Region } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
@@ -101,11 +100,10 @@ export default function StatementDetail({
     if (detail.failure) {
       return (
         <Page type="record" title="Statement" breadcrumbs={crumbs("Statement")}>
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Could not load this statement."
-            endContent={<Button label="Retry" variant="secondary" onClick={detail.retry} />}
+            onRetry={detail.retry}
           />
         </Page>
       );
@@ -164,12 +162,12 @@ export default function StatementDetail({
     >
       <Region title="Controls" meta={controlsMeta}>
         {detail.failure && (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind={detail.page === 1 ? "refresh" : "load"}
+            announcement="alert"
             title={detail.page === 1 ? "Could not refresh statement controls." : "Could not load older statement controls."}
             description="Showing the last loaded page."
-            endContent={<Button label="Retry" variant="secondary" onClick={detail.retry} />}
+            onRetry={detail.retry}
           />
         )}
         <StatementControlList

@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -20,7 +19,7 @@ import { sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts } from "../ui/layout";
+import { ContentStack, Facts, PageFailure } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -202,14 +201,17 @@ function EvidenceRequestPeek({
       {loading ? (
         <PeekSkeleton label="Loading evidence request" />
       ) : failed ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load the evidence request."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void query.refetch()} />}
+          onRetry={() => void query.refetch()}
         />
       ) : unavailable || !request ? (
-        <Banner status="warning" role="alert" title="This evidence request is no longer available." />
+        <PageFailure
+          kind="denied"
+          title="This evidence request is no longer available."
+          description="It may have been closed or removed from this workspace."
+        />
       ) : (
         <>
           <ContentStack>
@@ -433,10 +435,12 @@ export default function WorkItemPeek({
           if (active.kind === "unavailable") {
             return (
               <PeekPanel title="Item unavailable" isOpen onClose={onClosePeek}>
-                <Banner
-                  status="warning"
-                  role="alert"
+                <PageFailure
+                  kind="denied"
                   title={active.hasItem ? "Open this item directly from your queue." : "This item is no longer in your queue."}
+                  description={active.hasItem
+                    ? "This work item opens on its full record instead of a side peek."
+                    : "Refresh the queue to see the latest open items."}
                 />
               </PeekPanel>
             );

@@ -1,6 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { Outlet, useRouter, useRouterState, type ErrorComponentProps } from "@tanstack/react-router";
@@ -12,7 +9,7 @@ import ConnectorsShell, { isConnectorAreaView } from "../connectors/ConnectorsSh
 import PrivacyShell, { isPrivacyView } from "../privacy/PrivacyShell";
 import { isSettingsView } from "../settings/sections";
 import SettingsShell from "../settings/SettingsShell";
-import { Page, useIsInsidePage } from "../ui/layout";
+import { Page, PageFailure, useIsInsidePage } from "../ui/layout";
 import { pageTypeForView, WorkspacePending } from "../WorkspaceFeedback";
 import { viewLabel, views } from "../workspace-nav";
 import { meets } from "../workspace-session/capabilities";
@@ -49,10 +46,10 @@ export function ViewUnavailable({ access, view, refused }: {
   const content = refused ? (
     <ConnectorRefusedBanner returned={refused} back={back} />
   ) : (
-    <Banner
-      status="warning"
-      role="alert"
-      title={<Heading level={2}>View unavailable</Heading>}
+    <PageFailure
+      kind="denied"
+      headingLevel={2}
+      title="View unavailable"
       description={(
         <Text>
           Your role in this workspace does not include this view.
@@ -70,16 +67,16 @@ export function WorkspaceRouteError({ error }: ErrorComponentProps) {
   const router = useRouter();
   const { access } = useWorkspaceRoute();
   if (error instanceof ViewRestrictedError && access) return <ViewUnavailable access={access} view={error.view} />;
-  const retryAction = error instanceof ScreenLoadError
-    ? <GuardedReloadButton />
-    : <Button label="Retry" onClick={() => void router.invalidate()} />;
+  const retryProps = error instanceof ScreenLoadError
+    ? { action: <GuardedReloadButton /> }
+    : { onRetry: () => void router.invalidate() };
   const content = (
-    <Banner
-      status="error"
-      role="alert"
-      title={<Heading level={2}>Could not load this view</Heading>}
+    <PageFailure
+      kind="load"
+      headingLevel={2}
+      title="Could not load this view"
       description="The page could not be loaded. Try again."
-      endContent={retryAction}
+      {...retryProps}
     />
   );
   return insidePage ? content : <Page type={error instanceof ScreenLoadError ? pageTypeForView(error.view) : "register"}>{content}</Page>;

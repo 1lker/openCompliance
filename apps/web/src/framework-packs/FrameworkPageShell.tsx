@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -20,7 +19,7 @@ import { starterKeys } from "../starter-controls/queries";
 import { useIsCompact } from "../ui/breakpoints";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, NavigationRoot, Page } from "../ui/layout";
+import { ContentStack, Facts, NavigationRoot, Page, PageFailure } from "../ui/layout";
 import { InnerNavLayout } from "../ui/layout/InnerNavLayout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -350,11 +349,10 @@ export default function FrameworkPageShell({
             </Breadcrumbs>
           )}
         >
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Could not load frameworks."
-            endContent={<Button label="Retry" variant="secondary" onClick={() => void packs.refetch()} />}
+            onRetry={() => void packs.refetch()}
           />
         </Page>
       </PageHostProvider>
