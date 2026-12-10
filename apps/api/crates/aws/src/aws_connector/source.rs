@@ -843,13 +843,22 @@ pub(crate) struct AlarmMetricRef {
     pub(crate) dimension_names: Vec<String>,
 }
 
-/// One CloudWatch metric alarm (`cloudwatch:DescribeAlarms`).
+/// One CloudWatch metric alarm (`cloudwatch:DescribeAlarms`, `AlarmTypes=MetricAlarm`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CloudWatchMetricAlarm {
     pub(crate) alarm_name: String,
     pub(crate) actions_enabled: Option<bool>,
     pub(crate) alarm_actions: Vec<String>,
     pub(crate) metrics: Vec<AlarmMetricRef>,
+}
+
+/// One CloudWatch composite alarm (`cloudwatch:DescribeAlarms`, `AlarmTypes=CompositeAlarm`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CloudWatchCompositeAlarm {
+    pub(crate) alarm_name: String,
+    pub(crate) actions_enabled: Option<bool>,
+    pub(crate) alarm_actions: Vec<String>,
+    pub(crate) alarm_rule: Option<String>,
 }
 
 /// Additional configuration entry on a GuardDuty detector feature (`GetDetector`).
@@ -1506,12 +1515,19 @@ pub(crate) trait Source: Sync {
         log_group: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<LogSubscriptionFilter>, CallError>> + Send;
-    /// One page of CloudWatch metric alarms (`cloudwatch:DescribeAlarms`).
+    /// One page of CloudWatch metric alarms (`cloudwatch:DescribeAlarms`, `AlarmTypes=MetricAlarm`).
     fn cloudwatch_metric_alarms(
         &self,
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<CloudWatchMetricAlarm>, CallError>> + Send;
+    /// One page of CloudWatch composite alarms (`cloudwatch:DescribeAlarms`,
+    /// `AlarmTypes=CompositeAlarm`).
+    fn cloudwatch_composite_alarms(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<CloudWatchCompositeAlarm>, CallError>> + Send;
     /// Full GuardDuty detector details including `features[]` (`guardduty:GetDetector`).
     fn guardduty_detector(
         &self,

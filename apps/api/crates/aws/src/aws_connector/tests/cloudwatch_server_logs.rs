@@ -7,9 +7,9 @@ use super::{
     MetricTransformation, Outcome, Page, RuleIdentity, SERVER_LOG_GROUP, SsmAssociation, US,
     collect, details, eval_rule,
     fixtures::{
-        WIN_INSTANCE_ID, classic_lb, ec2_instance, elb_v2_lb, elb_v2_tg, log_metric_filter,
-        metric_alarm, protected_log_group, running_ec2_with_private_ips, subscription_filter,
-        wire_elb_v2_targets,
+        WIN_INSTANCE_ID, classic_lb, composite_alarm, ec2_instance, elb_v2_lb, elb_v2_tg,
+        log_metric_filter, metric_alarm, protected_log_group, running_ec2_with_private_ips,
+        subscription_filter, wire_elb_v2_targets,
     },
     healthy, page, regions, replay_eval, replayed, rules, settled_with,
 };
@@ -1721,5 +1721,237 @@ async fn load_balancer_read_failures_yield_insufficient_evidence_never_pass_and_
     assert_eq!(
         replay_eval(&state_none_elb_err, RULE, eval, finished_at).unwrap(),
         Outcome::InsufficientEvidence
+    );
+}
+
+#[tokio::test]
+async fn composite_alarm_with_enabled_actions_satisfies_metric_filter_and_disabled_fails() {
+    const COMPOSITE_NAME: &str = "ServerSecurityComposite";
+    let by_filter = metric_alarm_settings(&[FILTER_NAME]);
+    let by_metric_alarm = metric_alarm_settings(&[ALARM_NAME]);
+    let by_composite = metric_alarm_settings(&[COMPOSITE_NAME]);
+
+    // 1. Metric alarm with enabled actions itself still passes directly.
+    let mut direct_metric = server_logs_healthy();
+    wire_metric_filter_and_alarm(&mut direct_metric, Some(true), true);
+    assert_eq!(
+        settled_with(&direct_metric, RULE, &by_filter).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+
+    // 2. Metric alarm with no AlarmActions feeding an enabled composite alarm with actions -> Pass
+    //    (matched by filter name, metric alarm name, AND composite alarm name; supports suppressor
+    //    AND NOT ALARM(...) and ARN child references).
+    let mut composite_ok = server_logs_healthy();
+    wire_metric_filter_and_alarm(&mut composite_ok, Some(true), false);
+    for region in regions() {
+        let rule = format!(
+            r#"ALARM("arn:aws:cloudwatch:{region}:{ACCOUNT}:alarm:{ALARM_NAME}") AND NOT ALARM("MaintenanceMode")"#
+        );
+        composite_ok.cloudwatch_composite_alarms.insert(
+            (region.clone(), None),
+            page(vec![composite_alarm(
+                COMPOSITE_NAME,
+                Some(true),
+                vec![alarm_topic_arn(&region)],
+                Some(&rule),
+            )]),
+        );
+    }
+    for (label, settings) in [
+        ("by filter", &by_filter),
+        ("by metric alarm", &by_metric_alarm),
+        ("by composite alarm", &by_composite),
+    ] {
+        let (eval, finished_at) = eval_rule(&composite_ok, settings, RULE).await;
+        assert_eq!(eval.outcome, Outcome::Passed, "{label}");
+        assert_eq!(eval.coverage.state(), CoverageState::Complete, "{label}");
+        let text = details(&eval);
+        assert!(
+            text.contains(COMPOSITE_NAME)
+                && text.contains(ALARM_NAME)
+                && text.contains("ActionsEnabled=true")
+                && text.contains(&alarm_topic_arn(US)),
+            "{label}: expected composite alarm evidence, got: {text}"
+        );
+        assert_eq!(
+            replay_eval(&composite_ok, RULE, eval, finished_at).unwrap(),
+            Outcome::Passed,
+            "{label}"
+        );
+    }
+
+    // 3. Nested composite alarm (MetricAlarm -> MidComposite without actions -> TopComposite with
+    //    enabled actions) also satisfies the required metric filter.
+    let mut nested = server_logs_healthy();
+    wire_metric_filter_and_alarm(&mut nested, Some(false), false);
+    for region in regions() {
+        nested.cloudwatch_composite_alarms.insert(
+            (region.clone(), None),
+            page(vec![
+                composite_alarm(
+                    "MidComposite",
+                    Some(false),
+                    Vec::new(),
+                    Some(&format!("ALARM({ALARM_NAME})")),
+                ),
+                composite_alarm(
+                    "TopComposite",
+                    Some(true),
+                    vec![alarm_topic_arn(&region)],
+                    Some(r#"ALARM("MidComposite")"#),
+                ),
+            ]),
+        );
+    }
+    assert_eq!(
+        settled_with(&nested, RULE, &by_filter).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+
+    // 4. Composite alarm with ActionsEnabled=false -> Failed (never Pass) and replays offline.
+    let mut composite_disabled = server_logs_healthy();
+    wire_metric_filter_and_alarm(&mut composite_disabled, Some(true), false);
+    for region in regions() {
+        composite_disabled.cloudwatch_composite_alarms.insert(
+            (region.clone(), None),
+            page(vec![composite_alarm(
+                COMPOSITE_NAME,
+                Some(false),
+                vec![alarm_topic_arn(&region)],
+                Some(&format!("ALARM({ALARM_NAME})")),
+            )]),
+        );
+    }
+    for (label, settings) in [("by filter", &by_filter), ("by composite", &by_composite)] {
+        let (eval, finished_at) = eval_rule(&composite_disabled, settings, RULE).await;
+        assert_eq!(eval.outcome, Outcome::Failed, "{label}");
+        assert!(
+            details(&eval).contains(COMPOSITE_NAME)
+                && details(&eval).contains("ActionsEnabled=false"),
+            "{label}: {}",
+            details(&eval)
+        );
+        assert_eq!(
+            replay_eval(&composite_disabled, RULE, eval, finished_at).unwrap(),
+            Outcome::Failed,
+            "{label}"
+        );
+    }
+
+    // 5. Composite alarm with empty AlarmActions -> Failed.
+    let mut composite_empty_actions = server_logs_healthy();
+    wire_metric_filter_and_alarm(&mut composite_empty_actions, Some(true), false);
+    for region in regions() {
+        composite_empty_actions.cloudwatch_composite_alarms.insert(
+            (region.clone(), None),
+            page(vec![composite_alarm(
+                COMPOSITE_NAME,
+                Some(true),
+                Vec::new(),
+                Some(&format!("ALARM({ALARM_NAME})")),
+            )]),
+        );
+    }
+    assert_eq!(
+        settled_with(&composite_empty_actions, RULE, &by_filter).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+
+    // 6. Negated suppressor NOT ALARM(metric_alarm) or plain OK(metric_alarm) does NOT count as wired -> Failed.
+    for (label, rule) in [
+        ("negated suppressor", format!(r#"ALARM("Other") AND NOT ALARM("{ALARM_NAME}")"#)),
+        ("plain OK state", format!(r#"OK("{ALARM_NAME}")"#)),
+        (
+            "wrong region ARN",
+            format!(r#"ALARM("arn:aws:cloudwatch:ap-southeast-2:{ACCOUNT}:alarm:{ALARM_NAME}")"#),
+        ),
+    ] {
+        let mut not_wired = server_logs_healthy();
+        wire_metric_filter_and_alarm(&mut not_wired, Some(true), false);
+        for region in regions() {
+            not_wired.cloudwatch_composite_alarms.insert(
+                (region.clone(), None),
+                page(vec![composite_alarm(
+                    COMPOSITE_NAME,
+                    Some(true),
+                    vec![alarm_topic_arn(&region)],
+                    Some(&rule),
+                )]),
+            );
+        }
+        assert_eq!(
+            settled_with(&not_wired, RULE, &by_filter).await,
+            (Outcome::Failed, CoverageState::Complete, Vec::new()),
+            "{label} must not count as wired"
+        );
+    }
+
+    // 7. Composite alarm with omitted ActionsEnabled -> InsufficientEvidence (never Pass).
+    let mut composite_omitted = server_logs_healthy();
+    wire_metric_filter_and_alarm(&mut composite_omitted, Some(true), false);
+    for region in regions() {
+        composite_omitted.cloudwatch_composite_alarms.insert(
+            (region.clone(), None),
+            page(vec![composite_alarm(
+                COMPOSITE_NAME,
+                None,
+                vec![alarm_topic_arn(&region)],
+                Some(&format!("ALARM({ALARM_NAME})")),
+            )]),
+        );
+    }
+    assert_eq!(
+        settled_with(&composite_omitted, RULE, &by_filter).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Complete,
+            Vec::new()
+        )
+    );
+
+    // 8. Multi-page CompositeAlarm pagination passes; DescribeAlarms(CompositeAlarm) error yields
+    //    InsufficientEvidence (never Pass).
+    let mut paged = server_logs_healthy();
+    wire_metric_filter_and_alarm(&mut paged, Some(true), false);
+    for region in regions() {
+        paged.cloudwatch_composite_alarms.insert(
+            (region.clone(), None),
+            Ok(Page {
+                items: vec![composite_alarm(
+                    "UnrelatedComposite",
+                    Some(true),
+                    vec![alarm_topic_arn(&region)],
+                    Some(r#"ALARM("OtherAlarm")"#),
+                )],
+                next: Some("comp-page-2".to_owned()),
+            }),
+        );
+        paged.cloudwatch_composite_alarms.insert(
+            (region.clone(), Some("comp-page-2".to_owned())),
+            page(vec![composite_alarm(
+                COMPOSITE_NAME,
+                Some(true),
+                vec![alarm_topic_arn(&region)],
+                Some(&format!("ALARM({ALARM_NAME})")),
+            )]),
+        );
+    }
+    assert_eq!(
+        settled_with(&paged, RULE, &by_filter).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+
+    let mut comp_denied = paged;
+    comp_denied
+        .cloudwatch_composite_alarms
+        .insert((US.to_owned(), Some("comp-page-2".to_owned())), Err(CallError::Denied));
+    assert_eq!(
+        settled_with(&comp_denied, RULE, &by_filter).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
     );
 }

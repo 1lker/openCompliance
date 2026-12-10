@@ -17,8 +17,8 @@ use super::{
     xml,
 };
 use crate::aws_connector::source::{
-    AlarmMetricRef, CallError, CloudWatchMetricAlarm, LogMetricFilter, LogSubscriptionFilter,
-    MetricTransformation, Page,
+    AlarmMetricRef, CallError, CloudWatchCompositeAlarm, CloudWatchMetricAlarm, LogMetricFilter,
+    LogSubscriptionFilter, MetricTransformation, Page,
 };
 
 /// Largest page size CloudWatch Logs `DescribeMetricFilters` and `DescribeSubscriptionFilters`
@@ -192,6 +192,7 @@ fn parse_subscription_filters_page(
 }
 
 fn build_describe_alarms_form(
+    alarm_type: &str,
     max_records: u32,
     alarm_name_prefix: Option<&str>,
     next_token: Option<&str>,
@@ -199,7 +200,7 @@ fn build_describe_alarms_form(
     let mut parts = vec![
         "Action=DescribeAlarms".to_owned(),
         format!("Version={CLOUDWATCH_API_VERSION}"),
-        "AlarmTypes.member.1=MetricAlarm".to_owned(),
+        format!("AlarmTypes.member.1={alarm_type}"),
         format!("MaxRecords={max_records}"),
     ];
     if let Some(prefix) = alarm_name_prefix {
@@ -238,18 +239,7 @@ fn parse_xml_dimension_names(parent_xml: &str) -> Result<Vec<String>, CallError>
     Ok(names)
 }
 
-fn parse_alarm_member(alarm_xml: &str) -> Result<CloudWatchMetricAlarm, CallError> {
-    let alarm_name = xml::direct_text(alarm_xml, "AlarmName")
-        .map_err(|()| CallError::Unavailable)?
-        .ok_or(CallError::Unavailable)?;
-
-    let actions_enabled = match xml::direct_text(alarm_xml, "ActionsEnabled")
-        .map_err(|()| CallError::Unavailable)?
-    {
-        None => None,
-        Some(raw) => Some(xml::parse_bool_strict(&raw).map_err(|()| CallError::Unavailable)?),
-    };
-
+fn parse_alarm_actions(alarm_xml: &str) -> Result<Vec<String>, CallError> {
     let mut alarm_actions = Vec::new();
     for actions_xml in xml::direct_children(alarm_xml, "AlarmActions")
         .map_err(|()| CallError::Unavailable)?
@@ -268,6 +258,22 @@ fn parse_alarm_member(alarm_xml: &str) -> Result<CloudWatchMetricAlarm, CallErro
             }
         }
     }
+    Ok(alarm_actions)
+}
+
+fn parse_alarm_member(alarm_xml: &str) -> Result<CloudWatchMetricAlarm, CallError> {
+    let alarm_name = xml::direct_text(alarm_xml, "AlarmName")
+        .map_err(|()| CallError::Unavailable)?
+        .ok_or(CallError::Unavailable)?;
+
+    let actions_enabled = match xml::direct_text(alarm_xml, "ActionsEnabled")
+        .map_err(|()| CallError::Unavailable)?
+    {
+        None => None,
+        Some(raw) => Some(xml::parse_bool_strict(&raw).map_err(|()| CallError::Unavailable)?),
+    };
+
+    let alarm_actions = parse_alarm_actions(alarm_xml)?;
 
     let mut metrics = Vec::new();
     let top_metric_name =
@@ -368,6 +374,65 @@ fn parse_describe_alarms_xml(xml_body: &str) -> Result<Page<CloudWatchMetricAlar
     Ok(Page { items, next })
 }
 
+fn parse_composite_alarm_member(alarm_xml: &str) -> Result<CloudWatchCompositeAlarm, CallError> {
+    let alarm_name = xml::direct_text(alarm_xml, "AlarmName")
+        .map_err(|()| CallError::Unavailable)?
+        .ok_or(CallError::Unavailable)?;
+    let actions_enabled = match xml::direct_text(alarm_xml, "ActionsEnabled")
+        .map_err(|()| CallError::Unavailable)?
+    {
+        None => None,
+        Some(raw) => Some(xml::parse_bool_strict(&raw).map_err(|()| CallError::Unavailable)?),
+    };
+    let alarm_actions = parse_alarm_actions(alarm_xml)?;
+    let alarm_rule =
+        xml::direct_text(alarm_xml, "AlarmRule").map_err(|()| CallError::Unavailable)?;
+    Ok(CloudWatchCompositeAlarm {
+        alarm_name,
+        actions_enabled,
+        alarm_actions,
+        alarm_rule,
+    })
+}
+
+fn parse_describe_composite_alarms_xml(
+    xml_body: &str,
+) -> Result<Page<CloudWatchCompositeAlarm>, CallError> {
+    let Some(response_inner) = xml::single_direct_child(xml_body, "DescribeAlarmsResponse")
+        .map_err(|()| CallError::Unavailable)?
+    else {
+        return Err(CallError::Unavailable);
+    };
+    let Some(result_inner) = xml::single_direct_child(response_inner, "DescribeAlarmsResult")
+        .map_err(|()| CallError::Unavailable)?
+    else {
+        return Ok(Page {
+            items: Vec::new(),
+            next: None,
+        });
+    };
+
+    let next =
+        xml::direct_raw_token(result_inner, "NextToken").map_err(|()| CallError::Unavailable)?;
+    let mut items = Vec::new();
+    for alarms_xml in xml::direct_children(result_inner, "CompositeAlarms")
+        .map_err(|()| CallError::Unavailable)?
+        .into_iter()
+        .flatten()
+    {
+        for member_opt in
+            xml::direct_children(alarms_xml, "member").map_err(|()| CallError::Unavailable)?
+        {
+            let Some(alarm_xml) = member_opt else {
+                return Err(CallError::Unavailable);
+            };
+            items.push(parse_composite_alarm_member(alarm_xml)?);
+        }
+    }
+
+    Ok(Page { items, next })
+}
+
 /// Lists one page of CloudWatch Logs metric filters for a log group (`logs:DescribeMetricFilters`).
 pub(super) async fn log_metric_filters(
     session: &Session,
@@ -425,18 +490,48 @@ pub(super) async fn log_subscription_filters(
     parse_subscription_filters_page(&body, log_group)
 }
 
-/// Lists one page of CloudWatch metric alarms in a Region (`cloudwatch:DescribeAlarms`).
+/// Lists one page of CloudWatch metric alarms in a Region (`cloudwatch:DescribeAlarms`,
+/// `AlarmTypes=MetricAlarm`).
 pub(super) async fn cloudwatch_metric_alarms(
     session: &Session,
     region: &str,
     token: Option<String>,
 ) -> Result<Page<CloudWatchMetricAlarm>, CallError> {
     let url = monitoring_url(region)?;
-    let form_body = build_describe_alarms_form(CLOUDWATCH_ALARMS_PAGE, None, token.as_deref());
+    let form_body = build_describe_alarms_form(
+        "MetricAlarm",
+        CLOUDWATCH_ALARMS_PAGE,
+        None,
+        token.as_deref(),
+    );
     let xml = sigv4::post_form_with_retry(session, &url, region, "monitoring", &form_body)
         .await
         .map_err(|err| err.classify())?;
     parse_describe_alarms_xml(&xml)
+}
+
+/// Lists one page of CloudWatch composite alarms in a Region (`cloudwatch:DescribeAlarms`,
+/// `AlarmTypes=CompositeAlarm`).
+///
+/// Sources:
+/// - https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_DescribeAlarms.html
+/// - https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_CompositeAlarm.html
+pub(super) async fn cloudwatch_composite_alarms(
+    session: &Session,
+    region: &str,
+    token: Option<String>,
+) -> Result<Page<CloudWatchCompositeAlarm>, CallError> {
+    let url = monitoring_url(region)?;
+    let form_body = build_describe_alarms_form(
+        "CompositeAlarm",
+        CLOUDWATCH_ALARMS_PAGE,
+        None,
+        token.as_deref(),
+    );
+    let xml = sigv4::post_form_with_retry(session, &url, region, "monitoring", &form_body)
+        .await
+        .map_err(|err| err.classify())?;
+    parse_describe_composite_alarms_xml(&xml)
 }
 
 fn log_metric_filters_probe_payload() -> Value {
@@ -501,7 +596,7 @@ pub(super) async fn probe_cloudwatch_metric_alarms(
     region: &str,
 ) -> Result<(), CallError> {
     let url = monitoring_url(region)?;
-    let form_body = build_describe_alarms_form(1, Some(PROBE_NAME), None);
+    let form_body = build_describe_alarms_form("MetricAlarm", 1, Some(PROBE_NAME), None);
     let xml = sigv4::post_form_with_retry(session, &url, region, "monitoring", &form_body)
         .await
         .map_err(|err| err.classify())?;
@@ -1018,12 +1113,17 @@ mod tests {
 
     #[test]
     fn describe_alarms_form_encoding_and_retry_and_probe_classification() {
-        let form = build_describe_alarms_form(100, None, Some("a+b/c=="));
+        let form = build_describe_alarms_form("MetricAlarm", 100, None, Some("a+b/c=="));
         assert_eq!(
             form,
             "Action=DescribeAlarms&Version=2010-08-01&AlarmTypes.member.1=MetricAlarm&MaxRecords=100&NextToken=a%2Bb%2Fc%3D%3D"
         );
-        let probe_form = build_describe_alarms_form(1, Some(PROBE_NAME), None);
+        let composite_form = build_describe_alarms_form("CompositeAlarm", 100, None, Some("tok"));
+        assert_eq!(
+            composite_form,
+            "Action=DescribeAlarms&Version=2010-08-01&AlarmTypes.member.1=CompositeAlarm&MaxRecords=100&NextToken=tok"
+        );
+        let probe_form = build_describe_alarms_form("MetricAlarm", 1, Some(PROBE_NAME), None);
         assert_eq!(
             probe_form,
             "Action=DescribeAlarms&Version=2010-08-01&AlarmTypes.member.1=MetricAlarm&MaxRecords=1&AlarmNamePrefix=open-compliance-permission-probe"
@@ -1094,6 +1194,60 @@ mod tests {
                     code: Some("UnknownServiceError".to_owned()),
                 },
                 LOG_GROUP_NOT_FOUND
+            ),
+            Err(CallError::Unavailable)
+        );
+    }
+
+    #[test]
+    fn describe_composite_alarms_xml_parses_rule_actions_and_next_token() {
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<DescribeAlarmsResponse xmlns="http://monitoring.amazonaws.com/doc/2010-08-01/">
+  <DescribeAlarmsResult>
+    <CompositeAlarms>
+      <member>
+        <AlarmName>ServerSecurityComposite</AlarmName>
+        <AlarmArn>arn:aws:cloudwatch:us-east-1:111122223333:alarm:ServerSecurityComposite</AlarmArn>
+        <ActionsEnabled>true</ActionsEnabled>
+        <AlarmActions>
+          <member>arn:aws:sns:us-east-1:111122223333:soc-alerts</member>
+        </AlarmActions>
+        <AlarmRule>ALARM("ServerSecurityEventAlert") AND NOT ALARM("MaintenanceMode")</AlarmRule>
+      </member>
+      <member>
+        <AlarmName>DisabledComposite</AlarmName>
+        <ActionsEnabled>false</ActionsEnabled>
+        <AlarmActions/>
+        <AlarmRule>ALARM(ServerSecurityEventAlert)</AlarmRule>
+      </member>
+    </CompositeAlarms>
+    <NextToken>comp-page-2</NextToken>
+  </DescribeAlarmsResult>
+</DescribeAlarmsResponse>"#;
+        let page = parse_describe_composite_alarms_xml(xml).unwrap();
+        assert_eq!(page.next.as_deref(), Some("comp-page-2"));
+        assert_eq!(page.items.len(), 2);
+        assert_eq!(page.items[0].alarm_name, "ServerSecurityComposite");
+        assert_eq!(page.items[0].actions_enabled, Some(true));
+        assert_eq!(
+            page.items[0].alarm_actions,
+            vec!["arn:aws:sns:us-east-1:111122223333:soc-alerts".to_owned()]
+        );
+        assert_eq!(
+            page.items[0].alarm_rule.as_deref(),
+            Some(r#"ALARM("ServerSecurityEventAlert") AND NOT ALARM("MaintenanceMode")"#)
+        );
+        assert_eq!(page.items[1].actions_enabled, Some(false));
+        assert!(page.items[1].alarm_actions.is_empty());
+
+        let empty = r#"<DescribeAlarmsResponse><DescribeAlarmsResult><CompositeAlarms/></DescribeAlarmsResult></DescribeAlarmsResponse>"#;
+        let empty_page = parse_describe_composite_alarms_xml(empty).unwrap();
+        assert!(empty_page.items.is_empty());
+        assert_eq!(empty_page.next, None);
+
+        assert_eq!(
+            parse_describe_composite_alarms_xml(
+                "<DescribeAlarmsResponse><DescribeAlarmsResult><CompositeAlarms><member><AlarmName>X</AlarmName><ActionsEnabled>nope</ActionsEnabled></member></CompositeAlarms></DescribeAlarmsResult></DescribeAlarmsResponse>"
             ),
             Err(CallError::Unavailable)
         );

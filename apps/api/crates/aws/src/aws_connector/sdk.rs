@@ -39,7 +39,8 @@ use super::{
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
         BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError,
-        ClassicLoadBalancer, CloudWatchMetricAlarm, ConfigRecorder, ConfigState, ConsolePasswords,
+        ClassicLoadBalancer, CloudWatchCompositeAlarm, CloudWatchMetricAlarm, ConfigRecorder,
+        ConfigState, ConsolePasswords,
         CredentialReport, CredentialRow, DaxCluster, DbInstance, DbResource, Domain, Ec2Instance,
         ElbTarget, ElbV2LoadBalancer, ElbV2TargetGroup, FileSystem, FunctionUrl,
         GuardDutyCoverageResource, GuardDutyDetector, GuardDutyFinding,
@@ -2370,6 +2371,14 @@ impl Source for Session {
         token: Option<String>,
     ) -> Result<Page<CloudWatchMetricAlarm>, CallError> {
         cloudwatch_server_logs::cloudwatch_metric_alarms(self, region, token).await
+    }
+
+    async fn cloudwatch_composite_alarms(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<CloudWatchCompositeAlarm>, CallError> {
+        cloudwatch_server_logs::cloudwatch_composite_alarms(self, region, token).await
     }
 
     async fn guardduty_detector(

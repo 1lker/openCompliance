@@ -18,8 +18,8 @@ use super::{
     source::{
         AccountSummary, AlarmMetricRef, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest,
         Authorization, BackupJob, BackupPlan, BackupSelection, BackupVaultDetails,
-        BlockPublicAccess, CallError, ClassicLoadBalancer, CloudWatchMetricAlarm, ConfigRecorder,
-        ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster, DbInstance,
+        BlockPublicAccess, CallError, ClassicLoadBalancer, CloudWatchCompositeAlarm,
+        CloudWatchMetricAlarm, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster, DbInstance,
         DbResource, Domain, Ec2Instance, ElbTarget, ElbV2LoadBalancer, ElbV2TargetGroup,
         FileSystem, FunctionUrl, GuardDutyAdditionalConfig,
         GuardDutyCoverageResource, GuardDutyDetector, GuardDutyDetectorFeature, GuardDutyFinding,
@@ -203,6 +203,8 @@ struct Fake {
         HashMap<(String, String, Option<String>), Answer<Page<LogSubscriptionFilter>>>,
     cloudwatch_metric_alarms:
         HashMap<(String, Option<String>), Answer<Page<CloudWatchMetricAlarm>>>,
+    cloudwatch_composite_alarms:
+        HashMap<(String, Option<String>), Answer<Page<CloudWatchCompositeAlarm>>>,
     guardduty_detector: HashMap<(String, String), Answer<GuardDutyDetector>>,
     guardduty_coverage:
         HashMap<(String, String, Option<String>), Answer<Page<GuardDutyCoverageResource>>>,
@@ -635,6 +637,7 @@ fn healthy() -> Fake {
         log_metric_filters: HashMap::new(),
         log_subscription_filters: HashMap::new(),
         cloudwatch_metric_alarms: HashMap::new(),
+        cloudwatch_composite_alarms: HashMap::new(),
         guardduty_detector: HashMap::new(),
         guardduty_coverage: HashMap::new(),
         guardduty_finding_ids: HashMap::new(),
@@ -759,6 +762,8 @@ fn healthy() -> Fake {
             page(Vec::new()),
         );
         fake.cloudwatch_metric_alarms
+            .insert((region.clone(), None), page(Vec::new()));
+        fake.cloudwatch_composite_alarms
             .insert((region.clone(), None), page(Vec::new()));
         fake.ebs.insert(region.clone(), Ok(true));
         fake.analyzers.insert(
@@ -1345,6 +1350,16 @@ impl Source for Fake {
         token: Option<String>,
     ) -> Answer<Page<CloudWatchMetricAlarm>> {
         get(&self.cloudwatch_metric_alarms, &(region.to_owned(), token))
+    }
+    async fn cloudwatch_composite_alarms(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<CloudWatchCompositeAlarm>> {
+        get(
+            &self.cloudwatch_composite_alarms,
+            &(region.to_owned(), token),
+        )
     }
     async fn guardduty_detector(&self, region: &str, detector: &str) -> Answer<GuardDutyDetector> {
         self.record_call("guardduty_detector");
@@ -5082,6 +5097,12 @@ fn denied() -> Fake {
         );
         fake.cloudwatch_metric_alarms
             .insert((region.clone(), None), Err(CallError::Denied));
+        fake.cloudwatch_composite_alarms
+            .insert((region.clone(), None), Err(CallError::Denied));
+        fake.elb_v2_load_balancers
+            .insert((region.clone(), None), Err(CallError::Denied));
+        fake.classic_load_balancers
+            .insert((region.clone(), None), Err(CallError::Denied));
         fake.guardduty_detector
             .insert((region.clone(), detector.clone()), Err(CallError::Denied));
         fake.guardduty_coverage.insert(
@@ -5680,6 +5701,13 @@ impl Source for Hanging {
         token: Option<String>,
     ) -> Answer<Page<CloudWatchMetricAlarm>> {
         self.0.cloudwatch_metric_alarms(region, token).await
+    }
+    async fn cloudwatch_composite_alarms(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<CloudWatchCompositeAlarm>> {
+        self.0.cloudwatch_composite_alarms(region, token).await
     }
     async fn guardduty_detector(&self, region: &str, detector: &str) -> Answer<GuardDutyDetector> {
         self.0.guardduty_detector(region, detector).await

@@ -5,7 +5,7 @@
 //! (non-internet-facing servers) using read-only metadata APIs already in AWS `SecurityAudit`
 //! without reading raw log event payloads (`logs:FilterLogEvents` is never called).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use tokio::time::Instant;
 
@@ -23,7 +23,8 @@ use crate::{
             to_judged_value,
         },
         source::{
-            CallError, CloudWatchMetricAlarm, Ec2Instance, LogGroup, LogMetricFilter, Source,
+            CallError, CloudWatchCompositeAlarm, CloudWatchMetricAlarm, Ec2Instance, LogGroup,
+            LogMetricFilter, Source,
         },
     },
     connector_contract::Outcome,
@@ -36,6 +37,7 @@ const LOG_GROUPS_CALL: &str = "CloudWatch Logs DescribeLogGroups";
 const SUBSCRIPTION_FILTERS_CALL: &str = "CloudWatch Logs DescribeSubscriptionFilters";
 const METRIC_FILTERS_CALL: &str = "CloudWatch Logs DescribeMetricFilters";
 const DESCRIBE_ALARMS_CALL: &str = "CloudWatch DescribeAlarms";
+const DESCRIBE_COMPOSITE_ALARMS_CALL: &str = "CloudWatch DescribeAlarms (CompositeAlarm)";
 const MANAGE_AGENT_DOC: &str = "amazoncloudwatch-manageagent";
 
 const RULE_LABEL: &str = "CloudWatch server log forwarding and alerts";
@@ -53,13 +55,16 @@ struct RegionAccumulator {
 
 #[derive(Default)]
 struct RegionAlarmsCache {
-    fetched: Option<Result<Vec<CloudWatchMetricAlarm>, CallError>>,
-    gap_recorded: bool,
+    metric_fetched: Option<Result<Vec<CloudWatchMetricAlarm>, CallError>>,
+    metric_gap_recorded: bool,
+    composite_fetched: Option<Result<Vec<CloudWatchCompositeAlarm>, CallError>>,
+    composite_gap_recorded: bool,
 }
 
 #[derive(Clone, Copy)]
 struct RegionRoutingContext<'a> {
     region: &'a str,
+    account_id: &'a str,
     siem_patterns: &'a [String],
     required_alarms: &'a [String],
     deadline: Instant,
@@ -118,19 +123,285 @@ fn alarm_links_to_filter(alarm: &CloudWatchMetricAlarm, filter: &LogMetricFilter
     })
 }
 
-fn alarm_action_state(alarm: &CloudWatchMetricAlarm) -> AlarmActionState {
-    if alarm.actions_enabled == Some(false) {
+fn action_state_of(actions_enabled: Option<bool>, alarm_actions: &[String]) -> AlarmActionState {
+    if actions_enabled == Some(false) {
         return AlarmActionState::Disabled;
     }
-    let has_action = alarm.alarm_actions.iter().any(|a| !a.trim().is_empty());
+    let has_action = alarm_actions.iter().any(|a| !a.trim().is_empty());
     if !has_action {
         return AlarmActionState::EmptyActions;
     }
-    match alarm.actions_enabled {
+    match actions_enabled {
         Some(true) => AlarmActionState::Enabled,
         None => AlarmActionState::ActionsEnabledOmitted,
         Some(false) => AlarmActionState::Disabled,
     }
+}
+
+fn alarm_action_state(alarm: &CloudWatchMetricAlarm) -> AlarmActionState {
+    action_state_of(alarm.actions_enabled, &alarm.alarm_actions)
+}
+
+fn composite_action_state(alarm: &CloudWatchCompositeAlarm) -> AlarmActionState {
+    action_state_of(alarm.actions_enabled, &alarm.alarm_actions)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum RuleToken {
+    LParen,
+    RParen,
+    Quoted(String),
+    Word(String),
+}
+
+fn tokenize_alarm_rule(rule: &str) -> Option<Vec<RuleToken>> {
+    let mut tokens = Vec::new();
+    let mut chars = rule.chars().peekable();
+    while let Some(&ch) = chars.peek() {
+        if ch.is_whitespace() {
+            chars.next();
+            continue;
+        }
+        match ch {
+            '(' => {
+                chars.next();
+                tokens.push(RuleToken::LParen);
+            }
+            ')' => {
+                chars.next();
+                tokens.push(RuleToken::RParen);
+            }
+            '"' => {
+                chars.next();
+                let mut value = String::new();
+                let mut closed = false;
+                while let Some(c) = chars.next() {
+                    if c == '\\' {
+                        let escaped = chars.next()?;
+                        value.push(escaped);
+                    } else if c == '"' {
+                        closed = true;
+                        break;
+                    } else {
+                        value.push(c);
+                    }
+                }
+                if !closed {
+                    return None;
+                }
+                tokens.push(RuleToken::Quoted(value));
+            }
+            _ => {
+                let mut word = String::new();
+                while let Some(&c) = chars.peek() {
+                    if c.is_whitespace() || matches!(c, '(' | ')' | '"') {
+                        break;
+                    }
+                    word.push(c);
+                    chars.next();
+                }
+                tokens.push(RuleToken::Word(word));
+            }
+        }
+    }
+    Some(tokens)
+}
+
+/// Resolves a child alarm reference inside a CloudWatch composite `AlarmRule` (plain alarm name or
+/// `arn:<partition>:cloudwatch:<region>:<account>:alarm:<name>`). Returns `None` for blank or
+/// cross-Region / cross-account ARNs.
+fn resolve_alarm_ref(raw_ref: &str, region: &str, account_id: &str) -> Option<String> {
+    let trimmed = raw_ref.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if trimmed.starts_with("arn:") {
+        let mut parts = trimmed.splitn(7, ':');
+        let (
+            Some("arn"),
+            Some(partition),
+            Some("cloudwatch"),
+            Some(ref_region),
+            Some(ref_account),
+            Some("alarm"),
+            Some(name),
+        ) = (
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+        )
+        else {
+            return None;
+        };
+        let alarm_name = name.trim();
+        if partition.starts_with("aws")
+            && ref_region == region
+            && ref_account == account_id
+            && !alarm_name.is_empty()
+        {
+            Some(alarm_name.to_owned())
+        } else {
+            None
+        }
+    } else {
+        Some(trimmed.to_owned())
+    }
+}
+
+struct AlarmRuleParser<'a> {
+    tokens: &'a [RuleToken],
+    pos: usize,
+    region: &'a str,
+    account_id: &'a str,
+    positive_refs: BTreeSet<String>,
+}
+
+impl<'a> AlarmRuleParser<'a> {
+    fn peek(&self) -> Option<&'a RuleToken> {
+        self.tokens.get(self.pos)
+    }
+
+    fn bump(&mut self) -> Option<&'a RuleToken> {
+        let tok = self.tokens.get(self.pos)?;
+        self.pos += 1;
+        Some(tok)
+    }
+
+    fn peek_keyword(&self, kw: &str) -> bool {
+        matches!(self.peek(), Some(RuleToken::Word(w)) if w.eq_ignore_ascii_case(kw))
+    }
+
+    fn parse_or(&mut self, negated: bool) -> Option<()> {
+        self.parse_and(negated)?;
+        while self.peek_keyword("OR") {
+            self.bump();
+            self.parse_and(negated)?;
+        }
+        Some(())
+    }
+
+    fn parse_and(&mut self, negated: bool) -> Option<()> {
+        self.parse_not(negated)?;
+        while self.peek_keyword("AND") {
+            self.bump();
+            self.parse_not(negated)?;
+        }
+        Some(())
+    }
+
+    fn parse_not(&mut self, negated: bool) -> Option<()> {
+        if self.peek_keyword("NOT") {
+            self.bump();
+            self.parse_not(!negated)
+        } else {
+            self.parse_primary(negated)
+        }
+    }
+
+    fn parse_primary(&mut self, negated: bool) -> Option<()> {
+        match self.bump()? {
+            RuleToken::LParen => {
+                self.parse_or(negated)?;
+                match self.bump()? {
+                    RuleToken::RParen => Some(()),
+                    _ => None,
+                }
+            }
+            RuleToken::Word(w) if w.eq_ignore_ascii_case("TRUE") || w.eq_ignore_ascii_case("FALSE") => {
+                Some(())
+            }
+            RuleToken::Word(func)
+                if func.eq_ignore_ascii_case("ALARM")
+                    || func.eq_ignore_ascii_case("OK")
+                    || func.eq_ignore_ascii_case("INSUFFICIENT_DATA") =>
+            {
+                if !matches!(self.bump()?, RuleToken::LParen) {
+                    return None;
+                }
+                let raw_ref = match self.bump()? {
+                    RuleToken::Quoted(s) | RuleToken::Word(s) => s.as_str(),
+                    _ => return None,
+                };
+                if !matches!(self.bump()?, RuleToken::RParen) {
+                    return None;
+                }
+                let counts_as_feed = (func.eq_ignore_ascii_case("ALARM") && !negated)
+                    || (func.eq_ignore_ascii_case("OK") && negated);
+                if counts_as_feed
+                    && let Some(resolved) = resolve_alarm_ref(raw_ref, self.region, self.account_id)
+                {
+                    self.positive_refs.insert(resolved);
+                }
+                Some(())
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Parses a CloudWatch composite alarm `AlarmRule` boolean expression and returns the child alarm
+/// names in `(region, account_id)` that positively feed it (`ALARM(ref)` at even negation depth,
+/// or `NOT OK(ref)` at odd negation depth). Suppressors such as `NOT ALARM(ref)` and plain
+/// `OK(ref)` / `INSUFFICIENT_DATA(ref)` are excluded.
+///
+/// Source: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Create_Composite_Alarm.html
+fn parse_alarm_rule_positive_refs(
+    rule: &str,
+    region: &str,
+    account_id: &str,
+) -> Option<BTreeSet<String>> {
+    let tokens = tokenize_alarm_rule(rule)?;
+    if tokens.is_empty() {
+        return None;
+    }
+    let mut parser = AlarmRuleParser {
+        tokens: &tokens,
+        pos: 0,
+        region,
+        account_id,
+        positive_refs: BTreeSet::new(),
+    };
+    parser.parse_or(false)?;
+    if parser.pos != tokens.len() {
+        return None;
+    }
+    Some(parser.positive_refs)
+}
+
+fn feeding_composites<'a>(
+    start_alarm_name: &str,
+    parents_of: &BTreeMap<String, Vec<&'a CloudWatchCompositeAlarm>>,
+) -> Vec<&'a CloudWatchCompositeAlarm> {
+    let mut out = Vec::new();
+    let mut visited: BTreeSet<&str> = BTreeSet::new();
+    let mut queue: VecDeque<&str> = VecDeque::new();
+    queue.push_back(start_alarm_name);
+    while let Some(current) = queue.pop_front() {
+        if let Some(parents) = parents_of.get(current) {
+            for &parent in parents {
+                let name = parent.alarm_name.trim();
+                if !name.is_empty() && visited.insert(name) {
+                    out.push(parent);
+                    queue.push_back(name);
+                }
+            }
+        }
+    }
+    out
+}
+
+fn format_actions(actions: &[String]) -> String {
+    actions
+        .iter()
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|a| !a.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn ordered_regions<'a>(
@@ -353,13 +624,41 @@ async fn verify_ssm_manage_agent<S: Source>(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn evaluate_metric_filter_alarms(
+    region: &str,
+    account_id: &str,
     group_name: &str,
     required_names: &[String],
     metric_filters: &[LogMetricFilter],
     alarms: &[CloudWatchMetricAlarm],
+    composite_alarms: &[CloudWatchCompositeAlarm],
     acc: &mut RegionAccumulator,
 ) {
+    let mut parents_of: BTreeMap<String, Vec<&CloudWatchCompositeAlarm>> = BTreeMap::new();
+    let mut unparseable_composites: BTreeSet<&str> = BTreeSet::new();
+    for comp in composite_alarms {
+        let comp_name = comp.alarm_name.trim();
+        let parsed = comp
+            .alarm_rule
+            .as_deref()
+            .map(str::trim)
+            .filter(|rule| !rule.is_empty())
+            .and_then(|rule| parse_alarm_rule_positive_refs(rule, region, account_id));
+        match parsed {
+            Some(child_refs) => {
+                for child in child_refs {
+                    parents_of.entry(child).or_default().push(comp);
+                }
+            }
+            None => {
+                if !comp_name.is_empty() {
+                    unparseable_composites.insert(comp_name);
+                }
+            }
+        }
+    }
+
     for required in required_names {
         let req = required.trim();
         let matching_filters: Vec<&LogMetricFilter> = metric_filters
@@ -369,6 +668,10 @@ fn evaluate_metric_filter_alarms(
         let matching_alarms: Vec<&CloudWatchMetricAlarm> = alarms
             .iter()
             .filter(|a| a.alarm_name.trim() == req)
+            .collect();
+        let matching_composites: Vec<&CloudWatchCompositeAlarm> = composite_alarms
+            .iter()
+            .filter(|c| c.alarm_name.trim() == req)
             .collect();
 
         let mut seen_pairs: BTreeSet<(&str, &str)> = BTreeSet::new();
@@ -393,28 +696,100 @@ fn evaluate_metric_filter_alarms(
             }
         }
 
+        let mut composite_matches: Vec<(
+            &LogMetricFilter,
+            &CloudWatchMetricAlarm,
+            &CloudWatchCompositeAlarm,
+        )> = Vec::new();
+        if !matching_composites.is_empty() {
+            let mut seen_comp_triples: BTreeSet<(&str, &str, &str)> = BTreeSet::new();
+            for filter in metric_filters {
+                for alarm in alarms {
+                    if !alarm_links_to_filter(alarm, filter) {
+                        continue;
+                    }
+                    let comps = feeding_composites(alarm.alarm_name.trim(), &parents_of);
+                    for comp in &matching_composites {
+                        if comps.iter().any(|c| c.alarm_name == comp.alarm_name)
+                            && seen_comp_triples.insert((
+                                filter.filter_name.as_str(),
+                                alarm.alarm_name.as_str(),
+                                comp.alarm_name.as_str(),
+                            ))
+                        {
+                            composite_matches.push((filter, alarm, comp));
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1. Direct metric alarm with enabled actions satisfies the required alert.
         if let Some((filter, alarm)) = candidate_pairs
             .iter()
             .copied()
             .find(|(_, alarm)| alarm_action_state(alarm) == AlarmActionState::Enabled)
         {
             let pattern = filter.filter_pattern.as_deref().unwrap_or("");
-            let actions: Vec<&str> = alarm
-                .alarm_actions
-                .iter()
-                .map(String::as_str)
-                .map(str::trim)
-                .filter(|a| !a.is_empty())
-                .collect();
             acc.info.push(format!(
                 "CloudWatch log group {group_name} metric filter {} (pattern {pattern:?}) links to CloudWatch alarm {} (ActionsEnabled=true, AlarmActions=[{}]).",
                 filter.filter_name,
                 alarm.alarm_name,
-                actions.join(", ")
+                format_actions(&alarm.alarm_actions),
             ));
             continue;
         }
 
+        // 2. Metric alarm feeding an enabled composite alarm with actions satisfies the alert.
+        let enabled_via_composite = candidate_pairs.iter().copied().find_map(|(filter, alarm)| {
+            feeding_composites(alarm.alarm_name.trim(), &parents_of)
+                .into_iter()
+                .find(|comp| composite_action_state(comp) == AlarmActionState::Enabled)
+                .map(|comp| (filter, alarm, comp))
+        });
+        if let Some((filter, alarm, comp)) = enabled_via_composite {
+            let pattern = filter.filter_pattern.as_deref().unwrap_or("");
+            acc.info.push(format!(
+                "CloudWatch log group {group_name} metric filter {} (pattern {pattern:?}) links to CloudWatch metric alarm {} feeding composite alarm {} (ActionsEnabled=true, AlarmActions=[{}]).",
+                filter.filter_name,
+                alarm.alarm_name,
+                comp.alarm_name,
+                format_actions(&comp.alarm_actions),
+            ));
+            continue;
+        }
+
+        // 3. Required name directly matched an enabled composite alarm (or one feeding an enabled
+        //    parent composite alarm) linked to a metric filter on this log group.
+        let enabled_named_composite =
+            composite_matches
+                .iter()
+                .copied()
+                .find_map(|(filter, alarm, comp)| {
+                    if composite_action_state(comp) == AlarmActionState::Enabled {
+                        Some((filter, alarm, comp))
+                    } else {
+                        feeding_composites(comp.alarm_name.trim(), &parents_of)
+                            .into_iter()
+                            .find(|parent| {
+                                composite_action_state(parent) == AlarmActionState::Enabled
+                            })
+                            .map(|parent| (filter, alarm, parent))
+                    }
+                });
+        if let Some((filter, alarm, comp)) = enabled_named_composite {
+            let pattern = filter.filter_pattern.as_deref().unwrap_or("");
+            acc.info.push(format!(
+                "CloudWatch log group {group_name} metric filter {} (pattern {pattern:?}) links to CloudWatch metric alarm {} feeding composite alarm {} (ActionsEnabled=true, AlarmActions=[{}]).",
+                filter.filter_name,
+                alarm.alarm_name,
+                comp.alarm_name,
+                format_actions(&comp.alarm_actions),
+            ));
+            continue;
+        }
+
+        // 4. Omitted ActionsEnabled on a candidate metric or feeding composite alarm -> unproven.
         if let Some((filter, alarm)) = candidate_pairs
             .iter()
             .copied()
@@ -426,17 +801,90 @@ fn evaluate_metric_filter_alarms(
             ));
             continue;
         }
+        let omitted_via_composite = candidate_pairs.iter().copied().find_map(|(filter, alarm)| {
+            feeding_composites(alarm.alarm_name.trim(), &parents_of)
+                .into_iter()
+                .find(|comp| composite_action_state(comp) == AlarmActionState::ActionsEnabledOmitted)
+                .map(|comp| (filter, alarm, comp))
+        });
+        if let Some((filter, alarm, comp)) = omitted_via_composite {
+            acc.unproven.push(format!(
+                "CloudWatch log group {group_name} required alert {req} matched metric alarm {} (filter {}) feeding composite alarm {}, but DescribeAlarms omitted ActionsEnabled.",
+                alarm.alarm_name, filter.filter_name, comp.alarm_name
+            ));
+            continue;
+        }
+        let omitted_named_composite =
+            composite_matches
+                .iter()
+                .copied()
+                .find_map(|(filter, alarm, comp)| {
+                    if composite_action_state(comp) == AlarmActionState::ActionsEnabledOmitted {
+                        Some((filter, alarm, comp))
+                    } else {
+                        feeding_composites(comp.alarm_name.trim(), &parents_of)
+                            .into_iter()
+                            .find(|parent| {
+                                composite_action_state(parent)
+                                    == AlarmActionState::ActionsEnabledOmitted
+                            })
+                            .map(|parent| (filter, alarm, parent))
+                    }
+                });
+        if let Some((filter, alarm, comp)) = omitted_named_composite {
+            acc.unproven.push(format!(
+                "CloudWatch log group {group_name} required alert {req} matched composite alarm {} (via metric alarm {} and filter {}), but DescribeAlarms omitted ActionsEnabled.",
+                comp.alarm_name, alarm.alarm_name, filter.filter_name
+            ));
+            continue;
+        }
 
+        // 5. Linked metric/composite alarms exist, but none have enabled actions -> Failed.
         if !candidate_pairs.is_empty() {
             for (filter, alarm) in candidate_pairs {
-                match alarm_action_state(alarm) {
+                let composites = feeding_composites(alarm.alarm_name.trim(), &parents_of);
+                if composites.is_empty() {
+                    match alarm_action_state(alarm) {
+                        AlarmActionState::Disabled => acc.failures.push(format!(
+                            "CloudWatch log group {group_name} alarm {} (linked to metric filter {}) has ActionsEnabled=false.",
+                            alarm.alarm_name, filter.filter_name
+                        )),
+                        AlarmActionState::EmptyActions => acc.failures.push(format!(
+                            "CloudWatch log group {group_name} alarm {} (linked to metric filter {}) has no AlarmActions configured.",
+                            alarm.alarm_name, filter.filter_name
+                        )),
+                        AlarmActionState::Enabled | AlarmActionState::ActionsEnabledOmitted => {}
+                    }
+                } else {
+                    for comp in composites {
+                        match composite_action_state(comp) {
+                            AlarmActionState::Disabled => acc.failures.push(format!(
+                                "CloudWatch log group {group_name} alarm {} (linked to metric filter {}) has no enabled actions and feeds composite alarm {} with ActionsEnabled=false.",
+                                alarm.alarm_name, filter.filter_name, comp.alarm_name
+                            )),
+                            AlarmActionState::EmptyActions => acc.failures.push(format!(
+                                "CloudWatch log group {group_name} alarm {} (linked to metric filter {}) has no enabled actions and feeds composite alarm {} with no AlarmActions configured.",
+                                alarm.alarm_name, filter.filter_name, comp.alarm_name
+                            )),
+                            AlarmActionState::Enabled
+                            | AlarmActionState::ActionsEnabledOmitted => {}
+                        }
+                    }
+                }
+            }
+            continue;
+        }
+
+        if !composite_matches.is_empty() {
+            for (filter, alarm, comp) in composite_matches {
+                match composite_action_state(comp) {
                     AlarmActionState::Disabled => acc.failures.push(format!(
-                        "CloudWatch log group {group_name} alarm {} (linked to metric filter {}) has ActionsEnabled=false.",
-                        alarm.alarm_name, filter.filter_name
+                        "CloudWatch log group {group_name} composite alarm {} (fed by metric alarm {} via metric filter {}) has ActionsEnabled=false.",
+                        comp.alarm_name, alarm.alarm_name, filter.filter_name
                     )),
                     AlarmActionState::EmptyActions => acc.failures.push(format!(
-                        "CloudWatch log group {group_name} alarm {} (linked to metric filter {}) has no AlarmActions configured.",
-                        alarm.alarm_name, filter.filter_name
+                        "CloudWatch log group {group_name} composite alarm {} (fed by metric alarm {} via metric filter {}) has no AlarmActions configured.",
+                        comp.alarm_name, alarm.alarm_name, filter.filter_name
                     )),
                     AlarmActionState::Enabled | AlarmActionState::ActionsEnabledOmitted => {}
                 }
@@ -444,6 +892,7 @@ fn evaluate_metric_filter_alarms(
             continue;
         }
 
+        // 6. No linked pair found for `req`.
         if !matching_filters.is_empty() {
             acc.failures.push(format!(
                 "CloudWatch log group {group_name} metric filter {req} has no linked CloudWatch metric alarm."
@@ -452,6 +901,19 @@ fn evaluate_metric_filter_alarms(
             acc.failures.push(format!(
                 "CloudWatch alarm {req} is not linked to any metric filter on log group {group_name}."
             ));
+        } else if !matching_composites.is_empty() {
+            if matching_composites
+                .iter()
+                .any(|c| unparseable_composites.contains(c.alarm_name.trim()))
+            {
+                acc.unproven.push(format!(
+                    "CloudWatch composite alarm {req} reported an omitted or unrecognized AlarmRule."
+                ));
+            } else {
+                acc.failures.push(format!(
+                    "CloudWatch composite alarm {req} is not linked to any metric filter on log group {group_name}."
+                ));
+            }
         } else {
             acc.failures.push(format!(
                 "CloudWatch log group {group_name} is missing required metric filter or alarm {req}."
@@ -542,7 +1004,7 @@ async fn verify_log_group_forwarding<S: Source>(
         }
     };
 
-    if alarms_cache.fetched.is_none() {
+    if alarms_cache.metric_fetched.is_none() {
         let fetched = by(
             ctx.deadline,
             all_pages(|token| source.cloudwatch_metric_alarms(ctx.region, token)),
@@ -551,24 +1013,50 @@ async fn verify_log_group_forwarding<S: Source>(
         match &fetched {
             Ok(_) => acc.read_any = true,
             Err(error) => {
-                if !alarms_cache.gap_recorded {
+                if !alarms_cache.metric_gap_recorded {
                     acc.gaps.push(Gap::call(DESCRIBE_ALARMS_CALL, *error));
-                    alarms_cache.gap_recorded = true;
+                    alarms_cache.metric_gap_recorded = true;
                 }
             }
         }
-        alarms_cache.fetched = Some(fetched);
+        alarms_cache.metric_fetched = Some(fetched);
     }
 
-    let Some(Ok(alarms)) = alarms_cache.fetched.as_ref() else {
+    let Some(Ok(alarms)) = alarms_cache.metric_fetched.as_ref() else {
+        return;
+    };
+
+    if alarms_cache.composite_fetched.is_none() {
+        let fetched = by(
+            ctx.deadline,
+            all_pages(|token| source.cloudwatch_composite_alarms(ctx.region, token)),
+        )
+        .await;
+        match &fetched {
+            Ok(_) => acc.read_any = true,
+            Err(error) => {
+                if !alarms_cache.composite_gap_recorded {
+                    acc.gaps
+                        .push(Gap::call(DESCRIBE_COMPOSITE_ALARMS_CALL, *error));
+                    alarms_cache.composite_gap_recorded = true;
+                }
+            }
+        }
+        alarms_cache.composite_fetched = Some(fetched);
+    }
+
+    let Some(Ok(composite_alarms)) = alarms_cache.composite_fetched.as_ref() else {
         return;
     };
 
     evaluate_metric_filter_alarms(
+        ctx.region,
+        ctx.account_id,
         group_name,
         ctx.required_alarms,
         &metric_filters,
         alarms,
+        composite_alarms,
         acc,
     );
 }
@@ -846,6 +1334,7 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
 
         let ctx = RegionRoutingContext {
             region,
+            account_id: source.account_id(),
             siem_patterns: &inputs.queried_siem_destinations,
             required_alarms: &inputs.queried_required_alarms,
             deadline,
@@ -915,4 +1404,53 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
     }
 
     eval.with_judging(settings.clone(), to_judged_value(inputs))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn alarm_rule_parser_extracts_positive_refs_handles_arns_and_excludes_suppressors() {
+        let refs = parse_alarm_rule_positive_refs(
+            r#"ALARM("ServerAlertA") OR ALARM(ServerAlertB) AND NOT ALARM("MaintenanceMode")"#,
+            "us-east-1",
+            "111122223333",
+        )
+        .unwrap();
+        assert_eq!(
+            refs,
+            BTreeSet::from(["ServerAlertA".to_owned(), "ServerAlertB".to_owned()])
+        );
+
+        // ARN matching same region + account resolves; cross-region and cross-account ARNs are ignored.
+        let arn_refs = parse_alarm_rule_positive_refs(
+            r#"ALARM("arn:aws:cloudwatch:us-east-1:111122223333:alarm:Local:Alert") OR ALARM("arn:aws:cloudwatch:eu-west-1:111122223333:alarm:WrongRegion") OR ALARM("arn:aws:cloudwatch:us-east-1:999988887777:alarm:WrongAcct")"#,
+            "us-east-1",
+            "111122223333",
+        )
+        .unwrap();
+        assert_eq!(arn_refs, BTreeSet::from(["Local:Alert".to_owned()]));
+
+        // NOT OK(ref) and NOT (NOT ALARM(ref)) count; plain OK(ref) and INSUFFICIENT_DATA(ref) do not.
+        let neg_refs = parse_alarm_rule_positive_refs(
+            r#"NOT OK("NegOkAlarm") OR NOT (NOT ALARM("DoubleNeg")) OR OK("PlainOk") OR INSUFFICIENT_DATA("Insuff") OR NOT INSUFFICIENT_DATA("NegInsuff")"#,
+            "us-east-1",
+            "111122223333",
+        )
+        .unwrap();
+        assert_eq!(
+            neg_refs,
+            BTreeSet::from(["DoubleNeg".to_owned(), "NegOkAlarm".to_owned()])
+        );
+
+        // Malformed rules return None.
+        for bad in ["", "ALARM(", "ALARM()", "ALARM(A) AND", "UNKNOWN(A)", "\"unclosed"] {
+            assert_eq!(
+                parse_alarm_rule_positive_refs(bad, "us-east-1", "111122223333"),
+                None,
+                "malformed AlarmRule {bad:?} must fail parsing"
+            );
+        }
+    }
 }

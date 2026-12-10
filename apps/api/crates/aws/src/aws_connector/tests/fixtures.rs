@@ -7,12 +7,13 @@ use chrono::{DateTime, TimeZone, Utc};
 use sha2::{Digest, Sha256};
 
 use super::{
-    ACCOUNT, AlarmMetricRef, Authorization, ClassicLoadBalancer, CloudWatchMetricAlarm,
-    Ec2Instance, ElbTarget, ElbV2LoadBalancer, ElbV2TargetGroup, Fake, GuardDutyAdditionalConfig,
-    GuardDutyCoverageResource, GuardDutyDetector, GuardDutyDetectorFeature, GuardDutyFinding,
-    InspectorCoveredResource, LogGroup, LogMetricFilter, LogSubscriptionFilter,
-    MetricTransformation, Outcome, RuleIdentity, SecurityAlternateContact,
-    SecurityHubThreatFinding, collect, inline, page, principal, regions, rules,
+    ACCOUNT, AlarmMetricRef, Authorization, ClassicLoadBalancer, CloudWatchCompositeAlarm,
+    CloudWatchMetricAlarm, Ec2Instance, ElbTarget, ElbV2LoadBalancer, ElbV2TargetGroup, Fake,
+    GuardDutyAdditionalConfig, GuardDutyCoverageResource, GuardDutyDetector,
+    GuardDutyDetectorFeature, GuardDutyFinding, InspectorCoveredResource, LogGroup,
+    LogMetricFilter, LogSubscriptionFilter, MetricTransformation, Outcome, RuleIdentity,
+    SecurityAlternateContact, SecurityHubThreatFinding, collect, inline, page, principal, regions,
+    rules,
 };
 use crate::connector_contract::{CheckResult, portable};
 
@@ -244,6 +245,20 @@ pub(super) fn metric_alarm(
             namespace: namespace.to_owned(),
             dimension_names: dimension_names.iter().map(|d| (*d).to_owned()).collect(),
         }],
+    }
+}
+
+pub(super) fn composite_alarm(
+    alarm_name: &str,
+    actions_enabled: Option<bool>,
+    alarm_actions: Vec<String>,
+    alarm_rule: Option<&str>,
+) -> CloudWatchCompositeAlarm {
+    CloudWatchCompositeAlarm {
+        alarm_name: alarm_name.to_owned(),
+        actions_enabled,
+        alarm_actions,
+        alarm_rule: alarm_rule.map(str::to_owned),
     }
 }
 
