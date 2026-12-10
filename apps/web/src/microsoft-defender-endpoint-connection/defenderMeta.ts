@@ -15,7 +15,23 @@ import type {
 export const DEFENDER_MARK = { kind: "connector", id: "microsoft_defender_endpoint" } as const;
 
 export const SENSOR_COVERAGE_RULE_ID = "microsoft-defender-endpoint-sensor-coverage";
+export const DEFENDER_SCOPE = "https://api.securitycenter.microsoft.com/.default";
+export const GRAPH_SCOPE = "https://graph.microsoft.com/.default";
 export const MACHINE_READ_ALL_PERMISSION = "Machine.Read.All";
+export const VULNERABILITY_READ_ALL_PERMISSION = "Vulnerability.Read.All";
+export const SECURITY_ALERT_READ_ALL_PERMISSION = "SecurityAlert.Read.All";
+export const SECURITY_INCIDENT_READ_ALL_PERMISSION = "SecurityIncident.Read.All";
+export const THREAT_HUNTING_READ_ALL_PERMISSION = "ThreatHunting.Read.All";
+
+export const DEFENDER_API_PERMISSIONS: ReadonlySet<string> = new Set([
+  MACHINE_READ_ALL_PERMISSION,
+  VULNERABILITY_READ_ALL_PERMISSION,
+]);
+
+export const GRAPH_API_PERMISSIONS: ReadonlySet<string> = new Set([
+  SECURITY_ALERT_READ_ALL_PERMISSION,
+  SECURITY_INCIDENT_READ_ALL_PERMISSION,
+]);
 
 export const DEFENDER_RULES = [
   {
@@ -112,31 +128,24 @@ export function machineDisplayName(machine: Pick<
 }
 
 /**
- * Page-1 HTTP 404 from `GET /api/machines` (no machines reported in the tenant's retention period):
- * Defender accepted `Machine.Read.All` (`granted: true`), connection health is `degraded`, and
- * coverage stays `unknown` with `source_unavailable` (insufficient evidence, never a pass).
+ * Whether `GET /api/machines` explicitly returned page-1 HTTP 404 (no machines reported within the
+ * tenant's retention window), independent of aggregate multi-rule connection health.
  */
 export function isNoMachinesInRetention(connection: MicrosoftDefenderEndpointConnection): boolean {
   const run = connection.latestRun;
   if (!run || run.failure !== null) return false;
-  const permissionGranted = connection.permissions.some(
-    (item) => item.permission === MACHINE_READ_ALL_PERMISSION && item.granted === true,
-  );
-  return (
-    connection.health === "degraded"
-    && permissionGranted
-    && run.assessment.coverage === "unknown"
-    && run.assessment.coverageReasons.includes("source_unavailable")
-  );
+  return run.machinesError === "no_machines_in_retention";
 }
 
-/** Whether the latest run succeeded against Defender itself, but the workspace lacked a complete device roster. */
+/**
+ * Whether `GET /api/machines` succeeded cleanly while the workspace lacked a complete device
+ * roster, regardless of whether a companion endpoint degraded aggregate connection health.
+ */
 export function isMissingOrIncompleteRoster(connection: MicrosoftDefenderEndpointConnection): boolean {
   const run = connection.latestRun;
-  if (!run || run.failure !== null) return false;
+  if (!run || run.failure !== null || run.machinesError !== null) return false;
   return (
-    connection.health === "verified"
-    && run.assessment.coverage !== "complete"
+    !hasCompleteCollection(run.assessment)
     && run.assessment.coverageReasons.includes("source_unavailable")
   );
 }
