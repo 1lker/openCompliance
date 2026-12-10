@@ -612,13 +612,8 @@ impl Configured {
             );
             linear_scopes.insert(target_id);
             for rule in linear::RULES {
-                if linear::rule_scope_decided(
-                    connection,
-                    workspace,
-                    config.organization(),
-                    rule.id,
-                )
-                .await?
+                if linear::rule_scope_decided(connection, workspace, config.organization(), rule.id)
+                    .await?
                 {
                     linear_decided.insert(rule.id);
                 }

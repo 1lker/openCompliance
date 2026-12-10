@@ -311,7 +311,10 @@ pub struct AccessibleTeams {
 impl AccessibleTeams {
     /// Resolves every configured `team_key` (case-insensitively) to canonical Linear team IDs,
     /// returning sorted missing keys if any configured team is absent or private without access.
-    pub fn resolve_keys(&self, configured_team_keys: &[String]) -> Result<Vec<String>, Vec<String>> {
+    pub fn resolve_keys(
+        &self,
+        configured_team_keys: &[String],
+    ) -> Result<Vec<String>, Vec<String>> {
         let mut missing_keys = Vec::new();
         let mut resolved_ids: BTreeSet<String> = BTreeSet::new();
         for key in configured_team_keys {

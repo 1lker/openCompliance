@@ -792,12 +792,18 @@ pub async fn observe_all(
                                 if change_ready {
                                     change_inputs.queried = true;
                                     change_inputs.listing_error = Some(SourceError::ScopeDenied);
-                                    push_scope(&mut change_inputs.missing_scopes, rules::READ_SCOPE);
+                                    push_scope(
+                                        &mut change_inputs.missing_scopes,
+                                        rules::READ_SCOPE,
+                                    );
                                 }
                                 if access_ready {
                                     access_inputs.queried = true;
                                     access_inputs.listing_error = Some(SourceError::ScopeDenied);
-                                    push_scope(&mut access_inputs.missing_scopes, rules::READ_SCOPE);
+                                    push_scope(
+                                        &mut access_inputs.missing_scopes,
+                                        rules::READ_SCOPE,
+                                    );
                                 }
                             }
                             Err(TokenFailure::RateLimited) => {
@@ -862,9 +868,12 @@ pub async fn collect(
         let mut connection = pool.acquire().await?;
         let change =
             test_settings::resolve(&mut connection, &config.workspace, &rules::PARAMETERS).await?;
-        let access =
-            test_settings::resolve(&mut connection, &config.workspace, &rules::ACCESS_PARAMETERS)
-                .await?;
+        let access = test_settings::resolve(
+            &mut connection,
+            &config.workspace,
+            &rules::ACCESS_PARAMETERS,
+        )
+        .await?;
         RuleSettings { change, access }
     };
     Ok(observe_all(config, &settings, deadline).await)
@@ -909,7 +918,10 @@ pub(crate) fn run_complete(
     access_result: Option<&CheckResult>,
 ) -> bool {
     collected.failure.is_none()
-        && change_result.collection().coverage.complete_for_connection()
+        && change_result
+            .collection()
+            .coverage
+            .complete_for_connection()
         && access_result.is_none_or(|result| result.collection().coverage.complete_for_connection())
 }
 
@@ -1036,7 +1048,8 @@ pub async fn rule_scope_decided(
             ) {
                 return Ok(false);
             }
-            let settings = test_settings::resolve(connection, workspace, &rules::PARAMETERS).await?;
+            let settings =
+                test_settings::resolve(connection, workspace, &rules::PARAMETERS).await?;
             Ok(receipt_decides_under(&receipt, &settings))
         }
         rules::ACCESS_RULE_ID => {

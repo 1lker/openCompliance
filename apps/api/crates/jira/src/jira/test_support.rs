@@ -285,12 +285,8 @@ pub fn access_settings_with_approved(
     granted_statuses: Option<Vec<&str>>,
     lookback_days: Option<u16>,
 ) -> Settings {
-    let mut settings = access_settings_with(
-        project_keys,
-        issue_types,
-        granted_statuses,
-        lookback_days,
-    );
+    let mut settings =
+        access_settings_with(project_keys, issue_types, granted_statuses, lookback_days);
     if let Some(statuses) = approved_statuses {
         let names = statuses.into_iter().map(str::to_owned).collect();
         settings = settings.with_for(

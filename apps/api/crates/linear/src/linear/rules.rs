@@ -1425,10 +1425,7 @@ enum EmergencyPolicy<'a> {
     },
 }
 
-fn matched_emergency_label<'a>(
-    labels: &[String],
-    parameters: &'a Parameters,
-) -> Option<&'a str> {
+fn matched_emergency_label<'a>(labels: &[String], parameters: &'a Parameters) -> Option<&'a str> {
     let configured = parameters.emergency_label.as_deref()?;
     labels
         .iter()
@@ -3053,7 +3050,9 @@ pub fn result(
     } else if assessment.retrospectively_approved > 0 || assessment.emergency_pending > 0 {
         format!(
             "{} of {} sampled Linear issues passed ({} pre-implementation, {} retrospective emergency approval); {} self-approved, {} unapproved, {} approved after implementation, {} awaiting retrospective approval, {} undecided.",
-            assessment.approved.saturating_add(assessment.retrospectively_approved),
+            assessment
+                .approved
+                .saturating_add(assessment.retrospectively_approved),
             assessment.sampled_tickets,
             assessment.approved,
             assessment.retrospectively_approved,

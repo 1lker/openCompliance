@@ -214,7 +214,9 @@ impl Bundle {
             || !settings_recorded(&record.settings)
             || (coverage.reasons.contains(&CoverageReason::SettingNotSet)
                 && record.outcome != Outcome::InsufficientEvidence)
-            || (coverage.reasons.contains(&CoverageReason::OverlappingSettings)
+            || (coverage
+                .reasons
+                .contains(&CoverageReason::OverlappingSettings)
                 && record.outcome != Outcome::InsufficientEvidence)
             || !setting_keys_valid(
                 record.blocking_settings.as_deref(),

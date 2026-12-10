@@ -6016,7 +6016,10 @@ async fn emergency_retrospective_approvals_jsm_live_and_matrix() {
         exact_r.assessment.tickets[0].standing,
         TicketStanding::RetrospectivelyApproved
     );
-    assert_eq!(exact_r.assessment.tickets[0].retrospective_deadline, Some(deadline));
+    assert_eq!(
+        exact_r.assessment.tickets[0].retrospective_deadline,
+        Some(deadline)
+    );
 
     // One second past deadline (`completed_at == deadline + 1s`) fails ApprovedAfterImplementation.
     let late_r = eval_jsm(
@@ -6138,7 +6141,11 @@ async fn emergency_retrospective_approvals_jsm_live_and_matrix() {
         final_decision: ApprovalDecision::Declined,
         created_at: Some(impl_at),
         completed_at: Some(impl_at + ChronoDuration::hours(1)),
-        approvers: vec![approver(APPROVER_ID, "Priya Shah", ApprovalDecision::Declined)],
+        approvers: vec![approver(
+            APPROVER_ID,
+            "Priya Shah",
+            ApprovalDecision::Declined,
+        )],
     };
     let declined_superseded = eval_jsm(
         impl_at + ChronoDuration::hours(4),
@@ -6210,7 +6217,11 @@ async fn emergency_retrospective_approvals_jsm_live_and_matrix() {
         final_decision: ApprovalDecision::Pending,
         created_at: Some(impl_at),
         completed_at: None,
-        approvers: vec![approver(APPROVER_ID, "Priya Shah", ApprovalDecision::Pending)],
+        approvers: vec![approver(
+            APPROVER_ID,
+            "Priya Shah",
+            ApprovalDecision::Pending,
+        )],
     };
     let multi_pending = eval_jsm(
         impl_at + ChronoDuration::hours(4),
@@ -6632,10 +6643,7 @@ fn emergency_retrospective_approvals_jira_software_half_settings_v1_compat_and_6
                 names: vec!["Done".to_owned()],
             },
         )
-        .with(
-            rules::LOOKBACK_DAYS.key,
-            SettingValue::Days { days: 30 },
-        );
+        .with(rules::LOOKBACK_DAYS.key, SettingValue::Days { days: 30 });
     let v1_payload = json!({
         "judged": true,
         "sampledTickets": 1,
@@ -6933,9 +6941,15 @@ async fn access_request_and_change_filters_isolate_tickets_and_skip_remotelink()
     assert_eq!(access.assessment.sampled_tickets, 1);
     assert_eq!(access.assessment.approved, 1);
     assert_eq!(access.assessment.tickets[0].key, "IT-201");
-    assert_eq!(access.assessment.tickets[0].standing, TicketStanding::Approved);
+    assert_eq!(
+        access.assessment.tickets[0].standing,
+        TicketStanding::Approved
+    );
     assert!(access.assessment.tickets[0].linked_pull_requests.is_empty());
-    assert_eq!(collected.receipt.replay().unwrap(), collected.receipt.assessment);
+    assert_eq!(
+        collected.receipt.replay().unwrap(),
+        collected.receipt.assessment
+    );
     assert_eq!(access.replay().unwrap(), access.assessment);
 
     let access_res = rules::access_result(
@@ -6981,7 +6995,8 @@ async fn access_request_and_change_filters_isolate_tickets_and_skip_remotelink()
 }
 
 #[tokio::test]
-async fn access_request_post_grant_approval_fails_even_with_emergency_label_and_replay_invariants() {
+async fn access_request_post_grant_approval_fails_even_with_emergency_label_and_replay_invariants()
+{
     let as_of = Utc::now();
     let created = as_of - ChronoDuration::hours(6);
     let granted_at = as_of - ChronoDuration::hours(4);
@@ -7238,7 +7253,10 @@ async fn access_request_post_grant_approval_fails_even_with_emergency_label_and_
     let legacy_receipt = Receipt::new(empty_inputs.clone(), &unset_settings());
     let mut legacy_json = serde_json::to_value(&legacy_receipt).unwrap();
     assert!(legacy_json.get("accessRequests").is_none());
-    legacy_json.as_object_mut().unwrap().remove("accessRequests");
+    legacy_json
+        .as_object_mut()
+        .unwrap()
+        .remove("accessRequests");
     let decoded_legacy: Receipt = serde_json::from_value(legacy_json).unwrap();
     assert!(decoded_legacy.access_requests.is_none());
     assert!(decoded_legacy.replay().is_ok());

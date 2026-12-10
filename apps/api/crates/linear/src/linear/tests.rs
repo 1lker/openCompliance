@@ -1140,7 +1140,12 @@ async fn unset_overlapping_and_empty_confirmed_labels_settings_behave_accurately
             IMPLEMENTED_STATES.key.to_owned()
         ]
     );
-    assert!(overlap_result.collection().coverage.complete_for_connection());
+    assert!(
+        overlap_result
+            .collection()
+            .coverage
+            .complete_for_connection()
+    );
     assert_eq!(
         verify_portable("northwind", &overlap_result),
         Outcome::InsufficientEvidence
@@ -3722,11 +3727,17 @@ async fn oauth_app_accepts_pre_dec_2023_array_scope_and_rejects_missing_read_or_
         let res = observe(&cfg, &settings, super::deadline()).await;
         assert_eq!(res.failure, None);
         assert!(res.receipt.inputs.queried);
-        assert_eq!(res.receipt.inputs.listing_error, Some(SourceError::ScopeDenied));
+        assert_eq!(
+            res.receipt.inputs.listing_error,
+            Some(SourceError::ScopeDenied)
+        );
         assert_eq!(res.receipt.inputs.missing_scopes, vec!["read"]);
         assert_eq!(res.health.state, HealthState::Degraded);
         assert_eq!(res.health.reason, Some(CoverageReason::MissingPermission));
-        assert_eq!(res.receipt.assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(
+            res.receipt.assessment.outcome,
+            Outcome::InsufficientEvidence
+        );
         assert!(fake_scope.queries().is_empty());
     }
 
@@ -3833,7 +3844,10 @@ async fn oauth_app_refreshes_once_on_mid_run_401_and_fails_closed_when_persisten
     assert_eq!(res3.failure, Some(Failure::TokenRefused));
     assert_eq!(res3.health.state, HealthState::Revoked);
     assert_eq!(res3.health.reason, None);
-    assert_eq!(res3.receipt.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        res3.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
     assert_eq!(
         res3.receipt.assessment.coverage_reasons,
         vec![CoverageReason::SourceUnavailable]
@@ -4849,7 +4863,10 @@ async fn access_request_and_change_filters_isolate_teams_and_skip_attachments() 
     assert_eq!(collected.health.state, HealthState::Verified);
     assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
     assert_eq!(collected.receipt.assessment.sampled_tickets, 1);
-    assert_eq!(collected.receipt.assessment.tickets[0].identifier, "ENG-101");
+    assert_eq!(
+        collected.receipt.assessment.tickets[0].identifier,
+        "ENG-101"
+    );
 
     let access = collected
         .receipt
@@ -4869,7 +4886,10 @@ async fn access_request_and_change_filters_isolate_teams_and_skip_attachments() 
         access.inputs.tickets[0].attachments,
         AttachmentsFetch::NotRequested
     );
-    assert_eq!(collected.receipt.replay().unwrap(), collected.receipt.assessment);
+    assert_eq!(
+        collected.receipt.replay().unwrap(),
+        collected.receipt.assessment
+    );
     assert_eq!(access.replay().unwrap(), access.assessment);
 
     let access_res = rules::access_result(
@@ -4924,7 +4944,10 @@ async fn access_request_private_team_isolation_post_grant_failure_overlap_and_re
         vec![CoverageReason::MissingPermission]
     );
     assert_eq!(col_priv.health.state, HealthState::Degraded);
-    assert_eq!(col_priv.health.reason, Some(CoverageReason::MissingPermission));
+    assert_eq!(
+        col_priv.health.reason,
+        Some(CoverageReason::MissingPermission)
+    );
 
     // 2. Access-only configured keeps health Verified; emergency-labeled access request approved
     //    after Access Granted MUST fail as ApprovedAfterGrant even if change check has emergency
@@ -5004,7 +5027,10 @@ async fn access_request_private_team_isolation_post_grant_failure_overlap_and_re
         access_emg.assessment.tickets[0].standing,
         TicketStanding::ApprovedAfterGrant
     );
-    assert_eq!(access_emg.assessment.tickets_without_approval, vec!["IT-210"]);
+    assert_eq!(
+        access_emg.assessment.tickets_without_approval,
+        vec!["IT-210"]
+    );
     let access_res = rules::access_result(
         "northwind",
         ORGANIZATION,
@@ -5125,7 +5151,10 @@ async fn access_request_private_team_isolation_post_grant_failure_overlap_and_re
     let legacy_receipt = Receipt::new(col_emg.receipt.inputs.clone(), &unset_settings());
     let mut legacy_json = serde_json::to_value(&legacy_receipt).unwrap();
     assert!(legacy_json.get("accessRequests").is_none());
-    legacy_json.as_object_mut().unwrap().remove("accessRequests");
+    legacy_json
+        .as_object_mut()
+        .unwrap()
+        .remove("accessRequests");
     let decoded_legacy: Receipt = serde_json::from_value(legacy_json).unwrap();
     assert!(decoded_legacy.access_requests.is_none());
     assert!(decoded_legacy.replay().is_ok());

@@ -1967,10 +1967,7 @@ struct EmergencyContext<'a> {
     observed_at: DateTime<Utc>,
 }
 
-fn matched_emergency_label<'a>(
-    labels: &[String],
-    parameters: &'a Parameters,
-) -> Option<&'a str> {
+fn matched_emergency_label<'a>(labels: &[String], parameters: &'a Parameters) -> Option<&'a str> {
     let configured = parameters.emergency_label.as_deref()?;
     labels
         .iter()
@@ -2231,9 +2228,7 @@ fn evaluate_jsm_gate_emergency<'a>(
                 }
                 _ => true,
             });
-        if late_supersedes_all_declines
-            && let Some((at, actor)) = latest_late
-        {
+        if late_supersedes_all_declines && let Some((at, actor)) = latest_late {
             return JsmEmergencyGateVerdict::ApprovedAfterImplementation {
                 at,
                 actor,
@@ -4224,7 +4219,8 @@ fn evaluate_access_checked(
             }
         };
 
-        if !has_implemented_status_or_transition(&transitions, &ticket.current_status, &granted_set) {
+        if !has_implemented_status_or_transition(&transitions, &ticket.current_status, &granted_set)
+        {
             continue;
         }
 
@@ -4385,7 +4381,10 @@ fn evaluate_access_checked(
             Some(ApprovalRule::WorkflowStatusTransition) => {
                 if !normalized.has_approved_statuses() {
                     coverage = coverage.and(true, CoverageReason::SettingNotSet);
-                    push_unique(&mut runtime_missing_parameters, ACCESS_APPROVED_STATUSES.key);
+                    push_unique(
+                        &mut runtime_missing_parameters,
+                        ACCESS_APPROVED_STATUSES.key,
+                    );
                     CycleOutcome {
                         standing: TicketStanding::SettingNotSet,
                         approver: None,
@@ -4735,7 +4734,9 @@ pub fn result(
     } else if assessment.retrospectively_approved > 0 || assessment.emergency_pending > 0 {
         format!(
             "{} of {} sampled Jira tickets passed ({} pre-implementation, {} retrospective emergency approval; {} JSM approval record, {} workflow status transition); {} self-approved, {} unapproved, {} approved after implementation, {} awaiting retrospective approval, {} undecided.",
-            assessment.approved.saturating_add(assessment.retrospectively_approved),
+            assessment
+                .approved
+                .saturating_add(assessment.retrospectively_approved),
             assessment.sampled_tickets,
             assessment.approved,
             assessment.retrospectively_approved,

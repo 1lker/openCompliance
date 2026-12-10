@@ -787,9 +787,12 @@ pub async fn collect(
         let mut connection = pool.acquire().await?;
         let change =
             test_settings::resolve(&mut connection, &config.workspace, &rules::PARAMETERS).await?;
-        let access =
-            test_settings::resolve(&mut connection, &config.workspace, &rules::ACCESS_PARAMETERS)
-                .await?;
+        let access = test_settings::resolve(
+            &mut connection,
+            &config.workspace,
+            &rules::ACCESS_PARAMETERS,
+        )
+        .await?;
         RuleSettings { change, access }
     };
     Ok(observe_all(config, &settings, deadline).await)
@@ -834,7 +837,10 @@ pub(crate) fn run_complete(
     access_result: Option<&CheckResult>,
 ) -> bool {
     collected.failure.is_none()
-        && change_result.collection().coverage.complete_for_connection()
+        && change_result
+            .collection()
+            .coverage
+            .complete_for_connection()
         && access_result.is_none_or(|result| result.collection().coverage.complete_for_connection())
 }
 
@@ -961,7 +967,8 @@ pub async fn rule_scope_decided(
             ) {
                 return Ok(false);
             }
-            let settings = test_settings::resolve(connection, workspace, &rules::PARAMETERS).await?;
+            let settings =
+                test_settings::resolve(connection, workspace, &rules::PARAMETERS).await?;
             Ok(receipt.decided_under(&settings))
         }
         rules::ACCESS_RULE_ID => {

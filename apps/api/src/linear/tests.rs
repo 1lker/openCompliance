@@ -916,7 +916,10 @@ async fn overlapping_states_surface_across_connection_catalog_coverage_and_check
     let (status, overlap_conn) = get(&deployment, "/api/connectors/linear", &operator).await;
     assert_eq!(status, StatusCode::OK, "{overlap_conn}");
     assert_eq!(overlap_conn["health"], "configured");
-    assert_eq!(overlap_conn["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(
+        overlap_conn["latestRun"]["outcome"],
+        "insufficient_evidence"
+    );
     assert_eq!(
         overlap_conn["latestRun"]["assessment"]["coverageReasons"],
         json!(["overlapping_settings"])
@@ -988,7 +991,11 @@ async fn overlapping_states_surface_across_connection_catalog_coverage_and_check
         overlap_cov["unreadScopes"][0]["reasons"],
         json!(["overlapping_settings"])
     );
-    assert!(overlap_cov["unreadScopes"][0].get("unsetSettings").is_none());
+    assert!(
+        overlap_cov["unreadScopes"][0]
+            .get("unsetSettings")
+            .is_none()
+    );
     assert_eq!(
         overlap_cov["unreadScopes"][0]["overlappingSettings"],
         expected_overlap_labels
@@ -1006,7 +1013,11 @@ async fn overlapping_states_surface_across_connection_catalog_coverage_and_check
         overlap_check["check"]["source"]["coverageReasons"],
         json!(["overlapping_settings"])
     );
-    assert!(overlap_check["check"]["source"].get("unsetSettings").is_none());
+    assert!(
+        overlap_check["check"]["source"]
+            .get("unsetSettings")
+            .is_none()
+    );
     assert_eq!(
         overlap_check["check"]["source"]["overlappingSettings"],
         expected_overlap_labels
@@ -1347,7 +1358,10 @@ async fn end_to_end_linear_emergency_retrospective_approvals_pending_and_half_se
     assert_eq!(conn["latestRun"]["outcome"], "passed");
     assert_eq!(conn["latestRun"]["assessment"]["sampledTickets"], 2);
     assert_eq!(conn["latestRun"]["assessment"]["approved"], 1);
-    assert_eq!(conn["latestRun"]["assessment"]["retrospectivelyApproved"], 1);
+    assert_eq!(
+        conn["latestRun"]["assessment"]["retrospectivelyApproved"],
+        1
+    );
     assert_eq!(conn["latestRun"]["assessment"]["emergencyPending"], 0);
     assert_eq!(
         conn["latestRun"]["assessment"]["ticketsRetrospectivelyApproved"],
@@ -1397,8 +1411,14 @@ async fn end_to_end_linear_emergency_retrospective_approvals_pending_and_half_se
 
     let (status, pending_conn) = get(&deployment, "/api/connectors/linear", &operator).await;
     assert_eq!(status, StatusCode::OK, "{pending_conn}");
-    assert_eq!(pending_conn["latestRun"]["outcome"], "insufficient_evidence");
-    assert_eq!(pending_conn["latestRun"]["assessment"]["emergencyPending"], 1);
+    assert_eq!(
+        pending_conn["latestRun"]["outcome"],
+        "insufficient_evidence"
+    );
+    assert_eq!(
+        pending_conn["latestRun"]["assessment"]["emergencyPending"],
+        1
+    );
     assert_eq!(
         pending_conn["latestRun"]["assessment"]["tickets"][0]["standing"],
         "emergency_approval_pending"
@@ -1725,7 +1745,10 @@ async fn end_to_end_linear_access_request_check_isolated_from_change_check_and_m
     );
     let access_unset_cov = linear_coverage_for_rule(&deployment, &operator, ACCESS_RULE.id).await;
     assert_eq!(access_unset_cov["covers"], false, "{access_unset_cov}");
-    assert_eq!(access_unset_cov["partialReasons"], json!(["setting_not_set"]));
+    assert_eq!(
+        access_unset_cov["partialReasons"],
+        json!(["setting_not_set"])
+    );
 
     // 2. Configure linear.access-request-approvals -> both checks pass & replay independently!
     for (key, value) in [
@@ -1847,7 +1870,10 @@ async fn end_to_end_linear_access_request_check_isolated_from_change_check_and_m
     let (status, conn_fail) = get(&deployment, "/api/connectors/linear", &operator).await;
     assert_eq!(status, StatusCode::OK, "{conn_fail}");
     assert_eq!(conn_fail["latestRun"]["outcome"], "passed");
-    assert_eq!(conn_fail["latestRun"]["accessRequests"]["outcome"], "failed");
+    assert_eq!(
+        conn_fail["latestRun"]["accessRequests"]["outcome"],
+        "failed"
+    );
     assert_eq!(
         conn_fail["latestRun"]["accessRequests"]["assessment"]["approvedAfterGrant"],
         1

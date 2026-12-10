@@ -262,7 +262,8 @@ END";
 /// `record.record->'overlappingSettings'` (resolved against `record.record->'settings'` labels
 /// when present) for a `connector_check_records` alias named `record` whose `coverage_reasons`
 /// contains `'overlapping_settings'`.
-pub const OVERLAPPING_SETTINGS_SQL: &str = "CASE WHEN 'overlapping_settings' = ANY(record.coverage_reasons)
+pub const OVERLAPPING_SETTINGS_SQL: &str =
+    "CASE WHEN 'overlapping_settings' = ANY(record.coverage_reasons)
     AND jsonb_typeof(record.record->'overlappingSettings') = 'array'
 THEN ARRAY(
     SELECT COALESCE(
@@ -912,10 +913,19 @@ mod tests {
         )
         .with_overlapping_settings(["approved_statuses", "implemented_statuses"]);
         assert_eq!(failed.outcome(), Outcome::Failed);
-        assert_eq!(failed.collection().coverage.state(), CoverageState::Complete);
+        assert_eq!(
+            failed.collection().coverage.state(),
+            CoverageState::Complete
+        );
         assert!(failed.collection().coverage.reasons().is_empty());
         assert!(failed.overlapping_settings().is_empty());
-        assert!(failed.document().unwrap().get("overlappingSettings").is_none());
+        assert!(
+            failed
+                .document()
+                .unwrap()
+                .get("overlappingSettings")
+                .is_none()
+        );
 
         let setting_not_set = Coverage::complete().and(true, CoverageReason::SettingNotSet);
         let wrong_reason = CheckResult::new(
