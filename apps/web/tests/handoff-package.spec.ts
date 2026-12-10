@@ -4,6 +4,7 @@ import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
+import { makeHandoffPreview, routeHandoffPreview } from "./support/handoffPreview";
 import { expectNotSetUp } from "./support/notSetUp";
 import { person } from "./support/people";
 
@@ -74,6 +75,7 @@ async function mockEngagement(
   await page.route(`**/api/audit-engagements/${engagement.id}/exports`, (route) => route.fulfill({
     json: { access, ...history, nextAfter: null },
   }));
+  await routeHandoffPreview(page, engagement.id, makeHandoffPreview(access));
 }
 
 async function openPanel(page: Page) {
@@ -103,9 +105,11 @@ test("lists every exported package with who exported it, when and its digest, be
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
 
+  const exportButton = panel.getByRole("button", { name: "Export package", exact: true });
+  await expect(exportButton).toBeEnabled();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    panel.getByRole("button", { name: "Export package", exact: true }).click(),
+    exportButton.click(),
   ]);
   expect(download.suggestedFilename()).toBe("open-compliance-audit-handoff.zip");
   expect(exports).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId }]);
