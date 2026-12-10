@@ -1083,11 +1083,9 @@ mod tests {
             rule_set(&[
                 "ado-auditing-on",
                 "aws-cloudtrail-all-regions",
-                "aws-cloudtrail-log-protection",
                 "azure-activitylog-diagnostic-setting",
                 "azure-sql-auditing-enabled",
                 "aws-cloudwatch-app-control-event-logging",
-                "aws-cloudwatch-log-group-protection",
                 "azure-monitor-dcr-windows-event-logging",
                 "google-cloud.audit-logs-data-access",
                 "google-cloud.cloud-logging-app-control-events",
@@ -1944,11 +1942,9 @@ mod tests {
         // Excluded manual/non-automatable ISM controls and unautomated E8-CC cross-cutting
         // controls must not be directly mapped by any shipped test.
         let pack = catalogue::find("au-essential-eight", "2023-11-ism-2026.09.4").unwrap();
-        let automated_e8_cc: BTreeSet<&str> = [
-            "ISM-1228", "ISM-1807", "ISM-1808", "ISM-1815", "ISM-1906", "ISM-1907",
-        ]
-        .into_iter()
-        .collect();
+        let automated_e8_cc: BTreeSet<&str> = ["ISM-1228", "ISM-1815", "ISM-1906", "ISM-1907"]
+            .into_iter()
+            .collect();
         let mut forbidden: BTreeSet<&str> =
             ["ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703"]
                 .into_iter()
@@ -1974,7 +1970,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(e8_covered.len(), 49, "{e8_covered:?}");
+        assert_eq!(e8_covered.len(), 47, "{e8_covered:?}");
 
         // Keep requirements.json strictly ordered by rule identifier so each connector's entries
         // remain within its own block for clean merges.
@@ -2004,9 +2000,7 @@ mod tests {
             ),
             (
                 "aws-inspector-scanning-coverage",
-                &[
-                    "ISM-1698", "ISM-1700", "ISM-1701", "ISM-1702", "ISM-1807", "ISM-1808",
-                ],
+                &["ISM-1698", "ISM-1700", "ISM-1701", "ISM-1702"],
             ),
             (
                 "aws-ssm-windows-feature-inventory",
@@ -2104,7 +2098,31 @@ mod tests {
             assert_eq!(actual, want, "{rule}");
             aws_gcp_e8.extend(actual);
         }
-        assert_eq!(aws_gcp_e8.len(), 37, "{aws_gcp_e8:?}");
+        assert_eq!(aws_gcp_e8.len(), 35, "{aws_gcp_e8:?}");
+
+        assert_eq!(
+            direct_codes("aws-security-findings-timely-triage"),
+            codes(&[("au-essential-eight", "ISM-1228")])
+        );
+        assert!(
+            !direct_codes("aws-security-findings-timely-triage")
+                .contains(&("aicpa-soc2-security".to_owned(), "CC7.3".to_owned()))
+        );
+        for log_protection_rule in [
+            "aws-cloudtrail-log-protection",
+            "aws-cloudwatch-log-group-protection",
+        ] {
+            assert_eq!(
+                codes_in(log_protection_rule, "aicpa-soc2-security"),
+                BTreeSet::from(["CC6.1".to_owned()]),
+                "{log_protection_rule}"
+            );
+            assert_eq!(
+                codes_in(log_protection_rule, "eu-nis2"),
+                BTreeSet::from(["CIR-11.3.2".to_owned()]),
+                "{log_protection_rule}"
+            );
+        }
 
         // GCP OS Config inventory does not expose Windows Optional Features like PowerShell 2.0.
         assert!(
@@ -2113,7 +2131,7 @@ mod tests {
         );
 
         // Total tested Essential Eight requirements across AWS, Google Cloud, Azure, Entra ID,
-        // Google Workspace, and existing MFA checks reaches 49 (including 6 automated E8-CC
+        // Google Workspace, and existing MFA checks reaches 47 (including 4 automated E8-CC
         // checks).
         let tested_e8: BTreeSet<String> = SHIPPED
             .iter()
@@ -2121,13 +2139,13 @@ mod tests {
             .filter(|supported| supported.framework == E8)
             .map(|supported| supported.identifier.to_owned())
             .collect();
-        assert_eq!(tested_e8.len(), 49, "{tested_e8:?}");
+        assert_eq!(tested_e8.len(), 47, "{tested_e8:?}");
 
         // Manual-only and out-of-scope controls (ISM-1810, ISM-1582, ISM-1676, ISM-1890,
         // ISM-1703, and unautomated E8-CC controls) remain unmapped.
         for excluded in [
             "ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703", "ISM-0109", "ISM-0123",
-            "ISM-0140", "ISM-1819",
+            "ISM-0140", "ISM-1807", "ISM-1808", "ISM-1819",
         ] {
             assert!(!tested_e8.contains(excluded), "{excluded} must stay manual");
         }
@@ -2269,6 +2287,7 @@ mod tests {
             .map(str::to_owned)
             .collect();
         for rule in [
+            "aws-inspector-scanning-coverage",
             "azure-defender-vulnerability-scanning-coverage",
             "google-cloud.vulnerability-scanning-cadence",
         ] {

@@ -614,7 +614,7 @@
         "file": "tests-aws.json",
         "test": "aws-account-security-contact"
       },
-      "review": "Evidences that an AWS Account Management SECURITY alternate contact is configured with populated fields (and matches approved_security_contacts when configured). Like azure-defender-security-contact, inbound AWS-to-customer security notification routing is pinned to the incident-response starter control rather than directly mapped to ISM-0123 (formal executive/CISO governance responsibility) or shipped compliance controls pending product owner review.",
+      "review": "Evidences that an AWS Account Management SECURITY alternate contact is configured with populated fields (and matches approved_security_contacts when configured). Like azure-defender-security-contact, inbound AWS-to-customer security notification routing is pinned to the incident-response starter control rather than directly mapped to ISM-0123 (formal executive/CISO governance responsibility) or shipped compliance controls.",
       "mappings": []
     },
     {
@@ -1015,14 +1015,13 @@
         "file": "tests-aws.json",
         "test": "aws-cloudtrail-log-protection"
       },
-      "review": "Evidences that active CloudTrail trails enforce log file integrity validation and deliver to non-public versioned S3 buckets protected by Object Lock in COMPLIANCE mode meeting the workspace retention period, with CloudTrail and log-bucket tamper/delete IAM permissions restricted to approved log administrators (ISM-1815, CC6.1, CC7.2, A.8.2, A.8.15, ART-32). For the EU, UK, and Turkish packs, tamper-resistant audit log storage and privileged log-admin access restriction directly evidence KVKK MADDE-12-1, UK GDPR Article 32, NIS2 logging and privileged-access controls (CIR-3.2.1, CIR-11.3.2), and DORA logging and access control (RTS-1774-ART-12, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-34).",
+      "review": "Evidences that active CloudTrail trails enforce log file integrity validation and deliver to non-public versioned S3 buckets protected by Object Lock in COMPLIANCE mode meeting the workspace retention period, with CloudTrail and log-bucket tamper/delete IAM permissions restricted to approved log administrators. Directly evidences Essential Eight ISM-1815, SOC 2 CC6.1 (logical access protection on log stores; CC7.2 stays unmapped because this check verifies log immutability and access restriction rather than anomaly monitoring), ISO/IEC 27001 A.8.2 and A.8.15, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, NIS2 privileged-access restriction (CIR-11.3.2; CIR-3.2.1 stays unmapped because this check verifies log protection rather than event monitoring or detection), and DORA logging and privileged-access protection (RTS-1774-ART-12, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-34).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
           "edition": "2017",
           "requirements": [
-            "CC6.1",
-            "CC7.2"
+            "CC6.1"
           ]
         },
         {
@@ -1058,7 +1057,6 @@
           "framework": "eu-nis2",
           "edition": "2022-2555-2024-2690",
           "requirements": [
-            "CIR-3.2.1",
             "CIR-11.3.2"
           ]
         },
@@ -1119,14 +1117,13 @@
         "file": "tests-aws.json",
         "test": "aws-cloudwatch-log-group-protection"
       },
-      "review": "Evidences that in-scope security CloudWatch Log Groups (configured prefixes and CloudTrail-linked log groups) enforce deletionProtectionEnabled, meet the workspace retention policy, and restrict CloudWatch Logs deletion and deletion-protection modification IAM actions to approved log administrators (ISM-1815, CC6.1, CC7.2, A.8.2, A.8.15, ART-32). For the EU, UK, and Turkish packs, log-group deletion protection and privileged log-admin IAM restriction directly evidence KVKK MADDE-12-1, UK GDPR Article 32, NIS2 logging and privileged-access controls (CIR-3.2.1, CIR-11.3.2), and DORA logging and access control (RTS-1774-ART-12, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-34).",
+      "review": "Evidences that in-scope security CloudWatch Log Groups (configured prefixes and CloudTrail-linked log groups) enforce deletionProtectionEnabled, meet the workspace retention policy, and restrict CloudWatch Logs deletion, retention-weakening, and deletion-protection modification IAM actions to approved log administrators. Directly evidences Essential Eight ISM-1815, SOC 2 CC6.1 (logical access protection on log groups; CC7.2 stays unmapped because this check verifies log immutability and access restriction rather than anomaly monitoring), ISO/IEC 27001 A.8.2 and A.8.15, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, NIS2 privileged-access restriction (CIR-11.3.2; CIR-3.2.1 stays unmapped because this check verifies log protection rather than event monitoring or detection), and DORA logging and privileged-access protection (RTS-1774-ART-12, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-34).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
           "edition": "2017",
           "requirements": [
-            "CC6.1",
-            "CC7.2"
+            "CC6.1"
           ]
         },
         {
@@ -1162,7 +1159,6 @@
           "framework": "eu-nis2",
           "edition": "2022-2555-2024-2690",
           "requirements": [
-            "CIR-3.2.1",
             "CIR-11.3.2"
           ]
         },
@@ -2435,7 +2431,7 @@
         "file": "tests-aws.json",
         "test": "aws-inspector-scanning-coverage"
       },
-      "review": "Evidences that Amazon Inspector actively scans internet-facing EC2 servers, Lambda functions, and continuously rescanned ECR repositories at least every 24 hours and internal EC2 servers at least every 14 days, and inspects ec2Configuration.scanModeState (EC2_HYBRID automatic agentless+agent discovery vs EC2_SSM_AGENT_BASED) for partial automated AWS evidence of ISM-1807 (automated AWS workload asset discovery) and ISM-1808 (AWS-managed CVE vulnerability scanning; Inspector covers AWS EC2/ECR/Lambda workloads and exposes no external DB version timestamp; non-AWS infrastructure remains outside scope). For the EU and UK packs, automated recurring vulnerability scans across servers, containers and serverless workloads directly evidence NIS2 technical vulnerability handling (CIR-6.10.1) and DORA automated vulnerability scanning (RTS-1774-ART-10, RTS-1774-ART-34).",
+      "review": "Evidences that Amazon Inspector actively scans internet-facing EC2 servers, Lambda functions, and continuously rescanned ECR repositories at least every 24 hours and internal EC2 servers at least every 14 days, and inspects ec2Configuration.scanModeState against the optional require_ec2_hybrid_discovery setting. For the EU and UK packs, automated recurring vulnerability scans across servers, containers and serverless workloads directly evidence NIS2 technical vulnerability handling (CIR-6.10.1) and DORA automated vulnerability scanning (RTS-1774-ART-10, RTS-1774-ART-34). Essential Eight cross-cutting controls ISM-1807 and ISM-1808 stay unmapped because the check passes by default under EC2_SSM_AGENT_BASED without automated agentless discovery, ECR/Lambda-only Regions do not verify EC2 scan mode, rule mappings span version 1 receipts, and Amazon Inspector exposes no vulnerability database version or currency timestamp.",
       "mappings": [
         {
           "framework": "au-essential-eight",
@@ -2444,9 +2440,7 @@
             "ISM-1698",
             "ISM-1700",
             "ISM-1701",
-            "ISM-1702",
-            "ISM-1807",
-            "ISM-1808"
+            "ISM-1702"
           ]
         },
         {

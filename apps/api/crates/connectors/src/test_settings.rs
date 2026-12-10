@@ -33,6 +33,14 @@ pub const SUPPORT_DATE_OVERRIDES_KEY: &str = "support_date_overrides";
 /// Parameter key used by ISM-1407 OS release-currency rules for per-workspace N / N-1 overrides.
 pub const RELEASE_CURRENCY_OVERRIDES_KEY: &str = "release_currency_overrides";
 
+/// Parameter key used by `aws-security-findings-timely-triage` for optional Security Hub
+/// `ProductName` filtering.
+pub const SECURITYHUB_THREAT_PRODUCTS_KEY: &str = "securityhub_threat_products";
+
+/// AWS Security Hub `AwsSecurityFindingFilters.ProductName` accepts at most 20 filter items
+/// (<https://docs.aws.amazon.com/securityhub/1.0/APIReference/API_AwsSecurityFindingFilters.html>).
+pub const SECURITYHUB_MAX_PRODUCT_FILTERS: usize = 20;
+
 /// The type of a parameter.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -294,6 +302,8 @@ impl Parameter {
         }
         (self.key != SUPPORT_DATE_OVERRIDES_KEY || valid_override_list(names))
             && (self.key != RELEASE_CURRENCY_OVERRIDES_KEY || valid_currency_override_list(names))
+            && (self.key != SECURITYHUB_THREAT_PRODUCTS_KEY
+                || names.len() <= SECURITYHUB_MAX_PRODUCT_FILTERS)
     }
 }
 
@@ -921,3 +931,65 @@ pub async fn change(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod securityhub_product_filter_tests {
+    use super::*;
+
+    const PRODUCTS: Parameter = Parameter {
+        key: SECURITYHUB_THREAT_PRODUCTS_KEY,
+        label: "Security Hub threat products",
+        description: "Optional Security Hub ProductName allowlist.",
+        kind: Kind::Names,
+        default: None,
+        valid_name: any_name,
+        name_hint: "GuardDuty",
+        ignore_case: false,
+    };
+
+    const OTHER_NAMES: Parameter = Parameter {
+        key: "other_names",
+        label: "Other names",
+        description: "Unrelated Names parameter.",
+        kind: Kind::Names,
+        default: None,
+        valid_name: any_name,
+        name_hint: "name",
+        ignore_case: false,
+    };
+
+    #[test]
+    fn securityhub_threat_products_caps_at_twenty_items_while_other_names_do_not() {
+        let twenty = Value::Names {
+            names: (1..=SECURITYHUB_MAX_PRODUCT_FILTERS)
+                .map(|i| format!("Product-{i:02}"))
+                .collect(),
+        };
+        let twenty_one = Value::Names {
+            names: (1..=SECURITYHUB_MAX_PRODUCT_FILTERS + 1)
+                .map(|i| format!("Product-{i:02}"))
+                .collect(),
+        };
+        let twenty_one_with_duplicate = Value::Names {
+            names: std::iter::once("Product-01".to_owned())
+                .chain((1..=SECURITYHUB_MAX_PRODUCT_FILTERS).map(|i| format!("Product-{i:02}")))
+                .collect(),
+        };
+
+        assert!(PRODUCTS.accepts(&Value::Names { names: Vec::new() }));
+        assert!(PRODUCTS.accepts(&twenty));
+        assert!(!PRODUCTS.accepts(&twenty_one));
+        assert!(!PRODUCTS.accepts(&twenty_one_with_duplicate));
+
+        assert!(PRODUCTS.accepts(&PRODUCTS.normalized(twenty.clone())));
+        assert!(!PRODUCTS.accepts(&PRODUCTS.normalized(twenty_one.clone())));
+        let params = [PRODUCTS];
+        let conforming = Settings::defaults(&params).with_for(&params, PRODUCTS.key, twenty);
+        assert!(conforming.conforms(&params));
+        let over_limit =
+            Settings::defaults(&params).with_for(&params, PRODUCTS.key, twenty_one.clone());
+        assert!(!over_limit.conforms(&params));
+
+        assert!(OTHER_NAMES.accepts(&twenty_one));
+    }
+}
