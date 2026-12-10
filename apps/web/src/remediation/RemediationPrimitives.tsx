@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
@@ -75,15 +74,6 @@ export function RemediationTimeline({
           Recorded state changes, newest first.
         </Text>
       </TightStack>
-
-      {historyTruncated && (
-        <Banner
-          status="info"
-          isDismissable
-          title="Showing the latest 30 remediation history entries"
-          description="Earlier assignment events remain retained in the workspace audit database."
-        />
-      )}
 
       <DividerRows as="ol" kind="log" aria-labelledby={headingId}>
         {entries.map((entry) => {

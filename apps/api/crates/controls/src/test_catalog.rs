@@ -378,6 +378,9 @@ pub const SHIPPED: &[CatalogRule] = &[
     aws::CATALOG_CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
     aws::CATALOG_S3_OBJECT_LOCK_COMPLIANCE,
     aws::CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    aws::CATALOG_IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
+    aws::CATALOG_IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+    aws::CATALOG_IDENTITY_CENTER_SESSION_DURATION,
     entra::CATALOG,
     entra::ESSENTIAL_EIGHT_CATALOG[0],
     entra::ESSENTIAL_EIGHT_CATALOG[1],
@@ -713,6 +716,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(kandji::rules::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
         .chain(aws::PARAMETERS)
+        .chain(aws::IDENTITY_CENTER_PARAMETERS)
         .chain(gcp::PARAMETERS)
         .chain(azure::PARAMETERS)
         .chain(jumpcloud_connector::rules::PARAMETERS)
@@ -736,6 +740,7 @@ pub fn parameters(rule_id: &str) -> Option<RuleParameters> {
 pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
     aws::PARAMETER_INPUTS
         .iter()
+        .chain(aws::IDENTITY_CENTER_PARAMETER_INPUTS)
         .chain(gcp::PARAMETER_INPUTS)
         .chain(azure::PARAMETER_INPUTS)
         .chain(entra::PARAMETER_INPUTS)
@@ -792,6 +797,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(kandji::rules::JUDGES)
         .chain(github_tests::rules::JUDGES)
         .chain(aws::JUDGES)
+        .chain(aws::IDENTITY_CENTER_JUDGES)
         .chain(gcp::JUDGES)
         .chain(azure::JUDGES)
         .chain(azure::HISTORICAL_JUDGES)
