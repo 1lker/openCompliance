@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { DateText } from "../DateText";
 import { formatLateness } from "../format";
 import { formOf, StatusMark, UNKNOWN_STATUS, type StatusTextSize } from "./StatusMark";
+import "../ui.css";
 
 /** The server computes the state against its clock; the web only renders it. */
 export type TimeState =
@@ -21,27 +22,40 @@ export const DEFAULT_NO_DATE_TEXT = "No due date";
 
 type TimeForm = {
   form: "plain" | "attention";
-  text: (date: ReactNode, prefix: string | undefined) => ReactNode;
+  parts: (date: ReactNode, prefix: string | undefined) => ReactNode[];
 };
 
 const lead = (prefix: string | undefined) => (prefix ? `${prefix} ` : "");
 
 /** A date that is still ahead or merely recorded is plain with a clock; a missed one asks for attention. */
 const TIME_FORMS: Record<Exclude<TimeState, "none">, TimeForm> = {
-  due_soon: { form: "plain", text: (date) => <>Due {date}</> },
-  waiting: { form: "plain", text: (date) => <>Waiting since {date}</> },
-  expiring: { form: "plain", text: (date) => <>Expires {date}</> },
-  period_ended: { form: "plain", text: (date) => <>Period ended {date}</> },
-  in_period: { form: "plain", text: (date, prefix) => <>{lead(prefix)}{date} · in period</> },
-  overdue: { form: "attention", text: (date) => <>Overdue · due {date}</> },
-  expired: { form: "attention", text: (date) => <>Expired {date}</> },
-  stale: { form: "attention", text: (date) => <>Stale · collected {date}</> },
-  outside_period: { form: "attention", text: (date, prefix) => <>{lead(prefix)}{date} · outside period</> },
+  due_soon: { form: "plain", parts: (date) => [<>Due {date}</>] },
+  waiting: { form: "plain", parts: (date) => [<>Waiting since {date}</>] },
+  expiring: { form: "plain", parts: (date) => [<>Expires {date}</>] },
+  period_ended: { form: "plain", parts: (date) => [<>Period ended {date}</>] },
+  in_period: { form: "plain", parts: (date, prefix) => [<>{lead(prefix)}{date}</>, "in period"] },
+  overdue: { form: "attention", parts: (date) => ["Overdue", <>due {date}</>] },
+  expired: { form: "attention", parts: (date) => [<>Expired {date}</>] },
+  stale: { form: "attention", parts: (date) => ["Stale", <>collected {date}</>] },
+  outside_period: { form: "attention", parts: (date, prefix) => [<>{lead(prefix)}{date}</>, "outside period"] },
 };
+
+function DueParts({ parts }: { parts: readonly ReactNode[] }) {
+  return (
+    <span className="oc-facts-line">
+      {parts.map((part, index) => (
+        <span key={index} className="oc-fact">
+          {index > 0 && <span className="oc-fact-mark" aria-hidden="true">{" · "}</span>}
+          {part}
+        </span>
+      ))}
+    </span>
+  );
+}
 
 /**
  * A governing date with its time state: "Overdue · due 28 Nov 2026". With no
- * state the date stands alone, optionally led by a word ("Expires 14 Jan 2027").
+ * state the date reads plain with a clock, optionally led by a word ("Expires 14 Jan 2027").
  * `asOf` is the server's clock; with it an overdue item also says how far behind.
  */
 export function DueText({
@@ -62,17 +76,21 @@ export function DueText({
   if (!date) return <Text type={size} color="secondary">{noDateText}</Text>;
   if (state === "none") {
     return (
-      <Text type={size}>
-        {lead(prefix)}
-        <DateText value={date} />
-      </Text>
+      <StatusMark
+        form="plain"
+        icon="clock"
+        label={<>{lead(prefix)}<DateText value={date} /></>}
+        size={size}
+      />
     );
   }
   const timeForm = formOf<TimeForm, null>(TIME_FORMS, state, null);
   if (!timeForm) return <StatusMark {...UNKNOWN_STATUS} size={size} />;
-  const { form, text } = timeForm;
+  const { form, parts } = timeForm;
   const lateness = state === "overdue" && asOf ? formatLateness(date, asOf) : null;
-  const label = <>{text(<DateText value={date} />, prefix)}{lateness ? ` · ${lateness}` : ""}</>;
+  const items = parts(<DateText value={date} />, prefix);
+  if (lateness) items.push(lateness);
+  const label = items.length > 1 ? <DueParts parts={items} /> : items[0];
   return form === "plain"
     ? <StatusMark form="plain" icon="clock" label={label} size={size} />
     : <StatusMark form="attention" label={label} size={size} />;

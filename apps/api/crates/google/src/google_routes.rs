@@ -8,7 +8,7 @@ use std::{io, sync::Arc};
 use axum::{
     Extension, Form, Json,
     extract::{Query, State},
-    http::{HeaderMap, header},
+    http::{HeaderMap, StatusCode, header},
     response::{Html, IntoResponse, Redirect, Response},
 };
 use oauth2::{AuthorizationCode, ClientSecret, CsrfToken, PkceCodeChallenge, PkceCodeVerifier};
@@ -479,16 +479,35 @@ pub struct GoogleLatestRun {
     health: HealthState,
 }
 
+/// Back to the Google Workspace screen, naming why the consent did not finish.
+fn consent_refused(reason: &str) -> Response {
+    Redirect::to(&format!("{SCREEN}?{CONSENT_ERROR}={reason}")).into_response()
+}
+
 /// The guard's refusal of the consent's completion, which the browser submits as a page: back to
 /// the Google Workspace screen with what stopped it.
 pub fn consent_not_allowed(refusal: Refusal) -> Response {
-    let reason = match refusal.cause() {
+    consent_refused(match refusal.cause() {
         Cause::SessionEnded => "google_session_ended",
         Cause::RoleNotAllowed => "google_role_not_allowed",
         Cause::OriginNotAllowed => "google_origin_refused",
         Cause::Unavailable => "google_not_connected",
-    };
-    Redirect::to(&format!("{SCREEN}?{CONSENT_ERROR}={reason}")).into_response()
+    })
+}
+
+/// Maps a completion handler error to the static reason shown on the Google Workspace screen.
+fn consent_error_reason(error: &AppError) -> &'static str {
+    if error.status() == StatusCode::UNAUTHORIZED {
+        return "google_session_ended";
+    }
+    match error.code() {
+        ErrorCode::RoleNotAllowed => "google_role_not_allowed",
+        ErrorCode::OriginNotAllowed => "google_origin_refused",
+        ErrorCode::InvalidGoogleConsent => "invalid_google_consent",
+        ErrorCode::GoogleExchangeFailed => "google_exchange_failed",
+        ErrorCode::ConnectorDisconnected => "google_disconnected",
+        _ => "google_not_connected",
+    }
 }
 
 #[utoipa::path(post,path="/api/connectors/google-workspace/complete",operation_id="completeGoogleWorkspaceConsent",
@@ -500,8 +519,25 @@ pub async fn complete(
     headers: HeaderMap,
     Form(input): Form<Callback>,
 ) -> Result<Response, AppError> {
+    // The consent page's form is a page the browser submits: it goes back to the screen, which
+    // reads the run it just saved or shows why the consent did not finish.
+    let is_browser = browser_page(&headers);
+    match complete_run(&state, config, &headers, input).await {
+        Ok(_) if is_browser => Ok(Redirect::to(SCREEN).into_response()),
+        Ok(run) => Ok(Json(run).into_response()),
+        Err(error) if is_browser => Ok(consent_refused(consent_error_reason(&error))),
+        Err(error) => Err(error),
+    }
+}
+
+async fn complete_run(
+    state: &AppState,
+    config: Option<Extension<Arc<Config>>>,
+    headers: &HeaderMap,
+    input: Callback,
+) -> Result<GoogleRun, AppError> {
     let (config, member, verifier, connector_changed_at) =
-        consume(&state, config, &headers, &input).await?;
+        consume(state, config, headers, &input).await?;
     let grant = config
         .oauth
         .exchange(
@@ -552,7 +588,7 @@ pub async fn complete(
         .await;
     let alert_center = config.collect_alert_center().await;
 
-    let (mut tx, current) = access::guard(&state, &headers).await?;
+    let (mut tx, current) = access::guard(state, headers).await?;
     if current.workspace_id != member.workspace_id || current.member_id != member.member_id {
         return Err(hidden());
     }
@@ -576,7 +612,7 @@ pub async fn complete(
     {
         return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     }
-    lock_session(&state, &headers, &mut tx).await?;
+    lock_session(state, headers, &mut tx).await?;
     // Acquire L3(S, CR) -> L3(S, PR) and perform ALL `checks` (CR.0) writes (`record_tests` +
     // admin check) and `google_admin_accounts` (PR.2) writes strictly BEFORE any `access_events`
     // (`CONSENTED` / `COLLECTED`, L3(S, AL)) insert per `open_compliance_audit::evidence_retention::engine`.
@@ -638,25 +674,20 @@ pub async fn complete(
     .await
     .map_err(record_failure)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    // The consent page's form is a page the browser submits: it goes back to the screen, which
-    // reads the run it just saved.
-    if browser_page(&headers) {
-        return Ok(Redirect::to(SCREEN).into_response());
-    }
-    Ok(Json(GoogleRun {
+    Ok(GoogleRun {
         id: recorded.id.to_string(),
         receipt: recorded.receipt,
         check_id: recorded.check_id,
     })
-    .into_response())
 }
 
 /// Whether the request is a page the browser navigates to, which asks for HTML first.
 fn browser_page(headers: &HeaderMap) -> bool {
     headers
-        .get(header::ACCEPT)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|accept| accept.contains("text/html"))
+        .get_all(header::ACCEPT)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .any(|accept| accept.to_ascii_lowercase().contains("text/html"))
 }
 
 fn record_failure(error: collect::RecordError) -> AppError {

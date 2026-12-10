@@ -227,6 +227,7 @@ test.describe("statuses", () => {
     "time-2": "attention",
     "time-3": "attention",
     "time-4": "plain",
+    "time-5": "plain",
     "time-10": "plain",
   };
 
@@ -321,7 +322,7 @@ test.describe("statuses", () => {
     }
 
     const plain = page.getByTestId("time-5");
-    await expect(plain.locator("svg")).toHaveCount(0);
+    await expect(plain.locator('[data-status-form="plain"] svg')).toHaveCount(1);
     await expect(plain.locator('time[datetime="2027-01-14"]')).toHaveCount(1);
 
     const missing = page.getByTestId("time-6");
