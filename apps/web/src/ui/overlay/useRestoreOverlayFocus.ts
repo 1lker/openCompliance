@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import {
   ACTIVE_MODAL_SELECTOR,
   DRAWER_CLOSING_ATTR,
@@ -197,6 +197,26 @@ export function useRestoreOverlayFocus(
       }
     };
   }, [restore]);
+
+  useLayoutEffect(() => {
+    if (isOpen) {
+      wasOpenRef.current = true;
+      pendingRestoreRef.current = false;
+      return;
+    }
+    if (!wasOpenRef.current) return;
+
+    const ownDialog = ownDialogRefLatest.current?.current ?? null;
+    const isDialogClosedForFocus =
+      ownDialog instanceof HTMLDialogElement
+      && (!isDialogElementOpen(ownDialog)
+        || (ownDialog.getAttribute(DIALOG_CLOSING_ATTR) === "true" && !ownDialog.open));
+    if (isDialogClosedForFocus) {
+      wasOpenRef.current = false;
+      pendingRestoreRef.current = false;
+      restore();
+    }
+  }, [isOpen, restore]);
 
   useEffect(() => {
     const wasOpen = wasOpenRef.current;

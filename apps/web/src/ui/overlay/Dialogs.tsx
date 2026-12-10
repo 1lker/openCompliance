@@ -24,39 +24,90 @@ import {
   OverlayPresenceReset,
   useOverlayPresence,
   useRetainedWhileOpen,
+  type OverlayPresenceRegistry,
 } from "./OverlayPresence";
 import { useDialogExitTransition } from "./useDialogExitTransition";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 
 const DIALOG_WIDTH = 480;
 
-/** Tracks `<dialog>` elements already claimed by mounted `ConfirmDialog` instances. */
-const claimedAlertDialogs = new Set<HTMLDialogElement>();
+function useManagedDialog(
+  effectiveOpen: boolean,
+  presence: OverlayPresenceRegistry | null,
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>,
+): {
+  renderedOpen: boolean;
+  isClosing: boolean;
+  setDialogNode: (dialog: HTMLDialogElement | null) => void;
+} {
+  const dialogElRef = useRef<HTMLDialogElement | null>(null);
+  const registeredDialogRef = useRef<HTMLDialogElement | null>(null);
+  const lastRegisteredDialogRef = useRef<HTMLDialogElement | null>(null);
+  const renderedOpenRef = useRef(effectiveOpen);
 
-function findAlertDialogElement(
-  anchor: HTMLElement | null,
-  expectedTitle: string,
-): HTMLDialogElement | null {
-  const sibling = anchor?.nextElementSibling;
-  if (sibling instanceof HTMLDialogElement) return sibling;
-  const nested = sibling?.querySelector<HTMLDialogElement>("dialog") ?? null;
-  if (nested) return nested;
+  const handleExited = useCallback(() => {
+    const dialog = lastRegisteredDialogRef.current ?? dialogElRef.current;
+    lastRegisteredDialogRef.current = null;
+    presence?.notifyClosed(dialog);
+  }, [presence]);
 
-  if (typeof document === "undefined") return null;
-  const openAlerts = Array.from(
-    document.querySelectorAll<HTMLDialogElement>('dialog[role="alertdialog"][open], dialog.astryx-alert-dialog[open]'),
-  );
-  for (let i = openAlerts.length - 1; i >= 0; i -= 1) {
-    const candidate = openAlerts[i];
-    if (!candidate || claimedAlertDialogs.has(candidate)) continue;
-    const heading = candidate.querySelector("h1, h2, h3");
-    if (heading?.textContent?.trim() === expectedTitle.trim()) return candidate;
-  }
-  for (let i = openAlerts.length - 1; i >= 0; i -= 1) {
-    const candidate = openAlerts[i];
-    if (candidate && !claimedAlertDialogs.has(candidate)) return candidate;
-  }
-  return null;
+  const { renderedOpen, isClosing } = useDialogExitTransition(effectiveOpen, dialogElRef, handleExited);
+  renderedOpenRef.current = renderedOpen;
+  useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
+
+  const setDialogNode = useCallback((dialog: HTMLDialogElement | null) => {
+    const previous = dialogElRef.current;
+    if (previous && previous !== dialog && registeredDialogRef.current === previous) {
+      presence?.unregisterDialog(previous);
+      registeredDialogRef.current = null;
+    }
+    dialogElRef.current = dialog;
+    if (dialog && renderedOpenRef.current && registeredDialogRef.current !== dialog) {
+      if (registeredDialogRef.current) {
+        presence?.unregisterDialog(registeredDialogRef.current);
+      }
+      if (presence) {
+        presence.registerDialog(dialog, { managedExit: true });
+        registeredDialogRef.current = dialog;
+        lastRegisteredDialogRef.current = dialog;
+      }
+    }
+  }, [presence]);
+
+  useLayoutEffect(() => {
+    const registered = registeredDialogRef.current;
+    if (!renderedOpen) {
+      if (registered) {
+        presence?.unregisterDialog(registered);
+        registeredDialogRef.current = null;
+      }
+      return;
+    }
+    const dialog = dialogElRef.current;
+    if (dialog && dialog !== registered) {
+      if (registered) {
+        presence?.unregisterDialog(registered);
+      }
+      if (presence) {
+        presence.registerDialog(dialog, { managedExit: true });
+        registeredDialogRef.current = dialog;
+        lastRegisteredDialogRef.current = dialog;
+      }
+    }
+  }, [renderedOpen, presence]);
+
+  useEffect(() => {
+    return () => {
+      const dialog = registeredDialogRef.current ?? lastRegisteredDialogRef.current;
+      if (dialog) {
+        presence?.unregisterDialog(dialog);
+      }
+      registeredDialogRef.current = null;
+      lastRegisteredDialogRef.current = null;
+    };
+  }, [presence]);
+
+  return { renderedOpen, isClosing, setDialogNode };
 }
 
 export type FormDialogProps = {
@@ -112,43 +163,11 @@ export function FormDialog({
   children,
 }: FormDialogProps) {
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
-  const dialogElRef = useRef<HTMLDialogElement | null>(null);
-  const lastRegisteredDialogRef = useRef<HTMLDialogElement | null>(null);
-  const handleExited = useCallback(() => {
-    const dialog = dialogElRef.current ?? lastRegisteredDialogRef.current;
-    lastRegisteredDialogRef.current = null;
-    presence?.notifyClosed(dialog);
-  }, [presence]);
-  const { renderedOpen, isClosing } = useDialogExitTransition(effectiveOpen, dialogElRef, handleExited);
-  useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
-
-  const syncDialogFromNode = useCallback((node: HTMLElement | null) => {
-    const previous = dialogElRef.current;
-    const dialog = node?.closest<HTMLDialogElement>("dialog") ?? null;
-    if (previous && previous !== dialog) {
-      presence?.unregisterDialog(previous);
-    }
-    dialogElRef.current = dialog;
-    if (dialog) {
-      lastRegisteredDialogRef.current = dialog;
-      presence?.registerDialog(dialog, { managedExit: true });
-    }
-  }, [presence]);
-
-  const setFormNode = useCallback((node: HTMLFormElement | null) => {
-    if (formRef) formRef.current = node;
-    syncDialogFromNode(node);
-  }, [formRef, syncDialogFromNode]);
-
-  useEffect(() => {
-    return () => {
-      const dialog = dialogElRef.current ?? lastRegisteredDialogRef.current;
-      if (dialog) {
-        presence?.unregisterDialog(dialog);
-      }
-      lastRegisteredDialogRef.current = null;
-    };
-  }, [presence]);
+  const { renderedOpen, isClosing, setDialogNode } = useManagedDialog(
+    effectiveOpen,
+    presence,
+    returnFocusFallbackRef,
+  );
 
   const retained = useRetainedWhileOpen(
     effectiveOpen,
@@ -224,12 +243,12 @@ export function FormDialog({
   );
 
   return (
-    <Dialog isOpen={renderedOpen} onOpenChange={close} purpose="form" width={DIALOG_WIDTH}>
+    <Dialog ref={setDialogNode} isOpen={effectiveOpen} onOpenChange={close} purpose="form" width={DIALOG_WIDTH}>
       {renderedOpen ? (
         retained.hasSubmit ? (
           <form
             className="oc-dialog-form"
-            ref={setFormNode}
+            ref={formRef}
             aria-label={retained.formAriaLabel}
             onSubmit={handleSubmit}
             noValidate
@@ -237,7 +256,7 @@ export function FormDialog({
             {layout}
           </form>
         ) : (
-          <div className="oc-dialog-form" ref={syncDialogFromNode}>{layout}</div>
+          <div className="oc-dialog-form">{layout}</div>
         )
       ) : null}
     </Dialog>
@@ -279,16 +298,11 @@ export function ConfirmDialog({
   onConfirm,
 }: ConfirmDialogProps) {
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
-  const anchorRef = useRef<HTMLSpanElement | null>(null);
-  const dialogElRef = useRef<HTMLDialogElement | null>(null);
-  const lastRegisteredDialogRef = useRef<HTMLDialogElement | null>(null);
-
-  const handleExited = useCallback(() => {
-    const dialog = dialogElRef.current ?? lastRegisteredDialogRef.current;
-    lastRegisteredDialogRef.current = null;
-    presence?.notifyClosed(dialog);
-  }, [presence]);
-  const { renderedOpen, isClosing } = useDialogExitTransition(effectiveOpen, dialogElRef, handleExited);
+  const { renderedOpen, isClosing, setDialogNode } = useManagedDialog(
+    effectiveOpen,
+    presence,
+    returnFocusFallbackRef,
+  );
 
   const retained = useRetainedWhileOpen(
     effectiveOpen,
@@ -296,60 +310,19 @@ export function ConfirmDialog({
     renderedOpen,
   );
 
-  useLayoutEffect(() => {
-    if (!renderedOpen) {
-      if (dialogElRef.current) {
-        claimedAlertDialogs.delete(dialogElRef.current);
-        presence?.unregisterDialog(dialogElRef.current);
-        dialogElRef.current = null;
-      }
-      return;
-    }
-    const existing = dialogElRef.current;
-    const dialog = existing && existing.isConnected
-      ? existing
-      : findAlertDialogElement(anchorRef.current, retained.title);
-    if (dialog && dialog !== existing) {
-      if (existing) {
-        claimedAlertDialogs.delete(existing);
-        presence?.unregisterDialog(existing);
-      }
-      claimedAlertDialogs.add(dialog);
-      dialogElRef.current = dialog;
-      lastRegisteredDialogRef.current = dialog;
-      presence?.registerDialog(dialog, { managedExit: true });
-    }
-  }, [renderedOpen, retained.title, presence]);
-
-  useEffect(() => {
-    return () => {
-      const dialog = dialogElRef.current ?? lastRegisteredDialogRef.current;
-      if (dialog) {
-        claimedAlertDialogs.delete(dialog);
-        presence?.unregisterDialog(dialog);
-      }
-      dialogElRef.current = null;
-      lastRegisteredDialogRef.current = null;
-    };
-  }, [presence]);
-
-  useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
-
   const alertNode = (
-    <>
-      <span ref={anchorRef} hidden />
-      <AlertDialog
-        isOpen={renderedOpen}
-        onOpenChange={(open) => { if (!open && !isBusy && !isClosing) onClose(); }}
-        title={retained.title}
-        description={retained.error ? `${retained.error} ${retained.description}` : retained.description}
-        actionLabel={retained.actionLabel}
-        actionVariant={retained.actionVariant}
-        cancelLabel={retained.cancelLabel}
-        isActionLoading={isBusy}
-        onAction={() => { if (!isClosing) onConfirm(); }}
-      />
-    </>
+    <AlertDialog
+      ref={setDialogNode}
+      isOpen={effectiveOpen}
+      onOpenChange={(open) => { if (!open && !isBusy && !isClosing) onClose(); }}
+      title={retained.title}
+      description={retained.error ? `${retained.error} ${retained.description}` : retained.description}
+      actionLabel={retained.actionLabel}
+      actionVariant={retained.actionVariant}
+      cancelLabel={retained.cancelLabel}
+      isActionLoading={isBusy}
+      onAction={() => { if (!isClosing) onConfirm(); }}
+    />
   );
 
   const portalTarget = getOverlayPortalContainer();
@@ -472,38 +445,11 @@ export function InfoDialog({
   children,
 }: InfoDialogProps) {
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
-  const dialogElRef = useRef<HTMLDialogElement | null>(null);
-  const lastRegisteredDialogRef = useRef<HTMLDialogElement | null>(null);
-  const handleExited = useCallback(() => {
-    const dialog = dialogElRef.current ?? lastRegisteredDialogRef.current;
-    lastRegisteredDialogRef.current = null;
-    presence?.notifyClosed(dialog);
-  }, [presence]);
-  const { renderedOpen, isClosing } = useDialogExitTransition(effectiveOpen, dialogElRef, handleExited);
-  useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
-
-  const setContentNode = useCallback((node: HTMLElement | null) => {
-    const previous = dialogElRef.current;
-    const dialog = node?.closest<HTMLDialogElement>("dialog") ?? null;
-    if (previous && previous !== dialog) {
-      presence?.unregisterDialog(previous);
-    }
-    dialogElRef.current = dialog;
-    if (dialog) {
-      lastRegisteredDialogRef.current = dialog;
-      presence?.registerDialog(dialog, { managedExit: true });
-    }
-  }, [presence]);
-
-  useEffect(() => {
-    return () => {
-      const dialog = dialogElRef.current ?? lastRegisteredDialogRef.current;
-      if (dialog) {
-        presence?.unregisterDialog(dialog);
-      }
-      lastRegisteredDialogRef.current = null;
-    };
-  }, [presence]);
+  const { renderedOpen, isClosing, setDialogNode } = useManagedDialog(
+    effectiveOpen,
+    presence,
+    returnFocusFallbackRef,
+  );
 
   const retained = useRetainedWhileOpen(
     effectiveOpen,
@@ -514,7 +460,7 @@ export function InfoDialog({
   const close = (open: boolean) => { if (!open && !isClosing) onClose(); };
 
   const infoNode = (
-    <Dialog isOpen={renderedOpen} onOpenChange={close} purpose={retained.purpose} width={DIALOG_WIDTH}>
+    <Dialog ref={setDialogNode} isOpen={effectiveOpen} onOpenChange={close} purpose={retained.purpose} width={DIALOG_WIDTH}>
       {renderedOpen ? (
         <OverlayPresenceReset>
           <Layout
@@ -528,7 +474,7 @@ export function InfoDialog({
             )}
             content={(
               <LayoutContent>
-                <VStack ref={setContentNode} gap={4}>{retained.children}</VStack>
+                <VStack gap={4}>{retained.children}</VStack>
               </LayoutContent>
             )}
             footer={(

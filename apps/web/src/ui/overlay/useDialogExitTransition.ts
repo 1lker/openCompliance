@@ -6,13 +6,15 @@ const DIALOG_EXIT_ANIMATION = "oc-dialog-exit";
 
 /**
  * Gives Astryx's native `<Dialog>` and `<AlertDialog>` a consistent exit animation on desktop using
- * Astryx's `--duration-exit` and `--ease-exit` tokens (`motion.css`). Astryx calls `dialog.close()`
- * synchronously when `isOpen` flips `false`, so this hook holds `renderedOpen = true` until
- * `oc-dialog-exit` finishes. While closing, it immediately promotes the `<dialog>` from modal
- * (`showModal()`) to a non-modal top-layer popover (`popover="manual"` + `showPopover()`) with
- * `inert = true` so the exit fade plays in the top layer with `::backdrop` without keeping the page
- * or parent drawer behind it inert (so caller `.focus()` calls, clicks, and Escape work on frame 0).
- * Under `prefers-reduced-motion: reduce`, closes immediately with no animation.
+ * Astryx's `--duration-exit` and `--ease-exit` tokens (`motion.css`). Callers pass the real `isOpen`
+ * directly to `<Dialog>` / `<AlertDialog>` so Astryx tears down its `layerStack` Escape dismissal,
+ * focus containment, modal outlet, and scroll lock on frame 0, while this hook holds
+ * `renderedOpen = true` until `oc-dialog-exit` finishes. While closing, it immediately promotes the
+ * `<dialog>` from modal (`showModal()`) to a non-modal top-layer popover (`popover="manual"` +
+ * `showPopover()`) with preserved open `display` and `inert = true` so the exit fade plays in the
+ * top layer with `::backdrop` without keeping the page or parent drawer behind it inert (so caller
+ * `.focus()` calls, clicks, and Escape work on frame 0). Under `prefers-reduced-motion: reduce`,
+ * closes immediately with no animation.
  */
 export function useDialogExitTransition(
   isOpen: boolean,
@@ -21,8 +23,7 @@ export function useDialogExitTransition(
 ): { renderedOpen: boolean; isClosing: boolean } {
   const [renderedOpen, setRenderedOpen] = useState(isOpen);
   const [isClosing, setIsClosing] = useState(false);
-  const isOpenRef = useRef(isOpen);
-  isOpenRef.current = isOpen;
+  const openDisplayRef = useRef("flex");
   const onExitedRef = useRef(onExited);
   onExitedRef.current = onExited;
   const pendingExitRef = useRef(false);
@@ -51,15 +52,37 @@ export function useDialogExitTransition(
     }
   }, [isOpen, renderedOpen, isClosing]);
 
-  useLayoutEffect(() => {
-    if (!isClosing) {
-      const dialog = dialogRef.current;
-      if (dialog) {
-        dialog.removeAttribute(DIALOG_CLOSING_ATTR);
-        dialog.inert = false;
+  useEffect(() => {
+    if (!isOpen) return;
+    const dialog = dialogRef.current;
+    if (!dialog || !dialog.isConnected) return;
+    if (!dialog.open) {
+      try {
+        dialog.showModal();
+      } catch {
+        // Ignore if Astryx or the browser cannot open this dialog modally right now.
       }
     }
-  }, [isClosing, dialogRef]);
+    const display = window.getComputedStyle(dialog).display;
+    if (display && display !== "none") {
+      openDisplayRef.current = display;
+    }
+  }, [isOpen, dialogRef]);
+
+  useLayoutEffect(() => {
+    if (isClosing) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (!isOpen && dialog.open) {
+      try {
+        dialog.close();
+      } catch {
+        // Ignore if already closed or detached.
+      }
+    }
+    dialog.removeAttribute(DIALOG_CLOSING_ATTR);
+    dialog.inert = false;
+  }, [isOpen, isClosing, dialogRef]);
 
   useLayoutEffect(() => {
     if (!isClosing) return;
@@ -84,14 +107,17 @@ export function useDialogExitTransition(
     const prevPopover = dialog.getAttribute("popover");
     const prevInlineDisplay = dialog.style.display;
     const computedDisplay = window.getComputedStyle(dialog).display;
+    const exitDisplay = computedDisplay && computedDisplay !== "none"
+      ? computedDisplay
+      : openDisplayRef.current;
     let usedPopover = false;
 
     if (typeof dialog.showPopover === "function") {
       try {
         dialog.close();
         dialog.setAttribute("popover", "manual");
-        if (computedDisplay && computedDisplay !== "none") {
-          dialog.style.display = computedDisplay;
+        if (exitDisplay && exitDisplay !== "none") {
+          dialog.style.display = exitDisplay;
         }
         dialog.showPopover();
         usedPopover = true;
@@ -111,17 +137,8 @@ export function useDialogExitTransition(
     }
 
     let restored = false;
-    const restoreElement = (reopenModalIfActive: boolean) => {
-      if (restored) {
-        if (reopenModalIfActive && isOpenRef.current && dialog.isConnected && !dialog.open) {
-          try {
-            dialog.showModal();
-          } catch {
-            // Astryx will reconcile on the next commit if showModal cannot run yet.
-          }
-        }
-        return;
-      }
+    const restoreElement = () => {
+      if (restored) return;
       restored = true;
       if (usedPopover) {
         try {
@@ -134,21 +151,13 @@ export function useDialogExitTransition(
         dialog.style.display = prevInlineDisplay;
         dialog.removeAttribute(DIALOG_CLOSING_ATTR);
         dialog.inert = false;
-        if (reopenModalIfActive && isOpenRef.current && dialog.isConnected && !dialog.open) {
-          try {
-            dialog.showModal();
-          } catch {
-            // Astryx will reconcile on the next commit if showModal cannot run yet.
-          }
-        }
       } else {
-        if (!reopenModalIfActive || !isOpenRef.current) {
-          try {
-            if (dialog.open) dialog.close();
-          } catch {
-            // Ignore if already closed or detached.
-          }
+        try {
+          if (dialog.open) dialog.close();
+        } catch {
+          // Ignore if already closed or detached.
         }
+        dialog.style.display = prevInlineDisplay;
         dialog.removeAttribute(DIALOG_CLOSING_ATTR);
         dialog.inert = false;
       }
@@ -160,7 +169,7 @@ export function useDialogExitTransition(
     const names = style.animationName.split(",").map((name) => name.trim());
     const durationMs = parseCssDurationMs(style.animationDuration);
     if (!names.includes(DIALOG_EXIT_ANIMATION) || durationMs <= 1) {
-      restoreElement(false);
+      restoreElement();
       setIsClosing(false);
       setRenderedOpen(false);
       return;
@@ -170,7 +179,7 @@ export function useDialogExitTransition(
     const finish = () => {
       if (done) return;
       done = true;
-      restoreElement(false);
+      restoreElement();
       setIsClosing(false);
       setRenderedOpen(false);
     };
@@ -214,7 +223,7 @@ export function useDialogExitTransition(
       dialog.removeEventListener("animationcancel", handleAnimationEnd);
       dialog.removeEventListener("toggle", handleToggle);
       dialog.removeEventListener("close", handleClose);
-      restoreElement(true);
+      restoreElement();
     };
   }, [isClosing, dialogRef]);
 
