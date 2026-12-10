@@ -3397,7 +3397,7 @@ mod tests {
                         vuln_json(
                             &format!("v-open-{idx:04}"),
                             Some(&aid),
-                            if idx % 2 == 0 { "open" } else { "reopen" },
+                            if idx.is_multiple_of(2) { "open" } else { "reopen" },
                             Some(now - Duration::days(10)),
                             Some(now - Duration::days(5)),
                             "CVE-2026-0300",
