@@ -549,9 +549,8 @@ test(
         .toBeLessThanOrEqual(4);
 
       // Compact 768 px vertical scroll is tracked and restored on Browser Back from another Evidence section.
-      await page.getByRole("tab", { name: "Documents", exact: true }).click();
+      await page.getByRole("link", { name: "Documents", exact: true }).click();
       await expect(page).toHaveURL(/\/evidence\?section=documents/);
-      await expect(page.getByRole("tab", { name: "Documents", exact: true })).toHaveAttribute("aria-selected", "true");
       await expect(page.getByRole("button", { name: "Upload document", exact: true })).toBeVisible();
 
       await page.goBack();
