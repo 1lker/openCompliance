@@ -1,4 +1,6 @@
-use open_compliance_audit::incidents::constants::GDPR_AUTHORITY_DEADLINE_HOURS;
+use open_compliance_audit::incidents::{
+    constants::GDPR_AUTHORITY_DEADLINE_HOURS, store::INCIDENT_OWNERS,
+};
 
 use super::super::{Source, WorkAction, WorkKind};
 use crate::route_guard::MANAGE_PROGRAM;
@@ -20,6 +22,8 @@ pub(super) const BREACHES: Source = Source {
     asks: MANAGE_PROGRAM,
     grouped: false,
     items: breaches,
+    everyone_items: Some(everyone_breaches),
+    no_owner_items: Some(no_owner_breaches),
 };
 
 /// Open closing follow-up items (`incident_follow_ups.status = 'open'`) assigned to the member.
@@ -32,17 +36,33 @@ pub(super) const FOLLOW_UPS: Source = Source {
     asks: MANAGE_PROGRAM,
     grouped: false,
     items: follow_ups,
+    everyone_items: Some(everyone_follow_ups),
+    no_owner_items: Some(no_owner_follow_ups),
 };
 
-fn breaches() -> String {
+fn active_owner(column: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM workspace_members owner
+                 WHERE owner.workspace_id = $1
+                   AND owner.member_id = {column}
+                   AND {})",
+        INCIDENT_OWNERS.member_sql("owner"),
+    )
+}
+
+fn breaches_where(extra: &str) -> String {
     let deadline_hours = GDPR_AUTHORITY_DEADLINE_HOURS;
     let max_due_soon_hours = deadline_hours - 1;
+    let active = active_owner("i.owner_member_id");
     format!(
         "SELECT i.id::text AS id, NULL::text AS parent_id, NULL::int AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
                 i.reference || ' · ' || i.title AS title, NULL::text AS detail,
                 ((b.aware_at + interval '{deadline_hours} hours') AT TIME ZONE 'UTC')::date AS due_on,
                 NULL::date AS waiting_since,
+                i.owner_member_id AS owner_member_id,
+                ({active}) AS owner_active,
+                FALSE AS can_move_due_date,
                 CASE
                     WHEN statement_timestamp() > b.aware_at + interval '{deadline_hours} hours'
                         THEN 'overdue'
@@ -60,24 +80,57 @@ fn breaches() -> String {
            ON s.workspace_id = i.workspace_id
          WHERE i.workspace_id = $1
            AND NOT i.is_exercise
-           AND i.kind IN ('personal_data_breach', 'both')
-           AND i.owner_member_id = $2
+           AND i.kind IN ('personal_data_breach', 'both'){extra}
            AND b.aware_at IS NOT NULL
            AND b.authority_notified_at IS NULL
            AND b.authority_notification_decision <> 'not_required'"
     )
 }
 
+fn breaches() -> String {
+    breaches_where("\n           AND i.owner_member_id = $2")
+}
+
+fn everyone_breaches() -> String {
+    breaches_where("")
+}
+
+fn no_owner_breaches() -> String {
+    breaches_where(&format!(
+        "\n           AND NOT ({})",
+        active_owner("i.owner_member_id")
+    ))
+}
+
+fn follow_ups_where(extra: &str) -> String {
+    let active = active_owner("f.owner_member_id");
+    format!(
+        "SELECT f.id::text AS id, f.incident_id::text AS parent_id, NULL::int AS revision,
+                NULL::text AS check_id, NULL::text AS evidence_revision_digest,
+                i.reference || ' · ' || f.title AS title, i.title AS detail,
+                f.due_on AS due_on, NULL::date AS waiting_since,
+                f.owner_member_id AS owner_member_id,
+                ({active}) AS owner_active,
+                FALSE AS can_move_due_date
+         FROM incident_follow_ups f
+         JOIN incidents i
+           ON (i.workspace_id, i.id) = (f.workspace_id, f.incident_id)
+         WHERE f.workspace_id = $1{extra}
+           AND f.status = 'open'"
+    )
+}
+
 fn follow_ups() -> String {
-    "SELECT f.id::text AS id, f.incident_id::text AS parent_id, NULL::int AS revision,
-            NULL::text AS check_id, NULL::text AS evidence_revision_digest,
-            i.reference || ' · ' || f.title AS title, i.title AS detail,
-            f.due_on AS due_on, NULL::date AS waiting_since
-     FROM incident_follow_ups f
-     JOIN incidents i
-       ON (i.workspace_id, i.id) = (f.workspace_id, f.incident_id)
-     WHERE f.workspace_id = $1
-       AND f.owner_member_id = $2
-       AND f.status = 'open'"
-        .to_owned()
+    follow_ups_where("\n           AND f.owner_member_id = $2")
+}
+
+fn everyone_follow_ups() -> String {
+    follow_ups_where("")
+}
+
+fn no_owner_follow_ups() -> String {
+    follow_ups_where(&format!(
+        "\n           AND NOT ({})",
+        active_owner("f.owner_member_id")
+    ))
 }

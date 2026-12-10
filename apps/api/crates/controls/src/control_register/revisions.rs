@@ -651,46 +651,108 @@ pub async fn bulk_reassign_owner(
     }
     let mut result = BulkOwnerResult::default();
     for control_id in control_ids {
-        let mut head = current_head(&mut tx, &member, control_id).await?;
-        if head.definition.owner_member_id == input.owner_member_id {
-            result.skipped.push(SkippedControlOwner {
-                id: control_id.to_string(),
-                reason: ControlOwnerSkipReason::Unchanged,
-            });
-            continue;
-        }
-        let next_rev = head
-            .revision
-            .checked_add(1)
-            .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
-        head.definition.owner_member_id = input.owner_member_id.clone();
         let per_control_req_id = format!("{}:control:{control_id}", input.request_id);
-        insert_revision_row(
+        let reassigned = reassign_owner_revision(
             &mut tx,
             &member,
             control_id,
-            next_rev,
-            &head.definition,
-            head.review_interval_months,
+            &input.owner_member_id,
             &per_control_req_id,
         )
         .await?;
-        record_activity(
-            &mut tx,
-            &member,
-            control_id,
-            next_rev,
-            ControlActivity::Revised,
-        )
-        .await?;
-        result.updated.push(ReassignedControl {
-            id: control_id.to_string(),
-            revision: next_rev,
-        });
+        match reassigned {
+            Some(next_rev) => result.updated.push(ReassignedControl {
+                id: control_id.to_string(),
+                revision: next_rev,
+            }),
+            None => result.skipped.push(SkippedControlOwner {
+                id: control_id.to_string(),
+                reason: ControlOwnerSkipReason::Unchanged,
+            }),
+        }
     }
     record_batch(&mut tx, &member, &input.request_id, &digest, &result).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, owner_batch_outcome(member, result)))
+}
+
+/// Appends a normalized control revision changing only `owner_member_id`, preserving the
+/// effective `reviewIntervalMonths`, stripping transient `previousReviewIntervalMonths`,
+/// and recording `ControlActivity::Revised`. Caller must hold `FOR UPDATE` on `program_controls`.
+/// Returns `Ok(None)` when already owned by `owner_member_id`, else `Ok(Some(next_rev))`.
+pub async fn reassign_owner_revision(
+    connection: &mut PgConnection,
+    member: &Member,
+    control_id: i64,
+    owner_member_id: &str,
+    request_id: &str,
+) -> Result<Option<i32>, AppError> {
+    let mut head = current_head(&mut *connection, member, control_id).await?;
+    if head.definition.owner_member_id == owner_member_id {
+        return Ok(None);
+    }
+    let next_rev = head
+        .revision
+        .checked_add(1)
+        .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
+    head.definition.owner_member_id = owner_member_id.to_owned();
+    insert_revision_row(
+        &mut *connection,
+        member,
+        control_id,
+        next_rev,
+        &head.definition,
+        head.review_interval_months,
+        request_id,
+    )
+    .await?;
+    record_activity(
+        connection,
+        member,
+        control_id,
+        next_rev,
+        ControlActivity::Revised,
+    )
+    .await?;
+    Ok(Some(next_rev))
+}
+
+/// Appends a normalized control revision changing only `next_review_on`, preserving the
+/// effective `reviewIntervalMonths`, stripping transient `previousReviewIntervalMonths`,
+/// and recording `ControlActivity::Revised`. Caller must hold `FOR UPDATE` on `program_controls`.
+/// Returns `Ok(next_rev)`.
+pub async fn move_next_review_revision(
+    connection: &mut PgConnection,
+    member: &Member,
+    control_id: i64,
+    next_review_on: NaiveDate,
+    request_id: &str,
+) -> Result<i32, AppError> {
+    let mut head = current_head(&mut *connection, member, control_id).await?;
+    let next_rev = head
+        .revision
+        .checked_add(1)
+        .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
+    head.definition.next_review_on = next_review_on;
+    insert_revision_row(
+        &mut *connection,
+        member,
+        control_id,
+        next_rev,
+        &head.definition,
+        head.review_interval_months,
+        request_id,
+    )
+    .await?;
+    record_activity(
+        connection,
+        member,
+        control_id,
+        next_rev,
+        ControlActivity::Revised,
+    )
+    .await?;
+    Ok(next_rev)
 }
 
 /// Appends a revision of a control whose row the caller has locked.
@@ -856,7 +918,8 @@ pub(crate) async fn require_control(
 
 /// Refuses with `route_guard::WRONG_ROLE` a member whose contribution reaches only the controls
 /// they own, on a control whose current revision names another owner. They read every control;
-/// they change and add evidence only to their own. Call after `require_control` locked the row.
+/// they change, add evidence, request evidence and review submissions only on their own. Call
+/// after `require_control` locked the row.
 pub(crate) async fn require_own_control(
     connection: &mut PgConnection,
     member: &Member,
