@@ -195,6 +195,10 @@ pub struct AuditEngagement {
     /// Selected checks, external reports, pinned policies, policy rosters, ISO 27001 Statements of
     /// Applicability, and frozen risk assessment snapshots with no disposition yet.
     pub(super) items_to_review: i64,
+    /// Follow-up threads on this engagement that have not been resolved yet. Left out of the
+    /// handoff export, which keeps its format.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) open_follow_ups: Option<i64>,
     /// Who invited the current member, when the current member is on the audit team.
     #[schema(required = true)]
     pub(super) invited_by_display_name: Option<String>,
