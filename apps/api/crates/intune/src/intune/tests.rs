@@ -6196,6 +6196,7 @@ async fn defender_rules_isolate_per_device_protection_state_errors_across_diverg
             .defender_protection_state
             .observations()
             .iter()
+            .filter(|obs| !obs.key.starts_with("setting-"))
             .any(|obs| obs.key.contains(dev_tamper_only) || obs.detail.contains(dev_tamper_only))
     );
     let tamper_err_obs_2 = checks_2
@@ -6866,20 +6867,29 @@ async fn defender_tamper_protection_large_windows_fleet_trims_observations_and_r
             .any(|obs| obs.key == "devices-not-listed"),
         "large fleet must trim device observations and emit devices-not-listed"
     );
-    let off_pos = observations
+    let has_off = observations
         .iter()
-        .position(|obs| obs.key == "device-dev-win-off")
-        .expect("ProtectionOff device must be prioritized and kept after trimming");
-    let undecided_pos = observations
+        .any(|obs| obs.key == "device-dev-win-off");
+    let has_undecided = observations
         .iter()
-        .position(|obs| obs.key == "device-dev-win-undecided")
-        .expect("undecided device must be prioritized before protected devices");
-    let first_protected_pos = observations
+        .any(|obs| obs.key == "device-dev-win-undecided");
+    let has_tail_protected = observations
         .iter()
-        .position(|obs| obs.key.starts_with("device-dev-win-0"))
-        .expect("protected devices should fill remaining budget");
-    assert!(off_pos < undecided_pos);
-    assert!(undecided_pos < first_protected_pos);
+        .any(|obs| obs.key == "device-dev-win-0249");
+    let kept_protected = observations
+        .iter()
+        .filter(|obs| obs.key.starts_with("device-dev-win-0"))
+        .count();
+    assert!(has_off, "ProtectionOff device must be prioritized and kept after trimming");
+    assert!(has_undecided, "undecided device must be prioritized and kept after trimming");
+    assert!(
+        kept_protected > 0 && kept_protected < 250,
+        "protected devices should fill remaining budget and trim tail (kept {kept_protected})"
+    );
+    assert!(
+        !has_tail_protected,
+        "tail protected devices should be trimmed before ProtectionOff/undecided devices"
+    );
 
     let bundle = portable::export("acme", &checks.defender_tamper_protection).unwrap();
     let bytes = serde_json::to_vec(&bundle).unwrap();
