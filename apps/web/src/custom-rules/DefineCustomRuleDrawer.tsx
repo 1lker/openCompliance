@@ -96,7 +96,7 @@ export default function DefineCustomRuleDrawer({ busy, error, onClose, onSubmit 
   }
 
   return (
-    <FormDrawer title="Define custom rule" subtitle="A script reports its results through an API token"
+    <FormDrawer title="Define custom rule" subtitle="A script reports its results through an API token" size="wide"
       onClose={onClose} onSubmit={submit} submitLabel="Define rule" isSubmitting={busy}
       isDirty={Boolean(id || title || description || passesWhen || failsWhen || cadenceHours !== undefined || cadenceRejected)}
       error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>

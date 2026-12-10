@@ -9,6 +9,7 @@ import { apiErrorCode, type ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { useActionToast } from "../ui/feedback";
 import { Page, TabPanel } from "../ui/layout";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -110,6 +111,9 @@ export default function EvidenceRetentionPage({
   const { getRequestId: getRunRequestId, rotateRequestId: rotateRunRequestId } = useStableRequestId(
     JSON.stringify([route.evidenceClass, runReason.trim()]),
   );
+  const savedRule = useRecentlySavedRow(route.tab);
+  const savedHoldScopeKey = JSON.stringify([route.tab, route.status, route.evidenceClass]);
+  const savedHold = useRecentlySavedRow(savedHoldScopeKey);
 
   const scopeError = isRetentionScopeFailure(overviewQuery.error)
     ? overviewQuery.error
@@ -286,6 +290,7 @@ export default function EvidenceRetentionPage({
         rule={configuringRule}
         access={access}
         onClose={() => setConfiguringRule(null)}
+        onSaved={(response) => savedRule.markSaved(response.rule.evidenceClass)}
         onAccessChange={handleChildAccessChange}
       />
 
@@ -294,6 +299,7 @@ export default function EvidenceRetentionPage({
         onClose={() => setPlaceHoldOpen(false)}
         access={access}
         defaultEvidenceClass={route.evidenceClass === "all" ? undefined : route.evidenceClass}
+        onPlaced={(holdId) => savedHold.markSaved(holdId)}
         onAccessChange={handleChildAccessChange}
       />
 
@@ -349,6 +355,8 @@ export default function EvidenceRetentionPage({
               access={access}
               overview={overview}
               isFetching={overviewQuery.isFetching}
+              recentlySavedRowId={savedRule.recentlySavedRowId}
+              onRecentlySavedEnd={savedRule.clearSaved}
               onConfigure={(rule) => setConfiguringRule(rule)}
             />
           ) : null
@@ -372,6 +380,9 @@ export default function EvidenceRetentionPage({
             status={route.status}
             evidenceClass={route.evidenceClass}
             canManageLegalHolds={canManageLegalHolds}
+            recentlySavedRowId={savedHold.recentlySavedRowId}
+            onRecentlySavedEnd={savedHold.clearSaved}
+            onHoldUpdated={(holdId) => savedHold.markSaved(holdId)}
             onStatusChange={(next) => updateRoute({ status: next })}
             onEvidenceClassChange={(next) => updateRoute({ evidenceClass: next })}
             onOpenPlaceHold={() => setPlaceHoldOpen(true)}

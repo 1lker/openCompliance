@@ -55,7 +55,7 @@ export default function ExceptionDecisionForm({ proposal, notIndependent, busy, 
   }
 
   return (
-    <FormDrawer title="Record exception decision" subtitle="Records a decision on this exception proposal"
+    <FormDrawer title="Record exception decision" size="wide"
       submitLabel="Save exception decision" isSubmitting={busy} error={serverError.shown} onFormChange={serverError.edited}
       isDirty={decision !== undefined || reason !== "" || singleOperator} onSubmit={submit} onClose={cancel}>
       <RadioList label="Decision" value={decision ?? ""} isRequired isDisabled={busy}

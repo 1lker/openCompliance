@@ -24,6 +24,7 @@ import {
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -327,19 +328,21 @@ export default function DigitalOceanConnection({ access }: {
 
   const overlays = (
     <>
-      {state.connectMode && (
-        <ConnectDialog
-          mode={state.connectMode}
-          initialPlan={details?.plan ?? "standard"}
-          secretReference={connection.secretReference}
-          busy={state.connecting}
-          error={state.connectError}
-          onSave={state.submitConnect}
-          onClose={state.closeConnect}
-        />
-      )}
+      <OverlayPresence value={state.connectMode}>
+        {(activeMode) => (
+          <ConnectDialog
+            mode={activeMode}
+            initialPlan={details?.plan ?? "standard"}
+            secretReference={connection.secretReference}
+            busy={state.connecting}
+            error={state.connectError}
+            onSave={state.submitConnect}
+            onClose={state.closeConnect}
+          />
+        )}
+      </OverlayPresence>
 
-      {state.editingSchedule && (
+      <OverlayPresence value={state.editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}
           intervalHours={intervalHours}
@@ -349,9 +352,9 @@ export default function DigitalOceanConnection({ access }: {
           onSave={(hours) => state.changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={state.closeSchedule}
         />
-      )}
+      </OverlayPresence>
 
-      {state.confirmingDisconnect && (
+      <OverlayPresence value={state.confirmingDisconnect}>
         <ConfirmDialog
           onClose={state.closeDisconnect}
           title={details?.targetName ? `Disconnect ${details.targetName}?` : "Disconnect DigitalOcean?"}
@@ -362,7 +365,7 @@ export default function DigitalOceanConnection({ access }: {
           error={state.disconnectError || undefined}
           onConfirm={state.confirmDisconnect}
         />
-      )}
+      </OverlayPresence>
     </>
   );
 

@@ -128,23 +128,21 @@ export function RemediationOwnerPanel({
         </form>
       )}
 
-      {canChangeOwner && editing && (
-        <FormDialog
-          isOpen
-          title={ownerRemoved ? "Assign new owner" : "Reassign owner"}
-          formAriaLabel="Remediation ownership"
-          onClose={onCancelEdit}
-          onSubmit={submitOwner}
-          submitLabel="Save owner"
-          isSubmitting={busy}
-          isSubmitDisabled={!selectedOwner || busy}
-        >
-          {feedback && (
-            <Banner status={feedback.status} role="alert" title={feedback.title} description={feedback.description} />
-          )}
-          {ownerSelector}
-        </FormDialog>
-      )}
+      <FormDialog
+        isOpen={canChangeOwner && editing}
+        title={ownerRemoved ? "Assign new owner" : "Reassign owner"}
+        formAriaLabel="Remediation ownership"
+        onClose={onCancelEdit}
+        onSubmit={submitOwner}
+        submitLabel="Save owner"
+        isSubmitting={busy}
+        isSubmitDisabled={!selectedOwner || busy}
+      >
+        {feedback && (
+          <Banner status={feedback.status} role="alert" title={feedback.title} description={feedback.description} />
+        )}
+        {ownerSelector}
+      </FormDialog>
     </ContentStack>
   );
 }

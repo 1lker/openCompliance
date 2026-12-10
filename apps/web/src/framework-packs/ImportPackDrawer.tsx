@@ -144,7 +144,7 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
   const valid = preview && preview.problems.length === 0;
 
   return (
-    <FormDrawer isOpen={isOpen} title="Import custom pack"
+    <FormDrawer isOpen={isOpen} title="Import custom pack" size="wide"
       subtitle="Custom packs are labelled custom and are never shown as an official edition." onClose={onClose}
       onSubmit={() => void run(valid ? "import" : "check")} submitLabel={valid ? "Import and activate" : "Check file"}
       isSubmitting={busy} disabledReason={valid ? undefined : missing || undefined} error={error || undefined}

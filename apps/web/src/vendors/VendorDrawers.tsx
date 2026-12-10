@@ -17,6 +17,7 @@ import { DateField } from "../ui/DateField";
 import { Actions, ContentStack, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { characterCount, isHttpsLink } from "./catalog";
 import { CatalogFacts } from "./CatalogFacts";
@@ -263,7 +264,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   dirty.current = isDirty;
   return (
     <Shell task={vendor ? "edit" : "add"} subtitle={vendor ? `Changes revision ${vendor.revision}` : undefined}
-      size={vendor ? undefined : "wide"} busy={write.busy} waiting={pick.checking} error={write.error} missing={missing}
+      size="wide" busy={write.busy} waiting={pick.checking} error={write.error} missing={missing}
       isDirty={isDirty} onClose={onClose} onSubmit={submit}>
       {!vendor && <VendorCatalogPicker access={access} pick={pick} isDisabled={write.busy} />}
       <TextInput label="Name" value={fields.name} onChange={set("name")} isDisabled={locked} />
@@ -300,17 +301,19 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
           status={badLink(key) ? { type: "error", message: linkMessage(key) } : undefined} />
       ))}
       {pick.chosen && <CatalogFacts access={access} vendor={pick.chosen} />}
-      {registered && (
-        <ConfirmDialog
-          isOpen
-          onClose={() => setRegistered(null)}
-          title="Discard changes?"
-          description={`${registered.name} is already in the register. What you entered in Add vendor will be lost.`}
-          actionLabel="Discard changes"
-          cancelLabel="Keep editing"
-          onConfirm={() => { setRegistered(null); onOpenExisting?.(registered); }}
-        />
-      )}
+      <OverlayPresence value={registered}>
+        {(existing) => (
+          <ConfirmDialog
+            isOpen
+            onClose={() => setRegistered(null)}
+            title="Discard changes?"
+            description={`${existing.name} is already in the register. What you entered in Add vendor will be lost.`}
+            actionLabel="Discard changes"
+            cancelLabel="Keep editing"
+            onConfirm={() => { setRegistered(null); onOpenExisting?.(existing); }}
+          />
+        )}
+      </OverlayPresence>
     </Shell>
   );
 }
@@ -324,7 +327,7 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
   const missing = tiering.questions.some((question) => !answers[question.id]) ? "Answer every question." : null;
   const isDirty = tiering.questions.some((question) => (answers[question.id] ?? "") !== (vendor.tierAnswers?.[question.id] ?? ""));
   return (
-    <Shell task="tier" subtitle={`${vendor.name} · ${dataSharedLabels[vendor.dataShared]}`} busy={write.busy}
+    <Shell task="tier" subtitle={`${vendor.name} · ${dataSharedLabels[vendor.dataShared]}`} size="wide" busy={write.busy}
       error={write.error} missing={missing} isDirty={isDirty} returnFocusFallbackRef={returnFocusFallbackRef} onClose={onClose}
       onSubmit={() => { if (!missing) void write.run((requestId, signal) => changeVendor(access, vendor, "tier", requestId, { answers }, signal), () => onSaved(`Tier set for ${vendor.name}.`)); }}>
       <Text color="secondary">
@@ -353,7 +356,7 @@ export function ApproveDrawer({ access, vendor, today, onClose, onSaved, onAcces
   const missing = !approvedOn ? "Choose the approval date."
     : needsReason && !reason.trim() ? "Record why there is no data processing agreement." : null;
   return (
-    <Shell task="approve" subtitle={vendor.name} busy={write.busy} error={write.error} missing={missing}
+    <Shell task="approve" subtitle={vendor.name} size="wide" busy={write.busy} error={write.error} missing={missing}
       isDirty={approvedOn !== today || conditions !== "" || reason !== ""} onClose={onClose}
       onSubmit={() => {
         if (missing) return;
@@ -653,7 +656,7 @@ export function OffboardDrawer({ access, vendor, today, onClose, onSaved, onAcce
   const missing = !endedOn ? "Choose the end date." : !confirmation.trim() ? "Describe how the return or deletion was confirmed." : null;
   return (
     <>
-      <Shell task="offboard" subtitle={vendor.name} busy={write.busy} error={write.error} missing={missing}
+      <Shell task="offboard" subtitle={vendor.name} size="wide" busy={write.busy} error={write.error} missing={missing}
         isDirty={endedOn !== today || disposition !== OPENING_DISPOSITION || confirmation !== ""} onClose={onClose}
         onSubmit={() => { if (!missing) setConfirming(true); }}>
         <DateField label="Relationship ended on" value={dateValue(endedOn)} onChange={(value) => setEndedOn(value ?? null)} isDisabled={write.busy} />
@@ -663,19 +666,17 @@ export function OffboardDrawer({ access, vendor, today, onClose, onSaved, onAcce
         <TextArea label="Confirmation" description="How the vendor confirmed it, such as a deletion certificate."
           value={confirmation} onChange={setConfirmation} rows={3} maxLength={TEXT_MAX} isDisabled={write.busy} />
       </Shell>
-      {confirming && (
-        <ConfirmDialog
-          isOpen
-          onClose={() => setConfirming(false)}
-          title={`Offboard ${vendor.name}?`}
-          description="The vendor ends and can no longer change. Its reviews and history stay."
-          actionLabel="Offboard vendor"
-          isBusy={write.busy}
-          onConfirm={() => void write.run((requestId, signal) => changeVendor(access, vendor, "offboarding", requestId, {
-            endedOn, dataDisposition: disposition, confirmation: confirmation.trim(),
-          }, signal), () => { setConfirming(false); onSaved(`${vendor.name} offboarded.`); })}
-        />
-      )}
+      <ConfirmDialog
+        isOpen={confirming}
+        onClose={() => setConfirming(false)}
+        title={`Offboard ${vendor.name}?`}
+        description="The vendor ends and can no longer change. Its reviews and history stay."
+        actionLabel="Offboard vendor"
+        isBusy={write.busy}
+        onConfirm={() => void write.run((requestId, signal) => changeVendor(access, vendor, "offboarding", requestId, {
+          endedOn, dataDisposition: disposition, confirmation: confirmation.trim(),
+        }, signal), () => { setConfirming(false); onSaved(`${vendor.name} offboarded.`); })}
+      />
     </>
   );
 }

@@ -7,17 +7,30 @@ import { Layout, LayoutContent, LayoutFooter, LayoutHeader } from "@astryxdesign
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useIsNarrow } from "../breakpoints";
 import { Actions } from "../layout/Actions";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
 import "../ui.css";
+import {
+  ACTIVE_MODAL_SELECTOR,
+  getOverlayPortalContainer,
+  hasOpenMenuOrListbox,
+  isDialogElementOpen,
+  OverlayPresenceReset,
+  raiseToastViewport,
+  useDrawerClosingState,
+  useDrawerPresenceSync,
+  useOverlayPresence,
+  useRetainedWhileOpen,
+  watchDialogClose,
+} from "./OverlayPresence";
+import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
 
 const MENU_OR_LISTBOX_SELECTOR =
   '[role="menu"], [role="menubar"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="listbox"], [role="option"]';
 const TRANSIENT_OPENER_SELECTOR = `dialog, [popover], ${MENU_OR_LISTBOX_SELECTOR}`;
-const EXPANDED_POPUP_TRIGGER_SELECTOR =
-  '[aria-expanded="true"][aria-haspopup="menu"], [aria-expanded="true"][aria-haspopup="listbox"], [aria-expanded="true"][role="combobox"]';
 
 function isEditableTarget(target: EventTarget | null, isComposing = false) {
   if (isComposing) return true;
@@ -26,27 +39,6 @@ function isEditableTarget(target: EventTarget | null, isComposing = false) {
   return target.closest(
     'input, textarea, select, [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"], [role="textbox"], [role="searchbox"], [role="combobox"]',
   ) !== null;
-}
-
-function isOpenMenuOrListboxElement(element: Element): boolean {
-  if (element.closest('[hidden], [aria-hidden="true"], [inert]')) return false;
-  const popover = element.closest("[popover]");
-  if (popover) {
-    try {
-      return popover.matches(":popover-open");
-    } catch {
-      return popover.getClientRects().length > 0;
-    }
-  }
-  return element.getClientRects().length > 0;
-}
-
-function hasOpenMenuOrListbox(): boolean {
-  if (document.querySelector(EXPANDED_POPUP_TRIGGER_SELECTOR) !== null) return true;
-  for (const popup of document.querySelectorAll('[role="menu"], [role="listbox"]')) {
-    if (isOpenMenuOrListboxElement(popup)) return true;
-  }
-  return false;
 }
 
 export type PeekPanelProps = {
@@ -58,6 +50,8 @@ export type PeekPanelProps = {
   mark?: MarkRef;
   /** Optional supporting line under the title (such as `<reference> · <kind>`). */
   subtitle?: ReactNode;
+  /** Panel width: record peeks default to `wide` (`max(50%, 40rem)`); below 640 px every panel fills the width. */
+  size?: "default" | "wide";
   isOpen: boolean;
   onClose: () => void;
   /** Blocks Escape, Close, and record stepping while an in-peek mutation is running. */
@@ -82,13 +76,15 @@ export type PeekPanelProps = {
 /**
  * Non-modal side peek over a list (DESIGN.md 1.1, 1.3 and 1.5, LAYOUT-SPEC §2 and §3):
  * slides in from the end edge with `hasScrim={false}`, stacks `PeekBlock`s at `gap={4}` with dividers,
- * supports `Escape` to close, `K`/`J` stepping, opener focus restoration, and full width below 640 px.
+ * supports `Escape` to close, `K`/`J` stepping, opener focus restoration, retained closing content, and
+ * full width below 640 px.
  */
 export function PeekPanel({
   title,
   titleContent,
   mark,
   subtitle,
+  size = "wide",
   isOpen,
   onClose,
   isBusy = false,
@@ -101,16 +97,45 @@ export function PeekPanel({
   focusKey,
   children,
 }: PeekPanelProps) {
+  const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const narrow = useIsNarrow();
-  const showNav = hasNavigation ?? (onPrevious !== undefined || onNext !== undefined);
-  const stackHeaderControls = narrow && (showNav || Boolean(headerEndContent));
   const headingElRef = useRef<HTMLElement | null>(null);
   const dialogElRef = useRef<HTMLDialogElement | null>(null);
   const prevFocusKeyRef = useRef<string | number | null | undefined>(undefined);
   const mountedRef = useRef(false);
   const wasOpenRef = useRef(false);
+  const pendingRestoreRef = useRef(false);
+  const staleOpenerRef = useRef<HTMLElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const openerTableRef = useRef<HTMLElement | null>(null);
+  const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
+  const isClosing = useDrawerClosingState(effectiveOpen, dialogElRef);
+
+  const retained = useRetainedWhileOpen(
+    effectiveOpen,
+    {
+      title,
+      titleContent,
+      mark,
+      subtitle,
+      size,
+      wholeTimes,
+      hasNavigation,
+      hasHeaderEndContent: Boolean(headerEndContent),
+      footer,
+      hasPrevious: onPrevious !== undefined,
+      hasNext: onNext !== undefined,
+      children,
+    },
+    isClosing,
+  );
+
+  // Never retain live `headerEndContent` (`MoreMenu` / tooltip triggers) while closing: an open
+  // depth-1 tooltip or menu inside an exiting peek stays registered in Astryx's layerStack and
+  // intercepts Escape meant for a newly opened sibling modal drawer.
+  const activeHeaderEndContent = effectiveOpen ? headerEndContent : undefined;
+  const showNav = retained.hasNavigation ?? (retained.hasPrevious || retained.hasNext);
+  const stackHeaderControls = narrow && (showNav || retained.hasHeaderEndContent);
 
   const captureCurrentRowOpener = useCallback(() => {
     if (openerRef.current !== null || typeof document === "undefined") return;
@@ -127,25 +152,35 @@ export function PeekPanel({
   // `showPopover()` and moves focus to `<h2>`. Never mutate `wasOpenRef` during render; reject
   // elements inside any `<dialog>` (the peek itself or a closing sibling `FormDrawer`/`InfoDrawer`)
   // or transient `[role="menu"]` / `[role="listbox"]` popups (e.g. a row `MoreMenu` item).
-  if (isOpen && !wasOpenRef.current && openerRef.current === null && typeof document !== "undefined") {
-    const active = document.activeElement;
-    if (
-      active instanceof HTMLElement
-      && active !== document.body
-      && active !== document.documentElement
-      && !active.closest(TRANSIENT_OPENER_SELECTOR)
-    ) {
-      openerRef.current = active;
-      openerTableRef.current = active.closest<HTMLElement>(".oc-register-table");
+  if (effectiveOpen && !wasOpenRef.current && typeof document !== "undefined") {
+    if (pendingRestoreRef.current) {
+      staleOpenerRef.current ??= openerRef.current;
+      openerRef.current = null;
+      openerTableRef.current = null;
+    }
+    if (openerRef.current === null) {
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLElement
+        && active !== document.body
+        && active !== document.documentElement
+        && !active.closest(TRANSIENT_OPENER_SELECTOR)
+      ) {
+        openerRef.current = active;
+        openerTableRef.current = active.closest<HTMLElement>(".oc-register-table");
+      }
     }
   }
 
   const restore = useCallback(() => {
     if (mountedRef.current && wasOpenRef.current) return;
+    pendingRestoreRef.current = false;
     const opener = openerRef.current;
+    const staleOpener = staleOpenerRef.current;
     const openerTable = openerTableRef.current;
     const dialog = dialogElRef.current ?? headingElRef.current?.closest<HTMLDialogElement>("dialog") ?? null;
     openerRef.current = null;
+    staleOpenerRef.current = null;
     openerTableRef.current = null;
     if (!mountedRef.current || !dialog?.isConnected) {
       dialogElRef.current = null;
@@ -153,14 +188,20 @@ export function PeekPanel({
     if (!opener) return;
     // Never steal focus from a modal FormDrawer/Dialog or another newly focused interactive control
     // (e.g. Peek -> FormDrawer -> Peek, Peek -> HandoffExportPanel, or clicking a link outside).
-    if (document.querySelector('dialog[aria-modal="true"][open]')) return;
+    if (document.querySelector(ACTIVE_MODAL_SELECTOR)) return;
     const active = document.activeElement;
     const focusIsOrphaned =
       !active
       || active === document.body
       || active === document.documentElement
+      || !active.isConnected
       || Boolean(dialog?.contains(active));
-    if (!focusIsOrphaned) return;
+    // When a kept-mounted peek reopens mid-exit, Astryx's internal trigger ref stays stuck on the
+    // earlier trigger (`staleOpener`) and focuses it synchronously on close; override only that
+    // exact stale trigger so programmatic caller focus is never stolen.
+    const focusIsStaleAstryxTrigger =
+      staleOpener !== null && active === staleOpener && staleOpener !== opener;
+    if (!focusIsOrphaned && !focusIsStaleAstryxTrigger) return;
     if (opener.isConnected) {
       opener.focus({ preventScroll: true });
       return;
@@ -183,7 +224,7 @@ export function PeekPanel({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      if (wasOpenRef.current) {
+      if (wasOpenRef.current || pendingRestoreRef.current) {
         queueMicrotask(() => {
           if (!mountedRef.current) restore();
         });
@@ -192,27 +233,127 @@ export function PeekPanel({
   }, [restore]);
 
   // Handle mounted `isOpen: true -> false` transitions and update `wasOpenRef` strictly after commit.
+  // Wait for Astryx's closing transition to finish closing the `<dialog>` so Astryx's own hide cleanup
+  // never overrides restored focus.
   useEffect(() => {
-    if (!isOpen && wasOpenRef.current) {
-      queueMicrotask(restore);
+    const wasOpen = wasOpenRef.current;
+    wasOpenRef.current = effectiveOpen;
+    if (effectiveOpen) {
+      pendingRestoreRef.current = false;
+      return;
     }
-    wasOpenRef.current = isOpen;
-  }, [isOpen, restore]);
+    if (!wasOpen) return;
+
+    const dialog = dialogElRef.current;
+    if (dialog && isDialogElementOpen(dialog)) {
+      pendingRestoreRef.current = true;
+      return watchDialogClose(dialog, () => {
+        queueMicrotask(restore);
+      });
+    }
+
+    queueMicrotask(restore);
+  }, [effectiveOpen, restore]);
+
+  // When a modal overlay (e.g. FormDrawer opened from this peek) finishes its closing transition
+  // while this peek is reopening, the peek was inert during the modal's exit so native autofocus
+  // could not land on `<h2>` (and Astryx's closing drawer may restore focus outside this peek).
+  // Watch any open modal `<dialog>` (whether it closes via `close` or unmounts directly) and focus
+  // this peek's heading once no open modal remains.
+  useEffect(() => {
+    if (!effectiveOpen) return;
+    let cancelled = false;
+    const cleanups: Array<() => void> = [];
+    const frames = new Set<number>();
+
+    const hasOtherOpenModal = () =>
+      Array.from(document.querySelectorAll<HTMLDialogElement>('dialog[aria-modal="true"][open]'))
+        .some((candidate) => candidate !== dialogElRef.current);
+
+    const focusHeadingIfReady = (fromClosingModal: boolean) => {
+      if (cancelled || !mountedRef.current || !wasOpenRef.current) return;
+      if (hasOtherOpenModal()) return;
+      const dialog = dialogElRef.current;
+      const active = document.activeElement;
+      if (dialog?.contains(active)) return;
+      const activeDialog = active instanceof Element ? active.closest<HTMLDialogElement>("dialog") : null;
+      const focusIsOrphaned =
+        !active
+        || active === document.body
+        || active === document.documentElement
+        || !active.isConnected
+        || (activeDialog !== null && activeDialog !== dialog && !isDialogElementOpen(activeDialog));
+      if (!fromClosingModal && !focusIsOrphaned) return;
+      const target =
+        headingElRef.current
+        ?? dialog?.querySelector<HTMLElement>("h1, h2, h3, [role='heading']")
+        ?? dialog;
+      if (!target || !target.isConnected) return;
+      if (target.tabIndex < 0 && !target.hasAttribute("tabindex")) {
+        target.tabIndex = -1;
+      }
+      target.focus({ preventScroll: true });
+    };
+
+    const scheduleFocusCheck = (fromClosingModal: boolean) => {
+      queueMicrotask(() => {
+        focusHeadingIfReady(fromClosingModal);
+        if (cancelled) return;
+        const frame1 = window.requestAnimationFrame(() => {
+          frames.delete(frame1);
+          raiseToastViewport();
+          focusHeadingIfReady(fromClosingModal);
+          if (cancelled) return;
+          const frame2 = window.requestAnimationFrame(() => {
+            frames.delete(frame2);
+            focusHeadingIfReady(fromClosingModal);
+          });
+          frames.add(frame2);
+        });
+        frames.add(frame1);
+      });
+    };
+
+    let watchedAnyModal = false;
+    for (const modal of document.querySelectorAll<HTMLDialogElement>('dialog[aria-modal="true"][open]')) {
+      if (modal !== dialogElRef.current) {
+        watchedAnyModal = true;
+        cleanups.push(watchDialogClose(modal, () => scheduleFocusCheck(true)));
+      }
+    }
+    if (!watchedAnyModal) {
+      scheduleFocusCheck(false);
+    }
+
+    const onModalClose = (event: Event) => {
+      if (!(event.target instanceof HTMLDialogElement) || event.target === dialogElRef.current) return;
+      scheduleFocusCheck(false);
+    };
+    document.addEventListener("close", onModalClose, true);
+
+    return () => {
+      cancelled = true;
+      for (const frame of frames) window.cancelAnimationFrame(frame);
+      frames.clear();
+      document.removeEventListener("close", onModalClose, true);
+      for (const cleanup of cleanups) cleanup();
+    };
+  }, [effectiveOpen]);
 
   // WebKit mouse clicks leave `activeElement` on `document.body`, row `MoreMenu` items unmount on
   // click, returning from a closing sibling drawer leaves focus inside that dialog, and a register
   // may finish loading rows after `PeekPanel` mounted. Recover the active row link once available.
   useEffect(() => {
-    if (!isOpen || openerRef.current !== null) return;
+    if (!effectiveOpen || openerRef.current !== null) return;
     captureCurrentRowOpener();
   });
 
   useEffect(() => {
-    if (!isOpen || isBusy || (!onPrevious && !onNext)) return;
+    if (!effectiveOpen || isBusy || (!onPrevious && !onNext)) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       if (isEditableTarget(event.target, event.isComposing)) return;
-      if (document.querySelector('dialog[aria-modal="true"][open]')) return;
+      if (document.querySelector(ACTIVE_MODAL_SELECTOR)) return;
       if (hasOpenMenuOrListbox()) return;
       if (event.target instanceof Element && event.target.closest(MENU_OR_LISTBOX_SELECTOR) !== null) return;
       if ((event.key === "j" || event.key === "J") && onNext) {
@@ -225,10 +366,10 @@ export function PeekPanel({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isBusy, isOpen, onNext, onPrevious]);
+  }, [isBusy, effectiveOpen, onNext, onPrevious]);
 
   const close = (open: boolean) => {
-    if (!open && !isBusy) {
+    if (!open && !isBusy && effectiveOpen) {
       captureCurrentRowOpener();
       onClose();
     }
@@ -239,16 +380,18 @@ export function PeekPanel({
   const focusTitleRef = useCallback((el: HTMLSpanElement | null) => {
     const heading = el?.closest<HTMLElement>("h1, h2, h3, [role='heading']") ?? null;
     headingElRef.current = heading;
+    const dialog = heading?.closest<HTMLDialogElement>("dialog") ?? null;
+    dialogElRef.current = dialog;
+    syncDrawerDialog(dialog);
     if (heading) {
-      dialogElRef.current = heading.closest<HTMLDialogElement>("dialog");
       heading.tabIndex = -1;
       heading.setAttribute("autofocus", "");
       heading.setAttribute("data-autofocus", "");
     }
-  }, []);
+  }, [syncDrawerDialog]);
 
   useEffect(() => {
-    if (!isOpen) {
+    if (!effectiveOpen) {
       prevFocusKeyRef.current = undefined;
       return;
     }
@@ -260,33 +403,34 @@ export function PeekPanel({
       headingElRef.current?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [isOpen, focusKey]);
-  const titleBody = titleContent ?? title;
-  const titleNode = mark ? <Mark {...mark} size="lg" inline>{titleBody}</Mark> : titleBody;
+  }, [effectiveOpen, focusKey]);
+
+  const titleBody = retained.titleContent ?? retained.title;
+  const titleNode = retained.mark ? <Mark {...retained.mark} size="lg" inline>{titleBody}</Mark> : titleBody;
   const navButtons = showNav ? (
     <>
       <IconButton
         label="Previous"
-        tooltip="Previous (K)"
+        tooltip={effectiveOpen ? "Previous (K)" : undefined}
         variant="ghost"
         icon={<Icon icon="arrowUp" size="sm" color="inherit" />}
-        isDisabled={!onPrevious || isBusy}
+        isDisabled={!onPrevious || isBusy || !effectiveOpen}
         onClick={() => onPrevious?.()}
       />
       <IconButton
         label="Next"
-        tooltip="Next (J)"
+        tooltip={effectiveOpen ? "Next (J)" : undefined}
         variant="ghost"
         icon={<Icon icon="arrowDown" size="sm" color="inherit" />}
-        isDisabled={!onNext || isBusy}
+        isDisabled={!onNext || isBusy || !effectiveOpen}
         onClick={() => onNext?.()}
       />
     </>
   ) : null;
-  const endContent = showNav || headerEndContent ? (
+  const endContent = showNav || activeHeaderEndContent ? (
     <HStack gap={1} vAlign="center">
       {navButtons}
-      {headerEndContent}
+      {activeHeaderEndContent}
     </HStack>
   ) : undefined;
   const header = stackHeaderControls ? (
@@ -301,7 +445,7 @@ export function PeekPanel({
             <span />
           )}
           <HStack gap={1} vAlign="center">
-            {headerEndContent}
+            {activeHeaderEndContent}
             {!isBusy && (
               <IconButton
                 label="Close"
@@ -316,9 +460,9 @@ export function PeekPanel({
           <Heading level={2}>
             <span ref={focusTitleRef}>{titleNode}</span>
           </Heading>
-          {subtitle && (
+          {retained.subtitle && (
             <Text type="supporting" color="secondary">
-              {subtitle}
+              {retained.subtitle}
             </Text>
           )}
         </VStack>
@@ -327,41 +471,47 @@ export function PeekPanel({
   ) : (
     <DrawerHeader
       title={<span ref={focusTitleRef}>{titleNode}</span>}
-      subtitle={subtitle}
+      subtitle={retained.subtitle}
       endContent={endContent}
       hasDivider
       onOpenChange={isBusy ? undefined : close}
     />
   );
 
-  return (
+  const drawerNode = (
     <Drawer
-      isOpen={isOpen}
+      isOpen={effectiveOpen}
       onOpenChange={close}
-      label={title}
+      label={retained.title}
       side="end"
+      width={retained.size === "wide" ? `max(50%, ${WIDE_DRAWER_MIN_WIDTH_REM}rem)` : undefined}
       hasScrim={false}
       purpose="info"
       experimental={{ isFullWidthOnMobile: true }}
     >
-      <Layout
-        header={header}
-        content={(
-          <LayoutContent>
-            <VStack
-              gap={4}
-              className={wholeTimes ? "oc-drawer-content oc-peek-blocks oc-whole-times" : "oc-drawer-content oc-peek-blocks"}
-            >
-              {children}
-            </VStack>
-          </LayoutContent>
-        )}
-        footer={footer ? (
-          <LayoutFooter hasDivider>
-            <Actions align="end">{footer}</Actions>
-          </LayoutFooter>
-        ) : undefined}
-      />
+      <OverlayPresenceReset>
+        <Layout
+          header={header}
+          content={(
+            <LayoutContent>
+              <VStack
+                gap={4}
+                className={retained.wholeTimes ? "oc-drawer-content oc-peek-blocks oc-whole-times" : "oc-drawer-content oc-peek-blocks"}
+              >
+                {retained.children}
+              </VStack>
+            </LayoutContent>
+          )}
+          footer={retained.footer ? (
+            <LayoutFooter hasDivider>
+              <Actions align="end">{retained.footer}</Actions>
+            </LayoutFooter>
+          ) : undefined}
+        />
+      </OverlayPresenceReset>
     </Drawer>
   );
+
+  const portalTarget = getOverlayPortalContainer();
+  return portalTarget ? createPortal(drawerNode, portalTarget) : drawerNode;
 }
