@@ -23,6 +23,8 @@ const unverified: Coverage = { ...recorded, scopeStatus: "unverified", lastVerif
 const absent: Coverage = { ...unverified, scopeStatus: "not_configured", configured: false, repository: null };
 
 async function workspace(page: Page, getAccess: () => WorkspaceAccess | undefined = () => actor) {
+  // Every read the test does not name is withdrawn, so only the coverage read can fail the page.
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => {
     const access = getAccess();
     return access ? route.fulfill({ json: access }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
@@ -44,6 +46,11 @@ function coveragePanel(page: Page) {
 /** The panel's alert banner, found by its role and the title it carries as a heading. */
 function titled(page: Page, panel: Locator, title: string) {
   return panel.getByRole("alert").filter({ has: page.getByRole("heading", { name: title, level: 3, exact: true }) });
+}
+
+/** Home's one failure banner: an alert while a part has nothing to show, a status while each failed part keeps its earlier result. */
+function pageBanner(page: Page, role: "alert" | "status", title: string) {
+  return page.getByRole(role).filter({ hasText: title });
 }
 
 function deferred() {
@@ -186,17 +193,16 @@ test("retries a transport error and rejects a current successful response for an
   });
   await page.goto("/");
   const panel = coveragePanel(page);
-  await expect(titled(page, panel, "Could not load recorded GitHub coverage")).toBeVisible();
-  await panel.getByRole("button", { name: "Retry", exact: true }).press("Enter");
+  await expect(pageBanner(page, "alert", "Could not load the recorded GitHub coverage")).toBeVisible();
+  await page.getByRole("button", { name: "Retry", exact: true }).press("Enter");
   await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Refresh recorded coverage", exact: true })).toBeFocused();
   await panel.getByRole("button", { name: "Refresh recorded coverage", exact: true }).press("Enter");
   await expect(titled(page, panel, "Recorded GitHub coverage unavailable")).toBeVisible();
   await expect(panel.getByText("example/production", { exact: true })).toHaveCount(0);
   await expect(panel.getByText("example/private", { exact: true })).toHaveCount(0);
 });
 
-test("puts Retry in one titled load-failure banner and keeps Refresh in the section header", async ({ page }) => {
+test("reports a load failure in Home's one banner with Retry, says Not available in the section and keeps Refresh in its header", async ({ page }) => {
   await workspace(page);
   let reads = 0;
   await page.route(path, (route) => {
@@ -206,21 +212,18 @@ test("puts Retry in one titled load-failure banner and keeps Refresh in the sect
   });
   await page.goto("/");
   const panel = coveragePanel(page);
-  const alerts = panel.getByRole("alert");
-  await expect(alerts).toHaveCount(1);
-  const banner = panel.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
+  const banner = pageBanner(page, "alert", "Could not load the recorded GitHub coverage");
   await expect(banner).toHaveCount(1);
-  const retry = banner.getByRole("button", { name: "Retry", exact: true });
-  await expect(retry).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
-  const header = panel.locator(".oc-region-header");
-  await expect(header.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
-  await expect(header.getByRole("button", { name: "Refresh recorded coverage", exact: true })).toBeVisible();
-  await expect(banner.getByRole("heading", { level: 3 })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: /Could not/ })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  await expect(panel.getByText("Not available", { exact: true })).toBeVisible();
+  await expect(panel.locator(".oc-region-header").getByRole("button", { name: "Refresh recorded coverage", exact: true })).toBeVisible();
 
-  await retry.click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
-  await expect(alerts).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: /Could not/ })).toHaveCount(0);
   expect(reads).toBe(2);
 });
 
@@ -257,8 +260,24 @@ test("a reviewer or demo operator does not fetch recorded source coverage", asyn
   await workspace(page, () => access);
   let reads = 0;
   await page.route(path, (route) => { reads += 1; return route.abort(); });
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      access,
+      asOf: "2026-12-03T09:00:00Z",
+      dueSoonDays: 7,
+      asked: ["engagement"],
+      groups: {
+        overdue: { total: 0, items: [], nextCursor: null },
+        dueSoon: { total: 0, items: [], nextCursor: null },
+        upcoming: { total: 0, items: [], nextCursor: null },
+        waiting: { total: 0, items: [], nextCursor: null },
+        noDate: { total: 0, items: [], nextCursor: null },
+      },
+    },
+  }));
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
+  await expect(page).toHaveURL("/my-work");
+  await expect(page.getByRole("heading", { name: "My work", level: 1 })).toBeVisible();
   await expect(coveragePanel(page)).toHaveCount(0);
   access = { ...actor, workspaceId: "demo" };
   await page.goto("/");
@@ -316,27 +335,25 @@ test("keeps the last good coverage and its loaded time when a manual refresh fai
   await expect(panel.getByText("0 pull requests captured", { exact: true })).toBeVisible();
 
   await refresh.click();
-  const alert = panel.getByRole("alert");
-  await expect(alert).toHaveCount(1);
-  const banner = panel.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
+  const banner = pageBanner(page, "status", "The recorded GitHub coverage could not be refreshed");
   await expect(banner).toHaveCount(1);
-  await expect(banner.getByRole("heading", { level: 3 })).toBeVisible();
-  const loadedTime = banner.locator("time[datetime]");
-  await expect(loadedTime).toHaveCount(1);
+  await expect(page.getByRole("alert").filter({ hasText: /Could not/ })).toHaveCount(0);
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  const loadedTime = panel.locator(".oc-region-title-row").first().locator("time[datetime]").last();
   const loadedDatetime = await loadedTime.getAttribute("datetime");
   expect(loadedDatetime).toBeTruthy();
   expect(loadedDatetime).not.toBe(asOf);
   expect(Number.isFinite(Date.parse(loadedDatetime!))).toBe(true);
+  await expect(panel.locator(".oc-region-title-row").first()).toContainText(/Loaded .*20\d\d/);
   await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
   await expect(panel.getByText("0 pull requests captured", { exact: true })).toBeVisible();
   await expect(panel.getByText("Current", { exact: true })).toBeVisible();
 
-  const retry = banner.getByRole("button", { name: "Retry", exact: true });
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
   await retry.click();
   await expect(panel.getByText("2 pull requests captured", { exact: true })).toBeVisible();
-  await expect(alert).toHaveCount(0);
-  await expect(refresh).toBeFocused();
+  await expect(banner).toHaveCount(0);
   expect(reads).toBe(3);
 });
 

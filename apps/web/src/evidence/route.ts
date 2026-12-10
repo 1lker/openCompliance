@@ -1,12 +1,18 @@
-import type { CheckCursor, CheckSummary } from "../api";
+import { isCheckStatus, type CheckCursor, type CheckStatus, type CheckSummary } from "../api";
 import { isTimestamp } from "../shared/decoders";
 
-/** The Evidence position kept in the URL: the page cursor, the opened check, and an optional follow-up deep-link. */
-export type EvidenceRoute = { cursor: CheckCursor | null; checkId: string | null; followUpId: string | null };
+/** The Evidence position kept in the URL: the result filter, the page cursor, the opened check, and an optional follow-up deep-link. */
+export type EvidenceRoute = {
+  cursor: CheckCursor | null;
+  checkId: string | null;
+  followUpId: string | null;
+  result: CheckStatus | null;
+};
 
 const CURSOR_TIME = "afterCheckedAt";
 const CURSOR_ID = "afterId";
 const FOLLOW_UP_PARAM = "followUp";
+const RESULT_PARAM = "result";
 const FOLLOW_UP_ID = /^[1-9][0-9]*$/;
 
 export function parseEvidenceRoute(search: string): EvidenceRoute {
@@ -18,12 +24,15 @@ export function parseEvidenceRoute(search: string): EvidenceRoute {
     : null;
   const rawFollowUp = params.get(FOLLOW_UP_PARAM);
   const followUpId = rawFollowUp !== null && FOLLOW_UP_ID.test(rawFollowUp) ? rawFollowUp : null;
-  return { cursor, checkId: params.get("check"), followUpId };
+  const rawResult = params.get(RESULT_PARAM);
+  const result = isCheckStatus(rawResult) ? rawResult : null;
+  return { cursor, checkId: params.get("check"), followUpId, result };
 }
 
-/** Names the page `cursor` starts, so two reads of one page can be told from reads of two pages. */
-export function pageKey(cursor: CheckCursor | null): string {
-  return cursor ? `${cursor.checkedAt}\n${cursor.id}` : "";
+/** Names the page `cursor` and `result` filter read, so two reads of one page can be told from another page or filter. */
+export function pageKey(cursor: CheckCursor | null, result: CheckStatus | null = null): string {
+  const page = cursor ? `${cursor.checkedAt}\n${cursor.id}` : "";
+  return result ? `${result}\n${page}` : page;
 }
 
 /** The current Evidence URL with its page cursor dropped, which names the newest page; `check` stays. */
@@ -34,9 +43,10 @@ export function withoutPageCursor(search: string): string {
   return `?${params}`;
 }
 
-/** The Evidence page that starts after `cursor`; without one, the newest page. */
-export function evidencePageSearch(cursor: CheckCursor | null): string {
+/** The Evidence page that starts after `cursor` for `result`; without either, the newest unfiltered page. */
+export function evidencePageSearch(cursor: CheckCursor | null, result: CheckStatus | null = null): string {
   const params = new URLSearchParams({ view: "evidence" });
+  if (result) params.set(RESULT_PARAM, result);
   if (cursor) {
     params.set(CURSOR_TIME, cursor.checkedAt);
     params.set(CURSOR_ID, cursor.id);
