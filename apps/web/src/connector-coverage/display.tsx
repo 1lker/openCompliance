@@ -123,7 +123,7 @@ function isMachineScopeName(kind: CoverageScopeKind) {
 /** Why one configured scope did not read whole, in the product's words. */
 export function unreadScopeReason(scope: CoverageUnreadScope): string {
   if (!scope.hasRun) return "Not run yet";
-  const reason = partialReadReason(scope.runReason, scope.reasons, scope.unsetSettings);
+  const reason = partialReadReason(scope.runReason, scope.reasons, scope.unsetSettings, scope.overlappingSettings);
   return reason ?? "Coverage incomplete";
 }
 

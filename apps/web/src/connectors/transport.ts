@@ -57,7 +57,7 @@ const healthStates: readonly ConnectorHealth[] = ["unchecked", "healthy", "degra
 const secretProblems: readonly SecretProblem[] = ["unreadable", "refused", "invalid_key"];
 const healthReasons: readonly HealthReason[] = [
   "missing_permission", "pagination_gap", "rate_limit", "source_unavailable",
-  "out_of_licence", "unconfirmed_roster", "setting_not_set",
+  "out_of_licence", "unconfirmed_roster", "setting_not_set", "overlapping_settings",
 ];
 
 function isCollectionState(value: unknown): value is ConnectorCollectionState {

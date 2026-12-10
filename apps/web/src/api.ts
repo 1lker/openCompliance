@@ -52,6 +52,7 @@ const validCoverageReasons: Record<CheckSource["coverageReasons"][number], true>
   out_of_licence: true,
   unconfirmed_roster: true,
   setting_not_set: true,
+  overlapping_settings: true,
 };
 const validRoles = new Set<string>(["operator", "reviewer", "tester", "participant"]);
 type Grant = components["schemas"]["Grant"];
@@ -190,6 +191,8 @@ export function decodeCheckSource(value: unknown): CheckSource {
     || !isCoverageReasons(value.coverageReasons)
     || (value.unsetSettings !== undefined
       && (!Array.isArray(value.unsetSettings) || !value.unsetSettings.every((item) => typeof item === "string")))
+    || (value.overlappingSettings !== undefined
+      && (!Array.isArray(value.overlappingSettings) || !value.overlappingSettings.every((item) => typeof item === "string")))
     || (value.health !== null && !isConnectorHealth(value.health))
   ) {
     throw new Error("Invalid check source payload");
@@ -203,6 +206,9 @@ export function decodeCheckSource(value: unknown): CheckSource {
     coverageReasons: value.coverageReasons as CheckSource["coverageReasons"],
     ...(Array.isArray(value.unsetSettings) && value.unsetSettings.length > 0
       ? { unsetSettings: value.unsetSettings as string[] }
+      : {}),
+    ...(Array.isArray(value.overlappingSettings) && value.overlappingSettings.length > 0
+      ? { overlappingSettings: value.overlappingSettings as string[] }
       : {}),
     health: value.health as CheckSource["health"],
   };

@@ -17,6 +17,7 @@ const reasonDetails: Record<HealthReason, { failing: string; degraded: string }>
   out_of_licence: { failing: "Outside the licence", degraded: "Outside the licence" },
   unconfirmed_roster: { failing: "Roster not confirmed", degraded: "Roster not confirmed" },
   setting_not_set: { failing: "A test setting is not set", degraded: "A test setting is not set" },
+  overlapping_settings: { failing: "Test settings overlap", degraded: "Test settings overlap" },
 };
 
 /** Why the secret the connector signs in with cannot serve it: the server reports this in place of a reason. */

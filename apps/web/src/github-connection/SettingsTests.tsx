@@ -48,6 +48,7 @@ const reasonText: Record<CoverageReason, string> = {
   out_of_licence: "The setting is not available on the plan.",
   unconfirmed_roster: "A roster difference is not yet decided.",
   setting_not_set: "A test setting is not set. Set it on this test's Settings page.",
+  overlapping_settings: "Test settings overlap. Make them disjoint on this test's Settings page.",
 };
 
 /** Why a result is insufficient, in the words the person acts on. */
