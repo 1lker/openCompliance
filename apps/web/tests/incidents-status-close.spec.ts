@@ -424,61 +424,78 @@ test("gates Close incident when breach decisions are pending, hides the closing 
   expect(closeCalls).toBe(1);
 });
 
-test(
-  "hides counters, filters, count line, and duplicate Record button on an empty register in both modes and scopes Exercises mode to exercises",
-  { tag: "@narrow" },
-  async ({ page }) => {
-    await routeBaseSession(page, operator);
-    let records: IncidentDetail[] = [];
+test("hides counters, filters, count line, and duplicate Record button on an empty register in both modes and scopes Exercises mode to exercises", async ({ page }) => {
+  await routeBaseSession(page, operator);
+  let records: IncidentDetail[] = [];
 
-    await page.route(/\/api\/incidents(?:\?.*)?$/, (route) => {
-      const mode = new URL(route.request().url()).searchParams.get("exercises") ?? "exclude";
-      return route.fulfill({ json: makePage(records, mode) });
-    });
+  await page.route(/\/api\/incidents(?:\?.*)?$/, (route) => {
+    const mode = new URL(route.request().url()).searchParams.get("exercises") ?? "exclude";
+    return route.fulfill({ json: makePage(records, mode) });
+  });
 
-    // 1. Completely empty Incidents register: no counters, no search/filters, no count line, one Record button.
-    await page.goto("/incidents");
-    await expect(page.getByRole("heading", { level: 1, name: "Incidents", exact: true })).toBeVisible();
-    await expect(page.locator("dl")).toHaveCount(0);
-    await expect(page.getByRole("searchbox")).toHaveCount(0);
-    await expect(page.getByRole("combobox")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /^Record / })).toHaveCount(1);
+  const loadingList = page.getByRole("status").filter({ hasText: "Loading incidents" });
 
-    // 2. Empty Exercises mode when a real incident exists: no real-incident counters, no search/filters, one Record button.
-    records = [makeSecurityDetail()];
-    await page.goto("/incidents?mode=exercises");
-    await expect(page.getByRole("radio", { name: /Exercises/ })).toBeChecked();
-    await expect(page.locator("dl")).toHaveCount(0);
-    await expect(page.getByRole("searchbox")).toHaveCount(0);
-    await expect(page.getByRole("combobox")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /^Record / })).toHaveCount(1);
+  // 1. Completely empty Incidents register: wait for the empty response and skeleton to clear before asserting.
+  const emptyIncidentsResponse = page.waitForResponse((res) =>
+    /\/api\/incidents(?:\?|$)/.test(res.url()) && res.request().method() === "GET",
+  );
+  await page.goto("/incidents");
+  await emptyIncidentsResponse;
+  await expect(page.getByRole("heading", { level: 1, name: "Incidents", exact: true })).toBeVisible();
+  await expect(loadingList).toHaveCount(0);
+  await expect(page.locator('[aria-busy="true"][aria-label="Loading incidents"]')).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Recorded incidents" })).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toBeVisible();
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(page.locator("dl")).toHaveCount(0);
+  await expect(page.getByRole("searchbox")).toHaveCount(0);
+  await expect(page.getByRole("combobox")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Record / })).toHaveCount(1);
 
-    // 3. Populated Incidents mode shows filters and the 4 real-incident counters.
-    await page.getByRole("radio", { name: /^Incidents/ }).click();
-    await expect(page).toHaveURL(/\/incidents$/);
-    await expect(page.locator("dl dt")).toHaveCount(4);
-    const incidentsSearch = page.getByRole("searchbox");
-    await expect(incidentsSearch).toBeVisible();
-    const incidentsPlaceholder = await incidentsSearch.getAttribute("placeholder");
-    await expect(page.getByRole("combobox")).toHaveCount(3);
+  // 2. Empty Exercises mode when a real incident exists: wait for the exercises response and skeleton to clear.
+  records = [makeSecurityDetail()];
+  const emptyExercisesResponse = page.waitForResponse((res) =>
+    /\/api\/incidents(?:\?|$)/.test(res.url())
+    && res.request().method() === "GET"
+    && new URL(res.url()).searchParams.get("exercises") === "only",
+  );
+  await page.goto("/incidents?mode=exercises");
+  await emptyExercisesResponse;
+  await expect(loadingList).toHaveCount(0);
+  await expect(page.locator('[aria-busy="true"][aria-label="Loading incidents"]')).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: /Exercises/ })).toBeChecked();
+  await expect(page.getByRole("region", { name: "Exercises" }).getByRole("heading", { level: 3 })).toBeVisible();
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(page.locator("dl")).toHaveCount(0);
+  await expect(page.getByRole("searchbox")).toHaveCount(0);
+  await expect(page.getByRole("combobox")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Record / })).toHaveCount(1);
 
-    // 4. Populated Exercises mode shows search/filters and only the exercise counter (never real-incident counters).
-    records = [
-      makeSecurityDetail(),
-      makeSecurityDetail({
-        id: "305",
-        reference: "EX-0001",
-        isExercise: true,
-        title: "Q4 tabletop recovery drill",
-      }),
-    ];
-    await page.goto("/incidents?mode=exercises");
-    await expect(page.getByRole("link", { name: "Q4 tabletop recovery drill" })).toBeVisible();
-    const exercisesSearch = page.getByRole("searchbox");
-    await expect(exercisesSearch).toBeVisible();
-    expect(await exercisesSearch.getAttribute("placeholder")).not.toBe(incidentsPlaceholder);
-    await expect(page.getByRole("combobox")).toHaveCount(3);
-    await expect(page.locator("dl dt")).toHaveCount(1);
-    await expect(page.locator("dl dd")).toHaveText(["1"]);
-  },
-);
+  // 3. Populated Incidents mode shows filters and the 4 real-incident counters.
+  await page.getByRole("radio", { name: /^Incidents/ }).click();
+  await expect(page).toHaveURL(/\/incidents$/);
+  await expect(page.locator("dl dt")).toHaveCount(4);
+  const incidentsSearch = page.getByRole("searchbox");
+  await expect(incidentsSearch).toBeVisible();
+  const incidentsPlaceholder = await incidentsSearch.getAttribute("placeholder");
+  await expect(page.getByRole("combobox")).toHaveCount(3);
+
+  // 4. Populated Exercises mode shows search/filters and only the exercise counter (never real-incident counters).
+  records = [
+    makeSecurityDetail(),
+    makeSecurityDetail({
+      id: "305",
+      reference: "EX-0001",
+      isExercise: true,
+      title: "Q4 tabletop recovery drill",
+    }),
+  ];
+  await page.goto("/incidents?mode=exercises");
+  await expect(page.getByRole("link", { name: "Q4 tabletop recovery drill" })).toBeVisible();
+  const exercisesSearch = page.getByRole("searchbox");
+  await expect(exercisesSearch).toBeVisible();
+  expect(await exercisesSearch.getAttribute("placeholder")).not.toBe(incidentsPlaceholder);
+  await expect(page.getByRole("combobox")).toHaveCount(3);
+  await expect(page.locator("dl dt")).toHaveCount(1);
+  await expect(page.locator("dl dd")).toHaveText(["1"]);
+});
