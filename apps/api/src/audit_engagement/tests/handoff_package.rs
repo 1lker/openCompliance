@@ -13,11 +13,13 @@ use crate::{
     github_routes::Connection,
     github_transport::{AppCredentials, GitHubTransport},
     handoff_package::{
-        format::HANDOFF_FILE,
+        format::{HANDOFF_FILE, MANIFEST_FILE},
+        manifest::{fingerprint, sha256_hex},
+        package::document_path,
         signed_app,
-        signing::{KEY_CREATED, KEY_ROTATED},
-        test_support::{files, manifest},
-        verify::verify,
+        signing::{KEY_CREATED, KEY_ROTATED, test_key},
+        test_support::{archive, files, manifest, secret},
+        verify::{command as verify_command, verify},
     },
 };
 
@@ -2210,13 +2212,19 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     assert_eq!(op_preview["sections"]["auditTeam"], 2);
     assert_eq!(rev_preview["sections"]["auditTeam"], 1);
 
-    // Tombstone the redacted document's original and verify preview still matches exported
-    // handoff.json (redacted derivative stays active and is not counted as omitted.tombstoned).
+    // Tombstone the redacted document's original and verify both preview parity and offline
+    // verification of the exported ZIP (redacted derivative stays active and verifies offline).
     tombstone_document_version(&f.pool, &f.workspace, &doc_red_tomb).await;
     let (status, post_tomb_preview) = f.preview(&f.operator).await;
     assert_eq!(status, StatusCode::OK, "{post_tomb_preview}");
     let (status, post_tomb_zip, _) = f.export(&f.operator, "operator").await;
     assert_eq!(status, StatusCode::OK);
+    let post_tomb_verified = verify(&mut Cursor::new(&post_tomb_zip), Some(&fingerprint));
+    assert!(
+        post_tomb_verified.passed(),
+        "{}",
+        post_tomb_verified.render()
+    );
     let (_, post_tomb_handoff_bytes) = files(&post_tomb_zip)
         .into_iter()
         .find(|(name, _)| name == HANDOFF_FILE)
@@ -2271,5 +2279,421 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
         conflict_json["missing"].as_array().unwrap().len(),
         2,
         "{conflict_json}"
+    );
+}
+
+/// Re-signs a real exported package archive with a test key after mutating its manifest,
+/// `handoff.json`, and entry list, returning the new ZIP bytes and signing key fingerprint.
+fn resign_exported_package(
+    exported_zip: &[u8],
+    workspace: &str,
+    mutate: impl FnOnce(&mut Value, &mut Value, &mut Vec<(String, Vec<u8>)>),
+) -> (Vec<u8>, String) {
+    let signing_secret = secret();
+    let key = test_key(&signing_secret, workspace);
+    let fp = fingerprint(&key.public_key);
+
+    let mut entries = files(exported_zip);
+    let manifest_pos = entries
+        .iter()
+        .position(|(name, _)| name == MANIFEST_FILE)
+        .unwrap();
+    let handoff_pos = entries
+        .iter()
+        .position(|(name, _)| name == HANDOFF_FILE)
+        .unwrap();
+    let mut manifest_json: Value = serde_json::from_slice(&entries[manifest_pos].1).unwrap();
+    let mut handoff_json: Value = serde_json::from_slice(&entries[handoff_pos].1).unwrap();
+
+    mutate(&mut manifest_json, &mut handoff_json, &mut entries);
+
+    let new_handoff = serde_json::to_vec(&handoff_json).unwrap();
+    let handoff_pos = entries
+        .iter()
+        .position(|(name, _)| name == HANDOFF_FILE)
+        .unwrap();
+    entries[handoff_pos].1 = new_handoff.clone();
+
+    let files_array = manifest_json["files"].as_array_mut().unwrap();
+    let handoff_entry = files_array
+        .iter_mut()
+        .find(|file| file["path"] == HANDOFF_FILE)
+        .unwrap();
+    handoff_entry["size"] = json!(new_handoff.len() as u64);
+    handoff_entry["sha256"] = json!(sha256_hex(&new_handoff));
+    manifest_json["signingKey"]["publicKey"] =
+        json!(base64::engine::general_purpose::STANDARD.encode(&key.public_key));
+    manifest_json["signingKey"]["fingerprint"] = json!(fp);
+
+    let new_manifest = serde_json::to_vec_pretty(&manifest_json).unwrap();
+    let new_signature = key.sign(&signing_secret, workspace, &new_manifest).unwrap();
+    let manifest_pos = entries
+        .iter()
+        .position(|(name, _)| name == MANIFEST_FILE)
+        .unwrap();
+    let sig_pos = entries
+        .iter()
+        .position(|(name, _)| name == "manifest.sig")
+        .unwrap();
+    entries[manifest_pos].1 = new_manifest;
+    entries[sig_pos].1 = new_signature;
+
+    (archive(&entries), fp)
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn tombstoned_document_redacted_copy_verifies_offline_while_original_and_withdrawn_fail() {
+    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
+    let workspace = access::random_token().unwrap();
+    let dir = TempDir::new().unwrap();
+    let store = EvidenceStore::create(dir.path().join("evidence")).unwrap();
+    let app = signed_app(
+        state_with_store(&pool, Some(store.clone()), None),
+        Path::new("unused"),
+    );
+
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let auditor = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
+    name(&pool, &workspace, "operator", "Priya Shah").await;
+    name(&pool, &workspace, "auditor", "Daniel Okafor").await;
+
+    let (status, control_resp) = call(
+        &app,
+        "/api/controls",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "tomb-red-ctrl",
+            "title": "Access review control",
+            "objective": "Review privileged access quarterly.",
+            "scope": "Production",
+            "ownerMemberId": "operator",
+            "applicability": "applicable",
+            "nextReviewOn": "2027-01-01",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{control_resp}");
+    let control_id = control_resp["control"]["id"].as_str().unwrap().to_owned();
+
+    let original_bytes =
+        format!("%PDF-1.7 original with secret.user@example.com {workspace}").into_bytes();
+    let redacted_bytes = format!("%PDF-1.7 redacted copy with [REDACTED] {workspace}").into_bytes();
+    let withdrawn_bytes = format!("%PDF-1.7 withdrawn document {workspace}").into_bytes();
+
+    let doc_redacted = upload_pdf_document(
+        &app,
+        &workspace,
+        &operator,
+        "tomb-red-doc-1",
+        "AccessReviewRedacted",
+        "access-review-original.pdf",
+        &original_bytes,
+    )
+    .await;
+    let pin_redacted = pin_document_version(
+        &app,
+        &workspace,
+        &operator,
+        &control_id,
+        &doc_redacted,
+        "2026-01-15",
+        "tomb-red-pin-1",
+    )
+    .await;
+
+    let doc_withdrawn = upload_pdf_document(
+        &app,
+        &workspace,
+        &operator,
+        "tomb-red-doc-2",
+        "AccessReviewWithdrawn",
+        "access-review-withdrawn.pdf",
+        &withdrawn_bytes,
+    )
+    .await;
+    let pin_withdrawn = pin_document_version(
+        &app,
+        &workspace,
+        &operator,
+        &control_id,
+        &doc_withdrawn,
+        "2026-01-15",
+        "tomb-red-pin-2",
+    )
+    .await;
+
+    // Create an immutable redacted copy before retention tombstones the original.
+    let redaction_uri = format!(
+        "/api/documents/{doc_redacted}/versions/1/redactions?workspaceId={workspace}\
+         &memberId=operator&requestId=tomb-red-copy-1&fileName=access-review-redacted.pdf\
+         &sha256={}&redactedFields=email&reason=Mask%20reviewer%20email",
+        sha256_prefixed(&redacted_bytes)
+    );
+    let (status, redaction_raw) = send_raw(
+        &app,
+        Method::POST,
+        &redaction_uri,
+        &operator,
+        Some("application/pdf"),
+        redacted_bytes.clone(),
+    )
+    .await;
+    let redaction_resp: Value = serde_json::from_slice(&redaction_raw).unwrap();
+    assert_eq!(status, StatusCode::CREATED, "{redaction_resp}");
+
+    // Create and release a restricted engagement pinning both document versions.
+    let (status, created) = call(
+        &app,
+        ENGAGEMENTS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "tomb-red-eng-1",
+            "title": "Tombstoned redacted document handoff",
+            "reviewerMemberId": "auditor",
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-02-01",
+            "accessStartsOn": "2026-01-01",
+            "accessEndsOn": "2999-12-31",
+            "restrictedExportClasses": ["document_versions"],
+            "selections": [],
+            "documentVersionSelections": [
+                { "controlId": control_id, "pinId": pin_redacted },
+                { "controlId": control_id, "pinId": pin_withdrawn },
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let eng_id = created["id"].as_str().unwrap().to_owned();
+
+    let (status, released) = call(
+        &app,
+        &format!("{ENGAGEMENTS}/{eng_id}/release"),
+        &operator,
+        Some(json!({ "workspaceId": workspace, "memberId": "operator" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{released}");
+
+    // Withdraw the second document version via the real route.
+    let (status, withdrawn_resp) = call(
+        &app,
+        &format!("{ENGAGEMENTS}/{eng_id}/documents/{doc_withdrawn}/versions/1/withdraw"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "reason": "Superseded before handoff",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{withdrawn_resp}");
+
+    // Tombstone the first document's original and remove its original blob from EvidenceStore.
+    tombstone_document_version(&pool, &workspace, &doc_redacted).await;
+    store.remove(&sha256_hex(&original_bytes)).await.unwrap();
+
+    let f = Fixture {
+        app,
+        pool,
+        workspace: workspace.clone(),
+        operator,
+        auditor,
+        engagement: eng_id,
+    };
+
+    // Export a real signed package carrying the redacted copy of the tombstoned document.
+    let (status, exported_zip, _) = f.export(&f.auditor, "auditor").await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, history) = f.history(&f.auditor).await;
+    assert_eq!(status, StatusCode::OK, "{history}");
+    let real_fp = history["signingFingerprint"].as_str().unwrap().to_owned();
+
+    let exported_files = files(&exported_zip);
+    let (_, handoff_bytes) = exported_files
+        .iter()
+        .find(|(name, _)| name == HANDOFF_FILE)
+        .unwrap();
+    let handoff: Value = serde_json::from_slice(handoff_bytes).unwrap();
+    let doc_versions = handoff["documentVersions"].as_array().unwrap();
+    let redacted_idx = doc_versions
+        .iter()
+        .position(|doc| doc["documentId"] == doc_redacted)
+        .unwrap();
+    let withdrawn_idx = doc_versions
+        .iter()
+        .position(|doc| doc["documentId"] == doc_withdrawn)
+        .unwrap();
+    let redacted_doc_path = doc_versions[redacted_idx]["file"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(doc_versions[redacted_idx]["tombstonedAt"].is_string());
+    assert_eq!(doc_versions[redacted_idx]["redacted"], json!(true));
+    assert!(doc_versions[withdrawn_idx]["withdrawnAt"].is_string());
+    assert!(doc_versions[withdrawn_idx].get("file").is_none());
+
+    // 1. Passing case: real exported package with tombstoned original + redacted copy verifies
+    //    both through `verify` and through the `verify-handoff` CLI entry point.
+    let report = verify(&mut Cursor::new(&exported_zip), Some(&real_fp));
+    assert!(report.passed(), "{}", report.render());
+    assert!(
+        report
+            .verified
+            .iter()
+            .any(|line| line.contains("redaction: 1 redacted derivative(s) verified")),
+        "{}",
+        report.render()
+    );
+    let exported_path = dir.path().join("redacted-tombstone.zip");
+    std::fs::write(&exported_path, &exported_zip).unwrap();
+    assert_eq!(
+        verify_command(&[
+            exported_path.to_str().unwrap().to_owned(),
+            "--fingerprint".to_owned(),
+            real_fp.clone(),
+        ]),
+        0
+    );
+
+    // 2. Failing case: tombstoned original's file placed in the package instead of the redacted copy.
+    let orig_path = document_path(&doc_redacted, 1, "access-review-original.pdf");
+    let orig_hex = sha256_hex(&original_bytes);
+    let orig_prefixed = sha256_prefixed(&original_bytes);
+    let (tombstoned_original_zip, resigned_fp) = resign_exported_package(
+        &exported_zip,
+        &workspace,
+        |manifest_json, handoff_json, entries| {
+            let section = manifest_json["sections"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|section| section["name"] == "redaction")
+                .unwrap();
+            section["status"] = json!("notSelected");
+            section.as_object_mut().unwrap().remove("note");
+
+            let files_array = manifest_json["files"].as_array_mut().unwrap();
+            files_array.retain(|file| file["path"] != redacted_doc_path);
+            files_array.push(json!({
+                "path": orig_path,
+                "size": original_bytes.len() as u64,
+                "sha256": orig_hex,
+            }));
+
+            entries.retain(|(name, _)| name != &redacted_doc_path);
+            entries.push((orig_path.clone(), original_bytes.clone()));
+
+            handoff_json["redactions"] = json!([]);
+            let doc = handoff_json["documentVersions"][redacted_idx]
+                .as_object_mut()
+                .unwrap();
+            doc.remove("redacted");
+            doc.remove("redaction");
+            doc.remove("originalDigest");
+            doc.remove("redactedDigest");
+            doc.remove("redactedFields");
+            doc.insert("digest".to_owned(), json!(orig_prefixed));
+            doc.insert("file".to_owned(), json!(orig_path));
+        },
+    );
+    let original_report = verify(
+        &mut Cursor::new(&tombstoned_original_zip),
+        Some(&resigned_fp),
+    );
+    assert!(!original_report.passed(), "{}", original_report.render());
+    assert!(
+        original_report.problems.iter().any(|line| {
+            line.contains(&format!("documentVersions[{redacted_idx}]"))
+                && line.contains("is withdrawn or tombstoned and must not carry a file payload")
+        }),
+        "{}",
+        original_report.render()
+    );
+    let original_zip_path = dir.path().join("original-tombstone.zip");
+    std::fs::write(&original_zip_path, &tombstoned_original_zip).unwrap();
+    assert_eq!(
+        verify_command(&[
+            original_zip_path.to_str().unwrap().to_owned(),
+            "--fingerprint".to_owned(),
+            resigned_fp,
+        ]),
+        1
+    );
+
+    // 3. Failing case: tombstoned original's bytes packed with a redaction entry whose
+    //    redactedDigest equals originalDigest (same bytes under the redacted filename).
+    let (disguised_original_zip, disguised_fp) = resign_exported_package(
+        &exported_zip,
+        &workspace,
+        |manifest_json, handoff_json, entries| {
+            let files_array = manifest_json["files"].as_array_mut().unwrap();
+            let doc_entry = files_array
+                .iter_mut()
+                .find(|file| file["path"] == redacted_doc_path)
+                .unwrap();
+            doc_entry["size"] = json!(original_bytes.len() as u64);
+            doc_entry["sha256"] = json!(orig_hex);
+
+            let (_, doc_bytes) = entries
+                .iter_mut()
+                .find(|(name, _)| name == &redacted_doc_path)
+                .unwrap();
+            *doc_bytes = original_bytes.clone();
+
+            handoff_json["redactions"][0]["redactedDigest"] = json!(orig_prefixed);
+            handoff_json["documentVersions"][redacted_idx]["digest"] = json!(orig_prefixed);
+            handoff_json["documentVersions"][redacted_idx]["redactedDigest"] = json!(orig_prefixed);
+            handoff_json["documentVersions"][redacted_idx]["redaction"]["redactedDigest"] =
+                json!(orig_prefixed);
+        },
+    );
+    let disguised_report = verify(
+        &mut Cursor::new(&disguised_original_zip),
+        Some(&disguised_fp),
+    );
+    assert!(!disguised_report.passed(), "{}", disguised_report.render());
+    assert!(
+        disguised_report.problems.iter().any(|line| {
+            line.contains(&format!("documentVersions[{redacted_idx}]"))
+                && line.contains("is withdrawn or tombstoned and must not carry a file payload")
+        }),
+        "{}",
+        disguised_report.render()
+    );
+
+    // 4. Failing case: withdrawn version carrying its file still fails.
+    let withdrawn_path = document_path(&doc_withdrawn, 1, "access-review-withdrawn.pdf");
+    let withdrawn_hex = sha256_hex(&withdrawn_bytes);
+    let (withdrawn_with_file_zip, withdrawn_fp) = resign_exported_package(
+        &exported_zip,
+        &workspace,
+        |manifest_json, handoff_json, entries| {
+            manifest_json["files"].as_array_mut().unwrap().push(json!({
+                "path": withdrawn_path,
+                "size": withdrawn_bytes.len() as u64,
+                "sha256": withdrawn_hex,
+            }));
+            entries.push((withdrawn_path.clone(), withdrawn_bytes.clone()));
+            handoff_json["documentVersions"][withdrawn_idx]["file"] = json!(withdrawn_path);
+        },
+    );
+    let withdrawn_report = verify(
+        &mut Cursor::new(&withdrawn_with_file_zip),
+        Some(&withdrawn_fp),
+    );
+    assert!(!withdrawn_report.passed(), "{}", withdrawn_report.render());
+    assert!(
+        withdrawn_report.problems.iter().any(|line| {
+            line.contains(&format!("documentVersions[{withdrawn_idx}]"))
+                && line.contains("is withdrawn or tombstoned and must not carry a file payload")
+        }),
+        "{}",
+        withdrawn_report.render()
     );
 }

@@ -1,8 +1,8 @@
 use axum::{
     Json,
     extract::{Path, State, rejection::JsonRejection},
-    http::{HeaderMap, header},
-    response::{IntoResponse, Response},
+    http::{HeaderMap, HeaderName, HeaderValue},
+    response::Response,
 };
 
 use crate::{
@@ -70,19 +70,11 @@ pub async fn export(
     }
     finish_export(tx, &member, &id).await?;
     let hash = open_compliance_google_workspace::portable::digest(&bytes);
-    Ok((
-        [
-            (header::CONTENT_TYPE, "application/json"),
-            (
-                header::CONTENT_DISPOSITION,
-                "attachment; filename=\"connector-check.json\"",
-            ),
-            (
-                header::HeaderName::from_static("x-content-sha256"),
-                hash.as_str(),
-            ),
-        ],
+    let digest_header = HeaderValue::from_str(&hash).map_err(|_| refused())?;
+    Ok(open_compliance_core::attachment::response_with_headers(
+        "application/json",
+        "connector-check.json",
         bytes,
-    )
-        .into_response())
+        [(HeaderName::from_static("x-content-sha256"), digest_header)],
+    ))
 }
