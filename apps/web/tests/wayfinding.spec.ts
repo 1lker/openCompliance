@@ -802,7 +802,7 @@ test("arrival origin is scoped to the active session and scrubbed on sign-out, 4
 
   let currentAccess: WorkspaceAccess | null = operator;
   let forceCheck401 = false;
-  const events = buildActivityEvents(5);
+  const events = buildActivityEvents(20);
 
   await mockOperatorWorkspace(page);
   await page.route("**/api/session", (route) => {

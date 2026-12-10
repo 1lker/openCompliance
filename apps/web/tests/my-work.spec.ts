@@ -718,6 +718,7 @@ test("an open auditor follow-up opens its check at that follow-up and leaves My 
     };
   });
   await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [check] } }));
+  await page.route(`**/api/checks/${check.id}`, (route) => route.fulfill({ json: { access: operator, check } }));
   await page.route(`**/api/checks/${check.id}/review`, (route) => route.fulfill({ json: reviewState }));
   await page.route(`**/api/checks/${check.id}/exceptions*`, (route) => route.fulfill({ json: {
     access: operator, checkId: check.id, evidenceRevisionDigest: digest, eligible: false, exception: null, earlier: [],

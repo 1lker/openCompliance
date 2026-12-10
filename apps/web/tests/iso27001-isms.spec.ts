@@ -2866,7 +2866,7 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
   const controlArrows = controlNav.locator('button:not([role="tab"]):not([data-tab-value]):not([data-tab-menu])');
   await expect(controlArrows).toHaveCount(1);
 
-  // 5. ResizeObserver guards while overflowing (360 <-> 400 px): realigns active end tab when untouched,
+  // 5. ResizeObserver guards while overflowing: realigns active end tab on resize when untouched,
   //    leaves strip alone while focus sits on a sibling tab, and leaves a user-scrolled strip alone (416-27).
   await activityTab.click();
   await expect(activityTab).toHaveAttribute("aria-current", "true");
@@ -2880,17 +2880,25 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
       return geo.maxScroll > 0 && geo.maxScroll < at360.maxScroll && Math.abs(geo.scrollLeft - geo.maxScroll) <= 2 && geo.fullyVisible && geo.clearOfArrows;
     }).toBe(true);
 
-    // Sibling focus guard across overflowing resize (400 -> 360 px): focus stays on History and strip is not pulled away.
+    // Sibling focus guard across active-tab growth at fixed width: focus stays on History and strip is not pulled away.
+    await page.setViewportSize({ width: 360, height: 800 });
+    await expectActiveTabAligned(controlNav, "end");
     await activityTab.focus();
     await page.keyboard.press("ArrowLeft");
     await expect(historyTab).toBeFocused();
     const beforeSiblingResize = await readTabGeometry(controlNav);
-    await page.setViewportSize({ width: 360, height: 800 });
+    await activityTab.evaluate((el) => {
+      (el as HTMLElement).style.paddingInline = "28px";
+    });
     await flushFrames();
     await expect(historyTab).toBeFocused();
     const afterSiblingResize = await readTabGeometry(controlNav);
     expect(afterSiblingResize.maxScroll).toBeGreaterThan(beforeSiblingResize.maxScroll);
     expect(Math.abs(afterSiblingResize.scrollLeft - beforeSiblingResize.scrollLeft)).toBeLessThanOrEqual(1);
+    await activityTab.evaluate((el) => {
+      (el as HTMLElement).style.paddingInline = "";
+    });
+    await flushFrames();
 
     // User-scroll guard across overflowing resize (360 -> 400 px) with focus outside the tab strip.
     await scrollTabsToStart(controlNav);
@@ -2903,6 +2911,9 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
     expect(afterUserScrolledResize.maxScroll).toBeGreaterThan(0);
     expect(afterUserScrolledResize.scrollLeft).toBe(0);
   } finally {
+    await activityTab.evaluate((el) => {
+      (el as HTMLElement).style.paddingInline = "";
+    }).catch(() => undefined);
     await page.setViewportSize({ width: 360, height: 800 });
   }
 

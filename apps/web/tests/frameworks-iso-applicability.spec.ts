@@ -292,7 +292,7 @@ test("active non-ISO framework hosts Requirements and Applicability in place wit
     route.fulfill({ json: { access: operator, statements: [], nextBefore: null } }),
   );
   await page.goto(`/frameworks?pack=${encodeURIComponent(SOC2_PACK_KEY)}&tab=applicability`);
-  await expect(page.getByText(/workspace-wide applicability statement/i)).toBeVisible();
+  await expect(page.getByRole("main").getByText(/workspace-wide applicability statement/i)).toBeVisible();
 });
 
 test("legacy /applicability-statements redirects to ISO SoA when only ISO 27001 is active", async ({ page }) => {

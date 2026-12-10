@@ -384,11 +384,12 @@ test("a control owner changes only their own controls and sees no workspace admi
   await expect(page.getByRole("button", { name: "More review actions", exact: true })).toBeVisible();
 
   const navigation = await workspaceNavigation(page);
+  await expect(navigation.getByRole("link", { name: "Home", exact: true })).toBeVisible();
   await expect(navigation.getByRole("link", { name: "Controls" })).toBeVisible();
   await expect(navigation.getByRole("link", { name: "Risks", exact: true })).toBeVisible();
   await expect(navigation.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("href", "/connectors/prowler-scans");
   await expect(navigation.getByRole("link", { name: "Audits", exact: true })).toBeVisible();
-  for (const hidden of ["Settings", "Home", "Frameworks", "GitHub connection"]) {
+  for (const hidden of ["Settings", "Frameworks", "GitHub connection"]) {
     await expect(navigation.getByRole("link", { name: hidden, exact: true }), hidden).toHaveCount(0);
   }
 });

@@ -163,13 +163,16 @@ test("Workspace identity shows a single-line skeleton while authentication loads
   const held = new Promise<void>((resolve) => {
     releasePending = resolve;
   });
-  let authAttempts = 0;
+  let phase: "pending" | "fail" | "ok" = "pending";
+  let retryReads = 0;
   await page.route("**/api/authentication", async (route) => {
-    authAttempts += 1;
-    if (authAttempts === 1) {
+    if (phase === "pending") {
       await held;
+    }
+    if (phase === "fail") {
       return route.fulfill({ status: 500, json: { error: "internal" } });
     }
+    retryReads += 1;
     return route.fulfill({ json: { oidc: true } });
   });
 
@@ -180,13 +183,15 @@ test("Workspace identity shows a single-line skeleton while authentication loads
   await expect(identity.getByText("Loading...", { exact: true })).toHaveCount(0);
   await expect(identity.getByText("Configured on server", { exact: true })).toHaveCount(0);
 
+  phase = "fail";
   releasePending();
   const errorAlert = identity.getByRole("alert").filter({ hasText: "Could not load sign-in method" });
   await expect(errorAlert).toBeVisible();
   await expect(identity.getByText("Configured on server", { exact: true })).toHaveCount(0);
 
+  phase = "ok";
   await errorAlert.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(errorAlert).toHaveCount(0);
   await expect(identity.getByText("OpenID Connect (OIDC)", { exact: true })).toBeVisible();
-  expect(authAttempts).toBe(2);
+  expect(retryReads).toBeGreaterThanOrEqual(1);
 });

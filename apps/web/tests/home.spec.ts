@@ -638,7 +638,7 @@ test("failed background framework-packs probe does not expire the session or cac
   await nav.getByRole("link", { name: "Home", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
   await expect.poll(() => packReads).toBe(2);
-  await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Active frameworks")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Active frameworks", { exact: true })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
 });
 
