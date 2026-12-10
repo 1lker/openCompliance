@@ -2,11 +2,12 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import type { ReactNode } from "react";
-import { testHref } from "../test-catalog/display";
+import { testRecordHref } from "../test-catalog/route";
 import { DateText } from "../ui/DateText";
 import { SettingCode } from "../ui/layout";
 import { views } from "../workspace-nav";
 import {
+  ONEPASSWORD_MFA_RULE_ID,
   ONEPASSWORD_RULE_ID,
   type OnepasswordConnection,
   type OnepasswordFailure,
@@ -26,6 +27,8 @@ const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 
 export const PARAMETER_LABELS: Record<string, string> = {
   leaverGraceDays: "Leaver grace period",
+  approvedUnmatchedAccounts: "Approved unmatched accounts",
+  ssoEnforced: "Unlock with SSO enforced",
 };
 
 const FAILURES: Record<OnepasswordFailure, { status: "error" | "warning"; title: string; description: ReactNode }> = {
@@ -280,15 +283,34 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
   }
 
   if (assessment && assessment.missingParameters.length > 0) {
+    const missing = missingParameterNames(assessment.missingParameters);
     return (
       <Banner
         status="warning"
         role="status"
-        title={`Set ${missingParameterNames(assessment.missingParameters)} before deciding leaver suspension`}
+        title={`Set ${missing} before deciding workforce enrolment and leavers`}
         description={(
           <>
-            Open Compliance assumes no default leaver grace period. Configure this setting on{" "}
-            <Link href={testHref(ONEPASSWORD_RULE_ID)} hasUnderline>the test&apos;s Settings page</Link>, then run again.
+            Configure {missing} on{" "}
+            <Link href={testRecordHref(ONEPASSWORD_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>, then run again.
+          </>
+        )}
+      />
+    );
+  }
+
+  const mfaAssessment = run?.mfaAssessment;
+  if (mfaAssessment && mfaAssessment.missingParameters.length > 0) {
+    const missing = missingParameterNames(mfaAssessment.missingParameters);
+    return (
+      <Banner
+        status="warning"
+        role="status"
+        title={`Set ${missing} before deciding MFA disable events`}
+        description={(
+          <>
+            Confirm whether this account enforces Unlock with SSO on{" "}
+            <Link href={testRecordHref(ONEPASSWORD_MFA_RULE_ID, "settings")} hasUnderline>the MFA test&apos;s Settings page</Link>, then run again.
           </>
         )}
       />
