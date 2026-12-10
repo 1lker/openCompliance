@@ -12,6 +12,7 @@ pub mod rules;
 pub mod run;
 pub mod schedule;
 pub mod source;
+mod trim;
 
 use std::{io, sync::Arc};
 
