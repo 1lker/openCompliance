@@ -104,6 +104,53 @@ async function openAppearanceSubmenu(page: Page): Promise<{ trigger: Locator; me
   return { trigger, menu };
 }
 
+async function openAppearanceSubmenuByKeyboard(page: Page, trigger: Locator): Promise<Locator> {
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const switchRoleRow = page.getByRole("menuitem", { name: "Switch role", exact: true });
+  await expect(switchRoleRow).toBeFocused();
+  const appearanceRow = page.getByRole("menuitem", { name: "Appearance", exact: true });
+  for (let step = 0; step < 6; step += 1) {
+    if (await appearanceRow.evaluate((el) => document.activeElement === el)) break;
+    await page.keyboard.press("ArrowDown");
+  }
+  await expect(appearanceRow).toBeFocused();
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu", { name: "Appearance", exact: true });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitemradio").first()).toBeFocused();
+  await waitForFiniteAnimations(page);
+  return menu;
+}
+
+async function highlightedItemNames(menu: Locator): Promise<string[]> {
+  return menu.locator('[role="menuitem"], [role="menuitemradio"]').evaluateAll((nodes) =>
+    nodes
+      .filter((node) => {
+        const bg = getComputedStyle(node).backgroundColor;
+        const match = bg.match(/rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+(?:\s*,\s*([\d.]+))?\s*\)/);
+        if (!match) return bg !== "transparent" && bg !== "";
+        const alpha = match[1] === undefined ? 1 : Number(match[1]);
+        return alpha > 0;
+      })
+      .map((node) => node.textContent?.trim() ?? ""),
+  );
+}
+
+async function visibleAccentHeaderName(menu: Locator): Promise<string | null> {
+  return menu.evaluate((root) => {
+    const group = root.querySelector('[role="group"][aria-label="Accent"]');
+    const parent = group?.parentElement;
+    if (!parent) return null;
+    const header = Array.from(parent.children).find((child) => child !== group);
+    if (!header) return null;
+    const labels = Array.from(header.querySelectorAll("span"))
+      .map((node) => node.textContent?.trim() ?? "")
+      .filter(Boolean);
+    return labels.at(-1) ?? null;
+  });
+}
+
 async function expectEveryAppearanceOptionVisibleAndUnclipped(menu: Locator) {
   const expectedNames = [...expectedModes, ...expectedAccents];
   const radios = menu.getByRole("menuitemradio");
@@ -179,18 +226,29 @@ test.describe("Account -> Appearance menu (IAN-649)", () => {
       );
       expect(a11y.violations.map(({ id }) => id)).toEqual([]);
 
-      // On compact layouts (< 1024 px), the drilled-in Back row must never truncate and must return to the root menu.
+      // On compact layouts (< 1024 px), drilled-in Back rows (Appearance and Switch role) must never truncate and must return to the root menu.
       if (isCompact(page)) {
-        const backRow = menu.getByRole("menuitem").first();
-        await expect(backRow).toBeVisible();
-        const truncated = await backRow.evaluate((row) => {
-          const candidates = [row, ...row.querySelectorAll<HTMLElement>("span, div")];
-          return candidates.some((node) => node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 1);
-        });
-        expect(truncated, "mobile Back row must not truncate").toBe(false);
+        const expectUntruncatedBackAndReturn = async (submenu: Locator, label: string) => {
+          const backRow = submenu.getByRole("menuitem").first();
+          await expect(backRow).toBeVisible();
+          const truncated = await backRow.evaluate((row) => {
+            const candidates = [row, ...row.querySelectorAll<HTMLElement>("span, div")];
+            return candidates.some((node) => node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 1);
+          });
+          expect(truncated, `${label} mobile Back row must not truncate`).toBe(false);
 
-        await backRow.click();
-        await expect(page.getByRole("menuitem", { name: "Appearance", exact: true })).toBeVisible();
+          await backRow.click();
+          await expect(page.getByRole("menuitem", { name: "Appearance", exact: true })).toBeVisible();
+        };
+
+        await expectUntruncatedBackAndReturn(menu, "Appearance");
+
+        await page.getByRole("menuitem", { name: "Switch role", exact: true }).click();
+        const switchRoleMenu = page.getByRole("menu", { name: "Switch role", exact: true });
+        await expect(switchRoleMenu).toBeVisible();
+        await waitForFiniteAnimations(page);
+        await expectUntruncatedBackAndReturn(switchRoleMenu, "Switch role");
+
         await page.getByRole("menuitem", { name: "Appearance", exact: true }).click();
         await expect(menu).toBeVisible();
         await waitForFiniteAnimations(page);
@@ -202,17 +260,7 @@ test.describe("Account -> Appearance menu (IAN-649)", () => {
 
       // Re-open with keyboard and select Dark mode and Teal accent using arrow keys + Enter.
       await page.mouse.move(1, 1);
-      await trigger.focus();
-      await page.keyboard.press("Enter");
-      const appearanceRow = page.getByRole("menuitem", { name: "Appearance", exact: true });
-      for (let step = 0; step < 6; step += 1) {
-        if (await appearanceRow.evaluate((el) => document.activeElement === el)) break;
-        await page.keyboard.press("ArrowDown");
-      }
-      await expect(appearanceRow).toBeFocused();
-      await page.keyboard.press("Enter");
-      await expect(menu).toBeVisible();
-      await waitForFiniteAnimations(page);
+      await openAppearanceSubmenuByKeyboard(page, trigger);
 
       // Amber is announced as the checked accent.
       await expect(menu.getByRole("menuitemradio", { name: "Amber", exact: true })).toHaveAttribute(
@@ -231,15 +279,7 @@ test.describe("Account -> Appearance menu (IAN-649)", () => {
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
       // Re-open in dark mode via keyboard, verify all 11 options remain unclipped, and arrow to Teal.
-      await trigger.focus();
-      await page.keyboard.press("Enter");
-      for (let step = 0; step < 6; step += 1) {
-        if (await appearanceRow.evaluate((el) => document.activeElement === el)) break;
-        await page.keyboard.press("ArrowDown");
-      }
-      await page.keyboard.press("Enter");
-      await expect(menu).toBeVisible();
-      await waitForFiniteAnimations(page);
+      await openAppearanceSubmenuByKeyboard(page, trigger);
       await expectEveryAppearanceOptionVisibleAndUnclipped(menu);
 
       const tealItem = menu.getByRole("menuitemradio", { name: "Teal", exact: true });
@@ -255,6 +295,60 @@ test.describe("Account -> Appearance menu (IAN-649)", () => {
       await page.reload();
       await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+      await expect(page.locator("html")).toHaveAttribute("data-astryx-theme", "open-compliance-teal");
+    },
+  );
+
+  test(
+    "keeps a single active highlight across pointer hover and keyboard navigation without stale hover or header mismatch",
+    { tag: "@webkit" },
+    async ({ page }) => {
+      await routeExampleWorkspace(page);
+      await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+
+      const area = await openAccountArea(page);
+      const trigger = area.getByRole("button", { name: /Priya Shah/ });
+      await expect(trigger).toBeVisible();
+
+      const menu = await openAppearanceSubmenuByKeyboard(page, trigger);
+      await expect.poll(() => highlightedItemNames(menu)).toEqual(["Light"]);
+
+      // Pointer hover moves the sole focus highlight to Blue without inheriting a keyboard focus ring.
+      const blueOption = menu.getByRole("menuitemradio", { name: "Blue", exact: true });
+      await blueOption.hover();
+      await expect(blueOption).toBeFocused();
+      await expect.poll(() => highlightedItemNames(menu)).toEqual(["Blue"]);
+      expect(await blueOption.evaluate((el) => el.matches(":focus-visible"))).toBe(false);
+      expect(await visibleAccentHeaderName(menu)).toBe("Blue");
+
+      // Pressing ArrowDown while the mouse stays parked over Blue moves the sole highlight to Violet (no double highlight).
+      await page.keyboard.press("ArrowDown");
+      const violetOption = menu.getByRole("menuitemradio", { name: "Violet", exact: true });
+      await expect(violetOption).toBeFocused();
+      await expect.poll(() => highlightedItemNames(menu)).toEqual(["Violet"]);
+      expect(await visibleAccentHeaderName(menu)).toBe("Violet");
+
+      // Moving the mouse to a Theme row leaves zero swatches highlighted and resets the header to the checked accent.
+      const darkOption = menu.getByRole("menuitemradio", { name: "Dark", exact: true });
+      await darkOption.hover();
+      await expect(darkOption).toBeFocused();
+      await expect.poll(() => highlightedItemNames(menu)).toEqual(["Dark"]);
+      expect(await visibleAccentHeaderName(menu)).toBe("Monochrome");
+
+      // Hovering Teal then leaving the swatch grid keeps DOM focus, highlight, and header synchronized for Enter.
+      const tealOption = menu.getByRole("menuitemradio", { name: "Teal", exact: true });
+      await tealOption.hover();
+      await expect(tealOption).toBeFocused();
+      await expect.poll(() => highlightedItemNames(menu)).toEqual(["Teal"]);
+      expect(await visibleAccentHeaderName(menu)).toBe("Teal");
+
+      await page.mouse.move(1, 1);
+      await expect(tealOption).toBeFocused();
+      await expect.poll(() => highlightedItemNames(menu)).toEqual(["Teal"]);
+      expect(await visibleAccentHeaderName(menu)).toBe("Teal");
+
+      await page.keyboard.press("Enter");
       await expect(page.locator("html")).toHaveAttribute("data-astryx-theme", "open-compliance-teal");
     },
   );
