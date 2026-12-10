@@ -230,6 +230,7 @@ pub(crate) struct Snapshot {
     pub(crate) diagnostic_settings: Listing,
     pub(crate) security_assessments: Listing,
     pub(crate) security_sub_assessments: Listing,
+    pub(crate) security_alerts: Listing,
     pub(crate) patch_software_patches: Listing,
     pub(crate) patch_assessment_results: Listing,
     pub(crate) virtual_machines: VirtualMachines,
@@ -242,6 +243,8 @@ pub(crate) struct Snapshot {
     /// Data Collection Rules referenced by VM associations outside the subscription's own DCR
     /// listing (e.g. a centralized Management subscription), keyed by lowercased ARM resource ID.
     pub(crate) referenced_dcrs: HashMap<String, Result<Value, SourceError>>,
+    pub(crate) scheduled_query_rules: Listing,
+    pub(crate) event_log_immutability: super::collect_immutability::EventLogImmutabilityData,
     pub(crate) role_definitions: Listing,
     pub(crate) recovery_vaults: RecoveryVaults,
     pub(crate) backup_vaults: BackupVaults,
@@ -268,6 +271,7 @@ impl Snapshot {
             diagnostic_settings: Listing::default(),
             security_assessments: Listing::default(),
             security_sub_assessments: Listing::default(),
+            security_alerts: Listing::default(),
             patch_software_patches: Listing::default(),
             patch_assessment_results: Listing::default(),
             virtual_machines: VirtualMachines::default(),
@@ -278,6 +282,9 @@ impl Snapshot {
             guest_config_assignments: Listing::default(),
             data_collection_rules: Listing::default(),
             referenced_dcrs: HashMap::new(),
+            scheduled_query_rules: Listing::default(),
+            event_log_immutability: super::collect_immutability::EventLogImmutabilityData::default(
+            ),
             role_definitions: Listing::default(),
             recovery_vaults: RecoveryVaults::default(),
             backup_vaults: BackupVaults::default(),
@@ -407,12 +414,28 @@ fn percent_encode(raw: &str) -> String {
 /// control characters — so raw interpolation would truncate child paths and `api-version` queries.
 /// See Microsoft Learn, Naming rules and restrictions for Azure resources:
 /// https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/resource-name-rules#microsoftsql
-fn encode_resource_id(resource_id: &str) -> String {
+pub(crate) fn encode_resource_id(resource_id: &str) -> String {
     resource_id
         .split('/')
         .map(percent_encode)
         .collect::<Vec<_>>()
         .join("/")
+}
+
+/// Normalizes an Azure Resource Manager ID or scope for case-insensitive comparison.
+pub(crate) fn normalize_arm_id(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed == "/" {
+        return "/".to_owned();
+    }
+    let stripped = trimmed
+        .trim_end_matches(|ch: char| ch == '/' || ch.is_whitespace())
+        .to_ascii_lowercase();
+    if stripped.is_empty() && trimmed.starts_with('/') {
+        "/".to_owned()
+    } else {
+        stripped
+    }
 }
 
 /// URL for listing Recovery Services Restore jobs with RFC 3986 percent-encoded OData `$filter`
@@ -438,10 +461,13 @@ pub fn recovery_restore_jobs_url(
 }
 
 fn valid_dcr_resource_id(raw: &str) -> Option<&str> {
-    let trimmed = raw.trim();
+    let trimmed = raw
+        .trim()
+        .trim_end_matches(|ch: char| ch == '/' || ch.is_whitespace());
     let lower = trimmed.to_ascii_lowercase();
     let valid = lower.starts_with("/subscriptions/")
         && lower.contains("/providers/microsoft.insights/datacollectionrules/")
+        && !lower.ends_with("/providers/microsoft.insights/datacollectionrules")
         && !trimmed.contains('?')
         && !trimmed.contains('#')
         && !trimmed.contains("..")
@@ -583,6 +609,30 @@ pub(crate) async fn snapshot_with_groups(
     as_of: DateTime<Utc>,
     groups: GroupContext<'_>,
 ) -> Snapshot {
+    snapshot_with_subscriptions(
+        fetch,
+        id,
+        tenant,
+        e8_settings,
+        as_of,
+        groups,
+        &[id.to_owned()],
+    )
+    .await
+}
+
+/// Reads every listing for a single subscription while informing cross-subscription collectors of
+/// all subscriptions connected on the same Azure connector.
+#[cfg(test)]
+pub(crate) async fn snapshot_with_subscriptions(
+    fetch: &impl Fetch,
+    id: &str,
+    tenant: &str,
+    e8_settings: &EssentialEightSettings,
+    as_of: DateTime<Utc>,
+    groups: GroupContext<'_>,
+    connected_subscriptions: &[String],
+) -> Snapshot {
     let mut graph_cache = GraphUserCache::default();
     let mut group_run = GroupRun::new(groups);
     snapshot_for_run(
@@ -593,6 +643,7 @@ pub(crate) async fn snapshot_with_groups(
         as_of,
         &mut graph_cache,
         &mut group_run,
+        connected_subscriptions,
     )
     .await
 }
@@ -600,6 +651,7 @@ pub(crate) async fn snapshot_with_groups(
 /// Reads every listing the shipped tests evaluate for one subscription within a run, reusing
 /// `graph_cache` for Microsoft Graph user lookups and `group_run` for Entra ID group resolution
 /// across subscriptions in the same run.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn snapshot_for_run(
     fetch: &impl Fetch,
     id: &str,
@@ -608,6 +660,7 @@ pub(crate) async fn snapshot_for_run(
     as_of: DateTime<Utc>,
     graph_cache: &mut GraphUserCache,
     group_run: &mut GroupRun<'_>,
+    connected_subscriptions: &[String],
 ) -> Snapshot {
     let (subscription, refusal) = subscription(fetch, id, tenant).await;
     if let Some(refusal) = refusal {
@@ -689,6 +742,14 @@ pub(crate) async fn snapshot_for_run(
         url("Microsoft.Security/subAssessments", SUB_ASSESSMENTS_API),
     )
     .await;
+    let security_alerts = list_all(
+        fetch,
+        url(
+            "Microsoft.Security/alerts",
+            super::rules::defender_alerts::SECURITY_ALERTS_API,
+        ),
+    )
+    .await;
     let patch_software_patches =
         query_resource_graph(fetch, id, PATCH_SOFTWARE_PATCHES_QUERY).await;
     let patch_assessment_results =
@@ -751,7 +812,12 @@ pub(crate) async fn snapshot_for_run(
     let local_dcr_ids: HashSet<String> = data_collection_rules
         .items
         .iter()
-        .filter_map(|dcr| dcr["id"].as_str().map(|id| id.trim().to_ascii_lowercase()))
+        .filter_map(|dcr| {
+            dcr["id"]
+                .as_str()
+                .map(normalize_arm_id)
+                .filter(|id| !id.is_empty())
+        })
         .collect();
     let mut referenced_dcrs = HashMap::new();
     for associations in &dcr_associations {
@@ -763,8 +829,11 @@ pub(crate) async fn snapshot_for_run(
             else {
                 continue;
             };
-            let norm = raw_id.to_ascii_lowercase();
-            if local_dcr_ids.contains(&norm) || referenced_dcrs.contains_key(&norm) {
+            let norm = normalize_arm_id(raw_id);
+            if norm.is_empty()
+                || local_dcr_ids.contains(&norm)
+                || referenced_dcrs.contains_key(&norm)
+            {
                 continue;
             }
             let fetched = match valid_dcr_resource_id(raw_id) {
@@ -783,6 +852,25 @@ pub(crate) async fn snapshot_for_run(
     let role_definitions = list_all(
         fetch,
         url("Microsoft.Authorization/roleDefinitions", PERMISSIONS_API),
+    )
+    .await;
+    let scheduled_query_rules = list_all(
+        fetch,
+        url(
+            "Microsoft.Insights/scheduledQueryRules",
+            super::rules::server_log_alerts::SCHEDULED_QUERY_RULES_API,
+        ),
+    )
+    .await;
+    let event_log_immutability = super::collect_immutability::collect(
+        fetch,
+        id,
+        &diagnostic_settings,
+        &storage_accounts,
+        &data_collection_rules,
+        &referenced_dcrs,
+        &e8_settings.event_log_immutability,
+        connected_subscriptions,
     )
     .await;
 
@@ -984,48 +1072,54 @@ pub(crate) async fn snapshot_for_run(
         graph_users.insert(principal_id, fetched);
     }
 
-    // Skip Microsoft Entra ID group resolution completely when `approved_backup_admin_principals`
-    // is unset: the backup vault RBAC rule stays InsufficientEvidence with Complete coverage and
-    // must not spend Entra calls or let an Entra read error degrade Azure connector health.
-    // Both an operator list and `State::None` (zero approved principals) activate resolution.
-    let entra_group_members = if e8_settings.approved_backup_admins_configured() {
-        let backup_group_ids: BTreeSet<String> = rsv_roles
-            .iter()
-            .chain(dpv_roles.iter())
-            .flat_map(|listing| listing.items.iter())
-            .filter_map(|assignment| {
-                let props = &assignment["properties"];
-                let is_group = props["principalType"]
-                    .as_str()
-                    .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("Group"));
-                if !is_group {
-                    return None;
-                }
-                let role_def_id = props["roleDefinitionId"].as_str().unwrap_or_default();
-                if !matches!(
-                    super::rules::essential_eight::classify_role(
-                        role_def_id,
-                        &role_definitions.items
-                    ),
-                    super::rules::essential_eight::RoleAccess::Privileged(_)
-                ) {
-                    return None;
-                }
-                props["principalId"]
-                    .as_str()
-                    .map(|pid| pid.trim().to_ascii_lowercase())
-                    .filter(|pid| !pid.is_empty())
-            })
-            .collect();
-        if backup_group_ids.is_empty() {
-            HashMap::new()
-        } else {
-            group_run
-                .resolve_for_subscription(tenant, &backup_group_ids)
-                .await
-        }
-    } else {
+    // Skip Microsoft Entra ID group resolution for each rule whose approved-admin list is unset:
+    // the rule stays InsufficientEvidence with Complete coverage and must not spend Entra calls or
+    // let an Entra read error degrade Azure connector health. Both an operator list and
+    // `State::None` (zero approved principals) activate resolution.
+    let mut group_ids: BTreeSet<String> = BTreeSet::new();
+    if e8_settings.approved_backup_admins_configured() {
+        group_ids.extend(
+            rsv_roles
+                .iter()
+                .chain(dpv_roles.iter())
+                .flat_map(|listing| listing.items.iter())
+                .filter_map(|assignment| {
+                    let props = &assignment["properties"];
+                    let is_group = props["principalType"]
+                        .as_str()
+                        .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("Group"));
+                    if !is_group {
+                        return None;
+                    }
+                    let role_def_id = props["roleDefinitionId"].as_str().unwrap_or_default();
+                    if !matches!(
+                        super::rules::essential_eight::classify_role(
+                            role_def_id,
+                            &role_definitions.items
+                        ),
+                        super::rules::essential_eight::RoleAccess::Privileged(_)
+                    ) {
+                        return None;
+                    }
+                    props["principalId"]
+                        .as_str()
+                        .map(|pid| pid.trim().to_ascii_lowercase())
+                        .filter(|pid| !pid.is_empty())
+                }),
+        );
+    }
+    if e8_settings.approved_log_admins_configured() {
+        group_ids.extend(super::collect_immutability::privileged_log_group_ids(
+            id,
+            &event_log_immutability,
+            &all_subscription_role_assignments,
+            &role_definitions,
+        ));
+    }
+    let entra_group_members = if group_ids.is_empty() {
         HashMap::new()
+    } else {
+        group_run.resolve_for_subscription(tenant, &group_ids).await
     };
 
     Snapshot {
@@ -1046,6 +1140,7 @@ pub(crate) async fn snapshot_for_run(
         diagnostic_settings,
         security_assessments,
         security_sub_assessments,
+        security_alerts,
         patch_software_patches,
         patch_assessment_results,
         virtual_machines: VirtualMachines {
@@ -1060,6 +1155,8 @@ pub(crate) async fn snapshot_for_run(
         guest_config_assignments,
         data_collection_rules,
         referenced_dcrs,
+        scheduled_query_rules,
+        event_log_immutability,
         role_definitions,
         recovery_vaults: RecoveryVaults {
             vaults: rsvs,
@@ -1654,6 +1751,7 @@ mod tests {
             now,
             &mut cache,
             &mut group_run,
+            &[SUB_1.to_owned()],
         )
         .await;
         assert_eq!(fetch.graph_requests().len(), 2);
@@ -1666,6 +1764,7 @@ mod tests {
             now,
             &mut cache,
             &mut group_run,
+            &[SUB_2.to_owned()],
         )
         .await;
         assert_eq!(
@@ -1729,6 +1828,7 @@ mod tests {
             now,
             &mut abort_cache,
             &mut abort_groups,
+            &[SUB_1.to_owned()],
         )
         .await;
         assert_eq!(abort_fetch.graph_requests().len(), 2);
@@ -1741,6 +1841,7 @@ mod tests {
             now,
             &mut abort_cache,
             &mut abort_groups,
+            &[SUB_2.to_owned()],
         )
         .await;
         assert_eq!(abort_fetch.graph_requests().len(), 2);

@@ -201,7 +201,7 @@ pub(super) struct Configured {
     defender_decided: bool,
     datadog_decided: bool,
     knowbe4_decided: bool,
-    onepassword_decided: bool,
+    onepassword_decided: BTreeSet<&'static str>,
     jira_decided: bool,
     linear_decided: bool,
     sending_domains: BTreeSet<String>,
@@ -500,20 +500,25 @@ impl Configured {
         // `onepassword_decided` keeps the test uncovered unless the latest run replays to a decided
         // outcome under current settings.
         let mut onepassword_scopes = BTreeSet::new();
-        let mut onepassword_decided = false;
+        let mut onepassword_decided = BTreeSet::new();
         if let Some(config) = onepassword::routes::configured_for(&platforms.onepassword, workspace)
         {
             onepassword_scopes.insert(config.account_id().to_owned());
-            let settings =
-                test_settings::resolve(connection, workspace, &onepassword::PARAMETERS).await?;
-            onepassword_decided = onepassword::latest_run_decided(
-                connection,
-                workspace,
-                config.account_id(),
-                config.base_url(),
-                &settings,
-            )
-            .await?;
+            for params in &onepassword::ALL_PARAMETERS {
+                let settings = test_settings::resolve(connection, workspace, params).await?;
+                if onepassword::rule_scope_decided(
+                    connection,
+                    workspace,
+                    config.account_id(),
+                    config.base_url(),
+                    params.rule_id,
+                    &settings,
+                )
+                .await?
+                {
+                    onepassword_decided.insert(params.rule_id);
+                }
+            }
         }
         listed.push((Provider::Onepassword, Listed::Only(onepassword_scopes)));
         // PagerDuty reads the deployment's account target. Keeping that target in scope preserves
@@ -835,7 +840,7 @@ impl Configured {
             Provider::MicrosoftDefenderEndpoint => self.defender_decided,
             Provider::Datadog => self.datadog_decided,
             Provider::Knowbe4 => self.knowbe4_decided,
-            Provider::Onepassword => self.onepassword_decided,
+            Provider::Onepassword => self.onepassword_decided.contains(rule_id),
             Provider::Jira => self.jira_decided,
             Provider::Linear => self.linear_decided,
             _ => true,

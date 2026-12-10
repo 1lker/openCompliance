@@ -777,7 +777,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 186);
+        assert_eq!(count, 187);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub, Microsoft 365 Secure Score and Supabase Security Advisor
         // carry uk-gdpr ART-32, and all twenty AWS, Google Cloud, Azure and Microsoft Entra ID
@@ -1877,6 +1877,15 @@ mod tests {
             ("azure-backup-vault-immutability-lock", &["ISM-1708"]),
             ("azure-backup-vault-security-and-resilience", &["ISM-1811"]),
             ("azure-unsupported-online-service-runtimes", &["ISM-1905"]),
+            ("azure-defender-alerts-timely-triage", &["ISM-1228"]),
+            (
+                "azure-event-log-immutability-and-access-protection",
+                &["ISM-1815"],
+            ),
+            (
+                "azure-monitor-server-log-collection-and-alerts",
+                &["ISM-1906", "ISM-1907"],
+            ),
             (
                 "microsoft-entra-id-backup-role-assignment-controls",
                 &[
@@ -1921,19 +1930,28 @@ mod tests {
             let want: BTreeSet<&str> = ism_codes.iter().copied().collect();
             assert_eq!(actual, want, "{rule}");
         }
+        assert_eq!(
+            direct_codes("azure-defender-alerts-timely-triage"),
+            codes(&[("au-essential-eight", "ISM-1228")])
+        );
+        assert!(
+            !direct_codes("azure-defender-alerts-timely-triage")
+                .contains(&("aicpa-soc2-security".to_owned(), "CC7.3".to_owned()))
+        );
 
-        // Excluded manual/non-automatable ISM controls and unmapped E8-CC cross-cutting controls
-        // (all E8-CC controls except ISM-1228, mapped by
-        // microsoft-entra-id-risk-detections-triaged) must not be directly mapped by any shipped
-        // test.
+        // Excluded manual/non-automatable ISM controls and unautomated E8-CC cross-cutting
+        // controls must not be directly mapped by any shipped test.
         let pack = catalogue::find("au-essential-eight", "2023-11-ism-2026.09.4").unwrap();
+        let automated_e8_cc: BTreeSet<&str> = ["ISM-1228", "ISM-1815", "ISM-1906", "ISM-1907"]
+            .into_iter()
+            .collect();
         let mut forbidden: BTreeSet<&str> =
             ["ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703"]
                 .into_iter()
                 .collect();
         for requirement in &pack.file.requirements {
             if requirement.parent.as_deref() == Some("E8-CC")
-                && requirement.identifier != "ISM-1228"
+                && !automated_e8_cc.contains(requirement.identifier.as_str())
             {
                 forbidden.insert(requirement.identifier.as_str());
             }
@@ -1952,7 +1970,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(e8_covered.len(), 44, "{e8_covered:?}");
+        assert_eq!(e8_covered.len(), 47, "{e8_covered:?}");
 
         // Keep requirements.json strictly ordered by rule identifier so each connector's entries
         // remain within its own block for clean merges.
@@ -2078,20 +2096,20 @@ mod tests {
         );
 
         // Total tested Essential Eight requirements across AWS, Google Cloud, Azure, Entra ID,
-        // Google Workspace, and existing MFA checks reaches 44.
+        // Google Workspace, and existing MFA checks reaches 47.
         let tested_e8: BTreeSet<String> = SHIPPED
             .iter()
             .flat_map(|rule| mappings().of(rule.rule.id))
             .filter(|supported| supported.framework == E8)
             .map(|supported| supported.identifier.to_owned())
             .collect();
-        assert_eq!(tested_e8.len(), 44, "{tested_e8:?}");
+        assert_eq!(tested_e8.len(), 47, "{tested_e8:?}");
 
         // Manual-only and out-of-scope controls (ISM-1810, ISM-1582, ISM-1676, ISM-1890,
-        // ISM-1703, and unmapped E8-CC controls including ISM-1815) remain unmapped.
+        // ISM-1703, and unautomated E8-CC) remain unmapped.
         for excluded in [
             "ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703", "ISM-0109", "ISM-0123",
-            "ISM-0140", "ISM-1807", "ISM-1808", "ISM-1815", "ISM-1819", "ISM-1906", "ISM-1907",
+            "ISM-0140", "ISM-1807", "ISM-1808", "ISM-1819",
         ] {
             assert!(!tested_e8.contains(excluded), "{excluded} must stay manual");
         }

@@ -31,7 +31,8 @@ export function VendorPeek({
   route,
   summary,
   state,
-  operator,
+  canManage,
+  canApprove,
   previousId,
   nextId,
   onClose,
@@ -44,7 +45,8 @@ export function VendorPeek({
   /** Row from the currently loaded list page, shown immediately while full details load. */
   summary: Vendor | null;
   state: Loaded<VendorDetail>;
-  operator: boolean;
+  canManage: boolean;
+  canApprove: boolean;
   previousId: string | null;
   nextId: string | null;
   onClose: () => void;
@@ -58,7 +60,7 @@ export function VendorPeek({
   const vendor = missing ? null : (detail?.vendor ?? summary);
 
   const mark = vendor ? vendorMark(vendor.catalogVendorId) ?? undefined : undefined;
-  const primary = operator && vendor && detail ? primaryTask(vendor) : null;
+  const primary = vendor && detail ? primaryTask(vendor, { canManage, canApprove }) : null;
   const subtitle = vendor
     ? vendor.processingRole === "subprocessor" ? "Subprocessor · Vendor" : "Vendor"
     : undefined;

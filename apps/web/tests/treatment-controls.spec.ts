@@ -222,9 +222,9 @@ test("requires a current risk reload after 409 and keeps links from the earlier 
   let reloads = 0;
   await page.route(risksPath, (route) => route.fulfill({ json: { access: operator, risks: [risk], nextBefore: null } }));
   await page.route(controlsPath, (route) => route.fulfill({ json: { access: operator, controls: [current], nextBefore: null } }));
-  await page.route("**/api/program/risks/22/revisions", (route) => {
+  await page.route("**/api/program/risks/22", (route) => {
     reloads += 1;
-    return route.fulfill({ json: { access: operator, revisions: [{ ...risk, revision: 3 }, risk], nextBefore: null } });
+    return route.fulfill({ json: { access: operator, risk: { ...risk, revision: 3 } } });
   });
   await page.route(treatmentPath, (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, links: [oldLink], nextBefore: null } });
