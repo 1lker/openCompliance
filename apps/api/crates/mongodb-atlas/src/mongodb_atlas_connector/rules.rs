@@ -12,7 +12,6 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 pub(crate) use self::access_rules::TRACKED_WEAKENING_PAIRS;
-pub(crate) use self::catalog::{COLLECTOR_VERSION, SCOPE_PURPOSES};
 #[cfg(test)]
 pub(crate) use self::catalog::{
     BACKUP_PITR_AND_RETENTION, BACKUP_RESTORE_TESTED, CLOUD_BACKUPS_ENABLED,
@@ -26,6 +25,7 @@ pub(crate) use self::catalog::{
     SUPPORTED_MONGODB_VERSION, TLS_MIN_VERSION_AND_CIPHERS,
 };
 pub use self::catalog::{CATALOG, RULES, TARGET_DEFAULT, V1_RULES};
+pub(crate) use self::catalog::{COLLECTOR_VERSION, SCOPE_PURPOSES};
 use crate::{
     ErrorCode,
     connector_contract::{
@@ -118,7 +118,7 @@ pub(crate) fn error_detail(error: SourceError, required_role: &str, endpoint: &s
     }
 }
 
-/// Scope level for [`catalog::BACKUP_RESTORE_TESTED`].
+/// Scope level for [`BACKUP_RESTORE_TESTED`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = MongodbAtlasRestoreScopeLevel)]

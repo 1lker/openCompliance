@@ -13,10 +13,7 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/pagerduty/runs",
-            route_guard::post_collecting(
-                Members(ADMINISTER),
-                pagerduty_connector::routes::run_now,
-            ),
+            route_guard::post_collecting(Members(ADMINISTER), pagerduty_connector::routes::run_now),
         )
         .route(
             "/connectors/pagerduty/schedule",

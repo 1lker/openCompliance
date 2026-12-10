@@ -202,10 +202,7 @@ pub(super) fn routes() -> ApiRoutes {
                 Members(ASSIGNED_WORK.or(&[Role::Reviewer])),
                 governance::nonconformities::list,
             )
-            .post(
-                Members(MANAGE_PROGRAM),
-                governance::nonconformities::create,
-            )
+            .post(Members(MANAGE_PROGRAM), governance::nonconformities::create)
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
         )
         .route(
@@ -324,10 +321,7 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/incidents/{id}/engagements/{engagement_id}",
-            route_guard::delete(
-                Members(MANAGE_PROGRAM),
-                incidents::routes::unpin_engagement,
-            ),
+            route_guard::delete(Members(MANAGE_PROGRAM), incidents::routes::unpin_engagement),
         )
         .route(
             "/incidents/{id}/activity",

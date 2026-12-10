@@ -154,7 +154,10 @@ pub(super) fn routes() -> ApiRoutes {
                 Members(MANAGE_PROGRAM.or(&[Role::Participant, Role::Reviewer])),
                 change_records::routes::read_settings,
             )
-            .put(Members(MANAGE_PROGRAM), change_records::routes::update_settings)
+            .put(
+                Members(MANAGE_PROGRAM),
+                change_records::routes::update_settings,
+            )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
@@ -215,8 +218,11 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/v1/changes",
-            route_guard::post(Token(Scope::RecordChanges), change_records::automation::record)
-                .layer(DefaultBodyLimit::max(change_records::BODY_LIMIT)),
+            route_guard::post(
+                Token(Scope::RecordChanges),
+                change_records::automation::record,
+            )
+            .layer(DefaultBodyLimit::max(change_records::BODY_LIMIT)),
         )
         .route(
             "/prowler-imports/settings",

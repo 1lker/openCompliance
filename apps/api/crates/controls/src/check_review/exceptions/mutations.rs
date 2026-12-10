@@ -12,8 +12,8 @@ use super::{
         require_current, require_renewable, respond, risk_available,
     },
     types::{
-        CheckException, DecideException, EXCEPTION_SELECT, ExceptionDecisionKind, ExceptionResponse,
-        ExceptionState, ExpiryBounds, ProposeException,
+        CheckException, DecideException, EXCEPTION_SELECT, ExceptionDecisionKind,
+        ExceptionResponse, ExceptionState, ExpiryBounds, ProposeException,
     },
 };
 use crate::{

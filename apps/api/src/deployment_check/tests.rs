@@ -527,9 +527,8 @@ async fn crowdstrike_falcon_and_defender_offline_checks_validate_settings_and_cr
             falcon_secret.to_str().unwrap(),
         ),
     ];
-    let load_falcon = || {
-        crate::crowdstrike_falcon::Config::from_settings(&policy, true, lookup(&falcon_entries))
-    };
+    let load_falcon =
+        || crate::crowdstrike_falcon::Config::from_settings(&policy, true, lookup(&falcon_entries));
     assert_eq!(
         OptionalConfiguration::crowdstrike_falcon(load_falcon()).await,
         OptionalConfiguration::Invalid
@@ -554,21 +553,13 @@ async fn crowdstrike_falcon_and_defender_offline_checks_validate_settings_and_cr
     // missing/invalid/EC/valid RSA certificate.
     assert_eq!(
         OptionalConfiguration::microsoft_defender_endpoint(
-            crate::microsoft_defender_endpoint::Config::from_settings(
-                &policy,
-                true,
-                lookup(&[]),
-            )
+            crate::microsoft_defender_endpoint::Config::from_settings(&policy, true, lookup(&[]),)
         )
         .await,
         OptionalConfiguration::Disabled
     );
     let load_defender = |entries: &[(&str, &str)]| {
-        crate::microsoft_defender_endpoint::Config::from_settings(
-            &policy,
-            true,
-            lookup(entries),
-        )
+        crate::microsoft_defender_endpoint::Config::from_settings(&policy, true, lookup(entries))
     };
     let defender_secret_entries = [
         (

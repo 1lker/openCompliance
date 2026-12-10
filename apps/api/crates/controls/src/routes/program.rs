@@ -226,11 +226,8 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/iso-27001/soa-versions/{id}/approve",
-            route_guard::post(
-                Members(APPROVE),
-                control_register::iso27001_soa::approve,
-            )
-            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+            route_guard::post(Members(APPROVE), control_register::iso27001_soa::approve)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
             "/iso-27001/soa-versions/{id}/export",

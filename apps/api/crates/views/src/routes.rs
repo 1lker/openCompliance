@@ -24,10 +24,7 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/inventory/{provider}/validate",
-            route_guard::post_collecting(
-                Members(ADMINISTER),
-                connector_inventory_routes::validate,
-            ),
+            route_guard::post_collecting(Members(ADMINISTER), connector_inventory_routes::validate),
         )
         .route(
             "/connectors/inventory/{provider}/scope",

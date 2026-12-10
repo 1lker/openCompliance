@@ -232,17 +232,15 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/data-subject-requests/{id}/workflow",
-            route_guard::post(Members(PRIVACY), data_subject_requests::update_workflow)
-                .layer(DefaultBodyLimit::max(
-                    data_subject_requests::WORKFLOW_BODY_LIMIT,
-                )),
+            route_guard::post(Members(PRIVACY), data_subject_requests::update_workflow).layer(
+                DefaultBodyLimit::max(data_subject_requests::WORKFLOW_BODY_LIMIT),
+            ),
         )
         .route(
             "/data-subject-requests/{id}/accept",
-            route_guard::post(Members(PRIVACY), data_subject_requests::accept)
-                .layer(DefaultBodyLimit::max(
-                    data_subject_requests::ACCEPT_BODY_LIMIT,
-                )),
+            route_guard::post(Members(PRIVACY), data_subject_requests::accept).layer(
+                DefaultBodyLimit::max(data_subject_requests::ACCEPT_BODY_LIMIT),
+            ),
         )
         .route(
             "/data-subject-requests/{id}/systems/{scopeEntryId}/owner",
@@ -254,10 +252,9 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/data-subject-requests/{id}/response",
-            route_guard::post(Members(PRIVACY), data_subject_requests::record_response)
-                .layer(DefaultBodyLimit::max(
-                    data_subject_requests::RESPONSE_BODY_LIMIT,
-                )),
+            route_guard::post(Members(PRIVACY), data_subject_requests::record_response).layer(
+                DefaultBodyLimit::max(data_subject_requests::RESPONSE_BODY_LIMIT),
+            ),
         )
         .route(
             "/data-subject-requests/{id}/anonymise",

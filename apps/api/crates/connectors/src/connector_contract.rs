@@ -836,10 +836,8 @@ mod tests {
             partial.reasons(),
             &[CoverageReason::PaginationGap, CoverageReason::RateLimit]
         );
-        let unknown = rebuilt_coverage(
-            CoverageState::Unknown,
-            &[CoverageReason::MissingPermission],
-        );
+        let unknown =
+            rebuilt_coverage(CoverageState::Unknown, &[CoverageReason::MissingPermission]);
         assert_eq!(unknown.state(), CoverageState::Unknown);
         assert_eq!(unknown.reasons(), &[CoverageReason::MissingPermission]);
     }

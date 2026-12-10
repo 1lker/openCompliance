@@ -13,36 +13,34 @@ use crate::{
 };
 
 #[derive(OpenApi)]
-#[openapi(
-    paths(
-        workspace_overview,
-        list_check_summaries,
-        check_detail,
-        export_check,
-        export_bundle,
-        open_compliance_views::api_status::read,
-        open_compliance_views::custom_rule_view::catalog,
-        open_compliance_views::custom_rule_view::read,
-        workspace_activity::list,
-        workspace_activity::export,
-        policy_reminders::remind_round,
-        needs_attention::list,
-        setup_checklist::read,
-        my_work::list,
-        my_work::list_group,
-        connector_inventory_routes::list,
-        connector_inventory_routes::validate,
-        connector_inventory_routes::change_scope,
-        connector_inventory_routes::rotate_secret_reference,
-        connector_inventory_routes::disconnect,
-        connector_inventory_routes::reconnect,
-        notifications::routes::list,
-        notifications::routes::send_test,
-        test_catalog_routes::list,
-        test_catalog_routes::read,
-        test_settings_routes::change,
-        connector_coverage::routes::read,
-        iso27001_isms::read
-    )
-)]
+#[openapi(paths(
+    workspace_overview,
+    list_check_summaries,
+    check_detail,
+    export_check,
+    export_bundle,
+    open_compliance_views::api_status::read,
+    open_compliance_views::custom_rule_view::catalog,
+    open_compliance_views::custom_rule_view::read,
+    workspace_activity::list,
+    workspace_activity::export,
+    policy_reminders::remind_round,
+    needs_attention::list,
+    setup_checklist::read,
+    my_work::list,
+    my_work::list_group,
+    connector_inventory_routes::list,
+    connector_inventory_routes::validate,
+    connector_inventory_routes::change_scope,
+    connector_inventory_routes::rotate_secret_reference,
+    connector_inventory_routes::disconnect,
+    connector_inventory_routes::reconnect,
+    notifications::routes::list,
+    notifications::routes::send_test,
+    test_catalog_routes::list,
+    test_catalog_routes::read,
+    test_settings_routes::change,
+    connector_coverage::routes::read,
+    iso27001_isms::read
+))]
 pub(super) struct ViewsApi;

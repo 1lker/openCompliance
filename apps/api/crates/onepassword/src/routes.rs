@@ -17,9 +17,6 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/onepassword/schedule",
-            route_guard::post(
-                Members(ADMINISTER),
-                onepassword::routes::configure_schedule,
-            ),
+            route_guard::post(Members(ADMINISTER), onepassword::routes::configure_schedule),
         )
 }

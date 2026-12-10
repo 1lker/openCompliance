@@ -20,7 +20,9 @@ use crate::{
     control_register::{
         ControlActivity,
         evidence_schedule::periods::requested_period_dates,
-        manual_evidence::{EvidenceDates, ManualEvidence, evidence_fields, require_dated_by_upload},
+        manual_evidence::{
+            EvidenceDates, ManualEvidence, evidence_fields, require_dated_by_upload,
+        },
         record_activity, record_activity_through,
         revisions::require_control,
     },

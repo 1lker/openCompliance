@@ -250,7 +250,8 @@ impl Draft {
     }
 }
 
-pub(super) const DRAFT_COLUMNS: &str = "name,service,owner_member_id,data_shared,processing_role,country,
+pub(super) const DRAFT_COLUMNS: &str =
+    "name,service,owner_member_id,data_shared,processing_role,country,
     contract_reference,contract_signed_on,dpa_reference,dpa_signed_on,status,tier,tier_answers,
     tier_assessed_on,last_reviewed_on,next_review_on,approved_by_member_id,approved_on,
     approval_conditions,dpa_exemption_reason,ended_on,data_disposition,disposition_confirmation,
