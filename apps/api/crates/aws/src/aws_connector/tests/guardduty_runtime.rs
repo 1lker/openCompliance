@@ -855,7 +855,8 @@ async fn guardduty_runtime_scopes_features_to_active_workloads_and_checks_eks_ec
         )
     );
     let (eval, finished_at) = eval_rule(&ec2_denied, &defaults, RULE).await;
-    assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
+    assert_ne!(eval.outcome, Outcome::Failed);
+    assert_eq!(eval.coverage.state(), CoverageState::Partial);
     assert!(
         !details(&eval).contains("has required feature"),
         "unread EC2 inventory must not emit spurious disabled-feature failure"

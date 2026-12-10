@@ -810,7 +810,7 @@ impl Fake {
             .or_insert(0) += 1;
     }
 
-    pub(super) fn call_count(&self, name: &str) -> usize {
+    fn call_count(&self, name: &str) -> usize {
         self.call_counts
             .lock()
             .unwrap()
@@ -819,7 +819,7 @@ impl Fake {
             .unwrap_or(0)
     }
 
-    pub(super) fn reset_call_counts(&self) {
+    fn reset_call_counts(&self) {
         self.call_counts.lock().unwrap().clear();
     }
 }
@@ -1653,7 +1653,7 @@ async fn outcome(fake: &Fake, rule: RuleIdentity) -> Outcome {
 
 /// Runs `collect::run_all` across `regions` with `settings` and returns the raw
 /// [`collect::Evaluation`] and `finished_at` timestamp for `rule`.
-pub(super) async fn eval_rule_in(
+async fn eval_rule_in(
     fake: &Fake,
     regions: &[String],
     settings: &EssentialEightSettings,
@@ -1680,7 +1680,7 @@ pub(super) async fn eval_rule_in(
 
 /// Runs `collect::run_all` across the default test Regions (`EU`, `US`) with `settings` and
 /// returns the raw [`collect::Evaluation`] and `finished_at` timestamp for `rule`.
-pub(super) async fn eval_rule(
+async fn eval_rule(
     fake: &Fake,
     settings: &EssentialEightSettings,
     rule: RuleIdentity,
@@ -1690,7 +1690,7 @@ pub(super) async fn eval_rule(
 
 /// Builds an untrimmed contract result for `eval` across `regions` and replays its portable
 /// receipt offline, returning the replayed [`Outcome`] or any verification error.
-pub(super) fn replay_eval_in(
+fn replay_eval_in(
     fake: &Fake,
     regions: &[String],
     rule: RuleIdentity,
@@ -1704,7 +1704,7 @@ pub(super) fn replay_eval_in(
 
 /// Builds an untrimmed contract result for `eval` across the default test Regions (`EU`, `US`)
 /// and replays its portable receipt offline.
-pub(super) fn replay_eval(
+fn replay_eval(
     fake: &Fake,
     rule: RuleIdentity,
     eval: collect::Evaluation,
