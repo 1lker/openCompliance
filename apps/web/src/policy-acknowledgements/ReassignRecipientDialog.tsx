@@ -188,6 +188,7 @@ export default function ReassignRecipientDialog({
     <FormDrawer
       title="Reassign or change due date"
       subtitle={recipient.displayName}
+      size="wide"
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={() => void handleSubmit()}

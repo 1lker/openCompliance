@@ -5,13 +5,16 @@
 //! settings and compact judged inputs (`JudgedInputs`), so both [`Receipt::replay`] and
 //! connector-check replay reproduce the verdict offline.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::Failure;
+use super::{
+    Failure, alerts_triaged, discover_asset_discovery, edr_telemetry_coverage,
+    sensor_uninstall_protection, spotlight_scanner_active,
+};
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
@@ -20,21 +23,47 @@ use crate::{
         format_when,
         health::{HealthChange, HealthState},
         portable::{self, Judge, Judged},
-        rebuilt_coverage,
     },
     device_roster::{self, Platform},
-    test_settings::{self, Kind, Parameter, RuleParameters, Settings, State as SettingState},
+    test_settings::{
+        self, Kind, Parameter, RuleParameterInput, RuleParameters, Settings, State as SettingState,
+    },
 };
 
-/// Narrowest CrowdStrike Falcon scope required for host coverage.
+pub(crate) use crate::connector_contract::rebuilt_coverage;
+
+/// Narrowest CrowdStrike Falcon scope required for host coverage and EDR telemetry.
 pub(crate) const HOSTS_SCOPE: &str = "Hosts: READ";
-/// Every scope the connector reads with; read-only only.
+/// Narrowest CrowdStrike Falcon scope required for Alerts v2 timely triage.
+pub const ALERTS_SCOPE: &str = "Alerts: READ";
+/// Narrowest CrowdStrike Falcon scope required for Falcon Discover host asset discovery.
+pub const ASSETS_SCOPE: &str = "Assets: READ";
+/// Optional CrowdStrike Falcon scope for Falcon Network Scan configurations and scan runs.
+pub const NETWORK_SCANNING_SCOPE: &str = "Network scanning: READ";
+/// Narrowest CrowdStrike Falcon scope required for sensor update policy uninstall protection.
+pub const SENSOR_UPDATE_POLICIES_SCOPE: &str = "Sensor update policies: READ";
+/// Narrowest CrowdStrike Falcon scope required for Falcon Spotlight vulnerability evaluations.
+pub const VULNERABILITIES_SCOPE: &str = "Vulnerabilities: READ";
+/// Scope required by the sensor coverage rule (`crowdstrike-falcon-sensor-coverage@1`).
 pub const SCOPES: [&str; 1] = [HOSTS_SCOPE];
+/// Every read-only scope used across all CrowdStrike Falcon checks.
+pub const ALL_SCOPES: [&str; 6] = [
+    HOSTS_SCOPE,
+    ALERTS_SCOPE,
+    ASSETS_SCOPE,
+    NETWORK_SCANNING_SCOPE,
+    SENSOR_UPDATE_POLICIES_SCOPE,
+    VULNERABILITIES_SCOPE,
+];
 
 pub const RULE_ID: &str = "crowdstrike-falcon-sensor-coverage";
 pub const RULE_VERSION: &str = "crowdstrike-falcon-sensor-coverage@1";
 pub const SOURCE: &str = "CrowdStrike Falcon API";
 pub const COLLECTOR_VERSION: &str = "crowdstrike-falcon-collector@1";
+
+/// Maximum forward clock skew tolerated between a CrowdStrike timestamp and `observed_at`
+/// before treating the timestamp as corrupt/undecided (`InsufficientEvidence`).
+pub const MAX_CLOCK_SKEW: Duration = Duration::minutes(2);
 
 /// Research parameter names reported in `missing_parameters` and observations.
 pub(crate) const MAX_DAYS_PARAMETER: &str = "maxDaysSinceLastSeen";
@@ -121,6 +150,68 @@ pub const JUDGE: Judge = Judge {
     judge: judge_hosts,
 };
 
+/// All six CrowdStrike Falcon catalog rules.
+pub const CATALOGS: [CatalogRule; 6] = [
+    CATALOG,
+    alerts_triaged::CATALOG,
+    discover_asset_discovery::CATALOG,
+    edr_telemetry_coverage::CATALOG,
+    sensor_uninstall_protection::CATALOG,
+    spotlight_scanner_active::CATALOG,
+];
+
+/// All six CrowdStrike Falcon rule identities.
+pub const RULES: [RuleIdentity; 6] = [
+    RULE,
+    alerts_triaged::RULE,
+    discover_asset_discovery::RULE,
+    edr_telemetry_coverage::RULE,
+    sensor_uninstall_protection::RULE,
+    spotlight_scanner_active::RULE,
+];
+
+/// Operator parameter definitions for all parameter-bearing CrowdStrike Falcon rules.
+/// (`crowdstrike-falcon-sensor-uninstall-protection` has no operator parameters.)
+pub const ALL_PARAMETERS: [RuleParameters; 5] = [
+    PARAMETERS,
+    alerts_triaged::PARAMETERS,
+    discover_asset_discovery::PARAMETERS,
+    edr_telemetry_coverage::PARAMETERS,
+    spotlight_scanner_active::PARAMETERS,
+];
+
+/// Explicit parameter input metadata registered with `test_catalog::rule_parameter_inputs()`.
+pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
+    alerts_triaged::PARAMETER_INPUTS[0],
+    alerts_triaged::PARAMETER_INPUTS[1],
+    alerts_triaged::PARAMETER_INPUTS[2],
+    alerts_triaged::PARAMETER_INPUTS[3],
+    alerts_triaged::PARAMETER_INPUTS[4],
+    alerts_triaged::PARAMETER_INPUTS[5],
+    discover_asset_discovery::PARAMETER_INPUTS[0],
+    discover_asset_discovery::PARAMETER_INPUTS[1],
+    edr_telemetry_coverage::PARAMETER_INPUTS[0],
+    edr_telemetry_coverage::PARAMETER_INPUTS[1],
+    spotlight_scanner_active::PARAMETER_INPUTS[0],
+    spotlight_scanner_active::PARAMETER_INPUTS[1],
+    spotlight_scanner_active::PARAMETER_INPUTS[2],
+];
+
+/// Offline replay judges for all six CrowdStrike Falcon rules.
+pub const JUDGES: [Judge; 6] = [
+    JUDGE,
+    alerts_triaged::JUDGE,
+    discover_asset_discovery::JUDGE,
+    edr_telemetry_coverage::JUDGE,
+    sensor_uninstall_protection::JUDGE,
+    spotlight_scanner_active::JUDGE,
+];
+
+/// Looks up the operator parameter definition for `rule_id`, if any.
+pub fn parameters_for(rule_id: &str) -> Option<&'static RuleParameters> {
+    ALL_PARAMETERS.iter().find(|rule| rule.rule_id == rule_id)
+}
+
 /// Why the CrowdStrike Falcon host listing did not finish cleanly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -154,11 +245,17 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
     }
 }
 
-/// Derives connection health from the Falcon API outcome of a run.
+/// Derives connection health from the CrowdStrike Falcon API outcome of a run.
 ///
 /// Missing or incomplete device rosters leave Falcon health `Verified` because CrowdStrike Falcon
-/// itself answered in full. Expired or invalid credentials record `Revoked` with `reason: None`.
-pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
+/// itself answered in full. Expired or invalid credentials (`Authentication`) record `Revoked`
+/// with `reason: None`. Optional non-authentication Network Scan errors do not degrade health when
+/// `require_network_scans` is false (HTTP 401 `Authentication` still records `Revoked`).
+pub fn run_health(
+    inputs: &Inputs,
+    failure: Option<Failure>,
+    require_network_scans: bool,
+) -> HealthChange {
     if let Some(failure) = failure {
         return match failure {
             Failure::SecretUnreadable | Failure::TokenRefused => HealthChange {
@@ -175,19 +272,69 @@ pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
             },
         };
     }
-    match inputs.hosts_error {
-        Some(SourceError::Authentication) => HealthChange {
+    let mut errors = Vec::with_capacity(6);
+    if let Some(error) = inputs.hosts_error {
+        errors.push(error);
+    }
+    if inputs.multi_rule_collected {
+        if let Some(error) = inputs.alerts_error {
+            errors.push(error);
+        }
+        if let Some(error) = inputs.discover_hosts_error {
+            errors.push(error);
+        }
+        if let Some(error) = inputs.netscan_error
+            && (require_network_scans || error == SourceError::Authentication)
+        {
+            errors.push(error);
+        }
+        if let Some(error) = inputs.sensor_update_policies_error {
+            errors.push(error);
+        }
+        if let Some(error) = inputs.spotlight_vulnerabilities_error {
+            errors.push(error);
+        }
+    }
+    if errors.contains(&SourceError::Authentication) {
+        return HealthChange {
             state: HealthState::Revoked,
             reason: None,
-        },
-        Some(error) => HealthChange {
+        };
+    }
+    if let Some(error) = inputs.hosts_error {
+        return HealthChange {
             state: HealthState::Degraded,
             reason: Some(coverage_reason(error)),
-        },
-        None => HealthChange {
-            state: HealthState::Verified,
-            reason: None,
-        },
+        };
+    }
+    if errors.contains(&SourceError::RateLimited) {
+        return HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::RateLimit),
+        };
+    }
+    if errors.contains(&SourceError::ScopeDenied) {
+        return HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::MissingPermission),
+        };
+    }
+    if errors.contains(&SourceError::PaginationGap) {
+        return HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::PaginationGap),
+        };
+    }
+    if errors.contains(&SourceError::Unavailable) || errors.contains(&SourceError::InvalidResponse)
+    {
+        return HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::SourceUnavailable),
+        };
+    }
+    HealthChange {
+        state: HealthState::Verified,
+        reason: None,
     }
 }
 
@@ -227,6 +374,18 @@ impl Parameters {
     }
 }
 
+/// Applied sensor update policy metadata on one Falcon host (`device_policies.sensor_update`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = CrowdstrikeFalconHostSensorUpdatePolicy)]
+pub struct HostSensorUpdatePolicy {
+    pub policy_id: Option<String>,
+    pub applied: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exempt: Option<bool>,
+    pub uninstall_protection: Option<String>,
+}
+
 /// One CrowdStrike Falcon host as returned by `GET /devices/combined/devices/v1`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -249,6 +408,427 @@ pub struct Host {
     pub status: Option<String>,
     #[schema(required = true)]
     pub reduced_functionality_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub product_type_desc: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sensor_update_policy: Option<HostSensorUpdatePolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub internet_exposure: Option<String>,
+}
+
+/// One CrowdStrike Falcon alert entity from Alerts v2 (`GET /alerts/queries/alerts/v2` +
+/// `POST /alerts/entities/alerts/v2`). Strictly allowlisted: never carries raw command lines.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = CrowdstrikeFalconAlert)]
+pub struct Alert {
+    pub composite_id: String,
+    pub severity: Option<u32>,
+    pub severity_name: Option<String>,
+    pub status: Option<String>,
+    pub product: Option<String>,
+    pub tactic: Option<String>,
+    pub technique: Option<String>,
+    pub device_id: Option<String>,
+    pub hostname: Option<String>,
+    pub created_timestamp: Option<DateTime<Utc>>,
+    pub updated_timestamp: Option<DateTime<Utc>>,
+}
+
+/// One CrowdStrike Falcon Discover host entity from `GET /discover/combined/hosts/v1`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = CrowdstrikeFalconDiscoverHost)]
+pub struct DiscoverHost {
+    pub id: String,
+    pub entity_type: Option<String>,
+    pub last_seen_timestamp: Option<DateTime<Utc>>,
+    pub first_discoverer_aid: Option<String>,
+    pub last_discoverer_aid: Option<String>,
+}
+
+/// One CrowdStrike Falcon Network Scan configuration from `GET /netscan/entities/scans/v1`
+/// (`nvaapi.Scan`). Strictly allowlisted: never carries scan authentication credentials.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = CrowdstrikeFalconNetworkScan)]
+pub struct NetworkScan {
+    pub id: String,
+    pub name: Option<String>,
+    /// `nvaapi.Scan.frequency`: `not_scheduled`, `once`, `daily`, `weekly`, `biweekly`, `monthly`.
+    #[serde(default)]
+    pub frequency: Option<String>,
+    /// `nvaapi.Scan.type`: `discovery`, `assessment`.
+    #[serde(default)]
+    pub scan_type: Option<String>,
+    /// `nvaapi.Scan.scheduling.frequency`: `not_scheduled`, `daily`, `weekly`, `monthly`, `one-time`.
+    #[serde(default)]
+    pub scheduling_frequency: Option<String>,
+    /// `nvaapi.Scan.scheduling.end_date` (raw string; parsed conservatively during evaluation).
+    #[serde(default)]
+    pub scheduling_end_date: Option<String>,
+    /// `nvaapi.Scan.next_run_timestamp` (RFC 3339 when present).
+    #[serde(default)]
+    pub next_run_timestamp: Option<DateTime<Utc>>,
+}
+
+/// One CrowdStrike Falcon Network Scan run from `GET /netscan/entities/scan-runs/v1`
+/// (`nvaapi.ScanRun`). `started_at` maps exclusively from `start_timestamp` and `completed_at`
+/// exclusively from `end_timestamp` (never `updated_timestamp` or `created_timestamp`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = CrowdstrikeFalconNetworkScanRun)]
+pub struct NetworkScanRun {
+    pub id: String,
+    pub scan_id: Option<String>,
+    pub status: Option<String>,
+    #[serde(default)]
+    pub trigger_type: Option<String>,
+    /// True when `nvaapi.ScanRun.config` object was present (documented for empty-`scan_id` ad-hoc runs).
+    #[serde(default)]
+    pub has_config: bool,
+    pub started_at: Option<DateTime<Utc>>,
+    pub completed_at: Option<DateTime<Utc>>,
+}
+
+/// One CrowdStrike Falcon sensor update policy from `GET /policy/combined/sensor-update/v2`.
+/// Strictly allowlisted: never carries maintenance tokens.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = CrowdstrikeFalconSensorUpdatePolicy)]
+pub struct SensorUpdatePolicy {
+    pub id: String,
+    pub name: Option<String>,
+    pub platform_name: Option<String>,
+    pub enabled: Option<bool>,
+    pub build: Option<String>,
+    pub uninstall_protection: Option<String>,
+}
+
+/// One CrowdStrike Falcon Spotlight vulnerability evaluation from
+/// `GET /spotlight/combined/vulnerabilities/v1`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = CrowdstrikeFalconSpotlightVulnerability)]
+pub struct SpotlightVulnerability {
+    pub id: String,
+    pub aid: Option<String>,
+    pub status: Option<String>,
+    pub created_timestamp: Option<DateTime<Utc>>,
+    pub updated_timestamp: Option<DateTime<Utc>>,
+    pub cve_id: Option<String>,
+    pub cve_severity: Option<String>,
+    pub hostname: Option<String>,
+    pub platform_name: Option<String>,
+    pub internet_exposure: Option<String>,
+}
+
+/// Host internet-exposure claim extracted from Spotlight `host_info.internet_exposure`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = CrowdstrikeFalconSpotlightExposureClaim)]
+pub enum SpotlightExposureClaim {
+    Yes,
+    No,
+    Pending,
+    Unknown,
+}
+
+impl SpotlightExposureClaim {
+    /// Parses Spotlight `host_info.internet_exposure`; `None`/blank returns `None`.
+    pub fn parse(raw: Option<&str>) -> Option<Self> {
+        let trimmed = raw.map(str::trim).filter(|s| !s.is_empty())?;
+        if trimmed.eq_ignore_ascii_case("yes") {
+            Some(Self::Yes)
+        } else if trimmed.eq_ignore_ascii_case("no") {
+            Some(Self::No)
+        } else if trimmed.eq_ignore_ascii_case("pending") {
+            Some(Self::Pending)
+        } else {
+            Some(Self::Unknown)
+        }
+    }
+
+    /// Conservative merge across multiple vulnerability records for the same host:
+    /// `Yes` > `Unknown` > `Pending` > `No`.
+    pub fn merge(a: Self, b: Self) -> Self {
+        match (a, b) {
+            (Self::Yes, _) | (_, Self::Yes) => Self::Yes,
+            (Self::Unknown, _) | (_, Self::Unknown) => Self::Unknown,
+            (Self::Pending, _) | (_, Self::Pending) => Self::Pending,
+            (Self::No, Self::No) => Self::No,
+        }
+    }
+}
+
+/// Per-host Spotlight summary entry (bounded by unique hosts, not unique CVEs).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = CrowdstrikeFalconSpotlightHostExposure)]
+pub struct SpotlightHostExposure {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aid: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hostname: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub internet_exposure: Option<SpotlightExposureClaim>,
+}
+
+/// Compact `O(hosts)` summary of CrowdStrike Falcon Spotlight vulnerability evaluations
+/// collected during a run, replacing unbounded raw CVE arrays in `crowdstrike_falcon_runs.receipt`
+/// while preserving 100% lossless offline replay across all operator settings.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = CrowdstrikeFalconSpotlightSummary)]
+pub struct SpotlightSummary {
+    pub evaluated_records: u32,
+    pub open_records: u32,
+    pub closed_records: u32,
+    pub expired_records: u32,
+    pub unknown_status_records: u32,
+    pub future_timestamp_records: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub newest_updated_timestamp: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub newest_created_timestamp: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub host_exposures: Vec<SpotlightHostExposure>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum SpotlightHostKey {
+    Aid(String),
+    Hostname(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SpotlightRecordStatus {
+    Open,
+    Closed,
+    Expired,
+    Unknown,
+}
+
+impl SpotlightRecordStatus {
+    fn parse(raw: Option<&str>) -> Self {
+        match raw.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(s) if s.eq_ignore_ascii_case("open") || s.eq_ignore_ascii_case("reopen") => {
+                Self::Open
+            }
+            Some(s) if s.eq_ignore_ascii_case("closed") => Self::Closed,
+            Some(s) if s.eq_ignore_ascii_case("expired") => Self::Expired,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+fn checked_inc(counter: &mut u32) -> bool {
+    match counter.checked_add(1) {
+        Some(next) => {
+            *counter = next;
+            true
+        }
+        None => false,
+    }
+}
+
+/// Streaming `O(hosts)` accumulator folding Spotlight vulnerability pages into a compact
+/// [`SpotlightSummary`] with deduplication, conservative exposure merging, status classification,
+/// and clock-skew validation.
+#[derive(Debug)]
+pub struct SpotlightAccumulator {
+    reference_time: DateTime<Utc>,
+    seen_ids: HashSet<String>,
+    evaluated_records: u32,
+    open_records: u32,
+    closed_records: u32,
+    expired_records: u32,
+    unknown_status_records: u32,
+    future_timestamp_records: u32,
+    newest_updated_timestamp: Option<DateTime<Utc>>,
+    newest_created_timestamp: Option<DateTime<Utc>>,
+    hosts: BTreeMap<SpotlightHostKey, SpotlightHostExposure>,
+}
+
+impl SpotlightAccumulator {
+    pub fn new(reference_time: DateTime<Utc>) -> Self {
+        Self {
+            reference_time,
+            seen_ids: HashSet::new(),
+            evaluated_records: 0,
+            open_records: 0,
+            closed_records: 0,
+            expired_records: 0,
+            unknown_status_records: 0,
+            future_timestamp_records: 0,
+            newest_updated_timestamp: None,
+            newest_created_timestamp: None,
+            hosts: BTreeMap::new(),
+        }
+    }
+
+    /// Updates the reference timestamp before folding each HTTP page so multi-page Spotlight pulls
+    /// lasting >2 minutes never falsely classify newly updated records as far-future.
+    pub fn set_reference_time(&mut self, reference_time: DateTime<Utc>) {
+        self.reference_time = reference_time;
+    }
+
+    /// Returns true once at least one unique vulnerability record has been folded.
+    pub fn has_records(&self) -> bool {
+        self.evaluated_records > 0
+    }
+
+    /// Folds one Spotlight vulnerability record (deduplicating by trimmed non-empty `id`).
+    /// Returns `false` only on `u32` counter overflow.
+    #[allow(clippy::too_many_arguments)]
+    pub fn push(
+        &mut self,
+        id: &str,
+        aid: Option<&str>,
+        status: Option<&str>,
+        created_timestamp: Option<DateTime<Utc>>,
+        updated_timestamp: Option<DateTime<Utc>>,
+        hostname: Option<&str>,
+        platform: Option<&str>,
+        internet_exposure: Option<&str>,
+    ) -> bool {
+        let trimmed_id = id.trim();
+        if !trimmed_id.is_empty() && !self.seen_ids.insert(trimmed_id.to_owned()) {
+            return true;
+        }
+        if !checked_inc(&mut self.evaluated_records) {
+            return false;
+        }
+        let kind = SpotlightRecordStatus::parse(status);
+        let status_counter = match kind {
+            SpotlightRecordStatus::Open => &mut self.open_records,
+            SpotlightRecordStatus::Closed => &mut self.closed_records,
+            SpotlightRecordStatus::Expired => &mut self.expired_records,
+            SpotlightRecordStatus::Unknown => &mut self.unknown_status_records,
+        };
+        if !checked_inc(status_counter) {
+            return false;
+        }
+
+        if matches!(
+            kind,
+            SpotlightRecordStatus::Open | SpotlightRecordStatus::Closed
+        ) {
+            let max_allowed = self.reference_time + MAX_CLOCK_SKEW;
+            let mut has_future_timestamp = false;
+            if let Some(updated) = updated_timestamp {
+                if updated > max_allowed {
+                    has_future_timestamp = true;
+                } else {
+                    self.newest_updated_timestamp = Some(
+                        self.newest_updated_timestamp
+                            .map_or(updated, |newest| newest.max(updated)),
+                    );
+                }
+            }
+            if let Some(created) = created_timestamp {
+                if created > max_allowed {
+                    has_future_timestamp = true;
+                } else {
+                    self.newest_created_timestamp = Some(
+                        self.newest_created_timestamp
+                            .map_or(created, |newest| newest.max(created)),
+                    );
+                }
+            }
+            if has_future_timestamp && !checked_inc(&mut self.future_timestamp_records) {
+                return false;
+            }
+        }
+
+        if kind != SpotlightRecordStatus::Expired {
+            let norm_aid = aid
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_ascii_lowercase);
+            let trimmed_hostname = hostname.map(str::trim).filter(|s| !s.is_empty());
+            let norm_hostname = trimmed_hostname.and_then(device_roster::normalize_hostname);
+            let trimmed_platform = platform.map(str::trim).filter(|s| !s.is_empty());
+            let claim = SpotlightExposureClaim::parse(internet_exposure);
+
+            let key = norm_aid
+                .as_ref()
+                .map(|aid_key| SpotlightHostKey::Aid(aid_key.clone()))
+                .or_else(|| norm_hostname.map(SpotlightHostKey::Hostname));
+
+            if let Some(host_key) = key {
+                let entry = self
+                    .hosts
+                    .entry(host_key)
+                    .or_insert_with(|| SpotlightHostExposure {
+                        aid: norm_aid,
+                        hostname: None,
+                        platform: None,
+                        internet_exposure: None,
+                    });
+                if entry.hostname.is_none() {
+                    entry.hostname = trimmed_hostname.map(str::to_owned);
+                }
+                if entry.platform.is_none() {
+                    entry.platform = trimmed_platform.map(str::to_owned);
+                }
+                if let Some(new_claim) = claim {
+                    entry.internet_exposure = Some(match entry.internet_exposure {
+                        Some(existing) => SpotlightExposureClaim::merge(existing, new_claim),
+                        None => new_claim,
+                    });
+                }
+            }
+        }
+
+        true
+    }
+
+    pub fn finish(self) -> SpotlightSummary {
+        let mut host_exposures: Vec<SpotlightHostExposure> = self.hosts.into_values().collect();
+        host_exposures.sort_by(|a, b| (&a.aid, &a.hostname).cmp(&(&b.aid, &b.hostname)));
+        SpotlightSummary {
+            evaluated_records: self.evaluated_records,
+            open_records: self.open_records,
+            closed_records: self.closed_records,
+            expired_records: self.expired_records,
+            unknown_status_records: self.unknown_status_records,
+            future_timestamp_records: self.future_timestamp_records,
+            newest_updated_timestamp: self.newest_updated_timestamp,
+            newest_created_timestamp: self.newest_created_timestamp,
+            host_exposures,
+        }
+    }
+}
+
+/// Summarizes an in-memory slice of `SpotlightVulnerability` records (for unit tests and legacy
+/// in-memory fixtures that populate `Inputs.spotlight_vulnerabilities` directly).
+pub fn summarize_spotlight(
+    vulnerabilities: &[SpotlightVulnerability],
+    reference_time: DateTime<Utc>,
+) -> Option<SpotlightSummary> {
+    let mut acc = SpotlightAccumulator::new(reference_time);
+    for vuln in vulnerabilities {
+        if !acc.push(
+            &vuln.id,
+            vuln.aid.as_deref(),
+            vuln.status.as_deref(),
+            vuln.created_timestamp,
+            vuln.updated_timestamp,
+            vuln.hostname.as_deref(),
+            vuln.platform_name.as_deref(),
+            vuln.internet_exposure.as_deref(),
+        ) {
+            return None;
+        }
+    }
+    Some(acc.finish())
 }
 
 /// Everything one run read from CrowdStrike Falcon and the workspace's recorded device roster.
@@ -265,6 +845,67 @@ pub struct Inputs {
     pub hosts_error: Option<SourceError>,
     /// Scopes CrowdStrike refused the client for (such as `"Hosts: READ"`).
     pub missing_scopes: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alerts: Vec<Alert>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alerts_error: Option<SourceError>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub discover_hosts: Vec<DiscoverHost>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discover_hosts_error: Option<SourceError>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub netscan_scans: Vec<NetworkScan>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub netscan_runs: Vec<NetworkScanRun>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub netscan_error: Option<SourceError>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sensor_update_policies: Vec<SensorUpdatePolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sensor_update_policies_error: Option<SourceError>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spotlight_vulnerabilities: Vec<SpotlightVulnerability>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spotlight_summary: Option<SpotlightSummary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spotlight_vulnerabilities_error: Option<SourceError>,
+    /// True when this run collected the multi-rule endpoints (false on legacy single-rule receipts).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub multi_rule_collected: bool,
+}
+
+impl Inputs {
+    /// Empty [`Inputs`] at `observed_at` with no errors and `multi_rule_collected: true`.
+    pub fn empty(observed_at: DateTime<Utc>) -> Self {
+        Self {
+            observed_at,
+            roster: None,
+            hosts: Vec::new(),
+            hosts_error: None,
+            missing_scopes: Vec::new(),
+            alerts: Vec::new(),
+            alerts_error: None,
+            discover_hosts: Vec::new(),
+            discover_hosts_error: None,
+            netscan_scans: Vec::new(),
+            netscan_runs: Vec::new(),
+            netscan_error: None,
+            sensor_update_policies: Vec::new(),
+            sensor_update_policies_error: None,
+            spotlight_vulnerabilities: Vec::new(),
+            spotlight_summary: None,
+            spotlight_vulnerabilities_error: None,
+            multi_rule_collected: true,
+        }
+    }
+
+    pub(crate) fn has_spotlight_records(&self) -> bool {
+        !self.spotlight_vulnerabilities.is_empty()
+            || self
+                .spotlight_summary
+                .as_ref()
+                .is_some_and(|summary| summary.evaluated_records > 0)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -1136,6 +1777,33 @@ fn blocking_setting_keys(missing_parameters: &[String]) -> Vec<&'static str> {
         .collect()
 }
 
+pub(crate) fn source_error_detail(
+    error: SourceError,
+    endpoint: &str,
+    scope: &str,
+    resource: &str,
+) -> String {
+    match error {
+        SourceError::Authentication => format!(
+            "CrowdStrike Falcon refused the client credentials or bearer token, so {resource} could not be read."
+        ),
+        SourceError::ScopeDenied => format!(
+            "CrowdStrike Falcon refused {endpoint}: grant the API client the {scope} scope (and confirm the required Falcon module is licensed)."
+        ),
+        SourceError::RateLimited => format!(
+            "CrowdStrike Falcon returned HTTP 429 beyond the retry budget, so {resource} could not be read in full."
+        ),
+        SourceError::PaginationGap => format!(
+            "The CrowdStrike Falcon {resource} listing stopped before its final page or returned an inconsistent cursor/total, so coverage is incomplete."
+        ),
+        SourceError::Unavailable => {
+            format!("CrowdStrike Falcon could not be reached, so {resource} could not be read.")
+        }
+        SourceError::InvalidResponse => {
+            format!("CrowdStrike Falcon returned an unreadable {resource} response.")
+        }
+    }
+}
 fn computer_observation(computer: &ComputerResult, observed_at: DateTime<Utc>) -> Observation {
     let label_id = computer
         .serial_number
@@ -1263,11 +1931,13 @@ pub fn result(
         observed_at: finished_at,
     }];
 
-    for scope in &inputs.missing_scopes {
+    if inputs.hosts_error == Some(SourceError::ScopeDenied) {
         facts.push(Observation {
-            key: format!("scope-{scope}"),
+            key: format!("scope-{HOSTS_SCOPE}"),
             label: "Scope not granted".to_owned(),
-            detail: format!("CrowdStrike Falcon refused the host listing that requires {scope}."),
+            detail: format!(
+                "CrowdStrike Falcon refused the host listing that requires {HOSTS_SCOPE}."
+            ),
             source: SOURCE.to_owned(),
             observed_at: finished_at,
         });
@@ -1385,8 +2055,81 @@ pub fn result(
     keeping(fitting)
 }
 
+/// Resolved test settings for all five parameter-bearing CrowdStrike Falcon rules.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuleSettings {
+    pub sensor_coverage: Settings,
+    pub alerts_triaged: Settings,
+    pub discover_asset_discovery: Settings,
+    pub edr_telemetry_coverage: Settings,
+    pub spotlight_scanner_active: Settings,
+}
+
+impl RuleSettings {
+    pub fn defaults() -> Self {
+        Self {
+            sensor_coverage: Settings::defaults(PARAMETERS.parameters),
+            alerts_triaged: Settings::defaults(alerts_triaged::PARAMETERS.parameters),
+            discover_asset_discovery: Settings::defaults(
+                discover_asset_discovery::PARAMETERS.parameters,
+            ),
+            edr_telemetry_coverage: Settings::defaults(
+                edr_telemetry_coverage::PARAMETERS.parameters,
+            ),
+            spotlight_scanner_active: Settings::defaults(
+                spotlight_scanner_active::PARAMETERS.parameters,
+            ),
+        }
+    }
+
+    pub fn with_sensor_coverage(sensor_coverage: Settings) -> Self {
+        Self {
+            sensor_coverage,
+            ..Self::defaults()
+        }
+    }
+
+    pub async fn resolve(
+        connection: &mut sqlx::PgConnection,
+        workspace: &str,
+    ) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            sensor_coverage: test_settings::resolve(connection, workspace, &PARAMETERS).await?,
+            alerts_triaged: test_settings::resolve(
+                connection,
+                workspace,
+                &alerts_triaged::PARAMETERS,
+            )
+            .await?,
+            discover_asset_discovery: test_settings::resolve(
+                connection,
+                workspace,
+                &discover_asset_discovery::PARAMETERS,
+            )
+            .await?,
+            edr_telemetry_coverage: test_settings::resolve(
+                connection,
+                workspace,
+                &edr_telemetry_coverage::PARAMETERS,
+            )
+            .await?,
+            spotlight_scanner_active: test_settings::resolve(
+                connection,
+                workspace,
+                &spotlight_scanner_active::PARAMETERS,
+            )
+            .await?,
+        })
+    }
+
+    pub fn require_network_scans(&self) -> bool {
+        discover_asset_discovery::require_network_scans(&self.discover_asset_discovery)
+            == Some(true)
+    }
+}
+
 /// Stored record of one run: rule version, full inputs (including the roster snapshot), parameters
-/// used, and full assessment including per-computer evidence and unmatched lists on both sides.
+/// used, and full assessments across all six CrowdStrike Falcon checks.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = CrowdstrikeFalconReceipt)]
@@ -1395,30 +2138,133 @@ pub struct Receipt {
     pub inputs: Inputs,
     pub parameters: Parameters,
     pub assessment: Assessment,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(ignore)]
+    pub alerts_triaged: Option<alerts_triaged::RuleReceipt>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(ignore)]
+    pub discover_asset_discovery: Option<discover_asset_discovery::RuleReceipt>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(ignore)]
+    pub edr_telemetry_coverage: Option<edr_telemetry_coverage::RuleReceipt>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(ignore)]
+    pub sensor_uninstall_protection: Option<sensor_uninstall_protection::RuleReceipt>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(ignore)]
+    pub spotlight_scanner_active: Option<spotlight_scanner_active::RuleReceipt>,
 }
 
 impl Receipt {
     pub fn new(inputs: Inputs, settings: &Settings) -> Self {
-        let parameters = Parameters::from_settings(settings);
+        Self::new_all(
+            inputs,
+            &RuleSettings::with_sensor_coverage(settings.clone()),
+        )
+    }
+
+    pub fn new_all(inputs: Inputs, settings: &RuleSettings) -> Self {
+        let parameters = Parameters::from_settings(&settings.sensor_coverage);
         let assessment = assess_parameters(&inputs, &parameters);
+        let alerts_triaged = Some(alerts_triaged::RuleReceipt::new(
+            &inputs,
+            &settings.alerts_triaged,
+        ));
+        let discover_asset_discovery = Some(discover_asset_discovery::RuleReceipt::new(
+            &inputs,
+            &settings.discover_asset_discovery,
+        ));
+        let edr_telemetry_coverage = Some(edr_telemetry_coverage::RuleReceipt::new(
+            &inputs,
+            &settings.edr_telemetry_coverage,
+        ));
+        let sensor_uninstall_protection =
+            Some(sensor_uninstall_protection::RuleReceipt::new(&inputs));
+        let spotlight_scanner_active = Some(spotlight_scanner_active::RuleReceipt::new(
+            &inputs,
+            &settings.spotlight_scanner_active,
+        ));
         Self {
             rule_version: RULE_VERSION.to_owned(),
             inputs,
             parameters,
             assessment,
+            alerts_triaged,
+            discover_asset_discovery,
+            edr_telemetry_coverage,
+            sensor_uninstall_protection,
+            spotlight_scanner_active,
         }
     }
 
-    /// Recomputes the assessment offline from the stored inputs under `settings` without network or
-    /// database calls.
+    /// Recomputes the sensor-coverage assessment offline from the stored inputs under `settings`
+    /// without network or database calls.
     pub fn replay(&self, settings: &Settings) -> Assessment {
         assess(&self.inputs, settings)
     }
 
-    /// Replays using the parameters recorded on the receipt, returning `None` if `rule_version` is
-    /// not recognized by this release.
+    /// Replays sensor coverage using the parameters recorded on the receipt, returning `None` if
+    /// `rule_version` is not recognized by this release.
     pub fn replay_recorded(&self) -> Option<Outcome> {
         (self.rule_version == RULE_VERSION)
             .then(|| assess_parameters(&self.inputs, &self.parameters).outcome)
+    }
+
+    /// The stored outcome for `rule_id` from this receipt, if this receipt evaluated `rule_id`.
+    pub fn stored_outcome_for(&self, rule_id: &str) -> Option<Outcome> {
+        if rule_id == RULE_ID {
+            return Some(self.assessment.outcome);
+        }
+        if !self.inputs.multi_rule_collected {
+            return None;
+        }
+        match rule_id {
+            alerts_triaged::RULE_ID => self.alerts_triaged.as_ref().map(|r| r.assessment.outcome),
+            discover_asset_discovery::RULE_ID => self
+                .discover_asset_discovery
+                .as_ref()
+                .map(|r| r.assessment.outcome),
+            edr_telemetry_coverage::RULE_ID => self
+                .edr_telemetry_coverage
+                .as_ref()
+                .map(|r| r.assessment.outcome),
+            sensor_uninstall_protection::RULE_ID => self
+                .sensor_uninstall_protection
+                .as_ref()
+                .map(|r| r.assessment.outcome),
+            spotlight_scanner_active::RULE_ID => self
+                .spotlight_scanner_active
+                .as_ref()
+                .map(|r| r.assessment.outcome),
+            _ => None,
+        }
+    }
+
+    /// Recomputes `rule_id`'s outcome offline from the stored inputs under `settings`.
+    pub fn replay_rule(&self, rule_id: &str, settings: Option<&Settings>) -> Option<Outcome> {
+        if rule_id == RULE_ID {
+            return settings.map(|s| assess(&self.inputs, s).outcome);
+        }
+        if !self.inputs.multi_rule_collected {
+            return None;
+        }
+        match rule_id {
+            alerts_triaged::RULE_ID => {
+                settings.map(|s| alerts_triaged::assess(&self.inputs, s).outcome)
+            }
+            discover_asset_discovery::RULE_ID => {
+                settings.map(|s| discover_asset_discovery::assess(&self.inputs, s).outcome)
+            }
+            edr_telemetry_coverage::RULE_ID => {
+                settings.map(|s| edr_telemetry_coverage::assess(&self.inputs, s).outcome)
+            }
+            sensor_uninstall_protection::RULE_ID => {
+                Some(sensor_uninstall_protection::assess(&self.inputs).outcome)
+            }
+            spotlight_scanner_active::RULE_ID => {
+                settings.map(|s| spotlight_scanner_active::assess(&self.inputs, s).outcome)
+            }
+            _ => None,
+        }
     }
 }

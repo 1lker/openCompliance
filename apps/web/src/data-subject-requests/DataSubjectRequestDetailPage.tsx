@@ -17,6 +17,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import { ContentStack, Facts, Page, PageHeaderMenu } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -360,15 +361,17 @@ export function DataSubjectRequestDetailPage({
         onAccessChange={onAccessChange}
       />
 
-      {openTaskId && (
-        <RemediationTaskDrawer
-          access={access}
-          taskId={openTaskId}
-          onClose={() => setOpenTaskId(null)}
-          onFixed={handleTaskMutated}
-          onAccessError={onTaskAccessError}
-        />
-      )}
+      <OverlayPresence value={openTaskId}>
+        {(activeTaskId) => (
+          <RemediationTaskDrawer
+            access={access}
+            taskId={activeTaskId}
+            onClose={() => setOpenTaskId(null)}
+            onFixed={handleTaskMutated}
+            onAccessError={onTaskAccessError}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 

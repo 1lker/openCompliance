@@ -25,6 +25,8 @@ type Props = {
   canManage?: boolean;
   onOpen: (policy: Policy) => void;
   rowRef: (id: string) => Ref<HTMLButtonElement>;
+  recentlySavedRowId?: string | number | null;
+  onRecentlySavedEnd?: () => void;
 };
 
 function OpenPolicy({ policy, disabled, onOpen, buttonRef }: {
@@ -99,9 +101,23 @@ function StackedPolicyRow({ policy, disabled, onOpen, buttonRef }: {
   );
 }
 
-export default function PolicyRegister({ policies, canOpen, canManage = true, onOpen, rowRef }: Props) {
+export default function PolicyRegister({
+  policies,
+  canOpen,
+  canManage = true,
+  onOpen,
+  rowRef,
+  recentlySavedRowId,
+  onRecentlySavedEnd,
+}: Props) {
   const [query, setQuery] = useState("");
   const needle = query.trim().toLocaleLowerCase();
+  const handleQueryChange = (next: string) => {
+    if (next.trim().toLocaleLowerCase() !== needle) {
+      onRecentlySavedEnd?.();
+    }
+    setQuery(next);
+  };
   const visible = useMemo(
     () => (needle ? policies.filter(({ title }) => title.toLocaleLowerCase().includes(needle)) : policies),
     [policies, needle],
@@ -158,12 +174,12 @@ export default function PolicyRegister({ policies, canOpen, canManage = true, on
     <ContentStack>
       <FilterBar label="Filter policies" count={countText}>
         <TextInput label="Search policies" isLabelHidden type="search" startIcon="search" placeholder="Search policies"
-          value={query} onChange={setQuery} />
+          value={query} onChange={handleQueryChange} />
       </FilterBar>
       {visible.length === 0 ? (
         <EmptyState title="No policies match" headingLevel={3}
           description="Change the search to see more policies."
-          actions={<Button label="Clear search" variant="secondary" onClick={() => setQuery("")} />} />
+          actions={<Button label="Clear search" variant="secondary" onClick={() => handleQueryChange("")} />} />
       ) : (
         <RegisterTable
           kind="records"
@@ -173,6 +189,8 @@ export default function PolicyRegister({ policies, canOpen, canManage = true, on
           emptyState={false}
           columns={wide}
           narrowColumns={stacked}
+          recentlySavedRowId={recentlySavedRowId}
+          onRecentlySavedEnd={onRecentlySavedEnd}
         />
       )}
     </ContentStack>

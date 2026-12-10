@@ -133,6 +133,7 @@ export function ConfigureRetentionDrawer({
     <FormDrawer
       title={`Configure ${classLabel.toLowerCase()}`}
       subtitle={rule ? EVIDENCE_CLASS_DESCRIPTIONS[rule.evidenceClass] : undefined}
+      size="wide"
       isOpen={open && rule !== null}
       onClose={onClose}
       onSubmit={handleSubmit}

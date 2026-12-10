@@ -29,6 +29,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -465,18 +466,22 @@ function CatalogList({
     />
   ) : undefined;
 
-  const overlays = peekEntry ? (
-    <TestPeek
-      access={access}
-      entry={peekEntry}
-      filters={filters}
-      onClose={closePeek}
-      onPrevious={onPrevious}
-      onNext={onNext}
-      hasNavigation={peekIndex >= 0 && pageRows.length > 1}
-      onAccessChange={onAccessChange}
-    />
-  ) : undefined;
+  const overlays = (
+    <OverlayPresence value={peekEntry ? { entry: peekEntry, hasNavigation: peekIndex >= 0 && pageRows.length > 1 } : null}>
+      {(active) => (
+        <TestPeek
+          access={access}
+          entry={active.entry}
+          filters={filters}
+          onClose={closePeek}
+          onPrevious={onPrevious}
+          onNext={onNext}
+          hasNavigation={active.hasNavigation}
+          onAccessChange={onAccessChange}
+        />
+      )}
+    </OverlayPresence>
+  );
 
   return (
     <Page

@@ -113,6 +113,16 @@ pub fn routes() -> ApiRoutes {
             route_guard::get(Members(ANY_MEMBER), my_work::list_group),
         )
         .route(
+            "/my-work/bulk/assign-owner",
+            route_guard::post(Members(MANAGE_PROGRAM), my_work::bulk::bulk_assign_owner)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/my-work/bulk/due-date",
+            route_guard::post(Members(MANAGE_PROGRAM), my_work::bulk::bulk_move_due_date)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
             "/notifications",
             route_guard::get(Members(ADMINISTER), notifications::routes::list),
         )

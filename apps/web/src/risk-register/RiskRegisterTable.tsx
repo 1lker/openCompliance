@@ -41,12 +41,21 @@ function NarrowRiskRow({ risk, isCurrent }: { risk: Risk; isCurrent: boolean }) 
  * The Risk register as one row per risk (DESIGN.md 1.9, 4.3): title link, owner, likelihood and impact,
  * treatment, and status. Clicking a title opens the peek beside the list (or the full page below 640 px).
  */
-export default function RiskRegisterTable({ risks, currentId, onOpenPeek, pagination }: {
+export default function RiskRegisterTable({
+  risks,
+  currentId,
+  onOpenPeek,
+  pagination,
+  recentlySavedRowId,
+  onRecentlySavedEnd,
+}: {
   risks: readonly Risk[];
   /** Risk ID currently open in the side peek, marked with aria-current. */
   currentId: string | null;
   onOpenPeek?: (riskId: string) => void;
   pagination?: ReactNode;
+  recentlySavedRowId?: string | number | null;
+  onRecentlySavedEnd?: () => void;
 }) {
   const narrowColumns: TableColumn<Risk>[] = [{
     key: "risk",
@@ -115,6 +124,8 @@ export default function RiskRegisterTable({ risks, currentId, onOpenPeek, pagina
       columns={columns}
       narrowColumns={narrowColumns}
       pagination={pagination}
+      recentlySavedRowId={recentlySavedRowId}
+      onRecentlySavedEnd={onRecentlySavedEnd}
     />
   );
 }

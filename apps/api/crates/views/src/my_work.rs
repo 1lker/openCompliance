@@ -1,4 +1,4 @@
-use std::{io, num::NonZeroU64};
+use std::{collections::BTreeSet, io, num::NonZeroU64};
 
 use axum::{
     Extension, Json,
@@ -21,7 +21,8 @@ use crate::{
     connector_coverage::{GoogleWorkspaceConfig, routes::Configs},
     control_register::{PAGE_SIZE, date_state},
     errors, github_inventory,
-    route_guard::Admits,
+    people::{self, NamesPeople, PersonRef, person_json},
+    route_guard::{self, ADMINISTER, Admits, MANAGE_PROGRAM},
     test_catalog_routes::{
         AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, JumpcloudConfig, OktaConfig,
         PlatformConfigs, RipplingConfig,
@@ -29,12 +30,13 @@ use crate::{
 };
 use sources::{SOURCES, exception_decisions, review_follow_ups, setup};
 
+pub mod bulk;
 pub mod sources;
 
 const DUE_SOON_SETTING: &str = "OPEN_COMPLIANCE_DUE_SOON_DAYS";
 
 /// The kinds of work a member can be asked to do. Each kind has one module under `sources`.
-#[derive(Clone, Copy, Deserialize, Serialize, ToSchema)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkKind {
     ControlReview,
@@ -144,9 +146,22 @@ impl WorkKind {
         }
     }
 
-    fn parse(value: &str) -> Option<Self> {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.as_str() == value)
     }
+}
+
+/// Which slice of open work the queue reads.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkScope {
+    /// The signed-in member's own open work (available to every member).
+    #[default]
+    Mine,
+    /// Open work across the workspace (program managers only).
+    Everyone,
+    /// Open work whose owner left or may no longer hold it (program managers only).
+    NoOwner,
 }
 
 /// What the member does to complete one kind of work. The web renders it as the row's button.
@@ -238,13 +253,19 @@ pub struct Source {
     /// setup step columns (`id`, `title`, `detail`, `parent_id`); `$16..$18` hold active shipped
     /// frameworks' required policy entries (`entry_id`, `policy_title`, `unconditional`).
     /// Columns, in any order: `id`, `parent_id`, `revision`, `check_id`, `evidence_revision_digest`,
-    /// `title`, `detail`, `due_on`, `waiting_since`, plus an optional `state_override` text column
-    /// for timestamp-clock sources (`change_record` and `security_incident`) whose UTC instant or
-    /// workspace hour window overrides date-based state classification. `due_on` is a deadline;
-    /// `waiting_since` is the day the member was asked, for work that has no deadline. A source sets
-    /// at most one of the two and returns `NULL::date` for the other. Items that are done or
-    /// withdrawn are not returned.
+    /// `title`, `detail`, `due_on`, `waiting_since`, `owner_member_id`, `owner_active`,
+    /// `can_move_due_date`, plus an optional `state_override` text column for timestamp-clock
+    /// sources (`change_record` and `security_incident`) whose UTC instant or workspace hour
+    /// window overrides date-based state classification. `due_on` is a deadline; `waiting_since`
+    /// is the day the member was asked, for work that has no deadline. A source sets at most one
+    /// of the two and returns `NULL::date` for the other. Items that are done or withdrawn are
+    /// not returned.
     pub items: fn() -> String,
+    /// Open items across the workspace for `scope=everyone`, or `None` when a source stays
+    /// `mine`-only (for example external reviewer engagements).
+    pub(crate) everyone_items: Option<fn() -> String>,
+    /// Open items without an active eligible owner for `scope=no_owner`.
+    pub(crate) no_owner_items: Option<fn() -> String>,
 }
 
 pub fn configure() -> io::Result<Option<DueSoonWindow>> {
@@ -308,12 +329,49 @@ struct WorkItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     connector_disconnected_at: Option<DateTime<Utc>>,
+    /// Person currently assigned or owning the record; omitted on workspace-level work with no single owner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    owner: Option<PersonRef>,
+    /// Whether `owner` still holds a role/preset allowed to hold this work; sent to program managers
+    /// only, and omitted on items with no single owner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    owner_active: Option<bool>,
+    /// True when a program manager can reassign this row's owner in bulk.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    can_assign_owner: bool,
+    /// True when a program manager can move this row's due date in bulk.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    can_move_due_date: bool,
 }
 
 impl WorkItem {
     /// Where this item stands in its group's order: the date that governs it, if any.
     fn sort_on(&self) -> Option<NaiveDate> {
         self.due_on.or(self.waiting_since)
+    }
+}
+
+impl NamesPeople for WorkItem {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        self.owner.iter_mut().collect()
+    }
+}
+
+fn kind_assigns_owner(kind: WorkKind, action: WorkAction) -> bool {
+    match kind {
+        WorkKind::ControlReview
+        | WorkKind::ControlOwner
+        | WorkKind::EvidenceRequest
+        | WorkKind::CorrectiveAction
+        | WorkKind::RiskOwner
+        | WorkKind::VendorReview
+        | WorkKind::VendorCertificate => true,
+        WorkKind::RemediationTask => !matches!(action, WorkAction::VerifyFix),
+        _ => false,
     }
 }
 
@@ -338,6 +396,30 @@ impl WorkGroup {
             self.items.truncate(PAGE_SIZE);
             self.next_cursor = self.items.last().map(Cursor::of);
         }
+        self
+    }
+
+    fn finalize(mut self, member: &Member) -> Self {
+        let manages_program = MANAGE_PROGRAM.admits(member);
+        for item in &mut self.items {
+            if !manages_program {
+                item.owner_active = None;
+            }
+            if manages_program && item.count == 1 {
+                item.can_assign_owner = kind_assigns_owner(item.kind, item.primary_action);
+                item.can_move_due_date = item.can_move_due_date
+                    && matches!(
+                        item.kind,
+                        WorkKind::EvidenceRequest
+                            | WorkKind::CorrectiveAction
+                            | WorkKind::ControlReview
+                    );
+            } else {
+                item.can_assign_owner = false;
+                item.can_move_due_date = false;
+            }
+        }
+        people::as_seen_by(member.role, &mut self.items);
         self
     }
 }
@@ -365,6 +447,16 @@ impl WorkGroups {
             upcoming: self.upcoming.paged(),
             waiting: self.waiting.paged(),
             no_date: self.no_date.paged(),
+        }
+    }
+
+    fn finalize(self, member: &Member) -> Self {
+        Self {
+            overdue: self.overdue.finalize(member),
+            due_soon: self.due_soon.finalize(member),
+            upcoming: self.upcoming.finalize(member),
+            waiting: self.waiting.finalize(member),
+            no_date: self.no_date.finalize(member),
         }
     }
 
@@ -454,11 +546,13 @@ struct Snapshot {
 pub struct MyWork {
     access: Member,
     as_of: DateTime<Utc>,
+    /// Queue scope returned: `mine`, `everyone`, or `no_owner`.
+    #[schema(required = false)]
+    scope: WorkScope,
     /// Days ahead of today that count as due soon; null when the deployment sets no window.
     #[schema(required = true)]
     due_soon_days: Option<u16>,
-    /// The kinds of work this member can be asked to do, by the permission matrix, in source
-    /// order: what the queue holds once there is work.
+    /// The kinds of work available in this scope for this member, in source order.
     asked: Vec<WorkKind>,
     groups: WorkGroups,
 }
@@ -468,17 +562,45 @@ pub struct MyWork {
 pub struct MyWorkPage {
     access: Member,
     as_of: DateTime<Utc>,
+    /// Queue scope returned: `mine`, `everyone`, or `no_owner`.
+    #[schema(required = false)]
+    scope: WorkScope,
     group: WorkGroup,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct QueueQuery {}
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct QueueQuery {
+    scope: Option<WorkScope>,
+    kind: Option<String>,
+}
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PageQuery {
     cursor: Option<String>,
+    scope: Option<WorkScope>,
+    kind: Option<String>,
+}
+
+/// Parses a comma-separated list of `WorkKind` filters; absent or empty matches every kind.
+fn parse_kinds(raw: Option<&str>) -> Result<Option<BTreeSet<WorkKind>>, AppError> {
+    let Some(raw) = raw.filter(|raw| !raw.is_empty()) else {
+        return Ok(None);
+    };
+    let mut kinds = BTreeSet::new();
+    for part in raw.split(',') {
+        let kind = WorkKind::parse(part).ok_or_else(errors::invalid)?;
+        kinds.insert(kind);
+    }
+    Ok(Some(kinds))
+}
+
+fn require_scope(member: &Member, scope: WorkScope) -> Result<(), AppError> {
+    if scope != WorkScope::Mine && !MANAGE_PROGRAM.admits(member) {
+        return Err(route_guard::wrong_role_error());
+    }
+    Ok(())
 }
 
 /// The work of a member read per record, as reminders list it, or with the items of a grouped
@@ -492,16 +614,24 @@ pub enum Rows {
 const EMPTY_ITEMS: &str = "SELECT NULL::text AS kind,NULL::text AS action,NULL::text AS id,NULL::text AS parent_id,NULL::int AS revision,
     NULL::text AS check_id,NULL::text AS evidence_revision_digest,NULL::text AS title,NULL::text AS detail,
     NULL::date AS due_on,NULL::date AS waiting_since,NULL::boolean AS self_reported,
-    NULL::timestamptz AS connector_disconnected_at,NULL::text AS state_override
-    WHERE false AND $9::bigint[] IS NULL AND $10::text[] IS NULL AND $11::text IS NULL
-      AND $12::bigint[] IS NULL AND $13::text[] IS NULL AND $14::text[] IS NULL
-      AND $15::text[] IS NULL AND $16::text[] IS NULL AND $17::text[] IS NULL
-      AND $18::boolean[] IS NULL AND $19::text[] IS NULL";
+    NULL::timestamptz AS connector_disconnected_at,NULL::text AS owner_member_id,
+    NULL::boolean AS owner_active,NULL::boolean AS can_move_due_date,NULL::text AS state_override
+    WHERE false AND $1::text IS NULL AND $2::text IS NULL AND $9::bigint[] IS NULL
+      AND $10::text[] IS NULL AND $11::text IS NULL AND $12::bigint[] IS NULL
+      AND $13::text[] IS NULL AND $14::text[] IS NULL AND $15::text[] IS NULL
+      AND $16::text[] IS NULL AND $17::text[] IS NULL AND $18::boolean[] IS NULL
+      AND $19::text[] IS NULL";
 
-const ITEM_JSON: &str = "jsonb_build_object('kind',kind,'primaryAction',action,'id',id,'parentId',parent_id,'revision',revision,
-    'checkId',check_id,'evidenceRevisionDigest',evidence_revision_digest,'title',title,'detail',detail,
-    'dueOn',due_on,'waitingSince',waiting_since,'count',count,'selfReported',self_reported,
-    'connectorDisconnected',connector_disconnected_at IS NOT NULL,'connectorDisconnectedAt',connector_disconnected_at)";
+fn item_json() -> String {
+    format!(
+        "jsonb_build_object('kind',kind,'primaryAction',action,'id',id,'parentId',parent_id,'revision',revision,
+            'checkId',check_id,'evidenceRevisionDigest',evidence_revision_digest,'title',title,'detail',detail,
+            'dueOn',due_on,'waitingSince',waiting_since,'count',count,'selfReported',self_reported,
+            'connectorDisconnected',connector_disconnected_at IS NOT NULL,'connectorDisconnectedAt',connector_disconnected_at,
+            'owner',{owner},'ownerActive',owner_active,'canMoveDueDate',COALESCE(can_move_due_date,false))",
+        owner = person_json("$1", "ranked.owner_member_id"),
+    )
+}
 
 /// SQL: whether the check of a check result item is one a script pushed for a custom rule.
 const SELF_REPORTED_CHECK: &str = "EXISTS (SELECT 1 FROM custom_rule_results custom
@@ -517,33 +647,67 @@ const REMEDIATION_CONNECTOR_DISCONNECTED_AT: &str =
       ON (record.workspace_id,record.check_id)=(task.workspace_id,task.failure_check_id)
     WHERE task.workspace_id=$1 AND task.id::text=item.id)";
 
-/// The sources that ask this member, in source order.
-fn asking(member: &Member) -> impl Iterator<Item = &'static &'static Source> {
-    SOURCES.iter().filter(|source| source.asks.admits(member))
+/// The sources active for `member` in `scope`, in source order, with the SQL builder for each.
+fn sources_for<'a>(
+    member: &'a Member,
+    scope: WorkScope,
+    kinds: Option<&'a BTreeSet<WorkKind>>,
+) -> impl Iterator<Item = (&'static Source, fn() -> String)> + 'a {
+    SOURCES.iter().filter_map(move |source| {
+        if kinds.is_some_and(|allowed| !allowed.contains(&source.kind)) {
+            return None;
+        }
+        match scope {
+            WorkScope::Mine => source
+                .asks
+                .admits(member)
+                .then_some((*source, source.items)),
+            WorkScope::Everyone => {
+                let sql = source.everyone_items?;
+                if source.asks == ADMINISTER && !ADMINISTER.admits(member) {
+                    return None;
+                }
+                Some((*source, sql))
+            }
+            WorkScope::NoOwner => source.no_owner_items.map(|sql| (*source, sql)),
+        }
+    })
 }
 
-/// SQL for the queue of one member: every source that asks them, grouped by time state. `$1` is
+/// SQL for the queue of one member in `WorkScope::Mine`: every source that asks them, grouped by
+/// time state.
+pub fn queue_sql(member: &Member, rows: Rows) -> String {
+    queue_sql_for(member, WorkScope::Mine, rows, None)
+}
+
+/// SQL for the queue in `scope` (optionally restricted to `kinds`), grouped by time state. `$1` is
 /// the workspace, `$2` the member, `$3` the number of items to read per group, `$4` the due soon
 /// window in days. `$5` to `$8` continue one group (`$5`) after a position (`$6` date, `$7` kind,
 /// `$8` ID); all four are NULL for the first page of every group. `$9` holds the exception
 /// proposals that can no longer be decided, which are not work. Totals always count the whole
 /// group, a row of a grouped kind once.
-pub fn queue_sql(member: &Member, rows: Rows) -> String {
-    let offered = || asking(member);
+pub(crate) fn queue_sql_for(
+    member: &Member,
+    scope: WorkScope,
+    rows: Rows,
+    kinds: Option<&BTreeSet<WorkKind>>,
+) -> String {
+    let offered = || sources_for(member, scope, kinds);
     let grouped = offered()
-        .filter(|source| source.grouped && rows == Rows::Grouped)
-        .map(|source| format!("'{}'", source.kind.as_str()))
+        .filter(|(source, _)| source.grouped && rows == Rows::Grouped)
+        .map(|(source, _)| format!("'{}'", source.kind.as_str()))
         .collect::<Vec<_>>()
         .join(",");
     let items = offered()
-        .fold(EMPTY_ITEMS.to_owned(), |sql, source| {
+        .fold(EMPTY_ITEMS.to_owned(), |sql, (source, items_sql)| {
             format!(
                 "{sql} UNION ALL SELECT '{kind}','{action}',item.id,item.parent_id,item.revision,item.check_id,
-                    item.evidence_revision_digest,item.title,item.detail,item.due_on,item.waiting_since,{self_reported},{disconnected_at},{state_override}
+                    item.evidence_revision_digest,item.title,item.detail,item.due_on,item.waiting_since,{self_reported},{disconnected_at},
+                    item.owner_member_id,item.owner_active,item.can_move_due_date,{state_override}
                  FROM ({items}) item",
                 kind = source.kind.as_str(),
                 action = source.action.as_str(),
-                items = (source.items)(),
+                items = items_sql(),
                 self_reported = if matches!(source.kind, WorkKind::FailedCheck | WorkKind::InsufficientEvidence) {
                     SELF_REPORTED_CHECK
                 } else {
@@ -562,12 +726,13 @@ pub fn queue_sql(member: &Member, rows: Rows) -> String {
             )
         });
     let dated_state = date_state("due_on", "$4::int");
+    let item_json = item_json();
     let group = |state: WorkState| {
         let state = state.as_str();
         format!(
             "(SELECT jsonb_build_object(
                 'total',(SELECT count(*) FROM collapsed WHERE state='{state}'),
-                'items',COALESCE((SELECT jsonb_agg({ITEM_JSON} ORDER BY item_rank)
+                'items',COALESCE((SELECT jsonb_agg({item_json} ORDER BY item_rank)
                                   FROM ranked WHERE state='{state}' AND item_rank<=$3::bigint),'[]'::jsonb)
               ))"
         )
@@ -609,7 +774,7 @@ pub fn queue_sql(member: &Member, rows: Rows) -> String {
     )
 }
 
-/// Precomputed filter and setup rows bound into [`queue_sql`] as `$9` and `$12..$19`.
+/// Precomputed filter and setup rows bound into [`queue_sql_for`] as `$9` and `$12..$19`.
 #[derive(Default)]
 struct QueueInputs {
     undecidable: Vec<i64>,
@@ -617,13 +782,16 @@ struct QueueInputs {
     setup: setup::Inputs,
 }
 
-/// Reads the member's queue: the first page of every group, or with `page` the group it names
+/// Reads the queue in `scope`: the first page of every group, or with `page` the group it names
 /// from the position it gives. `inputs` supplies the precomputed exclusions and setup items.
 /// `github_installation` scopes GitHub organization checks to the workspace's current GitHub App
 /// installation; `None` excludes all GitHub organization work.
+#[allow(clippy::too_many_arguments)]
 async fn read_queue(
     connection: &mut PgConnection,
     member: &Member,
+    scope: WorkScope,
+    kinds: Option<&BTreeSet<WorkKind>>,
     due_soon_days: Option<u16>,
     rows: Rows,
     page: Option<(WorkState, Option<&Cursor>)>,
@@ -633,7 +801,7 @@ async fn read_queue(
     let cursor = page.and_then(|(_, cursor)| cursor);
     let organization_rules = github_inventory::organization_rule_ids();
     let github_installation = github_installation.map(|id| id.to_string());
-    sqlx::query_as::<_, Snapshot>(&queue_sql(member, rows))
+    sqlx::query_as::<_, Snapshot>(&queue_sql_for(member, scope, rows, kinds))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
         .bind((PAGE_SIZE + 1) as i64)
@@ -703,6 +871,8 @@ pub async fn due_work(
     let snapshot = read_queue(
         connection,
         member,
+        WorkScope::Mine,
+        None,
         due_soon_days,
         Rows::PerRecord,
         None,
@@ -722,17 +892,20 @@ async fn undecidable_exceptions(
     state: &AppState,
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
+    scope: WorkScope,
+    kinds: Option<&BTreeSet<WorkKind>>,
     github_installation: Option<NonZeroU64>,
 ) -> Result<Vec<i64>, AppError> {
-    let offered = |kind: fn(WorkKind) -> bool| {
-        SOURCES
-            .iter()
-            .any(|source| kind(source.kind) && source.asks.admits(member))
+    let active = |predicate: fn(WorkKind) -> bool| {
+        sources_for(member, scope, kinds).any(|(source, _)| predicate(source.kind))
     };
     let candidates =
-        if offered(|kind| matches!(kind, WorkKind::FailedCheck | WorkKind::InsufficientEvidence)) {
+        if active(|kind| matches!(kind, WorkKind::FailedCheck | WorkKind::InsufficientEvidence))
+            || (scope == WorkScope::Everyone
+                && active(|kind| matches!(kind, WorkKind::ExceptionDecision)))
+        {
             None
-        } else if offered(|kind| matches!(kind, WorkKind::ExceptionDecision)) {
+        } else if active(|kind| matches!(kind, WorkKind::ExceptionDecision)) {
             Some(
                 exception_decisions::candidate_ids(tx, member, github_installation)
                     .await
@@ -747,23 +920,34 @@ async fn undecidable_exceptions(
     undecidable_ids(state, tx, &member.workspace_id, candidates.as_deref()).await
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn prepare_inputs(
     state: &AppState,
     tx: &mut Transaction<'static, Postgres>,
     member: &Member,
+    scope: WorkScope,
+    kinds: Option<&BTreeSet<WorkKind>>,
     window: Option<DueSoonWindow>,
     github_installation: Option<NonZeroU64>,
     configs: Configs,
     only_group: Option<WorkState>,
 ) -> Result<QueueInputs, AppError> {
-    let undecidable = undecidable_exceptions(state, tx, member, github_installation).await?;
-    let superseded_follow_ups =
-        if only_group.is_none_or(|state| matches!(state, WorkState::Waiting)) {
-            review_follow_ups::superseded_ids(state, tx, member, github_installation).await?
-        } else {
-            Vec::new()
-        };
-    let setup = if only_group.is_none_or(|state| matches!(state, WorkState::NoDate)) {
+    let has_kind = |predicate: fn(WorkKind) -> bool| {
+        sources_for(member, scope, kinds).any(|(source, _)| predicate(source.kind))
+    };
+    let undecidable =
+        undecidable_exceptions(state, tx, member, scope, kinds, github_installation).await?;
+    let superseded_follow_ups = if only_group
+        .is_none_or(|state| matches!(state, WorkState::Waiting))
+        && has_kind(|kind| matches!(kind, WorkKind::ReviewFollowUp))
+    {
+        review_follow_ups::superseded_ids(state, tx, member, github_installation).await?
+    } else {
+        Vec::new()
+    };
+    let setup = if only_group.is_none_or(|state| matches!(state, WorkState::NoDate))
+        && has_kind(|kind| matches!(kind, WorkKind::SetupStep | WorkKind::SetupPolicy))
+    {
         setup::load(state, tx, member, window, configs).await?
     } else {
         setup::Inputs::default()
@@ -775,12 +959,24 @@ async fn prepare_inputs(
     })
 }
 
+fn rows_for_scope(scope: WorkScope) -> Rows {
+    match scope {
+        WorkScope::Mine => Rows::Grouped,
+        WorkScope::Everyone | WorkScope::NoOwner => Rows::PerRecord,
+    }
+}
+
 #[utoipa::path(
     get, path = "/api/my-work", operation_id = "listMyWork",
+    params(
+        ("scope" = Option<WorkScope>, Query, description = "Queue scope: mine (default), everyone, or no_owner (program managers only)"),
+        ("kind" = Option<String>, Query, description = "Comma-separated WorkKind values to include")
+    ),
     responses(
-        (status = 200, description = "The signed-in member's own open work grouped as overdue, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group", body = MyWork),
-        (status = 400, description = "The queue takes no parameters", body = ApiError),
+        (status = 200, description = "Open work grouped as overdue, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group", body = MyWork),
+        (status = 400, description = "Unknown query parameter, scope, or kind", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Team scopes require program management", body = ApiError),
         (status = 404, description = "My work is unavailable in this workspace", body = ApiError),
         (status = 500, description = "My work could not be read", body = ApiError)
     )
@@ -802,7 +998,10 @@ pub async fn list(
     query: Result<Query<QueueQuery>, QueryRejection>,
 ) -> Result<Json<MyWork>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    query.map_err(|_| errors::invalid())?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
+    let scope = query.scope.unwrap_or_default();
+    require_scope(&member, scope)?;
+    let kinds = parse_kinds(query.kind.as_deref())?;
     let window = window.map(|Extension(window)| window);
     let due_soon_days = window.map(DueSoonWindow::days);
     let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
@@ -810,6 +1009,8 @@ pub async fn list(
         &state,
         &mut tx,
         &member,
+        scope,
+        kinds.as_ref(),
         window,
         github_installation,
         Configs {
@@ -829,8 +1030,10 @@ pub async fn list(
     let snapshot = read_queue(
         &mut tx,
         &member,
+        scope,
+        kinds.as_ref(),
         due_soon_days,
-        Rows::Grouped,
+        rows_for_scope(scope),
         None,
         &inputs,
         github_installation,
@@ -838,19 +1041,21 @@ pub async fn list(
     .await
     .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    // Two sources may ask one member for the same kind of work; the kind is named once.
+    // Two sources may contribute the same kind of work; each kind available in `scope` is named once.
     let mut asked: Vec<WorkKind> = Vec::new();
-    for kind in asking(&member).map(|source| source.kind) {
-        if !asked.iter().any(|seen| seen.as_str() == kind.as_str()) {
-            asked.push(kind);
+    for (source, _) in sources_for(&member, scope, None) {
+        if !asked.contains(&source.kind) {
+            asked.push(source.kind);
         }
     }
+    let groups = snapshot.groups.0.paged().finalize(&member);
     Ok(Json(MyWork {
         access: member,
         as_of: snapshot.as_of,
+        scope,
         due_soon_days,
         asked,
-        groups: snapshot.groups.0.paged(),
+        groups,
     }))
 }
 
@@ -858,12 +1063,15 @@ pub async fn list(
     get, path = "/api/my-work/{group}", operation_id = "listMyWorkGroup",
     params(
         ("group" = WorkState, Path, description = "The group to read"),
-        ("cursor" = Option<String>, Query, description = "Use nextCursor from the preceding page")
+        ("cursor" = Option<String>, Query, description = "Use nextCursor from the preceding page"),
+        ("scope" = Option<WorkScope>, Query, description = "Queue scope: mine (default), everyone, or no_owner (program managers only)"),
+        ("kind" = Option<String>, Query, description = "Comma-separated WorkKind values to include")
     ),
     responses(
-        (status = 200, description = "Up to 30 of the signed-in member's own items in one group, continuing after the cursor", body = MyWorkPage),
-        (status = 400, description = "Unknown group or invalid page cursor", body = ApiError),
+        (status = 200, description = "Up to 30 open items in one group, continuing after the cursor", body = MyWorkPage),
+        (status = 400, description = "Unknown group, scope, kind, or invalid page cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Team scopes require program management", body = ApiError),
         (status = 404, description = "My work is unavailable in this workspace", body = ApiError),
         (status = 500, description = "My work could not be read", body = ApiError)
     )
@@ -888,6 +1096,9 @@ pub async fn list_group(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Path(group) = group.map_err(|_| errors::invalid())?;
     let Query(query) = query.map_err(|_| errors::invalid())?;
+    let scope = query.scope.unwrap_or_default();
+    require_scope(&member, scope)?;
+    let kinds = parse_kinds(query.kind.as_deref())?;
     let cursor = query
         .cursor
         .as_deref()
@@ -900,6 +1111,8 @@ pub async fn list_group(
         &state,
         &mut tx,
         &member,
+        scope,
+        kinds.as_ref(),
         window,
         github_installation,
         Configs {
@@ -919,8 +1132,10 @@ pub async fn list_group(
     let snapshot = read_queue(
         &mut tx,
         &member,
+        scope,
+        kinds.as_ref(),
         due_soon_days,
-        Rows::Grouped,
+        rows_for_scope(scope),
         Some((group, cursor.as_ref())),
         &inputs,
         github_installation,
@@ -928,9 +1143,11 @@ pub async fn list_group(
     .await
     .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    let page = snapshot.groups.0.take(group).paged().finalize(&member);
     Ok(Json(MyWorkPage {
         access: member,
         as_of: snapshot.as_of,
-        group: snapshot.groups.0.take(group).paged(),
+        scope,
+        group: page,
     }))
 }

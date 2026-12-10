@@ -6,6 +6,7 @@ import { useState } from "react";
 import { DEFAULT_INTERVAL_HOURS, isInterval, MAX_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import {
   DEFAULT_GITLAB_BASE_URL,
   MAX_TOKEN_EXPIRY_WARNING_DAYS,
@@ -47,11 +48,7 @@ function isValidUrlInput(raw: string): boolean {
   }
 }
 
-/**
- * Connects, reconnects, or verifies GitLab using the server's `OPEN_COMPLIANCE_GITLAB_TOKEN_FILE`
- * secret file. Never asks for or submits a raw access token in the browser.
- */
-export function GitlabConnectDrawer({
+function GitlabConnectDrawerInner({
   mode,
   connection,
   busy,
@@ -59,7 +56,7 @@ export function GitlabConnectDrawer({
   onSubmit,
   onClose,
 }: {
-  mode: GitlabConnectDrawerMode | null;
+  mode: GitlabConnectDrawerMode;
   connection: GitlabConnectionDetails | null;
   busy: boolean;
   error: string;
@@ -77,8 +74,6 @@ export function GitlabConnectDrawer({
   const [scheduleEnabled, setScheduleEnabled] = useState(initialScheduleEnabled);
   const [intervalText, setIntervalText] = useState(initialInterval);
   const [submitted, setSubmitted] = useState(false);
-
-  if (mode === null) return null;
 
   const trimmedBaseUrl = baseUrl.trim();
   const trimmedCaPem = caCertPem.trim();
@@ -206,6 +201,42 @@ export function GitlabConnectDrawer({
         />
       )}
     </FormDrawer>
+  );
+}
+
+/**
+ * Connects, reconnects, or verifies GitLab using the server's `OPEN_COMPLIANCE_GITLAB_TOKEN_FILE`
+ * secret file. Never asks for or submits a raw access token in the browser.
+ */
+export function GitlabConnectDrawer({
+  mode,
+  connection,
+  busy,
+  error,
+  onSubmit,
+  onClose,
+}: {
+  mode: GitlabConnectDrawerMode | null;
+  connection: GitlabConnectionDetails | null;
+  busy: boolean;
+  error: string;
+  onSubmit: (request: GitlabConnectRequest) => void;
+  onClose: () => void;
+}) {
+  return (
+    <OverlayPresence value={mode}>
+      {(activeMode) => (
+        <GitlabConnectDrawerInner
+          key={activeMode}
+          mode={activeMode}
+          connection={connection}
+          busy={busy}
+          error={error}
+          onSubmit={onSubmit}
+          onClose={onClose}
+        />
+      )}
+    </OverlayPresence>
   );
 }
 

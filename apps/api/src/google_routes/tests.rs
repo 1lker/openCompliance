@@ -6,6 +6,7 @@ use sqlx::PgPool;
 use url::Url;
 
 mod alert_center;
+mod consent_refusals;
 mod essential_eight_checks;
 mod fake_google;
 mod roster_and_disconnect;

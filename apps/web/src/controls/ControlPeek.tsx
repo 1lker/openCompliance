@@ -11,7 +11,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
-import { changesControl, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
+import { changesControl } from "../workspace-session/capabilities";
 import { applicabilityLabel, ControlEvidenceState, NextReview } from "./ControlFields";
 import { evidenceLabel } from "./evidenceType";
 import { CONTROL_TAB_LABELS, CONTROL_TABS, controlRecordHref, type ControlTab } from "./links";
@@ -63,7 +63,7 @@ export default function ControlPeek({
     ? (externalCode ? `${externalCode} · Revision ${control.revision}` : `Revision ${control.revision}`)
     : undefined;
   const canEdit = control ? changesControl(access, control) : false;
-  const canRequest = control ? meets(access, MANAGE_CONTROL_REQUIRES) : false;
+  const canRequest = canEdit;
 
   const footer = control ? (
     <>

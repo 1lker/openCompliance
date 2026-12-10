@@ -111,7 +111,7 @@ pub(super) fn routes() -> ApiRoutes {
                 control_register::evidence_requests::list,
             )
             .post(
-                Members(MANAGE_PROGRAM),
+                Members(OWN_CONTROLS),
                 control_register::evidence_requests::create,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
@@ -134,7 +134,7 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/controls/{id}/evidence-requests/{evidence_request_id}/review",
             route_guard::post(
-                Members(MANAGE_PROGRAM),
+                Members(OWN_CONTROLS),
                 control_register::evidence_requests::review::record,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),

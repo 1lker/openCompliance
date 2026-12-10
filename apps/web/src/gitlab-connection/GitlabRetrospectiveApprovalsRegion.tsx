@@ -10,6 +10,7 @@ import { TEXT_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import {
   isValidGitlabUsername,
   type GitlabProjectRecord,
@@ -125,8 +126,7 @@ export function GitlabRetrospectiveApprovalsRegion({
   );
 }
 
-export function GitlabRetrospectiveApprovalDrawer({
-  isOpen,
+function GitlabRetrospectiveApprovalDrawerInner({
   projects,
   busy,
   error,
@@ -135,7 +135,6 @@ export function GitlabRetrospectiveApprovalDrawer({
   onSubmit,
   onClose,
 }: {
-  isOpen: boolean;
   projects: readonly GitlabProjectRecord[];
   busy: boolean;
   error: string;
@@ -157,8 +156,6 @@ export function GitlabRetrospectiveApprovalDrawer({
   const [approverUsername, setApproverUsername] = useState("");
   const [reason, setReason] = useState("");
   const [submitted, setSubmitted] = useState(false);
-
-  if (!isOpen) return null;
 
   const selectedProject = orderedProjects.find((project) => String(project.projectId) === projectIdText);
   const parsedMrIid = positiveInteger(mrIidText);
@@ -222,6 +219,7 @@ export function GitlabRetrospectiveApprovalDrawer({
       isOpen
       title="Record retrospective approval"
       subtitle="The server stamps the approval timestamp in UTC. Approval time cannot be backdated."
+      size="wide"
       submitLabel="Record approval"
       isSubmitting={busy}
       isDirty={isDirty}
@@ -285,5 +283,39 @@ export function GitlabRetrospectiveApprovalDrawer({
         status={reasonFieldError ? { type: "error", message: reasonFieldError } : undefined}
       />
     </FormDrawer>
+  );
+}
+
+export function GitlabRetrospectiveApprovalDrawer({
+  isOpen,
+  projects,
+  busy,
+  error,
+  approverError,
+  onClearApproverError,
+  onSubmit,
+  onClose,
+}: {
+  isOpen: boolean;
+  projects: readonly GitlabProjectRecord[];
+  busy: boolean;
+  error: string;
+  approverError: string;
+  onClearApproverError: () => void;
+  onSubmit: (request: GitlabRetrospectiveApprovalRequest, projectPath: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <OverlayPresence value={isOpen}>
+      <GitlabRetrospectiveApprovalDrawerInner
+        projects={projects}
+        busy={busy}
+        error={error}
+        approverError={approverError}
+        onClearApproverError={onClearApproverError}
+        onSubmit={onSubmit}
+        onClose={onClose}
+      />
+    </OverlayPresence>
   );
 }

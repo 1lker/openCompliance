@@ -132,7 +132,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
 
   const status = (key: string) => problems[key] ? { type: "error" as const, message: problems[key] } : undefined;
   return (
-    <FormDrawer title="Submit evidence" subtitle={`${request.controlTitle} · Revision ${request.controlRevision}`}
+    <FormDrawer title="Submit evidence" subtitle={`${request.controlTitle} · Revision ${request.controlRevision}`} size="wide"
       onClose={onCancel} onSubmit={submit} submitLabel="Submit evidence" isSubmitting={busy} isDirty={dirty}
       error={serverError.shown} onFormChange={serverError.edited}>
       <TightStack>

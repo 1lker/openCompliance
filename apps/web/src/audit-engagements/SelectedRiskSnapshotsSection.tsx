@@ -21,6 +21,7 @@ import { ContentStack, DividerRows, Facts, InlineFacts, ItemLines, MachineText, 
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
@@ -606,22 +607,24 @@ export default function SelectedRiskSnapshotsSection({
         />
       )}
 
-      {inspectingId && inspectingHeader && (
-        <RiskSnapshotInspectorDrawer
-          key={inspectingId}
-          access={access}
-          engagementId={engagementId}
-          header={inspectingHeader}
-          latestDisposition={dispositionsBySnapshotId.get(inspectingHeader.id)?.[0]}
-          isOpen
-          returnFocusFallbackRef={headingFallbackRef}
-          onClose={() => setInspectingId(null)}
-          onEngagementMissing={onEngagementMissing}
-          onAuthFailure={onAuthFailure}
-        />
-      )}
+      <OverlayPresence value={inspectingId && inspectingHeader ? { id: inspectingId, header: inspectingHeader } : null}>
+        {(active) => (
+          <RiskSnapshotInspectorDrawer
+            key={active.id}
+            access={access}
+            engagementId={engagementId}
+            header={active.header}
+            latestDisposition={dispositionsBySnapshotId.get(active.header.id)?.[0]}
+            isOpen
+            returnFocusFallbackRef={headingFallbackRef}
+            onClose={() => setInspectingId(null)}
+            onEngagementMissing={onEngagementMissing}
+            onAuthFailure={onAuthFailure}
+          />
+        )}
+      </OverlayPresence>
 
-      {selecting && canManage && access.role === "operator" && (
+      <OverlayPresence value={selecting && canManage && access.role === "operator"}>
         <SelectRiskSnapshotDrawer
           access={access}
           engagementId={engagementId}
@@ -638,23 +641,25 @@ export default function SelectedRiskSnapshotsSection({
           }}
           onAuthFailure={onAuthFailure}
         />
-      )}
+      </OverlayPresence>
 
-      {removing && (
-        <ConfirmDialog
-          isOpen
-          onClose={() => { if (!removeMutation.isPending) { setRemoving(null); setRemoveError(""); } }}
-          title={`Remove ${removing.title} from this engagement?`}
-          description="The audit team will no longer see this frozen risk assessment snapshot in this engagement. The snapshot stays preserved in your risk workspace."
-          error={removeError || undefined}
-          actionLabel="Remove"
-          actionVariant="destructive"
-          cancelLabel="Cancel"
-          isBusy={removeMutation.isPending}
-          returnFocusFallbackRef={headingFallbackRef}
-          onConfirm={() => void confirmRemove(removing)}
-        />
-      )}
+      <OverlayPresence value={removing}>
+        {(activeRemoving) => (
+          <ConfirmDialog
+            isOpen
+            onClose={() => { if (!removeMutation.isPending) { setRemoving(null); setRemoveError(""); } }}
+            title={`Remove ${activeRemoving.title} from this engagement?`}
+            description="The audit team will no longer see this frozen risk assessment snapshot in this engagement. The snapshot stays preserved in your risk workspace."
+            error={removeError || undefined}
+            actionLabel="Remove"
+            actionVariant="destructive"
+            cancelLabel="Cancel"
+            isBusy={removeMutation.isPending}
+            returnFocusFallbackRef={headingFallbackRef}
+            onConfirm={() => void confirmRemove(activeRemoving)}
+          />
+        )}
+      </OverlayPresence>
     </Region>
   );
 }

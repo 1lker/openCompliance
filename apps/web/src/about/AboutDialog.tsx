@@ -11,9 +11,9 @@ import { ASTRYX_CREDIT, OPEN_COMPLIANCE_LICENSE } from "./credits";
  * The visible Close button is the only control named Close: the header has no close button of its own.
  * Astryx still closes an info dialog on Escape and on a click outside it.
  */
-export default function AboutDialog({ onClose }: { onClose: () => void }) {
+export default function AboutDialog({ isOpen = true, onClose }: { isOpen?: boolean; onClose: () => void }) {
   return (
-    <InfoDialog title="About Open Compliance" hasHeaderClose={false} onClose={onClose}>
+    <InfoDialog isOpen={isOpen} title="About Open Compliance" hasHeaderClose={false} onClose={onClose}>
       <ContentStack as="section" aria-labelledby="about-open-compliance">
         <TightStack>
           <Heading level={3} id="about-open-compliance">Open Compliance</Heading>

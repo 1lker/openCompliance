@@ -10,7 +10,9 @@ import { publicTrustCenterHref } from "../../routes/paths";
 import { DateText } from "../../ui/DateText";
 import { useActionToast } from "../../ui/feedback";
 import { Facts, Page, ProseMeasure } from "../../ui/layout";
+import { useRecentlySavedRow } from "../../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog } from "../../ui/overlay/Dialogs";
+import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { PageHeaderMenu } from "../../ui/PageHeader";
 import { Region } from "../../ui/Region";
 import { PageSkeleton } from "../../ui/states/PageSkeleton";
@@ -120,6 +122,7 @@ export default function TrustCenterView({
   const vm = useTrustCenter(access);
   const toast = useActionToast();
   const route = parseTrustCenterSearch(search);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(route.status);
 
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState("");
@@ -168,6 +171,7 @@ export default function TrustCenterView({
       return;
     }
     setPublishing(false);
+    markSaved(result.id);
     toast.done("Document published");
     openPeek(result.id);
   }
@@ -186,6 +190,7 @@ export default function TrustCenterView({
       return;
     }
     setTask(undefined);
+    if (route.status === "all") markSaved(result.id);
     toast.done("Document withdrawn");
     setFocusTarget(nextFocus);
   }
@@ -350,77 +355,81 @@ export default function TrustCenterView({
             onSubmit={(input) => void handlePublish(input)}
           />
 
-          {!publishing && (
-            <PublishedDocumentPeek
-              slug={overview.settings.slug}
-              documentId={route.documentId}
-              document={openedDocument}
-              notFound={peekNotFound}
-              isBusy={vm.isWithdrawing}
-              hasNavigation={Boolean(previousDocument || nextDocument)}
-              onPrevious={previousDocument ? () => openPeek(previousDocument.id, true) : undefined}
-              onNext={nextDocument ? () => openPeek(nextDocument.id, true) : undefined}
-              onClose={closePeek}
-              onRequestWithdraw={(doc) => {
-                toast.clearFailures();
-                setTask({ kind: "withdraw", document: doc, source: "peek" });
-              }}
-            />
-          )}
+          <PublishedDocumentPeek
+            slug={overview.settings.slug}
+            documentId={publishing ? null : route.documentId}
+            document={publishing ? undefined : openedDocument}
+            notFound={!publishing && peekNotFound}
+            isBusy={vm.isWithdrawing}
+            hasNavigation={Boolean(previousDocument || nextDocument)}
+            onPrevious={previousDocument ? () => openPeek(previousDocument.id, true) : undefined}
+            onNext={nextDocument ? () => openPeek(nextDocument.id, true) : undefined}
+            onClose={closePeek}
+            onRequestWithdraw={(doc) => {
+              toast.clearFailures();
+              setTask({ kind: "withdraw", document: doc, source: "peek" });
+            }}
+          />
 
-          {editingSettings && (
-            <EditTrustCenterSettingsDialog
-              settings={overview.settings}
-              busy={vm.isUpdatingSettings}
-              error={settingsError}
-              returnFocusFallbackRef={headerMenuRef}
-              onClose={() => {
-                if (!vm.isUpdatingSettings) {
-                  setEditingSettings(false);
-                  setSettingsError("");
-                  setFocusTarget({ kind: "header-menu" });
-                }
-              }}
-              onSubmit={(input) => void handleSaveSettings(input)}
-            />
-          )}
+          <OverlayPresence value={editingSettings ? overview.settings : null}>
+            {(activeSettings) => (
+              <EditTrustCenterSettingsDialog
+                settings={activeSettings}
+                busy={vm.isUpdatingSettings}
+                error={settingsError}
+                returnFocusFallbackRef={headerMenuRef}
+                onClose={() => {
+                  if (!vm.isUpdatingSettings) {
+                    setEditingSettings(false);
+                    setSettingsError("");
+                    setFocusTarget({ kind: "header-menu" });
+                  }
+                }}
+                onSubmit={(input) => void handleSaveSettings(input)}
+              />
+            )}
+          </OverlayPresence>
 
-          {task?.kind === "withdraw" && (
-            <ConfirmDialog
-              isOpen
-              onClose={() => {
-                if (!vm.isWithdrawing) {
-                  setTask(undefined);
-                  setFocusTarget(
-                    task.source === "peek"
-                      ? { kind: "peek-menu", id: task.document.id }
-                      : { kind: "menu", id: task.document.id },
-                  );
-                }
-              }}
-              title={`Withdraw ${task.document.publicTitle}?`}
-              error={task.error}
-              description="Anonymous visitors lose access to this document immediately. The evidence document stays in Evidence."
-              actionLabel={task.error ? "Retry" : "Withdraw document"}
-              isBusy={vm.isWithdrawing}
-              onConfirm={() => void handleWithdraw(task.document, task.source)}
-            />
-          )}
+          <OverlayPresence value={task?.kind === "withdraw" ? task : null}>
+            {(activeTask) => (
+              <ConfirmDialog
+                isOpen
+                onClose={() => {
+                  if (!vm.isWithdrawing) {
+                    setTask(undefined);
+                    setFocusTarget(
+                      activeTask.source === "peek"
+                        ? { kind: "peek-menu", id: activeTask.document.id }
+                        : { kind: "menu", id: activeTask.document.id },
+                    );
+                  }
+                }}
+                title={`Withdraw ${activeTask.document.publicTitle}?`}
+                error={activeTask.error}
+                description="Anonymous visitors lose access to this document immediately. The evidence document stays in Evidence."
+                actionLabel={activeTask.error ? "Retry" : "Withdraw document"}
+                isBusy={vm.isWithdrawing}
+                onConfirm={() => void handleWithdraw(activeTask.document, activeTask.source)}
+              />
+            )}
+          </OverlayPresence>
 
-          {task?.kind === "turn_off_subprocessors" && (
-            <ConfirmDialog
-              isOpen
-              onClose={() => {
-                if (!vm.isUpdatingSettings) setTask(undefined);
-              }}
-              title="Turn off public subprocessor list?"
-              error={task.error}
-              description="Anonymous visitors will no longer see the subprocessor list on the public Trust Center. Your vendor register is unchanged."
-              actionLabel={task.error ? "Retry" : "Turn off"}
-              isBusy={vm.isUpdatingSettings}
-              onConfirm={() => void handleTurnOffSubprocessors()}
-            />
-          )}
+          <OverlayPresence value={task?.kind === "turn_off_subprocessors" ? task : null}>
+            {(activeTask) => (
+              <ConfirmDialog
+                isOpen
+                onClose={() => {
+                  if (!vm.isUpdatingSettings) setTask(undefined);
+                }}
+                title="Turn off public subprocessor list?"
+                error={activeTask.error}
+                description="Anonymous visitors will no longer see the subprocessor list on the public Trust Center. Your vendor register is unchanged."
+                actionLabel={activeTask.error ? "Retry" : "Turn off"}
+                isBusy={vm.isUpdatingSettings}
+                onConfirm={() => void handleTurnOffSubprocessors()}
+              />
+            )}
+          </OverlayPresence>
         </>
       )}
     >
@@ -432,6 +441,8 @@ export default function TrustCenterView({
         withdrawnCount={overview.withdrawnCount}
         filter={route.status}
         openedId={route.documentId}
+        recentlySavedRowId={recentlySavedRowId}
+        onRecentlySavedEnd={clearSaved}
         onFilterChange={setStatusFilter}
         onOpenPeek={(documentId) => openPeek(documentId)}
         onRequestWithdraw={(doc) => {

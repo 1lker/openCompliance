@@ -32,6 +32,8 @@ define_openapi! {
         setup_checklist::read,
         my_work::list,
         my_work::list_group,
+        my_work::bulk::bulk_assign_owner,
+        my_work::bulk::bulk_move_due_date,
         connector_inventory_routes::list,
         connector_inventory_routes::validate,
         connector_inventory_routes::change_scope,

@@ -164,7 +164,7 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
   }
 
   return (
-    <FormDrawer isOpen={isOpen} title={label} subtitle={subtitle} controlSize={size} onClose={onClose} onSubmit={submit}
+    <FormDrawer isOpen={isOpen} title={label} subtitle={subtitle} size="wide" controlSize={size} onClose={onClose} onSubmit={submit}
       submitLabel={submitLabel} isSubmitting={busy} isDirty={search !== "" || chosen !== undefined || evidenceOn !== undefined}
       disabledReason={submitted && missing ? missing : undefined} error={error || loadError || undefined}>
       <TextInput

@@ -26,6 +26,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -446,17 +447,19 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
     </Facts>
   );
 
-  const overlays = editingSchedule ? (
-    <ScheduleDialog
-      enabled={scheduleOn}
-      intervalHours={intervalHours}
-      busy={action === "schedule"}
-      error={scheduleError}
-      subtitle={SCHEDULE_SUBTITLE}
-      onSave={(hours) => void changeSchedule({ intervalHours: hours, enabled: true }, true).then((saved) => saved && setEditingSchedule(false))}
-      onClose={() => setEditingSchedule(false)}
-    />
-  ) : undefined;
+  const overlays = (
+    <OverlayPresence value={editingSchedule}>
+      <ScheduleDialog
+        enabled={scheduleOn}
+        intervalHours={intervalHours}
+        busy={action === "schedule"}
+        error={scheduleError}
+        subtitle={SCHEDULE_SUBTITLE}
+        onSave={(hours) => void changeSchedule({ intervalHours: hours, enabled: true }, true).then((saved) => saved && setEditingSchedule(false))}
+        onClose={() => setEditingSchedule(false)}
+      />
+    </OverlayPresence>
+  );
 
   return (
     <Page

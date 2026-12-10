@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useToast } from "@astryxdesign/core/Toast";
 import { createElement, useEffect, useMemo, useRef, useState } from "react";
+import { raiseToastViewport } from "./overlay/OverlayPresence";
 
 export interface DoneOptions {
   /** Reverses the action through an existing API call. Offer it only where the server undoes the action cleanly. */
@@ -110,19 +111,39 @@ export function useActionToast(): ActionToast {
           : options.href
             ? createElement(Button, { label: "View", variant: "ghost", href: options.href })
             : undefined;
-        dismiss.current = showToast({ body: message, endContent, uniqueID, onHide: () => shown.delete(uniqueID) });
-        shown.set(uniqueID, dismiss.current);
-        if (options.undo) held.current.set(uniqueID, dismiss.current);
+        const hide = showToast({
+          body: message,
+          endContent,
+          uniqueID,
+          onHide: () => {
+            if (shown.get(uniqueID) === hide) shown.delete(uniqueID);
+          },
+        });
+        dismiss.current = hide;
+        shown.set(uniqueID, hide);
+        if (options.undo) held.current.set(uniqueID, hide);
         else held.current.delete(uniqueID);
+        requestAnimationFrame(raiseToastViewport);
       },
       failed(message, options = {}) {
         const uniqueID = `failed:${message}`;
         const dismiss = { current: () => {} };
         const endContent = options.retry ? action("Retry", options.retry, dismiss) : undefined;
-        dismiss.current = showToast({ body: message, type: "error", endContent, uniqueID, onHide: () => shown.delete(uniqueID) });
-        shown.set(uniqueID, dismiss.current);
-        held.current.set(uniqueID, dismiss.current);
-        failures.set(uniqueID, dismiss.current);
+        const hide = showToast({
+          body: message,
+          type: "error",
+          endContent,
+          uniqueID,
+          onHide: () => {
+            if (shown.get(uniqueID) === hide) shown.delete(uniqueID);
+            if (failures.get(uniqueID) === hide) failures.delete(uniqueID);
+          },
+        });
+        dismiss.current = hide;
+        shown.set(uniqueID, hide);
+        held.current.set(uniqueID, hide);
+        failures.set(uniqueID, hide);
+        requestAnimationFrame(raiseToastViewport);
       },
       clearFailures() {
         const open = [...failures.values()];

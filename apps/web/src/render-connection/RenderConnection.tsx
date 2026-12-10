@@ -24,6 +24,7 @@ import {
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -346,7 +347,7 @@ export default function RenderConnection({ access }: {
         onClose={() => { setConnectOpen(false); setConnectError(""); }}
       />
 
-      {editingSchedule && (
+      <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}
           intervalHours={intervalHours}
@@ -356,9 +357,9 @@ export default function RenderConnection({ access }: {
           onSave={(hours) => void submitSchedule(hours, true, true)}
           onClose={() => setEditingSchedule(false)}
         />
-      )}
+      </OverlayPresence>
 
-      {confirmingDisconnect && (
+      <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title={`Disconnect ${details?.targetName ?? "Render"}?`}
@@ -369,7 +370,7 @@ export default function RenderConnection({ access }: {
           error={disconnectError || undefined}
           onConfirm={() => void confirmDisconnect()}
         />
-      )}
+      </OverlayPresence>
     </>
   );
 
