@@ -60151,7 +60151,6 @@
         "required": [
           "workspaceId",
           "memberId",
-          "newMemberId",
           "displayName",
           "role",
           "requestId"
@@ -60173,7 +60172,11 @@
             "type": "string"
           },
           "newMemberId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional member identifier (`^[a-z0-9_-]+$`, up to 64 bytes). Left out, the server\nderives one from the contact email's local part (or display name) and adds a numeric\nsuffix when that identifier is already in use in the workspace.",
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"

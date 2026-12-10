@@ -9066,7 +9066,12 @@ export interface components {
             contactEmail?: string | null;
             displayName: string;
             memberId: string;
-            newMemberId: string;
+            /**
+             * @description Optional member identifier (`^[a-z0-9_-]+$`, up to 64 bytes). Left out, the server
+             *     derives one from the contact email's local part (or display name) and adds a numeric
+             *     suffix when that identifier is already in use in the workspace.
+             */
+            newMemberId?: string | null;
             /** @description Required when the workspace signs in with OIDC; refused in access-code mode. */
             oidcSubject?: string | null;
             /**
