@@ -140,15 +140,19 @@ export function PeekPanel({
     size,
     wholeTimes,
     hasNavigation,
-    headerEndContent,
+    hasHeaderEndContent: Boolean(headerEndContent),
     footer,
     hasPrevious: onPrevious !== undefined,
     hasNext: onNext !== undefined,
     children,
   });
 
+  // Never retain live `headerEndContent` (`MoreMenu` / tooltip triggers) while closing: an open
+  // depth-1 tooltip or menu inside an exiting peek stays registered in Astryx's layerStack and
+  // intercepts Escape meant for a newly opened sibling modal drawer.
+  const activeHeaderEndContent = effectiveOpen ? headerEndContent : undefined;
   const showNav = retained.hasNavigation ?? (retained.hasPrevious || retained.hasNext);
-  const stackHeaderControls = narrow && (showNav || Boolean(retained.headerEndContent));
+  const stackHeaderControls = narrow && (showNav || retained.hasHeaderEndContent);
 
   const captureCurrentRowOpener = useCallback(() => {
     if (openerRef.current !== null || typeof document === "undefined") return;
@@ -415,7 +419,7 @@ export function PeekPanel({
     <>
       <IconButton
         label="Previous"
-        tooltip="Previous (K)"
+        tooltip={effectiveOpen ? "Previous (K)" : undefined}
         variant="ghost"
         icon={<Icon icon="arrowUp" size="sm" color="inherit" />}
         isDisabled={!onPrevious || isBusy || !effectiveOpen}
@@ -423,7 +427,7 @@ export function PeekPanel({
       />
       <IconButton
         label="Next"
-        tooltip="Next (J)"
+        tooltip={effectiveOpen ? "Next (J)" : undefined}
         variant="ghost"
         icon={<Icon icon="arrowDown" size="sm" color="inherit" />}
         isDisabled={!onNext || isBusy || !effectiveOpen}
@@ -431,10 +435,10 @@ export function PeekPanel({
       />
     </>
   ) : null;
-  const endContent = showNav || retained.headerEndContent ? (
+  const endContent = showNav || activeHeaderEndContent ? (
     <HStack gap={1} vAlign="center">
       {navButtons}
-      {retained.headerEndContent}
+      {activeHeaderEndContent}
     </HStack>
   ) : undefined;
   const header = stackHeaderControls ? (
@@ -449,7 +453,7 @@ export function PeekPanel({
             <span />
           )}
           <HStack gap={1} vAlign="center">
-            {retained.headerEndContent}
+            {activeHeaderEndContent}
             {!isBusy && (
               <IconButton
                 label="Close"
