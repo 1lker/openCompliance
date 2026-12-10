@@ -157,7 +157,7 @@ export default function PolicyLibrary({
             start={activeStart} onClose={() => setLinkStart(undefined)} onScopeFailure={required.rejectScope}
             onLinked={(links) => {
               setLinkStart(undefined);
-              markSaved(links[0]?.policy.id);
+              markSaved(links[0]?.policy.policyId);
               toast.done(`${links[0]?.policy.title ?? "Policy"} linked to ${links.length === 1 ? links[0]?.controlTitle : `${links.length} controls`}.`);
             }} />
         )}

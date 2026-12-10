@@ -1148,11 +1148,13 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
       const innerAudit = await panel.evaluate((dialog, vpWidth) => {
         const dialogOverflow = dialog.scrollWidth - dialog.clientWidth;
         const containerOverflows: Array<{ selector: string; overflow: number }> = [];
+        let checkedContainers = 0;
         const containers = dialog.querySelectorAll<HTMLElement>(
-          '[class*="layout-content"], form, .oc-drawer-content',
+          '[class*="layout-content"], [class*="form-layout"], .oc-drawer-content, form:not(:has([class*="layout-content"]))',
         );
         for (const container of containers) {
           if (container.clientWidth === 0) continue;
+          checkedContainers += 1;
           const diff = container.scrollWidth - container.clientWidth;
           if (diff > 1) {
             containerOverflows.push({
@@ -1184,10 +1186,11 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
             }
           }
         }
-        return { dialogOverflow, containerOverflows, clippedControls, checkedControls };
+        return { dialogOverflow, checkedContainers, containerOverflows, clippedControls, checkedControls };
       }, viewportWidth);
 
       expect(innerAudit.dialogOverflow).toBeLessThanOrEqual(1);
+      expect(innerAudit.checkedContainers).toBeGreaterThan(0);
       expect(innerAudit.containerOverflows).toEqual([]);
       expect(innerAudit.checkedControls).toBeGreaterThan(0);
       expect(innerAudit.clippedControls).toEqual([]);
