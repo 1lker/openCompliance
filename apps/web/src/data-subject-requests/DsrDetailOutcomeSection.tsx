@@ -40,11 +40,10 @@ export function DsrDetailOutcomeSection({
       : "Closed on time"
     : "Open";
 
-  const actions = canManage && !closed && showHeadingAction ? (
+  const actions = canManage && !closed && !blocked && showHeadingAction ? (
     <Button
       label="Record response"
       variant="secondary"
-      isDisabled={blocked}
       onClick={onRecordResponse}
     />
   ) : undefined;

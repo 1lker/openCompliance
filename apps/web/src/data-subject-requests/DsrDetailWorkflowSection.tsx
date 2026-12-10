@@ -36,6 +36,7 @@ import { DueText } from "../ui/status/DueText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
+import { meets } from "../workspace-session/capabilities";
 import { dsrErrorMessage, updateDataSubjectRequestWorkflow } from "./api";
 import { DsrArt19Text, DsrSystemExecutionText } from "./DsrStatus";
 import {
@@ -214,6 +215,13 @@ function UpdateWorkflowDrawer({
     const next = new AbortController();
     controller.current = next;
     try {
+      const changedSystems = systems.filter((system) => {
+        const prior = opened.systems.find((entry) => entry.scopeEntryId === system.scopeEntryId);
+        return !prior
+          || system.executionStatus !== prior.executionStatus
+          || system.completedOn !== prior.completedOn
+          || system.note.trim() !== prior.note.trim();
+      });
       const response = await updateDataSubjectRequestWorkflow(
         access,
         request.id,
@@ -225,8 +233,8 @@ function UpdateWorkflowDrawer({
             art19NotifiedOn: art19Status === "sent" && asIsoDate(art19NotifiedOn) ? art19NotifiedOn : null,
           } : {}),
           thirdPartyRightsRedacted: thirdPartyRedacted,
-          ...(systems.length > 0 ? {
-            systemUpdates: systems.map((system) => ({
+          ...(changedSystems.length > 0 ? {
+            systemUpdates: changedSystems.map((system) => ({
               scopeEntryId: system.scopeEntryId,
               executionStatus: system.executionStatus,
               completedOn: system.executionStatus === "completed"
@@ -384,8 +392,6 @@ export type DsrDetailWorkflowSectionProps = {
   access: WorkspaceAccess;
   request: DataSubjectRequestDetail;
   canManage: boolean;
-  showAcceptAction?: boolean;
-  onAcceptRequest: () => void;
   onOpenTask: (taskId: string) => void;
   onReassignSystemTask: (system: DsrAffectedSystem) => void;
   onCloseSystemTask: (system: DsrAffectedSystem) => void;
@@ -401,8 +407,6 @@ export function DsrDetailWorkflowSection({
   access,
   request,
   canManage,
-  showAcceptAction = false,
-  onAcceptRequest,
   onOpenTask,
   onReassignSystemTask,
   onCloseSystemTask,
@@ -411,6 +415,9 @@ export function DsrDetailWorkflowSection({
 }: DsrDetailWorkflowSectionProps) {
   const [editing, setEditing] = useState(false);
   const closed = isDsrClosed(request);
+  const isInternalMember = meets(access, "any_internal_member");
+  const canReadAllTasks = meets(access, "contribution:workspace");
+  const canReadAssignedTasks = meets(access, "contribution:assigned_work");
   const completedSteps = WORKFLOW_STEP_DEFS.filter((step) => request.steps[step.key]).length;
   const linkedTaskCount = request.affectedSystems.filter((system) => system.remediationTask != null).length;
   const openTasks = openSystemTaskCount(request);
@@ -481,12 +488,7 @@ export function DsrDetailWorkflowSection({
         </TightStack>
 
         <TightStack>
-          <RowWithAction
-            summary={<Heading level={3}>Affected systems</Heading>}
-            action={eligibleToAccept && showAcceptAction ? (
-              <Button label="Accept request" variant="secondary" onClick={onAcceptRequest} />
-            ) : undefined}
-          />
+          <Heading level={3}>Affected systems</Heading>
           {request.acceptedAt && (
             <InlineFacts>
               <InlineFact>Accepted <DateText value={request.acceptedAt} /></InlineFact>
@@ -501,11 +503,6 @@ export function DsrDetailWorkflowSection({
                 </InlineFact>
               )}
             </InlineFacts>
-          )}
-          {eligibleToAccept && (
-            <Text color="secondary">
-              Accept this request to open one remediation task per affected system in each assignee&apos;s My work queue.
-            </Text>
           )}
           {acceptanceHint && <Text color="secondary">{acceptanceHint}</Text>}
           {request.affectedSystems.length === 0 ? (
@@ -542,7 +539,8 @@ export function DsrDetailWorkflowSection({
                 }
 
                 const taskOpen = task.status === "open";
-                const canOpenTask = canManage || (access.role === "operator" && task.owner?.id === access.memberId);
+                const taskActive = task.status === "open" || task.status === "fixed";
+                const canOpenTask = canReadAllTasks || (canReadAssignedTasks && task.owner?.id === access.memberId);
                 const canManageOpenTask = canManage && !closed && taskOpen;
                 const closureNoteMatches = Boolean(
                   task.closureNote && system.note && task.closureNote.trim() === system.note.trim(),
@@ -568,7 +566,12 @@ export function DsrDetailWorkflowSection({
                                 />
                               </InlineFact>
                               <InlineFact>
-                                <Person person={task.owner} operator={!task.unowned} inline size="supporting" />
+                                <Person
+                                  person={taskOpen && task.unowned ? null : task.owner}
+                                  operator={taskActive && task.unowned && isInternalMember ? false : undefined}
+                                  inline
+                                  size="supporting"
+                                />
                               </InlineFact>
                               {task.dueOn && (
                                 <InlineFact>
@@ -588,18 +591,16 @@ export function DsrDetailWorkflowSection({
                           </TightStack>
                         )}
                         action={canOpenTask ? (
-                          <InlineRow>
+                          <>
                             <Button
                               label={task.status === "fixed" ? "Review fix" : "Open task"}
                               variant="secondary"
-                              size="sm"
                               onClick={() => onOpenTask(task.id)}
                             />
                             {canManageOpenTask && (
                               <MoreMenu
                                 label={`More actions for ${system.name} task`}
                                 alignment="end"
-                                size="sm"
                                 items={[
                                   {
                                     id: "reassign",
@@ -614,7 +615,7 @@ export function DsrDetailWorkflowSection({
                                 ]}
                               />
                             )}
-                          </InlineRow>
+                          </>
                         ) : undefined}
                       />
                     )}

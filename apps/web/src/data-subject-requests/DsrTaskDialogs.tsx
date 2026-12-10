@@ -1,4 +1,3 @@
-import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -122,7 +121,11 @@ function AcceptRequestDialogBody({
         onAccessChange(failure);
         return;
       }
-      setError(dsrErrorMessage(failure, "The request could not be accepted. Try again."));
+      setError(
+        failure instanceof ApiError && failure.reason === "clock_paused"
+          ? "Resume the identity-verification pause before accepting this request."
+          : dsrErrorMessage(failure, "The request could not be accepted. Try again."),
+      );
     } finally {
       if (controller.current === next) controller.current = null;
       setBusy(false);
@@ -132,7 +135,7 @@ function AcceptRequestDialogBody({
   return (
     <FormDrawer
       title="Accept request and open system tasks"
-      subtitle={`${request.requesterRef} · Opens ${taskCount === 1 ? "1 remediation task" : `${taskCount} remediation tasks`} due ${formatDate(request.effectiveDueOn)}.`}
+      subtitle={`${request.requesterRef} · Due ${formatDate(request.effectiveDueOn)}`}
       size="wide"
       isOpen
       onClose={onClose}
@@ -143,11 +146,6 @@ function AcceptRequestDialogBody({
       error={error || undefined}
       formRef={formRef}
     >
-      <Text color="secondary">
-        Each affected system receives a remediation task in its assignee&apos;s My work queue with the
-        pseudonymous reference only (no requester identifying details). The request cannot close until
-        every system task is closed.
-      </Text>
       <ContentStack>
         {request.affectedSystems.map((system) => {
           const ownerId = assignees[system.scopeEntryId] ?? "";
@@ -158,7 +156,6 @@ function AcceptRequestDialogBody({
               access={access}
               role="operator"
               label={`${system.name} assignee`}
-              description="Choose a Compliance Manager, Control Owner, or Contributor to act in this system."
               value={ownerId}
               onChange={(value) => {
                 setAssignees((current) => ({ ...current, [system.scopeEntryId]: value }));
@@ -206,16 +203,21 @@ function ReassignSystemTaskOwnerDialogBody({
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
   const controller = useRef<AbortController | null>(null);
 
   useEffect(() => () => controller.current?.abort(), []);
 
   const ownerError = !ownerMemberId ? "Choose an assignee." : "";
-  const unchanged = ownerMemberId === initialOwnerId;
+  const unchanged = initialOwnerId !== "" && ownerMemberId === initialOwnerId;
 
   async function submit() {
     setSubmitted(true);
-    if (busy || ownerError || unchanged) return;
+    if (busy || unchanged) return;
+    if (ownerError) {
+      focusFirstInvalid(formRef.current);
+      return;
+    }
     setBusy(true);
     setError("");
     const next = new AbortController();
@@ -252,8 +254,9 @@ function ReassignSystemTaskOwnerDialogBody({
       submitLabel="Save assignee"
       isSubmitting={busy}
       isSubmitDisabled={unchanged}
-      disabledReason={unchanged && ownerMemberId !== "" ? "Choose a different operator to reassign this task." : undefined}
+      disabledReason={unchanged ? "Choose a different operator to reassign this task." : undefined}
       error={error || undefined}
+      formRef={formRef}
     >
       <PersonPicker
         access={access}
@@ -332,7 +335,11 @@ function CloseSystemTaskDialogBody({
         onAccessChange(failure);
         return;
       }
-      setError(dsrErrorMessage(failure, "The system task could not be closed. Try again."));
+      setError(
+        failure instanceof ApiError && failure.reason === "remediation_fix_recorded"
+          ? "A fix document is already waiting for verification on this task. Verify or send it back instead of closing with a note."
+          : dsrErrorMessage(failure, "The system task could not be closed. Try again."),
+      );
     } finally {
       if (controller.current === next) controller.current = null;
       setBusy(false);

@@ -6,10 +6,10 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { myWorkKeys } from "../my-work/queries";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { ApiError } from "../shared/apiError";
 import { isProgramRecordId } from "../program-scope/transport";
 import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
 import { DateText } from "../ui/DateText";
@@ -42,7 +42,7 @@ import {
   CloseSystemTaskDialog,
   ReassignSystemTaskOwnerDialog,
 } from "./DsrTaskDialogs";
-import { canAcceptDsr, dsrDisplayTitle, formatRightTypes, isDsrClosed } from "./format";
+import { canAcceptDsr, dsrDisplayTitle, formatRightTypes, isDsrClosed, openSystemTaskCount } from "./format";
 import type {
   DataSubjectRequestDetail,
   DataSubjectRequestDetailResponse,
@@ -68,6 +68,7 @@ function primaryActionFor(request: DataSubjectRequestDetail, canManage: boolean)
     return "identity";
   }
   if (canAcceptDsr(request)) return "accept";
+  if (openSystemTaskCount(request) > 0) return null;
   return "response";
 }
 
@@ -116,6 +117,11 @@ export function DataSubjectRequestDetailPage({
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const [reassignSystem, setReassignSystem] = useState<DsrAffectedSystem | null>(null);
   const [closeSystem, setCloseSystem] = useState<DsrAffectedSystem | null>(null);
+
+  const onTaskAccessError = useCallback((failure: unknown) => {
+    setOpenTaskId(null);
+    onAccessChange(failure instanceof ApiError ? failure : undefined);
+  }, [onAccessChange]);
 
   const query = useQuery({
     queryKey: dsrKeys.detail(access, requestId),
@@ -200,6 +206,7 @@ export function DataSubjectRequestDetailPage({
 
   const { canManage, canReadRequesterDetails, settings } = detailResponse;
   const closed = isDsrClosed(request);
+  const hasOpenTasks = openSystemTaskCount(request) > 0;
   const primary = primaryActionFor(request, canManage);
 
   function handleSaved(updated: DataSubjectRequestDetail, message: string) {
@@ -239,7 +246,7 @@ export function DataSubjectRequestDetailPage({
         ...(!request.extensionApplied
           ? [{ label: "Extend deadline", onClick: () => setDialog("extend") }]
           : []),
-        ...(primary !== "response" && !request.clockPaused
+        ...(primary !== "response" && !request.clockPaused && !hasOpenTasks
           ? [{ label: "Record response", onClick: () => setDialog("response") }]
           : []),
       ]
@@ -359,9 +366,7 @@ export function DataSubjectRequestDetailPage({
           taskId={openTaskId}
           onClose={() => setOpenTaskId(null)}
           onFixed={handleTaskMutated}
-          onAccessError={(failure) => {
-            if (isAuthError(failure)) onAccessChange(failure);
-          }}
+          onAccessError={onTaskAccessError}
         />
       )}
     </>
@@ -439,8 +444,6 @@ export function DataSubjectRequestDetailPage({
         access={access}
         request={request}
         canManage={canManage}
-        showAcceptAction={primary !== "accept"}
-        onAcceptRequest={() => setDialog("accept")}
         onOpenTask={(taskId) => setOpenTaskId(taskId)}
         onReassignSystemTask={(system) => setReassignSystem(system)}
         onCloseSystemTask={(system) => setCloseSystem(system)}
