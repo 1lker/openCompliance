@@ -63,6 +63,14 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   const [openWork, setOpenWork] = useState<ScopeOpenWork | "loading" | "error">("loading");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [lastSelectedId, setLastSelectedId] = useState<string | null>(selectedId);
+  if (selectedId !== lastSelectedId) {
+    setLastSelectedId(selectedId);
+    setCorrectingFirstDay(false);
+    setRetiring(false);
+    setError("");
+    if (form === "edit") setForm(null);
+  }
   const toast = useActionToast();
   const busyRef = useRef(false);
   const staleConflictRef = useRef(false);
@@ -90,6 +98,11 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   }, [access, records.rejectScope]);
 
   useEffect(() => {
+    staleConflictRef.current = false;
+    openWorkRequest.current?.abort();
+  }, [selectedId]);
+
+  useEffect(() => {
     if (selectedId) void loadDetail(selectedId);
     else detailRequest.current?.abort();
   }, [selectedId, loadDetail]);
@@ -112,6 +125,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     staleConflictRef.current = false;
     setCorrectingFirstDay(false);
     setRetiring(false);
+    setError("");
     openWorkRequest.current?.abort();
     navigate({ filter, entryId }, { replace: true, settled: true });
   }
@@ -121,6 +135,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     staleConflictRef.current = false;
     setCorrectingFirstDay(false);
     setRetiring(false);
+    setError("");
     openWorkRequest.current?.abort();
     navigate({ filter, entryId: null }, { unwindPeek: true, settled: true });
   }

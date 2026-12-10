@@ -1080,16 +1080,22 @@ test("corrects a scope entry's first in-scope day with a required reason, retrie
     axe.include("form.oc-dialog-form").withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(dialogScan.violations.map(({ id }) => id)).toEqual([]);
 
-  // Unchanged date and blank reason are caught inline before posting.
+  // Unchanged date and blank reason are caught inline before posting, moving focus to the first invalid field.
   await dialog.getByRole("button", { name: "Save correction", exact: true }).click();
   expect(singleWrites).toHaveLength(0);
   await expect(dialog.getByLabel(/First day in scope/)).toHaveAttribute("aria-invalid", "true");
   await expect(dialog.getByRole("textbox", { name: /^Reason/ })).toHaveAttribute("aria-invalid", "true");
+  await expect(dialog.getByLabel(/First day in scope/)).toBeFocused();
 
-  // Fill earlier day + trimmed reason; retry after 503 preserves exact requestId.
+  // Fixing the date while leaving reason blank moves focus to Reason on submit.
+  await dialog.getByLabel(/First day in scope/).fill("2025-01-01");
+  await dialog.getByRole("button", { name: "Save correction", exact: true }).click();
+  expect(singleWrites).toHaveLength(0);
+  await expect(dialog.getByRole("textbox", { name: /^Reason/ })).toBeFocused();
+
+  // Fill trimmed reason; retry after 503 preserves exact requestId.
   const dialogAlert = (target: Locator) =>
     target.locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ });
-  await dialog.getByLabel(/First day in scope/).fill("2025-01-01");
   await dialog.getByRole("textbox", { name: /^Reason/ }).fill("  Recorded after FY25 audit period started.  ");
   await dialog.getByRole("button", { name: "Save correction", exact: true }).click();
   await expect(dialogAlert(dialog)).toBeVisible();
@@ -1163,4 +1169,115 @@ test("corrects a scope entry's first in-scope day with a required reason, retrie
   await multiDialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(multiDialog).toBeHidden();
   await expect.poll(() => multiDetailReads).toBeGreaterThan(readsBeforeClose);
+});
+
+test("resets the correction dialog state when Back or Forward changes the selected scope entry", async ({ page }) => {
+  await mockSession(page);
+  const firstEntry: Entry = { ...environment, inScopeFrom: "2026-12-01" };
+  const firstPeriod = {
+    id: "7", inScopeFrom: "2026-12-01", enteredAt: firstEntry.createdAt,
+    enteredByMemberId: firstEntry.createdByMemberId, enteredBy: firstEntry.createdBy,
+    entryReason: null, retiredOn: null, retiredAt: null, retiredByMemberId: null, retiredBy: null, retirementReason: null,
+  };
+  const secondEntry: Entry = {
+    ...system, id: "25", name: "Warehouse", description: "Regional warehouse.",
+    status: "active", latestPeriodId: "12", inScopeFrom: "2026-10-01", retiredOn: null,
+  };
+  const secondPeriod = {
+    id: "12", inScopeFrom: "2026-10-01", enteredAt: "2026-10-01T09:00:00Z",
+    enteredByMemberId: operator.memberId, enteredBy: person(operator.memberId, "Priya Shah"),
+    entryReason: null, retiredOn: null, retiredAt: null, retiredByMemberId: null, retiredBy: null, retirementReason: null,
+  };
+  let secondDetailReads = 0;
+
+  await page.route(scopePath, (route) => route.fulfill({ json: {
+    access: operator, entries: [secondEntry, firstEntry], nextBefore: null,
+  } }));
+  await page.route("**/api/program/scope/22", (route) => route.fulfill({ json: {
+    access: operator, entry: firstEntry, periods: [firstPeriod], firstPeriod, firstDayCorrections: [],
+  } }));
+  await page.route("**/api/program/scope/22/revisions", (route) => route.fulfill({ json: {
+    access: operator,
+    revisions: [{
+      revision: 1, name: firstEntry.name, description: firstEntry.description,
+      revisedAt: firstEntry.revisedAt, revisedByMemberId: firstEntry.revisedByMemberId, revisedBy: firstEntry.revisedBy,
+    }],
+    nextBefore: null,
+  } }));
+  await page.route("**/api/program/scope/22/first-day", (route) =>
+    route.fulfill({ status: 409, json: { error: "period_changed" } }));
+  await page.route("**/api/program/scope/25", (route) => {
+    secondDetailReads += 1;
+    return route.fulfill({ json: {
+      access: operator, entry: secondEntry, periods: [secondPeriod], firstPeriod: secondPeriod, firstDayCorrections: [],
+    } });
+  });
+  await page.route("**/api/program/scope/25/revisions", (route) => route.fulfill({ json: {
+    access: operator,
+    revisions: [{
+      revision: 1, name: secondEntry.name, description: secondEntry.description,
+      revisedAt: secondEntry.revisedAt, revisedByMemberId: secondEntry.revisedByMemberId, revisedBy: secondEntry.revisedBy,
+    }],
+    nextBefore: null,
+  } }));
+
+  const dialogAlert = (target: Locator) =>
+    target.locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ });
+  const dialog = page.getByRole("dialog", { name: "Correct first day in scope" });
+
+  await page.goto("/program-scope");
+  const table = page.getByRole("table", { name: "Scope entries" });
+  await table.getByRole("link", { name: firstEntry.name, exact: true }).click();
+  const firstPeek = page.getByRole("dialog", { name: firstEntry.name, exact: true });
+  await expect(firstPeek).toBeVisible();
+
+  // Open the correction dialog and populate error + stale-conflict state via a 409 response.
+  await firstPeek.getByRole("button", { name: `More actions for ${firstEntry.name}` }).click();
+  await page.getByRole("menuitem", { name: "Correct first day in scope", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel(/First day in scope/).fill("2025-01-01");
+  await dialog.getByRole("textbox", { name: /^Reason/ }).fill("Earlier start.");
+  await dialog.getByRole("button", { name: "Save correction", exact: true }).click();
+  await expect(dialogAlert(dialog)).toBeVisible();
+
+  // Leaving via Browser Back and returning via Browser Forward must not reopen the dialog or keep stale error state.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/program-scope$/);
+  await expect(firstPeek).toBeHidden();
+  await expect(dialog).toBeHidden();
+
+  await page.goForward();
+  await expect(page).toHaveURL(/\/program-scope\?entry=22$/);
+  await expect(firstPeek.getByRole("button", { name: `More actions for ${firstEntry.name}` })).toBeVisible();
+  await expect(dialog).toBeHidden();
+
+  // Reopen, trigger the 409 state again, leave via Browser Back, and open a different entry.
+  await firstPeek.getByRole("button", { name: `More actions for ${firstEntry.name}` }).click();
+  await page.getByRole("menuitem", { name: "Correct first day in scope", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialogAlert(dialog)).toHaveCount(0);
+  await dialog.getByLabel(/First day in scope/).fill("2025-01-01");
+  await dialog.getByRole("textbox", { name: /^Reason/ }).fill("Earlier start.");
+  await dialog.getByRole("button", { name: "Save correction", exact: true }).click();
+  await expect(dialogAlert(dialog)).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/program-scope$/);
+  await expect(firstPeek).toBeHidden();
+
+  await table.getByRole("link", { name: secondEntry.name, exact: true }).click();
+  await expect(page).toHaveURL(/\/program-scope\?entry=25$/);
+  const secondPeek = page.getByRole("dialog", { name: secondEntry.name, exact: true });
+  await expect(secondPeek.getByRole("button", { name: `More actions for ${secondEntry.name}` })).toBeVisible();
+  await expect(dialog).toBeHidden();
+
+  // Opening and cancelling the dialog on the new entry carries no error alert and does not trigger a stale-conflict reload.
+  const readsBeforeOpen = secondDetailReads;
+  await secondPeek.getByRole("button", { name: `More actions for ${secondEntry.name}` }).click();
+  await page.getByRole("menuitem", { name: "Correct first day in scope", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialogAlert(dialog)).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(secondDetailReads).toBe(readsBeforeOpen);
 });
