@@ -9728,6 +9728,11 @@ export interface components {
             evidence: components["schemas"]["ManualEvidence"];
         };
         /**
+         * @description What date on an open audit engagement the next audit milestone names.
+         * @enum {string}
+         */
+        AuditMilestoneKind: "as_of" | "period_starts" | "period_ends" | "access_starts" | "access_ends";
+        /**
          * @description A closed audit period of the framework: an engagement judged against its pack, not revoked,
          *     whose period ended before today. The figure can be read as of its last day.
          */
@@ -21299,6 +21304,17 @@ export interface components {
             workspaceId: string;
         };
         /**
+         * @description Nearest upcoming date of an open audit engagement visible to the caller, shown on Home's
+         *     description line.
+         */
+        NextAuditMilestone: {
+            /** Format: date */
+            date: string;
+            engagementId: string;
+            engagementTitle: string;
+            kind: components["schemas"]["AuditMilestoneKind"];
+        };
+        /**
          * @description What the operator should do next to reach a first check result.
          * @enum {string}
          */
@@ -22034,6 +22050,7 @@ export interface components {
             insufficientEvidence: number;
             /** Format: date-time */
             latestCheckedAt: string | null;
+            nextAuditMilestone?: null | components["schemas"]["NextAuditMilestone"];
             /** Format: int64 */
             passed: number;
             recentChecks: components["schemas"]["CheckSummary"][];
@@ -60512,7 +60529,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Totals for all authorized checks and up to five recent check summaries */
+            /** @description Totals for all authorized checks, up to five recent check summaries, and the nearest open audit engagement milestone */
             200: {
                 headers: {
                     [name: string]: unknown;
