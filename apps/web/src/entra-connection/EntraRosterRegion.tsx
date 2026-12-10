@@ -719,18 +719,24 @@ export function useEntraRosterPanel(
         key={addOpen ? "add-open" : "add-closed"}
         isOpen={addOpen}
         busy={busy}
-        error={addError}
+        error={addOpen ? addError : ""}
         onSave={(objectId, reason) => void submitAdd(objectId, reason)}
-        onClose={() => setAddOpen(false)}
+        onClose={() => {
+          setAddOpen(false);
+          setAddError("");
+        }}
       />
       <ExcludeDrawer
         key={excluding?.objectId ?? "exclude-closed"}
         target={excluding}
         current={excludedEntry}
         busy={busy}
-        error={excludeError}
+        error={excluding ? excludeError : ""}
         onSave={(reason, expiresOn) => void submitExclude(reason, expiresOn)}
-        onClose={() => setExcluding(null)}
+        onClose={() => {
+          setExcluding(null);
+          setExcludeError("");
+        }}
       />
     </>
   );
