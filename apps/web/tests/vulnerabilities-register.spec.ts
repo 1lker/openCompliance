@@ -111,6 +111,17 @@ const defaultSummary: VulnerabilitySummary = {
   falsePositive: 0,
 };
 
+const emptySummary: VulnerabilitySummary = {
+  total: 0,
+  open: 0,
+  inProgress: 0,
+  openPastDue: 0,
+  fixedOnTime: 0,
+  fixedLate: 0,
+  accepted: 0,
+  falsePositive: 0,
+};
+
 function makeDetail(
   access: WorkspaceAccess,
   vulnerability: Vulnerability,
@@ -208,20 +219,30 @@ test(
   { tag: "@narrow" },
   async ({ page }) => {
     await mockSession(page, () => operator);
-    const emptySummary: VulnerabilitySummary = {
-      total: 0,
-      open: 0,
-      inProgress: 0,
-      openPastDue: 0,
-      fixedOnTime: 0,
-      fixedLate: 0,
-      accepted: 0,
-      falsePositive: 0,
-    };
-    let populated = false;
+    let phase: "initial_empty" | "clear_filters_pending_then_fail" | "populated_ready" = "initial_empty";
+    let policyRequests = 0;
 
-    await page.route(/\/api\/vulnerabilities\/policy(?:\?|$)/, (route) =>
-      route.fulfill({
+    let markInitialRequested!: () => void;
+    const initialListRequested = new Promise<void>((resolve) => {
+      markInitialRequested = resolve;
+    });
+    let releaseInitialList!: () => void;
+    const initialListGate = new Promise<void>((resolve) => {
+      releaseInitialList = resolve;
+    });
+
+    let markUnfilteredRequested!: () => void;
+    const unfilteredRequested = new Promise<void>((resolve) => {
+      markUnfilteredRequested = resolve;
+    });
+    let releaseUnfiltered!: () => void;
+    const unfilteredGate = new Promise<void>((resolve) => {
+      releaseUnfiltered = resolve;
+    });
+
+    await page.route(/\/api\/vulnerabilities\/policy(?:\?|$)/, (route) => {
+      policyRequests += 1;
+      return route.fulfill({
         json: {
           access: operator,
           policy: {
@@ -238,26 +259,78 @@ test(
             updatedBy: null,
           },
         },
-      }),
-    );
+      });
+    });
 
-    await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) => {
+    await page.route(/\/api\/vulnerabilities(?:\?|$)/, async (route) => {
       const params = new URL(route.request().url()).searchParams;
-      const items = populated && params.get("severity") !== "critical" ? [openPastDueFinding] : [];
+      if (phase === "initial_empty") {
+        markInitialRequested();
+        await initialListGate;
+        return route.fulfill({
+          json: {
+            access: operator,
+            vulnerabilities: [],
+            nextBefore: null,
+            summary: emptySummary,
+          },
+        });
+      }
+      if (params.get("foundFrom") === "2026-12-01") {
+        return route.fulfill({
+          json: {
+            access: operator,
+            vulnerabilities: [],
+            nextBefore: null,
+            summary: emptySummary,
+          },
+        });
+      }
+      if (phase === "clear_filters_pending_then_fail") {
+        markUnfilteredRequested();
+        await unfilteredGate;
+        return route.fulfill({ status: 500, json: { error: "database_unavailable" } });
+      }
       return route.fulfill({
         json: {
           access: operator,
-          vulnerabilities: items,
+          vulnerabilities: [openPastDueFinding],
           nextBefore: null,
-          summary: populated ? defaultSummary : emptySummary,
+          summary: defaultSummary,
         },
       });
     });
 
     await page.goto("/vulnerabilities");
+    await initialListRequested;
     await expect(page.getByRole("heading", { name: "Vulnerabilities", level: 1 })).toBeVisible();
 
-    // Empty register hides search, facet selectors, date filter, and zero-count summary strip.
+    // While the first list request is in flight, loading state is shown without flashing filters, zero counts, or empty-register actions.
+    const loadingList = page.getByRole("status").filter({ hasText: "Loading vulnerabilities" });
+    await expect(loadingList).toHaveCount(1);
+    await expect(page.locator('[aria-busy="true"][aria-label="Loading vulnerabilities"]')).toBeVisible();
+    await expect(page.getByRole("searchbox")).toHaveCount(0);
+    await expect(page.getByRole("combobox")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Filter by found date|More filters/ })).toHaveCount(0);
+    await expect(page.getByLabel("Vulnerability summary")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /^Open:/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Deadline policy", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "No vulnerabilities recorded" })).toHaveCount(0);
+    expect(policyRequests).toBe(0);
+
+    // Release the empty response and wait for it to settle before asserting empty-register state.
+    const emptyResponse = page.waitForResponse((res) =>
+      /\/api\/vulnerabilities(?:\?|$)/.test(res.url()) && res.request().method() === "GET",
+    );
+    releaseInitialList();
+    await emptyResponse;
+    await expect(loadingList).toHaveCount(0);
+
+    const policyButton = page.getByRole("button", { name: "Deadline policy", exact: true });
+    await expect(policyButton).toBeVisible();
+    await expect(page.getByRole("region", { name: "Recorded vulnerabilities" })).toHaveCount(0);
+
+    // Settled empty register hides search, facet selectors, date filter, and zero-count summary strip.
     await expect(page.getByRole("searchbox")).toHaveCount(0);
     await expect(page.getByRole("combobox")).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Filter by found date|More filters/ })).toHaveCount(0);
@@ -266,23 +339,84 @@ test(
 
     // Empty state and its Deadline policy trigger stay in view without scrolling at 1440 px and 360 px.
     const emptyHeading = page.getByRole("main").getByRole("heading", { level: 2 });
-    const policyButton = page.getByRole("button", { name: "Deadline policy", exact: true });
     await expect(emptyHeading).toBeInViewport({ ratio: 1 });
     await expect(policyButton).toBeInViewport({ ratio: 1 });
 
-    // Deadline policy opens directly without opening the overflow menu.
+    // Deadline policy loads lazily on demand and renders actionable form controls directly from the empty state.
+    expect(policyRequests).toBe(0);
+    const policyResponse = page.waitForResponse((res) => /\/api\/vulnerabilities\/policy(?:\?|$)/.test(res.url()));
     await policyButton.click();
+    await policyResponse;
+    expect(policyRequests).toBe(1);
     const policyDrawer = page.getByRole("dialog", { name: "Deadline policy" });
     await expect(policyDrawer).toBeVisible();
+    await expect(policyDrawer.getByRole("textbox", { name: /^Critical severity \(days\)/ })).toHaveValue("30");
+    await expect(policyDrawer.getByRole("textbox", { name: /^High severity \(days\)/ })).toHaveValue("30");
+    await expect(policyDrawer.getByRole("button", { name: "Save policy", exact: true })).toBeEnabled();
     await page.keyboard.press("Escape");
     await expect(policyDrawer).toHaveCount(0);
 
-    // Filtered-to-zero on a populated register keeps filters and Clear filters visible.
-    populated = true;
-    await page.goto("/vulnerabilities?severity=critical");
+    // Header actions keep desktop DOM order at both 1440 px and 360 px, and the overflow menu opens Deadline policy by keyboard.
+    const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+    await expect.poll(() =>
+      header.locator("button, a[href]").evaluateAll((controls) => controls
+        .filter((control) => !control.closest("nav") && control.checkVisibility({ visibilityProperty: true }))
+        .map((control) => control.textContent?.trim() || (control.getAttribute("aria-label") ?? ""))),
+    ).toEqual(["Import CSV", "Add vulnerability", "More vulnerability register actions"]);
+
+    const moreActions = header.getByRole("button", { name: "More vulnerability register actions", exact: true });
+    await moreActions.focus();
+    await page.keyboard.press("Enter");
+    const policyMenuItem = page.getByRole("menuitem", { name: "Deadline policy", exact: true });
+    await expect(policyMenuItem).toBeVisible();
+    await policyMenuItem.press("Enter");
+    await expect(policyDrawer).toBeVisible();
+    await expect(policyDrawer.getByRole("button", { name: "Save policy", exact: true })).toBeEnabled();
+    await page.keyboard.press("Escape");
+    await expect(policyDrawer).toHaveCount(0);
+
+    // Found-date filtered-to-zero (summary.total === 0) keeps filters and Clear filters visible, and clearing never flashes or sticks on empty.
+    phase = "clear_filters_pending_then_fail";
+    const dateFilteredResponse = page.waitForResponse((res) =>
+      /\/api\/vulnerabilities(?:\?|$)/.test(res.url()) && new URL(res.url()).searchParams.get("foundFrom") === "2026-12-01",
+    );
+    await page.goto("/vulnerabilities?foundFrom=2026-12-01");
+    await dateFilteredResponse;
+    await expect(loadingList).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Recorded vulnerabilities" })).toBeVisible();
     await expect(page.getByRole("searchbox")).toBeVisible();
     await expect(page.getByLabel("Vulnerability summary")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Clear filters", exact: true }).first()).toBeVisible();
+    const clearFiltersButton = page.getByRole("button", { name: "Clear filters", exact: true }).first();
+    await expect(clearFiltersButton).toBeVisible();
+    await expect(page.getByRole("button", { name: "Deadline policy", exact: true })).toHaveCount(0);
+
+    await clearFiltersButton.click();
+    await unfilteredRequested;
+    await expect(page).toHaveURL(/\/vulnerabilities$/);
+    await expect(loadingList).toHaveCount(1);
+    await expect(page.getByRole("searchbox")).toBeVisible();
+    await expect(page.getByLabel("Vulnerability summary")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Recorded vulnerabilities" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Deadline policy", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "No vulnerabilities recorded" })).toHaveCount(0);
+
+    const failedUnfiltered = page.waitForResponse((res) =>
+      /\/api\/vulnerabilities(?:\?|$)/.test(res.url()) && !new URL(res.url()).searchParams.has("foundFrom"),
+    );
+    releaseUnfiltered();
+    await failedUnfiltered;
+    const retryButton = page.getByRole("button", { name: "Retry", exact: true });
+    await expect(retryButton).toBeVisible();
+    await expect(page.getByRole("searchbox")).toBeVisible();
+    await expect(page.getByLabel("Vulnerability summary")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Recorded vulnerabilities" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Deadline policy", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "No vulnerabilities recorded" })).toHaveCount(0);
+
+    phase = "populated_ready";
+    await retryButton.click();
+    await expect(page.getByRole("table", { name: "Vulnerabilities" })).toContainText(openPastDueFinding.title);
+    await expect(retryButton).toHaveCount(0);
   },
 );
 
@@ -300,6 +434,16 @@ test("pages forward and backward with URL cursors and keeps loaded rows visible 
           vulnerabilities: [openPastDueFinding, fixedLateFinding],
           nextBefore: fixedLateFinding.id,
           summary: defaultSummary,
+        },
+      });
+    }
+    if (before === "1") {
+      return route.fulfill({
+        json: {
+          access: operator,
+          vulnerabilities: [],
+          nextBefore: null,
+          summary: emptySummary,
         },
       });
     }
@@ -342,6 +486,25 @@ test("pages forward and backward with URL cursors and keeps loaded rows visible 
   await expect(previousLink).toHaveAttribute("href", "/vulnerabilities");
   await previousLink.click();
   await expect(page).toHaveURL("/vulnerabilities");
+  await expect(table).toContainText(openPastDueFinding.title);
+
+  // An empty unfiltered page-2 cursor keeps list chrome, avoids empty-register or Clear filters states, and returns to page 1.
+  const emptyPageTwo = page.waitForResponse((res) =>
+    /\/api\/vulnerabilities(?:\?|$)/.test(res.url()) && new URL(res.url()).searchParams.get("before") === "1",
+  );
+  await page.goto("/vulnerabilities?before=1&page=2");
+  await emptyPageTwo;
+  await expect(page.getByRole("status").filter({ hasText: "Loading vulnerabilities" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Recorded vulnerabilities" })).toBeVisible();
+  await expect(page.getByRole("searchbox")).toBeVisible();
+  await expect(page.getByLabel("Vulnerability summary")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Deadline policy", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Clear filters", exact: true })).toHaveCount(0);
+
+  const firstPageButton = page.getByRole("button", { name: "Go to the first page", exact: true });
+  await expect(firstPageButton).toBeVisible();
+  await firstPageButton.click();
+  await expect(page).toHaveURL(/\/vulnerabilities$/);
   await expect(table).toContainText(openPastDueFinding.title);
 });
 
@@ -450,12 +613,29 @@ test("enforces role boundaries: participant and tester are blocked without API c
   const reviewerFinding: Vulnerability = { ...openPastDueFinding };
   delete reviewerFinding.ownerActive;
   let apiCalls = 0;
+  let policyCalls = 0;
+  let reviewerEmpty = false;
   await page.route(/\/api\/vulnerabilities/, (route) => {
+    const url = route.request().url();
+    if (url.includes("/policy")) {
+      policyCalls += 1;
+      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    }
     apiCalls += 1;
     const access = currentAccess ?? reviewer;
     const finding = access.role === "reviewer" ? reviewerFinding : openPastDueFinding;
-    if (route.request().url().includes(`/${openPastDueFinding.id}`)) {
+    if (url.includes(`/${openPastDueFinding.id}`)) {
       return route.fulfill({ json: makeDetail(access, finding) });
+    }
+    if (reviewerEmpty) {
+      return route.fulfill({
+        json: {
+          access,
+          vulnerabilities: [],
+          nextBefore: null,
+          summary: emptySummary,
+        },
+      });
     }
     return route.fulfill({
       json: {
@@ -492,6 +672,28 @@ test("enforces role boundaries: participant and tester are blocked without API c
   await expect(page.getByRole("button", { name: "Mark fixed" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Edit details" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Manage engagements" })).toHaveCount(0);
+
+  // Empty register for a reviewer hides filters, summary counts, Deadline policy, and header overflow without fetching policy.
+  reviewerEmpty = true;
+  const reviewerEmptyResponse = page.waitForResponse((res) =>
+    /\/api\/vulnerabilities(?:\?|$)/.test(res.url()) && res.request().method() === "GET",
+  );
+  await page.goto("/vulnerabilities");
+  await reviewerEmptyResponse;
+  await expect(page.getByRole("heading", { name: "Vulnerabilities", level: 1 })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Loading vulnerabilities" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Recorded vulnerabilities" })).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toBeVisible();
+  await expect(page.getByRole("searchbox")).toHaveCount(0);
+  await expect(page.getByRole("combobox")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Filter by found date|More filters/ })).toHaveCount(0);
+  await expect(page.getByLabel("Vulnerability summary")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Open:/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Deadline policy" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "More vulnerability register actions" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add vulnerability" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Import CSV" })).toHaveCount(0);
+  expect(policyCalls).toBe(0);
 });
 
 test("returns to sign-in when the session expires during a vulnerability register query", async ({ page }) => {

@@ -200,15 +200,16 @@ export default function VulnerabilitiesView({
   const policyQuery = useVulnerabilityPolicy(access, operator && (formModal !== null || policyOpen));
 
   const pageData = list.data;
+  const currentData = list.current;
   const rows = pageData?.vulnerabilities ?? [];
-  const nextBefore = list.current?.nextBefore ?? null;
+  const nextBefore = currentData?.nextBefore ?? null;
   const hasFilters = hasActiveVulnerabilityFilters(route.filters);
   const isEmptyRegister = Boolean(
-    pageData && !hasFilters && route.page === 1 && pageData.summary.total === 0 && rows.length === 0,
+    currentData && !hasFilters && route.page === 1 && currentData.summary.total === 0 && currentData.vulnerabilities.length === 0,
   );
   const showListChrome = hasFilters
     || route.page > 1
-    || Boolean(pageData && (pageData.summary.total > 0 || rows.length > 0));
+    || Boolean(pageData && (!currentData || currentData.summary.total > 0 || currentData.vulnerabilities.length > 0));
   const hasDateFilter = Boolean(route.filters.foundFrom || route.filters.foundTo);
   const secondaryFilterCount = [
     route.filters.status,
@@ -233,6 +234,10 @@ export default function VulnerabilitiesView({
   const clearFilters = () => {
     setSearchDraft("");
     navigateRoute({ filters: {}, before: null, page: 1, peekId: null }, true);
+  };
+
+  const goToFirstPage = () => {
+    navigateRoute({ filters: route.filters, before: null, page: 1, peekId: null }, true);
   };
 
   const openPeek = (id: string) => {
@@ -356,7 +361,7 @@ export default function VulnerabilitiesView({
     </InlineRow>
   );
 
-  const countText = pageData
+  const countText = pageData && (currentData || rows.length > 0)
     ? `${rows.length} ${rows.length === 1 ? "vulnerability" : "vulnerabilities"} shown · ${pageData.summary.total} total`
     : undefined;
 
@@ -560,7 +565,8 @@ export default function VulnerabilitiesView({
     )
   ) : undefined;
 
-  const staleBanner = list.failure && pageData ? (
+  const showErrorBanner = Boolean(list.failure && (!pageData || (!currentData && rows.length === 0)));
+  const staleBanner = list.failure && pageData && !showErrorBanner ? (
     <Banner
       status="warning"
       role="status"
@@ -675,7 +681,7 @@ export default function VulnerabilitiesView({
           <ContentStack>
             {staleBanner}
 
-            {!pageData && list.failure ? (
+            {showErrorBanner ? (
               <Banner
                 status="error"
                 role="alert"
@@ -683,7 +689,7 @@ export default function VulnerabilitiesView({
                 description="Try loading the vulnerability register again."
                 endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
               />
-            ) : !pageData ? (
+            ) : !pageData || (!currentData && rows.length === 0) ? (
               <RegionSkeleton label="Loading vulnerabilities" rows={4} />
             ) : rows.length > 0 ? (
               <RegisterTable
@@ -706,13 +712,29 @@ export default function VulnerabilitiesView({
                   />
                 ) : undefined}
               />
-            ) : (
+            ) : route.page > 1 ? (
+              <EmptyState
+                isCompact
+                headingLevel={3}
+                title="No vulnerabilities on this page"
+                description="The list changed since this page was opened."
+                actions={<Button label="Go to the first page" variant="secondary" onClick={goToFirstPage} />}
+              />
+            ) : hasFilters ? (
               <EmptyState
                 isCompact
                 headingLevel={3}
                 title="No vulnerabilities match"
                 description="Adjust or clear the active filters to see recorded vulnerabilities."
                 actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+              />
+            ) : (
+              <EmptyState
+                isCompact
+                headingLevel={3}
+                title="No vulnerabilities on this page"
+                description="Refresh to load the latest vulnerability list."
+                actions={<Button label="Refresh" variant="secondary" onClick={list.retry} />}
               />
             )}
           </ContentStack>
