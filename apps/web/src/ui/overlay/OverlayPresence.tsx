@@ -151,6 +151,28 @@ export function getOverlayPortalContainer(): HTMLElement | null {
 }
 
 /**
+ * Re-promotes Astryx's top-layer `ToastViewport` (`[role="region"][aria-label="Notifications"]`)
+ * above any open non-modal `InfoDrawer` or `PeekPanel` (`popover="manual"`) so toasts remain
+ * clickable even when a non-modal drawer opens on the same render a toast is raised.
+ */
+export function raiseToastViewport(): void {
+  if (typeof document === "undefined") return;
+  if (document.querySelector('dialog[aria-modal="true"][open]')) return;
+  const region = document.querySelector<HTMLElement>('[role="region"][aria-label="Notifications"]');
+  if (!region) return;
+  const popover = region.closest<HTMLElement>("[popover]");
+  if (!popover) return;
+  try {
+    if (popover.matches(":popover-open")) {
+      popover.hidePopover();
+      popover.showPopover();
+    }
+  } catch {
+    // Ignore if popover state changed between check and promotion.
+  }
+}
+
+/**
  * Moves focus to `getTarget()` immediately when no modal `<dialog>` is open, or right after any
  * currently open modal `<dialog>` finishes closing so modal inertness never silently drops caller
  * focus restoration during an overlay's exit transition.

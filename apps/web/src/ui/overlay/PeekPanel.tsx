@@ -17,6 +17,7 @@ import {
   getOverlayPortalContainer,
   isDialogElementOpen,
   OverlayPresenceReset,
+  raiseToastViewport,
   useDrawerPresenceSync,
   useOverlayPresence,
   useRetainedWhileOpen,
@@ -304,6 +305,7 @@ export function PeekPanel({
         if (cancelled) return;
         const frame1 = window.requestAnimationFrame(() => {
           frames.delete(frame1);
+          raiseToastViewport();
           focusHeadingIfReady(fromClosingModal);
           if (cancelled) return;
           const frame2 = window.requestAnimationFrame(() => {

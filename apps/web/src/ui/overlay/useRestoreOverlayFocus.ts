@@ -20,6 +20,7 @@ export function useRestoreOverlayFocus(
   const mountedRef = useRef(false);
   const wasOpenRef = useRef(false);
   const pendingRestoreRef = useRef(false);
+  const focusWasInsideOwnDialogRef = useRef(false);
   const openerRef = useRef<HTMLElement | null>(null);
   const fallbackRefLatest = useRef(fallbackRef);
   fallbackRefLatest.current = fallbackRef;
@@ -52,7 +53,9 @@ export function useRestoreOverlayFocus(
     pendingRestoreRef.current = false;
     const opener = openerRef.current;
     const ownDialog = ownDialogRefLatest.current?.current ?? null;
+    const focusWasInsideOwnDialog = focusWasInsideOwnDialogRef.current;
     openerRef.current = null;
+    focusWasInsideOwnDialogRef.current = false;
     if (typeof document === "undefined") return;
     // Never steal focus when another active modal dialog (e.g. FormDrawer's nested "Discard changes?"
     // AlertDialog or a chained modal dialog) is open.
@@ -69,7 +72,10 @@ export function useRestoreOverlayFocus(
       || active === document.documentElement
       || !active.isConnected
       || Boolean(ownDialog?.contains(active));
-    if (!focusIsOrphaned) return;
+    // When a kept-mounted drawer reopens mid-exit, Astryx's internal trigger ref still points at the
+    // earlier trigger and focuses it synchronously on close; override that stale trigger with our
+    // latest captured opener when focus was inside this dialog as it began closing.
+    if (!focusIsOrphaned && !(focusWasInsideOwnDialog && opener?.isConnected && active !== opener)) return;
     if (opener?.isConnected) {
       opener.focus({ preventScroll: true });
       return;
@@ -97,11 +103,15 @@ export function useRestoreOverlayFocus(
     wasOpenRef.current = isOpen;
     if (isOpen) {
       pendingRestoreRef.current = false;
+      focusWasInsideOwnDialogRef.current = false;
       return;
     }
     if (!wasOpen) return;
 
     const ownDialog = ownDialogRefLatest.current?.current ?? null;
+    focusWasInsideOwnDialogRef.current = Boolean(
+      ownDialog && typeof document !== "undefined" && ownDialog.contains(document.activeElement),
+    );
     if (ownDialog instanceof HTMLDialogElement && isDialogElementOpen(ownDialog)) {
       pendingRestoreRef.current = true;
       return watchDialogClose(ownDialog, () => {

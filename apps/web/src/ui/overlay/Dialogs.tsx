@@ -218,7 +218,7 @@ export function FormDialog({
     </OverlayPresenceReset>
   );
 
-  const dialogNode = (
+  return (
     <Dialog isOpen={renderedOpen} onOpenChange={close} purpose="form" width={DIALOG_WIDTH}>
       {renderedOpen ? (
         retained.hasSubmit ? (
@@ -237,9 +237,6 @@ export function FormDialog({
       ) : null}
     </Dialog>
   );
-
-  const portalTarget = getOverlayPortalContainer();
-  return portalTarget ? createPortal(dialogNode, portalTarget) : dialogNode;
 }
 
 export type ConfirmDialogProps = {

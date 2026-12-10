@@ -1,7 +1,7 @@
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useRef, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Actions } from "../layout/Actions";
 import { Mark } from "../marks/Mark";
@@ -10,9 +10,11 @@ import "../ui.css";
 import {
   getOverlayPortalContainer,
   OverlayPresenceReset,
+  raiseToastViewport,
   useDrawerPresenceSync,
   useOverlayPresence,
   useRetainedWhileOpen,
+  watchDialogClose,
 } from "./OverlayPresence";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
@@ -47,6 +49,24 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
   const dialogElRef = useRef<HTMLDialogElement | null>(null);
   const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
   useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
+
+  // Keep Astryx's top-layer ToastViewport above this non-modal InfoDrawer both on open and once
+  // any sibling closing modal finishes exiting (returning ToastViewport to the document root).
+  useEffect(() => {
+    if (!effectiveOpen) return;
+    let frame = window.requestAnimationFrame(raiseToastViewport);
+    const cleanups: Array<() => void> = [];
+    for (const modal of document.querySelectorAll<HTMLDialogElement>('dialog[aria-modal="true"][open]')) {
+      cleanups.push(watchDialogClose(modal, () => {
+        window.cancelAnimationFrame(frame);
+        frame = window.requestAnimationFrame(raiseToastViewport);
+      }));
+    }
+    return () => {
+      window.cancelAnimationFrame(frame);
+      for (const cleanup of cleanups) cleanup();
+    };
+  }, [effectiveOpen]);
 
   // Set native `autofocus` on DrawerHeader's heading (`<h2>`) before Drawer's non-modal
   // `showPopover()` runs so focus lands on the heading instead of the close button whose tooltip

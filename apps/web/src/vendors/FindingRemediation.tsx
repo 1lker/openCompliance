@@ -116,6 +116,8 @@ export function DecisionRemediation({
   const line = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLButtonElement>(null);
   const request = useRef<{ key: string; id: string } | null>(null);
+  const savingRef = useRef(false);
+  const closeFocusCleanupRef = useRef<(() => void) | null>(null);
   const operator = access.role === "operator";
   // Opening, reassigning and closing an item are program management's, as their routes require.
   const manages = operator && reachesSection(access, "assignRemediation");
@@ -129,17 +131,30 @@ export function DecisionRemediation({
   // and for any closing modal FormDrawer to finish exiting so inertness never drops `.focus()`.
   useEffect(() => {
     if (saved !== shown) return;
+    closeFocusCleanupRef.current?.();
+    closeFocusCleanupRef.current = null;
+    savingRef.current = false;
     setSaved(null);
     return focusAfterClosingModals(() => line.current);
   }, [saved, shown]);
   useEffect(() => {
     if (named) return focusAfterClosingModals(() => line.current);
   }, [named]);
+  useEffect(() => () => {
+    closeFocusCleanupRef.current?.();
+    closeFocusCleanupRef.current = null;
+  }, []);
 
   /** A drawer closed without a save: focus goes back to the menu that opened it. */
   function closeDrawer() {
     setDrawer(null);
-    focusAfterClosingModals(() => menu.current);
+    closeFocusCleanupRef.current?.();
+    closeFocusCleanupRef.current = null;
+    if (savingRef.current) {
+      savingRef.current = false;
+      return;
+    }
+    closeFocusCleanupRef.current = focusAfterClosingModals(() => menu.current);
   }
 
   const authFailure = useCallback((error: unknown) => {
@@ -167,6 +182,7 @@ export function DecisionRemediation({
         requestId: request.current.id, sourceKind, sourceId, ...choice,
       });
       request.current = null;
+      savingRef.current = true;
       setSaved(stateOf(task));
       onSaved(open ? "Owner changed." : "Remediation item opened.");
       return null;
@@ -231,6 +247,7 @@ export function DecisionRemediation({
           <CloseItemDrawer taskId={activeItem.id} subtitle={copy.closeSubtitle} access={access} onClose={closeDrawer}
             onAccessChange={onAccessChange}
             onClosed={(closed) => {
+              savingRef.current = true;
               setDrawer(null);
               setSaved(stateOf(closed));
               onSaved("Remediation item closed.");

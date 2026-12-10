@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useToast } from "@astryxdesign/core/Toast";
 import { createElement, useEffect, useMemo, useRef, useState } from "react";
+import { raiseToastViewport } from "./overlay/OverlayPresence";
 
 export interface DoneOptions {
   /** Reverses the action through an existing API call. Offer it only where the server undoes the action cleanly. */
@@ -122,6 +123,7 @@ export function useActionToast(): ActionToast {
         shown.set(uniqueID, hide);
         if (options.undo) held.current.set(uniqueID, hide);
         else held.current.delete(uniqueID);
+        requestAnimationFrame(raiseToastViewport);
       },
       failed(message, options = {}) {
         const uniqueID = `failed:${message}`;
@@ -141,6 +143,7 @@ export function useActionToast(): ActionToast {
         shown.set(uniqueID, hide);
         held.current.set(uniqueID, hide);
         failures.set(uniqueID, hide);
+        requestAnimationFrame(raiseToastViewport);
       },
       clearFailures() {
         const open = [...failures.values()];
