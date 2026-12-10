@@ -9,6 +9,7 @@ pub mod constants;
 pub mod essential_eight;
 pub mod m365;
 pub mod risk_detections;
+pub mod roster;
 pub mod routes;
 pub mod rules;
 pub mod run;
@@ -34,7 +35,8 @@ pub enum Credentials {
 pub struct Config {
     pub workspace: String,
     pub tenant_id: String,
-    /// Object IDs of the accounts the operator selected, in lowercase, sorted, without repeats.
+    /// Legacy account object IDs from `OPEN_COMPLIANCE_ENTRA_ACCOUNTS`, carried over once at
+    /// startup when a workspace has no roster yet and unused thereafter.
     pub accounts: Vec<String>,
     pub credentials: Credentials,
 }
@@ -62,6 +64,11 @@ pub fn valid_guid(value: &str) -> bool {
 }
 
 impl Config {
+    /// Legacy account object IDs from `OPEN_COMPLIANCE_ENTRA_ACCOUNTS`, if still set.
+    pub fn legacy_accounts(&self) -> Option<&[String]> {
+        (!self.accounts.is_empty()).then_some(self.accounts.as_slice())
+    }
+
     /// Reads the connector settings. None when nothing is set; an error when the settings are
     /// incomplete or malformed, or when the installation has no shared sign-in or is a public
     /// demo, so the server does not start with a connector it must not run. The secret or
@@ -126,18 +133,24 @@ impl Config {
             .map(|tenant| tenant.trim().to_ascii_lowercase())
             .filter(|tenant| valid_guid(tenant))
             .ok_or_else(|| invalid("TENANT_ID", "must be the tenant ID, a GUID"))?;
-        let mut accounts: Vec<String> = list(accounts.as_deref().unwrap_or_default())
-            .into_iter()
-            .map(|id| id.to_ascii_lowercase())
-            .collect();
-        accounts.sort_unstable();
-        accounts.dedup();
-        if accounts.is_empty() || !accounts.iter().all(|id| valid_guid(id)) {
-            return Err(invalid(
-                "ACCOUNTS",
-                "must list the object IDs of one or more selected accounts, separated by commas",
-            ));
-        }
+        let accounts = match accounts {
+            None => Vec::new(),
+            Some(raw) => {
+                let mut parsed: Vec<String> = list(&raw)
+                    .into_iter()
+                    .map(|id| id.to_ascii_lowercase())
+                    .collect();
+                parsed.sort_unstable();
+                parsed.dedup();
+                if parsed.is_empty() || !parsed.iter().all(|id| valid_guid(id)) {
+                    return Err(invalid(
+                        "ACCOUNTS",
+                        "must list valid object IDs separated by commas, or be unset (manage the roster on the Microsoft Entra ID screen)",
+                    ));
+                }
+                parsed
+            }
+        };
         let credentials = credentials(client, secret_file, certificate_file)?;
         Ok(Some(Arc::new(Self {
             workspace,

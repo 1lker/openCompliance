@@ -581,6 +581,9 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
     if let Some(admin) = &event.okta_administrator {
         return ("connector", String::new(), admin.clone());
     }
+    if let Some(admin) = &event.entra_administrator {
+        return ("connector", String::new(), admin.clone());
+    }
     if let Some(drill) = &event.restore_drill {
         return ("restore_drill", drill.id.clone(), String::new());
     }
@@ -664,6 +667,21 @@ fn event_summary(event: &ActivityEvent) -> String {
         parts.push(format!("Excluded until {expires_on}"));
     }
     if let Some(reason) = &event.okta_roster_reason {
+        parts.push(format!("Reason: {reason}"));
+    }
+    if let Some(decision) = &event.entra_roster_decision {
+        let label = match decision.as_str() {
+            "expected" => "Added to the roster",
+            "excluded" => "Excluded from the check",
+            "removed" => "Removed from the roster",
+            other => other,
+        };
+        parts.push(format!("Decision: {label}"));
+    }
+    if let Some(expires_on) = event.entra_roster_expires_on {
+        parts.push(format!("Excluded until {expires_on}"));
+    }
+    if let Some(reason) = &event.entra_roster_reason {
         parts.push(format!("Reason: {reason}"));
     }
     if let Some(refusal) = &event.api_token_refusal {
@@ -775,6 +793,10 @@ mod tests {
             okta_roster_decision: None,
             okta_roster_reason: None,
             okta_roster_expires_on: None,
+            entra_administrator: None,
+            entra_roster_decision: None,
+            entra_roster_reason: None,
+            entra_roster_expires_on: None,
             check_title: None,
             external_finding_title: None,
             control_title: None,

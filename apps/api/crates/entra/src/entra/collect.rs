@@ -18,6 +18,7 @@ use super::{
         SECURE_SCORE_CONTROL_PROFILES_URL, SECURE_SCORES_LATEST_URL, SECURITY_ALERTS_V2_URL,
         SHAREPOINT_SETTINGS_URL, normalize_audit_log_service,
     },
+    roster,
     run::Lease,
     schedule::{Renewal, renew_lease},
     source::{Fetch, GRAPH, SourceError, list_all, list_all_with_lease},
@@ -1927,6 +1928,21 @@ async fn collect_audit_log_activity(
 
 /// Reads core Microsoft Entra ID and Essential Eight facts for the configured tenant.
 pub(crate) async fn snapshot_core(fetch: &impl Fetch, config: &Config) -> Snapshot {
+    snapshot_core_with_roster(
+        fetch,
+        config,
+        &roster::Decisions::from_accounts(&config.accounts),
+    )
+    .await
+}
+
+/// Reads core Microsoft Entra ID and Essential Eight facts for the configured tenant using the
+/// workspace's confirmed roster and exclusions.
+pub(crate) async fn snapshot_core_with_roster(
+    fetch: &impl Fetch,
+    config: &Config,
+    decisions: &roster::Decisions,
+) -> Snapshot {
     let roles = listing(fetch, roles_url(), |items| {
         Ok(items
             .iter()
@@ -2012,7 +2028,12 @@ pub(crate) async fn snapshot_core(fetch: &impl Fetch, config: &Config) -> Snapsh
         }
         None => Ok(members),
     });
-    let mut user_ids: BTreeSet<String> = config.accounts.iter().cloned().collect();
+    let expected = decisions.expected();
+    let mut user_ids: BTreeSet<String> = expected
+        .iter()
+        .cloned()
+        .chain(decisions.excluded_ids())
+        .collect();
     user_ids.extend(
         [&active, &eligible, &via_groups]
             .into_iter()
@@ -2028,7 +2049,7 @@ pub(crate) async fn snapshot_core(fetch: &impl Fetch, config: &Config) -> Snapsh
         users.insert(id, read);
     }
     let mut registrations = BTreeMap::new();
-    for id in &config.accounts {
+    for id in &expected {
         let read = single(fetch, registration_url(id), registration).await;
         registrations.insert(id.clone(), read);
     }

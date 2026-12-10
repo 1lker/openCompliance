@@ -1243,7 +1243,16 @@ async fn entra_probe_reports_configured_missing_setting_unreadable_and_workspace
                 ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
                 ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
             ],
-            "accounts_missing",
+            "client_id_missing",
+            "OPEN_COMPLIANCE_ENTRA_CLIENT_ID",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
+                ("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", "not-a-guid"),
+            ],
+            "accounts_invalid",
             "OPEN_COMPLIANCE_ENTRA_ACCOUNTS",
         ),
         (

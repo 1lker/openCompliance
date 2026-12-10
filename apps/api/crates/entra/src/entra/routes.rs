@@ -5,10 +5,11 @@ use std::sync::Arc;
 
 use axum::{
     Extension, Json,
-    extract::{State, rejection::JsonRejection},
+    extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_core::limits::FOLLOW_UP_TEXT_LIMIT;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::ToSchema;
@@ -16,8 +17,9 @@ use utoipa::ToSchema;
 use super::{
     Config,
     auth::{AuthError, CredentialSource},
+    roster::{self, Decision, Entry},
     rules::{self, Evidence, Permission},
-    schedule,
+    schedule, valid_guid,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -73,6 +75,32 @@ pub struct ScheduleRequest {
     enabled: bool,
 }
 
+/// A roster decision for one account.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = EntraRosterChange)]
+pub enum RosterChange {
+    /// Put the account in the roster.
+    Expected,
+    /// Accept the account outside the roster until the expiry, with a reason.
+    Excluded,
+    /// Take the account out of the roster or end its exclusion.
+    Removed,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = EntraRosterRequest)]
+pub struct RosterRequest {
+    change: RosterChange,
+    /// Required for an exclusion.
+    #[serde(default)]
+    reason: Option<String>,
+    /// The last day an exclusion covers, today or later. Required for an exclusion.
+    #[serde(default)]
+    expires_on: Option<NaiveDate>,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = EntraTest)]
@@ -114,7 +142,7 @@ pub struct Connection {
     client_id: Option<String>,
     #[schema(required = true)]
     credential_source: Option<CredentialSource>,
-    /// How many accounts the server's settings select.
+    /// How many accounts are confirmed in the administrator roster.
     selected_accounts: usize,
     /// Null until an operator saves a schedule; no scheduled run starts before that.
     #[schema(required = true)]
@@ -128,6 +156,7 @@ pub struct Connection {
     next_run_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
     result: Option<ResultView>,
+    roster: Vec<Entry>,
 }
 
 #[derive(FromRow)]
@@ -214,6 +243,7 @@ pub async fn read(
             last_run: None,
             next_run_at: None,
             result: None,
+            roster: Vec::new(),
         }));
     };
     let connection = describe(&mut tx, member, &config)
@@ -284,6 +314,11 @@ async fn describe(
         .and_then(|value| serde_json::from_value::<Evidence>(value).ok()),
         None => None,
     };
+    let roster = roster::entries(&mut *tx, workspace).await?;
+    let selected_accounts = roster
+        .iter()
+        .filter(|entry| entry.decision == Decision::Expected)
+        .count();
     Ok(Connection {
         access: member,
         configured: true,
@@ -293,7 +328,7 @@ async fn describe(
         tenant_id: Some(config.tenant_id.clone()),
         client_id: Some(config.credentials.client_id().to_owned()),
         credential_source: Some(config.credentials.source()),
-        selected_accounts: config.accounts.len(),
+        selected_accounts,
         schedule: saved.map(|(enabled, interval_hours)| ScheduleView {
             enabled,
             interval_hours,
@@ -322,6 +357,7 @@ async fn describe(
             check_id: row.check_id,
             evidence,
         }),
+        roster,
     })
 }
 
@@ -434,6 +470,118 @@ pub async fn run_now(
             run_id,
         }),
     ))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/entra/roster/{objectId}",
+    operation_id = "decideEntraRoster",
+    params(("objectId" = String, Path, description = "The Microsoft Entra object ID (GUID) of the account")),
+    request_body = RosterRequest,
+    responses(
+        (status = 200, description = "The decision is recorded; the next run evaluates the roster as it now stands", body = Connection),
+        (status = 400, description = "Invalid object ID, reason or expiry", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Role or request origin was refused", body = ApiError),
+        (status = 404, description = "The connector is not configured for this workspace", body = ApiError),
+        (status = 409, description = "The account has no roster entry to remove", body = ApiError),
+        (status = 500, description = "The decision could not be recorded", body = ApiError)
+    )
+)]
+pub async fn decide(
+    State(state): State<AppState>,
+    config: Option<Extension<Arc<Config>>>,
+    Path(object_id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<RosterRequest>, JsonRejection>,
+) -> Result<Json<Connection>, AppError> {
+    state.access.require_origin(&headers)?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let config = configured_for(config, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
+    if !valid_guid(&object_id) {
+        return Err(errors::invalid());
+    }
+    let object_id = object_id.to_ascii_lowercase();
+    let reason = payload
+        .reason
+        .as_deref()
+        .map(str::trim)
+        .filter(|reason| !reason.is_empty());
+    if reason.is_some_and(|reason| reason.chars().count() > FOLLOW_UP_TEXT_LIMIT) {
+        return Err(errors::invalid());
+    }
+    let workspace = member.workspace_id.clone();
+    roster::lock(&mut tx, &workspace)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let decision_id = match payload.change {
+        RosterChange::Expected => {
+            if payload.expires_on.is_some() {
+                return Err(errors::invalid());
+            }
+            roster::decide(
+                &mut tx,
+                &workspace,
+                &member.member_id,
+                &object_id,
+                Decision::Expected,
+                reason,
+                None,
+            )
+            .await
+            .map_err(errors::database_input)?
+        }
+        RosterChange::Excluded => {
+            let (Some(reason), Some(expires_on)) = (reason, payload.expires_on) else {
+                return Err(errors::invalid());
+            };
+            let today: NaiveDate =
+                sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+                    .fetch_one(&mut *tx)
+                    .await
+                    .map_err(errors::database_unavailable)?;
+            if expires_on < today {
+                return Err(errors::invalid());
+            }
+            roster::decide(
+                &mut tx,
+                &workspace,
+                &member.member_id,
+                &object_id,
+                Decision::Excluded,
+                Some(reason),
+                Some(expires_on),
+            )
+            .await
+            .map_err(errors::database_input)?
+        }
+        RosterChange::Removed => {
+            if payload.expires_on.is_some() {
+                return Err(errors::invalid());
+            }
+            roster::remove(&mut tx, &workspace, &member.member_id, &object_id, reason)
+                .await
+                .map_err(errors::database_input)?
+                .ok_or_else(|| errors::conflict(ErrorCode::RosterEntryNotFound))?
+        }
+    };
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, audit_item_id)
+         VALUES ($1, $2, $3, $4)",
+    )
+    .bind(&workspace)
+    .bind(&member.member_id)
+    .bind(roster::CHANGED)
+    .bind(decision_id.to_string())
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let connection = describe(&mut tx, member, &config)
+        .await
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(connection))
 }
 
 #[cfg(test)]

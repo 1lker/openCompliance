@@ -804,6 +804,19 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
     let pem_file = directory.path().join("entra.pem");
     std::fs::write(&secret_file, secret).unwrap();
     std::fs::write(&pem_file, &pem).unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    crate::entra::roster::decide(
+        &mut tx,
+        &workspace,
+        "priya",
+        PRIYA,
+        crate::entra::roster::Decision::Expected,
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
     let sink = microsoft::Sink::default();
     for credentials in [
         Credentials::ClientSecret {
@@ -2470,4 +2483,987 @@ async fn risk_detections_403_degrades_only_this_rule_in_coverage_without_degradi
         serde_json::json!(["missing_permission", "out_of_licence"]),
         "{risk_test}"
     );
+}
+
+mod roster_tests {
+    use std::{io, net::SocketAddr, path::Path, sync::Arc};
+
+    use axum::{
+        Extension, Router,
+        body::{Body, to_bytes},
+        http::{HeaderMap, Method, Request, StatusCode, header},
+    };
+    use chrono::NaiveDate;
+    use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair};
+    use rustls::{
+        ServerConfig,
+        crypto::ring,
+        pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer},
+    };
+    use serde_json::{Value, json};
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+        task::JoinHandle,
+    };
+    use tokio_rustls::TlsAcceptor;
+    use tower::ServiceExt;
+    use tracing::instrument::WithSubscriber;
+
+    use super::{
+        CLIENT, GLOBAL_ADMIN, ORIGIN, PRIYA, TENANT, compliant, microsoft, requested, session,
+        settings_for, setup,
+    };
+    use crate::{
+        access::{self, AccessPolicy, Role},
+        entra::{Config, Credentials, roster, run},
+        limits::FOLLOW_UP_TEXT_LIMIT,
+    };
+
+    const MARCUS: &str = "0a1b2c3d-2222-4a5b-8c9d-0e1f2a3b4c02";
+    const UNOBSERVED: &str = "0a1b2c3d-9999-4a5b-8c9d-0e1f2a3b4c09";
+
+    type DecisionRow = (String, String, Option<String>, Option<NaiveDate>, Option<String>);
+
+    async fn get_json(router: &Router, path: &str, headers: &HeaderMap) -> (StatusCode, Value) {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri(path)
+                    .header(header::COOKIE, headers[header::COOKIE].clone())
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    async fn post_json(
+        router: &Router,
+        path: &str,
+        headers: &HeaderMap,
+        body: Value,
+    ) -> (StatusCode, Value) {
+        let mut builder = Request::builder()
+            .method(Method::POST)
+            .uri(path)
+            .header(header::COOKIE, headers[header::COOKIE].clone())
+            .header(header::CONTENT_TYPE, "application/json");
+        if let Some(origin) = headers.get(header::ORIGIN) {
+            builder = builder.header(header::ORIGIN, origin.clone());
+        }
+        let response = router
+            .clone()
+            .oneshot(
+                builder
+                    .body(Body::from(serde_json::to_vec(&body).unwrap()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    /// Minimal local Microsoft Graph TLS stand-in where Priya Shah is an MFA-capable active Global
+    /// Administrator and security defaults are enabled, so confirming Priya produces a complete
+    /// passing check.
+    struct CompliantMicrosoft {
+        address: SocketAddr,
+        authority: Vec<u8>,
+        task: JoinHandle<()>,
+    }
+
+    impl Drop for CompliantMicrosoft {
+        fn drop(&mut self) {
+            self.task.abort();
+        }
+    }
+
+    impl CompliantMicrosoft {
+        const HOSTS: [&'static str; 2] = ["login.microsoftonline.com", "graph.microsoft.com"];
+
+        async fn start() -> Self {
+            let mut params = CertificateParams::new(Vec::new()).unwrap();
+            params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+            params
+                .distinguished_name
+                .push(DnType::CommonName, "Entra roster test authority");
+            let authority_key = KeyPair::generate().unwrap();
+            let authority = params.self_signed(&authority_key).unwrap();
+            let key = KeyPair::generate().unwrap();
+            let leaf = CertificateParams::new(Self::HOSTS.map(str::to_owned).to_vec())
+                .unwrap()
+                .signed_by(&key, &authority, &authority_key)
+                .unwrap();
+            let config = ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_no_client_auth()
+                .with_single_cert(
+                    vec![leaf.der().clone()],
+                    PrivateKeyDer::from(PrivatePkcs8KeyDer::from(key.serialize_der())),
+                )
+                .unwrap();
+            let acceptor = TlsAcceptor::from(Arc::new(config));
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            let task = tokio::spawn(async move {
+                while let Ok((tcp, _)) = listener.accept().await {
+                    let acceptor = acceptor.clone();
+                    tokio::spawn(async move {
+                        if let Ok(mut stream) = acceptor.accept(tcp).await {
+                            let _ = Self::serve(&mut stream).await;
+                        }
+                    });
+                }
+            });
+            Self {
+                address,
+                authority: authority.der().to_vec(),
+                task,
+            }
+        }
+
+        fn client(&self) -> reqwest::Client {
+            let mut builder = reqwest::Client::builder()
+                .timeout(open_compliance_google_workspace::REQUEST_TIMEOUT)
+                .redirect(reqwest::redirect::Policy::none())
+                .add_root_certificate(reqwest::Certificate::from_der(&self.authority).unwrap());
+            for host in Self::HOSTS {
+                builder = builder.resolve(host, self.address);
+            }
+            builder.build().unwrap()
+        }
+
+        fn answer(method: &str, path: &str) -> (u16, String) {
+            let path = path.split('?').next().unwrap_or_default();
+            let graph = |rest: &str| format!("/v1.0/{rest}");
+            let body = if method == "POST" && path == format!("/{TENANT}/oauth2/v2.0/token") {
+                json!({
+                    "token_type": "Bearer",
+                    "expires_in": 3599,
+                    "access_token": microsoft::BEARER
+                })
+            } else if path == graph("roleManagement/directory/roleDefinitions") {
+                json!({ "value": [{
+                    "id": GLOBAL_ADMIN,
+                    "displayName": "Global Administrator",
+                    "templateId": GLOBAL_ADMIN
+                }] })
+            } else if path == graph("roleManagement/directory/roleAssignments") {
+                json!({ "value": [{
+                    "principalId": PRIYA,
+                    "roleDefinitionId": GLOBAL_ADMIN,
+                    "directoryScopeId": "/",
+                    "principal": {
+                        "@odata.type": "#microsoft.graph.user",
+                        "id": PRIYA,
+                        "displayName": "Priya Shah"
+                    }
+                }] })
+            } else if path == graph("roleManagement/directory/roleEligibilityScheduleInstances")
+                || path == graph("identity/conditionalAccess/policies")
+            {
+                json!({ "value": [] })
+            } else if path == graph(&format!("users/{PRIYA}")) {
+                json!({
+                    "id": PRIYA,
+                    "displayName": "Priya Shah",
+                    "userPrincipalName": "priya.shah@northwind.example",
+                    "accountEnabled": true,
+                    "userType": "Member"
+                })
+            } else if path
+                == graph(&format!(
+                    "reports/authenticationMethods/userRegistrationDetails/{PRIYA}"
+                ))
+            {
+                json!({
+                    "isMfaCapable": true,
+                    "isMfaRegistered": true,
+                    "methodsRegistered": ["fido2"]
+                })
+            } else if path == graph("policies/identitySecurityDefaultsEnforcementPolicy") {
+                json!({ "isEnabled": true })
+            } else {
+                return (
+                    404,
+                    json!({ "error": { "code": "Request_ResourceNotFound" } }).to_string(),
+                );
+            };
+            (200, body.to_string())
+        }
+
+        async fn serve(
+            stream: &mut tokio_rustls::server::TlsStream<tokio::net::TcpStream>,
+        ) -> io::Result<()> {
+            let mut received = Vec::new();
+            let mut buffer = [0u8; 4096];
+            let head_end = loop {
+                let read = stream.read(&mut buffer).await?;
+                if read == 0 {
+                    return Ok(());
+                }
+                received.extend_from_slice(&buffer[..read]);
+                if let Some(end) = received.windows(4).position(|window| window == b"\r\n\r\n") {
+                    break end + 4;
+                }
+            };
+            let head = String::from_utf8_lossy(&received[..head_end]).into_owned();
+            let length = head
+                .lines()
+                .find_map(|line| {
+                    let (name, value) = line.split_once(':')?;
+                    name.eq_ignore_ascii_case("content-length")
+                        .then(|| value.trim().parse::<usize>().ok())?
+                })
+                .unwrap_or(0);
+            while received.len() < head_end + length {
+                let read = stream.read(&mut buffer).await?;
+                if read == 0 {
+                    break;
+                }
+                received.extend_from_slice(&buffer[..read]);
+            }
+            let mut line = head.lines().next().unwrap_or_default().split(' ');
+            let (method, path) = (
+                line.next().unwrap_or_default(),
+                line.next().unwrap_or_default(),
+            );
+            let (status, body) = Self::answer(method, path);
+            let response = format!(
+                "HTTP/1.1 {status} Answer\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream.write_all(response.as_bytes()).await?;
+            stream.shutdown().await
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn entra_roster_decide_validates_enforces_roles_and_isolates_workspaces() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let other_workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let reviewer = session(&pool, &workspace, "omar", Role::Reviewer).await;
+        let tester = session(&pool, &workspace, "lena", Role::Tester).await;
+        let participant = session(&pool, &workspace, "ines", Role::Participant).await;
+        let foreign = session(&pool, &other_workspace, "sam", Role::Operator).await;
+
+        let settings = settings_for(&workspace);
+        let router = crate::app(state.clone(), Path::new("/nonexistent"))
+            .layer(Extension(settings.clone()));
+        let unconfigured_router = crate::app(state.clone(), Path::new("/nonexistent"));
+
+        // 1. Disallowed roles receive 403 role_not_allowed with no DB mutation.
+        for refused in [&reviewer, &tester, &participant] {
+            let (status, body) = post_json(
+                &router,
+                &format!("/api/connectors/entra/roster/{PRIYA}"),
+                refused,
+                json!({ "change": "expected" }),
+            )
+            .await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+            assert_eq!(body["error"], "role_not_allowed", "{body}");
+        }
+
+        // 2. Missing Origin header receives 403 origin_not_allowed.
+        let mut no_origin = operator.clone();
+        no_origin.remove(header::ORIGIN);
+        let (status, body) = post_json(
+            &router,
+            &format!("/api/connectors/entra/roster/{PRIYA}"),
+            &no_origin,
+            json!({ "change": "expected" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert_eq!(body["error"], "origin_not_allowed", "{body}");
+
+        // 3. Cross-workspace operator and unconfigured workspace receive 404.
+        let (status, body) = post_json(
+            &router,
+            &format!("/api/connectors/entra/roster/{PRIYA}"),
+            &foreign,
+            json!({ "change": "expected" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+
+        let (status, body) = post_json(
+            &unconfigured_router,
+            &format!("/api/connectors/entra/roster/{PRIYA}"),
+            &operator,
+            json!({ "change": "expected" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+
+        // No rows created by refused calls.
+        let count: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM entra_admin_roster WHERE workspace_id = $1")
+                .bind(&workspace)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(count, 0);
+
+        // 4. Confirm an account using an uppercase GUID; stored and returned as lowercase.
+        let uppercase = PRIYA.to_ascii_uppercase();
+        let (status, confirmed) = post_json(
+            &router,
+            &format!("/api/connectors/entra/roster/{uppercase}"),
+            &operator,
+            json!({ "change": "expected", "reason": "Primary global admin" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{confirmed}");
+        assert_eq!(confirmed["selectedAccounts"], 1);
+        assert_eq!(confirmed["roster"].as_array().unwrap().len(), 1);
+        assert_eq!(confirmed["roster"][0]["objectId"], PRIYA);
+        assert_eq!(confirmed["roster"][0]["decision"], "expected");
+        assert_eq!(confirmed["roster"][0]["reason"], "Primary global admin");
+        assert!(confirmed["roster"][0]["expiresOn"].is_null());
+        assert_eq!(confirmed["roster"][0]["decidedBy"]["id"], "priya");
+
+        // 5. Validation errors return 400.
+        let too_long = "x".repeat(FOLLOW_UP_TEXT_LIMIT + 1);
+        for (path, payload) in [
+            (
+                "/api/connectors/entra/roster/not-a-guid".to_owned(),
+                json!({ "change": "expected" }),
+            ),
+            (
+                format!("/api/connectors/entra/roster/%20{PRIYA}"),
+                json!({ "change": "expected" }),
+            ),
+            (
+                format!("/api/connectors/entra/roster/{PRIYA}"),
+                json!({ "change": "expected", "extra": true }),
+            ),
+            (
+                format!("/api/connectors/entra/roster/{PRIYA}"),
+                json!({ "change": "expected", "expiresOn": "2999-01-01" }),
+            ),
+            (
+                format!("/api/connectors/entra/roster/{PRIYA}"),
+                json!({ "change": "excluded", "expiresOn": "2999-01-01" }),
+            ),
+            (
+                format!("/api/connectors/entra/roster/{PRIYA}"),
+                json!({ "change": "excluded", "reason": "   ", "expiresOn": "2999-01-01" }),
+            ),
+            (
+                format!("/api/connectors/entra/roster/{PRIYA}"),
+                json!({ "change": "excluded", "reason": "Break-glass" }),
+            ),
+            (
+                format!("/api/connectors/entra/roster/{PRIYA}"),
+                json!({ "change": "excluded", "reason": "Break-glass", "expiresOn": "2000-01-01" }),
+            ),
+            (
+                format!("/api/connectors/entra/roster/{PRIYA}"),
+                json!({ "change": "removed", "expiresOn": "2999-01-01" }),
+            ),
+            (
+                format!("/api/connectors/entra/roster/{PRIYA}"),
+                json!({ "change": "expected", "reason": too_long }),
+            ),
+        ] {
+            let (status, body) = post_json(&router, &path, &operator, payload).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {body}");
+        }
+
+        // 6. Change confirmed account to excluded (with reason and expiry).
+        let (status, excluded) = post_json(
+            &router,
+            &format!("/api/connectors/entra/roster/{PRIYA}"),
+            &operator,
+            json!({
+                "change": "excluded",
+                "reason": "Break-glass emergency account",
+                "expiresOn": "2999-03-15"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{excluded}");
+        assert_eq!(excluded["selectedAccounts"], 0);
+        assert_eq!(excluded["roster"][0]["decision"], "excluded");
+        assert_eq!(
+            excluded["roster"][0]["reason"],
+            "Break-glass emergency account"
+        );
+        assert_eq!(excluded["roster"][0]["expiresOn"], "2999-03-15");
+
+        // 7. Remove entry returns 200 and clears roster; removing again returns 409.
+        let (status, removed) = post_json(
+            &router,
+            &format!("/api/connectors/entra/roster/{PRIYA}"),
+            &operator,
+            json!({ "change": "removed", "reason": "Role revoked" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{removed}");
+        assert_eq!(removed["selectedAccounts"], 0);
+        assert_eq!(removed["roster"], json!([]));
+
+        let (status, conflict) = post_json(
+            &router,
+            &format!("/api/connectors/entra/roster/{PRIYA}"),
+            &operator,
+            json!({ "change": "removed" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+        assert_eq!(conflict["error"], "roster_entry_not_found", "{conflict}");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn entra_roster_decisions_stay_immutable_in_history_and_workspace_activity() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let other_workspace = access::random_token().unwrap();
+        let priya = session(&pool, &workspace, "priya", Role::Operator).await;
+        let omar = session(&pool, &workspace, "omar", Role::Operator).await;
+        let outsider = session(&pool, &other_workspace, "outsider", Role::Operator).await;
+        let settings = settings_for(&workspace);
+
+        // Record a run first so Priya's display name and UPN are cached in entra_admin_accounts.
+        let claim = requested(&pool, &settings).await;
+        let result = run::result_of(&compliant(), &settings);
+        run::record_run(&pool, &settings, &claim, &result, None)
+            .await
+            .unwrap();
+
+        let router = crate::app(state.clone(), Path::new("/nonexistent"))
+            .layer(Extension(settings.clone()));
+
+        // 1. Confirm Priya as priya, 2. exclude Priya as omar, 3. remove Priya as omar.
+        let (status, _) = post_json(
+            &router,
+            &format!("/api/connectors/entra/roster/{PRIYA}"),
+            &priya,
+            json!({ "change": "expected", "reason": "Confirmed initial admin roster" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let (status, _) = post_json(
+            &router,
+            &format!("/api/connectors/entra/roster/{PRIYA}"),
+            &omar,
+            json!({
+                "change": "excluded",
+                "reason": "Temporary migration break-glass",
+                "expiresOn": "2999-06-30"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let (status, _) = post_json(
+            &router,
+            &format!("/api/connectors/entra/roster/{PRIYA}"),
+            &omar,
+            json!({ "change": "removed", "reason": "Migration handover finished" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        // 4. Confirm an unobserved account so Activity falls back to its object ID.
+        let (status, _) = post_json(
+            &router,
+            &format!("/api/connectors/entra/roster/{UNOBSERVED}"),
+            &priya,
+            json!({ "change": "expected", "reason": "Standby directory administrator" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        // Verify immutable history rows in entra_roster_decisions.
+        let history: Vec<DecisionRow> = sqlx::query_as(
+            "SELECT object_id, decision, reason, expires_on, decided_by_member_id
+             FROM entra_roster_decisions
+             WHERE workspace_id = $1
+             ORDER BY id",
+        )
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(history.len(), 4);
+        assert_eq!(
+            history[0],
+            (
+                PRIYA.to_owned(),
+                "expected".to_owned(),
+                Some("Confirmed initial admin roster".to_owned()),
+                None,
+                Some("priya".to_owned()),
+            )
+        );
+        assert_eq!(
+            history[1],
+            (
+                PRIYA.to_owned(),
+                "excluded".to_owned(),
+                Some("Temporary migration break-glass".to_owned()),
+                NaiveDate::from_ymd_opt(2999, 6, 30),
+                Some("omar".to_owned()),
+            )
+        );
+        assert_eq!(
+            history[2],
+            (
+                PRIYA.to_owned(),
+                "removed".to_owned(),
+                Some("Migration handover finished".to_owned()),
+                None,
+                Some("omar".to_owned()),
+            )
+        );
+        assert_eq!(
+            history[3],
+            (
+                UNOBSERVED.to_owned(),
+                "expected".to_owned(),
+                Some("Standby directory administrator".to_owned()),
+                None,
+                Some("priya".to_owned()),
+            )
+        );
+
+        // Cross-workspace check: point another workspace's event at workspace's decision ID.
+        let leaked_decision_id: i64 = sqlx::query_scalar(
+            "SELECT id FROM entra_roster_decisions WHERE workspace_id = $1 ORDER BY id LIMIT 1",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO access_events (workspace_id, member_id, kind, audit_item_id)
+             VALUES ($1, 'outsider', 'entra_roster_changed', $2)",
+        )
+        .bind(&other_workspace)
+        .bind(leaked_decision_id.to_string())
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        // Workspace Activity returns all 4 decisions newest first with display name / fallback ID.
+        let (status, activity) =
+            get_json(&router, "/api/workspace/activity?kind=entra_roster_changed", &priya).await;
+        assert_eq!(status, StatusCode::OK, "{activity}");
+        let events = activity["events"].as_array().unwrap();
+        assert_eq!(events.len(), 4, "{activity}");
+
+        assert_eq!(events[0]["entraAdministrator"], UNOBSERVED);
+        assert_eq!(events[0]["entraRosterDecision"], "expected");
+        assert_eq!(
+            events[0]["entraRosterReason"],
+            "Standby directory administrator"
+        );
+        assert!(events[0].get("entraRosterExpiresOn").is_none());
+
+        assert_eq!(events[1]["memberId"], "omar");
+        assert_eq!(events[1]["entraAdministrator"], "Priya Shah");
+        assert_eq!(events[1]["entraRosterDecision"], "removed");
+        assert_eq!(events[1]["entraRosterReason"], "Migration handover finished");
+        assert!(events[1].get("entraRosterExpiresOn").is_none());
+
+        assert_eq!(events[2]["memberId"], "omar");
+        assert_eq!(events[2]["entraAdministrator"], "Priya Shah");
+        assert_eq!(events[2]["entraRosterDecision"], "excluded");
+        assert_eq!(
+            events[2]["entraRosterReason"],
+            "Temporary migration break-glass"
+        );
+        assert_eq!(events[2]["entraRosterExpiresOn"], "2999-06-30");
+
+        assert_eq!(events[3]["memberId"], "priya");
+        assert_eq!(events[3]["entraAdministrator"], "Priya Shah");
+        assert_eq!(events[3]["entraRosterDecision"], "expected");
+        assert_eq!(
+            events[3]["entraRosterReason"],
+            "Confirmed initial admin roster"
+        );
+        assert!(events[3].get("entraRosterExpiresOn").is_none());
+
+        // Search works across reason, UPN, display name, and object ID.
+        for (query, expected_count) in [
+            ("break-glass", 1),
+            ("priya.shah@northwind.example", 3),
+            ("Priya%20Shah", 3),
+            (UNOBSERVED, 1),
+        ] {
+            let (status, searched) = get_json(
+                &router,
+                &format!("/api/workspace/activity?kind=entra_roster_changed&q={query}"),
+                &priya,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{query}: {searched}");
+            assert_eq!(
+                searched["events"].as_array().unwrap().len(),
+                expected_count,
+                "{query}: {searched}"
+            );
+        }
+
+        // CSV export contains account name, decisions, expiry, and reasons.
+        let csv_response = router
+            .clone()
+            .oneshot(
+                Request::get("/api/workspace/activity/export?format=csv&kind=entra_roster_changed")
+                    .header(header::COOKIE, priya[header::COOKIE].clone())
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(csv_response.status(), StatusCode::OK);
+        let csv = String::from_utf8(
+            to_bytes(csv_response.into_body(), 1024 * 1024)
+                .await
+                .unwrap()
+                .to_vec(),
+        )
+        .unwrap();
+        assert!(csv.contains("Priya Shah"), "{csv}");
+        assert!(csv.contains("Added to the roster"), "{csv}");
+        assert!(csv.contains("Excluded from the check"), "{csv}");
+        assert!(csv.contains("Removed from the roster"), "{csv}");
+        assert!(csv.contains("Excluded until 2999-06-30"), "{csv}");
+        assert!(csv.contains("Temporary migration break-glass"), "{csv}");
+        assert!(csv.contains("Migration handover finished"), "{csv}");
+
+        // Another workspace never reads this workspace's Entra roster decision details.
+        let (status, foreign) = get_json(
+            &router,
+            "/api/workspace/activity?kind=entra_roster_changed",
+            &outsider,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{foreign}");
+        let foreign_events = foreign["events"].as_array().unwrap();
+        assert_eq!(foreign_events.len(), 1, "{foreign}");
+        assert!(foreign_events[0].get("entraAdministrator").is_none());
+        assert!(foreign_events[0].get("entraRosterDecision").is_none());
+        assert!(foreign_events[0].get("entraRosterReason").is_none());
+        assert!(foreign_events[0].get("entraRosterExpiresOn").is_none());
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn entra_legacy_accounts_carry_over_once_never_overwrite_and_log_one_safe_warning() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let existing_workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let existing_operator = session(&pool, &existing_workspace, "omar", Role::Operator).await;
+
+        // 1. OPEN_COMPLIANCE_ENTRA_ACCOUNTS is optional at startup.
+        let policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+        let secret_path = "/run/secrets/entra-carry-over-secret-do-not-log";
+        let without_accounts = Config::from_settings(&policy, true, |key| match key {
+            "WORKSPACE" => Some(workspace.clone()),
+            "TENANT_ID" => Some(TENANT.to_owned()),
+            "CLIENT_ID" => Some(CLIENT.to_owned()),
+            "CLIENT_SECRET_FILE" => Some(secret_path.to_owned()),
+            _ => None,
+        })
+        .unwrap()
+        .unwrap();
+        assert!(without_accounts.accounts.is_empty());
+        assert!(without_accounts.legacy_accounts().is_none());
+
+        // With OPEN_COMPLIANCE_ENTRA_ACCOUNTS set, startup emits one warning line naming the
+        // setting with zero account IDs and zero secret paths.
+        let with_accounts = Config::from_settings(&policy, true, |key| match key {
+            "WORKSPACE" => Some(workspace.clone()),
+            "TENANT_ID" => Some(TENANT.to_owned()),
+            "ACCOUNTS" => Some(format!("{PRIYA}, {MARCUS}")),
+            "CLIENT_ID" => Some(CLIENT.to_owned()),
+            "CLIENT_SECRET_FILE" => Some(secret_path.to_owned()),
+            _ => None,
+        })
+        .unwrap()
+        .unwrap();
+        let legacy = with_accounts.legacy_accounts().unwrap();
+        assert_eq!(legacy, &[PRIYA.to_owned(), MARCUS.to_owned()]);
+
+        let sink = microsoft::Sink::default();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(sink.clone())
+            .with_max_level(tracing::Level::WARN)
+            .finish();
+        let carried = async {
+            tracing::warn!(
+                workspace = %with_accounts.workspace,
+                "OPEN_COMPLIANCE_ENTRA_ACCOUNTS is still set; accounts are carried over once when a workspace has no Microsoft Entra ID roster and ignored afterwards. Remove the setting and manage the roster on the Microsoft Entra ID screen."
+            );
+            roster::carry_over_legacy(&pool, &with_accounts.workspace, legacy)
+                .await
+                .unwrap()
+        }
+        .with_subscriber(subscriber)
+        .await;
+        assert!(carried);
+
+        let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
+        let lines: Vec<&str> = logs.lines().collect();
+        assert_eq!(lines.len(), 1, "{logs}");
+        assert!(lines[0].contains("OPEN_COMPLIANCE_ENTRA_ACCOUNTS"), "{logs}");
+        assert!(!lines[0].contains(PRIYA), "{logs}");
+        assert!(!lines[0].contains(MARCUS), "{logs}");
+        assert!(!lines[0].contains(secret_path), "{logs}");
+
+        // 2. Carried-over entries appear on GET /api/connectors/entra and in immutable history
+        //    with reason "Carried over from the server setting", expires_on = NULL, decided_by = NULL.
+        let router = crate::app(state.clone(), Path::new("/nonexistent"))
+            .layer(Extension(with_accounts.clone()));
+        let (status, view) = get_json(&router, "/api/connectors/entra", &operator).await;
+        assert_eq!(status, StatusCode::OK, "{view}");
+        assert_eq!(view["selectedAccounts"], 2);
+        let roster_entries = view["roster"].as_array().unwrap();
+        assert_eq!(roster_entries.len(), 2);
+        for (entry, expected_id) in roster_entries.iter().zip([PRIYA, MARCUS]) {
+            assert_eq!(entry["objectId"], expected_id);
+            assert_eq!(entry["decision"], "expected");
+            assert_eq!(entry["reason"], roster::CARRIED_OVER_REASON);
+            assert!(entry["expiresOn"].is_null());
+            assert!(entry["decidedBy"].is_null());
+        }
+        let carried_history: Vec<DecisionRow> = sqlx::query_as(
+            "SELECT object_id, decision, reason, expires_on, decided_by_member_id
+             FROM entra_roster_decisions
+             WHERE workspace_id = $1
+             ORDER BY id",
+        )
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(carried_history.len(), 2);
+        for (row, expected_id) in carried_history.iter().zip([PRIYA, MARCUS]) {
+            assert_eq!(row.0, expected_id);
+            assert_eq!(row.1, "expected");
+            assert_eq!(row.2.as_deref(), Some(roster::CARRIED_OVER_REASON));
+            assert_eq!(row.3, None);
+            assert_eq!(row.4, None);
+        }
+
+        // 3. Operator removes every carried-over account; a subsequent restart/carry_over_legacy
+        //    does NOT re-add them.
+        for id in [PRIYA, MARCUS] {
+            let (status, _) = post_json(
+                &router,
+                &format!("/api/connectors/entra/roster/{id}"),
+                &operator,
+                json!({ "change": "removed" }),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+        }
+        let rerun = roster::carry_over_legacy(&pool, &workspace, legacy)
+            .await
+            .unwrap();
+        assert!(!rerun);
+        let (status, after_restart) = get_json(&router, "/api/connectors/entra", &operator).await;
+        assert_eq!(status, StatusCode::OK, "{after_restart}");
+        assert_eq!(after_restart["selectedAccounts"], 0);
+        assert_eq!(after_restart["roster"], json!([]));
+
+        // 4. A workspace that already created a roster on the screen is never overwritten.
+        let existing_settings = Arc::new(Config {
+            workspace: existing_workspace.clone(),
+            tenant_id: TENANT.to_owned(),
+            accounts: vec![PRIYA.to_owned()],
+            credentials: Credentials::ClientSecret {
+                client_id: CLIENT.to_owned(),
+                file: "/nonexistent/entra-secret".into(),
+            },
+        });
+        let existing_router = crate::app(state.clone(), Path::new("/nonexistent"))
+            .layer(Extension(existing_settings));
+        let (status, _) = post_json(
+            &existing_router,
+            &format!("/api/connectors/entra/roster/{MARCUS}"),
+            &existing_operator,
+            json!({ "change": "expected", "reason": "Confirmed on screen" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let overwritten = roster::carry_over_legacy(&pool, &existing_workspace, &[PRIYA.to_owned()])
+            .await
+            .unwrap();
+        assert!(!overwritten);
+        let (status, existing_view) =
+            get_json(&existing_router, "/api/connectors/entra", &existing_operator).await;
+        assert_eq!(status, StatusCode::OK, "{existing_view}");
+        assert_eq!(existing_view["selectedAccounts"], 1);
+        assert_eq!(existing_view["roster"][0]["objectId"], MARCUS);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn entra_account_added_on_screen_is_evaluated_on_next_run_without_server_restart() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+
+        let graph = CompliantMicrosoft::start().await;
+        let client = graph.client();
+        let dir = tempfile::tempdir().unwrap();
+        let secret_file = dir.path().join("entra-secret");
+        std::fs::write(&secret_file, "test-entra-client-secret").unwrap();
+
+        // One Config with ZERO accounts in the server setting — never replaced or restarted.
+        let settings = Arc::new(Config {
+            workspace: workspace.clone(),
+            tenant_id: TENANT.to_owned(),
+            accounts: Vec::new(),
+            credentials: Credentials::ClientSecret {
+                client_id: CLIENT.to_owned(),
+                file: secret_file,
+            },
+        });
+        let router = crate::app(state.clone(), Path::new("/nonexistent"))
+            .layer(Extension(settings.clone()));
+
+        // Run 1 (empty roster): Priya is discovered outside the roster -> partial coverage with
+        // unconfirmed_roster and insufficient_evidence, while health stays verified.
+        let claim = requested(&pool, &settings).await;
+        let summary = run::execute(&pool, &settings, &client, &claim)
+            .await
+            .unwrap();
+        assert!(summary.complete());
+
+        let (status, first) = get_json(&router, "/api/connectors/entra", &operator).await;
+        assert_eq!(status, StatusCode::OK, "{first}");
+        assert_eq!(first["selectedAccounts"], 0);
+        assert_eq!(first["roster"], json!([]));
+        assert_eq!(first["health"], "verified");
+        assert_eq!(first["result"]["result"], "insufficient_evidence");
+        assert_eq!(first["result"]["coverage"], "partial");
+        assert_eq!(
+            first["result"]["coverageReasons"],
+            json!(["unconfirmed_roster"])
+        );
+        assert_eq!(first["result"]["evidence"]["accounts"], json!([]));
+        assert_eq!(
+            first["result"]["evidence"]["differences"],
+            json!([{ "userId": PRIYA, "kind": "unexpected" }])
+        );
+
+        // Operator confirms Priya on the screen via HTTP — same Config, zero server restart.
+        let (status, confirmed) = post_json(
+            &router,
+            &format!("/api/connectors/entra/roster/{PRIYA}"),
+            &operator,
+            json!({ "change": "expected", "reason": "Confirmed global administrator" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{confirmed}");
+        assert_eq!(confirmed["selectedAccounts"], 1);
+        assert_eq!(confirmed["roster"][0]["objectId"], PRIYA);
+        assert_eq!(confirmed["roster"][0]["displayName"], "Priya Shah");
+        assert_eq!(
+            confirmed["roster"][0]["userPrincipalName"],
+            "priya.shah@northwind.example"
+        );
+
+        // Run 2 (same Config with accounts: [], zero restart): Priya is now evaluated in
+        // evidence.accounts and passes with complete coverage and verified health.
+        let claim = requested(&pool, &settings).await;
+        let summary = run::execute(&pool, &settings, &client, &claim)
+            .await
+            .unwrap();
+        assert!(summary.complete());
+
+        let (status, second) = get_json(&router, "/api/connectors/entra", &operator).await;
+        assert_eq!(status, StatusCode::OK, "{second}");
+        assert_eq!(second["health"], "verified");
+        assert_eq!(second["result"]["result"], "passed");
+        assert_eq!(second["result"]["coverage"], "complete");
+        assert_eq!(second["result"]["coverageReasons"], json!([]));
+        assert_eq!(second["result"]["evidence"]["differences"], json!([]));
+        let evaluated = second["result"]["evidence"]["accounts"].as_array().unwrap();
+        assert_eq!(evaluated.len(), 1);
+        assert_eq!(evaluated[0]["objectId"], PRIYA);
+        assert_eq!(evaluated[0]["outcome"], "passed");
+
+        // Excluding Priya with a future expiry clears the difference; once that exclusion expires,
+        // the next run reopens the Unexpected difference and partial coverage.
+        let (status, _) = post_json(
+            &router,
+            &format!("/api/connectors/entra/roster/{PRIYA}"),
+            &operator,
+            json!({
+                "change": "excluded",
+                "reason": "Break-glass emergency account",
+                "expiresOn": "2999-12-31"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let claim = requested(&pool, &settings).await;
+        run::execute(&pool, &settings, &client, &claim)
+            .await
+            .unwrap();
+        let (status, excluded_view) = get_json(&router, "/api/connectors/entra", &operator).await;
+        assert_eq!(status, StatusCode::OK, "{excluded_view}");
+        assert_eq!(excluded_view["health"], "verified");
+        assert_eq!(excluded_view["result"]["evidence"]["differences"], json!([]));
+        assert_eq!(
+            excluded_view["result"]["evidence"]["otherHolders"][0]["kind"],
+            "excluded"
+        );
+        assert_eq!(
+            excluded_view["result"]["evidence"]["otherHolders"][0]["exclusion"]["reason"],
+            "Break-glass emergency account"
+        );
+
+        // Backdate expires_on to simulate expiry passing.
+        sqlx::query(
+            "UPDATE entra_admin_roster SET expires_on = DATE '2000-01-01'
+             WHERE workspace_id = $1 AND object_id = $2",
+        )
+        .bind(&workspace)
+        .bind(PRIYA)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let claim = requested(&pool, &settings).await;
+        run::execute(&pool, &settings, &client, &claim)
+            .await
+            .unwrap();
+        let (status, expired_view) = get_json(&router, "/api/connectors/entra", &operator).await;
+        assert_eq!(status, StatusCode::OK, "{expired_view}");
+        assert_eq!(expired_view["health"], "verified");
+        assert_eq!(expired_view["result"]["coverage"], "partial");
+        assert_eq!(
+            expired_view["result"]["coverageReasons"],
+            json!(["unconfirmed_roster"])
+        );
+        assert_eq!(
+            expired_view["result"]["evidence"]["differences"],
+            json!([{ "userId": PRIYA, "kind": "unexpected" }])
+        );
+    }
 }

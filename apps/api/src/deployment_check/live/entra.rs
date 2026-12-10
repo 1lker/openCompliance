@@ -197,8 +197,8 @@ pub(super) fn refusal(issue: Issue) -> Probe {
         ),
         Issue::Accounts => Probe::failed(
             id,
-            "accounts_missing",
-            "Set OPEN_COMPLIANCE_ENTRA_ACCOUNTS to the comma-separated object IDs of the accounts to check.",
+            "accounts_invalid",
+            "OPEN_COMPLIANCE_ENTRA_ACCOUNTS is optional; either unset it and manage the roster on the Microsoft Entra ID screen, or list valid comma-separated object IDs.",
         ),
         Issue::ClientId => Probe::failed(
             id,

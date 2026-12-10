@@ -333,6 +333,10 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/entra"),
         (Method::POST, "/api/connectors/entra/runs"),
         (Method::PUT, "/api/connectors/entra/schedule"),
+        (
+            Method::POST,
+            "/api/connectors/entra/roster/0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01",
+        ),
         (Method::GET, "/api/connectors/okta"),
         (Method::POST, "/api/connectors/okta/runs"),
         (Method::POST, "/api/connectors/okta/schedule"),

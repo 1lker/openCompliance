@@ -264,6 +264,13 @@ fn writers() -> [Writer; 139] {
             event: None,
         },
         Writer {
+            name: "decide the Microsoft Entra ID roster",
+            method: Method::POST,
+            path: "/api/connectors/entra/roster/0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01",
+            body: |_, _| json!({ "change": "expected" }),
+            event: Some(crate::entra::roster::CHANGED),
+        },
+        Writer {
             name: "run the Okta check",
             method: Method::POST,
             path: "/api/connectors/okta/runs",
