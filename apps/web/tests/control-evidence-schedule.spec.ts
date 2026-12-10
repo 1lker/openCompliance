@@ -244,3 +244,78 @@ test("asks for the interval, grace window and assignee only for recurring eviden
   await page.getByRole("option", { name: /^Design evidence/ }).click();
   await expect(form.getByRole("combobox", { name: "Collection interval" })).toHaveCount(0);
 });
+
+test("failed older evidence periods page retries in place without re-reading page 1 and restores paging until exhausted", async ({ page }) => {
+  await mockWorkspace(page);
+  const cursors: Array<string | null> = [];
+  let failPage2 = true;
+
+  const page1Periods: EvidencePeriodPage = {
+    ...periods,
+    periods: periods.periods.slice(0, 2),
+    nextBefore: "2026-07-01",
+  };
+  const page2Periods: EvidencePeriodPage = {
+    ...periods,
+    periods: periods.periods.slice(2, 4),
+    nextBefore: "2026-01-01",
+  };
+  const page3Periods: EvidencePeriodPage = {
+    ...periods,
+    periods: [
+      { start: "2025-10-01", end: "2025-12-31", state: "covered", revision: 1, evidenceCount: 1, otherRevisionEvidence: [], request: null },
+    ],
+    nextBefore: null,
+  };
+
+  await page.route(`**/api/controls/${accessReview.id}/evidence-periods*`, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    cursors.push(before);
+    if (before === null) return route.fulfill({ json: page1Periods });
+    if (before === "2026-07-01") {
+      if (failPage2) return route.fulfill({ status: 500, json: { error: "internal_error" } });
+      return route.fulfill({ json: page2Periods });
+    }
+    if (before === "2026-01-01") return route.fulfill({ json: page3Periods });
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+
+  await page.goto(`/?view=controls&control=${accessReview.id}&revision=1`);
+  const region = page.getByRole("region", { name: "Evidence periods", exact: true });
+  const table = region.getByRole("table", { name: "Evidence periods" });
+  const loadOlder = region.getByRole("button", { name: "Load older periods", exact: true });
+
+  await expect(table.getByRole("row")).toHaveCount(3);
+  await expect(table).toContainText("1 Oct 2026 – 31 Dec 2026");
+  await expect(table).toContainText("1 Jul 2026 – 30 Sep 2026");
+  await expect(loadOlder).toBeVisible();
+
+  await loadOlder.click();
+  const banner = region.getByRole("alert");
+  await expect(banner).toBeVisible();
+  const retry = region.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(loadOlder).toHaveCount(0);
+  await expect(table.getByRole("row")).toHaveCount(3);
+  await expect(table).toContainText("1 Oct 2026 – 31 Dec 2026");
+  await expect(table).toContainText("1 Jul 2026 – 30 Sep 2026");
+  expect(cursors).toEqual([null, "2026-07-01"]);
+
+  failPage2 = false;
+  await retry.click();
+  await expect(banner).toHaveCount(0);
+  await expect(table.getByRole("row")).toHaveCount(5);
+  await expect(table).toContainText("1 Oct 2026 – 31 Dec 2026");
+  await expect(table).toContainText("1 Jul 2026 – 30 Sep 2026");
+  await expect(table).toContainText("1 Apr 2026 – 30 Jun 2026");
+  await expect(table).toContainText("1 Jan 2026 – 31 Mar 2026");
+  expect(cursors).toEqual([null, "2026-07-01", "2026-07-01"]);
+  await expect(loadOlder).toBeVisible();
+
+  await loadOlder.click();
+  await expect(table.getByRole("row")).toHaveCount(6);
+  await expect(table).toContainText("1 Oct 2025 – 31 Dec 2025");
+  await expect(loadOlder).toHaveCount(0);
+  await expect(banner).toHaveCount(0);
+  expect(cursors).toEqual([null, "2026-07-01", "2026-07-01", "2026-01-01"]);
+});
