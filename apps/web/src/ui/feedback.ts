@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useToast } from "@astryxdesign/core/Toast";
-import { createElement, useEffect, useMemo, useRef, useState } from "react";
+import { createElement, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useNavigationClick } from "./layout/NavigationLink";
 import { raiseToastViewport } from "./overlay/OverlayPresence";
 
 export interface DoneOptions {
@@ -80,6 +81,9 @@ export function clearToasts() {
  */
 export function useActionToast(): ActionToast {
   const showToast = useToast();
+  const onNavigate = useNavigationClick();
+  const onNavigateRef = useRef(onNavigate);
+  onNavigateRef.current = onNavigate;
   const held = useRef(new Map<string, () => void>());
   useEffect(() => {
     const own = held.current;
@@ -109,7 +113,15 @@ export function useActionToast(): ActionToast {
         const endContent = options.undo
           ? action("Undo", options.undo, dismiss)
           : options.href
-            ? createElement(Button, { label: "View", variant: "ghost", href: options.href })
+            ? createElement(Button, {
+                label: "View",
+                variant: "ghost",
+                href: options.href,
+                onClick: (event: MouseEvent) => {
+                  onNavigateRef.current?.(event);
+                  if (event.defaultPrevented) dismiss.current();
+                },
+              })
             : undefined;
         const hide = showToast({
           body: message,

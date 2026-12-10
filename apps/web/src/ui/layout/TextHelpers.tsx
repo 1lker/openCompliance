@@ -6,6 +6,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type InputHTMLAttributes, type MouseEvent, type ReactNode, type Ref } from "react";
 import { useIsNarrow } from "../breakpoints";
 import { truncateMiddle } from "../truncate";
+import { NavigationLinkProvider } from "./NavigationLink";
 import "../ui.css";
 
 /** Inline environment variable / setting name that stays together or breaks cleanly at `_` without overflowing. */
@@ -307,7 +308,7 @@ export function AccentSwatch({ color }: { color: string }) {
   return <span className="accent-swatch" style={{ backgroundColor: color }} aria-hidden="true" />;
 }
 
-/** Click-interception root around the signed-in workspace shell (`App.tsx`). */
+/** Navigation root around the signed-in workspace shell (`App.tsx`) and custom link scopes. */
 export function NavigationRoot({
   onClick,
   children,
@@ -316,8 +317,10 @@ export function NavigationRoot({
   children?: ReactNode;
 }) {
   return (
-    <div className="workspace-app" onClick={onClick}>
-      {children}
-    </div>
+    <NavigationLinkProvider onNavigate={onClick}>
+      <div className="workspace-app" onClick={onClick}>
+        {children}
+      </div>
+    </NavigationLinkProvider>
   );
 }
