@@ -157,7 +157,19 @@ export default function EntraNotice({
     return <Banner status="warning" title={title} description={description} />;
   }
   const reads = notObservedReads(result);
-  if (reads.length === 0) return null;
-  const { title, description } = someNotObserved(reads);
-  return <Banner status="warning" title={title} description={description} />;
+  if (reads.length > 0) {
+    const { title, description } = someNotObserved(reads);
+    return <Banner status="warning" title={title} description={description} />;
+  }
+  const differences = result?.evidence?.differences.length ?? 0;
+  if (differences === 0) return null;
+  return (
+    <Banner
+      status="warning"
+      title={differences === 1
+        ? "1 administrator differs from the roster"
+        : `${differences} administrators differ from the roster`}
+      description="Coverage stays partial until each difference is decided. Decisions apply from the next run."
+    />
+  );
 }

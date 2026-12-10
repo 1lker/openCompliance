@@ -13,6 +13,7 @@ use std::{cmp::Reverse, collections::BTreeMap};
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde::{Deserialize, Serialize};
 
+use super::rule_support;
 use super::rules::{
     ALERTS_SCOPE, Alert, COLLECTOR_VERSION, Inputs, MAX_CLOCK_SKEW, Outcome, SOURCE, SourceError,
     coverage_reason, rebuilt_coverage, source_error_detail,
@@ -22,7 +23,7 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
-        portable::{self, Judge, Judged},
+        portable::{Judge, Judged},
     },
     test_settings::{
         self, Bounds, Control, Kind, Parameter, ParameterInput, RuleParameterInput, RuleParameters,
@@ -1135,29 +1136,12 @@ pub fn result(
         .with_blocking_settings(blocking_settings.iter().copied())
     };
 
-    let whole = keeping(listed.len());
-    if listed.is_empty() || portable::fits(workspace, &whole) {
-        return whole;
-    }
-    let (mut fitting, mut over) = (0, listed.len());
-    while over - fitting > 1 {
-        let middle = fitting + (over - fitting) / 2;
-        if portable::fits(workspace, &keeping(middle)) {
-            fitting = middle;
-        } else {
-            over = middle;
-        }
-    }
-    keeping(fitting)
+    rule_support::fitting_result(workspace, listed.len(), keeping)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        io::Write,
-        sync::{Arc, Mutex},
-        time::Duration,
-    };
+    use std::time::Duration;
 
     use axum::http::StatusCode;
     use chrono::TimeZone;
@@ -1184,6 +1168,7 @@ mod tests {
         },
         test_settings::{State as SettingState, Value as SettingValue},
     };
+    use crate::{connector_contract::portable, crowdstrike_falcon::test_support::CapturedLogs};
 
     const WORKSPACE: &str = "northwind";
     const FAST_BACKOFF: Duration = Duration::from_millis(1);
@@ -1306,20 +1291,6 @@ mod tests {
             portable::verify_judged(bytes.as_slice(), &expected, [RULE], &[JUDGE]).unwrap();
         assert_eq!(verified.outcome, check.outcome());
         (check, bundle, verified)
-    }
-
-    #[derive(Clone, Default)]
-    struct Captured(Arc<Mutex<Vec<u8>>>);
-
-    impl Write for Captured {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
     }
 
     async fn run_alerts_http(
@@ -2332,13 +2303,7 @@ mod tests {
 
     #[tokio::test]
     async fn http_multipage_multibatch_omits_raw_cmdlines_and_never_leaks_credentials() {
-        let captured = Captured::default();
-        let writer = captured.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::TRACE)
-            .with_writer(move || writer.clone())
-            .finish();
-        let _guard = tracing::subscriber::set_default(subscriber);
+        let (captured, _guard) = CapturedLogs::start();
 
         let now = Utc::now();
         let settings = alerts_settings(Some("high"), Some(4), Some(24), None, None, None);
@@ -2469,7 +2434,7 @@ mod tests {
         let receipt_json = serde_json::to_string(&collected.receipt).unwrap();
         let check_json = serde_json::to_string(&check).unwrap();
         let bundle_json = serde_json::to_string(&bundle).unwrap();
-        let logs = String::from_utf8_lossy(&captured.0.lock().unwrap()).into_owned();
+        let logs = captured.text();
 
         // Acceptance 3: NO raw command lines appear anywhere in receipt, check, bundle, or logs.
         for forbidden_cmdline in [
