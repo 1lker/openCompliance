@@ -274,7 +274,7 @@ test(
       json: {
         access: operator,
         events: [
-          activityEvent("70", "control_updated", "2026-12-06T17:40:00Z", priya, {
+          activityEvent("70", "control_revised", "2026-12-06T17:40:00Z", priya, {
             controlId: "12",
             controlRevision: 3,
             controlTitle: "Production change approval",
