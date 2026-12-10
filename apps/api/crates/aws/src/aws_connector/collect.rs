@@ -17,7 +17,7 @@ use super::{
     rules::{self},
     source::{
         AccountSummary, AnalyzerKind, AnalyzerStatus, CallError, ConfigState, ConsolePasswords,
-        CredentialReport, Page, PasswordPolicy, RecorderLastStatus, Source, StandardStatus, Trail,
+        CredentialReport, LogGroup, Page, PasswordPolicy, RecorderLastStatus, Source, StandardStatus, Trail,
         TrailStatus,
     },
 };
@@ -31,6 +31,7 @@ use crate::{
 
 mod account_security_contact;
 mod cloudtrail_log_protection;
+mod cloudwatch_log_group_protection;
 mod ec2;
 mod essential_eight;
 mod essential_eight_backup;
@@ -46,6 +47,7 @@ pub(crate) use essential_eight::cloudwatch_app_control_log_groups;
 use iam::Authorizations;
 
 pub(crate) type RegionalTrails = Vec<(String, Result<Vec<Trail>, CallError>)>;
+pub(crate) type RegionalLogGroups = Vec<(String, Result<Vec<LogGroup>, CallError>)>;
 
 /// Reads CloudTrail trails once per selected Region for reuse across CloudTrail and CloudWatch
 /// log-group protection checks.
@@ -60,6 +62,26 @@ pub(crate) async fn read_trails<S: Source>(
         out.push((region.clone(), trails));
     }
     out
+
+
+/// Reads CloudWatch log groups once per selected Region for reuse across log-group protection and
+/// server log forwarding checks.
+pub(crate) async fn read_log_groups<S: Source>(
+    source: &S,
+    regions: &[String],
+    deadline: Instant,
+) -> RegionalLogGroups {
+    let mut out = Vec::with_capacity(regions.len());
+    for region in regions {
+        let groups = by(
+            deadline,
+            all_pages(|token| source.log_groups(region, token)),
+        )
+        .await;
+        out.push((region.clone(), groups));
+    }
+    out
+}
 
 const COLLECTOR_VERSION: &str = "aws-collector@1";
 /// The AWS Config service-linked role every recorder must use while the role check is on.
@@ -1222,6 +1244,7 @@ pub(crate) async fn run_all<S: Source>(
     let unsupported_runtimes =
         essential_eight::unsupported_online_service_runtimes(source, regions, deadline).await;
     let regional_trails = read_trails(source, regions, deadline).await;
+    let regional_log_groups = read_log_groups(source, regions, deadline).await;
     let account_security_contact_eval = account_security_contact::account_security_contact(
         source,
         &essential_eight.account_security_contact,
@@ -1242,6 +1265,14 @@ pub(crate) async fn run_all<S: Source>(
         authorization,
     };
     let finished_at = source.utc_now().max(started_at);
+    let cw_log_group_protection_eval =
+        cloudwatch_log_group_protection::cloudwatch_log_group_protection(
+            source.account_id(),
+            &regional_trails,
+            &regional_log_groups,
+            &iam.authorization,
+            &essential_eight.cw_log_group_protection,
+        );
     let backup_vault_access = essential_eight_backup::backup_vault_access_controls(
         source.account_id(),
         &vault_details,
@@ -1365,6 +1396,10 @@ pub(crate) async fn run_all<S: Source>(
             (
                 rules::CLOUDTRAIL_LOG_PROTECTION,
                 cloudtrail_log_protection_eval,
+            ),
+            (
+                rules::CLOUDWATCH_LOG_GROUP_PROTECTION,
+                cw_log_group_protection_eval,
             ),
         ],
         finished_at,

@@ -2640,6 +2640,7 @@ fn essential_eight_aws_gcp_azure_parameterized_rules_are_registered_without_defa
         "google-workspace.chromeos-mobile-os-release-currency",
         "aws-account-security-contact",
         "aws-cloudtrail-log-protection",
+        "aws-cloudwatch-log-group-protection",
     ] {
         let v1 = format!("{rule_id}@1");
         assert!(replayable_versions.contains(v1.as_str()), "{v1}");
@@ -2664,7 +2665,7 @@ async fn essential_eight_test_settings_routes_enforce_provider_bounds_roles_and_
     // Provider-documented out-of-range and invalid inputs across AWS, Google Cloud, and Azure
     // (including out-of-u16 JsonDataError values -1 and 70000) return HTTP 400 naming the
     // parameter in both `parameter` and `detail`.
-    let refused_cases: [(&str, &str, Value); 24] = [
+    let refused_cases: [(&str, &str, Value); 25] = [
         // Out-of-u16 JsonDataError -> must still return invalid_test_setting naming the parameter.
         (
             "aws-backup-plan-coverage-and-jobs",
@@ -2739,6 +2740,11 @@ async fn essential_eight_test_settings_routes_enforce_provider_bounds_roles_and_
             "aws-account-security-contact",
             "approved_security_contacts",
             json!({"state": "operator", "value": {"kind": "names", "names": ["not-an-email"]}}),
+        ),
+        (
+            "aws-cloudwatch-log-group-protection",
+            "min_retention_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 3654}}),
         ),
         (
             "aws-inspector-scanning-coverage",

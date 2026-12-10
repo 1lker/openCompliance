@@ -641,6 +641,12 @@ pub(crate) struct SsmAssociation {
 pub(crate) struct LogGroup {
     pub(crate) name: String,
     pub(crate) retention_days: Option<i32>,
+    /// `logGroupArn` (or `arn`) returned by `DescribeLogGroups`.
+    pub(crate) arn: Option<String>,
+    /// `deletionProtectionEnabled` returned by `DescribeLogGroups` (`None` when omitted).
+    pub(crate) deletion_protection_enabled: Option<bool>,
+    /// `kmsKeyId` returned by `DescribeLogGroups`.
+    pub(crate) kms_key_id: Option<String>,
 }
 
 /// One page of CloudWatch Logs `FilterLogEvents` (`logs:FilterLogEvents`).

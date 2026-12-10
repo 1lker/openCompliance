@@ -83,6 +83,12 @@ pub(crate) const AWS_BACKUP_MAX_RETENTION_DAYS: u16 = 36_500;
 /// - https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock-overview.html
 pub(crate) const AWS_S3_OBJECT_LOCK_MAX_RETENTION_DAYS: u16 = 36_500;
 
+///
+/// Source: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutRetentionPolicy.html
+pub(crate) const AWS_CLOUDWATCH_LOGS_MAX_RETENTION_DAYS: u16 = 3_653;
+
+/// Amazon GuardDuty maximum page size (`maxResults`) for `ListDetectors`, `ListCoverage`, and
+
 /// AWS Security Hub CSPM controls that evaluate supported online service runtimes against
 /// AWS's own vendor support schedules (`ISM-1905`, E8-PA, ML1-ML3).
 ///

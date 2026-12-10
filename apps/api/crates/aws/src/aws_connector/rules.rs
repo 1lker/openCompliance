@@ -901,8 +901,22 @@ pub(crate) const CLOUDTRAIL_LOG_PROTECTION: RuleIdentity = identity(
     "Active CloudTrail trails enable log file validation, deliver to non-public S3 buckets locked in Object Lock COMPLIANCE mode with Versioning, and restrict trail and log deletion permissions to approved log administrators.",
 );
 
+pub(crate) const CLOUDWATCH_LOG_GROUP_PROTECTION: RuleIdentity = identity(
+    "aws-cloudwatch-log-group-protection",
+    "aws-cloudwatch-log-group-protection@1",
+    "aws-cloudwatch-log-group-protection",
+    &[
+        "ec2:DescribeRegions",
+        "cloudtrail:DescribeTrails",
+        "logs:DescribeLogGroups",
+        "iam:GetAccountAuthorizationDetails",
+    ],
+    "CloudWatch Log Group deletion protection and IAM guard",
+    "Security CloudWatch Log Groups enforce deletion protection, meet the configured retention policy, and restrict log-deletion and deletion-protection modification permissions to approved log administrators.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 58] = [
+pub const ALL: [RuleIdentity; 59] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -961,6 +975,7 @@ pub const ALL: [RuleIdentity; 58] = [
     UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     ACCOUNT_SECURITY_CONTACT,
     CLOUDTRAIL_LOG_PROTECTION,
+    CLOUDWATCH_LOG_GROUP_PROTECTION,
 ];
 
 /// Historical `@1` versions of the nine parameterized AWS Essential Eight rules, kept so older
@@ -1906,5 +1921,18 @@ pub const CATALOG_CLOUDTRAIL_LOG_PROTECTION: CatalogRule = catalog(
         passes_when: "approved_log_admin_principals and min_retention_days are set on this test's Settings page, every selected Region has an active covering trail with LogFileValidationEnabled true delivering to a non-public versioned S3 bucket with Object Lock in COMPLIANCE mode meeting min_retention_days, no bucket policy grants unapproved log deletion, and no IAM principal outside approved_log_admin_principals holds trail or log modification/deletion permissions.",
         fails_when: "Any active trail has LogFileValidationEnabled false, any destination S3 bucket lacks Object Lock COMPLIANCE mode (including GOVERNANCE mode) or Versioning or Block Public Access or has retention below min_retention_days or is public, a bucket policy grants s3:DeleteObject* to unapproved callers, or an IAM principal outside approved_log_admin_principals holds trail/log modification or deletion permissions.",
         insufficient_when: "approved_log_admin_principals or min_retention_days is unset on this test's Settings page (while no unconditional failure is found), a selected Region has no active covering trail, a trail delivers to an unreadable cross-account S3 bucket (403 AccessDenied, named in the result), a policy document cannot be parsed, or any CloudTrail, S3, or IAM call failed or truncated pagination.",
+    }],
+);
+
+pub const CATALOG_CLOUDWATCH_LOG_GROUP_PROTECTION: CatalogRule = catalog(
+    CLOUDWATCH_LOG_GROUP_PROTECTION,
+    REGION_SCOPE,
+    "Enable deletion protection on every security CloudWatch Log Group, configure retention meeting min_retention_days, set security_log_group_prefixes, min_retention_days, allow_never_expire, and approved_log_admin_principals on this test's Settings page, and restrict CloudWatch Logs deletion and deletion-protection modification permissions to approved log administrators.",
+    &[RuleVersion {
+        version: "aws-cloudwatch-log-group-protection@1",
+        checks: "In-scope security CloudWatch Log Groups matching security_log_group_prefixes (and any CloudTrail CloudWatchLogsLogGroupArn targets) from DescribeLogGroups (deletionProtectionEnabled, retentionInDays, kmsKeyId) cross-checked against IAM GetAccountAuthorizationDetails and workspace settings on this test's Settings page (ISM-1815).",
+        passes_when: "approved_log_admin_principals and min_retention_days are set on this test's Settings page, at least one in-scope security log group is found, every in-scope log group has deletionProtectionEnabled true and compliant retentionInDays (or never-expire when allow_never_expire is true), and no IAM principal outside approved_log_admin_principals holds logs:DeleteLogGroup, logs:DeleteLogStream, logs:PutLogGroupDeletionProtection, or logs:PutRetentionPolicy.",
+        fails_when: "Any in-scope security log group has deletionProtectionEnabled false or omitted, has retentionInDays below min_retention_days (or never-expire when allow_never_expire is false), or any IAM principal outside approved_log_admin_principals holds CloudWatch Logs deletion, retention-modification, or deletion-protection-modification permissions.",
+        insufficient_when: "No security_log_group_prefixes are configured and no CloudTrail-linked log group is found, approved_log_admin_principals or min_retention_days is unset (or allow_never_expire is unset while an in-scope log group omits retentionInDays), an IAM policy cannot be parsed, or any CloudWatch Logs, CloudTrail, or IAM call failed or truncated pagination.",
     }],
 );

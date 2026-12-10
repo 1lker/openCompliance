@@ -33,6 +33,7 @@ use super::{
 
 mod account_security_contact;
 mod cloudtrail_log_protection;
+mod cloudwatch_log_group_protection;
 mod essential_eight;
 mod essential_eight_backup_r2;
 mod inspector_hybrid;

@@ -18,13 +18,14 @@ use sqlx::PgConnection;
 use super::{
     essential_eight_constants::{
         AWS_BACKUP_JOB_HISTORY_WINDOW_DAYS, AWS_BACKUP_MAX_RETENTION_DAYS,
-        AWS_S3_OBJECT_LOCK_MAX_RETENTION_DAYS, BACKUP_RESILIENCE_MODES, BackupResilienceMode,
+        AWS_CLOUDWATCH_LOGS_MAX_RETENTION_DAYS, AWS_S3_OBJECT_LOCK_MAX_RETENTION_DAYS, BACKUP_RESILIENCE_MODES, BackupResilienceMode,
         exceeds_days_checked, normalize_token,
     },
     rules::{
         ACCOUNT_SECURITY_CONTACT, BACKUP_PLAN_COVERAGE_AND_JOBS, BACKUP_RESTORE_TESTING, BACKUP_VAULT_ACCESS_CONTROLS,
         BACKUP_VAULT_LOCK_IMMUTABILITY, BACKUP_VAULT_SECURITY_AND_RESILIENCE, CLOUDTRAIL_LOG_PROTECTION,
-        CLOUDWATCH_APP_CONTROL_EVENT_LOGGING, INSPECTOR_SCANNING_COVERAGE,
+        CLOUDWATCH_APP_CONTROL_EVENT_LOGGING, CLOUDWATCH_LOG_GROUP_PROTECTION,
+        INSPECTOR_SCANNING_COVERAGE,
         S3_OBJECT_LOCK_COMPLIANCE,
         SSM_APP_CONTROL_COMPLIANCE, SSM_OS_RELEASE_CURRENCY, SSM_OS_VERSION_AND_EOL,
     },
@@ -300,6 +301,16 @@ pub(crate) fn email_matches_security_contact_allowlist(email: &str, allowlist: &
 /// `logGroupNamePattern` `[\.\-_/#A-Za-z0-9]+`.
 ///
 
+/// Source: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_CreateLogGroup.html
+pub fn valid_cw_log_group_name_or_prefix(value: &str) -> bool {
+    (1..=512).contains(&value.len())
+        && value.bytes().all(|b| {
+            b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'/' | b'#')
+        })
+}
+
+/// Validates a CloudWatch Logs subscription filter destination ARN or ARN prefix ending in `*`:
+
 // ---------------------------------------------------------------------------
 // Parameter definitions (all default: None)
 // ---------------------------------------------------------------------------
@@ -493,6 +504,51 @@ pub const CLOUDTRAIL_MIN_RETENTION_DAYS: Parameter = Parameter {
 };
 
 
+pub const CW_SECURITY_LOG_GROUP_PREFIXES: Parameter = Parameter {
+    key: "security_log_group_prefixes",
+    label: "Security log group prefixes",
+    description: "CloudWatch Logs group names or prefixes to evaluate alongside CloudTrail-linked log groups. Leave unset or confirm none to evaluate CloudTrail-linked log groups only.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_cw_log_group_name_or_prefix,
+    name_hint: "CloudWatch log group name or prefix (1 to 512 chars: letters, digits, ., -, _, /, #)",
+    ignore_case: false,
+};
+
+pub const CW_LOG_GROUP_MIN_RETENTION_DAYS: Parameter = Parameter {
+    key: "min_retention_days",
+    label: "Minimum CloudWatch log retention",
+    description: "Minimum retention period in days required for in-scope security CloudWatch log groups (1 to 3653 days).",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::valid_days_in_range::<1, AWS_CLOUDWATCH_LOGS_MAX_RETENTION_DAYS>,
+    name_hint: "1 to 3653 days (CloudWatch Logs retentionInDays limit)",
+    ignore_case: false,
+};
+
+pub const CW_LOG_GROUP_ALLOW_NEVER_EXPIRE: Parameter = Parameter {
+    key: "allow_never_expire",
+    label: "Allow never-expire retention",
+    description: "Whether CloudWatch log groups with no retention policy set (Never Expire) satisfy the minimum retention requirement (true or false).",
+    kind: Kind::Label,
+    default: None,
+    valid_name: test_settings::valid_bool_label,
+    name_hint: "true or false",
+    ignore_case: true,
+};
+
+pub const CW_APPROVED_LOG_ADMIN_PRINCIPALS: Parameter = Parameter {
+    key: "approved_log_admin_principals",
+    label: "Approved log admin principals",
+    description: "AWS IAM principal ARNs or names approved to delete CloudWatch log groups or lower their retention or deletion protection. Confirm none if zero principals are approved.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_aws_iam_principal,
+    name_hint: "AWS IAM principal ARN or name (1 to 2048 chars, no whitespace)",
+    ignore_case: true,
+};
+
+
 pub const REQUIRE_EC2_HYBRID_DISCOVERY: Parameter = Parameter {
     key: "require_ec2_hybrid_discovery",
     label: "Require EC2 hybrid discovery",
@@ -576,6 +632,17 @@ pub const CLOUDTRAIL_LOG_PROTECTION_PARAMS: RuleParameters = RuleParameters {
 };
 
 
+pub const CW_LOG_GROUP_PROTECTION_PARAMS: RuleParameters = RuleParameters {
+    rule_id: CLOUDWATCH_LOG_GROUP_PROTECTION.id,
+    parameters: &[
+        CW_SECURITY_LOG_GROUP_PREFIXES,
+        CW_LOG_GROUP_MIN_RETENTION_DAYS,
+        CW_LOG_GROUP_ALLOW_NEVER_EXPIRE,
+        CW_APPROVED_LOG_ADMIN_PRINCIPALS,
+    ],
+};
+
+
 pub const INSPECTOR_SCANNING_COVERAGE_PARAMS: RuleParameters = RuleParameters {
     rule_id: INSPECTOR_SCANNING_COVERAGE.id,
     parameters: &[REQUIRE_EC2_HYBRID_DISCOVERY],
@@ -588,7 +655,7 @@ pub const S3_OBJECT_LOCK_PARAMS: RuleParameters = RuleParameters {
 };
 
 /// Parameter definitions for all ten parameterized AWS Essential Eight rules.
-pub const PARAMETERS: [RuleParameters; 13] = [
+pub const PARAMETERS: [RuleParameters; 14] = [
     BACKUP_VAULT_ACCESS_PARAMS,
     INSPECTOR_SCANNING_COVERAGE_PARAMS,
     SSM_APP_CONTROL_PARAMS,
@@ -602,6 +669,7 @@ pub const PARAMETERS: [RuleParameters; 13] = [
     S3_OBJECT_LOCK_PARAMS,
     ACCOUNT_SECURITY_CONTACT_PARAMS,
     CLOUDTRAIL_LOG_PROTECTION_PARAMS,
+    CW_LOG_GROUP_PROTECTION_PARAMS,
 ];
 
 /// Input control metadata, provider-documented numeric bounds, and allowed options for
@@ -724,10 +792,31 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
             options: &[],
         },
     },
+    RuleParameterInput {
+        rule_id: CLOUDWATCH_LOG_GROUP_PROTECTION.id,
+        key: CW_LOG_GROUP_MIN_RETENTION_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(AWS_CLOUDWATCH_LOGS_MAX_RETENTION_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: CLOUDWATCH_LOG_GROUP_PROTECTION.id,
+        key: CW_LOG_GROUP_ALLOW_NEVER_EXPIRE.key,
+        input: ParameterInput {
+            control: Control::Boolean,
+            bounds: None,
+            options: &[],
+        },
+    },
 ];
 
 /// Offline replay judges for all ten judged AWS Essential Eight rules.
-pub const JUDGES: [Judge; 13] = [
+pub const JUDGES: [Judge; 14] = [
     Judge {
         rule_id: BACKUP_VAULT_ACCESS_CONTROLS.id,
         rule_version: BACKUP_VAULT_ACCESS_CONTROLS.version,
@@ -793,6 +882,11 @@ pub const JUDGES: [Judge; 13] = [
         rule_version: CLOUDTRAIL_LOG_PROTECTION.version,
         judge: judge_cloudtrail_log_protection,
     },
+    Judge {
+        rule_id: CLOUDWATCH_LOG_GROUP_PROTECTION.id,
+        rule_version: CLOUDWATCH_LOG_GROUP_PROTECTION.version,
+        judge: judge_cw_log_group_protection,
+    },
 ];
 
 // ---------------------------------------------------------------------------
@@ -815,6 +909,7 @@ pub(crate) struct EssentialEightSettings {
     pub(crate) s3_object_lock: Settings,
     pub(crate) account_security_contact: Settings,
     pub(crate) cloudtrail_log_protection: Settings,
+    pub(crate) cw_log_group_protection: Settings,
 }
 
 impl EssentialEightSettings {
@@ -840,6 +935,9 @@ impl EssentialEightSettings {
             ),
             cloudtrail_log_protection: Settings::defaults(
                 CLOUDTRAIL_LOG_PROTECTION_PARAMS.parameters,
+            ),
+            cw_log_group_protection: Settings::defaults(
+                CW_LOG_GROUP_PROTECTION_PARAMS.parameters,
             ),
         }
     }
@@ -925,6 +1023,12 @@ impl EssentialEightSettings {
                 &CLOUDTRAIL_LOG_PROTECTION_PARAMS,
             )
             .await?,
+            cw_log_group_protection: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &CW_LOG_GROUP_PROTECTION_PARAMS,
+            )
+            .await?,
         })
     }
 
@@ -949,6 +1053,7 @@ impl EssentialEightSettings {
             id if id == S3_OBJECT_LOCK_COMPLIANCE.id => Some(&self.s3_object_lock),
             id if id == ACCOUNT_SECURITY_CONTACT.id => Some(&self.account_security_contact),
             id if id == CLOUDTRAIL_LOG_PROTECTION.id => Some(&self.cloudtrail_log_protection),
+            id if id == CLOUDWATCH_LOG_GROUP_PROTECTION.id => Some(&self.cw_log_group_protection),
             _ => None,
         }
     }
@@ -1204,6 +1309,63 @@ impl EssentialEightSettings {
             CLOUDTRAIL_LOG_PROTECTION_PARAMS.parameters,
             CLOUDTRAIL_MIN_RETENTION_DAYS.key,
             SettingValue::Days { days },
+        );
+        self
+    }
+
+
+    #[cfg(test)]
+    pub(crate) fn with_cw_security_log_group_prefixes(mut self, prefixes: &[&str]) -> Self {
+        self.cw_log_group_protection = self.cw_log_group_protection.with_for(
+            CW_LOG_GROUP_PROTECTION_PARAMS.parameters,
+            CW_SECURITY_LOG_GROUP_PREFIXES.key,
+            SettingValue::Names {
+                names: prefixes.iter().map(|s| (*s).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_cw_log_group_min_retention_days(mut self, days: u16) -> Self {
+        self.cw_log_group_protection = self.cw_log_group_protection.with_for(
+            CW_LOG_GROUP_PROTECTION_PARAMS.parameters,
+            CW_LOG_GROUP_MIN_RETENTION_DAYS.key,
+            SettingValue::Days { days },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_cw_log_group_allow_never_expire(mut self, allow: bool) -> Self {
+        self.cw_log_group_protection = self.cw_log_group_protection.with_for(
+            CW_LOG_GROUP_PROTECTION_PARAMS.parameters,
+            CW_LOG_GROUP_ALLOW_NEVER_EXPIRE.key,
+            SettingValue::Label {
+                label: if allow { "true" } else { "false" }.to_owned(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_cw_log_admin_principals(mut self, principals: &[&str]) -> Self {
+        self.cw_log_group_protection = self.cw_log_group_protection.with_for(
+            CW_LOG_GROUP_PROTECTION_PARAMS.parameters,
+            CW_APPROVED_LOG_ADMIN_PRINCIPALS.key,
+            SettingValue::Names {
+                names: principals.iter().map(|s| (*s).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_no_cw_log_admin_principals(mut self) -> Self {
+        self.cw_log_group_protection = self.cw_log_group_protection.with_for(
+            CW_LOG_GROUP_PROTECTION_PARAMS.parameters,
+            CW_APPROVED_LOG_ADMIN_PRINCIPALS.key,
+            SettingValue::Names { names: Vec::new() },
         );
         self
     }
@@ -2946,5 +3108,147 @@ fn judge_cloudtrail_log_protection(judged: &Judged<'_>) -> Option<Outcome> {
         JudgedPayload::Evaluated(inputs) => inputs
             .consistent()
             .then(|| cloudtrail_log_protection_outcome(&inputs, &judged.settings)),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 12. aws-cloudwatch-log-group-protection@1 (IAN-497)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct CloudWatchLogGroupProtectionInputs {
+    pub(crate) account_id: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) queried_prefixes: Vec<String>,
+    pub(crate) has_cloudtrail_linked_groups: bool,
+    pub(crate) region_count: usize,
+    pub(crate) in_scope_group_count: usize,
+    pub(crate) any_list_error: bool,
+    pub(crate) any_unproven: bool,
+    pub(crate) unprotected_groups: usize,
+    pub(crate) never_expire_groups: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) min_finite_retention_days: Option<i64>,
+    pub(crate) iam_read: bool,
+    pub(crate) any_iam_policy_unread: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) iam_holders: Vec<RecordedIamLogHolder>,
+}
+
+impl CloudWatchLogGroupProtectionInputs {
+    fn consistent(&self, settings: &Settings) -> bool {
+        let expected_prefixes = settings
+            .names(CW_SECURITY_LOG_GROUP_PREFIXES.key)
+            .unwrap_or_default();
+        if self.queried_prefixes != expected_prefixes {
+            return false;
+        }
+        if self.account_id.len() != 12 || !self.account_id.bytes().all(|b| b.is_ascii_digit()) {
+            return false;
+        }
+        if !self.iam_read && (!self.iam_holders.is_empty() || self.any_iam_policy_unread) {
+            return false;
+        }
+        for holder in &self.iam_holders {
+            if !matches!(holder.kind.as_str(), "user" | "role") || holder.name.is_empty() {
+                return false;
+            }
+        }
+        if self.unprotected_groups > self.in_scope_group_count
+            || self.never_expire_groups > self.in_scope_group_count
+        {
+            return false;
+        }
+        if let Some(days) = self.min_finite_retention_days
+            && days <= 0
+        {
+            return false;
+        }
+        if self.in_scope_group_count == 0 && self.min_finite_retention_days.is_some() {
+            return false;
+        }
+        true
+    }
+}
+
+pub(crate) fn cw_log_group_protection_outcome(
+    inputs: &CloudWatchLogGroupProtectionInputs,
+    settings: &Settings,
+) -> Outcome {
+    let mut any_fail = inputs.unprotected_groups > 0;
+    let mut any_unproven = inputs.region_count == 0
+        || inputs.any_list_error
+        || inputs.any_unproven
+        || inputs.in_scope_group_count == 0;
+
+    let min_days = settings.days(CW_LOG_GROUP_MIN_RETENTION_DAYS.key);
+    match (min_days, inputs.min_finite_retention_days) {
+        (Some(min_d), Some(actual)) if actual < i64::from(min_d) => any_fail = true,
+        (None, _) => any_unproven = true,
+        _ => {}
+    }
+
+    if inputs.never_expire_groups > 0 {
+        match test_settings::parse_bool_setting(settings, CW_LOG_GROUP_ALLOW_NEVER_EXPIRE.key) {
+            Some(true) => {}
+            Some(false) => any_fail = true,
+            None => any_unproven = true,
+        }
+    }
+
+    match settings.names(CW_APPROVED_LOG_ADMIN_PRINCIPALS.key) {
+        None => any_unproven = true,
+        Some(approved_list) => {
+            let approved: BTreeSet<String> = approved_list
+                .into_iter()
+                .map(|p| normalize_token(&p))
+                .filter(|p| !p.is_empty())
+                .collect();
+            if !inputs.iam_read || inputs.any_iam_policy_unread {
+                any_unproven = true;
+            }
+            if inputs.iam_read {
+                for holder in &inputs.iam_holders {
+                    if !iam_principal_is_approved(
+                        &holder.kind,
+                        &holder.name,
+                        &inputs.account_id,
+                        &approved,
+                    ) {
+                        any_fail = true;
+                    }
+                }
+            }
+        }
+    }
+
+    if any_fail {
+        Outcome::Failed
+    } else if any_unproven {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_cw_log_group_protection(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged
+        .settings
+        .conforms(CW_LOG_GROUP_PROTECTION_PARAMS.parameters)
+    {
+        return None;
+    }
+    match serde_json::from_value::<JudgedPayload<CloudWatchLogGroupProtectionInputs>>(
+        judged.judged.clone(),
+    )
+    .ok()?
+    {
+        JudgedPayload::Unreadable { call } => {
+            (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
+        }
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent(&judged.settings)
+            .then(|| cw_log_group_protection_outcome(&inputs, &judged.settings)),
     }
 }

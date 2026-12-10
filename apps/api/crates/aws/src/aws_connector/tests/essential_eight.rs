@@ -87,6 +87,10 @@ pub(super) fn healthy_settings() -> EssentialEightSettings {
         .with_s3_object_lock_min_retention_days(30)
         .with_cloudtrail_log_admin_principals(&[&admin_arn])
         .with_cloudtrail_min_retention_days(90)
+        .with_cw_security_log_group_prefixes(&[super::CLOUDTRAIL_LOG_GROUP])
+        .with_cw_log_group_min_retention_days(90)
+        .with_cw_log_group_allow_never_expire(false)
+        .with_cw_log_admin_principals(&[&admin_arn])
 }
 
 async fn evaluated_with(
@@ -415,10 +419,25 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
     );
     fake.log_groups.insert(
         (r.clone(), None),
-        page(vec![LogGroup {
-            name: CW_LOG_GROUP.to_owned(),
-            retention_days: Some(90),
-        }]),
+        page(vec![
+            LogGroup {
+                name: CW_LOG_GROUP.to_owned(),
+                arn: Some(format!("arn:aws:logs:{r}:{ACCOUNT}:log-group:{CW_LOG_GROUP}:*")),
+                retention_days: Some(90),
+                deletion_protection_enabled: Some(true),
+                kms_key_id: Some(KMS_KEY_ARN.to_owned()),
+            },
+            LogGroup {
+                name: super::CLOUDTRAIL_LOG_GROUP.to_owned(),
+                arn: Some(format!(
+                    "arn:aws:logs:{r}:{ACCOUNT}:log-group:{}:*",
+                    super::CLOUDTRAIL_LOG_GROUP
+                )),
+                retention_days: Some(90),
+                deletion_protection_enabled: Some(true),
+                kms_key_id: Some(KMS_KEY_ARN.to_owned()),
+            },
+        ]),
     );
     fake.has_log_events.insert(
         (r.clone(), CW_LOG_GROUP.to_owned(), None),
@@ -1187,7 +1206,7 @@ fn removed_essential_eight_env_vars_are_ignored_while_baseline_password_policy_e
 
 #[test]
 fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
-    assert_eq!(rules::ALL.len(), 58);
+    assert_eq!(rules::ALL.len(), 59);
     let v1_only = [
         rules::CATALOG_INSPECTOR_VULNERABILITY_SLA,
         rules::CATALOG_SSM_WINDOWS_FEATURE_INVENTORY,
@@ -1195,6 +1214,7 @@ fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
         rules::CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
         rules::CATALOG_ACCOUNT_SECURITY_CONTACT,
         rules::CATALOG_CLOUDTRAIL_LOG_PROTECTION,
+        rules::CATALOG_CLOUDWATCH_LOG_GROUP_PROTECTION,
     ];
     let parameterized = [
         rules::CATALOG_BACKUP_VAULT_ACCESS_CONTROLS,
@@ -1258,8 +1278,8 @@ fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
     }
 
     assert_eq!(replayable_v1_rules().len(), 10);
-    assert_eq!(rule_parameters().len(), 13);
-    assert_eq!(replay_judges().len(), 13);
+    assert_eq!(rule_parameters().len(), 14);
+    assert_eq!(replay_judges().len(), 14);
     for exported in parameterized {
         assert!(
             replayable_v1_rules()
@@ -3024,7 +3044,12 @@ async fn cloudwatch_app_control_logging_checks_channels_retention_and_opt_in_per
         (US.to_owned(), None),
         page(vec![LogGroup {
             name: CW_LOG_GROUP.to_owned(),
+            arn: Some(format!(
+                "arn:aws:logs:{US}:{ACCOUNT}:log-group:{CW_LOG_GROUP}:*"
+            )),
             retention_days: None,
+            deletion_protection_enabled: Some(true),
+            kms_key_id: Some(KMS_KEY_ARN.to_owned()),
         }]),
     );
     assert_eq!(
@@ -3995,6 +4020,7 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
         rules::S3_OBJECT_LOCK_COMPLIANCE,
         rules::ACCOUNT_SECURITY_CONTACT,
         rules::CLOUDTRAIL_LOG_PROTECTION,
+        rules::CLOUDWATCH_LOG_GROUP_PROTECTION,
     ];
     let region_list = regions();
     let healthy_cfg = healthy_settings();

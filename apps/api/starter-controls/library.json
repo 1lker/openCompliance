@@ -5544,6 +5544,7 @@
         "aws-securityhub-enabled@1",
         "google-cloud.cloud-logging-app-control-events@2",
         "aws-cloudwatch-app-control-event-logging@2",
+        "aws-cloudwatch-log-group-protection@1",
         "azure-monitor-dcr-windows-event-logging@1",
         "google-cloud.audit-logs-data-access@1",
         "azure-sql-auditing-enabled@1",
@@ -7119,6 +7120,7 @@
       "reviewInterval": "yearly",
       "connectorTests": [
         "aws-cloudtrail-log-protection@1",
+        "aws-cloudwatch-log-group-protection@1",
         "vercel-audit-log-drain-enabled-and-healthy@1",
         "heroku-enterprise-audit-archives-retained@1",
         "digitalocean-log-export-configured@2",

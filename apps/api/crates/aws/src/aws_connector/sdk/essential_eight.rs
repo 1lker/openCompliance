@@ -992,9 +992,19 @@ fn parse_log_groups_page(body: &Value) -> Result<Page<LogGroup>, CallError> {
             }
             _ => return Err(CallError::Unavailable),
         };
+        let arn = json_str(group.get("logGroupArn")).or_else(|| json_str(group.get("arn")));
+        let deletion_protection_enabled = match group.get("deletionProtectionEnabled") {
+            None | Some(Value::Null) => None,
+            Some(Value::Bool(enabled)) => Some(*enabled),
+            _ => return Err(CallError::Unavailable),
+        };
+        let kms_key_id = json_str(group.get("kmsKeyId"));
         items.push(LogGroup {
             name,
             retention_days,
+            arn,
+            deletion_protection_enabled,
+            kms_key_id,
         });
     }
     Ok(Page {
@@ -1650,10 +1660,43 @@ mod tests {
         assert_eq!(cfg_omitted.ec2_scan_mode_status, None);
 
         let groups = parse_log_groups_page(&json!({
-            "logGroups": [{ "logGroupName": "/aws/appcontrol", "retentionInDays": 90 }]
+            "logGroups": [
+                {
+                    "logGroupName": "/aws/appcontrol",
+                    "logGroupArn": "arn:aws:logs:us-east-1:111122223333:log-group:/aws/appcontrol",
+                    "retentionInDays": 90,
+                    "deletionProtectionEnabled": true,
+                    "kmsKeyId": "arn:aws:kms:us-east-1:111122223333:key/abc"
+                },
+                {
+                    "logGroupName": "/aws/legacy",
+                    "arn": "arn:aws:logs:us-east-1:111122223333:log-group:/aws/legacy:*"
+                }
+            ]
         }))
         .unwrap();
         assert_eq!(groups.items[0].retention_days, Some(90));
+        assert_eq!(
+            groups.items[0].arn.as_deref(),
+            Some("arn:aws:logs:us-east-1:111122223333:log-group:/aws/appcontrol")
+        );
+        assert_eq!(groups.items[0].deletion_protection_enabled, Some(true));
+        assert_eq!(
+            groups.items[0].kms_key_id.as_deref(),
+            Some("arn:aws:kms:us-east-1:111122223333:key/abc")
+        );
+        assert_eq!(
+            groups.items[1].arn.as_deref(),
+            Some("arn:aws:logs:us-east-1:111122223333:log-group:/aws/legacy:*")
+        );
+        assert_eq!(groups.items[1].deletion_protection_enabled, None);
+        assert_eq!(groups.items[1].kms_key_id, None);
+        assert_eq!(
+            parse_log_groups_page(&json!({
+                "logGroups": [{ "logGroupName": "/aws/bad", "deletionProtectionEnabled": "true" }]
+            })),
+            Err(CallError::Unavailable)
+        );
         assert_eq!(
             parse_log_groups_page(&json!({})),
             Err(CallError::Unavailable)
