@@ -428,14 +428,25 @@ test.describe("scope entry record filter bounds, validation, abort, and security
         });
       }
       if (mode === "short-page-with-cursor") {
+        if (before === null) {
+          return route.fulfill({
+            json: {
+              access: operator,
+              entries: [
+                { id: "133", kind: "system", name: "Short Page Alpha", status: "active" },
+                { id: "132", kind: "system", name: "Short Page Beta", status: "retired" },
+              ],
+              nextBefore: "132",
+            },
+          });
+        }
         return route.fulfill({
           json: {
             access: operator,
             entries: [
-              { id: "133", kind: "system", name: "Short Page Alpha", status: "active" },
-              { id: "132", kind: "system", name: "Short Page Beta", status: "retired" },
+              { id: "131", kind: "system", name: "Short Page Gamma", status: "active" },
             ],
-            nextBefore: "132",
+            nextBefore: null,
           },
         });
       }
@@ -507,12 +518,14 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     );
     await retry.click();
     await shortPageResponse;
-    await expect.poll(() => scopeRequests.length).toBe(6);
+    await expect(retry).toBeVisible();
     await expect(retry).toBeEnabled();
     await expect(recordPicker).toHaveAttribute("aria-invalid", "true");
     await recordPicker.click();
     await expect(page.getByRole("option", { name: "Short Page Alpha", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("option", { name: "Short Page Gamma", exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
+    expect(scopeRequests).toHaveLength(6);
 
     // 5. An invalid entry status fails closed instead of showing up as active.
     mode = "invalid-status";
@@ -522,12 +535,13 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     );
     await retry.click();
     await invalidStatusResponse;
-    await expect.poll(() => scopeRequests.length).toBe(7);
+    await expect(retry).toBeVisible();
     await expect(retry).toBeEnabled();
     await expect(recordPicker).toHaveAttribute("aria-invalid", "true");
     await recordPicker.click();
     await expect(page.getByRole("option", { name: "Unknown Status Scope", exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
+    expect(scopeRequests).toHaveLength(7);
 
     // 6. Retry succeeds once the server returns valid pages with known ScopeStatus values.
     mode = "healthy";
