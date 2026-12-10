@@ -1,10 +1,13 @@
-//! `aws-guardduty-runtime-and-server-coverage` (IAN-499, `ISM-1906` and `ISM-1907`).
+//! `aws-guardduty-runtime-and-server-coverage` (`ISM-1906` and `ISM-1907`).
 //!
 //! Verifies per selected AWS Region that an `ENABLED` Amazon GuardDuty detector activates
-//! `FLOW_LOGS`, `DNS_LOGS`, and `RUNTIME_MONITORING` (plus `EC2_AGENT_MANAGEMENT` whenever
-//! EC2 instances run in the Region) and that `guardduty:ListCoverage` reports `HEALTHY`
-//! coverage across every running internet-facing (`ISM-1906`) and non-internet-facing
-//! (`ISM-1907`) EC2 instance and every covered EKS/ECS cluster.
+//! `FLOW_LOGS`, `DNS_LOGS`, and `RUNTIME_MONITORING` (plus automated agent management matching
+//! the Region's workloads: `EC2_AGENT_MANAGEMENT` for running EC2 instances,
+//! `EKS_ADDON_MANAGEMENT` for EKS clusters, and `ECS_FARGATE_AGENT_MANAGEMENT` for Fargate ECS
+//! clusters) whenever EC2, EKS, or ECS workloads exist in the Region, and that
+//! `guardduty:ListCoverage` reports `HEALTHY` coverage across every running internet-facing
+//! (`ISM-1906`) and non-internet-facing (`ISM-1907`) EC2 instance and every covered EKS/ECS
+//! cluster.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,7 +15,7 @@ use chrono::SecondsFormat;
 use tokio::time::Instant;
 
 use super::{
-    Ec2Exposure, Evaluation, Gap, RegionVerdict, RegionalGuardDutyDetectors, all_pages, by,
+    Ec2Exposure, Evaluation, Gap, RegionVerdict, RegionalGuardDutyState, all_pages, by,
     classify_ec2_exposure, count_running_ec2_by_exposure, essential_eight::RegionalEc2, regional,
 };
 use crate::aws_connector::{
@@ -30,6 +33,8 @@ const GUARDDUTY_LIST_COVERAGE_CALL: &str = "GuardDuty ListCoverage";
 
 const REQUIRED_DETECTOR_FEATURES: &[&str] = &["FLOW_LOGS", "DNS_LOGS", "RUNTIME_MONITORING"];
 const EC2_AGENT_MANAGEMENT_CONFIG: &str = "EC2_AGENT_MANAGEMENT";
+const EKS_ADDON_MANAGEMENT_CONFIG: &str = "EKS_ADDON_MANAGEMENT";
+const ECS_FARGATE_AGENT_MANAGEMENT_CONFIG: &str = "ECS_FARGATE_AGENT_MANAGEMENT";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum FeatureState {
@@ -106,11 +111,81 @@ fn feature_state(detector: &GuardDutyDetector, feature_name: &str) -> FeatureSta
     }
 }
 
-fn ec2_agent_management_state(detector: &GuardDutyDetector) -> FeatureState {
+#[derive(Clone, Copy, Debug)]
+struct DetectorWorkloadScope {
+    running_ec2_count: Option<usize>,
+    has_eks: bool,
+    has_ecs_any: bool,
+    has_ecs_fargate: bool,
+    coverage_read_succeeded: bool,
+}
+
+impl DetectorWorkloadScope {
+    fn has_running_ec2(self) -> bool {
+        self.running_ec2_count.is_some_and(|n| n > 0)
+    }
+
+    fn has_confirmed_workloads(self) -> bool {
+        self.has_running_ec2() || self.has_eks || self.has_ecs_any
+    }
+
+    fn confirmed_zero_workloads(self) -> bool {
+        self.running_ec2_count == Some(0)
+            && !self.has_eks
+            && !self.has_ecs_any
+            && self.coverage_read_succeeded
+    }
+}
+
+struct FeatureEvalOut<'a> {
+    summary_parts: Vec<String>,
+    failures: &'a mut Vec<String>,
+    unproven: &'a mut Vec<String>,
+}
+
+impl FeatureEvalOut<'_> {
+    fn check_runtime_additional_config(
+        &mut self,
+        detector: &GuardDutyDetector,
+        config_name: &str,
+        required: bool,
+        workload_phrase: &str,
+        always_in_summary: bool,
+    ) {
+        let state = runtime_additional_config_state(detector, config_name);
+        if always_in_summary || required || state != FeatureState::Disabled {
+            let entry = format!("{config_name}={}", state.display_label());
+            self.summary_parts.push(entry);
+        }
+        if !required {
+            return;
+        }
+        match state {
+            FeatureState::Enabled => {}
+            FeatureState::Disabled => self.failures.push(format!(
+                "GuardDuty detector {} has RUNTIME_MONITORING additional configuration {config_name} disabled while {workload_phrase}.",
+                detector.id
+            )),
+            FeatureState::Missing => self.unproven.push(format!(
+                "GuardDuty detector {} omitted status for {config_name}.",
+                detector.id
+            )),
+            FeatureState::Unknown(raw) => self.unproven.push(format!(
+                "GuardDuty detector {} reported unrecognized status {raw} for {config_name}.",
+                detector.id
+            )),
+        }
+    }
+}
+
+fn runtime_additional_config_state(
+    detector: &GuardDutyDetector,
+    config_name: &str,
+) -> FeatureState {
     let Some(runtime) = find_feature(detector, "RUNTIME_MONITORING") else {
         return FeatureState::Disabled;
     };
-    let target = normalize_token(EC2_AGENT_MANAGEMENT_CONFIG);
+    let target = normalize_token(config_name);
     match runtime
         .additional_configuration
         .iter()
@@ -123,6 +198,14 @@ fn ec2_agent_management_state(detector: &GuardDutyDetector) -> FeatureState {
 
 fn format_coverage_metadata(res: &GuardDutyCoverageResource) -> String {
     let mut parts = Vec::new();
+    if res.ecs_is_fargate
+        && res
+            .resource_type
+            .as_deref()
+            .is_some_and(|t| t.trim().eq_ignore_ascii_case("ecs"))
+    {
+        parts.push("launchType=Fargate".to_owned());
+    }
     if let Some(version) = res
         .agent_version
         .as_deref()
@@ -152,64 +235,132 @@ fn format_coverage_metadata(res: &GuardDutyCoverageResource) -> String {
     }
 }
 
-fn evaluate_detector_features(
-    detector: &GuardDutyDetector,
-    running_ec2_count: Option<usize>,
+fn record_cluster_coverage(
+    kind: &str,
+    res: &GuardDutyCoverageResource,
     failures: &mut Vec<String>,
     unproven: &mut Vec<String>,
-) -> String {
-    let mut summary_parts = Vec::with_capacity(4);
+    info: &mut Vec<String>,
+) {
+    let meta = format_coverage_metadata(res);
+    match classify_coverage_health(res.coverage_status.as_deref()) {
+        CoverageHealth::Healthy => {
+            info.push(format!(
+                "{kind} cluster {}: coverageStatus=HEALTHY{meta}.",
+                res.resource_id
+            ));
+        }
+        CoverageHealth::Unhealthy => {
+            failures.push(format!(
+                "{kind} cluster {} reports GuardDuty coverageStatus=UNHEALTHY{meta}.",
+                res.resource_id
+            ));
+        }
+        CoverageHealth::Unknown => {
+            let raw = res
+                .coverage_status
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("omitted");
+            unproven.push(format!(
+                "{kind} cluster {} reported unrecognized or missing GuardDuty coverageStatus ({raw}){meta}.",
+                res.resource_id
+            ));
+        }
+    }
+}
 
+fn format_detector_feature_summary(detector: &GuardDutyDetector) -> String {
+    let mut summary_parts = Vec::with_capacity(6);
     for &feature_name in REQUIRED_DETECTOR_FEATURES {
         let state = feature_state(detector, feature_name);
         summary_parts.push(format!("{feature_name}={}", state.display_label()));
+    }
+    let ec2_state = runtime_additional_config_state(detector, EC2_AGENT_MANAGEMENT_CONFIG);
+    summary_parts.push(format!(
+        "{EC2_AGENT_MANAGEMENT_CONFIG}={}",
+        ec2_state.display_label()
+    ));
+    for config_name in [
+        EKS_ADDON_MANAGEMENT_CONFIG,
+        ECS_FARGATE_AGENT_MANAGEMENT_CONFIG,
+    ] {
+        let state = runtime_additional_config_state(detector, config_name);
+        if state != FeatureState::Disabled {
+            summary_parts.push(format!("{config_name}={}", state.display_label()));
+        }
+    }
+    summary_parts.join(", ")
+}
+
+fn evaluate_detector_features(
+    detector: &GuardDutyDetector,
+    scope: DetectorWorkloadScope,
+    failures: &mut Vec<String>,
+    unproven: &mut Vec<String>,
+) -> String {
+    if !scope.has_confirmed_workloads() {
+        return format_detector_feature_summary(detector);
+    }
+
+    let mut out = FeatureEvalOut {
+        summary_parts: Vec::with_capacity(6),
+        failures,
+        unproven,
+    };
+
+    for &feature_name in REQUIRED_DETECTOR_FEATURES {
+        let state = feature_state(detector, feature_name);
+        let entry = format!("{feature_name}={}", state.display_label());
+        out.summary_parts.push(entry);
         match state {
             FeatureState::Enabled => {}
-            FeatureState::Disabled => failures.push(format!(
+            FeatureState::Disabled => out.failures.push(format!(
                 "GuardDuty detector {} has required feature {feature_name} disabled.",
                 detector.id
             )),
-            FeatureState::Missing => unproven.push(format!(
+            FeatureState::Missing => out.unproven.push(format!(
                 "GuardDuty detector {} omitted status for feature {feature_name}.",
                 detector.id
             )),
-            FeatureState::Unknown(raw) => unproven.push(format!(
+            FeatureState::Unknown(raw) => out.unproven.push(format!(
                 "GuardDuty detector {} reported unrecognized status {raw} for feature {feature_name}.",
                 detector.id
             )),
         }
     }
 
-    let ec2_mgmt = ec2_agent_management_state(detector);
-    summary_parts.push(format!(
-        "{EC2_AGENT_MANAGEMENT_CONFIG}={}",
-        ec2_mgmt.display_label()
-    ));
-    match (running_ec2_count, ec2_mgmt) {
-        (Some(0) | None, _) => {}
-        (Some(_), FeatureState::Enabled) => {}
-        (Some(_), FeatureState::Disabled) => failures.push(format!(
-            "GuardDuty detector {} has RUNTIME_MONITORING additional configuration {EC2_AGENT_MANAGEMENT_CONFIG} disabled while EC2 instances are running.",
-            detector.id
-        )),
-        (Some(_), FeatureState::Missing) => unproven.push(format!(
-            "GuardDuty detector {} omitted status for {EC2_AGENT_MANAGEMENT_CONFIG}.",
-            detector.id
-        )),
-        (Some(_), FeatureState::Unknown(raw)) => unproven.push(format!(
-            "GuardDuty detector {} reported unrecognized status {raw} for {EC2_AGENT_MANAGEMENT_CONFIG}.",
-            detector.id
-        )),
-    }
+    out.check_runtime_additional_config(
+        detector,
+        EC2_AGENT_MANAGEMENT_CONFIG,
+        scope.has_running_ec2(),
+        "EC2 instances are running",
+        true,
+    );
+    out.check_runtime_additional_config(
+        detector,
+        EKS_ADDON_MANAGEMENT_CONFIG,
+        scope.has_eks,
+        "EKS clusters are present",
+        false,
+    );
+    out.check_runtime_additional_config(
+        detector,
+        ECS_FARGATE_AGENT_MANAGEMENT_CONFIG,
+        scope.has_ecs_fargate,
+        "Fargate ECS clusters are present",
+        false,
+    );
 
-    summary_parts.join(", ")
+    out.summary_parts.join(", ")
 }
 
 /// Evaluates `aws-guardduty-runtime-and-server-coverage` across all selected Regions.
 pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
     source: &S,
     ec2_by_region: &RegionalEc2,
-    detectors_by_region: &RegionalGuardDutyDetectors,
+    guardduty_state: &RegionalGuardDutyState,
     deadline: Instant,
 ) -> Evaluation {
     let ec2_map: BTreeMap<&str, &Result<Vec<Ec2Instance>, CallError>> = ec2_by_region
@@ -217,9 +368,9 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
         .map(|(region, res)| (region.as_str(), res))
         .collect();
 
-    let mut verdicts = Vec::with_capacity(detectors_by_region.len());
+    let mut verdicts = Vec::with_capacity(guardduty_state.detectors_by_region.len());
 
-    for (region, detectors_res) in detectors_by_region {
+    for (region, detectors_res) in &guardduty_state.detectors_by_region {
         let detector_ids = match detectors_res {
             Err(error) => {
                 verdicts.push((
@@ -241,19 +392,27 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
             continue;
         }
 
-        let mut enabled_detectors = Vec::new();
+        let mut enabled_detectors: Vec<&GuardDutyDetector> = Vec::new();
         let mut detector_unproven = Vec::new();
         let mut detector_gaps = Vec::new();
         let mut read_any_detector = false;
 
         for detector_id in detector_ids {
-            match by(deadline, source.guardduty_detector(region, detector_id)).await {
-                Err(error) => detector_gaps.push(Gap::call_for(
+            match guardduty_state
+                .detector_details
+                .get(&(region.clone(), detector_id.clone()))
+            {
+                None => detector_gaps.push(Gap::call_for(
                     GUARDDUTY_GET_DETECTOR_CALL,
                     detector_id,
-                    error,
+                    CallError::Unavailable,
                 )),
-                Ok(det) => {
+                Some(Err(error)) => detector_gaps.push(Gap::call_for(
+                    GUARDDUTY_GET_DETECTOR_CALL,
+                    detector_id,
+                    *error,
+                )),
+                Some(Ok(det)) => {
                     read_any_detector = true;
                     match det.status.as_deref().map(normalize_token).as_deref() {
                         Some("enabled") => enabled_detectors.push(det),
@@ -339,17 +498,20 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
 
         let running_ec2_count = ec2_state
             .as_ref()
-            .and_then(|inv| inv.internet_facing.checked_add(inv.non_internet_facing));
+            .map(|inv| inv.internet_facing.saturating_add(inv.non_internet_facing));
 
         // Track EC2 coverage entries aggregated across enabled detectors in this Region.
         let mut ec2_coverage_by_id: BTreeMap<String, Vec<GuardDutyCoverageResource>> =
             BTreeMap::new();
-        let mut coverage_read_succeeded = false;
+        let mut any_coverage_read_succeeded = false;
+        let mut all_coverage_reads_succeeded = true;
 
-        for det in &enabled_detectors {
+        for det in enabled_detectors {
             let mut cluster_count: usize = 0;
-            let feature_summary =
-                evaluate_detector_features(det, running_ec2_count, &mut failures, &mut unproven);
+            let mut det_has_eks = false;
+            let mut det_has_ecs_any = false;
+            let mut det_has_ecs_fargate = false;
+            let mut det_coverage_read_succeeded = false;
 
             match by(
                 deadline,
@@ -358,11 +520,13 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
             .await
             {
                 Err(error) => {
+                    all_coverage_reads_succeeded = false;
                     gaps.push(Gap::call_for(GUARDDUTY_LIST_COVERAGE_CALL, &det.id, error));
                 }
                 Ok(resources) => {
                     read_any = true;
-                    coverage_read_succeeded = true;
+                    det_coverage_read_succeeded = true;
+                    any_coverage_read_succeeded = true;
                     for res in resources {
                         let res_type_norm = res.resource_type.as_deref().map(normalize_token);
                         match res_type_norm.as_deref() {
@@ -377,39 +541,30 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                                 }
                                 ec2_coverage_by_id.entry(norm_id).or_default().push(res);
                             }
-                            Some("eks") | Some("ecs") => {
+                            Some("eks") => {
+                                det_has_eks = true;
                                 cluster_count = cluster_count.saturating_add(1);
-                                let kind = res_type_norm
-                                    .as_deref()
-                                    .unwrap_or_default()
-                                    .to_ascii_uppercase();
-                                let meta = format_coverage_metadata(&res);
-                                match classify_coverage_health(res.coverage_status.as_deref()) {
-                                    CoverageHealth::Healthy => {
-                                        info.push(format!(
-                                            "{kind} cluster {}: coverageStatus=HEALTHY{meta}.",
-                                            res.resource_id
-                                        ));
-                                    }
-                                    CoverageHealth::Unhealthy => {
-                                        failures.push(format!(
-                                            "{kind} cluster {} reports GuardDuty coverageStatus=UNHEALTHY{meta}.",
-                                            res.resource_id
-                                        ));
-                                    }
-                                    CoverageHealth::Unknown => {
-                                        let raw = res
-                                            .coverage_status
-                                            .as_deref()
-                                            .map(str::trim)
-                                            .filter(|s| !s.is_empty())
-                                            .unwrap_or("omitted");
-                                        unproven.push(format!(
-                                            "{kind} cluster {} reported unrecognized or missing GuardDuty coverageStatus ({raw}){meta}.",
-                                            res.resource_id
-                                        ));
-                                    }
+                                record_cluster_coverage(
+                                    "EKS",
+                                    &res,
+                                    &mut failures,
+                                    &mut unproven,
+                                    &mut info,
+                                );
+                            }
+                            Some("ecs") => {
+                                det_has_ecs_any = true;
+                                if res.ecs_is_fargate {
+                                    det_has_ecs_fargate = true;
                                 }
+                                cluster_count = cluster_count.saturating_add(1);
+                                record_cluster_coverage(
+                                    "ECS",
+                                    &res,
+                                    &mut failures,
+                                    &mut unproven,
+                                    &mut info,
+                                );
                             }
                             _ => {
                                 let raw_type = res
@@ -435,6 +590,16 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                 }
             }
 
+            let workload_scope = DetectorWorkloadScope {
+                running_ec2_count,
+                has_eks: det_has_eks,
+                has_ecs_any: det_has_ecs_any,
+                has_ecs_fargate: det_has_ecs_fargate,
+                coverage_read_succeeded: det_coverage_read_succeeded,
+            };
+            let feature_summary =
+                evaluate_detector_features(det, workload_scope, &mut failures, &mut unproven);
+
             let ec2_summary = match &ec2_state {
                 Some(inv) => format!(
                     "running EC2: {} internet-facing (ISM-1906), {} non-internet-facing (ISM-1907)",
@@ -442,24 +607,37 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                 ),
                 None => "running EC2: unread".to_owned(),
             };
-            info.push(format!(
-                "GuardDuty detector {}: {feature_summary}; {ec2_summary}; covered EKS/ECS clusters: {cluster_count}.",
-                det.id
-            ));
+            if workload_scope.has_confirmed_workloads() {
+                info.push(format!(
+                    "GuardDuty detector {}: {feature_summary}; {ec2_summary}; covered EKS/ECS clusters: {cluster_count}.",
+                    det.id
+                ));
+            } else if workload_scope.confirmed_zero_workloads() {
+                info.push(format!(
+                    "GuardDuty detector {}: no running EC2 instances or EKS/ECS clusters in this Region, so runtime and network log feature requirements do not apply ({feature_summary}; {ec2_summary}; covered EKS/ECS clusters: {cluster_count}).",
+                    det.id
+                ));
+            } else {
+                info.push(format!(
+                    "GuardDuty detector {}: {feature_summary}; {ec2_summary}; covered EKS/ECS clusters: {cluster_count}; workload presence was not completely read.",
+                    det.id
+                ));
+            }
         }
 
-        if coverage_read_succeeded {
+        if any_coverage_read_succeeded {
             match &ec2_state {
                 Some(inv) => {
                     for (norm_id, (inst, exposure)) in &inv.running {
                         let exp = exposure_label(*exposure);
                         match ec2_coverage_by_id.get(norm_id) {
-                            None => {
+                            None if all_coverage_reads_succeeded => {
                                 failures.push(format!(
                                     "Running EC2 instance {} ({exp}) is absent from GuardDuty ListCoverage.",
                                     inst.id
                                 ));
                             }
+                            None => {}
                             Some(entries) => {
                                 for entry in entries {
                                     let meta = format_coverage_metadata(entry);

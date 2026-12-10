@@ -1,4 +1,4 @@
-//! Collector and evaluator for `aws-account-security-contact` (IAN-495).
+//! Collector and evaluator for `aws-account-security-contact`.
 //!
 //! Verifies that AWS Account Management has a populated `SECURITY` alternate contact
 //! (`EmailAddress`, `Name`, `PhoneNumber`, `Title`) and, when `approved_security_contacts` is
@@ -16,7 +16,7 @@ use crate::{
         essential_eight_settings::{
             APPROVED_SECURITY_CONTACTS, AccountSecurityContactInputs,
             account_security_contact_outcome, email_matches_security_contact_allowlist,
-            to_judged_value, unreadable_judged, valid_aws_security_contact_entry,
+            is_valid_contact_email, to_judged_value, unreadable_judged,
         },
         rules,
         source::{CallError, Source},
@@ -27,10 +27,6 @@ use crate::{
 
 const CALL: &str = "AWS Account Management GetAlternateContact";
 const SCOPE_NOTE: &str = "Evidences inbound AWS-to-customer security notification routing only, not internal CISO incident reporting under ISM-0123.";
-
-fn is_valid_contact_email(email: &str) -> bool {
-    !email.starts_with('@') && valid_aws_security_contact_entry(email)
-}
 
 fn with_unreadable_judged(mut eval: Evaluation, settings: &Settings) -> Evaluation {
     if let Some(judged) = unreadable_judged(rules::ACCOUNT_SECURITY_CONTACT.id, CALL) {

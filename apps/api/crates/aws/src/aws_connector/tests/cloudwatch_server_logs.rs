@@ -1,13 +1,11 @@
 //! Contract, fixture, pagination, error-classification, parameter-validation, and offline replay
-//! tests for `aws-cloudwatch-server-log-forwarding-and-alerts` (`ISM-1906`, `ISM-1907`, IAN-498).
-
-use chrono::{DateTime, Utc};
+//! tests for `aws-cloudwatch-server-log-forwarding-and-alerts` (`ISM-1906`, `ISM-1907`).
 
 use super::{
     ACCOUNT, AlarmMetricRef, CallError, CloudWatchMetricAlarm, CoverageReason, CoverageState, EU,
     Ec2Instance, EssentialEightSettings, Fake, LogGroup, LogMetricFilter, LogSubscriptionFilter,
-    MetricTransformation, Outcome, Page, PasswordStandard, RuleIdentity, SERVER_LOG_GROUP,
-    SsmAssociation, US, collect, details, healthy, lease, page, regions, replayed, rules,
+    MetricTransformation, Outcome, Page, RuleIdentity, SERVER_LOG_GROUP, SsmAssociation, US,
+    collect, details, eval_rule, healthy, page, regions, replay_eval, replayed, rules,
     settled_with,
 };
 use crate::{
@@ -99,6 +97,7 @@ fn wire_metric_filter_and_alarm(fake: &mut Fake, actions_enabled: Option<bool>, 
                 metric_transformations: vec![MetricTransformation {
                     metric_name: METRIC_NAME.to_owned(),
                     metric_namespace: METRIC_NAMESPACE.to_owned(),
+                    dimension_names: Vec::new(),
                 }],
             }]),
         );
@@ -115,33 +114,11 @@ fn wire_metric_filter_and_alarm(fake: &mut Fake, actions_enabled: Option<bool>, 
                 metrics: vec![AlarmMetricRef {
                     metric_name: METRIC_NAME.to_owned(),
                     namespace: METRIC_NAMESPACE.to_owned(),
+                    dimension_names: Vec::new(),
                 }],
             }]),
         );
     }
-}
-
-async fn evaluate(
-    fake: &Fake,
-    settings: &EssentialEightSettings,
-) -> (collect::Evaluation, DateTime<Utc>) {
-    let (evaluations, finished_at) = collect::run_all(
-        fake,
-        &regions(),
-        &PasswordStandard::default(),
-        settings,
-        &super::identity_center::healthy_settings(),
-        &super::identity_center::healthy_roster(),
-        fake.now_utc,
-        lease(),
-    )
-    .await;
-    let eval = evaluations
-        .into_iter()
-        .find(|(identity, _)| identity.id == RULE.id)
-        .expect("aws-cloudwatch-server-log-forwarding-and-alerts evaluated")
-        .1;
-    (eval, finished_at)
 }
 
 #[tokio::test]
@@ -154,7 +131,7 @@ async fn siem_subscription_filter_exact_and_prefix_pass_and_report_ec2_exposure(
         (Outcome::Passed, CoverageState::Complete, Vec::new())
     );
 
-    let (eval, _) = evaluate(&fake, &settings).await;
+    let (eval, _) = eval_rule(&fake, &settings, RULE).await;
     let text = details(&eval);
     assert!(
         text.contains("1 internet-facing (ISM-1906)")
@@ -196,7 +173,7 @@ async fn metric_filter_alarm_wiring_passes_by_filter_name_alarm_name_and_multi_m
         settled_with(&fake, RULE, &by_filter).await,
         (Outcome::Passed, CoverageState::Complete, Vec::new())
     );
-    let (eval, _) = evaluate(&fake, &by_filter).await;
+    let (eval, _) = eval_rule(&fake, &by_filter, RULE).await;
     let text = details(&eval);
     assert!(
         text.contains(FILTER_NAME)
@@ -218,10 +195,12 @@ async fn metric_filter_alarm_wiring_passes_by_filter_name_alarm_name_and_multi_m
                     AlarmMetricRef {
                         metric_name: "OtherMetric".to_owned(),
                         namespace: "Custom/Other".to_owned(),
+                        dimension_names: Vec::new(),
                     },
                     AlarmMetricRef {
                         metric_name: METRIC_NAME.to_owned(),
                         namespace: METRIC_NAMESPACE.to_owned(),
+                        dimension_names: Vec::new(),
                     },
                 ],
             }]),
@@ -267,7 +246,7 @@ async fn alternate_shipper_and_zero_running_ec2_handle_ssm_manage_agent_correctl
         settled_with(&fake, RULE, &alt_shipper).await,
         (Outcome::Passed, CoverageState::Complete, Vec::new())
     );
-    let (eval, _) = evaluate(&fake, &alt_shipper).await;
+    let (eval, _) = eval_rule(&fake, &alt_shipper, RULE).await;
     assert!(details(&eval).contains("alternate log shipper"));
 
     // With only stopped EC2 instances, ManageAgent is not required even when verify=true.
@@ -364,7 +343,6 @@ async fn missing_log_group_missing_retention_or_unapproved_siem_fails() {
         page(vec![LogSubscriptionFilter {
             filter_name: "other-stream".to_owned(),
             log_group_name: SERVER_LOG_GROUP.to_owned(),
-            filter_pattern: Some(String::new()),
             destination_arn: format!(
                 "arn:aws:firehose:{US}:{ACCOUNT}:deliverystream/unapproved-sink"
             ),
@@ -387,7 +365,7 @@ async fn disabled_empty_or_unlinked_alarm_fails_and_omitted_actions_enabled_is_i
         settled_with(&disabled, RULE, &settings).await,
         (Outcome::Failed, CoverageState::Complete, Vec::new())
     );
-    let (eval, _) = evaluate(&disabled, &settings).await;
+    let (eval, _) = eval_rule(&disabled, &settings, RULE).await;
     assert!(details(&eval).contains("ActionsEnabled=false"));
 
     // Empty AlarmActions -> Failed.
@@ -397,7 +375,7 @@ async fn disabled_empty_or_unlinked_alarm_fails_and_omitted_actions_enabled_is_i
         settled_with(&empty_actions, RULE, &settings).await,
         (Outcome::Failed, CoverageState::Complete, Vec::new())
     );
-    let (eval, _) = evaluate(&empty_actions, &settings).await;
+    let (eval, _) = eval_rule(&empty_actions, &settings, RULE).await;
     assert!(details(&eval).contains("no AlarmActions"));
 
     // Alarm monitors unrelated metric -> Failed.
@@ -413,6 +391,7 @@ async fn disabled_empty_or_unlinked_alarm_fails_and_omitted_actions_enabled_is_i
                 metrics: vec![AlarmMetricRef {
                     metric_name: "CPUUtilization".to_owned(),
                     namespace: "AWS/EC2".to_owned(),
+                    dimension_names: Vec::new(),
                 }],
             }]),
         );
@@ -486,7 +465,7 @@ async fn unset_operator_parameters_yield_insufficient_evidence_and_preserve_real
             vec![CoverageReason::SettingNotSet]
         )
     );
-    let (eval, _) = evaluate(&fake, &unset_all).await;
+    let (eval, _) = eval_rule(&fake, &unset_all, RULE).await;
     assert!(eval.blocking_settings.contains(&SERVER_LOG_GROUPS.key));
     assert!(eval.blocking_settings.contains(&SIEM_DESTINATION_ARNS.key));
     assert!(
@@ -697,7 +676,6 @@ async fn api_errors_403_429_500_and_truncated_or_looping_pagination_never_pass()
             items: vec![LogSubscriptionFilter {
                 filter_name: "siem-forward".to_owned(),
                 log_group_name: SERVER_LOG_GROUP.to_owned(),
-                filter_pattern: Some(String::new()),
                 destination_arn: siem_arn(US),
             }],
             next: Some("page-2".to_owned()),
@@ -767,7 +745,6 @@ async fn multi_page_pagination_succeeds_for_subscription_filters_metric_filters_
         page(vec![LogSubscriptionFilter {
             filter_name: "siem-page-2".to_owned(),
             log_group_name: SERVER_LOG_GROUP.to_owned(),
-            filter_pattern: Some(String::new()),
             destination_arn: siem_arn(US),
         }]),
     );
@@ -799,6 +776,7 @@ async fn multi_page_pagination_succeeds_for_subscription_filters_metric_filters_
             metric_transformations: vec![MetricTransformation {
                 metric_name: METRIC_NAME.to_owned(),
                 metric_namespace: METRIC_NAMESPACE.to_owned(),
+                dimension_names: Vec::new(),
             }],
         }]),
     );
@@ -818,6 +796,7 @@ async fn multi_page_pagination_succeeds_for_subscription_filters_metric_filters_
             metrics: vec![AlarmMetricRef {
                 metric_name: METRIC_NAME.to_owned(),
                 namespace: METRIC_NAMESPACE.to_owned(),
+                dimension_names: Vec::new(),
             }],
         }]),
     );
@@ -893,7 +872,7 @@ async fn receipts_replay_offline_reject_tampering_and_never_leak_credentials_or_
 
     let region_list = regions();
     for (label, fake, cfg, expected_outcome) in cases {
-        let (eval, finished_at) = evaluate(fake, cfg).await;
+        let (eval, finished_at) = eval_rule(fake, cfg, RULE).await;
         assert!(
             eval.facts.iter().all(|f| !f.key.starts_with("setting-")),
             "{label}: evaluation fact keys must not start with setting-"
@@ -916,17 +895,10 @@ async fn receipts_replay_offline_reject_tampering_and_never_leak_credentials_or_
 
         let record = serde_json::to_value(&check).unwrap();
         let serialized = serde_json::to_string(&record).unwrap();
-        for forbidden in [
-            "AWS_SECRET_ACCESS_KEY",
-            "x-amz-security-token",
-            "Signature=",
-            "FilterLogEvents",
-        ] {
-            assert!(
-                !serialized.contains(forbidden),
-                "{label}: receipt must not contain {forbidden}"
-            );
-        }
+        assert!(
+            !serialized.contains("FilterLogEvents"),
+            "{label}: receipt must never invoke or reference FilterLogEvents"
+        );
 
         let verified = replayed(record.clone(), RULE.check_prefix).unwrap();
         assert_eq!(verified.outcome, expected_outcome, "{label}");
@@ -1032,14 +1004,436 @@ fn parameter_validators_enforce_aws_bounds_and_arn_structure() {
         "arn:aws:firehose:us-east-1:111122223333:deliverystream/siem?q=1"
     ));
 
-    // Metric filter and CloudWatch alarm names.
+    // Metric filter and CloudWatch alarm names (1..=512 trimmed non-control chars; `:` and `*`
+    // are legal CloudWatch alarm name characters).
     assert!(valid_cw_filter_or_alarm_name("UnauthorizedServerEvents"));
     assert!(valid_cw_filter_or_alarm_name(
         "High Auth Failure Rate (EC2)"
     ));
+    assert!(valid_cw_filter_or_alarm_name("prod:ssh-brute-force"));
+    assert!(valid_cw_filter_or_alarm_name("cis:root*login"));
+    assert!(valid_cw_filter_or_alarm_name(&"x".repeat(512)));
     assert!(!valid_cw_filter_or_alarm_name(""));
-    assert!(!valid_cw_filter_or_alarm_name("bad:colon"));
-    assert!(!valid_cw_filter_or_alarm_name("bad*wildcard"));
+    assert!(!valid_cw_filter_or_alarm_name(" leading-space"));
+    assert!(!valid_cw_filter_or_alarm_name("trailing-space "));
     assert!(!valid_cw_filter_or_alarm_name("bad\nnewline"));
+    assert!(!valid_cw_filter_or_alarm_name("bad\x00nul"));
     assert!(!valid_cw_filter_or_alarm_name(&"x".repeat(513)));
+}
+
+#[tokio::test]
+async fn multi_region_active_ec2_passes_with_idle_zero_ec2_region_without_log_groups() {
+    let settings = siem_settings();
+
+    // Case 1: us-east-1 has running EC2 + compliant /aws/ec2/server-events log group + SIEM +
+    // healthy ManageAgent; eu-west-1 has 0 running EC2 and NO log groups -> Passed + replay agrees.
+    let mut idle_eu = server_logs_healthy();
+    idle_eu.ec2_instances.insert((EU.to_owned(), None), page(Vec::new()));
+    idle_eu.log_groups.insert((EU.to_owned(), None), page(Vec::new()));
+    idle_eu
+        .ssm_associations
+        .insert((EU.to_owned(), None), page(Vec::new()));
+    let (eval, finished_at) = eval_rule(&idle_eu, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert_eq!(
+        settled_with(&idle_eu, RULE, &settings).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+    assert_eq!(
+        replay_eval(&idle_eu, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+
+    // Case 2: Both Regions have 0 running EC2 and zero matching log groups anywhere -> Failed with
+    // account-level cw-server-log-groups-matched fact + replay agrees.
+    let mut no_groups_anywhere = server_logs_healthy();
+    for region in regions() {
+        no_groups_anywhere
+            .ec2_instances
+            .insert((region.clone(), None), page(Vec::new()));
+        no_groups_anywhere
+            .log_groups
+            .insert((region, None), page(Vec::new()));
+    }
+    let (eval, finished_at) = eval_rule(&no_groups_anywhere, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Failed);
+    assert!(
+        eval.facts
+            .iter()
+            .any(|f| f.key == "cw-server-log-groups-matched"),
+        "expected account-level cw-server-log-groups-matched fact when no Region matches"
+    );
+    assert_eq!(
+        replay_eval(&no_groups_anywhere, RULE, eval, finished_at).unwrap(),
+        Outcome::Failed
+    );
+
+    // Case 3: Idle Region has ec2:DescribeInstances 403/429 error and no matching log groups while
+    // the active Region is compliant -> InsufficientEvidence (never false Failed).
+    for (error, expected_reason) in [
+        (CallError::Denied, CoverageReason::MissingPermission),
+        (CallError::Throttled, CoverageReason::RateLimit),
+    ] {
+        let mut ec2_gap = server_logs_healthy();
+        ec2_gap
+            .ec2_instances
+            .insert((EU.to_owned(), None), Err(error));
+        ec2_gap
+            .log_groups
+            .insert((EU.to_owned(), None), page(Vec::new()));
+        assert_eq!(
+            settled_with(&ec2_gap, RULE, &settings).await,
+            (
+                Outcome::InsufficientEvidence,
+                CoverageState::Partial,
+                vec![expected_reason]
+            )
+        );
+        let (eval, finished_at) = eval_rule(&ec2_gap, &settings, RULE).await;
+        assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(
+            replay_eval(&ec2_gap, RULE, eval, finished_at).unwrap(),
+            Outcome::InsufficientEvidence
+        );
+    }
+}
+
+#[tokio::test]
+async fn mismatched_metric_filter_and_alarm_dimensions_fail() {
+    let settings = metric_alarm_settings(&[FILTER_NAME]);
+    let build_fixture = |filter_dims: &[&str], alarm_dims: &[&str]| {
+        let mut fake = server_logs_healthy();
+        for region in regions() {
+            fake.log_subscription_filters.insert(
+                (region.clone(), SERVER_LOG_GROUP.to_owned(), None),
+                page(Vec::new()),
+            );
+            fake.log_metric_filters.insert(
+                (region.clone(), SERVER_LOG_GROUP.to_owned(), None),
+                page(vec![LogMetricFilter {
+                    filter_name: FILTER_NAME.to_owned(),
+                    log_group_name: SERVER_LOG_GROUP.to_owned(),
+                    filter_pattern: Some(FILTER_PATTERN.to_owned()),
+                    metric_transformations: vec![MetricTransformation {
+                        metric_name: METRIC_NAME.to_owned(),
+                        metric_namespace: METRIC_NAMESPACE.to_owned(),
+                        dimension_names: filter_dims.iter().map(|s| (*s).to_owned()).collect(),
+                    }],
+                }]),
+            );
+            fake.cloudwatch_metric_alarms.insert(
+                (region.clone(), None),
+                page(vec![CloudWatchMetricAlarm {
+                    alarm_name: ALARM_NAME.to_owned(),
+                    actions_enabled: Some(true),
+                    alarm_actions: vec![alarm_topic_arn(&region)],
+                    metrics: vec![AlarmMetricRef {
+                        metric_name: METRIC_NAME.to_owned(),
+                        namespace: METRIC_NAMESPACE.to_owned(),
+                        dimension_names: alarm_dims.iter().map(|s| (*s).to_owned()).collect(),
+                    }],
+                }]),
+            );
+        }
+        fake
+    };
+
+    // Filter emits no dimensions, alarm monitors Role -> Failed.
+    let alarm_extra_dim = build_fixture(&[], &["Role"]);
+    let (eval, finished_at) = eval_rule(&alarm_extra_dim, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Failed);
+    assert_eq!(
+        replay_eval(&alarm_extra_dim, RULE, eval, finished_at).unwrap(),
+        Outcome::Failed
+    );
+
+    // Filter emits Env, alarm omits dimensions -> Failed.
+    let alarm_missing_dim = build_fixture(&["Env"], &[]);
+    assert_eq!(
+        settled_with(&alarm_missing_dim, RULE, &settings).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+
+    // Filter emits Env, alarm monitors Stage -> Failed.
+    let alarm_wrong_dim = build_fixture(&["Env"], &["Stage"]);
+    assert_eq!(
+        settled_with(&alarm_wrong_dim, RULE, &settings).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+
+    // Filter emits [Env, Role], alarm monitors only [Env] -> Failed.
+    let alarm_subset_dim = build_fixture(&["Env", "Role"], &["Env"]);
+    assert_eq!(
+        settled_with(&alarm_subset_dim, RULE, &settings).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+
+    // Matching dimension sets [Env, Role] (order-independent) -> Passed + replay agrees.
+    let matching_dims = build_fixture(&["Env", "Role"], &["Role", "Env"]);
+    let (eval, finished_at) = eval_rule(&matching_dims, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert_eq!(
+        settled_with(&matching_dims, RULE, &settings).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+    assert_eq!(
+        replay_eval(&matching_dims, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+}
+
+#[tokio::test]
+async fn judged_server_logs_inputs_reject_state_and_counter_tampering() {
+    let region_list = regions();
+
+    // 1. SERVER_LOG_GROUPS unset: non-zero failures or regionCount must be rejected by consistent().
+    let unset_fake = server_logs_healthy();
+    let unset_cfg = EssentialEightSettings::defaults();
+    let (unset_eval, unset_finished) = eval_rule(&unset_fake, &unset_cfg, RULE).await;
+    let unset_check = collect::recorded(
+        "northwind",
+        ACCOUNT,
+        &region_list,
+        RULE,
+        unset_eval,
+        unset_fake.now_utc,
+        unset_finished,
+    );
+    let unset_record = serde_json::to_value(&unset_check).unwrap();
+    assert_eq!(
+        replayed(unset_record.clone(), RULE.check_prefix)
+            .unwrap()
+            .outcome,
+        Outcome::InsufficientEvidence
+    );
+    for (field, value) in [("failures", 1), ("regionCount", 1), ("unproven", 1)] {
+        let mut forged = unset_record.clone();
+        forged["judged"][field] = serde_json::json!(value);
+        assert!(
+            replayed(forged, RULE.check_prefix).is_err(),
+            "unset SERVER_LOG_GROUPS with {field}={value} must be rejected"
+        );
+    }
+
+    // 2. State::None with 0 running EC2: failures=1 or failures exceeding readable Regions must be
+    //    rejected by consistent().
+    let mut no_ec2 = server_logs_healthy();
+    for region in &region_list {
+        no_ec2
+            .ec2_instances
+            .insert((region.clone(), None), page(Vec::new()));
+    }
+    let none_cfg = EssentialEightSettings::defaults().with_no_server_log_groups();
+    let (none_eval, none_finished) = eval_rule(&no_ec2, &none_cfg, RULE).await;
+    let none_check = collect::recorded(
+        "northwind",
+        ACCOUNT,
+        &region_list,
+        RULE,
+        none_eval,
+        no_ec2.now_utc,
+        none_finished,
+    );
+    let none_record = serde_json::to_value(&none_check).unwrap();
+    assert_eq!(
+        replayed(none_record.clone(), RULE.check_prefix)
+            .unwrap()
+            .outcome,
+        Outcome::NotApplicable
+    );
+
+    let mut none_spurious_failure = none_record.clone();
+    none_spurious_failure["judged"]["failures"] = serde_json::json!(1);
+    none_spurious_failure["outcome"] = serde_json::json!("failed");
+    assert!(
+        replayed(none_spurious_failure, RULE.check_prefix).is_err(),
+        "State::None with 0 running EC2 and failures=1 must be rejected"
+    );
+
+    let mut none_excess_failures = none_record;
+    none_excess_failures["judged"]["runningInternetFacingEc2"] = serde_json::json!(1);
+    none_excess_failures["judged"]["failures"] = serde_json::json!(3);
+    none_excess_failures["outcome"] = serde_json::json!("failed");
+    assert!(
+        replayed(none_excess_failures, RULE.check_prefix).is_err(),
+        "State::None with failures > regionCount - regionsWithGaps must be rejected"
+    );
+
+    // 3. regionCount == 0 with non-zero failures or unproven must be rejected by consistent().
+    let siem_fake = server_logs_healthy();
+    let siem_cfg = siem_settings();
+    let (siem_eval, siem_finished) = eval_rule(&siem_fake, &siem_cfg, RULE).await;
+    let siem_check = collect::recorded(
+        "northwind",
+        ACCOUNT,
+        &region_list,
+        RULE,
+        siem_eval,
+        siem_fake.now_utc,
+        siem_finished,
+    );
+    let siem_record = serde_json::to_value(&siem_check).unwrap();
+
+    let mut zero_regions_with_failure = siem_record.clone();
+    zero_regions_with_failure["judged"]["regionCount"] = serde_json::json!(0);
+    zero_regions_with_failure["judged"]["failures"] = serde_json::json!(1);
+    zero_regions_with_failure["outcome"] = serde_json::json!("failed");
+    assert!(
+        replayed(zero_regions_with_failure, RULE.check_prefix).is_err(),
+        "regionCount=0 with failures=1 must be rejected"
+    );
+
+    let mut zero_regions_with_unproven = siem_record;
+    zero_regions_with_unproven["judged"]["regionCount"] = serde_json::json!(0);
+    zero_regions_with_unproven["judged"]["unproven"] = serde_json::json!(1);
+    zero_regions_with_unproven["outcome"] = serde_json::json!("insufficient_evidence");
+    assert!(
+        replayed(zero_regions_with_unproven, RULE.check_prefix).is_err(),
+        "regionCount=0 with unproven=1 must be rejected"
+    );
+}
+
+#[tokio::test]
+async fn failing_server_logs_receipt_never_leaks_injected_secrets_or_tokens() {
+    const SYNTHETIC_KEY_ID: &str = "AKIAIOSFODNN7EXAMPLE";
+    const SYNTHETIC_SECRET: &str = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
+    const SYNTHETIC_TOKEN: &str = "x-amz-security-token=FwoGZXIvYXdzEXAMPLE";
+    const SYNTHETIC_SIGNATURE: &str = "Signature=0123456789abcdef0123456789abcdef";
+
+    let mut fake = server_logs_healthy();
+    // Inject synthetic secrets into untrusted failing metadata and unrelated resources in US,
+    // plus an HTTP/SDK call failure in EU whose raw error body/headers never reach receipts.
+    fake.ec2_instances.insert(
+        (US.to_owned(), None),
+        page(vec![Ec2Instance {
+            id: format!("i-0{SYNTHETIC_KEY_ID}"),
+            running: true,
+            public_ip: true,
+            is_windows: false,
+        }]),
+    );
+    fake.ssm_associations.insert(
+        (US.to_owned(), None),
+        page(vec![
+            SsmAssociation {
+                id: "assoc-cw-healthy".to_owned(),
+                name: "AmazonCloudWatch-ManageAgent".to_owned(),
+                overview_status: Some("Success".to_owned()),
+            },
+            SsmAssociation {
+                id: format!("assoc-{SYNTHETIC_SIGNATURE}"),
+                name: format!("Custom-{SYNTHETIC_KEY_ID}"),
+                overview_status: Some("Failed".to_owned()),
+            },
+        ]),
+    );
+    let mut failing_group = server_log_group(US, SERVER_LOG_GROUP, None);
+    failing_group.arn = Some(format!(
+        "arn:aws:logs:{US}:{ACCOUNT}:log-group:{SERVER_LOG_GROUP}:{SYNTHETIC_KEY_ID}"
+    ));
+    failing_group.kms_key_id = Some(format!("arn:aws:kms:{US}:{ACCOUNT}:key/{SYNTHETIC_SECRET}"));
+    let unrelated_group = server_log_group(
+        US,
+        &format!("/aws/unrelated/{SYNTHETIC_TOKEN}"),
+        Some(30),
+    );
+    fake.log_groups
+        .insert((US.to_owned(), None), page(vec![failing_group, unrelated_group]));
+    fake.log_subscription_filters.insert(
+        (US.to_owned(), SERVER_LOG_GROUP.to_owned(), None),
+        page(Vec::new()),
+    );
+    fake.log_metric_filters.insert(
+        (US.to_owned(), SERVER_LOG_GROUP.to_owned(), None),
+        page(vec![LogMetricFilter {
+            filter_name: FILTER_NAME.to_owned(),
+            log_group_name: SERVER_LOG_GROUP.to_owned(),
+            filter_pattern: Some(format!("{SYNTHETIC_KEY_ID} {SYNTHETIC_SECRET}")),
+            metric_transformations: vec![MetricTransformation {
+                metric_name: METRIC_NAME.to_owned(),
+                metric_namespace: METRIC_NAMESPACE.to_owned(),
+                dimension_names: vec![SYNTHETIC_SIGNATURE.to_owned()],
+            }],
+        }]),
+    );
+    fake.cloudwatch_metric_alarms.insert(
+        (US.to_owned(), None),
+        page(vec![
+            CloudWatchMetricAlarm {
+                alarm_name: ALARM_NAME.to_owned(),
+                actions_enabled: Some(false),
+                alarm_actions: vec![format!(
+                    "arn:aws:sns:{US}:{ACCOUNT}:alerts?{SYNTHETIC_TOKEN}"
+                )],
+                metrics: vec![AlarmMetricRef {
+                    metric_name: METRIC_NAME.to_owned(),
+                    namespace: METRIC_NAMESPACE.to_owned(),
+                    dimension_names: vec![SYNTHETIC_SIGNATURE.to_owned()],
+                }],
+            },
+            CloudWatchMetricAlarm {
+                alarm_name: format!("Unrelated-{SYNTHETIC_KEY_ID}"),
+                actions_enabled: Some(true),
+                alarm_actions: vec![SYNTHETIC_SECRET.to_owned()],
+                metrics: vec![AlarmMetricRef {
+                    metric_name: "CPUUtilization".to_owned(),
+                    namespace: "AWS/EC2".to_owned(),
+                    dimension_names: Vec::new(),
+                }],
+            },
+        ]),
+    );
+    fake.log_groups
+        .insert((EU.to_owned(), None), Err(CallError::Unavailable));
+
+    let settings = metric_alarm_settings(&[FILTER_NAME]);
+    let (eval, finished_at) = eval_rule(&fake, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Failed);
+    let obs = details(&eval);
+    assert!(
+        obs.contains(SERVER_LOG_GROUP)
+            && obs.contains("ActionsEnabled=false")
+            && obs.contains("CloudWatch Logs DescribeLogGroups"),
+        "failing and error observations must be present: {obs}"
+    );
+
+    let check = collect::recorded(
+        "northwind",
+        ACCOUNT,
+        &regions(),
+        RULE,
+        eval,
+        fake.now_utc,
+        finished_at,
+    );
+    assert_eq!(check.outcome(), Outcome::Failed);
+    assert!(portable::fits("northwind", &check));
+
+    let bundle = portable::export("northwind", &check).unwrap();
+    let serialized = serde_json::to_string(&bundle).unwrap();
+    for secret in [
+        SYNTHETIC_KEY_ID,
+        SYNTHETIC_SECRET,
+        SYNTHETIC_TOKEN,
+        SYNTHETIC_SIGNATURE,
+        "AKIA",
+        "x-amz-security-token",
+        "Signature=",
+        "FilterLogEvents",
+    ] {
+        assert!(
+            !serialized.contains(secret),
+            "exported failing receipt must not leak {secret}"
+        );
+    }
+    assert!(
+        fake.log_event_windows.lock().unwrap().is_empty(),
+        "server log forwarding check must never invoke logs:FilterLogEvents"
+    );
+    assert_eq!(
+        replayed(serde_json::to_value(&check).unwrap(), RULE.check_prefix)
+            .unwrap()
+            .outcome,
+        Outcome::Failed
+    );
 }

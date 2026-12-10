@@ -1,4 +1,4 @@
-//! `aws-security-findings-timely-triage` (IAN-501, `ISM-1228`).
+//! `aws-security-findings-timely-triage` (`ISM-1228`).
 //!
 //! Verifies per selected AWS Region that unarchived Amazon GuardDuty findings
 //! (`service.archived == false`) and active AWS Security Hub CSPM `NEW` threat findings
@@ -16,7 +16,8 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use tokio::time::Instant;
 
 use super::{
-    Evaluation, Gap, RegionVerdict, RegionalGuardDutyDetectors, all_pages, by, fact, regional,
+    Evaluation, Gap, RegionVerdict, RegionalGuardDutyState, RegionalSecurityHub, all_pages, by,
+    fact, regional,
 };
 use crate::{
     aws_connector::{
@@ -42,6 +43,9 @@ const GUARDDUTY_LIST_FINDINGS_CALL: &str = "GuardDuty ListFindings";
 const GUARDDUTY_GET_FINDINGS_CALL: &str = "GuardDuty GetFindings";
 const SECURITYHUB_HUB_CALL: &str = "Security Hub DescribeHub";
 const SECURITYHUB_FINDINGS_CALL: &str = "Security Hub GetFindings";
+
+const SECURITY_HUB_PRODUCT_NAME: &str = "Security Hub";
+const SECURITY_HUB_CSPM_PRODUCT_NAME: &str = "Security Hub CSPM";
 
 #[derive(Clone, Debug)]
 struct RegionTriageRead {
@@ -123,11 +127,12 @@ fn record_band_observation(
 }
 
 /// Reads active unarchived GuardDuty findings (chunked at `<= 50` IDs per `GetFindings` call)
-/// and active `NEW` Security Hub threat findings across all selected Regions.
+/// and active `NEW` Security Hub threat findings across all selected Regions, reusing hoisted
+/// GuardDuty detector details and Security Hub enablement results.
 pub(crate) async fn read_security_findings_triage<S: Source>(
     source: &S,
-    regions: &[String],
-    detectors_by_region: &RegionalGuardDutyDetectors,
+    guardduty_state: &RegionalGuardDutyState,
+    security_hub_by_region: &RegionalSecurityHub,
     settings: &Settings,
     deadline: Instant,
 ) -> SecurityFindingsTriageRead {
@@ -146,14 +151,14 @@ pub(crate) async fn read_security_findings_triage<S: Source>(
         };
     }
 
-    let detectors_map: BTreeMap<&str, &Result<Vec<String>, CallError>> = detectors_by_region
+    let security_hub_map: BTreeMap<&str, &Result<bool, CallError>> = security_hub_by_region
         .iter()
         .map(|(region, res)| (region.as_str(), res))
         .collect();
 
-    let mut region_reads = Vec::with_capacity(regions.len());
+    let mut region_reads = Vec::with_capacity(guardduty_state.detectors_by_region.len());
 
-    for region in regions {
+    for (region, detectors_res) in &guardduty_state.detectors_by_region {
         let mut guardduty_active = false;
         let mut security_hub_active = false;
         let mut read_any = false;
@@ -162,30 +167,26 @@ pub(crate) async fn read_security_findings_triage<S: Source>(
         let mut gaps = Vec::new();
 
         // 1. Amazon GuardDuty unarchived findings.
-        let detectors_res: Result<Vec<String>, CallError> =
-            match detectors_map.get(region.as_str()).copied() {
-                Some(res) => res.clone(),
-                None => {
-                    by(
-                        deadline,
-                        all_pages(|token| source.guardduty_detectors(region, token)),
-                    )
-                    .await
-                }
-            };
-
         match detectors_res {
-            Err(error) => gaps.push(Gap::call(GUARDDUTY_LIST_DETECTORS_CALL, error)),
+            Err(error) => gaps.push(Gap::call(GUARDDUTY_LIST_DETECTORS_CALL, *error)),
             Ok(detector_ids) => {
                 read_any = true;
-                for detector_id in &detector_ids {
-                    match by(deadline, source.guardduty_detector(region, detector_id)).await {
-                        Err(error) => gaps.push(Gap::call_for(
+                for detector_id in detector_ids {
+                    match guardduty_state
+                        .detector_details
+                        .get(&(region.clone(), detector_id.clone()))
+                    {
+                        None => gaps.push(Gap::call_for(
                             GUARDDUTY_GET_DETECTOR_CALL,
                             detector_id,
-                            error,
+                            CallError::Unavailable,
                         )),
-                        Ok(det) => match det.status.as_deref().map(normalize_token).as_deref() {
+                        Some(Err(error)) => gaps.push(Gap::call_for(
+                            GUARDDUTY_GET_DETECTOR_CALL,
+                            detector_id,
+                            *error,
+                        )),
+                        Some(Ok(det)) => match det.status.as_deref().map(normalize_token).as_deref() {
                             Some("enabled") => {
                                 guardduty_active = true;
                                 match by(
@@ -246,12 +247,13 @@ pub(crate) async fn read_security_findings_triage<S: Source>(
         }
 
         // 2. AWS Security Hub CSPM active NEW threat findings.
-        match by(deadline, source.security_hub(region)).await {
-            Err(error) => gaps.push(Gap::call(SECURITYHUB_HUB_CALL, error)),
-            Ok(false) => {
+        match security_hub_map.get(region.as_str()).copied() {
+            None => gaps.push(Gap::call(SECURITYHUB_HUB_CALL, CallError::Unavailable)),
+            Some(Err(error)) => gaps.push(Gap::call(SECURITYHUB_HUB_CALL, *error)),
+            Some(Ok(false)) => {
                 read_any = true;
             }
-            Ok(true) => {
+            Some(Ok(true)) => {
                 read_any = true;
                 security_hub_active = true;
                 match by(
@@ -337,6 +339,7 @@ pub(crate) fn evaluate_security_findings_triage(
                 }
             }
             let inputs = SecurityFindingsTriageInputs {
+                queried_min_severity: None,
                 queried_securityhub_products: settings
                     .names(SECURITYHUB_THREAT_PRODUCTS.key)
                     .unwrap_or_default(),
@@ -358,13 +361,23 @@ pub(crate) fn evaluate_security_findings_triage(
     .map(triage_sla_param_for)
     .collect();
 
+    let allowed_products: BTreeSet<&str> = read
+        .queried_securityhub_products
+        .iter()
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .collect();
+
     let mut inputs = SecurityFindingsTriageInputs {
+        queried_min_severity: Some(min_severity),
         queried_securityhub_products: read.queried_securityhub_products.clone(),
         region_count: read.regions.len(),
         regions_with_gaps: 0,
         regions_without_detector_or_hub: 0,
         unparseable_or_missing_timestamps: 0,
         unknown_severity_findings: 0,
+        unrecognized_state_findings: 0,
         bands: Vec::new(),
     };
     let mut band_map: BTreeMap<ThreatSeverity, (usize, DateTime<Utc>)> = BTreeMap::new();
@@ -396,7 +409,7 @@ pub(crate) fn evaluate_security_findings_triage(
             if finding.archived == Some(true) {
                 continue;
             }
-            let severity = match finding.severity {
+            let (sev, score) = match finding.severity {
                 None => {
                     inputs.unknown_severity_findings =
                         inputs.unknown_severity_findings.saturating_add(1);
@@ -433,6 +446,17 @@ pub(crate) fn evaluate_security_findings_triage(
                 },
             };
 
+            if sev < min_severity {
+                if !finding.created_at_unparseable
+                    && let Some(created_at) = finding.created_at
+                    && elapsed_seconds_checked(finished_at, created_at).is_some()
+                {
+                    record_band_observation(&mut band_map, sev, created_at);
+                    evaluated_gd = evaluated_gd.saturating_add(1);
+                }
+                continue;
+            }
+
             if finding.created_at_unparseable {
                 inputs.unparseable_or_missing_timestamps =
                     inputs.unparseable_or_missing_timestamps.saturating_add(1);
@@ -457,18 +481,14 @@ pub(crate) fn evaluate_security_findings_triage(
                 unproven.push(format!(
                     "GuardDuty finding {} reports a future createdAt timestamp ({}).",
                     finding.id,
-                    created_at.to_rfc3339_opts(SecondsFormat::Secs, true)
+                    created_at.to_rfc3339_opts(SecondsFormat::AutoSi, true)
                 ));
                 continue;
             };
 
-            let (sev, score) = severity;
             record_band_observation(&mut band_map, sev, created_at);
             evaluated_gd = evaluated_gd.saturating_add(1);
 
-            if sev < min_severity {
-                continue;
-            }
             let Some(sla_hours) = triage_sla_hours_for(settings, sev) else {
                 continue;
             };
@@ -481,6 +501,7 @@ pub(crate) fn evaluate_security_findings_triage(
                     let resource = finding
                         .resource_id
                         .as_deref()
+                        .map(str::trim)
                         .filter(|s| !s.is_empty())
                         .unwrap_or("unspecified");
                     let created_str = created_at.to_rfc3339_opts(SecondsFormat::Secs, true);
@@ -508,13 +529,6 @@ pub(crate) fn evaluate_security_findings_triage(
             }
         }
 
-        let allowed_products: BTreeSet<String> = read
-            .queried_securityhub_products
-            .iter()
-            .map(|p| normalize_token(p))
-            .filter(|p| !p.is_empty())
-            .collect();
-
         let mut evaluated_sh: usize = 0;
         let mut within_sla_sh: usize = 0;
 
@@ -522,31 +536,54 @@ pub(crate) fn evaluate_security_findings_triage(
             if finding.has_compliance_control {
                 continue;
             }
-            if !allowed_products.is_empty()
-                && !finding
-                    .product_name
-                    .as_deref()
-                    .is_some_and(|p| allowed_products.contains(&normalize_token(p)))
-            {
+            let trimmed_product = finding
+                .product_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|p| !p.is_empty());
+            if allowed_products.is_empty() {
+                if trimmed_product.is_some_and(|p| {
+                    p.eq_ignore_ascii_case(SECURITY_HUB_PRODUCT_NAME)
+                        || p.eq_ignore_ascii_case(SECURITY_HUB_CSPM_PRODUCT_NAME)
+                }) {
+                    continue;
+                }
+            } else if !trimmed_product.is_some_and(|p| allowed_products.contains(p)) {
                 continue;
             }
-            if finding
-                .record_state
-                .as_deref()
-                .map(normalize_token)
-                .as_deref()
-                != Some("active")
-            {
-                continue;
+
+            if let Some(raw_state) = finding.record_state.as_deref().map(str::trim) {
+                if raw_state.eq_ignore_ascii_case("archived") {
+                    continue;
+                }
+                if !raw_state.eq_ignore_ascii_case("active") {
+                    inputs.unrecognized_state_findings =
+                        inputs.unrecognized_state_findings.saturating_add(1);
+                    let shown = if raw_state.is_empty() { "blank" } else { raw_state };
+                    unproven.push(format!(
+                        "Security Hub finding {} reported unrecognized RecordState ({shown}).",
+                        finding.id
+                    ));
+                    continue;
+                }
             }
-            if finding
-                .workflow_status
-                .as_deref()
-                .map(normalize_token)
-                .as_deref()
-                != Some("new")
-            {
-                continue;
+            if let Some(raw_status) = finding.workflow_status.as_deref().map(str::trim) {
+                if raw_status.eq_ignore_ascii_case("notified")
+                    || raw_status.eq_ignore_ascii_case("resolved")
+                    || raw_status.eq_ignore_ascii_case("suppressed")
+                {
+                    continue;
+                }
+                if !raw_status.eq_ignore_ascii_case("new") {
+                    inputs.unrecognized_state_findings =
+                        inputs.unrecognized_state_findings.saturating_add(1);
+                    let shown = if raw_status.is_empty() { "blank" } else { raw_status };
+                    unproven.push(format!(
+                        "Security Hub finding {} reported unrecognized Workflow.Status ({shown}).",
+                        finding.id
+                    ));
+                    continue;
+                }
             }
 
             let sev = match finding.severity_label.as_deref() {
@@ -575,6 +612,17 @@ pub(crate) fn evaluate_security_findings_triage(
                 },
             };
 
+            if sev < min_severity {
+                if !finding.created_at_unparseable
+                    && let Some(created_at) = finding.created_at
+                    && elapsed_seconds_checked(finished_at, created_at).is_some()
+                {
+                    record_band_observation(&mut band_map, sev, created_at);
+                    evaluated_sh = evaluated_sh.saturating_add(1);
+                }
+                continue;
+            }
+
             if finding.created_at_unparseable {
                 inputs.unparseable_or_missing_timestamps =
                     inputs.unparseable_or_missing_timestamps.saturating_add(1);
@@ -599,7 +647,7 @@ pub(crate) fn evaluate_security_findings_triage(
                 unproven.push(format!(
                     "Security Hub finding {} reports a future CreatedAt timestamp ({}).",
                     finding.id,
-                    created_at.to_rfc3339_opts(SecondsFormat::Secs, true)
+                    created_at.to_rfc3339_opts(SecondsFormat::AutoSi, true)
                 ));
                 continue;
             };
@@ -607,20 +655,12 @@ pub(crate) fn evaluate_security_findings_triage(
             record_band_observation(&mut band_map, sev, created_at);
             evaluated_sh = evaluated_sh.saturating_add(1);
 
-            if sev < min_severity {
-                continue;
-            }
             let Some(sla_hours) = triage_sla_hours_for(settings, sev) else {
                 continue;
             };
             match exceeds_hours_checked(finished_at, created_at, i64::from(sla_hours)) {
                 Some(true) => {
-                    let product = finding
-                        .product_name
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .unwrap_or("threat detector");
+                    let product = trimmed_product.unwrap_or("threat detector");
                     let summary = format_finding_summary(
                         finding.finding_type.as_deref(),
                         finding.title.as_deref(),
@@ -628,6 +668,7 @@ pub(crate) fn evaluate_security_findings_triage(
                     let resource = finding
                         .resource_id
                         .as_deref()
+                        .map(str::trim)
                         .filter(|s| !s.is_empty())
                         .unwrap_or("unspecified");
                     let created_str = created_at.to_rfc3339_opts(SecondsFormat::Secs, true);

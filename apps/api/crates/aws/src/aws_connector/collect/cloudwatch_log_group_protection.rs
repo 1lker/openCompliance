@@ -1,5 +1,5 @@
-//! `aws-cloudwatch-log-group-protection@1` (IAN-497, `ISM-1815` / SOC 2 `CC6.1`, `CC7.2` /
-//! ISO 27001 `A.8.2`, `A.8.15` / GDPR `ART-32`):
+//! `aws-cloudwatch-log-group-protection@1` (`ISM-1815` / SOC 2 `CC6.1` / ISO 27001 `A.8.2`,
+//! `A.8.15` / GDPR `ART-32`):
 //!
 //! Verifies per selected Region that every in-scope security CloudWatch Log Group (matching
 //! `security_log_group_prefixes` union CloudTrail `CloudWatchLogsLogGroupArn` targets):
@@ -19,8 +19,8 @@ use super::{
     Evaluation, Gap, RegionVerdict, RegionalLogGroups, RegionalTrails, fact,
     iam::Authorizations,
     log_iam_guard::{
-        CLOUDWATCH_LOGS_TAMPER_ACTIONS, ProtectedResourceArn, ProtectedScope,
-        analyze_iam_log_tampering, aws_partition,
+        CLOUDWATCH_LOGS_TAMPER_ACTIONS, ProtectedResourceArn, ProtectedScope, aws_partition,
+        build_iam_log_admin_guard_fact,
     },
     regional,
 };
@@ -30,8 +30,7 @@ use crate::{
         essential_eight_settings::{
             CW_APPROVED_LOG_ADMIN_PRINCIPALS, CW_LOG_GROUP_ALLOW_NEVER_EXPIRE,
             CW_LOG_GROUP_MIN_RETENTION_DAYS, CW_SECURITY_LOG_GROUP_PREFIXES,
-            CloudWatchLogGroupProtectionInputs, RecordedIamLogHolder,
-            cw_log_group_protection_outcome, iam_principal_is_approved, to_judged_value,
+            CloudWatchLogGroupProtectionInputs, cw_log_group_protection_outcome, to_judged_value,
         },
         source::{CallError, LogGroup},
     },
@@ -41,7 +40,6 @@ use crate::{
 
 const DESCRIBE_TRAILS_CALL: &str = "CloudTrail DescribeTrails";
 const DESCRIBE_LOG_GROUPS_CALL: &str = "CloudWatch Logs DescribeLogGroups";
-const IAM_AUTH_CALL: &str = "IAM GetAccountAuthorizationDetails";
 const EVIDENCE_SOURCE: &str = "AWS CloudTrail DescribeTrails, CloudWatch Logs DescribeLogGroups, and IAM GetAccountAuthorizationDetails";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -108,7 +106,7 @@ fn canonical_log_group_base_arn(group: &LogGroup, region: &str, account_id: &str
 pub(crate) fn cloudwatch_log_group_protection(
     account_id: &str,
     trails_by_region: &RegionalTrails,
-    log_groups_by_region: &RegionalLogGroups,
+    log_groups_by_region: Option<&RegionalLogGroups>,
     authorizations: &Result<Authorizations, CallError>,
     settings: &Settings,
 ) -> Evaluation {
@@ -126,10 +124,11 @@ pub(crate) fn cloudwatch_log_group_protection(
                 .collect()
         });
 
-    let selected_regions: BTreeSet<&str> = log_groups_by_region
-        .iter()
-        .map(|(r, _)| r.as_str())
-        .collect();
+    let region_count = log_groups_by_region.map_or(trails_by_region.len(), Vec::len);
+    let selected_regions: BTreeSet<&str> = match log_groups_by_region {
+        Some(log_groups) => log_groups.iter().map(|(r, _)| r.as_str()).collect(),
+        None => trails_by_region.iter().map(|(r, _)| r.as_str()).collect(),
+    };
     let mut trail_errors_by_region: BTreeMap<&str, CallError> = BTreeMap::new();
     let mut cloudtrail_targets_by_region: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut account_unproven_notes: Vec<String> = Vec::new();
@@ -139,54 +138,56 @@ pub(crate) fn cloudwatch_log_group_protection(
     let mut any_unproven = false;
     let mut observed_any = false;
 
-    for (region, trails_res) in trails_by_region {
-        match trails_res {
-            Err(error) => {
-                any_list_error = true;
-                trail_errors_by_region.insert(region.as_str(), *error);
-            }
-            Ok(trails) => {
-                observed_any = true;
-                for trail in trails {
-                    let Some(raw_arn) = trail
-                        .cloudwatch_logs_log_group_arn
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|arn| !arn.is_empty())
-                    else {
-                        continue;
-                    };
-                    if !seen_trail_log_arns.insert(raw_arn.to_owned()) {
-                        continue;
-                    }
-                    has_cloudtrail_linked_groups = true;
-                    match parse_cw_log_group_arn(raw_arn) {
-                        None => {
-                            any_unproven = true;
-                            account_unproven_notes.push(format!(
-                                "CloudTrail trail {} references unparseable CloudWatchLogsLogGroupArn '{raw_arn}'.",
-                                trail.name
-                            ));
+    if region_count > 0 {
+        for (region, trails_res) in trails_by_region {
+            match trails_res {
+                Err(error) => {
+                    any_list_error = true;
+                    trail_errors_by_region.insert(region.as_str(), *error);
+                }
+                Ok(trails) => {
+                    observed_any = true;
+                    for trail in trails {
+                        let Some(raw_arn) = trail
+                            .cloudwatch_logs_log_group_arn
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|arn| !arn.is_empty())
+                        else {
+                            continue;
+                        };
+                        if !seen_trail_log_arns.insert(raw_arn.to_owned()) {
+                            continue;
                         }
-                        Some(parsed) if parsed.account != account_id => {
-                            any_unproven = true;
-                            account_unproven_notes.push(format!(
-                                "CloudTrail trail {} delivers to cross-account CloudWatch Log Group '{raw_arn}' which cannot be inspected from account {account_id}.",
-                                trail.name
-                            ));
-                        }
-                        Some(parsed) if !selected_regions.contains(parsed.region.as_str()) => {
-                            any_unproven = true;
-                            account_unproven_notes.push(format!(
-                                "CloudTrail trail {} delivers to CloudWatch Log Group {} in uninspected Region {}.",
-                                trail.name, parsed.name, parsed.region
-                            ));
-                        }
-                        Some(parsed) => {
-                            cloudtrail_targets_by_region
-                                .entry(parsed.region)
-                                .or_default()
-                                .insert(parsed.name);
+                        has_cloudtrail_linked_groups = true;
+                        match parse_cw_log_group_arn(raw_arn) {
+                            None => {
+                                any_unproven = true;
+                                account_unproven_notes.push(format!(
+                                    "CloudTrail trail {} references unparseable CloudWatchLogsLogGroupArn '{raw_arn}'.",
+                                    trail.name
+                                ));
+                            }
+                            Some(parsed) if parsed.account != account_id => {
+                                any_unproven = true;
+                                account_unproven_notes.push(format!(
+                                    "CloudTrail trail {} delivers to cross-account CloudWatch Log Group '{raw_arn}' which cannot be inspected from account {account_id}.",
+                                    trail.name
+                                ));
+                            }
+                            Some(parsed) if !selected_regions.contains(parsed.region.as_str()) => {
+                                any_unproven = true;
+                                account_unproven_notes.push(format!(
+                                    "CloudTrail trail {} delivers to CloudWatch Log Group {} in uninspected Region {}.",
+                                    trail.name, parsed.name, parsed.region
+                                ));
+                            }
+                            Some(parsed) => {
+                                cloudtrail_targets_by_region
+                                    .entry(parsed.region)
+                                    .or_default()
+                                    .insert(parsed.name);
+                            }
                         }
                     }
                 }
@@ -199,171 +200,206 @@ pub(crate) fn cloudwatch_log_group_protection(
     let mut never_expire_groups: usize = 0;
     let mut min_finite_retention_days: Option<i64> = None;
     let mut protected_log_group_arns: Vec<ProtectedResourceArn> = Vec::new();
-    let mut verdicts: Vec<(String, RegionVerdict)> = Vec::with_capacity(log_groups_by_region.len());
+    let mut verdicts: Vec<(String, RegionVerdict)> = Vec::with_capacity(region_count);
 
-    for (region, groups_res) in log_groups_by_region {
-        let mut gaps: Vec<Gap> = Vec::new();
-        if let Some(&trail_err) = trail_errors_by_region.get(region.as_str()) {
-            gaps.push(Gap::call(DESCRIBE_TRAILS_CALL, trail_err));
-        }
-
-        let groups = match groups_res {
-            Err(error) => {
-                any_list_error = true;
-                if gaps.is_empty() {
-                    verdicts.push((
-                        region.clone(),
-                        RegionVerdict::Unread(*error, DESCRIBE_LOG_GROUPS_CALL.to_owned()),
-                    ));
-                } else {
-                    gaps.push(Gap::call(DESCRIBE_LOG_GROUPS_CALL, *error));
-                    verdicts.push((
-                        region.clone(),
-                        RegionVerdict::Findings {
-                            failures: Vec::new(),
-                            unproven: Vec::new(),
-                            read: false,
-                            gaps,
-                        },
-                    ));
+    match log_groups_by_region {
+        Some(log_groups) => {
+            for (region, groups_res) in log_groups {
+                let mut gaps: Vec<Gap> = Vec::new();
+                if let Some(&trail_err) = trail_errors_by_region.get(region.as_str()) {
+                    gaps.push(Gap::call(DESCRIBE_TRAILS_CALL, trail_err));
                 }
-                continue;
-            }
-            Ok(groups) => {
-                observed_any = true;
-                groups
-            }
-        };
 
-        let mut failures: Vec<String> = Vec::new();
-        let mut unproven: Vec<String> = Vec::new();
-        let mut info: Vec<String> = Vec::new();
+                let groups = match groups_res {
+                    Err(error) => {
+                        any_list_error = true;
+                        if gaps.is_empty() {
+                            verdicts.push((
+                                region.clone(),
+                                RegionVerdict::Unread(*error, DESCRIBE_LOG_GROUPS_CALL.to_owned()),
+                            ));
+                        } else {
+                            gaps.push(Gap::call(DESCRIBE_LOG_GROUPS_CALL, *error));
+                            verdicts.push((
+                                region.clone(),
+                                RegionVerdict::Findings {
+                                    failures: Vec::new(),
+                                    unproven: Vec::new(),
+                                    read: false,
+                                    gaps,
+                                },
+                            ));
+                        }
+                        continue;
+                    }
+                    Ok(groups) => {
+                        observed_any = true;
+                        groups
+                    }
+                };
 
-        let by_name: BTreeMap<&str, &LogGroup> = groups
-            .iter()
-            .filter(|g| !g.name.is_empty())
-            .map(|g| (g.name.as_str(), g))
-            .collect();
+                let mut failures: Vec<String> = Vec::new();
+                let mut unproven: Vec<String> = Vec::new();
+                let mut info: Vec<String> = Vec::new();
 
-        let ct_targets = cloudtrail_targets_by_region.get(region.as_str());
-        if let Some(targets) = ct_targets {
-            for target_name in targets {
-                if !by_name.contains_key(target_name.as_str()) {
-                    any_unproven = true;
-                    unproven.push(format!(
-                        "CloudTrail-linked CloudWatch Log Group {target_name} was not returned by DescribeLogGroups in {region}."
-                    ));
+                let by_name: BTreeMap<&str, &LogGroup> = groups
+                    .iter()
+                    .filter(|g| !g.name.is_empty())
+                    .map(|g| (g.name.as_str(), g))
+                    .collect();
+
+                let ct_targets = cloudtrail_targets_by_region.get(region.as_str());
+                if let Some(targets) = ct_targets {
+                    for target_name in targets {
+                        if !by_name.contains_key(target_name.as_str()) {
+                            any_unproven = true;
+                            unproven.push(format!(
+                                "CloudTrail-linked CloudWatch Log Group {target_name} was not returned by DescribeLogGroups in {region}."
+                            ));
+                        }
+                    }
                 }
-            }
-        }
 
-        let mut matched_in_region: usize = 0;
-        for group in by_name.values() {
-            let matches_prefix = queried_prefixes
-                .iter()
-                .any(|prefix| !prefix.is_empty() && group.name.starts_with(prefix.as_str()));
-            let matches_cloudtrail =
-                ct_targets.is_some_and(|targets| targets.contains(group.name.as_str()));
-            if !matches_prefix && !matches_cloudtrail {
-                continue;
-            }
-
-            matched_in_region = matched_in_region.saturating_add(1);
-            in_scope_group_count = in_scope_group_count.saturating_add(1);
-
-            let base_arn = canonical_log_group_base_arn(group, region, account_id);
-            protected_log_group_arns.push(ProtectedResourceArn::Exact(base_arn.clone()));
-            protected_log_group_arns.push(ProtectedResourceArn::Prefix(format!("{base_arn}:")));
-
-            // 1. Deletion protection must be explicitly true.
-            match group.deletion_protection_enabled {
-                Some(true) => {}
-                Some(false) => {
-                    unprotected_groups = unprotected_groups.saturating_add(1);
-                    failures.push(format!(
-                        "CloudWatch Log Group {} in {region} has deletionProtectionEnabled=false.",
-                        group.name
-                    ));
-                }
-                None => {
-                    unprotected_groups = unprotected_groups.saturating_add(1);
-                    failures.push(format!(
-                        "CloudWatch Log Group {} in {region} omitted deletionProtectionEnabled (deletion protection is not enabled).",
-                        group.name
-                    ));
-                }
-            }
-
-            // 2. Retention period check against min_retention_days and allow_never_expire.
-            match group.retention_days {
-                Some(days) if days > 0 => {
-                    let days_i64 = i64::from(days);
-                    min_finite_retention_days = Some(match min_finite_retention_days {
-                        Some(current) => current.min(days_i64),
-                        None => days_i64,
+                let mut matched_in_region: usize = 0;
+                for group in by_name.values() {
+                    let matches_prefix = queried_prefixes.iter().any(|prefix| {
+                        !prefix.is_empty() && group.name.starts_with(prefix.as_str())
                     });
-                    if let Some(required) = min_retention_days
-                        && days_i64 < i64::from(required)
-                    {
-                        failures.push(format!(
-                            "CloudWatch Log Group {} in {region} has retentionInDays={days}, below configured minimum {required} days.",
-                            group.name
+                    let matches_cloudtrail =
+                        ct_targets.is_some_and(|targets| targets.contains(group.name.as_str()));
+                    if !matches_prefix && !matches_cloudtrail {
+                        continue;
+                    }
+
+                    matched_in_region = matched_in_region.saturating_add(1);
+                    in_scope_group_count = in_scope_group_count.saturating_add(1);
+
+                    let base_arn = canonical_log_group_base_arn(group, region, account_id);
+                    protected_log_group_arns.push(ProtectedResourceArn::Exact(base_arn.clone()));
+                    protected_log_group_arns
+                        .push(ProtectedResourceArn::Prefix(format!("{base_arn}:")));
+
+                    // 1. Deletion protection must be explicitly true.
+                    match group.deletion_protection_enabled {
+                        Some(true) => {}
+                        Some(false) => {
+                            unprotected_groups = unprotected_groups.saturating_add(1);
+                            failures.push(format!(
+                                "CloudWatch Log Group {} in {region} has deletionProtectionEnabled=false.",
+                                group.name
+                            ));
+                        }
+                        None => {
+                            unprotected_groups = unprotected_groups.saturating_add(1);
+                            failures.push(format!(
+                                "CloudWatch Log Group {} in {region} omitted deletionProtectionEnabled (deletion protection is not enabled).",
+                                group.name
+                            ));
+                        }
+                    }
+
+                    // 2. Retention period check against min_retention_days and allow_never_expire.
+                    match group.retention_days {
+                        Some(days) if days > 0 => {
+                            let days_i64 = i64::from(days);
+                            min_finite_retention_days = Some(match min_finite_retention_days {
+                                Some(current) => current.min(days_i64),
+                                None => days_i64,
+                            });
+                            if let Some(required) = min_retention_days
+                                && days_i64 < i64::from(required)
+                            {
+                                failures.push(format!(
+                                    "CloudWatch Log Group {} in {region} has retentionInDays={days}, below configured minimum {required} days.",
+                                    group.name
+                                ));
+                            }
+                        }
+                        Some(invalid) => {
+                            any_unproven = true;
+                            unproven.push(format!(
+                                "CloudWatch Log Group {} in {region} reported non-positive retentionInDays={invalid}.",
+                                group.name
+                            ));
+                        }
+                        None => {
+                            never_expire_groups = never_expire_groups.saturating_add(1);
+                            match allow_never_expire {
+                                Some(true) => {}
+                                Some(false) => failures.push(format!(
+                                    "CloudWatch Log Group {} in {region} has no retention policy (never expires), which is disallowed by allow_never_expire=false.",
+                                    group.name
+                                )),
+                                None => unproven.push(format!(
+                                    "CloudWatch Log Group {} in {region} has no retention policy (never expires) and allow_never_expire is not configured.",
+                                    group.name
+                                )),
+                            }
+                        }
+                    }
+
+                    info.push(format!(
+                        "LogGroup (Region={region}, logGroupName={}, logGroupArn={}, deletionProtectionEnabled={}, retentionInDays={}, kmsKeyId={}).",
+                        group.name,
+                        group.arn.as_deref().unwrap_or(&base_arn),
+                        group
+                            .deletion_protection_enabled
+                            .map_or("omitted", |b| if b { "true" } else { "false" }),
+                        group
+                            .retention_days
+                            .map_or_else(|| "never-expire".to_owned(), |d| d.to_string()),
+                        group.kms_key_id.as_deref().unwrap_or("none"),
+                    ));
+                }
+
+                if matched_in_region == 0
+                    && failures.is_empty()
+                    && unproven.is_empty()
+                    && gaps.is_empty()
+                {
+                    info.push(format!(
+                        "No in-scope security CloudWatch Log Group matched in {region}."
+                    ));
+                }
+
+                verdicts.push((
+                    region.clone(),
+                    RegionVerdict::Detailed {
+                        failures,
+                        unproven,
+                        read: true,
+                        gaps,
+                        info,
+                    },
+                ));
+            }
+        }
+        None => {
+            for (region, trails_res) in trails_by_region {
+                match trails_res {
+                    Err(error) => {
+                        verdicts.push((
+                            region.clone(),
+                            RegionVerdict::Unread(*error, DESCRIBE_TRAILS_CALL.to_owned()),
+                        ));
+                    }
+                    Ok(_) => {
+                        verdicts.push((
+                            region.clone(),
+                            RegionVerdict::Detailed {
+                                failures: Vec::new(),
+                                unproven: Vec::new(),
+                                read: true,
+                                gaps: Vec::new(),
+                                info: vec![format!(
+                                    "No security_log_group_prefixes or CloudTrail-linked CloudWatch Log Groups were present in {region}; DescribeLogGroups was skipped."
+                                )],
+                            },
                         ));
                     }
                 }
-                Some(invalid) => {
-                    any_unproven = true;
-                    unproven.push(format!(
-                        "CloudWatch Log Group {} in {region} reported non-positive retentionInDays={invalid}.",
-                        group.name
-                    ));
-                }
-                None => {
-                    never_expire_groups = never_expire_groups.saturating_add(1);
-                    match allow_never_expire {
-                        Some(true) => {}
-                        Some(false) => failures.push(format!(
-                            "CloudWatch Log Group {} in {region} has no retention policy (never expires), which is disallowed by allow_never_expire=false.",
-                            group.name
-                        )),
-                        None => unproven.push(format!(
-                            "CloudWatch Log Group {} in {region} has no retention policy (never expires) and allow_never_expire is not configured.",
-                            group.name
-                        )),
-                    }
-                }
             }
-
-            info.push(format!(
-                "LogGroup (Region={region}, logGroupName={}, logGroupArn={}, deletionProtectionEnabled={}, retentionInDays={}, kmsKeyId={}).",
-                group.name,
-                group.arn.as_deref().unwrap_or(&base_arn),
-                group
-                    .deletion_protection_enabled
-                    .map_or("omitted", |b| if b { "true" } else { "false" }),
-                group
-                    .retention_days
-                    .map_or_else(|| "never-expire".to_owned(), |d| d.to_string()),
-                group.kms_key_id.as_deref().unwrap_or("none"),
-            ));
         }
-
-        if matched_in_region == 0 && failures.is_empty() && unproven.is_empty() && gaps.is_empty() {
-            info.push(format!(
-                "No in-scope security CloudWatch Log Group matched in {region}."
-            ));
-        }
-
-        verdicts.push((
-            region.clone(),
-            RegionVerdict::Detailed {
-                failures,
-                unproven,
-                read: true,
-                gaps,
-                info,
-            },
-        ));
     }
 
     let mut eval = regional("CloudWatch Log Group protection", EVIDENCE_SOURCE, verdicts);
@@ -383,100 +419,38 @@ pub(crate) fn cloudwatch_log_group_protection(
         resources: protected_log_group_arns,
     }];
 
-    let (iam_read, any_iam_policy_unread, iam_holders): (bool, bool, Vec<RecordedIamLogHolder>) =
-        match authorizations {
-            Err(error) => {
-                eval.coverage = eval.coverage.and(observed_any, error.reason());
-                eval.facts.push(fact(
-                    "iam-log-admin-guard",
-                    "IAM log administrator guard",
-                    format!("{IAM_AUTH_CALL} {}.", error.describe()),
-                    IAM_AUTH_CALL,
-                ));
-                (false, false, Vec::new())
-            }
-            Ok(authz) => {
-                observed_any = true;
-                let analysis = analyze_iam_log_tampering(authz, &scopes);
-                let unread = !analysis.unread_policies.is_empty();
-                let holders: Vec<RecordedIamLogHolder> =
-                    analysis.holders.iter().map(|(h, _)| h.clone()).collect();
-                if unread {
-                    eval.coverage = eval.coverage.and(true, CallError::Unavailable.reason());
-                }
-                let detail = match &approved_set {
-                    None => {
-                        let mut parts = vec![format!(
-                            "Observed {} IAM principal(s) holding CloudWatch Logs delete, retention, or deletion-protection modification permissions; awaiting approved_log_admin_principals setting.",
-                            analysis.holders.len()
-                        )];
-                        if unread {
-                            parts.push(format!(
-                                "Unreadable IAM policies: {}.",
-                                analysis.unread_policies.join(", ")
-                            ));
-                        }
-                        parts.join(" ")
-                    }
-                    Some(approved) => {
-                        let unapproved: Vec<&str> = analysis
-                            .holders
-                            .iter()
-                            .filter(|(h, _)| {
-                                !iam_principal_is_approved(&h.kind, &h.name, account_id, approved)
-                            })
-                            .map(|(_, label)| label.as_str())
-                            .collect();
-                        let mut parts = Vec::new();
-                        if !unapproved.is_empty() {
-                            parts.push(format!(
-                                "Unapproved IAM principals holding CloudWatch Logs delete, retention, or deletion-protection modification permissions: {}.",
-                                unapproved.join(", ")
-                            ));
-                        } else {
-                            parts.push(
-                                "No IAM principal outside approved_log_admin_principals holds CloudWatch Logs delete, retention, or deletion-protection modification permissions on in-scope log groups."
-                                    .to_owned(),
-                            );
-                        }
-                        if unread {
-                            parts.push(format!(
-                                "Unreadable IAM policies prevented full IAM verification: {}.",
-                                analysis.unread_policies.join(", ")
-                            ));
-                        }
-                        parts.join(" ")
-                    }
-                };
-                eval.facts.push(fact(
-                    "iam-log-admin-guard",
-                    "IAM log administrator guard",
-                    detail,
-                    IAM_AUTH_CALL,
-                ));
-                (true, unread, holders)
-            }
-        };
+    let iam_outcome = build_iam_log_admin_guard_fact(
+        authorizations,
+        &scopes,
+        account_id,
+        None,
+        approved_set.as_ref(),
+        "CloudWatch Logs delete, retention, or deletion-protection modification permissions",
+        &mut observed_any,
+        &mut eval.coverage,
+    );
+    eval.facts.push(iam_outcome.fact);
 
     // Step 4: Build judged inputs and synchronize live outcome with the offline replay judge.
     let inputs = CloudWatchLogGroupProtectionInputs {
         account_id: account_id.to_owned(),
         queried_prefixes,
         has_cloudtrail_linked_groups,
-        region_count: log_groups_by_region.len(),
+        region_count,
         in_scope_group_count,
         any_list_error,
         any_unproven,
         unprotected_groups,
         never_expire_groups,
-        min_finite_retention_days: if in_scope_group_count == 0 {
+        min_finite_retention_days: if in_scope_group_count == never_expire_groups {
             None
         } else {
             min_finite_retention_days
         },
-        iam_read,
-        any_iam_policy_unread,
-        iam_holders,
+        iam_read: iam_outcome.iam_read,
+        any_iam_policy_unread: iam_outcome.any_iam_policy_unread,
+        iam_holders: iam_outcome.iam_holders,
+        omitted_iam_holders: 0,
     };
 
     eval.outcome = cw_log_group_protection_outcome(&inputs, settings);

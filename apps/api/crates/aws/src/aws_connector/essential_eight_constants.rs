@@ -321,11 +321,28 @@ pub(crate) fn normalize_token(value: &str) -> String {
 }
 
 /// Computes elapsed seconds `now - then` with checked arithmetic. Returns `None` on overflow
-/// or when `then > now` (future timestamp / clock skew), so a future timestamp never silently
-/// passes an age or SLA check.
+/// or when `then > now` (future timestamp / clock skew, compared at full nanosecond precision),
+/// so a future timestamp never silently passes an age or SLA check.
 pub(crate) fn elapsed_seconds_checked(now: DateTime<Utc>, then: DateTime<Utc>) -> Option<i64> {
-    let diff = now.timestamp().checked_sub(then.timestamp())?;
-    (diff >= 0).then_some(diff)
+    if then > now {
+        return None;
+    }
+    let delta = now.signed_duration_since(then);
+    let secs = delta.num_seconds();
+    (secs >= 0).then_some(secs)
+}
+
+fn exceeds_seconds_checked(
+    now: DateTime<Utc>,
+    then: DateTime<Utc>,
+    limit_secs: i64,
+) -> Option<bool> {
+    if limit_secs <= 0 || then > now {
+        return None;
+    }
+    let delta = now.signed_duration_since(then);
+    let limit = chrono::Duration::try_seconds(limit_secs)?;
+    Some(delta > limit)
 }
 
 /// Returns `Some(true)` if `now - then` strictly exceeds `limit_hours`, `Some(false)` if
@@ -339,9 +356,7 @@ pub(crate) fn exceeds_hours_checked(
     if limit_hours <= 0 {
         return None;
     }
-    let limit_secs = limit_hours.checked_mul(SECONDS_PER_HOUR)?;
-    let elapsed = elapsed_seconds_checked(now, then)?;
-    Some(elapsed > limit_secs)
+    exceeds_seconds_checked(now, then, limit_hours.checked_mul(SECONDS_PER_HOUR)?)
 }
 
 /// Returns `Some(true)` if `now - then` strictly exceeds `limit_days`, `Some(false)` if
@@ -355,9 +370,7 @@ pub(crate) fn exceeds_days_checked(
     if limit_days <= 0 {
         return None;
     }
-    let limit_secs = limit_days.checked_mul(SECONDS_PER_DAY)?;
-    let elapsed = elapsed_seconds_checked(now, then)?;
-    Some(elapsed > limit_secs)
+    exceeds_seconds_checked(now, then, limit_days.checked_mul(SECONDS_PER_DAY)?)
 }
 
 /// Converts S3 `DefaultRetention` (`Days` or `Years`, mutually exclusive) to whole days using
@@ -406,19 +419,38 @@ mod tests {
         let now = Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap();
         let exact_48h = Utc.with_ymd_and_hms(2026, 12, 4, 12, 0, 0).unwrap();
         let over_48h = Utc.with_ymd_and_hms(2026, 12, 4, 11, 59, 59).unwrap();
+        let subsecond_over_48h = exact_48h - chrono::Duration::nanoseconds(1);
         let future = Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 1).unwrap();
+        let subsecond_future = now + chrono::Duration::nanoseconds(1);
 
+        assert_eq!(elapsed_seconds_checked(now, now), Some(0));
         assert_eq!(elapsed_seconds_checked(now, future), None);
+        assert_eq!(elapsed_seconds_checked(now, subsecond_future), None);
         assert_eq!(exceeds_hours_checked(now, exact_48h, 48), Some(false));
         assert_eq!(exceeds_hours_checked(now, over_48h, 48), Some(true));
+        assert_eq!(
+            exceeds_hours_checked(now, subsecond_over_48h, 48),
+            Some(true)
+        );
         assert_eq!(exceeds_hours_checked(now, future, 48), None);
+        assert_eq!(exceeds_hours_checked(now, subsecond_future, 48), None);
         assert_eq!(exceeds_hours_checked(now, exact_48h, 0), None);
+        assert_eq!(exceeds_hours_checked(now, exact_48h, -1), None);
         assert_eq!(exceeds_hours_checked(now, exact_48h, i64::MAX), None);
 
         let exact_14d = Utc.with_ymd_and_hms(2026, 11, 22, 12, 0, 0).unwrap();
         let over_14d = Utc.with_ymd_and_hms(2026, 11, 22, 11, 59, 59).unwrap();
+        let subsecond_over_14d = exact_14d - chrono::Duration::nanoseconds(1);
         assert_eq!(exceeds_days_checked(now, exact_14d, 14), Some(false));
         assert_eq!(exceeds_days_checked(now, over_14d, 14), Some(true));
+        assert_eq!(
+            exceeds_days_checked(now, subsecond_over_14d, 14),
+            Some(true)
+        );
+        assert_eq!(exceeds_days_checked(now, future, 14), None);
+        assert_eq!(exceeds_days_checked(now, subsecond_future, 14), None);
+        assert_eq!(exceeds_days_checked(now, exact_14d, 0), None);
+        assert_eq!(exceeds_days_checked(now, exact_14d, -1), None);
         assert_eq!(exceeds_days_checked(now, exact_14d, i64::MAX), None);
     }
 

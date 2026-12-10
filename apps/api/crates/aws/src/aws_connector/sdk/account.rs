@@ -14,7 +14,7 @@ use url::Url;
 
 use super::{
     Session,
-    sigv4::{self, AWS_SDK_STANDARD_MAX_ATTEMPTS, AwsHttpError, JsonPost},
+    sigv4::{self, AwsHttpError, JsonPost},
 };
 use crate::aws_connector::source::{CallError, SecurityAlternateContact};
 
@@ -114,19 +114,11 @@ fn is_contact_not_found(err: &AwsHttpError) -> bool {
     err.status == 404 && err.code.as_deref() == Some("ResourceNotFoundException")
 }
 
-/// True for transient throttling (HTTP 429 / `TooManyRequestsException`) and server-side errors
-/// (HTTP 5xx / `InternalServerException`) eligible for AWS SDK standard retry mode.
-fn is_retryable_http_error(err: &AwsHttpError) -> bool {
-    err.classify() == CallError::Throttled
-        || err.status >= 500
-        || err.code.as_deref() == Some("InternalServerException")
-}
-
 /// Runs `GetAlternateContact` with bounded AWS SDK standard retries (`max_attempts = 3`,
-/// exponential backoff with full jitter) on transient 429/5xx errors only.
+/// exponential backoff with full jitter) via [`sigv4::execute_with_retry`].
 async fn execute_with_retry<F, Fut, S, SFut>(
-    mut call: F,
-    mut sleep: S,
+    call: F,
+    sleep: S,
 ) -> Result<Option<SecurityAlternateContact>, CallError>
 where
     F: FnMut() -> Fut,
@@ -134,24 +126,11 @@ where
     S: FnMut(Duration) -> SFut,
     SFut: Future<Output = ()>,
 {
-    let mut last_error = CallError::Unavailable;
-    for attempt in 0..AWS_SDK_STANDARD_MAX_ATTEMPTS {
-        match call().await {
-            Ok(body) => return parse_security_alternate_contact(&body).map(Some),
-            Err(err) if is_contact_not_found(&err) => return Ok(None),
-            Err(err) => {
-                last_error = err.classify();
-                if is_retryable_http_error(&err)
-                    && attempt.saturating_add(1) < AWS_SDK_STANDARD_MAX_ATTEMPTS
-                {
-                    sleep(sigv4::retry_backoff(attempt)).await;
-                    continue;
-                }
-                return Err(last_error);
-            }
-        }
+    match sigv4::execute_with_retry(call, sleep).await {
+        Ok(body) => parse_security_alternate_contact(&body).map(Some),
+        Err(err) if is_contact_not_found(&err) => Ok(None),
+        Err(err) => Err(err.classify()),
     }
-    Err(last_error)
 }
 
 /// Reads the connected AWS account's `SECURITY` alternate contact (`account:GetAlternateContact`).
@@ -192,8 +171,8 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        AWS_SDK_STANDARD_MAX_ATTEMPTS, AwsHttpError, account_endpoint, execute_with_retry,
-        get_alternate_contact_payload, parse_security_alternate_contact,
+        AwsHttpError, account_endpoint, execute_with_retry, get_alternate_contact_payload,
+        parse_security_alternate_contact, sigv4::AWS_SDK_STANDARD_MAX_ATTEMPTS,
     };
     use crate::aws_connector::source::{CallError, SecurityAlternateContact};
 
@@ -429,6 +408,32 @@ mod tests {
         assert_eq!(server_err, Err(CallError::Unavailable));
         assert_eq!(server_attempts, AWS_SDK_STANDARD_MAX_ATTEMPTS as usize);
         assert_eq!(server_sleeps, (AWS_SDK_STANDARD_MAX_ATTEMPTS - 1) as usize);
+
+        // Transient transport errors (status == 0, code == None) also retry up to 3 attempts.
+        let mut transport_attempts = 0usize;
+        let mut transport_sleeps = 0usize;
+        let transport_err = execute_with_retry(
+            || {
+                transport_attempts += 1;
+                async {
+                    Err(AwsHttpError {
+                        status: 0,
+                        code: None,
+                    })
+                }
+            },
+            |_| {
+                transport_sleeps += 1;
+                async {}
+            },
+        )
+        .await;
+        assert_eq!(transport_err, Err(CallError::Unavailable));
+        assert_eq!(transport_attempts, AWS_SDK_STANDARD_MAX_ATTEMPTS as usize);
+        assert_eq!(
+            transport_sleeps,
+            (AWS_SDK_STANDARD_MAX_ATTEMPTS - 1) as usize
+        );
 
         // Transient 429 then 500 then 200 succeeds within the 3-attempt budget.
         let mut sequence = VecDeque::from(vec![

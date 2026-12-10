@@ -261,8 +261,8 @@ fn valid_dns_domain(domain: &str) -> bool {
 /// address (`local@domain.tld`) or an exact domain suffix (`@domain.tld`), 1 to 254 characters
 /// with no whitespace or control characters.
 ///
-/// Source: https://docs.aws.amazon.com/accounts/latest/reference/API_AlternateContact.html
-pub fn valid_aws_security_contact_entry(value: &str) -> bool {
+/// Source: https://docs.aws.amazon.com/accounts/latest/APIReference/API_AlternateContact.html
+pub(crate) fn valid_aws_security_contact_entry(value: &str) -> bool {
     let len = value.chars().count();
     if !(1..=254).contains(&len)
         || value
@@ -278,6 +278,11 @@ pub fn valid_aws_security_contact_entry(value: &str) -> bool {
         return false;
     };
     !local.is_empty() && !domain.contains('@') && valid_dns_domain(domain)
+}
+
+/// Whether `email` is a valid concrete email address (rejecting `@domain.tld` suffix patterns).
+pub(crate) fn is_valid_contact_email(email: &str) -> bool {
+    !email.starts_with('@') && valid_aws_security_contact_entry(email)
 }
 
 /// Whether a security contact email matches any exact address or `@domain.tld` suffix in
@@ -305,7 +310,7 @@ pub(crate) fn email_matches_security_contact_allowlist(email: &str, allowlist: &
 /// `logGroupNamePattern` `[\.\-_/#A-Za-z0-9]+`.
 ///
 /// Source: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_CreateLogGroup.html
-pub fn valid_cw_log_group_name_or_prefix(value: &str) -> bool {
+pub(crate) fn valid_cw_log_group_name_or_prefix(value: &str) -> bool {
     (1..=512).contains(&value.len())
         && value
             .bytes()
@@ -316,7 +321,7 @@ pub fn valid_cw_log_group_name_or_prefix(value: &str) -> bool {
 /// 1 to 2048 chars, no whitespace/control chars, `arn:aws...:<service>:<region>:<account>:<resource>`.
 ///
 /// Source: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutSubscriptionFilter.html
-pub fn valid_siem_destination_arn_pattern(value: &str) -> bool {
+pub(crate) fn valid_siem_destination_arn_pattern(value: &str) -> bool {
     if value.is_empty()
         || value.len() > 2048
         || value
@@ -361,28 +366,28 @@ pub fn valid_siem_destination_arn_pattern(value: &str) -> bool {
     partition_ok && service_ok && region_ok && account_ok && resource_ok
 }
 
-/// Validates a CloudWatch Logs metric filter name or CloudWatch alarm name: 1 to 512 chars, no
-/// control characters, colons, or asterisks.
+/// Validates a CloudWatch Logs metric filter name or CloudWatch alarm name: 1 to 512 trimmed
+/// UTF-8 characters with no control characters (allowing CloudWatch alarm name characters such
+/// as `:` and `*`).
 ///
-/// Source: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutMetricFilter.html
-pub fn valid_cw_filter_or_alarm_name(value: &str) -> bool {
+/// Sources:
+/// - https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutMetricFilter.html
+/// - https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_PutMetricAlarm.html
+pub(crate) fn valid_cw_filter_or_alarm_name(value: &str) -> bool {
     let len = value.chars().count();
-    (1..=512).contains(&len)
-        && !value
-            .chars()
-            .any(|ch| ch.is_control() || matches!(ch, ':' | '*'))
+    (1..=512).contains(&len) && value.trim() == value && !value.chars().any(char::is_control)
 }
 
 /// Validates one canonical threat severity choice (`low`, `medium`, `high`, or `critical`,
 /// ASCII case-insensitive).
-pub fn valid_threat_severity(value: &str) -> bool {
+pub(crate) fn valid_threat_severity(value: &str) -> bool {
     value.trim() == value && ThreatSeverity::parse_label(value).is_some()
 }
 
 /// Validates an AWS Security Hub ASFF `ProductName` entry (1 to 256 chars, no control chars).
 ///
 /// Source: https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-findings-format-syntax.html
-pub fn valid_securityhub_product_name(value: &str) -> bool {
+pub(crate) fn valid_securityhub_product_name(value: &str) -> bool {
     let len = value.chars().count();
     (1..=256).contains(&len) && value.trim() == value && !value.chars().any(char::is_control)
 }
@@ -556,7 +561,7 @@ pub const S3_OBJECT_LOCK_MIN_RETENTION_DAYS: Parameter = Parameter {
     ignore_case: false,
 };
 
-pub const APPROVED_SECURITY_CONTACTS: Parameter = Parameter {
+pub(crate) const APPROVED_SECURITY_CONTACTS: Parameter = Parameter {
     key: "approved_security_contacts",
     label: "Approved security contacts",
     description: "Optional allowlist of exact email addresses or @domain.tld patterns that the AWS Account Management SECURITY alternate contact email must match. Leave unset or confirm none to accept any populated SECURITY contact.",
@@ -567,7 +572,7 @@ pub const APPROVED_SECURITY_CONTACTS: Parameter = Parameter {
     ignore_case: true,
 };
 
-pub const CLOUDTRAIL_APPROVED_LOG_ADMIN_PRINCIPALS: Parameter = Parameter {
+pub(crate) const CLOUDTRAIL_APPROVED_LOG_ADMIN_PRINCIPALS: Parameter = Parameter {
     key: "approved_log_admin_principals",
     label: "Approved log admin principals",
     description: "AWS IAM principal ARNs or names approved to modify or delete CloudTrail trails or CloudTrail S3 log bucket protection. Confirm none if zero principals are approved.",
@@ -578,7 +583,7 @@ pub const CLOUDTRAIL_APPROVED_LOG_ADMIN_PRINCIPALS: Parameter = Parameter {
     ignore_case: true,
 };
 
-pub const CLOUDTRAIL_MIN_RETENTION_DAYS: Parameter = Parameter {
+pub(crate) const CLOUDTRAIL_MIN_RETENTION_DAYS: Parameter = Parameter {
     key: "min_retention_days",
     label: "Minimum CloudTrail log retention",
     description: "Minimum S3 Object Lock COMPLIANCE default retention period in days required on every active CloudTrail log bucket (1 to 36500 days).",
@@ -589,7 +594,7 @@ pub const CLOUDTRAIL_MIN_RETENTION_DAYS: Parameter = Parameter {
     ignore_case: false,
 };
 
-pub const CW_SECURITY_LOG_GROUP_PREFIXES: Parameter = Parameter {
+pub(crate) const CW_SECURITY_LOG_GROUP_PREFIXES: Parameter = Parameter {
     key: "security_log_group_prefixes",
     label: "Security log group prefixes",
     description: "CloudWatch Logs group names or prefixes to evaluate alongside CloudTrail-linked log groups. Leave unset or confirm none to evaluate CloudTrail-linked log groups only.",
@@ -600,7 +605,7 @@ pub const CW_SECURITY_LOG_GROUP_PREFIXES: Parameter = Parameter {
     ignore_case: false,
 };
 
-pub const CW_LOG_GROUP_MIN_RETENTION_DAYS: Parameter = Parameter {
+pub(crate) const CW_LOG_GROUP_MIN_RETENTION_DAYS: Parameter = Parameter {
     key: "min_retention_days",
     label: "Minimum CloudWatch log retention",
     description: "Minimum retention period in days required for in-scope security CloudWatch log groups (1 to 3653 days).",
@@ -611,7 +616,7 @@ pub const CW_LOG_GROUP_MIN_RETENTION_DAYS: Parameter = Parameter {
     ignore_case: false,
 };
 
-pub const CW_LOG_GROUP_ALLOW_NEVER_EXPIRE: Parameter = Parameter {
+pub(crate) const CW_LOG_GROUP_ALLOW_NEVER_EXPIRE: Parameter = Parameter {
     key: "allow_never_expire",
     label: "Allow never-expire retention",
     description: "Whether CloudWatch log groups with no retention policy set (Never Expire) satisfy the minimum retention requirement (true or false).",
@@ -622,7 +627,7 @@ pub const CW_LOG_GROUP_ALLOW_NEVER_EXPIRE: Parameter = Parameter {
     ignore_case: true,
 };
 
-pub const CW_APPROVED_LOG_ADMIN_PRINCIPALS: Parameter = Parameter {
+pub(crate) const CW_APPROVED_LOG_ADMIN_PRINCIPALS: Parameter = Parameter {
     key: "approved_log_admin_principals",
     label: "Approved log admin principals",
     description: "AWS IAM principal ARNs or names approved to delete CloudWatch log groups or lower their retention or deletion protection. Confirm none if zero principals are approved.",
@@ -633,7 +638,7 @@ pub const CW_APPROVED_LOG_ADMIN_PRINCIPALS: Parameter = Parameter {
     ignore_case: true,
 };
 
-pub const SERVER_LOG_GROUPS: Parameter = Parameter {
+pub(crate) const SERVER_LOG_GROUPS: Parameter = Parameter {
     key: "server_log_groups",
     label: "Server log groups",
     description: "CloudWatch log group names or prefixes receiving central server OS and application logs. Confirm none only if zero EC2 servers run in this account.",
@@ -644,7 +649,7 @@ pub const SERVER_LOG_GROUPS: Parameter = Parameter {
     ignore_case: false,
 };
 
-pub const SIEM_DESTINATION_ARNS: Parameter = Parameter {
+pub(crate) const SIEM_DESTINATION_ARNS: Parameter = Parameter {
     key: "siem_destination_arns",
     label: "SIEM subscription destination ARNs",
     description: "Approved CloudWatch Logs subscription filter destination ARNs (or ARN prefixes ending with *) forwarding server logs to a SIEM or central log pipeline. Confirm none if relying on metric-filter alarms instead.",
@@ -655,18 +660,18 @@ pub const SIEM_DESTINATION_ARNS: Parameter = Parameter {
     ignore_case: false,
 };
 
-pub const REQUIRED_METRIC_FILTER_ALARMS: Parameter = Parameter {
+pub(crate) const REQUIRED_METRIC_FILTER_ALARMS: Parameter = Parameter {
     key: "required_metric_filter_alarms",
     label: "Required metric filter or alarm names",
     description: "CloudWatch Logs metric filter names or CloudWatch alarm names that must be active with actions enabled on each server log group. Confirm none if relying on SIEM subscription forwarding instead.",
     kind: Kind::Names,
     default: None,
     valid_name: valid_cw_filter_or_alarm_name,
-    name_hint: "CloudWatch metric filter or alarm name (1 to 512 chars, no : or *)",
+    name_hint: "CloudWatch metric filter or alarm name (1 to 512 chars, no control characters)",
     ignore_case: false,
 };
 
-pub const VERIFY_SSM_MANAGE_AGENT: Parameter = Parameter {
+pub(crate) const VERIFY_SSM_MANAGE_AGENT: Parameter = Parameter {
     key: "verify_ssm_manage_agent",
     label: "Verify SSM CloudWatch Agent association",
     description: "Whether Regions with running EC2 servers must have an active SSM State Manager association for AmazonCloudWatch-ManageAgent (true or false). Leave unset to verify by default.",
@@ -677,7 +682,7 @@ pub const VERIFY_SSM_MANAGE_AGENT: Parameter = Parameter {
     ignore_case: true,
 };
 
-pub const REQUIRE_EC2_HYBRID_DISCOVERY: Parameter = Parameter {
+pub(crate) const REQUIRE_EC2_HYBRID_DISCOVERY: Parameter = Parameter {
     key: "require_ec2_hybrid_discovery",
     label: "Require EC2 hybrid discovery",
     description: "Whether Amazon Inspector EC2 scanning must use EC2_HYBRID automatic agentless and agent discovery even when all running EC2 instances are covered (true or false). Leave unset or false to fail EC2_SSM_AGENT_BASED only when running EC2 instances are uncovered.",
@@ -688,7 +693,7 @@ pub const REQUIRE_EC2_HYBRID_DISCOVERY: Parameter = Parameter {
     ignore_case: true,
 };
 
-pub const TRIAGE_MIN_SEVERITY: Parameter = Parameter {
+pub(crate) const TRIAGE_MIN_SEVERITY: Parameter = Parameter {
     key: "min_severity",
     label: "Minimum finding severity",
     description: "Lowest threat finding severity band evaluated against triage SLAs: low, medium, high, or critical.",
@@ -699,7 +704,7 @@ pub const TRIAGE_MIN_SEVERITY: Parameter = Parameter {
     ignore_case: true,
 };
 
-pub const CRITICAL_TRIAGE_SLA_HOURS: Parameter = Parameter {
+pub(crate) const CRITICAL_TRIAGE_SLA_HOURS: Parameter = Parameter {
     key: "critical_triage_sla_hours",
     label: "Critical finding triage SLA (hours)",
     description: "Maximum age in whole hours an un-triaged Critical threat finding (GuardDuty 9.0-10.0 or Security Hub CRITICAL) may remain open.",
@@ -710,7 +715,7 @@ pub const CRITICAL_TRIAGE_SLA_HOURS: Parameter = Parameter {
     ignore_case: false,
 };
 
-pub const HIGH_TRIAGE_SLA_HOURS: Parameter = Parameter {
+pub(crate) const HIGH_TRIAGE_SLA_HOURS: Parameter = Parameter {
     key: "high_triage_sla_hours",
     label: "High finding triage SLA (hours)",
     description: "Maximum age in whole hours an un-triaged High threat finding (GuardDuty 7.0-8.9 or Security Hub HIGH) may remain open.",
@@ -721,7 +726,7 @@ pub const HIGH_TRIAGE_SLA_HOURS: Parameter = Parameter {
     ignore_case: false,
 };
 
-pub const MEDIUM_TRIAGE_SLA_HOURS: Parameter = Parameter {
+pub(crate) const MEDIUM_TRIAGE_SLA_HOURS: Parameter = Parameter {
     key: "medium_triage_sla_hours",
     label: "Medium finding triage SLA (hours)",
     description: "Maximum age in whole hours an un-triaged Medium threat finding (GuardDuty 4.0-6.9 or Security Hub MEDIUM) may remain open.",
@@ -732,7 +737,7 @@ pub const MEDIUM_TRIAGE_SLA_HOURS: Parameter = Parameter {
     ignore_case: false,
 };
 
-pub const LOW_TRIAGE_SLA_HOURS: Parameter = Parameter {
+pub(crate) const LOW_TRIAGE_SLA_HOURS: Parameter = Parameter {
     key: "low_triage_sla_hours",
     label: "Low finding triage SLA (hours)",
     description: "Maximum age in whole hours an un-triaged Low threat finding (GuardDuty 1.0-3.9 or Security Hub LOW) may remain open.",
@@ -743,14 +748,14 @@ pub const LOW_TRIAGE_SLA_HOURS: Parameter = Parameter {
     ignore_case: false,
 };
 
-pub const SECURITYHUB_THREAT_PRODUCTS: Parameter = Parameter {
+pub(crate) const SECURITYHUB_THREAT_PRODUCTS: Parameter = Parameter {
     key: "securityhub_threat_products",
     label: "Security Hub threat product names",
-    description: "Optional Security Hub ProductName values included as threat detectors (for example GuardDuty, Inspector, Macie). Leave unset or confirm none to evaluate all non-posture Security Hub threat findings.",
+    description: "Optional exact, case-sensitive Security Hub ProductName values included as threat detectors, up to 20 entries (for example GuardDuty, Inspector, Macie). Leave unset or confirm none to evaluate all non-posture Security Hub threat findings.",
     kind: Kind::Names,
     default: None,
     valid_name: valid_securityhub_product_name,
-    name_hint: "Security Hub ProductName (1 to 256 chars, e.g. GuardDuty, Inspector, Macie)",
+    name_hint: "Exact case-sensitive Security Hub ProductName (1 to 256 chars, max 20 entries, e.g. GuardDuty, Inspector, Macie)",
     ignore_case: false,
 };
 
@@ -804,12 +809,12 @@ pub const S3_OBJECT_LOCK_PARAMS: RuleParameters = RuleParameters {
     parameters: &[S3_BACKUP_BUCKETS, S3_OBJECT_LOCK_MIN_RETENTION_DAYS],
 };
 
-pub const ACCOUNT_SECURITY_CONTACT_PARAMS: RuleParameters = RuleParameters {
+pub(crate) const ACCOUNT_SECURITY_CONTACT_PARAMS: RuleParameters = RuleParameters {
     rule_id: ACCOUNT_SECURITY_CONTACT.id,
     parameters: &[APPROVED_SECURITY_CONTACTS],
 };
 
-pub const CLOUDTRAIL_LOG_PROTECTION_PARAMS: RuleParameters = RuleParameters {
+pub(crate) const CLOUDTRAIL_LOG_PROTECTION_PARAMS: RuleParameters = RuleParameters {
     rule_id: CLOUDTRAIL_LOG_PROTECTION.id,
     parameters: &[
         CLOUDTRAIL_APPROVED_LOG_ADMIN_PRINCIPALS,
@@ -817,7 +822,7 @@ pub const CLOUDTRAIL_LOG_PROTECTION_PARAMS: RuleParameters = RuleParameters {
     ],
 };
 
-pub const CW_LOG_GROUP_PROTECTION_PARAMS: RuleParameters = RuleParameters {
+pub(crate) const CW_LOG_GROUP_PROTECTION_PARAMS: RuleParameters = RuleParameters {
     rule_id: CLOUDWATCH_LOG_GROUP_PROTECTION.id,
     parameters: &[
         CW_SECURITY_LOG_GROUP_PREFIXES,
@@ -827,7 +832,7 @@ pub const CW_LOG_GROUP_PROTECTION_PARAMS: RuleParameters = RuleParameters {
     ],
 };
 
-pub const CW_SERVER_LOG_FORWARDING_PARAMS: RuleParameters = RuleParameters {
+pub(crate) const CW_SERVER_LOG_FORWARDING_PARAMS: RuleParameters = RuleParameters {
     rule_id: CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS.id,
     parameters: &[
         SERVER_LOG_GROUPS,
@@ -837,12 +842,12 @@ pub const CW_SERVER_LOG_FORWARDING_PARAMS: RuleParameters = RuleParameters {
     ],
 };
 
-pub const INSPECTOR_SCANNING_COVERAGE_PARAMS: RuleParameters = RuleParameters {
+pub(crate) const INSPECTOR_SCANNING_COVERAGE_PARAMS: RuleParameters = RuleParameters {
     rule_id: INSPECTOR_SCANNING_COVERAGE.id,
     parameters: &[REQUIRE_EC2_HYBRID_DISCOVERY],
 };
 
-pub const SECURITY_FINDINGS_TRIAGE_PARAMS: RuleParameters = RuleParameters {
+pub(crate) const SECURITY_FINDINGS_TRIAGE_PARAMS: RuleParameters = RuleParameters {
     rule_id: SECURITY_FINDINGS_TIMELY_TRIAGE.id,
     parameters: &[
         TRIAGE_MIN_SEVERITY,
@@ -1829,9 +1834,9 @@ impl EssentialEightSettings {
     }
 }
 
-/// Builds the serialized `Unreadable` judged payload for any of the ten judged AWS Essential Eight
-/// rules (nine `@2` rules and `aws-ssm-os-release-currency@1`) when the account or a required
-/// top-level listing could not be read.
+/// Builds the serialized `Unreadable` judged payload for any of the sixteen judged AWS rules
+/// (ten `@2` rules and six `@1` rules) when the account or a required top-level listing could not
+/// be read.
 pub(crate) fn unreadable_judged(rule_id: &str, call: &str) -> Option<serde_json::Value> {
     let is_judged = PARAMETERS.iter().any(|p| p.rule_id == rule_id);
     if !is_judged {
@@ -1844,9 +1849,9 @@ pub(crate) fn unreadable_judged(rule_id: &str, call: &str) -> Option<serde_json:
     }))
 }
 
-/// Shared envelope for every judged AWS Essential Eight rule (including `@2` rules and
-/// `aws-ssm-os-release-currency@1`) so unreadable / timeout records replay cleanly
-/// to `Outcome::InsufficientEvidence` while evaluated records verify all judged invariants.
+/// Shared envelope for every judged AWS rule (ten `@2` rules and six `@1` rules) so unreadable /
+/// timeout records replay cleanly to `Outcome::InsufficientEvidence` while evaluated records
+/// verify all judged invariants.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum JudgedPayload<T> {
@@ -1857,6 +1862,10 @@ pub(crate) enum JudgedPayload<T> {
 pub(crate) fn to_judged_value<T: Serialize>(inputs: T) -> serde_json::Value {
     serde_json::to_value(JudgedPayload::Evaluated(inputs))
         .expect("judged payload serializes to JSON")
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 // ---------------------------------------------------------------------------
@@ -3244,7 +3253,7 @@ fn judge_s3_object_lock(judged: &Judged<'_>) -> Option<Outcome> {
 }
 
 // ---------------------------------------------------------------------------
-// 10. aws-account-security-contact@1 (IAN-495)
+// 10. aws-account-security-contact@1
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -3266,7 +3275,15 @@ impl AccountSecurityContactInputs {
         {
             return false;
         }
-        !self.populated || self.email_address.is_some()
+        if self.populated
+            && !self
+                .email_address
+                .as_deref()
+                .is_some_and(is_valid_contact_email)
+        {
+            return false;
+        }
+        true
     }
 }
 
@@ -3320,7 +3337,7 @@ fn judge_account_security_contact(judged: &Judged<'_>) -> Option<Outcome> {
 }
 
 // ---------------------------------------------------------------------------
-// 11. aws-cloudtrail-log-protection@1 (IAN-496)
+// 11. aws-cloudtrail-log-protection@1
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
@@ -3345,6 +3362,8 @@ pub(crate) struct CloudTrailLogProtectionInputs {
     pub(crate) any_iam_policy_unread: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) iam_holders: Vec<RecordedIamLogHolder>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub(crate) omitted_iam_holders: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) bucket_policy_allows: Vec<RecordedVaultAllow>,
 }
@@ -3354,13 +3373,35 @@ impl CloudTrailLogProtectionInputs {
         if self.account_id.len() != 12 || !self.account_id.bytes().all(|b| b.is_ascii_digit()) {
             return false;
         }
-        if !self.iam_read && (!self.iam_holders.is_empty() || self.any_iam_policy_unread) {
+        if !self.iam_read
+            && (!self.iam_holders.is_empty()
+                || self.any_iam_policy_unread
+                || self.omitted_iam_holders > 0)
+        {
+            return false;
+        }
+        if self.omitted_iam_holders > 0 && self.iam_holders.is_empty() {
             return false;
         }
         for holder in &self.iam_holders {
-            if !matches!(holder.kind.as_str(), "user" | "role") || holder.name.is_empty() {
+            if !matches!(holder.kind.as_str(), "user" | "role")
+                || holder.name.is_empty()
+                || holder.name != normalize_token(&holder.name)
+            {
                 return false;
             }
+        }
+        if self.region_count == 0
+            && (self.active_trail_count > 0
+                || self.any_list_error
+                || self.any_unproven
+                || self.unconditional_failures > 0
+                || self.min_compliance_retention_days.is_some()
+                || !self.bucket_policy_allows.is_empty()
+                || !self.iam_holders.is_empty()
+                || self.omitted_iam_holders > 0)
+        {
+            return false;
         }
         if let Some(days) = self.min_compliance_retention_days
             && days <= 0
@@ -3390,7 +3431,8 @@ pub(crate) fn cloudtrail_log_protection_outcome(
     let mut any_unproven = inputs.region_count == 0
         || inputs.any_list_error
         || inputs.any_unproven
-        || inputs.active_trail_count == 0;
+        || inputs.active_trail_count == 0
+        || inputs.omitted_iam_holders > 0;
 
     let min_days = settings.days(CLOUDTRAIL_MIN_RETENTION_DAYS.key);
     match (min_days, inputs.min_compliance_retention_days) {
@@ -3484,7 +3526,7 @@ fn judge_cloudtrail_log_protection(judged: &Judged<'_>) -> Option<Outcome> {
 }
 
 // ---------------------------------------------------------------------------
-// 12. aws-cloudwatch-log-group-protection@1 (IAN-497)
+// 12. aws-cloudwatch-log-group-protection@1
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -3506,6 +3548,8 @@ pub(crate) struct CloudWatchLogGroupProtectionInputs {
     pub(crate) any_iam_policy_unread: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) iam_holders: Vec<RecordedIamLogHolder>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub(crate) omitted_iam_holders: usize,
 }
 
 impl CloudWatchLogGroupProtectionInputs {
@@ -3519,13 +3563,42 @@ impl CloudWatchLogGroupProtectionInputs {
         if self.account_id.len() != 12 || !self.account_id.bytes().all(|b| b.is_ascii_digit()) {
             return false;
         }
-        if !self.iam_read && (!self.iam_holders.is_empty() || self.any_iam_policy_unread) {
+        if !self.iam_read
+            && (!self.iam_holders.is_empty()
+                || self.any_iam_policy_unread
+                || self.omitted_iam_holders > 0)
+        {
+            return false;
+        }
+        if self.omitted_iam_holders > 0 && self.iam_holders.is_empty() {
             return false;
         }
         for holder in &self.iam_holders {
-            if !matches!(holder.kind.as_str(), "user" | "role") || holder.name.is_empty() {
+            if !matches!(holder.kind.as_str(), "user" | "role")
+                || holder.name.is_empty()
+                || holder.name != normalize_token(&holder.name)
+            {
                 return false;
             }
+        }
+        if self.region_count == 0
+            && (self.has_cloudtrail_linked_groups
+                || self.in_scope_group_count > 0
+                || self.any_list_error
+                || self.any_unproven
+                || self.unprotected_groups > 0
+                || self.never_expire_groups > 0
+                || self.min_finite_retention_days.is_some()
+                || !self.iam_holders.is_empty()
+                || self.omitted_iam_holders > 0)
+        {
+            return false;
+        }
+        if self.queried_prefixes.is_empty()
+            && !self.has_cloudtrail_linked_groups
+            && self.in_scope_group_count > 0
+        {
+            return false;
         }
         if self.unprotected_groups > self.in_scope_group_count
             || self.never_expire_groups > self.in_scope_group_count
@@ -3537,7 +3610,15 @@ impl CloudWatchLogGroupProtectionInputs {
         {
             return false;
         }
-        if self.in_scope_group_count == 0 && self.min_finite_retention_days.is_some() {
+        if self.in_scope_group_count == self.never_expire_groups
+            && self.min_finite_retention_days.is_some()
+        {
+            return false;
+        }
+        if self.in_scope_group_count > self.never_expire_groups
+            && !self.any_unproven
+            && self.min_finite_retention_days.is_none()
+        {
             return false;
         }
         true
@@ -3552,7 +3633,8 @@ pub(crate) fn cw_log_group_protection_outcome(
     let mut any_unproven = inputs.region_count == 0
         || inputs.any_list_error
         || inputs.any_unproven
-        || inputs.in_scope_group_count == 0;
+        || inputs.in_scope_group_count == 0
+        || inputs.omitted_iam_holders > 0;
 
     let min_days = settings.days(CW_LOG_GROUP_MIN_RETENTION_DAYS.key);
     match (min_days, inputs.min_finite_retention_days) {
@@ -3626,7 +3708,7 @@ fn judge_cw_log_group_protection(judged: &Judged<'_>) -> Option<Outcome> {
 }
 
 // ---------------------------------------------------------------------------
-// 13. aws-cloudwatch-server-log-forwarding-and-alerts@1 (IAN-498)
+// 13. aws-cloudwatch-server-log-forwarding-and-alerts@1
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -3659,11 +3741,34 @@ impl CloudWatchServerLogsInputs {
         let expected_verify_ssm =
             test_settings::parse_bool_setting(settings, VERIFY_SSM_MANAGE_AGENT.key)
                 .unwrap_or(true);
-        self.queried_server_log_groups == expected_groups
-            && self.queried_siem_destinations == expected_siem
-            && self.queried_required_alarms == expected_alarms
-            && self.queried_verify_ssm_manage_agent == expected_verify_ssm
-            && self.regions_with_gaps <= self.region_count
+        if self.queried_server_log_groups != expected_groups
+            || self.queried_siem_destinations != expected_siem
+            || self.queried_required_alarms != expected_alarms
+            || self.queried_verify_ssm_manage_agent != expected_verify_ssm
+            || self.regions_with_gaps > self.region_count
+        {
+            return false;
+        }
+        let zero_counters = self.regions_with_gaps == 0
+            && self.running_internet_facing_ec2 == 0
+            && self.running_non_internet_facing_ec2 == 0
+            && self.failures == 0
+            && self.unproven == 0;
+        if self.region_count == 0 && !zero_counters {
+            return false;
+        }
+        match settings.get(SERVER_LOG_GROUPS.key).map(|s| &s.state) {
+            None | Some(State::Unset) | Some(State::Default { .. }) => {
+                self.region_count == 0 && zero_counters
+            }
+            Some(State::None) => {
+                let any_running = self.running_internet_facing_ec2 > 0
+                    || self.running_non_internet_facing_ec2 > 0;
+                any_running == (self.failures > 0)
+                    && self.failures <= self.region_count.saturating_sub(self.regions_with_gaps)
+            }
+            Some(State::Operator { .. }) => true,
+        }
     }
 }
 
@@ -3672,13 +3777,7 @@ pub(crate) fn cw_server_logs_outcome(
     settings: &Settings,
 ) -> Outcome {
     match settings.get(SERVER_LOG_GROUPS.key).map(|s| &s.state) {
-        None | Some(State::Unset) => {
-            if inputs.failures > 0 {
-                Outcome::Failed
-            } else {
-                Outcome::InsufficientEvidence
-            }
-        }
+        None | Some(State::Unset) | Some(State::Default { .. }) => Outcome::InsufficientEvidence,
         Some(State::None) => {
             if inputs.failures > 0 {
                 Outcome::Failed
@@ -3710,7 +3809,6 @@ pub(crate) fn cw_server_logs_outcome(
                 Outcome::Passed
             }
         }
-        Some(State::Default { .. }) => Outcome::InsufficientEvidence,
     }
 }
 
@@ -3734,7 +3832,7 @@ fn judge_cw_server_logs(judged: &Judged<'_>) -> Option<Outcome> {
 }
 
 // ---------------------------------------------------------------------------
-// 14. aws-inspector-scanning-coverage@2 (IAN-500)
+// 14. aws-inspector-scanning-coverage@2
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -3749,8 +3847,20 @@ pub(crate) struct InspectorScanningCoverageInputs {
 
 impl InspectorScanningCoverageInputs {
     fn consistent(&self) -> bool {
-        self.regions_with_gaps <= self.region_count
-            && self.ec2_ssm_agent_based_regions <= self.region_count
+        if self.regions_with_gaps > self.region_count
+            || self.ec2_ssm_agent_based_regions > self.region_count
+        {
+            return false;
+        }
+        if self.region_count == 0
+            && (self.regions_with_gaps > 0
+                || self.unconditional_failures > 0
+                || self.unproven > 0
+                || self.ec2_ssm_agent_based_regions > 0)
+        {
+            return false;
+        }
+        true
     }
 }
 
@@ -3794,7 +3904,7 @@ fn judge_inspector_scanning_coverage(judged: &Judged<'_>) -> Option<Outcome> {
 }
 
 // ---------------------------------------------------------------------------
-// 15. aws-security-findings-timely-triage@1 (IAN-501)
+// 15. aws-security-findings-timely-triage@1
 // ---------------------------------------------------------------------------
 
 /// Reads the operator's triage SLA in hours for `severity` from `settings`, or `None` while unset.
@@ -3819,6 +3929,8 @@ pub(crate) struct RecordedSeverityTriageSummary {
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct SecurityFindingsTriageInputs {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) queried_min_severity: Option<ThreatSeverity>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) queried_securityhub_products: Vec<String>,
     pub(crate) region_count: usize,
@@ -3826,19 +3938,43 @@ pub(crate) struct SecurityFindingsTriageInputs {
     pub(crate) regions_without_detector_or_hub: usize,
     pub(crate) unparseable_or_missing_timestamps: usize,
     pub(crate) unknown_severity_findings: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub(crate) unrecognized_state_findings: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) bands: Vec<RecordedSeverityTriageSummary>,
 }
 
 impl SecurityFindingsTriageInputs {
     fn consistent(&self, settings: &Settings, finished_at: DateTime<Utc>) -> bool {
+        let expected_min_sev = settings
+            .label(TRIAGE_MIN_SEVERITY.key)
+            .and_then(|s| ThreatSeverity::parse_label(&s));
+        if self.queried_min_severity != expected_min_sev {
+            return false;
+        }
+        if self.queried_min_severity.is_none() && self.region_count > 0 {
+            return false;
+        }
         let expected_products = settings
             .names(SECURITYHUB_THREAT_PRODUCTS.key)
             .unwrap_or_default();
-        self.queried_securityhub_products == expected_products
-            && self.regions_with_gaps <= self.region_count
-            && self.regions_without_detector_or_hub <= self.region_count
-            && self.bands.windows(2).all(|p| p[0].severity < p[1].severity)
+        if self.queried_securityhub_products != expected_products
+            || self.regions_with_gaps > self.region_count
+            || self.regions_without_detector_or_hub > self.region_count
+        {
+            return false;
+        }
+        if self.region_count == 0
+            && (self.regions_with_gaps > 0
+                || self.regions_without_detector_or_hub > 0
+                || self.unparseable_or_missing_timestamps > 0
+                || self.unknown_severity_findings > 0
+                || self.unrecognized_state_findings > 0
+                || !self.bands.is_empty())
+        {
+            return false;
+        }
+        self.bands.windows(2).all(|p| p[0].severity < p[1].severity)
             && self
                 .bands
                 .iter()
@@ -3860,6 +3996,7 @@ pub(crate) fn security_findings_triage_outcome(
         || inputs.regions_without_detector_or_hub > 0
         || inputs.unparseable_or_missing_timestamps > 0
         || inputs.unknown_severity_findings > 0
+        || inputs.unrecognized_state_findings > 0
         || min_sev.is_none();
 
     if let Some(min) = min_sev {

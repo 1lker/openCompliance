@@ -11,7 +11,11 @@ use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::Value;
 use tokio::time::Instant;
 
-use super::{Evaluation, Fact, Gap, RegionVerdict, all_pages, by, fact, rds::counted, regional};
+use super::{
+    Evaluation, Fact, Gap, RegionVerdict, RegionalLogGroups, RegionalSecurityHub,
+    RegionalSsmAssociationsCache, all_pages, by, cached_ssm_associations, fact, rds::counted,
+    regional,
+};
 use crate::{
     aws_connector::{
         essential_eight_constants::{
@@ -32,7 +36,7 @@ use crate::{
             to_judged_value,
         },
         source::{
-            CallError, Ec2Instance, InspectorAccountStatus, ManagedInstance,
+            CallError, Ec2Instance, InspectorAccountStatus, LogGroup, ManagedInstance,
             SecurityHubControlStatus, Source, StandardStatus,
         },
     },
@@ -395,7 +399,7 @@ pub(crate) async fn inspector_vulnerability_sla<S: Source>(
 }
 
 /// #3 `aws-inspector-scanning-coverage`
-/// (`ISM-1698`, `ISM-1700`, `ISM-1701`, `ISM-1702`, `ISM-1807`, `ISM-1808`).
+/// (`ISM-1698`, `ISM-1700`, `ISM-1701`, `ISM-1702`).
 pub(crate) async fn inspector_scanning_coverage<S: Source>(
     source: &S,
     ec2_by_region: &RegionalEc2,
@@ -484,9 +488,16 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
                     }
 
                     if ec2_enabled {
-                        let mode_norm = config.ec2_scan_mode.as_deref().map(normalize_token);
-                        let status_norm =
-                            config.ec2_scan_mode_status.as_deref().map(normalize_token);
+                        let mode_norm = config
+                            .ec2_scan_mode
+                            .as_deref()
+                            .map(normalize_token)
+                            .filter(|s| !s.is_empty());
+                        let status_norm = config
+                            .ec2_scan_mode_status
+                            .as_deref()
+                            .map(normalize_token)
+                            .filter(|s| !s.is_empty());
                         match (mode_norm.as_deref(), status_norm.as_deref()) {
                             (None, None) => unproven.push(
                                 "Inspector GetConfiguration omitted ec2Configuration.scanModeState while EC2 scanning is enabled."
@@ -986,6 +997,7 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
     source: &S,
     ec2_by_region: &RegionalEc2,
     managed_by_region: &RegionalManaged,
+    ssm_associations: &mut RegionalSsmAssociationsCache,
     settings: &Settings,
     deadline: Instant,
 ) -> Evaluation {
@@ -1148,72 +1160,72 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
         let mut matched_association_ids: Option<BTreeSet<String>> = None;
         if let Some(expected_assoc) = association_param {
             let expected_norm = normalize_token(expected_assoc);
-            match by(
-                deadline,
-                all_pages(|token| source.ssm_associations(region, token)),
-            )
-            .await
-            {
-                Ok(assocs) => {
-                    read_any = true;
-                    let matching: Vec<_> = assocs
-                        .iter()
-                        .filter(|a| normalize_token(&a.name) == expected_norm)
-                        .collect();
-                    matched_association_ids =
-                        Some(matching.iter().map(|a| normalize_token(&a.id)).collect());
-                    if matching.is_empty() {
-                        inputs.association_failures = inputs.association_failures.saturating_add(1);
-                        failures.push(format!(
-                            "No SSM State Manager association named {expected_assoc} exists in this Region."
-                        ));
-                    } else {
-                        for assoc in matching {
-                            match by(deadline, source.describe_ssm_association(region, &assoc.id))
-                                .await
+            let matching_ids: Option<Vec<String>> =
+                match cached_ssm_associations(source, ssm_associations, region, deadline).await {
+                    Ok(assocs) => {
+                        read_any = true;
+                        Some(
+                            assocs
+                                .iter()
+                                .filter(|a| normalize_token(&a.name) == expected_norm)
+                                .map(|a| a.id.clone())
+                                .collect(),
+                        )
+                    }
+                    Err(error) => {
+                        gaps.push(Gap::call(SSM_ASSOCIATIONS_CALL, *error));
+                        None
+                    }
+                };
+            if let Some(matching_ids) = matching_ids {
+                matched_association_ids =
+                    Some(matching_ids.iter().map(|id| normalize_token(id)).collect());
+                if matching_ids.is_empty() {
+                    inputs.association_failures = inputs.association_failures.saturating_add(1);
+                    failures.push(format!(
+                        "No SSM State Manager association named {expected_assoc} exists in this Region."
+                    ));
+                } else {
+                    for id in &matching_ids {
+                        match by(deadline, source.describe_ssm_association(region, id)).await {
+                            Ok(detail) => match detail
+                                .overview_status
+                                .as_deref()
+                                .map(normalize_token)
+                                .as_deref()
                             {
-                                Ok(detail) => match detail
-                                    .overview_status
-                                    .as_deref()
-                                    .map(normalize_token)
-                                    .as_deref()
-                                {
-                                    Some("success") => {}
-                                    Some("failed") => {
-                                        inputs.association_failures =
-                                            inputs.association_failures.saturating_add(1);
-                                        failures.push(format!(
-                                            "SSM association {} ({}) reports overview status Failed.",
-                                            detail.name, detail.id
-                                        ));
-                                    }
-                                    Some(other) => {
-                                        inputs.association_unproven =
-                                            inputs.association_unproven.saturating_add(1);
-                                        unproven.push(format!(
-                                            "SSM association {} ({}) reports overview status {other}.",
-                                            detail.name, detail.id
-                                        ));
-                                    }
-                                    None => {
-                                        inputs.association_unproven =
-                                            inputs.association_unproven.saturating_add(1);
-                                        unproven.push(format!(
-                                            "SSM association {} ({}) omitted overview status.",
-                                            detail.name, detail.id
-                                        ));
-                                    }
-                                },
-                                Err(error) => gaps.push(Gap::call_for(
-                                    SSM_DESCRIBE_ASSOC_CALL,
-                                    &assoc.id,
-                                    error,
-                                )),
+                                Some("success") => {}
+                                Some("failed") => {
+                                    inputs.association_failures =
+                                        inputs.association_failures.saturating_add(1);
+                                    failures.push(format!(
+                                        "SSM association {} ({}) reports overview status Failed.",
+                                        detail.name, detail.id
+                                    ));
+                                }
+                                Some(other) => {
+                                    inputs.association_unproven =
+                                        inputs.association_unproven.saturating_add(1);
+                                    unproven.push(format!(
+                                        "SSM association {} ({}) reports overview status {other}.",
+                                        detail.name, detail.id
+                                    ));
+                                }
+                                None => {
+                                    inputs.association_unproven =
+                                        inputs.association_unproven.saturating_add(1);
+                                    unproven.push(format!(
+                                        "SSM association {} ({}) omitted overview status.",
+                                        detail.name, detail.id
+                                    ));
+                                }
+                            },
+                            Err(error) => {
+                                gaps.push(Gap::call_for(SSM_DESCRIBE_ASSOC_CALL, id, error));
                             }
                         }
                     }
                 }
-                Err(error) => gaps.push(Gap::call(SSM_ASSOCIATIONS_CALL, error)),
             }
         }
 
@@ -1949,6 +1961,8 @@ async fn log_group_has_events<S: Source>(
 pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
     source: &S,
     regions: &[String],
+    log_groups_by_region: Option<&RegionalLogGroups>,
+    ssm_associations: &mut RegionalSsmAssociationsCache,
     settings: &Settings,
     deadline: Instant,
 ) -> Evaluation {
@@ -1994,6 +2008,13 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
         failures: 0,
         unproven: 0,
     };
+    let lg_map: BTreeMap<&str, &Result<Vec<LogGroup>, CallError>> = log_groups_by_region
+        .map(|list| {
+            list.iter()
+                .map(|(region, res)| (region.as_str(), res))
+                .collect()
+        })
+        .unwrap_or_default();
 
     let mut verdicts = Vec::with_capacity(regions.len());
     for region in regions {
@@ -2037,12 +2058,7 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
             }
         };
 
-        match by(
-            deadline,
-            all_pages(|token| source.ssm_associations(region, token)),
-        )
-        .await
-        {
+        match cached_ssm_associations(source, ssm_associations, region, deadline).await {
             Ok(assocs) => {
                 read_any = true;
                 let cw_assocs: Vec<_> = assocs
@@ -2079,34 +2095,34 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
                     }
                 }
             }
-            Err(error) => gaps.push(Gap::call(SSM_ASSOCIATIONS_CALL, error)),
+            Err(error) => gaps.push(Gap::call(SSM_ASSOCIATIONS_CALL, *error)),
         }
 
-        let groups_res = by(
-            deadline,
-            all_pages(|token| source.log_groups(region, token)),
-        )
-        .await;
-        let groups_map: Option<BTreeMap<String, Option<i32>>> = match groups_res {
-            Ok(list) => {
-                read_any = true;
-                Some(
-                    list.into_iter()
-                        .map(|g| (g.name, g.retention_days))
-                        .collect(),
-                )
-            }
-            Err(error) => {
-                gaps.push(Gap::call(LOG_GROUPS_CALL, error));
-                None
-            }
-        };
+        let groups_map: Option<BTreeMap<&str, Option<i32>>> =
+            match lg_map.get(region.as_str()).copied() {
+                Some(Ok(list)) => {
+                    read_any = true;
+                    Some(
+                        list.iter()
+                            .map(|g| (g.name.as_str(), g.retention_days))
+                            .collect(),
+                    )
+                }
+                Some(Err(error)) => {
+                    gaps.push(Gap::call(LOG_GROUPS_CALL, *error));
+                    None
+                }
+                None => {
+                    gaps.push(Gap::call(LOG_GROUPS_CALL, CallError::Unavailable));
+                    None
+                }
+            };
 
         let mut verified_groups: usize = 0;
         if let Some(target_groups) = agent_cfg {
             for group in &target_groups {
                 if let Some(map) = &groups_map {
-                    match map.get(group) {
+                    match map.get(group.as_str()) {
                         None => {
                             failures.push(format!(
                                 "Target CloudWatch log group {group} does not exist."
@@ -2184,16 +2200,16 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
 /// authoritative live support schedules (no hardcoded EOL version table).
 pub(crate) async fn unsupported_online_service_runtimes<S: Source>(
     source: &S,
-    regions: &[String],
+    security_hub_by_region: &RegionalSecurityHub,
     deadline: Instant,
 ) -> Evaluation {
-    let mut verdicts = Vec::with_capacity(regions.len());
-    for region in regions {
-        match by(deadline, source.security_hub(region)).await {
+    let mut verdicts = Vec::with_capacity(security_hub_by_region.len());
+    for (region, hub_res) in security_hub_by_region {
+        match hub_res {
             Err(error) => {
                 verdicts.push((
                     region.clone(),
-                    RegionVerdict::Unread(error, SECURITYHUB_HUB_CALL.to_owned()),
+                    RegionVerdict::Unread(*error, SECURITYHUB_HUB_CALL.to_owned()),
                 ));
                 continue;
             }

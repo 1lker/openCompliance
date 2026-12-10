@@ -68,6 +68,9 @@ mod sigv4;
 mod storage;
 mod threat_detection;
 
+#[cfg(test)]
+pub(crate) use threat_detection::{parse_guardduty_finding, parse_security_hub_threat_finding};
+
 const DENIED: &[&str] = &[
     "AccessDenied",
     "AccessDeniedException",
@@ -1581,21 +1584,6 @@ impl Source for Session {
         })
     }
 
-    async fn guardduty_detector_enabled(
-        &self,
-        region: &str,
-        detector: &str,
-    ) -> Result<bool, CallError> {
-        use aws_sdk_guardduty::types::DetectorStatus;
-        let output = aws_sdk_guardduty::Client::new(&self.regional(region))
-            .get_detector()
-            .detector_id(detector)
-            .send()
-            .await
-            .map_err(|error| classify(&error))?;
-        Ok(output.status() == Some(&DetectorStatus::Enabled))
-    }
-
     async fn ebs_encryption_by_default(&self, region: &str) -> Result<bool, CallError> {
         let output = aws_sdk_ec2::Client::new(&self.regional(region))
             .get_ebs_encryption_by_default()
@@ -2299,7 +2287,13 @@ impl Source for Session {
         region: &str,
         token: Option<String>,
     ) -> Result<Page<SecurityHubRuntimeFinding>, CallError> {
-        essential_eight::security_hub_runtime_findings(&self.regional(region), token).await
+        essential_eight::security_hub_runtime_findings(
+            &self.regional(region),
+            self.account(),
+            region,
+            token,
+        )
+        .await
     }
 
     async fn security_alternate_contact(
@@ -2380,7 +2374,13 @@ impl Source for Session {
         detector: &str,
         token: Option<String>,
     ) -> Result<Page<GuardDutyCoverageResource>, CallError> {
-        threat_detection::guardduty_coverage(&self.regional(region), detector, token).await
+        threat_detection::guardduty_coverage(
+            &self.regional(region),
+            self.account(),
+            detector,
+            token,
+        )
+        .await
     }
 
     async fn guardduty_finding_ids(
@@ -2389,7 +2389,13 @@ impl Source for Session {
         detector: &str,
         token: Option<String>,
     ) -> Result<Page<String>, CallError> {
-        threat_detection::guardduty_finding_ids(&self.regional(region), detector, token).await
+        threat_detection::guardduty_finding_ids(
+            &self.regional(region),
+            self.account(),
+            detector,
+            token,
+        )
+        .await
     }
 
     async fn guardduty_findings(
@@ -2398,7 +2404,13 @@ impl Source for Session {
         detector: &str,
         finding_ids: &[String],
     ) -> Result<Vec<GuardDutyFinding>, CallError> {
-        threat_detection::guardduty_findings(&self.regional(region), detector, finding_ids).await
+        threat_detection::guardduty_findings(
+            &self.regional(region),
+            self.account(),
+            detector,
+            finding_ids,
+        )
+        .await
     }
 
     async fn security_hub_threat_findings(
@@ -2407,8 +2419,14 @@ impl Source for Session {
         products: &[String],
         token: Option<String>,
     ) -> Result<Page<SecurityHubThreatFinding>, CallError> {
-        threat_detection::security_hub_threat_findings(&self.regional(region), products, token)
-            .await
+        threat_detection::security_hub_threat_findings(
+            &self.regional(region),
+            self.account(),
+            region,
+            products,
+            token,
+        )
+        .await
     }
 
     async fn sso_instances(

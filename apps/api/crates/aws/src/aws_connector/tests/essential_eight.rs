@@ -1334,6 +1334,40 @@ fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
             exported.rule.id
         );
     }
+
+    let parameterized_v1 = [
+        rules::CATALOG_SSM_OS_RELEASE_CURRENCY,
+        rules::CATALOG_ACCOUNT_SECURITY_CONTACT,
+        rules::CATALOG_CLOUDTRAIL_LOG_PROTECTION,
+        rules::CATALOG_CLOUDWATCH_LOG_GROUP_PROTECTION,
+        rules::CATALOG_CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
+        rules::CATALOG_SECURITY_FINDINGS_TIMELY_TRIAGE,
+    ];
+    assert_eq!(
+        parameterized.len() + parameterized_v1.len(),
+        rule_parameters().len()
+    );
+    assert_eq!(
+        parameterized.len() + parameterized_v1.len(),
+        replay_judges().len()
+    );
+    for exported in parameterized_v1 {
+        assert!(
+            rule_parameters()
+                .iter()
+                .any(|params| params.rule_id == exported.rule.id),
+            "missing RuleParameters for {}",
+            exported.rule.id
+        );
+        assert!(
+            replay_judges()
+                .iter()
+                .any(|judge| judge.rule_id == exported.rule.id
+                    && judge.rule_version == exported.rule.version),
+            "missing Judge for {}",
+            exported.rule.version
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -4107,7 +4141,7 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
             assert_eq!(verified.outcome, check.outcome(), "{label}/{}", rule.id);
 
             // Tampering outcome (e.g. Failed/InsufficientEvidence -> Passed or Passed -> Failed)
-            // must be rejected by the @2 judge.
+            // must be rejected by the replay judge.
             let mut tampered_outcome = record.clone();
             tampered_outcome["outcome"] =
                 serde_json::json!(if check.outcome() == Outcome::Passed {
@@ -4121,7 +4155,7 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
                 rule.id
             );
 
-            // Stripping `judged` from a @2 judged rule must be rejected.
+            // Stripping `judged` from a judged rule must be rejected.
             let mut stripped_judged = record.clone();
             stripped_judged.as_object_mut().unwrap().remove("judged");
             assert!(
@@ -4130,7 +4164,7 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
                 rule.id
             );
 
-            // Stripping `settings` from a @2 judged rule must be rejected.
+            // Stripping `settings` from a judged rule must be rejected.
             let mut stripped_settings = record.clone();
             stripped_settings["settings"] = serde_json::json!([]);
             assert!(
@@ -4150,8 +4184,8 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
         }
     }
 
-    // Unreadable / timeout path (`collect::not_read`) replays to InsufficientEvidence for all 10
-    // judged Essential Eight rules and rejects outcome tampering to Passed.
+    // Unreadable / timeout path (`collect::not_read`) replays to InsufficientEvidence for all 16
+    // judged AWS rules and rejects outcome tampering to Passed.
     let now = fixed_now();
     for (rule, eval) in collect::not_read(
         CallError::Unavailable,

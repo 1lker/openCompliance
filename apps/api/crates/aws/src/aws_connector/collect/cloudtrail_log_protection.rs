@@ -1,5 +1,5 @@
-//! `aws-cloudtrail-log-protection@1` (IAN-496, `ISM-1815` / SOC 2 `CC6.1`, `CC7.2` / ISO 27001
-//! `A.8.2`, `A.8.15` / GDPR `ART-32`):
+//! `aws-cloudtrail-log-protection@1` (`ISM-1815` / SOC 2 `CC6.1` / ISO 27001 `A.8.2`, `A.8.15` /
+//! GDPR `ART-32`):
 //!
 //! Verifies per selected Region that every active covering CloudTrail trail:
 //! 1. Enables cryptographic log file validation (`LogFileValidationEnabled = true`).
@@ -15,12 +15,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use tokio::time::Instant;
 
 use super::{
-    Evaluation, Gap, RegionVerdict, RegionalTrails, all_pages, by, fact,
+    Evaluation, Gap, RegionVerdict, RegionalTrails, TrailStatuses, by, cached_s3_buckets, fact,
     iam::Authorizations,
     log_iam_guard::{
-        CLOUDTRAIL_TAMPER_ACTIONS, ProtectedResourceArn, ProtectedScope, S3_BUCKET_TAMPER_ACTIONS,
-        S3_OBJECT_TAMPER_ACTIONS, analyze_iam_log_tampering,
+        BucketS3DenySummary, CLOUDTRAIL_TAMPER_ACTIONS, ProtectedResourceArn, ProtectedScope,
+        S3_BUCKET_TAMPER_ACTIONS, S3_OBJECT_TAMPER_ACTIONS,
         analyze_s3_bucket_policy_destructive_allows, aws_partition,
+        build_iam_log_admin_guard_fact,
     },
     policy::{global_exposure, statements as resource_statements},
     regional,
@@ -30,13 +31,12 @@ use crate::{
         essential_eight_constants::{normalize_token, s3_retention_days_checked},
         essential_eight_settings::{
             CLOUDTRAIL_APPROVED_LOG_ADMIN_PRINCIPALS, CLOUDTRAIL_MIN_RETENTION_DAYS,
-            CloudTrailLogProtectionInputs, RecordedIamLogHolder, RecordedVaultAllow,
-            cloudtrail_log_protection_outcome, iam_principal_is_approved, to_judged_value,
+            CloudTrailLogProtectionInputs, RecordedVaultAllow, cloudtrail_log_protection_outcome,
+            to_judged_value,
         },
         source::{
-            CallError, PublicAccessBlock, S3BucketPolicyRead, S3BucketPolicyStatusRead,
+            CallError, PublicAccessBlock, S3Bucket, S3BucketPolicyRead, S3BucketPolicyStatusRead,
             S3BucketPublicAccessBlockRead, S3BucketVersioningRead, S3ObjectLockRead, Source, Trail,
-            TrailStatus,
         },
     },
     connector_contract::Outcome,
@@ -51,7 +51,6 @@ const S3_VERSIONING_CALL: &str = "S3 GetBucketVersioning";
 const S3_PUBLIC_ACCESS_BLOCK_CALL: &str = "S3 GetPublicAccessBlock";
 const S3_POLICY_STATUS_CALL: &str = "S3 GetBucketPolicyStatus";
 const S3_POLICY_CALL: &str = "S3 GetBucketPolicy";
-const IAM_AUTH_CALL: &str = "IAM GetAccountAuthorizationDetails";
 const EVIDENCE_SOURCE: &str = "AWS CloudTrail DescribeTrails and GetTrailStatus, S3 ListAllMyBuckets, GetBucketObjectLockConfiguration, GetBucketVersioning, GetPublicAccessBlock, GetBucketPolicyStatus and GetBucketPolicy, and IAM GetAccountAuthorizationDetails";
 
 struct BucketAssessment {
@@ -64,6 +63,7 @@ struct BucketAssessment {
     gaps: Vec<Gap>,
     min_compliance_retention_days: Option<i64>,
     recorded_allows: Vec<RecordedVaultAllow>,
+    s3_denies: BucketS3DenySummary,
     summary: String,
 }
 
@@ -77,8 +77,8 @@ fn format_bpa(bpa: PublicAccessBlock) -> String {
     )
 }
 
-fn bucket_gap(call: &str, bucket: &str, cross_account: bool, error: CallError) -> Gap {
-    let subject = if cross_account {
+fn bucket_gap(call: &str, bucket: &str, cross_account: Option<bool>, error: CallError) -> Gap {
+    let subject = if cross_account == Some(true) {
         format!("cross-account S3 bucket {bucket}")
     } else {
         format!("S3 bucket {bucket}")
@@ -91,7 +91,7 @@ async fn assess_log_bucket<S: Source>(
     source: &S,
     bucket: &str,
     bucket_region: Option<&str>,
-    cross_account: bool,
+    cross_account: Option<bool>,
     min_retention_days: Option<u16>,
     account_id: &str,
     approved_admins: Option<&BTreeSet<String>>,
@@ -105,6 +105,7 @@ async fn assess_log_bucket<S: Source>(
     let mut gaps = Vec::new();
     let mut min_compliance_retention_days: Option<i64> = None;
     let mut recorded_allows: Vec<RecordedVaultAllow> = Vec::new();
+    let mut s3_denies = BucketS3DenySummary::default();
 
     // 1. S3 Object Lock configuration (must be Enabled + COMPLIANCE meeting min_retention_days).
     let (lock_enabled_desc, retention_desc) = match by(
@@ -330,6 +331,7 @@ async fn assess_log_bucket<S: Source>(
                     for finding in guard.unjudged {
                         unproven.push(format!("S3 bucket {bucket} policy {finding}."));
                     }
+                    s3_denies = guard.s3_deny_summary();
                     recorded_allows = guard.recorded_allows;
                 }
                 _ => {
@@ -344,8 +346,13 @@ async fn assess_log_bucket<S: Source>(
         }
     }
 
+    let cross_account_desc = match cross_account {
+        Some(true) => "true",
+        Some(false) => "false",
+        None => "unknown",
+    };
     let summary = format!(
-        "bucket={bucket}, crossAccount={cross_account}, ObjectLockEnabled={lock_enabled_desc}, DefaultRetention={retention_desc}, Versioning={versioning_desc}, MfaDelete={mfa_delete_desc}, BlockPublicAccess=({bpa_desc}), IsPublic={is_public_desc}"
+        "bucket={bucket}, crossAccount={cross_account_desc}, ObjectLockEnabled={lock_enabled_desc}, DefaultRetention={retention_desc}, Versioning={versioning_desc}, MfaDelete={mfa_delete_desc}, BlockPublicAccess=({bpa_desc}), IsPublic={is_public_desc}"
     );
 
     BucketAssessment {
@@ -358,6 +365,7 @@ async fn assess_log_bucket<S: Source>(
         gaps,
         min_compliance_retention_days,
         recorded_allows,
+        s3_denies,
         summary,
     }
 }
@@ -366,6 +374,8 @@ async fn assess_log_bucket<S: Source>(
 pub(crate) async fn cloudtrail_log_protection<S: Source>(
     source: &S,
     trails_by_region: &RegionalTrails,
+    trail_statuses: &TrailStatuses,
+    s3_buckets: &mut Option<Result<Vec<S3Bucket>, CallError>>,
     authorizations: &Result<Authorizations, CallError>,
     settings: &Settings,
     deadline: Instant,
@@ -381,54 +391,54 @@ pub(crate) async fn cloudtrail_log_protection<S: Source>(
                 .collect()
         });
 
-    let mut trail_status_cache: BTreeMap<String, Result<TrailStatus, CallError>> = BTreeMap::new();
     let mut active_trails_by_arn: BTreeMap<String, Trail> = BTreeMap::new();
     let mut any_list_error = false;
     let mut any_unproven = false;
     let mut observed_any = false;
 
-    // Step 1: Read GetTrailStatus once per unique trail ARN across all listed Regions.
-    for (region, trails_res) in trails_by_region {
+    // Step 1: Identify active covering trails from the hoisted GetTrailStatus snapshot.
+    for (_, trails_res) in trails_by_region {
         let Ok(trails) = trails_res else {
             any_list_error = true;
             continue;
         };
         observed_any = true;
         for trail in trails {
-            if !trail_status_cache.contains_key(&trail.arn) {
-                let status = by(deadline, source.trail_status(region, &trail.arn)).await;
-                if status.is_err() {
+            match trail_statuses.get(&trail.arn) {
+                Some(Ok(status)) => {
+                    if status.logging && status.delivery_error.is_none() {
+                        active_trails_by_arn
+                            .entry(trail.arn.clone())
+                            .or_insert_with(|| trail.clone());
+                    }
+                }
+                Some(Err(_)) => {
                     any_list_error = true;
                 }
-                trail_status_cache.insert(trail.arn.clone(), status);
-            }
-            if let Some(Ok(status)) = trail_status_cache.get(&trail.arn)
-                && status.logging
-                && status.delivery_error.is_none()
-            {
-                active_trails_by_arn
-                    .entry(trail.arn.clone())
-                    .or_insert_with(|| trail.clone());
+                None => {
+                    any_unproven = true;
+                }
             }
         }
     }
 
-    // Step 2: List account-owned S3 buckets once to determine bucket region and cross-account ownership.
+    // Step 2: List account-owned S3 buckets lazily (only when active trails exist) to determine
+    // bucket region and cross-account ownership.
     let (owned_buckets, s3_list_error) = if active_trails_by_arn.is_empty() {
         (BTreeMap::new(), None)
     } else {
-        match by(deadline, all_pages(|token| source.s3_buckets(token))).await {
+        match cached_s3_buckets(source, s3_buckets, deadline).await {
             Ok(buckets) => {
                 observed_any = true;
                 let map = buckets
-                    .into_iter()
-                    .map(|b| (normalize_token(&b.name), b.region))
+                    .iter()
+                    .map(|b| (normalize_token(&b.name), b.region.clone()))
                     .collect::<BTreeMap<_, _>>();
                 (map, None)
             }
             Err(error) => {
                 any_list_error = true;
-                (BTreeMap::new(), Some(error))
+                (BTreeMap::new(), Some(*error))
             }
         }
     };
@@ -450,10 +460,17 @@ pub(crate) async fn cloudtrail_log_protection<S: Source>(
         }
         let (cross_account, bucket_region) = match owned_buckets.get(&bucket_norm) {
             Some(region) => (
-                false,
+                Some(false),
                 region.as_deref().or(Some(trail.home_region.as_str())),
             ),
-            None => (s3_list_error.is_none(), Some(trail.home_region.as_str())),
+            None => (
+                if s3_list_error.is_none() {
+                    Some(true)
+                } else {
+                    None
+                },
+                Some(trail.home_region.as_str()),
+            ),
         };
         let assessment = assess_log_bucket(
             source,
@@ -498,6 +515,7 @@ pub(crate) async fn cloudtrail_log_protection<S: Source>(
 
     let mut bucket_exact_arns: Vec<ProtectedResourceArn> = Vec::new();
     let mut bucket_object_prefixes: Vec<ProtectedResourceArn> = Vec::new();
+    let mut s3_bucket_denies: BTreeMap<String, BucketS3DenySummary> = BTreeMap::new();
     for assessment in bucket_assessments.values() {
         bucket_exact_arns.push(ProtectedResourceArn::Exact(format!(
             "arn:{}:s3:::{}",
@@ -507,6 +525,7 @@ pub(crate) async fn cloudtrail_log_protection<S: Source>(
             "arn:{}:s3:::{}/",
             assessment.partition, assessment.bucket
         )));
+        s3_bucket_denies.insert(assessment.bucket.clone(), assessment.s3_denies.clone());
         if !assessment.unconditional_failures.is_empty() {
             unconditional_failures =
                 unconditional_failures.saturating_add(assessment.unconditional_failures.len());
@@ -556,7 +575,7 @@ pub(crate) async fn cloudtrail_log_protection<S: Source>(
             if !seen_region_trails.insert(trail.arn.clone()) {
                 continue;
             }
-            match trail_status_cache.get(&trail.arn) {
+            match trail_statuses.get(&trail.arn) {
                 Some(Err(error)) => {
                     gaps.push(Gap::call_for(
                         TRAIL_STATUS_CALL,
@@ -693,80 +712,22 @@ pub(crate) async fn cloudtrail_log_protection<S: Source>(
         },
     ];
 
-    let (iam_read, any_iam_policy_unread, iam_holders): (bool, bool, Vec<RecordedIamLogHolder>) =
-        match authorizations {
-            Err(error) => {
-                eval.coverage = eval.coverage.and(observed_any, error.reason());
-                eval.facts.push(fact(
-                    "iam-log-admin-guard",
-                    "IAM log administrator guard",
-                    format!("{IAM_AUTH_CALL} {}.", error.describe()),
-                    IAM_AUTH_CALL,
-                ));
-                (false, false, Vec::new())
-            }
-            Ok(authz) => {
-                observed_any = true;
-                let analysis = analyze_iam_log_tampering(authz, &scopes);
-                let unread = !analysis.unread_policies.is_empty();
-                let holders: Vec<RecordedIamLogHolder> =
-                    analysis.holders.iter().map(|(h, _)| h.clone()).collect();
-                if unread {
-                    eval.coverage = eval.coverage.and(true, CallError::Unavailable.reason());
-                }
-                let detail = match &approved_set {
-                    None => {
-                        let mut parts = vec![format!(
-                            "Observed {} IAM principal(s) holding CloudTrail or log-bucket modification/deletion permissions; awaiting approved_log_admin_principals setting.",
-                            analysis.holders.len()
-                        )];
-                        if unread {
-                            parts.push(format!(
-                                "Unreadable IAM policies: {}.",
-                                analysis.unread_policies.join(", ")
-                            ));
-                        }
-                        parts.join(" ")
-                    }
-                    Some(approved) => {
-                        let unapproved: Vec<&str> = analysis
-                            .holders
-                            .iter()
-                            .filter(|(h, _)| {
-                                !iam_principal_is_approved(&h.kind, &h.name, &account_id, approved)
-                            })
-                            .map(|(_, label)| label.as_str())
-                            .collect();
-                        let mut parts = Vec::new();
-                        if !unapproved.is_empty() {
-                            parts.push(format!(
-                                "Unapproved IAM principals holding CloudTrail or log-bucket modification/deletion permissions: {}.",
-                                unapproved.join(", ")
-                            ));
-                        } else {
-                            parts.push(
-                                "No IAM principal outside approved_log_admin_principals holds CloudTrail or log-bucket modification/deletion permissions."
-                                    .to_owned(),
-                            );
-                        }
-                        if unread {
-                            parts.push(format!(
-                                "Unreadable IAM policies prevented full IAM verification: {}.",
-                                analysis.unread_policies.join(", ")
-                            ));
-                        }
-                        parts.join(" ")
-                    }
-                };
-                eval.facts.push(fact(
-                    "iam-log-admin-guard",
-                    "IAM log administrator guard",
-                    detail,
-                    IAM_AUTH_CALL,
-                ));
-                (true, unread, holders)
-            }
-        };
+    let iam_outcome = build_iam_log_admin_guard_fact(
+        authorizations,
+        &scopes,
+        &account_id,
+        Some(&s3_bucket_denies),
+        approved_set.as_ref(),
+        "CloudTrail or log-bucket modification/deletion permissions",
+        &mut observed_any,
+        &mut eval.coverage,
+    );
+    eval.facts.push(iam_outcome.fact);
+    for synthetic in iam_outcome.synthetic_bucket_allows {
+        if !bucket_policy_allows.contains(&synthetic) {
+            bucket_policy_allows.push(synthetic);
+        }
+    }
 
     // Step 7: Build judged inputs and synchronize live outcome with the offline replay judge.
     let active_trail_count = active_trails_by_arn.len();
@@ -782,9 +743,10 @@ pub(crate) async fn cloudtrail_log_protection<S: Source>(
         } else {
             min_compliance_retention_days
         },
-        iam_read,
-        any_iam_policy_unread,
-        iam_holders,
+        iam_read: iam_outcome.iam_read,
+        any_iam_policy_unread: iam_outcome.any_iam_policy_unread,
+        iam_holders: iam_outcome.iam_holders,
+        omitted_iam_holders: 0,
         bucket_policy_allows,
     };
 

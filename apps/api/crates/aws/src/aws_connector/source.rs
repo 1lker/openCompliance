@@ -770,6 +770,8 @@ pub(crate) enum S3BucketPolicyRead {
 pub(crate) struct MetricTransformation {
     pub(crate) metric_name: String,
     pub(crate) metric_namespace: String,
+    /// Sorted, deduplicated CloudWatch dimension names declared by the transformation.
+    pub(crate) dimension_names: Vec<String>,
 }
 
 /// One CloudWatch Logs metric filter (`logs:DescribeMetricFilters`).
@@ -786,7 +788,6 @@ pub(crate) struct LogMetricFilter {
 pub(crate) struct LogSubscriptionFilter {
     pub(crate) filter_name: String,
     pub(crate) log_group_name: String,
-    pub(crate) filter_pattern: Option<String>,
     pub(crate) destination_arn: String,
 }
 
@@ -795,6 +796,8 @@ pub(crate) struct LogSubscriptionFilter {
 pub(crate) struct AlarmMetricRef {
     pub(crate) metric_name: String,
     pub(crate) namespace: String,
+    /// Sorted, deduplicated CloudWatch dimension names monitored by the alarm metric.
+    pub(crate) dimension_names: Vec<String>,
 }
 
 /// One CloudWatch metric alarm (`cloudwatch:DescribeAlarms`).
@@ -837,6 +840,8 @@ pub(crate) struct GuardDutyCoverageResource {
     pub(crate) resource_id: String,
     /// `EC2`, `EKS`, `ECS`, or undocumented.
     pub(crate) resource_type: Option<String>,
+    /// True when `resourceDetails.ecsClusterDetails.fargateDetails` is present (Fargate-backed ECS cluster).
+    pub(crate) ecs_is_fargate: bool,
     /// `HEALTHY`, `UNHEALTHY`, or undocumented.
     pub(crate) coverage_status: Option<String>,
     pub(crate) agent_version: Option<String>,
@@ -874,7 +879,8 @@ pub(crate) struct SecurityHubThreatFinding {
     pub(crate) record_state: Option<String>,
     /// `NEW`, `NOTIFIED`, `RESOLVED`, `SUPPRESSED`.
     pub(crate) workflow_status: Option<String>,
-    /// True when `compliance.security_control_id` is populated (CSPM posture check -> excluded from threat triage).
+    /// True when `Compliance` carries a `security_control_id`, `status`, or `associated_standards`
+    /// (CSPM posture check -> excluded from threat triage).
     pub(crate) has_compliance_control: bool,
     pub(crate) resource_id: Option<String>,
     pub(crate) created_at: Option<DateTime<Utc>>,
@@ -1044,11 +1050,6 @@ pub(crate) trait Source: Sync {
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
-    fn guardduty_detector_enabled(
-        &self,
-        region: &str,
-        detector: &str,
-    ) -> impl Future<Output = Result<bool, CallError>> + Send;
     fn ebs_encryption_by_default(
         &self,
         region: &str,

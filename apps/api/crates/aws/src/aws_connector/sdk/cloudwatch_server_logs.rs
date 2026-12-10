@@ -1,5 +1,5 @@
 //! Live AWS SigV4 reads and permission probes for CloudWatch server log forwarding and alert
-//! wiring (`aws-cloudwatch-server-log-forwarding-and-alerts`, IAN-498):
+//! wiring (`aws-cloudwatch-server-log-forwarding-and-alerts`):
 //! - `logs:DescribeMetricFilters` (AWS JSON 1.1, `Logs_20140328.DescribeMetricFilters`)
 //! - `logs:DescribeSubscriptionFilters` (AWS JSON 1.1, `Logs_20140328.DescribeSubscriptionFilters`)
 //! - `cloudwatch:DescribeAlarms` (AWS Query XML, `Action=DescribeAlarms&Version=2010-08-01`)
@@ -13,7 +13,7 @@ use url::Url;
 
 use super::{
     PROBE_NAME, Session,
-    sigv4::{self, AWS_SDK_STANDARD_MAX_ATTEMPTS, AwsHttpError, JsonPost},
+    sigv4::{self, AwsHttpError, JsonPost},
 };
 use crate::aws_connector::source::{
     AlarmMetricRef, CallError, CloudWatchMetricAlarm, LogMetricFilter, LogSubscriptionFilter,
@@ -42,20 +42,10 @@ const CLOUDWATCH_ALARMS_PAGE: u32 = 100;
 /// Source: https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/Welcome.html
 const CLOUDWATCH_API_VERSION: &str = "2010-08-01";
 
-/// Documented not-found error code returned by `logs:DescribeSubscriptionFilters` when the probed
-/// log group does not exist but the caller holds the permission.
+/// Documented not-found error code returned by `logs:DescribeMetricFilters` and
+/// `logs:DescribeSubscriptionFilters` when the probed log group does not exist but the caller
+/// holds the permission.
 const LOG_GROUP_NOT_FOUND: &[&str] = &["ResourceNotFoundException"];
-
-fn logs_url(region: &str) -> Result<Url, CallError> {
-    if !sigv4::is_valid_aws_region(region) {
-        return Err(CallError::Unavailable);
-    }
-    Url::parse(&format!(
-        "https://logs.{region}.{}/",
-        sigv4::dns_suffix(region)
-    ))
-    .map_err(|_| CallError::Unavailable)
-}
 
 fn monitoring_url(region: &str) -> Result<Url, CallError> {
     if !sigv4::is_valid_aws_region(region) {
@@ -66,87 +56,6 @@ fn monitoring_url(region: &str) -> Result<Url, CallError> {
         sigv4::dns_suffix(region)
     ))
     .map_err(|_| CallError::Unavailable)
-}
-
-/// Returns true iff an HTTP error from AWS is retryable under AWS SDK standard retry mode:
-/// throttling (429 / throttling error codes), 5xx server errors, or transient transport errors.
-/// Never retries IAM denials, expired credentials, or 4xx client errors.
-fn is_retryable_http_error(error: &AwsHttpError) -> bool {
-    error.classify() == CallError::Throttled
-        || error.status >= 500
-        || (error.status == 0 && error.code.is_none())
-}
-
-fn http_granted_or_not_found(error: &AwsHttpError, not_found: &[&str]) -> Result<(), CallError> {
-    match error.classify() {
-        CallError::Unavailable
-            if error
-                .code
-                .as_deref()
-                .is_some_and(|code| not_found.contains(&code)) =>
-        {
-            Ok(())
-        }
-        other => Err(other),
-    }
-}
-
-async fn post_json_with_retry(
-    session: &Session,
-    request: &JsonPost<'_>,
-    payload: &Value,
-) -> Result<Value, AwsHttpError> {
-    let mut attempt = 0_u32;
-    loop {
-        let creds = session
-            .signing_credentials()
-            .await
-            .map_err(|_| AwsHttpError {
-                status: 0,
-                code: None,
-            })?;
-        match sigv4::post_json(session.http(), request, payload, &creds).await {
-            Ok(body) => return Ok(body),
-            Err(err)
-                if is_retryable_http_error(&err)
-                    && attempt.saturating_add(1) < AWS_SDK_STANDARD_MAX_ATTEMPTS =>
-            {
-                tokio::time::sleep(sigv4::retry_backoff(attempt)).await;
-                attempt = attempt.saturating_add(1);
-            }
-            Err(err) => return Err(err),
-        }
-    }
-}
-
-async fn post_form_with_retry(
-    session: &Session,
-    url: &Url,
-    region: &str,
-    service: &str,
-    form_body: &str,
-) -> Result<String, AwsHttpError> {
-    let mut attempt = 0_u32;
-    loop {
-        let creds = session
-            .signing_credentials()
-            .await
-            .map_err(|_| AwsHttpError {
-                status: 0,
-                code: None,
-            })?;
-        match sigv4::post_form(session.http(), url, region, service, form_body, &creds).await {
-            Ok(xml) => return Ok(xml),
-            Err(err)
-                if is_retryable_http_error(&err)
-                    && attempt.saturating_add(1) < AWS_SDK_STANDARD_MAX_ATTEMPTS =>
-            {
-                tokio::time::sleep(sigv4::retry_backoff(attempt)).await;
-                attempt = attempt.saturating_add(1);
-            }
-            Err(err) => return Err(err),
-        }
-    }
 }
 
 fn json_non_empty_str(value: Option<&Value>) -> Option<String> {
@@ -172,6 +81,27 @@ fn json_optional_pattern(value: Option<&Value>) -> Result<Option<String>, CallEr
         Some(Value::String(s)) => Ok(Some(s.clone())),
         _ => Err(CallError::Unavailable),
     }
+}
+
+fn parse_json_dimension_names(value: Option<&Value>) -> Result<Vec<String>, CallError> {
+    let Some(value) = value else {
+        return Ok(Vec::new());
+    };
+    if value.is_null() {
+        return Ok(Vec::new());
+    }
+    let map = value.as_object().ok_or(CallError::Unavailable)?;
+    let mut names = Vec::with_capacity(map.len());
+    for (key, val) in map {
+        let trimmed = key.trim();
+        if trimmed.is_empty() || !val.is_string() {
+            return Err(CallError::Unavailable);
+        }
+        names.push(trimmed.to_owned());
+    }
+    names.sort();
+    names.dedup();
+    Ok(names)
 }
 
 fn parse_metric_filters_page(
@@ -203,9 +133,12 @@ fn parse_metric_filters_page(
                         .ok_or(CallError::Unavailable)?;
                     let metric_namespace = json_non_empty_str(transform.get("metricNamespace"))
                         .ok_or(CallError::Unavailable)?;
+                    let dimension_names =
+                        parse_json_dimension_names(transform.get("dimensions"))?;
                     parsed.push(MetricTransformation {
                         metric_name,
                         metric_namespace,
+                        dimension_names,
                     });
                 }
                 parsed
@@ -244,13 +177,11 @@ fn parse_subscription_filters_page(
             Some(Value::String(s)) if !s.trim().is_empty() => s.trim().to_owned(),
             _ => return Err(CallError::Unavailable),
         };
-        let filter_pattern = json_optional_pattern(entry.get("filterPattern"))?;
         let destination_arn =
             json_non_empty_str(entry.get("destinationArn")).ok_or(CallError::Unavailable)?;
         items.push(LogSubscriptionFilter {
             filter_name,
             log_group_name,
-            filter_pattern,
             destination_arn,
         });
     }
@@ -258,23 +189,6 @@ fn parse_subscription_filters_page(
         items,
         next: json_optional_token(body.get("nextToken"))?,
     })
-}
-
-/// Percent-encodes one AWS Query form component (RFC 3986 unreserved characters stay literal;
-/// every other byte becomes uppercase `%XX`).
-fn form_encode_component(input: &str) -> String {
-    const HEX: &[u8; 16] = b"0123456789ABCDEF";
-    let mut out = String::with_capacity(input.len());
-    for byte in input.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
-            out.push(byte as char);
-        } else {
-            out.push('%');
-            out.push(HEX[usize::from(byte >> 4)] as char);
-            out.push(HEX[usize::from(byte & 0x0f)] as char);
-        }
-    }
-    out
 }
 
 fn build_describe_alarms_form(
@@ -289,10 +203,13 @@ fn build_describe_alarms_form(
         format!("MaxRecords={max_records}"),
     ];
     if let Some(prefix) = alarm_name_prefix {
-        parts.push(format!("AlarmNamePrefix={}", form_encode_component(prefix)));
+        parts.push(format!(
+            "AlarmNamePrefix={}",
+            sigv4::aws_uri_encode(prefix, true)
+        ));
     }
     if let Some(token) = next_token {
-        parts.push(format!("NextToken={}", form_encode_component(token)));
+        parts.push(format!("NextToken={}", sigv4::aws_uri_encode(token, true)));
     }
     parts.join("&")
 }
@@ -507,6 +424,30 @@ fn xml_direct_raw_token(xml: &str, tag: &str) -> Result<Option<String>, ()> {
     }
 }
 
+fn parse_xml_dimension_names(parent_xml: &str) -> Result<Vec<String>, CallError> {
+    let mut names = Vec::new();
+    for dims_xml in xml_direct_children(parent_xml, "Dimensions")
+        .map_err(|()| CallError::Unavailable)?
+        .into_iter()
+        .flatten()
+    {
+        for member_opt in
+            xml_direct_children(dims_xml, "member").map_err(|()| CallError::Unavailable)?
+        {
+            let Some(member_xml) = member_opt else {
+                return Err(CallError::Unavailable);
+            };
+            let name = xml_direct_text(member_xml, "Name")
+                .map_err(|()| CallError::Unavailable)?
+                .ok_or(CallError::Unavailable)?;
+            names.push(name);
+        }
+    }
+    names.sort();
+    names.dedup();
+    Ok(names)
+}
+
 fn parse_alarm_member(alarm_xml: &str) -> Result<CloudWatchMetricAlarm, CallError> {
     let alarm_name = xml_direct_text(alarm_xml, "AlarmName")
         .map_err(|()| CallError::Unavailable)?
@@ -546,10 +487,12 @@ fn parse_alarm_member(alarm_xml: &str) -> Result<CloudWatchMetricAlarm, CallErro
         xml_direct_text(alarm_xml, "MetricName").map_err(|()| CallError::Unavailable)?;
     let top_namespace =
         xml_direct_text(alarm_xml, "Namespace").map_err(|()| CallError::Unavailable)?;
+    let top_dimensions = parse_xml_dimension_names(alarm_xml)?;
     if let (Some(metric_name), Some(namespace)) = (top_metric_name, top_namespace) {
         metrics.push(AlarmMetricRef {
             metric_name,
             namespace,
+            dimension_names: top_dimensions,
         });
     }
 
@@ -577,10 +520,12 @@ fn parse_alarm_member(alarm_xml: &str) -> Result<CloudWatchMetricAlarm, CallErro
                         .map_err(|()| CallError::Unavailable)?;
                     let namespace = xml_direct_text(metric_xml, "Namespace")
                         .map_err(|()| CallError::Unavailable)?;
+                    let dimension_names = parse_xml_dimension_names(metric_xml)?;
                     if let (Some(metric_name), Some(namespace)) = (metric_name, namespace) {
                         let entry = AlarmMetricRef {
                             metric_name,
                             namespace,
+                            dimension_names,
                         };
                         if !metrics.contains(&entry) {
                             metrics.push(entry);
@@ -649,7 +594,7 @@ pub(super) async fn log_metric_filters(
     log_group: &str,
     token: Option<String>,
 ) -> Result<Page<LogMetricFilter>, CallError> {
-    let url = logs_url(region)?;
+    let url = sigv4::logs_url(region)?;
     let mut payload = json!({
         "logGroupName": log_group,
         "limit": LOGS_FILTERS_PAGE,
@@ -664,7 +609,7 @@ pub(super) async fn log_metric_filters(
         content_type: "application/x-amz-json-1.1",
         amz_target: Some("Logs_20140328.DescribeMetricFilters"),
     };
-    let body = post_json_with_retry(session, &request, &payload)
+    let body = sigv4::post_json_with_retry(session, &request, &payload)
         .await
         .map_err(|err| err.classify())?;
     parse_metric_filters_page(&body, log_group)
@@ -678,7 +623,7 @@ pub(super) async fn log_subscription_filters(
     log_group: &str,
     token: Option<String>,
 ) -> Result<Page<LogSubscriptionFilter>, CallError> {
-    let url = logs_url(region)?;
+    let url = sigv4::logs_url(region)?;
     let mut payload = json!({
         "logGroupName": log_group,
         "limit": LOGS_FILTERS_PAGE,
@@ -693,7 +638,7 @@ pub(super) async fn log_subscription_filters(
         content_type: "application/x-amz-json-1.1",
         amz_target: Some("Logs_20140328.DescribeSubscriptionFilters"),
     };
-    let body = post_json_with_retry(session, &request, &payload)
+    let body = sigv4::post_json_with_retry(session, &request, &payload)
         .await
         .map_err(|err| err.classify())?;
     parse_subscription_filters_page(&body, log_group)
@@ -707,22 +652,34 @@ pub(super) async fn cloudwatch_metric_alarms(
 ) -> Result<Page<CloudWatchMetricAlarm>, CallError> {
     let url = monitoring_url(region)?;
     let form_body = build_describe_alarms_form(CLOUDWATCH_ALARMS_PAGE, None, token.as_deref());
-    let xml = post_form_with_retry(session, &url, region, "monitoring", &form_body)
+    let xml = sigv4::post_form_with_retry(session, &url, region, "monitoring", &form_body)
         .await
         .map_err(|err| err.classify())?;
     parse_describe_alarms_xml(&xml)
 }
 
-/// Permission probe for `logs:DescribeMetricFilters` using a bounded prefix query (`limit = 1`).
+fn log_metric_filters_probe_payload() -> Value {
+    json!({
+        "logGroupName": PROBE_NAME,
+        "limit": 1,
+    })
+}
+
+fn classify_log_group_probe_result(answer: Result<Value, AwsHttpError>) -> Result<(), CallError> {
+    match answer {
+        Ok(_) => Ok(()),
+        Err(err) => sigv4::http_granted_or_not_found(&err, LOG_GROUP_NOT_FOUND),
+    }
+}
+
+/// Permission probe for `logs:DescribeMetricFilters` against the synthetic probe log group name
+/// (`limit = 1`), treating only `200 OK` or documented `ResourceNotFoundException` as granted.
 pub(super) async fn probe_log_metric_filters(
     session: &Session,
     region: &str,
 ) -> Result<(), CallError> {
-    let url = logs_url(region)?;
-    let payload = json!({
-        "filterNamePrefix": PROBE_NAME,
-        "limit": 1,
-    });
+    let url = sigv4::logs_url(region)?;
+    let payload = log_metric_filters_probe_payload();
     let request = JsonPost {
         url: &url,
         region,
@@ -730,10 +687,8 @@ pub(super) async fn probe_log_metric_filters(
         content_type: "application/x-amz-json-1.1",
         amz_target: Some("Logs_20140328.DescribeMetricFilters"),
     };
-    post_json_with_retry(session, &request, &payload)
-        .await
-        .map(drop)
-        .map_err(|err| err.classify())
+    let answer = sigv4::post_json_with_retry(session, &request, &payload).await;
+    classify_log_group_probe_result(answer)
 }
 
 /// Permission probe for `logs:DescribeSubscriptionFilters` against the synthetic probe log group
@@ -742,7 +697,7 @@ pub(super) async fn probe_log_subscription_filters(
     session: &Session,
     region: &str,
 ) -> Result<(), CallError> {
-    let url = logs_url(region)?;
+    let url = sigv4::logs_url(region)?;
     let payload = json!({
         "logGroupName": PROBE_NAME,
         "limit": 1,
@@ -754,10 +709,8 @@ pub(super) async fn probe_log_subscription_filters(
         content_type: "application/x-amz-json-1.1",
         amz_target: Some("Logs_20140328.DescribeSubscriptionFilters"),
     };
-    match post_json_with_retry(session, &request, &payload).await {
-        Ok(_) => Ok(()),
-        Err(err) => http_granted_or_not_found(&err, LOG_GROUP_NOT_FOUND),
-    }
+    let answer = sigv4::post_json_with_retry(session, &request, &payload).await;
+    classify_log_group_probe_result(answer)
 }
 
 /// Permission probe for `cloudwatch:DescribeAlarms` using a bounded `AlarmNamePrefix` query
@@ -768,7 +721,7 @@ pub(super) async fn probe_cloudwatch_metric_alarms(
 ) -> Result<(), CallError> {
     let url = monitoring_url(region)?;
     let form_body = build_describe_alarms_form(1, Some(PROBE_NAME), None);
-    let xml = post_form_with_retry(session, &url, region, "monitoring", &form_body)
+    let xml = sigv4::post_form_with_retry(session, &url, region, "monitoring", &form_body)
         .await
         .map_err(|err| err.classify())?;
     parse_describe_alarms_xml(&xml).map(drop)
@@ -813,8 +766,91 @@ mod tests {
             vec![MetricTransformation {
                 metric_name: "UnauthorizedApiCallCount".to_owned(),
                 metric_namespace: "Security/Servers".to_owned(),
+                dimension_names: Vec::new(),
             }]
         );
+    }
+
+    #[test]
+    fn metric_filters_json_parses_sorted_dimensions_and_rejects_malformed_shapes() {
+        let body = json!({
+            "metricFilters": [
+                {
+                    "filterName": "DimFilter",
+                    "logGroupName": "/aws/ec2/server-events",
+                    "metricTransformations": [
+                        {
+                            "metricName": "AuthFailureCount",
+                            "metricNamespace": "Security/Servers",
+                            "dimensions": {
+                                "Role": "$.role",
+                                "Env": "$.env",
+                                " Role ": "$.dup"
+                            }
+                        },
+                        {
+                            "metricName": "NullDims",
+                            "metricNamespace": "Security/Servers",
+                            "dimensions": null
+                        },
+                        {
+                            "metricName": "EmptyDims",
+                            "metricNamespace": "Security/Servers",
+                            "dimensions": {}
+                        }
+                    ]
+                }
+            ]
+        });
+        let page = parse_metric_filters_page(&body, "/aws/ec2/server-events").unwrap();
+        assert_eq!(
+            page.items[0].metric_transformations,
+            vec![
+                MetricTransformation {
+                    metric_name: "AuthFailureCount".to_owned(),
+                    metric_namespace: "Security/Servers".to_owned(),
+                    dimension_names: vec!["Env".to_owned(), "Role".to_owned()],
+                },
+                MetricTransformation {
+                    metric_name: "NullDims".to_owned(),
+                    metric_namespace: "Security/Servers".to_owned(),
+                    dimension_names: Vec::new(),
+                },
+                MetricTransformation {
+                    metric_name: "EmptyDims".to_owned(),
+                    metric_namespace: "Security/Servers".to_owned(),
+                    dimension_names: Vec::new(),
+                },
+            ]
+        );
+
+        // Non-object dimensions, empty/blank dimension key, or non-string value fail closed.
+        for bad_dims in [
+            json!(["Env"]),
+            json!("Env"),
+            json!(42),
+            json!({ "": "$.env" }),
+            json!({ "   ": "$.env" }),
+            json!({ "Env": 123 }),
+            json!({ "Env": null }),
+            json!({ "Env": ["$.env"] }),
+        ] {
+            let malformed = json!({
+                "metricFilters": [{
+                    "filterName": "BadDims",
+                    "metricTransformations": [{
+                        "metricName": "Count",
+                        "metricNamespace": "Security/Servers",
+                        "dimensions": bad_dims
+                    }]
+                }]
+            });
+            assert_eq!(
+                parse_metric_filters_page(&malformed, "/aws/ec2/server-events"),
+                Err(CallError::Unavailable),
+                "malformed dimensions {malformed} must fail closed"
+            );
+        }
     }
 
     #[test]
@@ -860,7 +896,6 @@ mod tests {
         assert_eq!(page.next, None);
         assert_eq!(page.items.len(), 1);
         assert_eq!(page.items[0].filter_name, "siem-export");
-        assert_eq!(page.items[0].filter_pattern.as_deref(), Some(""));
         assert_eq!(
             page.items[0].destination_arn,
             "arn:aws:firehose:us-east-1:111122223333:deliverystream/siem"
@@ -989,6 +1024,7 @@ mod tests {
             vec![AlarmMetricRef {
                 metric_name: "AuthFailureCount".to_owned(),
                 namespace: "Security/ServerLogs".to_owned(),
+                dimension_names: vec!["Role".to_owned()],
             }]
         );
 
@@ -1000,10 +1036,12 @@ mod tests {
                 AlarmMetricRef {
                     metric_name: "SudoAbuseCount".to_owned(),
                     namespace: "Security/ServerLogs".to_owned(),
+                    dimension_names: vec!["Env".to_owned()],
                 },
                 AlarmMetricRef {
                     metric_name: "RootLoginCount".to_owned(),
                     namespace: "Security/ServerLogs".to_owned(),
+                    dimension_names: Vec::new(),
                 },
             ]
         );
@@ -1051,6 +1089,153 @@ mod tests {
     }
 
     #[test]
+    fn describe_alarms_xml_parses_dimensions_and_rejects_missing_or_blank_dimension_name() {
+        let xml = r#"<DescribeAlarmsResponse xmlns="http://monitoring.amazonaws.com/doc/2010-08-01/">
+  <DescribeAlarmsResult>
+    <MetricAlarms>
+      <member>
+        <AlarmName>TopLevelMultiDim</AlarmName>
+        <ActionsEnabled>true</ActionsEnabled>
+        <MetricName>AuthFailures</MetricName>
+        <Namespace>Security/Servers</Namespace>
+        <Dimensions>
+          <member><Name>Role</Name><Value>Web</Value></member>
+          <member><Name>Env</Name><Value>Prod</Value></member>
+          <member><Name>Role</Name><Value>Api</Value></member>
+        </Dimensions>
+      </member>
+      <member>
+        <AlarmName>SelfClosingDims</AlarmName>
+        <ActionsEnabled>true</ActionsEnabled>
+        <MetricName>RootLogins</MetricName>
+        <Namespace>Security/Servers</Namespace>
+        <Dimensions/>
+      </member>
+      <member>
+        <AlarmName>MetricStatMultiDim</AlarmName>
+        <ActionsEnabled>true</ActionsEnabled>
+        <Metrics>
+          <member>
+            <Id>m1</Id>
+            <MetricStat>
+              <Metric>
+                <Namespace>Security/Servers</Namespace>
+                <MetricName>SudoAbuse</MetricName>
+                <Dimensions>
+                  <member><Name>Tier</Name><Value>App</Value></member>
+                  <member><Name>Env</Name><Value>Prod</Value></member>
+                </Dimensions>
+              </Metric>
+            </MetricStat>
+          </member>
+        </Metrics>
+      </member>
+    </MetricAlarms>
+  </DescribeAlarmsResult>
+</DescribeAlarmsResponse>"#;
+
+        let page = parse_describe_alarms_xml(xml).unwrap();
+        assert_eq!(
+            page.items[0].metrics,
+            vec![AlarmMetricRef {
+                metric_name: "AuthFailures".to_owned(),
+                namespace: "Security/Servers".to_owned(),
+                dimension_names: vec!["Env".to_owned(), "Role".to_owned()],
+            }]
+        );
+        assert_eq!(
+            page.items[1].metrics,
+            vec![AlarmMetricRef {
+                metric_name: "RootLogins".to_owned(),
+                namespace: "Security/Servers".to_owned(),
+                dimension_names: Vec::new(),
+            }]
+        );
+        assert_eq!(
+            page.items[2].metrics,
+            vec![AlarmMetricRef {
+                metric_name: "SudoAbuse".to_owned(),
+                namespace: "Security/Servers".to_owned(),
+                dimension_names: vec!["Env".to_owned(), "Tier".to_owned()],
+            }]
+        );
+
+        // Missing, blank, self-closing <Name>, or empty <member/> must fail closed on both
+        // top-level MetricAlarm and Metrics/member/MetricStat/Metric.
+        for bad_dims_block in [
+            "<Dimensions><member><Value>Prod</Value></member></Dimensions>",
+            "<Dimensions><member><Name>   </Name><Value>Prod</Value></member></Dimensions>",
+            "<Dimensions><member><Name/><Value>Prod</Value></member></Dimensions>",
+            "<Dimensions><member/></Dimensions>",
+        ] {
+            let top_bad = format!(
+                "<DescribeAlarmsResponse><DescribeAlarmsResult><MetricAlarms><member>\
+                 <AlarmName>BadTop</AlarmName><MetricName>M</MetricName><Namespace>NS</Namespace>\
+                 {bad_dims_block}</member></MetricAlarms></DescribeAlarmsResult></DescribeAlarmsResponse>"
+            );
+            assert_eq!(
+                parse_describe_alarms_xml(&top_bad),
+                Err(CallError::Unavailable),
+                "top-level {bad_dims_block} must fail closed"
+            );
+
+            let nested_bad = format!(
+                "<DescribeAlarmsResponse><DescribeAlarmsResult><MetricAlarms><member>\
+                 <AlarmName>BadNested</AlarmName><Metrics><member><MetricStat><Metric>\
+                 <MetricName>M</MetricName><Namespace>NS</Namespace>{bad_dims_block}\
+                 </Metric></MetricStat></member></Metrics></member></MetricAlarms>\
+                 </DescribeAlarmsResult></DescribeAlarmsResponse>"
+            );
+            assert_eq!(
+                parse_describe_alarms_xml(&nested_bad),
+                Err(CallError::Unavailable),
+                "nested {bad_dims_block} must fail closed"
+            );
+        }
+    }
+
+    #[test]
+    fn probe_log_metric_filters_sends_log_group_name_and_accepts_not_found() {
+        let payload = log_metric_filters_probe_payload();
+        assert_eq!(payload.get("logGroupName"), Some(&json!(PROBE_NAME)));
+        assert_eq!(payload.get("limit"), Some(&json!(1)));
+        assert!(
+            payload.get("filterNamePrefix").is_none(),
+            "DescribeMetricFilters probe must scope by logGroupName rather than unscoped filterNamePrefix"
+        );
+
+        assert_eq!(classify_log_group_probe_result(Ok(json!({}))), Ok(()));
+        assert_eq!(
+            classify_log_group_probe_result(Err(AwsHttpError {
+                status: 400,
+                code: Some("ResourceNotFoundException".to_owned()),
+            })),
+            Ok(())
+        );
+        assert_eq!(
+            classify_log_group_probe_result(Err(AwsHttpError {
+                status: 400,
+                code: Some("AccessDeniedException".to_owned()),
+            })),
+            Err(CallError::Denied)
+        );
+        assert_eq!(
+            classify_log_group_probe_result(Err(AwsHttpError {
+                status: 400,
+                code: Some("ExpiredTokenException".to_owned()),
+            })),
+            Err(CallError::Unavailable)
+        );
+        assert_eq!(
+            classify_log_group_probe_result(Err(AwsHttpError {
+                status: 400,
+                code: Some("UnknownServiceError".to_owned()),
+            })),
+            Err(CallError::Unavailable)
+        );
+    }
+
+    #[test]
     fn describe_alarms_form_encoding_and_retry_and_probe_classification() {
         let form = build_describe_alarms_form(100, None, Some("a+b/c=="));
         assert_eq!(
@@ -1064,35 +1249,35 @@ mod tests {
         );
 
         // Retryable: 429, ThrottlingException, 500, transport error.
-        assert!(is_retryable_http_error(&AwsHttpError {
+        assert!(sigv4::is_retryable_http_error(&AwsHttpError {
             status: 429,
             code: None,
         }));
-        assert!(is_retryable_http_error(&AwsHttpError {
+        assert!(sigv4::is_retryable_http_error(&AwsHttpError {
             status: 400,
             code: Some("ThrottlingException".to_owned()),
         }));
-        assert!(is_retryable_http_error(&AwsHttpError {
+        assert!(sigv4::is_retryable_http_error(&AwsHttpError {
             status: 503,
             code: Some("ServiceUnavailable".to_owned()),
         }));
         // Non-retryable: AccessDenied, ExpiredToken, ResourceNotFoundException.
-        assert!(!is_retryable_http_error(&AwsHttpError {
+        assert!(!sigv4::is_retryable_http_error(&AwsHttpError {
             status: 403,
             code: Some("AccessDeniedException".to_owned()),
         }));
-        assert!(!is_retryable_http_error(&AwsHttpError {
+        assert!(!sigv4::is_retryable_http_error(&AwsHttpError {
             status: 400,
             code: Some("ExpiredTokenException".to_owned()),
         }));
-        assert!(!is_retryable_http_error(&AwsHttpError {
+        assert!(!sigv4::is_retryable_http_error(&AwsHttpError {
             status: 400,
             code: Some("ResourceNotFoundException".to_owned()),
         }));
 
         // Probe classification: ResourceNotFoundException grants; ExpiredToken/AccessDenied/unknown never grant.
         assert_eq!(
-            http_granted_or_not_found(
+            sigv4::http_granted_or_not_found(
                 &AwsHttpError {
                     status: 400,
                     code: Some("ResourceNotFoundException".to_owned()),
@@ -1102,7 +1287,7 @@ mod tests {
             Ok(())
         );
         assert_eq!(
-            http_granted_or_not_found(
+            sigv4::http_granted_or_not_found(
                 &AwsHttpError {
                     status: 400,
                     code: Some("AccessDeniedException".to_owned()),
@@ -1112,7 +1297,7 @@ mod tests {
             Err(CallError::Denied)
         );
         assert_eq!(
-            http_granted_or_not_found(
+            sigv4::http_granted_or_not_found(
                 &AwsHttpError {
                     status: 400,
                     code: Some("ExpiredTokenException".to_owned()),
@@ -1122,7 +1307,7 @@ mod tests {
             Err(CallError::Unavailable)
         );
         assert_eq!(
-            http_granted_or_not_found(
+            sigv4::http_granted_or_not_found(
                 &AwsHttpError {
                     status: 400,
                     code: Some("UnknownServiceError".to_owned()),

@@ -1,5 +1,5 @@
-//! Contract, fixture, and offline replay tests for IAN-500 (`aws-inspector-scanning-coverage@2`
-//! EC2 hybrid discovery mode and `@1` backward replay preservation).
+//! Contract, fixture, and offline replay tests for `aws-inspector-scanning-coverage@2`
+//! (EC2 hybrid discovery mode and `@1` backward replay preservation).
 
 use chrono::{DateTime, Duration as ChronoDuration, TimeZone, Utc};
 use serde_json::json;
@@ -8,8 +8,8 @@ use sha2::{Digest, Sha256};
 use super::{
     ACCOUNT, CallError, CoverageReason, CoverageState, EU, Ec2Instance, Fake,
     InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, Outcome, Page,
-    PasswordStandard, RuleIdentity, US, collect, details, essential_eight::healthy_settings,
-    healthy, lease, page, regions, replayed, rules, settled_with,
+    RuleIdentity, US, collect, details, essential_eight::healthy_settings, eval_rule, healthy,
+    page, regions, replayed, rules, settled_with,
 };
 use crate::{
     aws_connector::essential_eight_settings::{
@@ -58,23 +58,7 @@ async fn evaluate_inspector(
     fake: &Fake,
     settings: &EssentialEightSettings,
 ) -> (collect::Evaluation, DateTime<Utc>) {
-    let (evaluations, finished_at) = collect::run_all(
-        fake,
-        &regions(),
-        &PasswordStandard::default(),
-        settings,
-        &super::identity_center::healthy_settings(),
-        &super::identity_center::healthy_roster(),
-        fake.now_utc,
-        lease(),
-    )
-    .await;
-    let eval = evaluations
-        .into_iter()
-        .find(|(identity, _)| identity.id == rules::INSPECTOR_SCANNING_COVERAGE.id)
-        .expect("aws-inspector-scanning-coverage must run")
-        .1;
-    (eval, finished_at)
+    eval_rule(fake, settings, rules::INSPECTOR_SCANNING_COVERAGE).await
 }
 
 fn all_replayable_aws_rules() -> Vec<RuleIdentity> {
@@ -492,7 +476,7 @@ fn inspector_v1_receipts_continue_to_replay_without_regression() {
         );
     }
 
-    // 2. Raw legacy @1 JSON record (exact pre-IAN-500 wire shape without `settings` or `judged`).
+    // 2. Raw legacy @1 JSON record (wire shape without `settings` or `judged`).
     let mut legacy_record = json!({
         "rule": {
             "id": "aws-inspector-scanning-coverage",
@@ -581,7 +565,7 @@ fn inspector_v1_receipts_continue_to_replay_without_regression() {
 }
 
 #[tokio::test]
-async fn inspector_v2_replay_rejects_tampering_honors_recorded_settings_and_leaks_no_secrets() {
+async fn inspector_v2_replay_rejects_tampering_and_honors_recorded_settings() {
     // 1. Parameter normalization & validation for require_ec2_hybrid_discovery.
     for valid in ["true", "false", "TRUE", " False "] {
         let value = SettingValue::Label {
@@ -637,22 +621,6 @@ async fn inspector_v2_replay_rejects_tampering_honors_recorded_settings_and_leak
         Outcome::Failed
     );
 
-    // No credential or token strings leak into serialized receipt.
-    let serialized = serde_json::to_string(&record).unwrap();
-    for forbidden in [
-        "AKIA",
-        "ASIA",
-        "aws_secret_access_key",
-        "aws_session_token",
-        "externalId",
-        "SecretAccessKey",
-    ] {
-        assert!(
-            !serialized.contains(forbidden),
-            "receipt must never contain credential material ({forbidden})"
-        );
-    }
-
     let mut tampered_outcome = record.clone();
     tampered_outcome["outcome"] = json!("passed");
     assert!(
@@ -701,6 +669,66 @@ async fn inspector_v2_replay_rejects_tampering_honors_recorded_settings_and_leak
         .is_err(),
         "ec2SsmAgentBasedRegions > regionCount must be rejected"
     );
+
+    // `regionCount: 0` with any non-zero counter must be rejected on offline replay.
+    for (label, outcome, forged_judged) in [
+        (
+            "zero regions with unconditionalFailures 1",
+            "failed",
+            json!({
+                "kind": "evaluated",
+                "regionCount": 0,
+                "regionsWithGaps": 0,
+                "unconditionalFailures": 1,
+                "unproven": 0,
+                "ec2SsmAgentBasedRegions": 0
+            }),
+        ),
+        (
+            "zero regions with ec2SsmAgentBasedRegions 1",
+            "failed",
+            json!({
+                "kind": "evaluated",
+                "regionCount": 0,
+                "regionsWithGaps": 0,
+                "unconditionalFailures": 0,
+                "unproven": 0,
+                "ec2SsmAgentBasedRegions": 1
+            }),
+        ),
+        (
+            "zero regions with unproven 1",
+            "insufficient_evidence",
+            json!({
+                "kind": "evaluated",
+                "regionCount": 0,
+                "regionsWithGaps": 0,
+                "unconditionalFailures": 0,
+                "unproven": 1,
+                "ec2SsmAgentBasedRegions": 0
+            }),
+        ),
+        (
+            "zero regions with regionsWithGaps 1",
+            "insufficient_evidence",
+            json!({
+                "kind": "evaluated",
+                "regionCount": 0,
+                "regionsWithGaps": 1,
+                "unconditionalFailures": 0,
+                "unproven": 0,
+                "ec2SsmAgentBasedRegions": 0
+            }),
+        ),
+    ] {
+        let mut tampered = record.clone();
+        tampered["outcome"] = json!(outcome);
+        tampered["judged"] = forged_judged;
+        assert!(
+            replayed(tampered, rules::INSPECTOR_SCANNING_COVERAGE.check_prefix).is_err(),
+            "{label} must be rejected by offline replay"
+        );
+    }
 
     // 3. Unreadable account (`collect::not_read`) emits JudgedPayload::Unreadable and replays.
     let now = fixed_now();
@@ -871,4 +899,208 @@ async fn inspector_api_errors_throttling_and_truncated_list_coverage_yield_insuf
         export_and_verify_judged(&loop_check).unwrap().outcome,
         Outcome::InsufficientEvidence
     );
+}
+
+#[tokio::test]
+async fn inspector_whitespace_only_scan_mode_and_status_are_treated_as_omitted() {
+    let settings = EssentialEightSettings::defaults();
+
+    // Whitespace-only `ec2_scan_mode` with `Some("SUCCESS")` must behave identically to `None`
+    // (omitted scan mode), never emitting a double-spaced "undocumented EC2 scanMode:  ..." line.
+    let mut blank_mode = healthy_hybrid();
+    blank_mode.inspector_configuration.insert(
+        US.to_owned(),
+        Ok(InspectorConfiguration {
+            ecr_rescan_duration: Some("LIFETIME".to_owned()),
+            ec2_scan_mode: Some("   ".to_owned()),
+            ec2_scan_mode_status: Some("SUCCESS".to_owned()),
+        }),
+    );
+    let mut omitted_mode = healthy_hybrid();
+    omitted_mode.inspector_configuration.insert(
+        US.to_owned(),
+        Ok(InspectorConfiguration {
+            ecr_rescan_duration: Some("LIFETIME".to_owned()),
+            ec2_scan_mode: None,
+            ec2_scan_mode_status: Some("SUCCESS".to_owned()),
+        }),
+    );
+    let (blank_mode_eval, blank_mode_finished) = evaluate_inspector(&blank_mode, &settings).await;
+    let (omitted_mode_eval, _) = evaluate_inspector(&omitted_mode, &settings).await;
+    assert_eq!(blank_mode_eval.outcome, Outcome::InsufficientEvidence);
+    let blank_mode_detail = details(&blank_mode_eval);
+    assert_eq!(blank_mode_detail, details(&omitted_mode_eval));
+    assert!(
+        !blank_mode_detail.contains("undocumented EC2 scanMode"),
+        "whitespace-only scanMode must be treated as omitted: {blank_mode_detail}"
+    );
+    assert!(
+        !blank_mode_detail.contains("  "),
+        "whitespace-only scanMode must not introduce double spaces: {blank_mode_detail}"
+    );
+    let blank_mode_check = collect::recorded(
+        "northwind",
+        ACCOUNT,
+        &regions(),
+        rules::INSPECTOR_SCANNING_COVERAGE,
+        blank_mode_eval,
+        blank_mode.now_utc,
+        blank_mode_finished,
+    );
+    assert_eq!(
+        export_and_verify_judged(&blank_mode_check).unwrap().outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // Whitespace-only `ec2_scan_mode_status` with `Some("EC2_HYBRID")` must also behave
+    // identically to omitted scanModeStatus.
+    let mut blank_status = healthy_hybrid();
+    blank_status.inspector_configuration.insert(
+        US.to_owned(),
+        Ok(InspectorConfiguration {
+            ecr_rescan_duration: Some("LIFETIME".to_owned()),
+            ec2_scan_mode: Some("EC2_HYBRID".to_owned()),
+            ec2_scan_mode_status: Some("  \t ".to_owned()),
+        }),
+    );
+    let mut omitted_status = healthy_hybrid();
+    omitted_status.inspector_configuration.insert(
+        US.to_owned(),
+        Ok(InspectorConfiguration {
+            ecr_rescan_duration: Some("LIFETIME".to_owned()),
+            ec2_scan_mode: Some("EC2_HYBRID".to_owned()),
+            ec2_scan_mode_status: None,
+        }),
+    );
+    let (blank_status_eval, _) = evaluate_inspector(&blank_status, &settings).await;
+    let (omitted_status_eval, _) = evaluate_inspector(&omitted_status, &settings).await;
+    assert_eq!(blank_status_eval.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(details(&blank_status_eval), details(&omitted_status_eval));
+    assert!(!details(&blank_status_eval).contains("undocumented scanModeStatus"));
+}
+
+#[tokio::test]
+async fn inspector_v2_failing_receipt_never_leaks_injected_secrets() {
+    let now = fixed_now();
+    let strict = healthy_settings().with_require_ec2_hybrid_discovery(true);
+    let secrets = [
+        "AKIAIOSFODNN7EXAMPLE",
+        "ASIAIOSFODNN7EXAMPLE",
+        "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+        "AWS_SECRET_ACCESS_KEY",
+        "super-secret-value",
+        "x-amz-security-token",
+        "FwoGZXIvYXdzE",
+        "SecretAccessKey",
+    ];
+
+    let mut failing = healthy_hybrid();
+    failing
+        .inspector_configuration
+        .insert(US.to_owned(), Ok(ssm_based_config(Some("LIFETIME"))));
+    // EU has ECR disabled with synthetic secret text in unused ecr_rescan_duration.
+    failing.inspector_account_status.insert(
+        EU.to_owned(),
+        Ok(InspectorAccountStatus {
+            account_status: Some("ENABLED".to_owned()),
+            ec2_status: Some("ENABLED".to_owned()),
+            ecr_status: Some("DISABLED".to_owned()),
+            lambda_status: Some("DISABLED".to_owned()),
+            lambda_code_status: Some("DISABLED".to_owned()),
+        }),
+    );
+    failing.inspector_configuration.insert(
+        EU.to_owned(),
+        Ok(hybrid_config(Some(
+            "SecretAccessKey=super-secret-value AWS_SECRET_ACCESS_KEY",
+        ))),
+    );
+    // Inject synthetic secrets into stopped EC2 instance and non-emitted / active coverage rows.
+    failing.ec2_instances.insert(
+        (US.to_owned(), None),
+        page(vec![
+            Ec2Instance {
+                id: LINUX_INSTANCE_ID.to_owned(),
+                running: true,
+                public_ip: true,
+                is_windows: false,
+            },
+            Ec2Instance {
+                id: WIN_INSTANCE_ID.to_owned(),
+                running: true,
+                public_ip: false,
+                is_windows: true,
+            },
+            Ec2Instance {
+                id: "i-stopped-AKIAIOSFODNN7EXAMPLE".to_owned(),
+                running: false,
+                public_ip: false,
+                is_windows: false,
+            },
+        ]),
+    );
+    failing.inspector_coverage.insert(
+        (US.to_owned(), None),
+        page(vec![
+            InspectorCoveredResource {
+                resource_id: LINUX_INSTANCE_ID.to_owned(),
+                resource_type: Some("AWS_EC2_INSTANCE".to_owned()),
+                scan_type: Some("PACKAGE".to_owned()),
+                status_code: Some("ACTIVE".to_owned()),
+                status_reason: Some(
+                    "AKIAIOSFODNN7EXAMPLE AWS_SECRET_ACCESS_KEY=super-secret-value x-amz-security-token=FwoGZXIvYXdzE"
+                        .to_owned(),
+                ),
+                last_scanned_at: Some(now - ChronoDuration::hours(6)),
+            },
+            InspectorCoveredResource {
+                resource_id: WIN_INSTANCE_ID.to_owned(),
+                resource_type: Some("AWS_EC2_INSTANCE".to_owned()),
+                scan_type: Some("PACKAGE".to_owned()),
+                status_code: Some("ACTIVE".to_owned()),
+                status_reason: Some("SUCCESSFUL".to_owned()),
+                last_scanned_at: Some(now - ChronoDuration::days(3)),
+            },
+            InspectorCoveredResource {
+                resource_id: "ASIAIOSFODNN7EXAMPLE".to_owned(),
+                resource_type: Some("AWS_EC2_INSTANCE".to_owned()),
+                scan_type: Some("NETWORK".to_owned()),
+                status_code: Some("INACTIVE".to_owned()),
+                status_reason: Some("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY".to_owned()),
+                last_scanned_at: None,
+            },
+            InspectorCoveredResource {
+                resource_id: "SecretAccessKey=super-secret-value".to_owned(),
+                resource_type: Some("AWS_ACCOUNT".to_owned()),
+                scan_type: Some("PACKAGE".to_owned()),
+                status_code: Some("INACTIVE".to_owned()),
+                status_reason: Some("x-amz-security-token=FwoGZXIvYXdzE".to_owned()),
+                last_scanned_at: None,
+            },
+        ]),
+    );
+
+    let (eval, finished_at) = evaluate_inspector(&failing, &strict).await;
+    assert_eq!(eval.outcome, Outcome::Failed);
+    let check = collect::recorded(
+        "northwind",
+        ACCOUNT,
+        &regions(),
+        rules::INSPECTOR_SCANNING_COVERAGE,
+        eval,
+        failing.now_utc,
+        finished_at,
+    );
+    assert!(portable::fits("northwind", &check));
+    assert_eq!(
+        export_and_verify_judged(&check).unwrap().outcome,
+        Outcome::Failed
+    );
+    let serialized = serde_json::to_string(&check).unwrap();
+    for secret in secrets {
+        assert!(
+            !serialized.contains(secret),
+            "failing Inspector receipt must not leak secret substring {secret}"
+        );
+    }
 }

@@ -1,5 +1,5 @@
 //! AWS CloudWatch server log forwarding and security alert wiring evaluation
-//! (`aws-cloudwatch-server-log-forwarding-and-alerts`, IAN-498).
+//! (`aws-cloudwatch-server-log-forwarding-and-alerts`).
 //!
 //! Provides partial automated evidence for `ISM-1906` (internet-facing servers) and `ISM-1907`
 //! (non-internet-facing servers) using read-only metadata APIs already in AWS `SecurityAudit`
@@ -10,8 +10,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use tokio::time::Instant;
 
 use super::{
-    Evaluation, Gap, RegionVerdict, RegionalLogGroups, all_pages, by,
-    count_running_ec2_by_exposure, essential_eight::RegionalEc2, fact, regional,
+    Evaluation, Gap, RegionVerdict, RegionalLogGroups, RegionalSsmAssociationsCache, all_pages, by,
+    cached_ssm_associations, count_running_ec2_by_exposure, essential_eight::RegionalEc2, fact,
+    regional,
 };
 use crate::{
     aws_connector::{
@@ -71,14 +72,10 @@ enum AlarmActionState {
     ActionsEnabledOmitted,
 }
 
-fn checked_add_count(acc: &mut usize, delta: usize) -> bool {
-    match acc.checked_add(delta) {
-        Some(next) => {
-            *acc = next;
-            true
-        }
-        None => false,
-    }
+#[derive(Default)]
+struct RegionLogGroupsOutcome {
+    log_groups_read: bool,
+    matched: usize,
 }
 
 fn destination_matches_siem_pattern(destination_arn: &str, pattern: &str) -> bool {
@@ -94,16 +91,29 @@ fn destination_matches_siem_pattern(destination_arn: &str, pattern: &str) -> boo
     }
 }
 
+fn dimension_names_match(a: &[String], b: &[String]) -> bool {
+    if a.is_empty() && b.is_empty() {
+        return true;
+    }
+    if a.iter().any(|d| d.trim().is_empty()) || b.iter().any(|d| d.trim().is_empty()) {
+        return false;
+    }
+    let a_set: BTreeSet<&str> = a.iter().map(String::as_str).map(str::trim).collect();
+    let b_set: BTreeSet<&str> = b.iter().map(String::as_str).map(str::trim).collect();
+    a_set == b_set
+}
+
 fn alarm_links_to_filter(alarm: &CloudWatchMetricAlarm, filter: &LogMetricFilter) -> bool {
     filter.metric_transformations.iter().any(|t| {
         let t_name = t.metric_name.trim();
         let t_ns = t.metric_namespace.trim();
         !t_name.is_empty()
             && !t_ns.is_empty()
-            && alarm
-                .metrics
-                .iter()
-                .any(|m| m.metric_name.trim() == t_name && m.namespace.trim() == t_ns)
+            && alarm.metrics.iter().any(|m| {
+                m.metric_name.trim() == t_name
+                    && m.namespace.trim() == t_ns
+                    && dimension_names_match(&m.dimension_names, &t.dimension_names)
+            })
     })
 }
 
@@ -124,11 +134,12 @@ fn alarm_action_state(alarm: &CloudWatchMetricAlarm) -> AlarmActionState {
 
 fn ordered_regions<'a>(
     ec2_by_region: &'a RegionalEc2,
-    log_groups_by_region: &'a RegionalLogGroups,
+    log_groups_by_region: Option<&'a RegionalLogGroups>,
 ) -> Vec<&'a str> {
     let mut seen = BTreeSet::new();
-    let mut regions = Vec::with_capacity(log_groups_by_region.len().max(ec2_by_region.len()));
-    for (region, _) in log_groups_by_region {
+    let lg_slice = log_groups_by_region.map(Vec::as_slice).unwrap_or(&[]);
+    let mut regions = Vec::with_capacity(lg_slice.len().max(ec2_by_region.len()));
+    for (region, _) in lg_slice {
         if seen.insert(region.as_str()) {
             regions.push(region.as_str());
         }
@@ -196,9 +207,7 @@ fn evaluate_confirmed_no_server_log_groups(
     for (region, ec2_res) in ec2_by_region {
         match ec2_res {
             Err(error) => {
-                if !checked_add_count(&mut inputs.regions_with_gaps, 1) {
-                    let _ = checked_add_count(&mut inputs.unproven, 1);
-                }
+                inputs.regions_with_gaps = inputs.regions_with_gaps.saturating_add(1);
                 verdicts.push((
                     region.clone(),
                     RegionVerdict::Unread(*error, EC2_INSTANCES_CALL.to_owned()),
@@ -211,15 +220,12 @@ fn evaluate_confirmed_no_server_log_groups(
                     read_any: true,
                     ..RegionAccumulator::default()
                 };
-                if !checked_add_count(&mut inputs.running_internet_facing_ec2, internet_facing)
-                    || !checked_add_count(
-                        &mut inputs.running_non_internet_facing_ec2,
-                        non_internet_facing,
-                    )
-                {
-                    acc.unproven
-                        .push("Running EC2 server count overflowed while aggregating.".to_owned());
-                }
+                inputs.running_internet_facing_ec2 = inputs
+                    .running_internet_facing_ec2
+                    .saturating_add(internet_facing);
+                inputs.running_non_internet_facing_ec2 = inputs
+                    .running_non_internet_facing_ec2
+                    .saturating_add(non_internet_facing);
                 acc.info.push(format!(
                     "Running EC2 servers: {internet_facing} internet-facing (ISM-1906), {non_internet_facing} non-internet-facing (ISM-1907)."
                 ));
@@ -228,14 +234,8 @@ fn evaluate_confirmed_no_server_log_groups(
                         "Server log groups were confirmed none, but {internet_facing} internet-facing (ISM-1906) and {non_internet_facing} non-internet-facing (ISM-1907) running EC2 servers exist in this Region."
                     ));
                 }
-                if !checked_add_count(&mut inputs.failures, acc.failures.len())
-                    || !checked_add_count(&mut inputs.unproven, acc.unproven.len())
-                {
-                    acc.unproven
-                        .push("Finding count overflowed while aggregating.".to_owned());
-                    inputs.unproven = usize::MAX;
-                }
-                let verdict = if acc.failures.is_empty() && acc.unproven.is_empty() {
+                inputs.failures = inputs.failures.saturating_add(acc.failures.len());
+                let verdict = if acc.failures.is_empty() {
                     RegionVerdict::Pass(
                         "0 running internet-facing EC2 servers (ISM-1906) and 0 running non-internet-facing EC2 servers (ISM-1907); server log groups confirmed none."
                             .to_owned(),
@@ -269,16 +269,12 @@ fn evaluate_confirmed_no_server_log_groups(
 
 async fn verify_ssm_manage_agent<S: Source>(
     source: &S,
+    ssm_associations: &mut RegionalSsmAssociationsCache,
     region: &str,
     deadline: Instant,
     acc: &mut RegionAccumulator,
 ) {
-    match by(
-        deadline,
-        all_pages(|token| source.ssm_associations(region, token)),
-    )
-    .await
-    {
+    match cached_ssm_associations(source, ssm_associations, region, deadline).await {
         Ok(assocs) => {
             acc.read_any = true;
             let cw_assocs: Vec<_> = assocs
@@ -322,7 +318,7 @@ async fn verify_ssm_manage_agent<S: Source>(
                 ));
             }
         }
-        Err(error) => acc.gaps.push(Gap::call(SSM_ASSOCIATIONS_CALL, error)),
+        Err(error) => acc.gaps.push(Gap::call(SSM_ASSOCIATIONS_CALL, *error)),
     }
 }
 
@@ -550,9 +546,10 @@ async fn evaluate_region_log_groups<S: Source>(
     source: &S,
     ctx: RegionRoutingContext<'_>,
     configured_groups: &[String],
+    has_running_ec2: Option<bool>,
     lg_res: Option<&Result<Vec<LogGroup>, CallError>>,
     acc: &mut RegionAccumulator,
-) {
+) -> RegionLogGroupsOutcome {
     let groups = match lg_res {
         Some(Ok(groups)) => {
             acc.read_any = true;
@@ -560,16 +557,17 @@ async fn evaluate_region_log_groups<S: Source>(
         }
         Some(Err(error)) => {
             acc.gaps.push(Gap::call(LOG_GROUPS_CALL, *error));
-            return;
+            return RegionLogGroupsOutcome::default();
         }
         None => {
             acc.gaps
                 .push(Gap::call(LOG_GROUPS_CALL, CallError::Unavailable));
-            return;
+            return RegionLogGroupsOutcome::default();
         }
     };
 
     let mut matched_groups: BTreeMap<&str, &LogGroup> = BTreeMap::new();
+    let mut missing_entries: Vec<&str> = Vec::new();
     for entry in configured_groups {
         let prefix = entry.trim();
         let mut found_for_entry = false;
@@ -580,10 +578,21 @@ async fn evaluate_region_log_groups<S: Source>(
             }
         }
         if !found_for_entry {
-            acc.failures.push(format!(
-                "Configured server CloudWatch log group or prefix {prefix} does not exist in this Region."
-            ));
+            if has_running_ec2 == Some(true) {
+                acc.failures.push(format!(
+                    "Configured server CloudWatch log group or prefix {prefix} does not exist in this Region."
+                ));
+            } else {
+                missing_entries.push(prefix);
+            }
         }
+    }
+
+    if !missing_entries.is_empty() && has_running_ec2 == Some(false) {
+        acc.info.push(format!(
+            "No running EC2 servers in this Region; absent configured server CloudWatch log group or prefix ({}) does not fail this Region.",
+            missing_entries.join(", ")
+        ));
     }
 
     let missing_routing_target = ctx.siem_patterns.is_empty() && ctx.required_alarms.is_empty();
@@ -608,6 +617,11 @@ async fn evaluate_region_log_groups<S: Source>(
         if !missing_routing_target {
             verify_log_group_forwarding(source, ctx, &group.name, &mut alarms_cache, acc).await;
         }
+    }
+
+    RegionLogGroupsOutcome {
+        log_groups_read: true,
+        matched: matched_groups.len(),
     }
 }
 
@@ -663,7 +677,8 @@ fn attach_missing_routing_target(
 pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
     source: &S,
     ec2_by_region: &RegionalEc2,
-    log_groups_by_region: &RegionalLogGroups,
+    log_groups_by_region: Option<&RegionalLogGroups>,
+    ssm_associations: &mut RegionalSsmAssociationsCache,
     settings: &Settings,
     deadline: Instant,
 ) -> Evaluation {
@@ -705,15 +720,20 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
         .map(|(region, res)| (region.as_str(), res))
         .collect();
     let lg_map: BTreeMap<&str, &Result<Vec<LogGroup>, CallError>> = log_groups_by_region
-        .iter()
-        .map(|(region, res)| (region.as_str(), res))
-        .collect();
+        .map(|list| {
+            list.iter()
+                .map(|(region, res)| (region.as_str(), res))
+                .collect()
+        })
+        .unwrap_or_default();
     let regions_in_scope = ordered_regions(ec2_by_region, log_groups_by_region);
     inputs.region_count = regions_in_scope.len();
 
     let missing_routing_target =
         inputs.queried_siem_destinations.is_empty() && inputs.queried_required_alarms.is_empty();
 
+    let mut matched_log_groups_total: usize = 0;
+    let mut any_log_groups_read = false;
     let mut verdicts = Vec::with_capacity(regions_in_scope.len());
     for region in regions_in_scope {
         let mut acc = RegionAccumulator::default();
@@ -723,15 +743,12 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
                 acc.read_any = true;
                 let (internet_facing, non_internet_facing) =
                     count_running_ec2_by_exposure(instances);
-                if !checked_add_count(&mut inputs.running_internet_facing_ec2, internet_facing)
-                    || !checked_add_count(
-                        &mut inputs.running_non_internet_facing_ec2,
-                        non_internet_facing,
-                    )
-                {
-                    acc.unproven
-                        .push("Running EC2 server count overflowed while aggregating.".to_owned());
-                }
+                inputs.running_internet_facing_ec2 = inputs
+                    .running_internet_facing_ec2
+                    .saturating_add(internet_facing);
+                inputs.running_non_internet_facing_ec2 = inputs
+                    .running_non_internet_facing_ec2
+                    .saturating_add(non_internet_facing);
                 acc.info.push(format!(
                     "Running EC2 servers: {internet_facing} internet-facing (ISM-1906), {non_internet_facing} non-internet-facing (ISM-1907)."
                 ));
@@ -754,7 +771,7 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
                     .to_owned(),
             );
         } else if has_running_ec2 == Some(true) {
-            verify_ssm_manage_agent(source, region, deadline, &mut acc).await;
+            verify_ssm_manage_agent(source, ssm_associations, region, deadline, &mut acc).await;
         } else if has_running_ec2 == Some(false) {
             acc.info.push(
                 "No running EC2 servers in this Region; SSM AmazonCloudWatch-ManageAgent association not required."
@@ -768,25 +785,22 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
             required_alarms: &inputs.queried_required_alarms,
             deadline,
         };
-        evaluate_region_log_groups(
+        let lg_outcome = evaluate_region_log_groups(
             source,
             ctx,
             &inputs.queried_server_log_groups,
+            has_running_ec2,
             lg_map.get(region).copied(),
             &mut acc,
         )
         .await;
+        matched_log_groups_total = matched_log_groups_total.saturating_add(lg_outcome.matched);
+        any_log_groups_read |= lg_outcome.log_groups_read;
 
-        if !checked_add_count(&mut inputs.failures, acc.failures.len()) {
-            acc.unproven
-                .push("Failure count overflowed while aggregating.".to_owned());
-            inputs.failures = usize::MAX;
-        }
-        if !checked_add_count(&mut inputs.unproven, acc.unproven.len()) {
-            inputs.unproven = usize::MAX;
-        }
-        if !acc.gaps.is_empty() && !checked_add_count(&mut inputs.regions_with_gaps, 1) {
-            inputs.regions_with_gaps = inputs.region_count;
+        inputs.failures = inputs.failures.saturating_add(acc.failures.len());
+        inputs.unproven = inputs.unproven.saturating_add(acc.unproven.len());
+        if !acc.gaps.is_empty() {
+            inputs.regions_with_gaps = inputs.regions_with_gaps.saturating_add(1);
         }
 
         let verdict = if acc.info.is_empty() {
@@ -815,6 +829,18 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
             "Selected AWS Regions",
             "No AWS Regions were selected for CloudWatch server log forwarding evaluation.",
             "AWS collector",
+        ));
+    }
+    if matched_log_groups_total == 0 && any_log_groups_read && inputs.regions_with_gaps == 0 {
+        inputs.failures = inputs.failures.saturating_add(1);
+        eval.facts.push(fact(
+            "cw-server-log-groups-matched",
+            "Configured server log groups matched",
+            format!(
+                "None of the configured server_log_groups ({}) matched any CloudWatch log group in any selected Region.",
+                inputs.queried_server_log_groups.join(", ")
+            ),
+            LOG_GROUPS_CALL,
         ));
     }
 

@@ -1,13 +1,12 @@
-//! Contract, fixture, and offline replay tests for `aws-account-security-contact` (IAN-495).
+//! Contract, fixture, and offline replay tests for `aws-account-security-contact@1`.
 
 use chrono::{DateTime, Utc};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use super::{
-    ACCOUNT, CallError, CoverageReason, CoverageState, Fake, Outcome, PasswordStandard,
-    SecurityAlternateContact, collect, details, healthy, lease, regions, replayed, rules,
-    settled_with,
+    ACCOUNT, CallError, CoverageReason, CoverageState, Fake, Outcome, SecurityAlternateContact,
+    collect, details, eval_rule, healthy, regions, replayed, rules, settled_with,
 };
 use crate::{
     aws_connector::essential_eight_settings::{
@@ -21,23 +20,7 @@ async fn evaluate_contact(
     fake: &Fake,
     settings: &EssentialEightSettings,
 ) -> (collect::Evaluation, DateTime<Utc>) {
-    let (evaluations, finished_at) = collect::run_all(
-        fake,
-        &regions(),
-        &PasswordStandard::default(),
-        settings,
-        &super::identity_center::healthy_settings(),
-        &super::identity_center::healthy_roster(),
-        fake.now_utc,
-        lease(),
-    )
-    .await;
-    let eval = evaluations
-        .into_iter()
-        .find(|(identity, _)| identity.id == rules::ACCOUNT_SECURITY_CONTACT.id)
-        .expect("aws-account-security-contact must be evaluated by collect::run_all")
-        .1;
-    (eval, finished_at)
+    eval_rule(fake, settings, rules::ACCOUNT_SECURITY_CONTACT).await
 }
 
 fn verify_offline_bundle(check: &CheckResult) -> portable::Verification {
@@ -440,6 +423,57 @@ async fn offline_replay_rejects_tampering_and_re_evaluates_allowlist_changes() {
     let mut unnormalized = record;
     unnormalized["settings"][0]["value"]["names"] = json!(["@EXAMPLE.COM"]);
     assert!(replayed(unnormalized, rules::ACCOUNT_SECURITY_CONTACT.check_prefix).is_err());
+
+    // Tampering an unset-allowlist receipt to `populated: true` with a malformed, domain-only,
+    // or missing `emailAddress` must be rejected on offline replay.
+    let default_settings = EssentialEightSettings::defaults();
+    let (default_eval, default_finished) = evaluate_contact(&fake, &default_settings).await;
+    assert_eq!(default_eval.outcome, Outcome::Passed);
+    let default_check = collect::recorded(
+        "northwind",
+        ACCOUNT,
+        &regions(),
+        rules::ACCOUNT_SECURITY_CONTACT,
+        default_eval,
+        fake.now_utc,
+        default_finished,
+    );
+    let default_record = serde_json::to_value(&default_check).unwrap();
+    assert_eq!(
+        replayed(
+            default_record.clone(),
+            rules::ACCOUNT_SECURITY_CONTACT.check_prefix,
+        )
+        .unwrap()
+        .outcome,
+        Outcome::Passed
+    );
+
+    for (label, forged_email) in [
+        ("malformed email", Some("not-an-email")),
+        ("domain-only entry", Some("@example.com")),
+        ("missing email", None),
+    ] {
+        let mut forged = default_record.clone();
+        forged["outcome"] = json!("passed");
+        forged["judged"] = match forged_email {
+            Some(email) => json!({
+                "kind": "evaluated",
+                "present": true,
+                "populated": true,
+                "emailAddress": email,
+            }),
+            None => json!({
+                "kind": "evaluated",
+                "present": true,
+                "populated": true,
+            }),
+        };
+        assert!(
+            replayed(forged, rules::ACCOUNT_SECURITY_CONTACT.check_prefix).is_err(),
+            "{label} with populated=true must be rejected by offline replay"
+        );
+    }
 }
 
 #[test]

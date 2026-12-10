@@ -1,22 +1,16 @@
 //! Live S3 REST-XML SigV4 reads and permission probes for CloudTrail log-bucket protection
-//! (`aws-cloudtrail-log-protection`, IAN-496):
+//! (`aws-cloudtrail-log-protection`):
 //! - `s3:GetBucketVersioning` (`GET /?versioning`)
 //! - `s3:GetBucketPublicAccessBlock` (`GET /?publicAccessBlock`)
 //! - `s3:GetBucketPolicyStatus` (`GET /?policyStatus`)
 //! - `s3:GetBucketPolicy` (`GET /?policy`)
 //!
-//! Handles S3 bucket-region redirects (`x-amz-bucket-region` on HTTP 301/307/400) with at most
-//! one redirect hop, retries throttling (`SlowDown` / HTTP 429) up to the AWS SDK standard retry
-//! budget (`AWS_SDK_STANDARD_MAX_ATTEMPTS = 3`), and never leaks credentials or treats expired
-//! tokens or unknown error codes as granted permissions.
+//! Delegates S3 bucket-region redirect handling (`x-amz-bucket-region` on HTTP 301/307/400, max
+//! one hop) and AWS SDK standard retries (`AWS_SDK_STANDARD_MAX_ATTEMPTS = 3`) to
+//! [`super::sigv4::s3_get_subresource`], and never leaks credentials or treats expired tokens or
+//! unknown error codes as granted permissions.
 
-use reqwest::header::HeaderMap;
-use url::Url;
-
-use super::{
-    PROBE_NAME, Session,
-    sigv4::{self, AwsHttpError},
-};
+use super::{PROBE_NAME, Session, sigv4};
 use crate::aws_connector::source::{
     CallError, PublicAccessBlock, S3BucketPolicyRead, S3BucketPolicyStatusRead,
     S3BucketPublicAccessBlockRead, S3BucketVersioning, S3BucketVersioningRead,
@@ -34,127 +28,6 @@ mod missing {
     pub(super) const PUBLIC_ACCESS_BLOCK: &[&str] =
         &["NoSuchBucket", "NoSuchPublicAccessBlockConfiguration"];
     pub(super) const BUCKET_POLICY: &[&str] = &["NoSuchBucket", "NoSuchBucketPolicy"];
-}
-
-/// Builds the HTTPS URL for an S3 bucket subresource (`versioning`, `publicAccessBlock`,
-/// `policyStatus`, or `policy`), using virtual-hosted style when the bucket name contains no
-/// dots and path style otherwise so TLS certificate hostname validation succeeds.
-///
-/// Source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/VirtualHosting.html
-fn s3_subresource_url(bucket: &str, region: &str, subresource: &str) -> Result<Url, CallError> {
-    if !sigv4::is_valid_aws_region(region) || !sigv4::is_valid_s3_bucket_name(bucket) {
-        return Err(CallError::Unavailable);
-    }
-    let suffix = sigv4::dns_suffix(region);
-    if !bucket.contains('.') {
-        Url::parse(&format!(
-            "https://{bucket}.s3.{region}.{suffix}/?{subresource}"
-        ))
-        .map_err(|_| CallError::Unavailable)
-    } else {
-        let mut url = Url::parse(&format!("https://s3.{region}.{suffix}/"))
-            .map_err(|_| CallError::Unavailable)?;
-        {
-            let mut segments = url
-                .path_segments_mut()
-                .map_err(|()| CallError::Unavailable)?;
-            segments.push(bucket);
-        }
-        url.set_query(Some(subresource));
-        Ok(url)
-    }
-}
-
-/// Extracts a valid differing target Region from S3's `x-amz-bucket-region` response header on
-/// HTTP 301 (`PermanentRedirect`), 307 (`TemporaryRedirect`), or 400 (`AuthorizationHeaderMalformed`
-/// / wrong-Region SigV4).
-///
-/// Sources:
-/// - https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingRouting.html
-/// - https://docs.aws.amazon.com/AmazonS3/latest/API/ErrorResponses.html
-fn extract_bucket_region_redirect(
-    err: &AwsHttpError,
-    headers: &HeaderMap,
-    current_region: &str,
-) -> Option<String> {
-    if !matches!(err.status, 301 | 307 | 400) {
-        return None;
-    }
-    let candidate = headers
-        .get("x-amz-bucket-region")
-        .and_then(|value| value.to_str().ok())
-        .map(str::trim)?;
-    if candidate != current_region && sigv4::is_valid_aws_region(candidate) {
-        Some(candidate.to_owned())
-    } else {
-        None
-    }
-}
-
-/// Sends a SigV4-signed S3 `GET` for one bucket subresource with at most one Region redirect
-/// (`x-amz-bucket-region`) and bounded throttling retries up to
-/// [`sigv4::AWS_SDK_STANDARD_MAX_ATTEMPTS`].
-async fn s3_get_subresource(
-    session: &Session,
-    bucket: &str,
-    bucket_region: Option<&str>,
-    subresource: &str,
-) -> Result<String, AwsHttpError> {
-    let creds = session
-        .signing_credentials()
-        .await
-        .map_err(|_| AwsHttpError {
-            status: 0,
-            code: None,
-        })?;
-    let mut region = bucket_region
-        .filter(|r| !r.is_empty())
-        .unwrap_or_else(|| session.home_region())
-        .to_owned();
-    let mut redirected = false;
-    let mut attempt: u32 = 0;
-
-    loop {
-        let url = s3_subresource_url(bucket, &region, subresource).map_err(|_| AwsHttpError {
-            status: 0,
-            code: None,
-        })?;
-        match sigv4::get_text_with_headers(session.http(), &url, &region, "s3", &creds).await {
-            Ok(body) => return Ok(body),
-            Err((err, headers)) => {
-                if !redirected
-                    && let Some(target_region) =
-                        extract_bucket_region_redirect(&err, &headers, &region)
-                {
-                    region = target_region;
-                    redirected = true;
-                    continue;
-                }
-                if err.classify() == CallError::Throttled
-                    && attempt + 1 < sigv4::AWS_SDK_STANDARD_MAX_ATTEMPTS
-                {
-                    tokio::time::sleep(sigv4::retry_backoff(attempt)).await;
-                    attempt += 1;
-                    continue;
-                }
-                return Err(err);
-            }
-        }
-    }
-}
-
-fn http_granted_or_not_found(err: &AwsHttpError, not_found: &[&str]) -> Result<(), CallError> {
-    match err.classify() {
-        CallError::Unavailable
-            if err
-                .code
-                .as_deref()
-                .is_some_and(|code| not_found.contains(&code)) =>
-        {
-            Ok(())
-        }
-        other => Err(other),
-    }
 }
 
 fn xml_optional_text(xml: &str, tag: &str) -> Result<Option<String>, CallError> {
@@ -242,7 +115,7 @@ pub(super) async fn s3_bucket_versioning(
     bucket: &str,
     bucket_region: Option<&str>,
 ) -> Result<S3BucketVersioningRead, CallError> {
-    match s3_get_subresource(session, bucket, bucket_region, "versioning").await {
+    match sigv4::s3_get_subresource(session, bucket, bucket_region, "versioning").await {
         Ok(xml) => Ok(S3BucketVersioningRead::Configured(
             parse_s3_bucket_versioning_xml(&xml)?,
         )),
@@ -259,7 +132,7 @@ pub(super) async fn s3_bucket_public_access_block(
     bucket: &str,
     bucket_region: Option<&str>,
 ) -> Result<S3BucketPublicAccessBlockRead, CallError> {
-    match s3_get_subresource(session, bucket, bucket_region, "publicAccessBlock").await {
+    match sigv4::s3_get_subresource(session, bucket, bucket_region, "publicAccessBlock").await {
         Ok(xml) => Ok(S3BucketPublicAccessBlockRead::Configured(
             parse_s3_public_access_block_xml(&xml)?,
         )),
@@ -279,7 +152,7 @@ pub(super) async fn s3_bucket_policy_status(
     bucket: &str,
     bucket_region: Option<&str>,
 ) -> Result<S3BucketPolicyStatusRead, CallError> {
-    match s3_get_subresource(session, bucket, bucket_region, "policyStatus").await {
+    match sigv4::s3_get_subresource(session, bucket, bucket_region, "policyStatus").await {
         Ok(xml) => Ok(S3BucketPolicyStatusRead::Status {
             is_public: parse_s3_policy_status_xml(&xml)?,
         }),
@@ -299,7 +172,7 @@ pub(super) async fn s3_bucket_policy(
     bucket: &str,
     bucket_region: Option<&str>,
 ) -> Result<S3BucketPolicyRead, CallError> {
-    match s3_get_subresource(session, bucket, bucket_region, "policy").await {
+    match sigv4::s3_get_subresource(session, bucket, bucket_region, "policy").await {
         Ok(body) => {
             if body.trim().is_empty() {
                 Err(CallError::Unavailable)
@@ -322,10 +195,10 @@ pub(super) async fn probe_s3_bucket_versioning(
     session: &Session,
     region: &str,
 ) -> Result<(), CallError> {
-    s3_get_subresource(session, PROBE_NAME, Some(region), "versioning")
+    sigv4::s3_get_subresource(session, PROBE_NAME, Some(region), "versioning")
         .await
         .map(drop)
-        .or_else(|err| http_granted_or_not_found(&err, missing::BUCKET_VERSIONING))
+        .or_else(|err| sigv4::http_granted_or_not_found(&err, missing::BUCKET_VERSIONING))
 }
 
 /// Harmless permission probe for `s3:GetBucketPublicAccessBlock`.
@@ -333,10 +206,10 @@ pub(super) async fn probe_s3_bucket_public_access_block(
     session: &Session,
     region: &str,
 ) -> Result<(), CallError> {
-    s3_get_subresource(session, PROBE_NAME, Some(region), "publicAccessBlock")
+    sigv4::s3_get_subresource(session, PROBE_NAME, Some(region), "publicAccessBlock")
         .await
         .map(drop)
-        .or_else(|err| http_granted_or_not_found(&err, missing::PUBLIC_ACCESS_BLOCK))
+        .or_else(|err| sigv4::http_granted_or_not_found(&err, missing::PUBLIC_ACCESS_BLOCK))
 }
 
 /// Harmless permission probe for `s3:GetBucketPolicyStatus`.
@@ -344,10 +217,10 @@ pub(super) async fn probe_s3_bucket_policy_status(
     session: &Session,
     region: &str,
 ) -> Result<(), CallError> {
-    s3_get_subresource(session, PROBE_NAME, Some(region), "policyStatus")
+    sigv4::s3_get_subresource(session, PROBE_NAME, Some(region), "policyStatus")
         .await
         .map(drop)
-        .or_else(|err| http_granted_or_not_found(&err, missing::BUCKET_POLICY))
+        .or_else(|err| sigv4::http_granted_or_not_found(&err, missing::BUCKET_POLICY))
 }
 
 /// Harmless permission probe for `s3:GetBucketPolicy`.
@@ -355,10 +228,10 @@ pub(super) async fn probe_s3_bucket_policy(
     session: &Session,
     region: &str,
 ) -> Result<(), CallError> {
-    s3_get_subresource(session, PROBE_NAME, Some(region), "policy")
+    sigv4::s3_get_subresource(session, PROBE_NAME, Some(region), "policy")
         .await
         .map(drop)
-        .or_else(|err| http_granted_or_not_found(&err, missing::BUCKET_POLICY))
+        .or_else(|err| sigv4::http_granted_or_not_found(&err, missing::BUCKET_POLICY))
 }
 
 #[cfg(test)]
@@ -366,12 +239,14 @@ mod tests {
     use reqwest::header::{HeaderMap, HeaderValue};
 
     use super::{
-        extract_bucket_region_redirect, http_granted_or_not_found, missing,
-        parse_s3_bucket_versioning_xml, parse_s3_policy_status_xml,
-        parse_s3_public_access_block_xml, s3_subresource_url,
+        missing, parse_s3_bucket_versioning_xml, parse_s3_policy_status_xml,
+        parse_s3_public_access_block_xml,
     };
     use crate::aws_connector::{
-        sdk::sigv4::AwsHttpError,
+        sdk::sigv4::{
+            AwsHttpError, extract_bucket_region_redirect, http_granted_or_not_found,
+            s3_subresource_url,
+        },
         source::{CallError, PublicAccessBlock, S3BucketVersioning},
     };
 
