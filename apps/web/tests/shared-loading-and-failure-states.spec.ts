@@ -495,9 +495,26 @@ test("ProcessingActivityLinksPicker renders PageFailure kind denied when linked 
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/processing-activities(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, activities: [], nextBefore: null, total: 0, overdueCount: 0 },
+    json: {
+      access: operator,
+      summary: {
+        totalActive: 0,
+        controllerCount: 0,
+        processorCount: 0,
+        withoutLegalBasis: 0,
+        withoutRetention: 0,
+        overdueReview: 0,
+        dueSoonReview: 0,
+        neverReviewed: 0,
+        dpiaRequiredPending: 0,
+        dpiaCompleted: 0,
+        allActiveReviewedWithinInterval: false,
+      },
+      activities: [],
+      nextBefore: null,
+    },
   }));
-  await page.route("**/api/workspace/members?*", (route) => route.fulfill({
+  await page.route("**/api/workspace/members*", (route) => route.fulfill({
     json: memberPage(operator, [[operator.memberId, "Ilker Yoru"]]),
   }));
   await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({
@@ -513,6 +530,7 @@ test("ProcessingActivityLinksPicker renders PageFailure kind denied when linked 
   }));
 
   await page.goto("/processing-activities");
+  await expect(page.getByRole("heading", { name: "No processing activities recorded" })).toBeVisible();
   await page.getByRole("button", { name: "New processing activity" }).first().click();
   const drawer = page.getByRole("dialog", { name: "New processing activity" });
   await expect(drawer).toBeVisible();
@@ -568,6 +586,8 @@ test("RetireScopeDialog shows PageFailure with Retry on open-work load failure, 
     inScopeFrom: "2026-01-01",
     retiredOn: null,
     latestPeriodId: "7",
+    linkedControls: 2,
+    linkedRisks: 1,
     revision: 1,
     createdAt: "2026-01-01T08:00:00Z",
     createdByMemberId: operator.memberId,
