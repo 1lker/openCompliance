@@ -211,26 +211,11 @@ pub fn validate_file_name(file_name: &str) -> Result<String, ImportFileError> {
         || trimmed
             .chars()
             .all(|character| character == '.' || character.is_whitespace())
-        || is_windows_reserved_name(trimmed)
+        || open_compliance_core::attachment::is_windows_reserved_name(trimmed)
     {
         return Err(ImportFileError::UnsafeFileName);
     }
     Ok(trimmed.to_owned())
-}
-
-fn is_windows_reserved_name(file_name: &str) -> bool {
-    let stem = file_name.split('.').next().unwrap_or(file_name).trim_end();
-    if stem.eq_ignore_ascii_case("CON")
-        || stem.eq_ignore_ascii_case("PRN")
-        || stem.eq_ignore_ascii_case("AUX")
-        || stem.eq_ignore_ascii_case("NUL")
-    {
-        return true;
-    }
-    let bytes = stem.as_bytes();
-    bytes.len() == 4
-        && (bytes[..3].eq_ignore_ascii_case(b"COM") || bytes[..3].eq_ignore_ascii_case(b"LPT"))
-        && matches!(bytes[3], b'1'..=b'9')
 }
 
 /// Checks a file name and raw bytes against the same rules as `POST /api/documents`.
@@ -419,6 +404,9 @@ mod tests {
         }
 
         for allowed in [
+            "Contract.pdf",
+            "AUX-report.pdf",
+            "com10.txt",
             "COM0.pdf",
             "COM10.pdf",
             "LPT0.pdf",

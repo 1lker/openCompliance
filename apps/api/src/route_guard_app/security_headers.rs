@@ -1,7 +1,7 @@
 use std::{fs, os::unix::fs::PermissionsExt};
 
 use axum::{
-    Router,
+    Extension, Router,
     body::{Body, to_bytes},
     http::{HeaderMap, HeaderName, Method, Request, StatusCode, header},
 };
@@ -14,6 +14,7 @@ use crate::{
     access::{self, AccessPolicy, Role},
     evidence_documents::{ImportFileError, settings::DocumentLimits, verify_import_file},
     evidence_store::{self, EvidenceStore},
+    google_routes,
 };
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
@@ -219,7 +220,11 @@ async fn security_headers_on_app_page_assets_and_api_responses() {
         oidc: None,
         github: None,
     };
-    let app = crate::app(state, dist.path());
+    let google_config = google_routes::Config::fixture(
+        "workspace-security-headers".to_owned(),
+        "/run/secrets/google_client_secret",
+    );
+    let app = crate::app(state, dist.path()).layer(Extension(google_config));
 
     let mut failures = Vec::new();
     for (path, expected_status) in [

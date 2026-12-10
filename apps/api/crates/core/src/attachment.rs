@@ -65,7 +65,10 @@ fn is_unsafe_name_char(character: char) -> bool {
         )
 }
 
-fn is_windows_reserved_name(file_name: &str) -> bool {
+/// True when `file_name` uses a Windows reserved device name (`CON`, `PRN`, `AUX`, `NUL`,
+/// `COM1`–`COM9`, `LPT1`–`LPT9`) in any ASCII case, bare or before a dot extension (with optional
+/// trailing spaces before the dot).
+pub fn is_windows_reserved_name(file_name: &str) -> bool {
     let stem = file_name.split('.').next().unwrap_or(file_name).trim_end();
     if stem.eq_ignore_ascii_case("CON")
         || stem.eq_ignore_ascii_case("PRN")
@@ -155,6 +158,21 @@ mod tests {
                 value, "attachment; filename=\"download\"; filename*=UTF-8''download",
                 "{reserved:?}"
             );
+        }
+        for kept in [
+            "Contract.pdf",
+            "AUX-report.pdf",
+            "com10.txt",
+            "COM0.pdf",
+            "LPT10.pdf",
+            "console.pdf",
+            "null.pdf",
+            "prn-2026.csv",
+            "report.con",
+        ] {
+            let value = content_disposition(kept);
+            let expected = format!("attachment; filename=\"{kept}\"; filename*=UTF-8''{kept}");
+            assert_eq!(value, expected, "{kept:?}");
         }
     }
 
