@@ -31,6 +31,7 @@ use super::{
 
 mod essential_eight;
 mod essential_eight_backup_r2;
+mod inspector_hybrid;
 mod resources;
 mod storage;
 use crate::connector_contract::{

@@ -2118,7 +2118,7 @@
         "file": "tests-aws.json",
         "test": "aws-inspector-scanning-coverage"
       },
-      "review": "Evidences that Amazon Inspector actively scans internet-facing EC2 servers, Lambda functions, and continuously rescanned ECR repositories at least every 24 hours and internal EC2 servers at least every 14 days. For the EU and UK packs, automated recurring vulnerability scans across servers, containers and serverless workloads directly evidence NIS2 technical vulnerability handling (CIR-6.10.1) and DORA automated vulnerability scanning (RTS-1774-ART-10, RTS-1774-ART-34).",
+      "review": "Evidences that Amazon Inspector actively scans internet-facing EC2 servers, Lambda functions, and continuously rescanned ECR repositories at least every 24 hours and internal EC2 servers at least every 14 days, and inspects ec2Configuration.scanModeState (EC2_HYBRID automatic agentless+agent discovery vs EC2_SSM_AGENT_BASED) for partial automated AWS evidence of ISM-1807 (automated AWS workload asset discovery) and ISM-1808 (AWS-managed CVE vulnerability scanning; Inspector covers AWS EC2/ECR/Lambda workloads and exposes no external DB version timestamp; non-AWS infrastructure remains outside scope). For the EU and UK packs, automated recurring vulnerability scans across servers, containers and serverless workloads directly evidence NIS2 technical vulnerability handling (CIR-6.10.1) and DORA automated vulnerability scanning (RTS-1774-ART-10, RTS-1774-ART-34).",
       "mappings": [
         {
           "framework": "au-essential-eight",
@@ -2127,7 +2127,9 @@
             "ISM-1698",
             "ISM-1700",
             "ISM-1701",
-            "ISM-1702"
+            "ISM-1702",
+            "ISM-1807",
+            "ISM-1808"
           ]
         },
         {

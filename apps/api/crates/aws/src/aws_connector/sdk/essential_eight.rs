@@ -474,8 +474,15 @@ fn parse_inspector_configuration(body: &Value) -> InspectorConfiguration {
             .and_then(|s| s.get("rescanDuration")),
     )
     .or_else(|| json_str(ecr.and_then(|e| e.get("rescanDuration"))));
+    let scan_mode_state = body
+        .get("ec2Configuration")
+        .and_then(|e| e.get("scanModeState"));
+    let ec2_scan_mode = json_str(scan_mode_state.and_then(|s| s.get("scanMode")));
+    let ec2_scan_mode_status = json_str(scan_mode_state.and_then(|s| s.get("scanModeStatus")));
     InspectorConfiguration {
         ecr_rescan_duration: rescan,
+        ec2_scan_mode,
+        ec2_scan_mode_status,
     }
 }
 
@@ -1610,9 +1617,37 @@ mod tests {
         assert_eq!(cov.items[0].status_code.as_deref(), Some("ACTIVE"));
 
         let cfg = parse_inspector_configuration(&json!({
-            "ecrConfiguration": { "rescanDurationState": { "rescanDuration": "DAYS_30" } }
+            "ecrConfiguration": { "rescanDurationState": { "rescanDuration": "DAYS_30" } },
+            "ec2Configuration": {
+                "scanModeState": {
+                    "scanMode": "EC2_HYBRID",
+                    "scanModeStatus": "SUCCESS"
+                }
+            }
         }));
         assert_eq!(cfg.ecr_rescan_duration.as_deref(), Some("DAYS_30"));
+        assert_eq!(cfg.ec2_scan_mode.as_deref(), Some("EC2_HYBRID"));
+        assert_eq!(cfg.ec2_scan_mode_status.as_deref(), Some("SUCCESS"));
+
+        let cfg_pending = parse_inspector_configuration(&json!({
+            "ec2Configuration": {
+                "scanModeState": {
+                    "scanMode": "EC2_SSM_AGENT_BASED",
+                    "scanModeStatus": "PENDING"
+                }
+            }
+        }));
+        assert_eq!(cfg_pending.ecr_rescan_duration, None);
+        assert_eq!(
+            cfg_pending.ec2_scan_mode.as_deref(),
+            Some("EC2_SSM_AGENT_BASED")
+        );
+        assert_eq!(cfg_pending.ec2_scan_mode_status.as_deref(), Some("PENDING"));
+
+        let cfg_omitted = parse_inspector_configuration(&json!({}));
+        assert_eq!(cfg_omitted.ecr_rescan_duration, None);
+        assert_eq!(cfg_omitted.ec2_scan_mode, None);
+        assert_eq!(cfg_omitted.ec2_scan_mode_status, None);
 
         let groups = parse_log_groups_page(&json!({
             "logGroups": [{ "logGroupName": "/aws/appcontrol", "retentionInDays": 90 }]

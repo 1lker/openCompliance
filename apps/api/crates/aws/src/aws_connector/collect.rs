@@ -1156,6 +1156,7 @@ pub(crate) async fn run_all<S: Source>(
         source,
         &ec2_instances,
         &inspector_status,
+        &essential_eight.inspector_scanning_coverage,
         deadline,
     )
     .await;

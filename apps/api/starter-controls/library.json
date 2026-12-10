@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 52,
+  "version": 53,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -3977,7 +3977,7 @@
         "google-cloud.vm-os-release-currency@1",
         "google-cloud.unsupported-online-service-runtimes@2",
         "aws-inspector-vulnerability-sla@1",
-        "aws-inspector-scanning-coverage@1",
+        "aws-inspector-scanning-coverage@2",
         "aws-ssm-os-version-and-eol@2",
         "aws-ssm-os-release-currency@1",
         "aws-unsupported-online-service-runtimes@1",

@@ -25,9 +25,11 @@ use crate::{
         essential_eight_settings::{
             APP_CONTROL_ASSOCIATION, APP_CONTROL_COMPLIANCE_TYPE,
             CW_APP_CONTROL_EVENT_WINDOW_HOURS, CW_APP_CONTROL_PARAMETER,
-            CloudWatchAppControlInputs, RELEASE_CURRENCY_OVERRIDES, RecordedSsmOs,
+            CloudWatchAppControlInputs, InspectorScanningCoverageInputs,
+            RELEASE_CURRENCY_OVERRIDES, REQUIRE_EC2_HYBRID_DISCOVERY, RecordedSsmOs,
             RecordedSsmOsCurrency, SUPPORT_DATE_OVERRIDES, SsmAppControlInputs,
-            SsmOsCurrencyInputs, SsmOsEolInputs, to_judged_value,
+            SsmOsCurrencyInputs, SsmOsEolInputs, inspector_scanning_coverage_outcome,
+            to_judged_value,
         },
         source::{
             CallError, Ec2Instance, InspectorAccountStatus, ManagedInstance,
@@ -393,18 +395,31 @@ pub(crate) async fn inspector_vulnerability_sla<S: Source>(
 }
 
 /// #3 `aws-inspector-scanning-coverage`
-/// (`ISM-1698`, `ISM-1700`, `ISM-1701`, `ISM-1702`).
+/// (`ISM-1698`, `ISM-1700`, `ISM-1701`, `ISM-1702`, `ISM-1807`, `ISM-1808`).
 pub(crate) async fn inspector_scanning_coverage<S: Source>(
     source: &S,
     ec2_by_region: &RegionalEc2,
     status_by_region: &RegionalInspectorStatus,
+    settings: &Settings,
     deadline: Instant,
 ) -> Evaluation {
     let now = source.utc_now();
-    let mut verdicts = Vec::with_capacity(status_by_region.len());
+    let require_hybrid =
+        test_settings::parse_bool_setting(settings, REQUIRE_EC2_HYBRID_DISCOVERY.key)
+            .unwrap_or(false);
+    let region_count = status_by_region.len().min(ec2_by_region.len());
+    let mut inputs = InspectorScanningCoverageInputs {
+        region_count,
+        regions_with_gaps: 0,
+        unconditional_failures: 0,
+        unproven: 0,
+        ec2_ssm_agent_based_regions: 0,
+    };
+    let mut verdicts = Vec::with_capacity(region_count);
     for ((region, status_res), (_, ec2_res)) in status_by_region.iter().zip(ec2_by_region.iter()) {
         let status = match status_res {
             Err(error) => {
+                inputs.regions_with_gaps = inputs.regions_with_gaps.saturating_add(1);
                 verdicts.push((
                     region.clone(),
                     RegionVerdict::Unread(*error, INSPECTOR_STATUS_CALL.to_owned()),
@@ -414,6 +429,7 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
             Ok(status) => status,
         };
         if !is_enabled(status.account_status.as_deref()) {
+            inputs.unproven = inputs.unproven.saturating_add(1);
             verdicts.push((
                 region.clone(),
                 RegionVerdict::Insufficient(
@@ -423,36 +439,111 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
             continue;
         }
         let mut failures = Vec::new();
+        let mut unconditional_region_failures: usize = 0;
         let mut unproven = Vec::new();
         let mut gaps = Vec::new();
+        let mut info = Vec::new();
 
-        if is_enabled(status.ecr_status.as_deref()) {
+        let ec2_enabled = is_enabled(status.ec2_status.as_deref());
+        let ecr_enabled = is_enabled(status.ecr_status.as_deref());
+        let mut ec2_mode_summary: Option<String> = None;
+        let mut ec2_is_ssm_agent_based = false;
+
+        if ec2_enabled || ecr_enabled {
             match by(deadline, source.inspector_configuration(region)).await {
-                Ok(config) => match config.ecr_rescan_duration.as_deref().map(normalize_token) {
-                    Some(ref d) if matches!(d.as_str(), "scan_on_push" | "disabled") => {
-                        failures.push(format!(
-                            "ECR scanning uses {d} instead of continuous vulnerability rescanning."
-                        ));
+                Ok(config) => {
+                    if ecr_enabled {
+                        match config.ecr_rescan_duration.as_deref().map(normalize_token) {
+                            Some(ref d) if matches!(d.as_str(), "scan_on_push" | "disabled") => {
+                                unconditional_region_failures =
+                                    unconditional_region_failures.saturating_add(1);
+                                failures.push(format!(
+                                    "ECR scanning uses {d} instead of continuous vulnerability rescanning."
+                                ));
+                            }
+                            Some(ref d)
+                                if matches!(
+                                    d.as_str(),
+                                    "lifetime"
+                                        | "days_3"
+                                        | "days_7"
+                                        | "days_14"
+                                        | "days_30"
+                                        | "days_60"
+                                        | "days_90"
+                                        | "days_180"
+                                ) => {}
+                            Some(other) => unproven.push(format!(
+                                "Inspector GetConfiguration reported an undocumented ECR rescanDuration: {other}."
+                            )),
+                            None => unproven.push(
+                                "Inspector GetConfiguration did not report ECR rescanDuration."
+                                    .to_owned(),
+                            ),
+                        }
                     }
-                    Some(ref d)
-                        if matches!(
-                            d.as_str(),
-                            "lifetime"
-                                | "days_3"
-                                | "days_7"
-                                | "days_14"
-                                | "days_30"
-                                | "days_60"
-                                | "days_90"
-                                | "days_180"
-                        ) => {}
-                    Some(other) => unproven.push(format!(
-                        "Inspector GetConfiguration reported an undocumented ECR rescanDuration: {other}."
-                    )),
-                    None => unproven.push(
-                        "Inspector GetConfiguration did not report ECR rescanDuration.".to_owned(),
-                    ),
-                },
+
+                    if ec2_enabled {
+                        let mode_norm = config.ec2_scan_mode.as_deref().map(normalize_token);
+                        let status_norm =
+                            config.ec2_scan_mode_status.as_deref().map(normalize_token);
+                        match (mode_norm.as_deref(), status_norm.as_deref()) {
+                            (None, None) => unproven.push(
+                                "Inspector GetConfiguration omitted ec2Configuration.scanModeState while EC2 scanning is enabled."
+                                    .to_owned(),
+                            ),
+                            (Some("ec2_hybrid"), Some("success")) => {
+                                ec2_mode_summary =
+                                    Some("EC2 scan mode: EC2_HYBRID (SUCCESS).".to_owned());
+                            }
+                            (Some("ec2_ssm_agent_based"), Some("success")) => {
+                                ec2_is_ssm_agent_based = true;
+                                inputs.ec2_ssm_agent_based_regions =
+                                    inputs.ec2_ssm_agent_based_regions.saturating_add(1);
+                                ec2_mode_summary = Some(
+                                    "EC2 scan mode: EC2_SSM_AGENT_BASED (SUCCESS).".to_owned(),
+                                );
+                                if require_hybrid {
+                                    failures.push(format!(
+                                        "EC2 scan mode is EC2_SSM_AGENT_BASED (SUCCESS), which fails because {} is enabled; switch to EC2_HYBRID for automatic agentless and agent discovery.",
+                                        REQUIRE_EC2_HYBRID_DISCOVERY.key
+                                    ));
+                                }
+                            }
+                            (Some("ec2_hybrid"), Some("pending")) => unproven.push(
+                                "Inspector EC2 scan mode EC2_HYBRID has scanModeStatus PENDING; automatic discovery mode is not yet active."
+                                    .to_owned(),
+                            ),
+                            (Some("ec2_ssm_agent_based"), Some("pending")) => unproven.push(
+                                "Inspector EC2 scan mode EC2_SSM_AGENT_BASED has scanModeStatus PENDING; EC2 discovery mode transition is still pending."
+                                    .to_owned(),
+                            ),
+                            (Some(mode @ ("ec2_hybrid" | "ec2_ssm_agent_based")), None) => {
+                                unproven.push(format!(
+                                    "Inspector EC2 scan mode {} omitted ec2Configuration.scanModeState.scanModeStatus.",
+                                    mode.to_ascii_uppercase()
+                                ));
+                            }
+                            (Some(mode @ ("ec2_hybrid" | "ec2_ssm_agent_based")), Some(other)) => {
+                                unproven.push(format!(
+                                    "Inspector EC2 scan mode {} reported an undocumented scanModeStatus: {other}.",
+                                    mode.to_ascii_uppercase()
+                                ));
+                            }
+                            (None, Some(state)) => unproven.push(format!(
+                                "Inspector GetConfiguration omitted ec2Configuration.scanModeState.scanMode (scanModeStatus: {}).",
+                                state.to_ascii_uppercase()
+                            )),
+                            (Some(other_mode), Some(state)) => unproven.push(format!(
+                                "Inspector GetConfiguration reported an undocumented EC2 scanMode: {other_mode} (scanModeStatus: {}).",
+                                state.to_ascii_uppercase()
+                            )),
+                            (Some(other_mode), None) => unproven.push(format!(
+                                "Inspector GetConfiguration reported an undocumented EC2 scanMode ({other_mode}) and omitted scanModeStatus."
+                            )),
+                        }
+                    }
+                }
                 Err(error) => gaps.push(Gap::call(INSPECTOR_CONFIG_CALL, error)),
             }
         }
@@ -469,130 +560,177 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
         )
         .await
         {
-            Ok(items) => items,
+            Ok(items) => Some(items),
             Err(error) => {
                 gaps.push(Gap::call(INSPECTOR_COVERAGE_CALL, error));
-                verdicts.push((
-                    region.clone(),
-                    settle_region(failures, unproven, gaps, true, String::new()),
-                ));
-                continue;
+                None
             }
         };
 
         let mut ec2_package_cov: BTreeMap<String, _> = BTreeMap::new();
         let mut online_checked: usize = 0;
-        for row in &covered {
-            let rtype = row.resource_type.as_deref().map(normalize_token);
-            let stype = row.scan_type.as_deref().map(normalize_token);
-            let status_code = row.status_code.as_deref().map(normalize_token);
-            match rtype.as_deref() {
-                Some("aws_ec2_instance") if stype.as_deref() == Some("package") => {
-                    ec2_package_cov.insert(normalize_token(&row.resource_id), row);
-                }
-                Some("aws_ecr_container_image" | "aws_ecr_repository" | "aws_lambda_function") => {
-                    let Some(next) = online_checked.checked_add(1) else {
-                        unproven.push("Covered resource count overflowed.".to_owned());
-                        break;
-                    };
-                    online_checked = next;
-                    if status_code.as_deref() != Some("active") {
-                        let reason = row.status_reason.as_deref().unwrap_or("unknown");
-                        failures.push(format!(
-                            "Covered resource {} has scan status {} ({reason}).",
-                            row.resource_id,
-                            row.status_code.as_deref().unwrap_or("missing")
-                        ));
-                    } else if let Some(last_scan) = row.last_scanned_at {
-                        match exceeds_hours_checked(now, last_scan, DAILY_SCAN_INTERVAL_HOURS) {
-                            Some(true) => failures.push(format!(
-                                "Online service resource {} has not been scanned within {DAILY_SCAN_INTERVAL_HOURS} hours.",
+        let mut ec2_checked: usize = 0;
+
+        if let Some(covered_rows) = &covered {
+            for row in covered_rows {
+                let rtype = row.resource_type.as_deref().map(normalize_token);
+                let stype = row.scan_type.as_deref().map(normalize_token);
+                let status_code = row.status_code.as_deref().map(normalize_token);
+                match rtype.as_deref() {
+                    Some("aws_ec2_instance") if stype.as_deref() == Some("package") => {
+                        ec2_package_cov.insert(normalize_token(&row.resource_id), row);
+                    }
+                    Some(
+                        "aws_ecr_container_image" | "aws_ecr_repository" | "aws_lambda_function",
+                    ) => {
+                        let Some(next) = online_checked.checked_add(1) else {
+                            unproven.push("Covered resource count overflowed.".to_owned());
+                            break;
+                        };
+                        online_checked = next;
+                        if status_code.as_deref() != Some("active") {
+                            let reason = row.status_reason.as_deref().unwrap_or("unknown");
+                            unconditional_region_failures =
+                                unconditional_region_failures.saturating_add(1);
+                            failures.push(format!(
+                                "Covered resource {} has scan status {} ({reason}).",
+                                row.resource_id,
+                                row.status_code.as_deref().unwrap_or("missing")
+                            ));
+                        } else if let Some(last_scan) = row.last_scanned_at {
+                            match exceeds_hours_checked(now, last_scan, DAILY_SCAN_INTERVAL_HOURS) {
+                                Some(true) => {
+                                    unconditional_region_failures =
+                                        unconditional_region_failures.saturating_add(1);
+                                    failures.push(format!(
+                                        "Online service resource {} has not been scanned within {DAILY_SCAN_INTERVAL_HOURS} hours.",
+                                        row.resource_id
+                                    ));
+                                }
+                                Some(false) => {}
+                                None => unproven.push(format!(
+                                    "Online service resource {} reported a future or invalid lastScannedAt timestamp.",
+                                    row.resource_id
+                                )),
+                            }
+                        } else {
+                            unproven.push(format!(
+                                "Active covered resource {} omitted lastScannedAt.",
                                 row.resource_id
-                            )),
-                            Some(false) => {}
-                            None => unproven.push(format!(
-                                "Online service resource {} reported a future or invalid lastScannedAt timestamp.",
-                                row.resource_id
-                            )),
+                            ));
                         }
-                    } else {
-                        unproven.push(format!(
-                            "Active covered resource {} omitted lastScannedAt.",
-                            row.resource_id
-                        ));
+                    }
+                    _ => {}
+                }
+            }
+
+            if let Some(running) = running_ec2 {
+                if !running.is_empty() && !ec2_enabled {
+                    unproven.push(
+                        "Inspector EC2 scanning is not enabled while running EC2 instances exist."
+                            .to_owned(),
+                    );
+                } else {
+                    for inst in running {
+                        let Some(next) = ec2_checked.checked_add(1) else {
+                            unproven.push("Running EC2 instance count overflowed.".to_owned());
+                            break;
+                        };
+                        ec2_checked = next;
+                        let Some(row) = ec2_package_cov.get(&normalize_token(&inst.id)) else {
+                            unconditional_region_failures =
+                                unconditional_region_failures.saturating_add(1);
+                            if ec2_is_ssm_agent_based {
+                                failures.push(format!(
+                                    "Running EC2 instance {} is not covered by Inspector PACKAGE scanning (EC2 scan mode is EC2_SSM_AGENT_BASED; enable EC2_HYBRID for automatic discovery of non-SSM instances).",
+                                    inst.id
+                                ));
+                            } else {
+                                failures.push(format!(
+                                    "Running EC2 instance {} is not covered by Inspector PACKAGE scanning.",
+                                    inst.id
+                                ));
+                            }
+                            continue;
+                        };
+                        let status_code = row.status_code.as_deref().map(normalize_token);
+                        if status_code.as_deref() != Some("active") {
+                            let reason = row.status_reason.as_deref().unwrap_or("unknown");
+                            unconditional_region_failures =
+                                unconditional_region_failures.saturating_add(1);
+                            if ec2_is_ssm_agent_based {
+                                failures.push(format!(
+                                    "Running EC2 instance {} has Inspector scan status {} ({reason}) under EC2_SSM_AGENT_BASED; enable EC2_HYBRID for automatic non-SSM discovery.",
+                                    inst.id,
+                                    row.status_code.as_deref().unwrap_or("missing")
+                                ));
+                            } else {
+                                failures.push(format!(
+                                    "Running EC2 instance {} has Inspector scan status {} ({reason}).",
+                                    inst.id,
+                                    row.status_code.as_deref().unwrap_or("missing")
+                                ));
+                            }
+                            continue;
+                        }
+                        let Some(last_scan) = row.last_scanned_at else {
+                            unproven.push(format!(
+                                "Running EC2 instance {} is ACTIVE in Inspector but omitted lastScannedAt.",
+                                inst.id
+                            ));
+                            continue;
+                        };
+                        if inst.public_ip {
+                            match exceeds_hours_checked(now, last_scan, DAILY_SCAN_INTERVAL_HOURS) {
+                                Some(true) => {
+                                    unconditional_region_failures =
+                                        unconditional_region_failures.saturating_add(1);
+                                    failures.push(format!(
+                                        "Internet-facing EC2 instance {} has not been scanned within {DAILY_SCAN_INTERVAL_HOURS} hours.",
+                                        inst.id
+                                    ));
+                                }
+                                Some(false) => {}
+                                None => unproven.push(format!(
+                                    "Internet-facing EC2 instance {} reported a future or invalid lastScannedAt timestamp.",
+                                    inst.id
+                                )),
+                            }
+                        } else {
+                            match exceeds_days_checked(
+                                now,
+                                last_scan,
+                                FORTNIGHTLY_SCAN_INTERVAL_DAYS,
+                            ) {
+                                Some(true) => {
+                                    unconditional_region_failures =
+                                        unconditional_region_failures.saturating_add(1);
+                                    failures.push(format!(
+                                        "Internal EC2 instance {} has not been scanned within {FORTNIGHTLY_SCAN_INTERVAL_DAYS} days.",
+                                        inst.id
+                                    ));
+                                }
+                                Some(false) => {}
+                                None => unproven.push(format!(
+                                    "Internal EC2 instance {} reported a future or invalid lastScannedAt timestamp.",
+                                    inst.id
+                                )),
+                            }
+                        }
                     }
                 }
-                _ => {}
             }
         }
 
-        let mut ec2_checked: usize = 0;
-        if let Some(running) = running_ec2 {
-            if !running.is_empty() && !is_enabled(status.ec2_status.as_deref()) {
-                unproven.push(
-                    "Inspector EC2 scanning is not enabled while running EC2 instances exist."
-                        .to_owned(),
-                );
-            } else {
-                for inst in running {
-                    let Some(next) = ec2_checked.checked_add(1) else {
-                        unproven.push("Running EC2 instance count overflowed.".to_owned());
-                        break;
-                    };
-                    ec2_checked = next;
-                    let Some(row) = ec2_package_cov.get(&normalize_token(&inst.id)) else {
-                        failures.push(format!(
-                            "Running EC2 instance {} is not covered by Inspector PACKAGE scanning.",
-                            inst.id
-                        ));
-                        continue;
-                    };
-                    let status_code = row.status_code.as_deref().map(normalize_token);
-                    if status_code.as_deref() != Some("active") {
-                        let reason = row.status_reason.as_deref().unwrap_or("unknown");
-                        failures.push(format!(
-                            "Running EC2 instance {} has Inspector scan status {} ({reason}).",
-                            inst.id,
-                            row.status_code.as_deref().unwrap_or("missing")
-                        ));
-                        continue;
-                    }
-                    let Some(last_scan) = row.last_scanned_at else {
-                        unproven.push(format!(
-                            "Running EC2 instance {} is ACTIVE in Inspector but omitted lastScannedAt.",
-                            inst.id
-                        ));
-                        continue;
-                    };
-                    if inst.public_ip {
-                        match exceeds_hours_checked(now, last_scan, DAILY_SCAN_INTERVAL_HOURS) {
-                            Some(true) => failures.push(format!(
-                                "Internet-facing EC2 instance {} has not been scanned within {DAILY_SCAN_INTERVAL_HOURS} hours.",
-                                inst.id
-                            )),
-                            Some(false) => {}
-                            None => unproven.push(format!(
-                                "Internet-facing EC2 instance {} reported a future or invalid lastScannedAt timestamp.",
-                                inst.id
-                            )),
-                        }
-                    } else {
-                        match exceeds_days_checked(now, last_scan, FORTNIGHTLY_SCAN_INTERVAL_DAYS) {
-                            Some(true) => failures.push(format!(
-                                "Internal EC2 instance {} has not been scanned within {FORTNIGHTLY_SCAN_INTERVAL_DAYS} days.",
-                                inst.id
-                            )),
-                            Some(false) => {}
-                            None => unproven.push(format!(
-                                "Internal EC2 instance {} reported a future or invalid lastScannedAt timestamp.",
-                                inst.id
-                            )),
-                        }
-                    }
-                }
-            }
+        inputs.unconditional_failures = inputs
+            .unconditional_failures
+            .saturating_add(unconditional_region_failures);
+        inputs.unproven = inputs.unproven.saturating_add(unproven.len());
+        if !gaps.is_empty() {
+            inputs.regions_with_gaps = inputs.regions_with_gaps.saturating_add(1);
         }
-        let passes = if ec2_checked == 0 && online_checked == 0 {
+
+        let base_pass = if ec2_checked == 0 && online_checked == 0 {
             "Inspector is enabled; no running EC2 instances or covered ECR/Lambda resources."
                 .to_owned()
         } else {
@@ -602,16 +740,44 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
                 counted(online_checked, "online service resource"),
             )
         };
-        verdicts.push((
-            region.clone(),
-            settle_region(failures, unproven, gaps, true, passes),
-        ));
+        let verdict = if failures.is_empty() && unproven.is_empty() && gaps.is_empty() {
+            let passes = match ec2_mode_summary {
+                Some(mode_note) => format!("{base_pass} {mode_note}"),
+                None => base_pass,
+            };
+            RegionVerdict::Pass(passes)
+        } else {
+            if let Some(mode_note) = ec2_mode_summary
+                && !(ec2_is_ssm_agent_based && require_hybrid)
+            {
+                info.push(mode_note);
+            }
+            if info.is_empty() {
+                RegionVerdict::Findings {
+                    failures,
+                    unproven,
+                    read: true,
+                    gaps,
+                }
+            } else {
+                RegionVerdict::Detailed {
+                    failures,
+                    unproven,
+                    read: true,
+                    gaps,
+                    info,
+                }
+            }
+        };
+        verdicts.push((region.clone(), verdict));
     }
-    regional(
+    let mut eval = regional(
         "Amazon Inspector scanning coverage",
         "Amazon Inspector v2 BatchGetAccountStatus, ListCoverage, GetConfiguration and EC2 DescribeInstances",
         verdicts,
-    )
+    );
+    eval.outcome = inspector_scanning_coverage_outcome(&inputs, settings);
+    eval.with_judging(settings.clone(), to_judged_value(inputs))
 }
 
 fn entry_field<'a>(entry: &'a BTreeMap<String, String>, key: &str) -> Option<&'a str> {

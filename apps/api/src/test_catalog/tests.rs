@@ -2483,9 +2483,10 @@ async fn put_raw(app: &Router, path: &str, cookie: &str, raw_body: String) -> (S
 
 #[test]
 fn essential_eight_aws_gcp_azure_parameterized_rules_are_registered_without_defaults_or_env_vars() {
-    const PARAMETERIZED_RULES: [&str; 27] = [
-        // AWS (9)
+    const PARAMETERIZED_RULES: [&str; 28] = [
+        // AWS (10)
         "aws-backup-vault-access-controls",
+        "aws-inspector-scanning-coverage",
         "aws-ssm-app-control-compliance",
         "aws-ssm-os-version-and-eol",
         "aws-backup-plan-coverage-and-jobs",
@@ -2661,7 +2662,7 @@ async fn essential_eight_test_settings_routes_enforce_provider_bounds_roles_and_
     // Provider-documented out-of-range and invalid inputs across AWS, Google Cloud, and Azure
     // (including out-of-u16 JsonDataError values -1 and 70000) return HTTP 400 naming the
     // parameter in both `parameter` and `detail`.
-    let refused_cases: [(&str, &str, Value); 22] = [
+    let refused_cases: [(&str, &str, Value); 23] = [
         // Out-of-u16 JsonDataError -> must still return invalid_test_setting naming the parameter.
         (
             "aws-backup-plan-coverage-and-jobs",
@@ -2731,6 +2732,11 @@ async fn essential_eight_test_settings_routes_enforce_provider_bounds_roles_and_
                 "state": "operator",
                 "value": {"kind": "label", "label": "arn:aws:ssm:us-east-1:111122223333:document/MyDoc"}
             }),
+        ),
+        (
+            "aws-inspector-scanning-coverage",
+            "require_ec2_hybrid_discovery",
+            json!({"state": "operator", "value": {"kind": "label", "label": "maybe"}}),
         ),
         // Google Cloud provider bounds
         (

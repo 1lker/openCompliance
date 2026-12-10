@@ -1188,13 +1188,13 @@ fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
     assert_eq!(rules::ALL.len(), 56);
     let v1_only = [
         rules::CATALOG_INSPECTOR_VULNERABILITY_SLA,
-        rules::CATALOG_INSPECTOR_SCANNING_COVERAGE,
         rules::CATALOG_SSM_WINDOWS_FEATURE_INVENTORY,
         rules::CATALOG_SSM_OS_RELEASE_CURRENCY,
         rules::CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     ];
     let parameterized = [
         rules::CATALOG_BACKUP_VAULT_ACCESS_CONTROLS,
+        rules::CATALOG_INSPECTOR_SCANNING_COVERAGE,
         rules::CATALOG_SSM_APP_CONTROL_COMPLIANCE,
         rules::CATALOG_SSM_OS_VERSION_AND_EOL,
         rules::CATALOG_BACKUP_PLAN_COVERAGE_AND_JOBS,
@@ -1253,9 +1253,9 @@ fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
         }
     }
 
-    assert_eq!(replayable_v1_rules().len(), 9);
-    assert_eq!(rule_parameters().len(), 10);
-    assert_eq!(replay_judges().len(), 10);
+    assert_eq!(replayable_v1_rules().len(), 10);
+    assert_eq!(rule_parameters().len(), 11);
+    assert_eq!(replay_judges().len(), 11);
     for exported in parameterized {
         assert!(
             replayable_v1_rules()
@@ -3850,6 +3850,8 @@ async fn p2_281_13_inspector_scanning_coverage_accepts_days_3_and_days_7_ecr_res
             US.to_owned(),
             Ok(InspectorConfiguration {
                 ecr_rescan_duration: Some(duration.to_owned()),
+                ec2_scan_mode: Some("EC2_HYBRID".to_owned()),
+                ec2_scan_mode_status: Some("SUCCESS".to_owned()),
             }),
         );
         assert_eq!(
@@ -3977,6 +3979,7 @@ async fn state_none_semantics_for_backup_admins_s3_buckets_and_os_overrides() {
 async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export() {
     let judged_rules = [
         rules::BACKUP_VAULT_ACCESS_CONTROLS,
+        rules::INSPECTOR_SCANNING_COVERAGE,
         rules::SSM_APP_CONTROL_COMPLIANCE,
         rules::SSM_OS_VERSION_AND_EOL,
         rules::SSM_OS_RELEASE_CURRENCY,

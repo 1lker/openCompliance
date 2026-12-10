@@ -24,7 +24,8 @@ use super::{
     rules::{
         BACKUP_PLAN_COVERAGE_AND_JOBS, BACKUP_RESTORE_TESTING, BACKUP_VAULT_ACCESS_CONTROLS,
         BACKUP_VAULT_LOCK_IMMUTABILITY, BACKUP_VAULT_SECURITY_AND_RESILIENCE,
-        CLOUDWATCH_APP_CONTROL_EVENT_LOGGING, S3_OBJECT_LOCK_COMPLIANCE,
+        CLOUDWATCH_APP_CONTROL_EVENT_LOGGING, INSPECTOR_SCANNING_COVERAGE,
+        S3_OBJECT_LOCK_COMPLIANCE,
         SSM_APP_CONTROL_COMPLIANCE, SSM_OS_RELEASE_CURRENCY, SSM_OS_VERSION_AND_EOL,
     },
 };
@@ -387,6 +388,18 @@ pub const S3_BACKUP_BUCKETS: Parameter = Parameter {
     ignore_case: false,
 };
 
+pub const REQUIRE_EC2_HYBRID_DISCOVERY: Parameter = Parameter {
+    key: "require_ec2_hybrid_discovery",
+    label: "Require EC2 hybrid discovery",
+    description: "Whether Amazon Inspector EC2 scanning must use EC2_HYBRID automatic agentless and agent discovery even when all running EC2 instances are covered (true or false). Leave unset or false to fail EC2_SSM_AGENT_BASED only when running EC2 instances are uncovered.",
+    kind: Kind::Label,
+    default: None,
+    valid_name: test_settings::valid_bool_label,
+    name_hint: "true or false",
+    ignore_case: true,
+};
+
+
 pub const S3_OBJECT_LOCK_MIN_RETENTION_DAYS: Parameter = Parameter {
     key: "s3_object_lock_min_retention_days",
     label: "Minimum S3 Object Lock retention",
@@ -443,14 +456,21 @@ pub const CW_APP_CONTROL_PARAMS: RuleParameters = RuleParameters {
     parameters: &[CW_APP_CONTROL_PARAMETER, CW_APP_CONTROL_EVENT_WINDOW_HOURS],
 };
 
+pub const INSPECTOR_SCANNING_COVERAGE_PARAMS: RuleParameters = RuleParameters {
+    rule_id: INSPECTOR_SCANNING_COVERAGE.id,
+    parameters: &[REQUIRE_EC2_HYBRID_DISCOVERY],
+};
+
+
 pub const S3_OBJECT_LOCK_PARAMS: RuleParameters = RuleParameters {
     rule_id: S3_OBJECT_LOCK_COMPLIANCE.id,
     parameters: &[S3_BACKUP_BUCKETS, S3_OBJECT_LOCK_MIN_RETENTION_DAYS],
 };
 
 /// Parameter definitions for all ten parameterized AWS Essential Eight rules.
-pub const PARAMETERS: [RuleParameters; 10] = [
+pub const PARAMETERS: [RuleParameters; 11] = [
     BACKUP_VAULT_ACCESS_PARAMS,
+    INSPECTOR_SCANNING_COVERAGE_PARAMS,
     SSM_APP_CONTROL_PARAMS,
     SSM_OS_EOL_PARAMS,
     SSM_OS_CURRENCY_PARAMS,
@@ -465,6 +485,15 @@ pub const PARAMETERS: [RuleParameters; 10] = [
 /// Input control metadata, provider-documented numeric bounds, and allowed options for
 /// parameterized AWS Essential Eight settings whose controls extend [`ParameterInput::default_for`].
 pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
+    RuleParameterInput {
+        rule_id: INSPECTOR_SCANNING_COVERAGE.id,
+        key: REQUIRE_EC2_HYBRID_DISCOVERY.key,
+        input: ParameterInput {
+            control: Control::Boolean,
+            bounds: None,
+            options: &[],
+        },
+    },
     RuleParameterInput {
         rule_id: SSM_OS_VERSION_AND_EOL.id,
         key: SUPPORT_DATE_OVERRIDES.key,
@@ -564,11 +593,16 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
 ];
 
 /// Offline replay judges for all ten judged AWS Essential Eight rules.
-pub const JUDGES: [Judge; 10] = [
+pub const JUDGES: [Judge; 11] = [
     Judge {
         rule_id: BACKUP_VAULT_ACCESS_CONTROLS.id,
         rule_version: BACKUP_VAULT_ACCESS_CONTROLS.version,
         judge: judge_backup_vault_access,
+    },
+    Judge {
+        rule_id: INSPECTOR_SCANNING_COVERAGE.id,
+        rule_version: INSPECTOR_SCANNING_COVERAGE.version,
+        judge: judge_inspector_scanning_coverage,
     },
     Judge {
         rule_id: SSM_APP_CONTROL_COMPLIANCE.id,
@@ -625,6 +659,7 @@ pub const JUDGES: [Judge; 10] = [
 #[derive(Clone, Debug)]
 pub(crate) struct EssentialEightSettings {
     pub(crate) backup_vault_access: Settings,
+    pub(crate) inspector_scanning_coverage: Settings,
     pub(crate) ssm_app_control: Settings,
     pub(crate) ssm_os_eol: Settings,
     pub(crate) ssm_os_currency: Settings,
@@ -642,6 +677,9 @@ impl EssentialEightSettings {
     pub(crate) fn defaults() -> Self {
         Self {
             backup_vault_access: Settings::defaults(BACKUP_VAULT_ACCESS_PARAMS.parameters),
+            inspector_scanning_coverage: Settings::defaults(
+                INSPECTOR_SCANNING_COVERAGE_PARAMS.parameters,
+            ),
             ssm_app_control: Settings::defaults(SSM_APP_CONTROL_PARAMS.parameters),
             ssm_os_eol: Settings::defaults(SSM_OS_EOL_PARAMS.parameters),
             ssm_os_currency: Settings::defaults(SSM_OS_CURRENCY_PARAMS.parameters),
@@ -665,6 +703,12 @@ impl EssentialEightSettings {
                 &mut *connection,
                 workspace,
                 &BACKUP_VAULT_ACCESS_PARAMS,
+            )
+            .await?,
+            inspector_scanning_coverage: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &INSPECTOR_SCANNING_COVERAGE_PARAMS,
             )
             .await?,
             ssm_app_control: test_settings::resolve(
@@ -725,6 +769,7 @@ impl EssentialEightSettings {
     pub(crate) fn for_rule(&self, rule_id: &str) -> Option<&Settings> {
         match rule_id {
             id if id == BACKUP_VAULT_ACCESS_CONTROLS.id => Some(&self.backup_vault_access),
+            id if id == INSPECTOR_SCANNING_COVERAGE.id => Some(&self.inspector_scanning_coverage),
             id if id == SSM_APP_CONTROL_COMPLIANCE.id => Some(&self.ssm_app_control),
             id if id == SSM_OS_VERSION_AND_EOL.id => Some(&self.ssm_os_eol),
             id if id == SSM_OS_RELEASE_CURRENCY.id => Some(&self.ssm_os_currency),
@@ -941,6 +986,19 @@ impl EssentialEightSettings {
         );
         self
     }
+
+    #[cfg(test)]
+    pub(crate) fn with_require_ec2_hybrid_discovery(mut self, require: bool) -> Self {
+        self.inspector_scanning_coverage = self.inspector_scanning_coverage.with_for(
+            INSPECTOR_SCANNING_COVERAGE_PARAMS.parameters,
+            REQUIRE_EC2_HYBRID_DISCOVERY.key,
+            SettingValue::Label {
+                label: if require { "true" } else { "false" }.to_owned(),
+            },
+        );
+        self
+    }
+
 
     #[cfg(test)]
     pub(crate) fn with_s3_object_lock_min_retention_days(mut self, days: u16) -> Self {
@@ -2364,5 +2422,65 @@ fn judge_s3_object_lock(judged: &Judged<'_>) -> Option<Outcome> {
                 _ => None,
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 14. aws-inspector-scanning-coverage@2 (IAN-500)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct InspectorScanningCoverageInputs {
+    pub(crate) region_count: usize,
+    pub(crate) regions_with_gaps: usize,
+    pub(crate) unconditional_failures: usize,
+    pub(crate) unproven: usize,
+    pub(crate) ec2_ssm_agent_based_regions: usize,
+}
+
+impl InspectorScanningCoverageInputs {
+    fn consistent(&self) -> bool {
+        self.regions_with_gaps <= self.region_count
+            && self.ec2_ssm_agent_based_regions <= self.region_count
+    }
+}
+
+pub(crate) fn inspector_scanning_coverage_outcome(
+    inputs: &InspectorScanningCoverageInputs,
+    settings: &Settings,
+) -> Outcome {
+    let require_hybrid =
+        test_settings::parse_bool_setting(settings, REQUIRE_EC2_HYBRID_DISCOVERY.key)
+            .unwrap_or(false);
+    if inputs.unconditional_failures > 0
+        || (require_hybrid && inputs.ec2_ssm_agent_based_regions > 0)
+    {
+        Outcome::Failed
+    } else if inputs.region_count == 0 || inputs.regions_with_gaps > 0 || inputs.unproven > 0 {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_inspector_scanning_coverage(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged
+        .settings
+        .conforms(INSPECTOR_SCANNING_COVERAGE_PARAMS.parameters)
+    {
+        return None;
+    }
+    match serde_json::from_value::<JudgedPayload<InspectorScanningCoverageInputs>>(
+        judged.judged.clone(),
+    )
+    .ok()?
+    {
+        JudgedPayload::Unreadable { call } => {
+            (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
+        }
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent()
+            .then(|| inspector_scanning_coverage_outcome(&inputs, &judged.settings)),
     }
 }

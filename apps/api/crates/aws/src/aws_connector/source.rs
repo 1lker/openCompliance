@@ -517,6 +517,10 @@ pub(crate) struct InspectorConfiguration {
     /// ECR rescan duration such as `LIFETIME`, `DAYS_180`, `DAYS_30`, `DAYS_14`, `DAYS_7`, or
     /// `SCAN_ON_PUSH` / `DISABLED`.
     pub(crate) ecr_rescan_duration: Option<String>,
+    /// `ec2Configuration.scanModeState.scanMode`: `EC2_HYBRID` or `EC2_SSM_AGENT_BASED`.
+    pub(crate) ec2_scan_mode: Option<String>,
+    /// `ec2Configuration.scanModeState.scanModeStatus`: `SUCCESS` or `PENDING`.
+    pub(crate) ec2_scan_mode_status: Option<String>,
 }
 
 /// Metadata of one AWS Backup vault from `backup:DescribeBackupVault`.

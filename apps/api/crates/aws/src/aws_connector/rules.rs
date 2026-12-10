@@ -577,6 +577,22 @@ pub const BACKUP_VAULT_ACCESS_CONTROLS_V1: RuleIdentity = identity(
 
 pub(crate) const INSPECTOR_SCANNING_COVERAGE: RuleIdentity = identity(
     "aws-inspector-scanning-coverage",
+    "aws-inspector-scanning-coverage@2",
+    "aws-inspector-scanning-coverage",
+    &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeInstances",
+        "inspector2:BatchGetAccountStatus",
+        "inspector2:ListCoverage",
+        "inspector2:GetConfiguration",
+    ],
+    "Amazon Inspector vulnerability scanning cadence and EC2 discovery",
+    "Amazon Inspector actively scans internet-facing servers and online services at least every 24 hours and internal servers at least every 14 days, with continuous ECR rescanning and verified EC2 discovery mode.",
+);
+
+pub const INSPECTOR_SCANNING_COVERAGE_V1: RuleIdentity = identity(
+    "aws-inspector-scanning-coverage",
+    "aws-inspector-scanning-coverage",
     "aws-inspector-scanning-coverage@1",
     "aws-inspector-scanning-coverage",
     &[
@@ -918,8 +934,9 @@ pub const ALL: [RuleIdentity; 56] = [
 
 /// Historical `@1` versions of the nine parameterized AWS Essential Eight rules, kept so older
 /// recorded checks continue to replay offline.
-pub const ESSENTIAL_EIGHT_V1: [RuleIdentity; 9] = [
+pub const ESSENTIAL_EIGHT_V1: [RuleIdentity; 10] = [
     BACKUP_VAULT_ACCESS_CONTROLS_V1,
+    INSPECTOR_SCANNING_COVERAGE_V1,
     SSM_APP_CONTROL_COMPLIANCE_V1,
     SSM_OS_VERSION_AND_EOL_V1,
     BACKUP_PLAN_COVERAGE_AND_JOBS_V1,
@@ -1604,18 +1621,24 @@ pub const CATALOG_BACKUP_VAULT_ACCESS_CONTROLS: CatalogRule = catalog(
 pub const CATALOG_INSPECTOR_SCANNING_COVERAGE: CatalogRule = catalog(
     INSPECTOR_SCANNING_COVERAGE,
     REGION_SCOPE,
-    "Enable Amazon Inspector scanning for EC2, ECR (continuous rescanning), and Lambda in every selected Region and ensure all running EC2 instances report active package scanning within 24 hours (internet-facing) or 14 days (internal).",
-    &[RuleVersion {
-        version: "aws-inspector-scanning-coverage@1",
-        checks: "Amazon Inspector v2 BatchGetAccountStatus, GetConfiguration, and ListCoverage joined with running EC2 instances from DescribeInstances in each selected Region against the Essential Eight scanning cadences: 24 hours for online services and internet-facing EC2 instances (ISM-1698, ISM-1701) and 14 days for internal EC2 instances (ISM-1700, ISM-1702).",
-        passes_when: "Amazon Inspector is enabled in every selected Region, ECR scanning is not limited to scan-on-push when ECR scanning is active, and every running EC2 instance and covered ECR/Lambda resource has ACTIVE scan status with lastScannedAt within 24 hours (internet-facing/online services) or 14 days (internal EC2).",
-        fails_when: "ECR scanning is set to scan-on-push only, a running EC2 instance is uncovered or INACTIVE, a covered resource is INACTIVE, or lastScannedAt exceeds 24 hours (internet-facing/online services) or 14 days (internal EC2).",
-        insufficient_when: "Amazon Inspector is disabled in a selected Region (paid service), an active covered resource omits lastScannedAt or reports a future timestamp, or an Inspector or EC2 call could not be read to its last page.",
-    }],
+    "Enable Amazon Inspector scanning for EC2 (in EC2_HYBRID automatic discovery mode), ECR (continuous rescanning), and Lambda in every selected Region, ensure all running EC2 instances report active package scanning within 24 hours (internet-facing) or 14 days (internal), and optionally enable require_ec2_hybrid_discovery on this test's Settings page.",
+    &[
+        RuleVersion {
+            version: "aws-inspector-scanning-coverage@2",
+            checks: "Amazon Inspector v2 BatchGetAccountStatus, GetConfiguration (both ec2Configuration.scanModeState and ecrConfiguration.rescanDuration), and ListCoverage joined with running EC2 instances from DescribeInstances in each selected Region against the Essential Eight scanning cadences and workload discovery controls (ISM-1698, ISM-1700, ISM-1701, ISM-1702, ISM-1807, ISM-1808) and the optional require_ec2_hybrid_discovery setting.",
+            passes_when: "Amazon Inspector is enabled in every selected Region, ECR scanning is not limited to scan-on-push when ECR scanning is active, EC2 scanning reports scanModeStatus SUCCESS (with EC2_HYBRID when require_ec2_hybrid_discovery is true or any running EC2 instance would otherwise be uncovered), and every running EC2 instance and covered ECR/Lambda resource has ACTIVE scan status with lastScannedAt within 24 hours (internet-facing/online services) or 14 days (internal EC2).",
+            fails_when: "ECR scanning is set to scan-on-push only, EC2 scanMode is EC2_SSM_AGENT_BASED while running EC2 instances are uncovered or require_ec2_hybrid_discovery is true, a running EC2 instance is uncovered or INACTIVE, a covered resource is INACTIVE, or lastScannedAt exceeds 24 hours (internet-facing/online services) or 14 days (internal EC2).",
+            insufficient_when: "Amazon Inspector is disabled in a selected Region (paid service), EC2 scanning is active while scanModeStatus is PENDING or scanModeState is omitted or undocumented, an active covered resource omits lastScannedAt or reports a future timestamp, or an Inspector or EC2 call could not be read to its last page.",
+        },
+        RuleVersion {
+            version: "aws-inspector-scanning-coverage@1",
+            checks: "Amazon Inspector v2 BatchGetAccountStatus, GetConfiguration, and ListCoverage joined with running EC2 instances from DescribeInstances in each selected Region against the Essential Eight scanning cadences: 24 hours for online services and internet-facing EC2 instances (ISM-1698, ISM-1701) and 14 days for internal EC2 instances (ISM-1700, ISM-1702).",
+            passes_when: "Amazon Inspector is enabled in every selected Region, ECR scanning is not limited to scan-on-push when ECR scanning is active, and every running EC2 instance and covered ECR/Lambda resource has ACTIVE scan status with lastScannedAt within 24 hours (internet-facing/online services) or 14 days (internal EC2).",
+            fails_when: "ECR scanning is set to scan-on-push only, a running EC2 instance is uncovered or INACTIVE, a covered resource is INACTIVE, or lastScannedAt exceeds 24 hours (internet-facing/online services) or 14 days (internal EC2).",
+            insufficient_when: "Amazon Inspector is disabled in a selected Region (paid service), an active covered resource omits lastScannedAt or reports a future timestamp, or an Inspector or EC2 call could not be read to its last page.",
+        },
+    ],
 );
-
-pub const CATALOG_SSM_WINDOWS_FEATURE_INVENTORY: CatalogRule = catalog(
-    SSM_WINDOWS_FEATURE_INVENTORY,
     REGION_SCOPE,
     "Enroll all Windows Server instances in AWS Systems Manager Inventory (AWS-GatherSoftwareInventory) and disable or remove Windows PowerShell 2.0, Internet Explorer 11, and .NET Framework 3.5.",
     &[RuleVersion {
