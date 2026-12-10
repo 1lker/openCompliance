@@ -2272,7 +2272,8 @@ async fn disconnect_fences_training_snapshot_across_reconnect_and_blocks_in_flig
         "UPDATE knowbe4_check_schedules
          SET interval_hours = 24,
              enabled = true,
-             next_due_at = statement_timestamp() - interval '1 minute'
+             next_due_at = statement_timestamp() - interval '1 minute',
+             updated_by_member_id = 'priya'
          WHERE workspace_id = $1",
     )
     .bind(&workspace)

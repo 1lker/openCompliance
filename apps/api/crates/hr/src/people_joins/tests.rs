@@ -1402,9 +1402,9 @@ fn parser_rejects_urls_across_every_field_and_enforces_csv_jsonb_size_cap() {
     );
 
     // 4. Compact CSVs under 3 MiB raw whose sanitized canonical JSONB exceeds 3 MiB are rejected.
-    let mut screening_amplified = String::with_capacity(240_000);
+    let mut screening_amplified = String::with_capacity(380_000);
     screening_amplified.push_str("person_id,status\n");
-    for _ in 0..56_000 {
+    for _ in 0..90_000 {
         screening_amplified.push_str("a,p\n");
     }
     assert!(screening_amplified.len() < limits::BODY_LIMIT_3M);

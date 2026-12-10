@@ -99,6 +99,11 @@ fn day(value: &str) -> NaiveDate {
     NaiveDate::parse_from_str(value, "%Y-%m-%d").unwrap()
 }
 
+fn unique_workspace(prefix: &str) -> String {
+    let token = access::random_token().unwrap();
+    format!("{prefix}-{}", &token[..24])
+}
+
 fn single_hr_person(
     id: &str,
     status: hr_roster::Status,
@@ -710,14 +715,14 @@ fn onepassword_single_hr_complete_and_incomplete_origin_main_parity() {
             obs(
                 "person-p-1",
                 "Person ada@northwind.example",
-                "HR status Active; matched 1Password user usr-ada (ACTIVE). Active person holds an ACTIVE 1Password vault account. 120-day events: 0 sign-ins (0 MFA successes, 0 failed MFA; last sign-in: none; last MFA sign-in: none), 0 MFA events (last: none at none).",
+                "HR status Active; matched 1Password user usr-ada (ACTIVE). Active person holds an ACTIVE 1Password vault account. 120-day events: 0 sign-ins (0 MFA successes, 0 failed MFA; last sign-in: none in last 120 days; last MFA sign-in: none in last 120 days), 0 MFA events (last: none at none in last 120 days).",
                 "1Password API, HR person p-1",
                 finished_at,
             ),
             obs(
                 "person-p-2",
                 "Person ben@northwind.example",
-                "HR status Leaver; matched 1Password user usr-ben (ACTIVE). Leaver left on 1 Dec 2026 and still holds an ACTIVE 1Password account past the 1-day grace period. 120-day events: 0 sign-ins (0 MFA successes, 0 failed MFA; last sign-in: none; last MFA sign-in: none), 0 MFA events (last: none at none).",
+                "HR status Leaver; matched 1Password user usr-ben (ACTIVE). Leaver left on 1 Dec 2026 and still holds an ACTIVE 1Password account past the 1-day grace period. 120-day events: 0 sign-ins (0 MFA successes, 0 failed MFA; last sign-in: none in last 120 days; last MFA sign-in: none in last 120 days), 0 MFA events (last: none at none in last 120 days).",
                 "1Password API, HR person p-2",
                 finished_at,
             ),
@@ -2380,7 +2385,7 @@ async fn azure_devops_single_hr_complete_and_incomplete_origin_main_parity() {
     };
 
     // Complete single-HR roster
-    let ws_complete = format!("ws-ado-s1-{}", access::random_token().unwrap());
+    let ws_complete = unique_workspace("ws-ado-s1");
     let (check_id_complete, record_complete) = run_case(
         ws_complete.clone(),
         single_hr_roster(
@@ -2468,7 +2473,7 @@ async fn azure_devops_single_hr_complete_and_incomplete_origin_main_parity() {
     );
 
     // Incomplete single-HR roster
-    let ws_incomplete = format!("ws-ado-s2-{}", access::random_token().unwrap());
+    let ws_incomplete = unique_workspace("ws-ado-s2");
     let (check_id_inc, record_inc) = run_case(
         ws_incomplete.clone(),
         single_hr_roster(as_of, false, Vec::new()),
@@ -2652,7 +2657,7 @@ async fn bitbucket_single_hr_complete_and_incomplete_origin_main_parity() {
     };
 
     // Complete single-HR roster: Ana active, Ben leaver, Bot approved service account
-    let ws_complete = format!("ws-bb-s1-{}", access::random_token().unwrap());
+    let ws_complete = unique_workspace("ws-bb-s1");
     let (check_id_complete, record_complete) = run_case(
         ws_complete.clone(),
         single_hr_roster(
@@ -2729,7 +2734,7 @@ async fn bitbucket_single_hr_complete_and_incomplete_origin_main_parity() {
     );
 
     // Incomplete single-HR roster
-    let ws_incomplete = format!("ws-bb-s2-{}", access::random_token().unwrap());
+    let ws_incomplete = unique_workspace("ws-bb-s2");
     let (check_id_inc, record_inc) = run_case(
         ws_incomplete.clone(),
         single_hr_roster(as_of, false, Vec::new()),
@@ -2855,7 +2860,7 @@ async fn heroku_single_hr_complete_and_incomplete_origin_main_parity() {
         };
 
     // Complete passing single-HR roster (proves zero `ok-leaver-removed-*` facts)
-    let ws_pass = format!("ws-hk-s1-{}", access::random_token().unwrap());
+    let ws_pass = unique_workspace("ws-hk-s1");
     let (check_id_pass, record_pass) = run_case(
         ws_pass.clone(),
         single_hr_roster(
@@ -2896,7 +2901,7 @@ async fn heroku_single_hr_complete_and_incomplete_origin_main_parity() {
     );
 
     // Complete failing single-HR roster (Ana still active on team + enterprise account, Cleo removed)
-    let ws_fail = format!("ws-hk-s2-{}", access::random_token().unwrap());
+    let ws_fail = unique_workspace("ws-hk-s2");
     let (check_id_fail, record_fail) = run_case(
         ws_fail.clone(),
         single_hr_roster(
@@ -2958,7 +2963,7 @@ async fn heroku_single_hr_complete_and_incomplete_origin_main_parity() {
     );
 
     // Incomplete single-HR roster
-    let ws_inc = format!("ws-hk-s3-{}", access::random_token().unwrap());
+    let ws_inc = unique_workspace("ws-hk-s3");
     let (check_id_inc, record_inc) =
         run_case(ws_inc.clone(), single_hr_roster(as_of, false, Vec::new())).await;
     let (started_at, finished_at) = run_timestamps(&record_inc);
@@ -3090,7 +3095,7 @@ async fn mongodb_atlas_single_hr_complete_and_incomplete_origin_main_parity() {
         };
 
     // Complete single-HR roster
-    let ws_complete = format!("ws-atlas-s1-{}", access::random_token().unwrap());
+    let ws_complete = unique_workspace("ws-atlas-s1");
     let (check_id_complete, record_complete) = run_case(
         ws_complete.clone(),
         single_hr_roster(
@@ -3164,7 +3169,7 @@ async fn mongodb_atlas_single_hr_complete_and_incomplete_origin_main_parity() {
     );
 
     // Incomplete single-HR roster
-    let ws_inc = format!("ws-atlas-s2-{}", access::random_token().unwrap());
+    let ws_inc = unique_workspace("ws-atlas-s2");
     let (check_id_inc, record_inc) =
         run_case(ws_inc.clone(), single_hr_roster(as_of, false, Vec::new())).await;
     let (started_at, finished_at) = run_timestamps(&record_inc);
