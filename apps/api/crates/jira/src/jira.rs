@@ -21,8 +21,8 @@ use utoipa::ToSchema;
 use self::{
     client::{API_ORIGIN, ApiToken, ApprovalFetchError, JiraClient, RemoteLinksFetchError},
     rules::{
-        ApprovalFetch, ChangelogFetch, Inputs, ObservedTicket, Outcome, Parameters, Receipt,
-        RemoteLinksFetch, SourceError,
+        AccessJudgedInputs, AccessParameters, ApprovalFetch, ChangelogFetch, CheckTarget, Inputs,
+        JudgedInputs, ObservedTicket, Outcome, Parameters, Receipt, RemoteLinksFetch, SourceError,
     },
 };
 use crate::{
@@ -37,9 +37,13 @@ use crate::{
     connector_inventory::{self, CollectionState, SecretReference},
     installation_identity, secret_file,
     test_settings::{self, Settings},
+    ticketing_approval,
 };
 
-pub use self::rules::{CATALOG, JUDGE, PARAMETER_INPUTS, PARAMETERS, RULE};
+pub use self::rules::{
+    ACCESS_CATALOG, ACCESS_JUDGE, ACCESS_PARAMETERS, ACCESS_RULE, CATALOG, JUDGE, JUDGE_V1,
+    PARAMETER_INPUTS, PARAMETERS, RULE, RULE_V1, RULES, RuleSettings,
+};
 
 /// Connector provider identity for Jira Cloud + Jira Service Management.
 pub const PROVIDER: Provider = Provider::Jira;
@@ -339,7 +343,9 @@ impl Failure {
 pub struct RunSummary {
     pub id: i64,
     pub check_id: String,
+    pub access_request_check_id: Option<String>,
     pub outcome: Outcome,
+    pub access_request_outcome: Option<Outcome>,
     pub complete: bool,
 }
 
@@ -347,7 +353,10 @@ pub struct RunSummary {
 pub struct Collected {
     pub started_at: DateTime<Utc>,
     pub settings: Settings,
+    pub access_settings: Settings,
     pub receipt: Receipt,
+    pub(crate) judged: JudgedInputs,
+    pub(crate) access_judged: AccessJudgedInputs,
     pub failure: Option<Failure>,
     pub health: HealthChange,
 }
@@ -358,300 +367,463 @@ fn push_scope(scopes: &mut Vec<String>, scope: &str) {
     }
 }
 
-/// Performs one Jira Cloud + JSM collection without database access, evaluating under `settings`
-/// within `deadline`.
+fn empty_inputs(observed_at: DateTime<Utc>) -> Inputs {
+    Inputs {
+        observed_at,
+        queried: false,
+        listing_error: None,
+        missing_scopes: Vec::new(),
+        tickets: Vec::new(),
+    }
+}
+
+fn set_transient_failure(failure: &mut Option<Failure>, candidate: Failure) {
+    if failure.is_none() {
+        *failure = Some(candidate);
+    }
+}
+
+struct CollectSpec<'a> {
+    project_keys: &'a [String],
+    issue_types: &'a [String],
+    target_statuses: &'a [String],
+    standard_lookback_days: u32,
+    collection_lookback_days: u32,
+    emergency_label: Option<&'a str>,
+    fetch_remote_links: bool,
+    started_at: DateTime<Utc>,
+    deadline: tokio::time::Instant,
+}
+
+#[derive(Default)]
+struct CollectState {
+    auth_revoked: bool,
+    issue_linking_disabled: bool,
+    failure: Option<Failure>,
+}
+
+async fn collect_tickets(
+    config: &Config,
+    auth: &reqwest::header::HeaderValue,
+    spec: &CollectSpec<'_>,
+    state: &mut CollectState,
+    inputs: &mut Inputs,
+) {
+    inputs.queried = true;
+    let jql = client::build_jql(
+        spec.project_keys,
+        spec.issue_types,
+        spec.collection_lookback_days,
+    );
+    let listing = config.client.search_issues(auth, &jql, spec.deadline).await;
+    inputs.listing_error = listing.error;
+
+    match listing.error {
+        Some(SourceError::Authentication) => {
+            state.auth_revoked = true;
+            state.failure = Some(Failure::TokenRefused);
+        }
+        Some(SourceError::ScopeDenied) => {
+            push_scope(&mut inputs.missing_scopes, rules::WORK_SCOPE);
+        }
+        Some(SourceError::RateLimited) if listing.items.is_empty() => {
+            set_transient_failure(&mut state.failure, Failure::RateLimited);
+        }
+        Some(SourceError::Unavailable) if listing.items.is_empty() => {
+            set_transient_failure(&mut state.failure, Failure::Unavailable);
+        }
+        _ => {}
+    }
+
+    let project_set: BTreeSet<String> = spec.project_keys.iter().cloned().collect();
+    let type_set: BTreeSet<String> = spec.issue_types.iter().cloned().collect();
+    let target_status_set: BTreeSet<String> = spec.target_statuses.iter().cloned().collect();
+    let standard_fetch_window_start =
+        ticketing_approval::window_from_days(spec.started_at, Some(spec.standard_lookback_days));
+    let emergency_fetch_window_start =
+        ticketing_approval::window_from_days(spec.started_at, Some(spec.collection_lookback_days));
+    let widened_for_emergency = spec.collection_lookback_days > spec.standard_lookback_days
+        && spec.emergency_label.is_some();
+    let standard_updated_cutoff = standard_fetch_window_start
+        .and_then(|start| start.checked_sub_signed(ChronoDuration::days(1)));
+
+    for listed in listing.items {
+        let proj_norm = listed.project_key.trim().to_ascii_lowercase();
+        if !project_set.contains(&proj_norm) {
+            continue;
+        }
+        let type_norm = listed.issue_type.trim().to_ascii_lowercase();
+        if !type_set.is_empty() && !type_set.contains(&type_norm) {
+            continue;
+        }
+        let is_emergency =
+            ticketing_approval::matched_emergency_label(&listed.labels, spec.emergency_label)
+                .is_some();
+        if widened_for_emergency
+            && !is_emergency
+            && standard_updated_cutoff
+                .is_some_and(|cutoff| listed.updated_at.is_some_and(|updated| updated < cutoff))
+        {
+            continue;
+        }
+
+        if state.auth_revoked {
+            inputs.tickets.push(ObservedTicket {
+                issue_id: listed.issue_id,
+                key: listed.key,
+                project_key: listed.project_key,
+                project_type_key: listed.project_type_key,
+                issue_type: listed.issue_type,
+                labels: listed.labels,
+                title: listed.title,
+                current_status: listed.current_status,
+                created_at: listed.created_at,
+                updated_at: listed.updated_at,
+                requester: listed.requester,
+                changelog: ChangelogFetch::Error {
+                    error: SourceError::Authentication,
+                },
+                approvals: ApprovalFetch::NotRequested,
+                remote_links: RemoteLinksFetch::NotRequested,
+            });
+            continue;
+        }
+
+        let changelog = match config
+            .client
+            .issue_changelog(auth, &listed.key, spec.deadline)
+            .await
+        {
+            Ok(transitions) => ChangelogFetch::Ok { transitions },
+            Err(error) => {
+                if error == SourceError::ScopeDenied {
+                    push_scope(&mut inputs.missing_scopes, rules::WORK_SCOPE);
+                } else if error == SourceError::Authentication {
+                    state.auth_revoked = true;
+                    state.failure = Some(Failure::TokenRefused);
+                }
+                ChangelogFetch::Error { error }
+            }
+        };
+
+        let mut approvals = ApprovalFetch::NotRequested;
+        let mut remote_links = RemoteLinksFetch::NotRequested;
+        let ticket_fetch_window_start = if is_emergency {
+            emergency_fetch_window_start
+        } else {
+            standard_fetch_window_start
+        };
+
+        if let ChangelogFetch::Ok { transitions } = &changelog
+            && rules::has_implementation_entry_since(
+                transitions,
+                &listed.current_status,
+                listed.created_at,
+                &target_status_set,
+                ticket_fetch_window_start,
+            )
+        {
+            let is_service_desk = listed
+                .project_type_key
+                .as_deref()
+                .map(rules::normalize_token)
+                .as_deref()
+                == Some("service_desk");
+            if is_service_desk {
+                approvals = match config
+                    .client
+                    .issue_approvals(auth, &listed.key, spec.deadline)
+                    .await
+                {
+                    Ok(records) => ApprovalFetch::Ok { records },
+                    Err(ApprovalFetchError::NotServiceDeskRequest) => {
+                        ApprovalFetch::NotServiceDeskRequest
+                    }
+                    Err(ApprovalFetchError::Source(error)) => {
+                        if error == SourceError::ScopeDenied {
+                            push_scope(&mut inputs.missing_scopes, rules::SERVICEDESK_SCOPE);
+                        } else if error == SourceError::Authentication {
+                            state.auth_revoked = true;
+                            state.failure = Some(Failure::TokenRefused);
+                        }
+                        ApprovalFetch::Error { error }
+                    }
+                };
+            }
+
+            if spec.fetch_remote_links && !state.auth_revoked {
+                remote_links = if state.issue_linking_disabled {
+                    RemoteLinksFetch::IssueLinkingDisabled
+                } else {
+                    match config
+                        .client
+                        .issue_remote_links(auth, &listed.key, spec.deadline)
+                        .await
+                    {
+                        Ok(links) => RemoteLinksFetch::Ok { links },
+                        Err(RemoteLinksFetchError::IssueLinkingDisabled) => {
+                            state.issue_linking_disabled = true;
+                            RemoteLinksFetch::IssueLinkingDisabled
+                        }
+                        Err(RemoteLinksFetchError::Source(error)) => {
+                            if error == SourceError::ScopeDenied {
+                                push_scope(&mut inputs.missing_scopes, rules::WORK_SCOPE);
+                            } else if error == SourceError::Authentication {
+                                state.auth_revoked = true;
+                                state.failure = Some(Failure::TokenRefused);
+                            }
+                            RemoteLinksFetch::Error { error }
+                        }
+                    }
+                };
+            }
+        }
+
+        inputs.tickets.push(ObservedTicket {
+            issue_id: listed.issue_id,
+            key: listed.key,
+            project_key: listed.project_key,
+            project_type_key: listed.project_type_key,
+            issue_type: listed.issue_type,
+            labels: listed.labels,
+            title: listed.title,
+            current_status: listed.current_status,
+            created_at: listed.created_at,
+            updated_at: listed.updated_at,
+            requester: listed.requester,
+            changelog,
+            approvals,
+            remote_links,
+        });
+    }
+}
+
+/// Order-independent proven-scope invariant across both change and access-request queries in the
+/// same run: never report a scope as missing when another call in the same run already proved it
+/// granted.
+fn normalize_proven_scopes(change: &mut Inputs, access: &mut Inputs) {
+    let inputs_prove_work = |inp: &Inputs| -> bool {
+        inp.queried
+            && (inp.listing_error.is_none()
+                || inp.tickets.iter().any(|ticket| {
+                    matches!(ticket.changelog, ChangelogFetch::Ok { .. })
+                        || matches!(ticket.remote_links, RemoteLinksFetch::Ok { .. })
+                }))
+    };
+    let inputs_prove_jsm = |inp: &Inputs| -> bool {
+        inp.tickets
+            .iter()
+            .any(|ticket| matches!(ticket.approvals, ApprovalFetch::Ok { .. }))
+    };
+
+    let work_scope_proven = inputs_prove_work(change) || inputs_prove_work(access);
+    let servicedesk_scope_proven = inputs_prove_jsm(change) || inputs_prove_jsm(access);
+
+    for inputs in [change, access] {
+        if work_scope_proven {
+            inputs
+                .missing_scopes
+                .retain(|scope| scope != rules::WORK_SCOPE);
+            if inputs.listing_error == Some(SourceError::ScopeDenied) {
+                inputs.listing_error = Some(SourceError::Unavailable);
+            }
+            for ticket in &mut inputs.tickets {
+                if matches!(
+                    ticket.changelog,
+                    ChangelogFetch::Error {
+                        error: SourceError::ScopeDenied
+                    }
+                ) {
+                    ticket.changelog = ChangelogFetch::Error {
+                        error: SourceError::Unavailable,
+                    };
+                }
+                if matches!(
+                    ticket.remote_links,
+                    RemoteLinksFetch::Error {
+                        error: SourceError::ScopeDenied
+                    }
+                ) {
+                    ticket.remote_links = RemoteLinksFetch::Error {
+                        error: SourceError::Unavailable,
+                    };
+                }
+            }
+        }
+        if servicedesk_scope_proven {
+            inputs
+                .missing_scopes
+                .retain(|scope| scope != rules::SERVICEDESK_SCOPE);
+            for ticket in &mut inputs.tickets {
+                if matches!(
+                    ticket.approvals,
+                    ApprovalFetch::Error {
+                        error: SourceError::ScopeDenied
+                    }
+                ) {
+                    ticket.approvals = ApprovalFetch::Error {
+                        error: SourceError::Unavailable,
+                    };
+                }
+            }
+        }
+        inputs.missing_scopes.sort();
+        inputs.missing_scopes.dedup();
+    }
+}
+
+/// Performs one Jira Cloud + JSM collection without database access for the change-approval rule
+/// (leaving access-request settings unset), evaluating under `settings` within `deadline`.
 pub async fn observe(
     config: &Config,
     settings: &Settings,
     deadline: tokio::time::Instant,
 ) -> Collected {
+    observe_all(
+        config,
+        &RuleSettings {
+            change: settings.clone(),
+            access: Settings::defaults(rules::ACCESS_PARAMETERS.parameters),
+        },
+        deadline,
+    )
+    .await
+}
+
+/// Performs one Jira Cloud + JSM collection without database access across both the change-approval
+/// and access-request-approval rules within `deadline`, reading the token file once.
+pub async fn observe_all(
+    config: &Config,
+    settings: &RuleSettings,
+    deadline: tokio::time::Instant,
+) -> Collected {
     let started_at = Utc::now();
-    let mut inputs = Inputs {
-        observed_at: started_at,
-        queried: false,
-        listing_error: None,
-        missing_scopes: Vec::new(),
-        tickets: Vec::new(),
-    };
+    let mut change_inputs = empty_inputs(started_at);
+    let mut access_inputs = empty_inputs(started_at);
 
     let token = secret_file::read(&config.token_file)
         .await
         .ok()
         .and_then(|buffer| ApiToken::parse(buffer.as_str()));
 
-    let mut failure = None;
-    let parameters = Parameters::from_settings(settings).normalized();
+    let mut state = CollectState::default();
+    let change_params = Parameters::from_settings(&settings.change).normalized();
+    let access_params = AccessParameters::from_settings(&settings.access).normalized();
+    let change_ready =
+        change_params.blocking_keys().is_empty() && change_params.overlapping_statuses().is_empty();
+    let access_ready =
+        access_params.blocking_keys().is_empty() && access_params.overlapping_statuses().is_empty();
 
     match token {
         None => {
-            inputs.listing_error = Some(SourceError::Authentication);
-            failure = Some(Failure::TokenUnreadable);
+            change_inputs.listing_error = Some(SourceError::Authentication);
+            access_inputs.listing_error = Some(SourceError::Authentication);
+            state.failure = Some(Failure::TokenUnreadable);
         }
         Some(token) => {
-            if parameters.blocking_keys().is_empty() && parameters.overlapping_statuses().is_empty()
-            {
+            if change_ready || access_ready {
                 match token.authorization_header(config.account_email()) {
                     Err(_) => {
-                        inputs.listing_error = Some(SourceError::Authentication);
-                        failure = Some(Failure::TokenUnreadable);
+                        change_inputs.listing_error = Some(SourceError::Authentication);
+                        access_inputs.listing_error = Some(SourceError::Authentication);
+                        state.failure = Some(Failure::TokenUnreadable);
                     }
                     Ok(auth) => {
-                        inputs.queried = true;
-                        let project_keys = parameters.project_keys.as_deref().unwrap_or(&[]);
-                        let issue_types = parameters.issue_types.as_deref().unwrap_or(&[]);
-                        let implemented_statuses =
-                            parameters.implemented_statuses.as_deref().unwrap_or(&[]);
-                        let lookback_days = parameters.lookback_days.unwrap_or(1);
-
-                        let jql = client::build_jql(project_keys, issue_types, lookback_days);
-                        let listing = config.client.search_issues(&auth, &jql, deadline).await;
-                        inputs.listing_error = listing.error;
-
-                        let mut auth_revoked = false;
-                        let mut issue_linking_disabled = false;
-                        match listing.error {
-                            Some(SourceError::Authentication) => {
-                                auth_revoked = true;
-                                failure = Some(Failure::TokenRefused);
-                            }
-                            Some(SourceError::ScopeDenied) => {
-                                push_scope(&mut inputs.missing_scopes, rules::WORK_SCOPE);
-                            }
-                            Some(SourceError::RateLimited) if listing.items.is_empty() => {
-                                failure = Some(Failure::RateLimited);
-                            }
-                            Some(SourceError::Unavailable) if listing.items.is_empty() => {
-                                failure = Some(Failure::Unavailable);
-                            }
-                            _ => {}
+                        if change_ready {
+                            let project_keys = change_params.project_keys.as_deref().unwrap_or(&[]);
+                            let issue_types = change_params.issue_types.as_deref().unwrap_or(&[]);
+                            let implemented_statuses =
+                                change_params.implemented_statuses.as_deref().unwrap_or(&[]);
+                            let standard_lookback_days = change_params.lookback_days.unwrap_or(1);
+                            let collection_lookback_days =
+                                change_params.effective_collection_days().unwrap_or(1);
+                            let emergency_label = change_params
+                                .retrospective_approval_days
+                                .and(change_params.emergency_label.as_deref());
+                            collect_tickets(
+                                config,
+                                &auth,
+                                &CollectSpec {
+                                    project_keys,
+                                    issue_types,
+                                    target_statuses: implemented_statuses,
+                                    standard_lookback_days,
+                                    collection_lookback_days,
+                                    emergency_label,
+                                    fetch_remote_links: true,
+                                    started_at,
+                                    deadline,
+                                },
+                                &mut state,
+                                &mut change_inputs,
+                            )
+                            .await;
                         }
 
-                        let project_set: BTreeSet<String> = project_keys.iter().cloned().collect();
-                        let type_set: BTreeSet<String> = issue_types.iter().cloned().collect();
-                        let implemented_set: BTreeSet<String> =
-                            implemented_statuses.iter().cloned().collect();
-                        let fetch_window_start = ChronoDuration::try_days(i64::from(lookback_days))
-                            .and_then(|window| started_at.checked_sub_signed(window));
-
-                        for listed in listing.items {
-                            let proj_norm = listed.project_key.trim().to_ascii_lowercase();
-                            if !project_set.contains(&proj_norm) {
-                                continue;
-                            }
-                            let type_norm = listed.issue_type.trim().to_ascii_lowercase();
-                            if !type_set.is_empty() && !type_set.contains(&type_norm) {
-                                continue;
-                            }
-
-                            if auth_revoked {
-                                inputs.tickets.push(ObservedTicket {
-                                    issue_id: listed.issue_id,
-                                    key: listed.key,
-                                    project_key: listed.project_key,
-                                    project_type_key: listed.project_type_key,
-                                    issue_type: listed.issue_type,
-                                    title: listed.title,
-                                    current_status: listed.current_status,
-                                    created_at: listed.created_at,
-                                    updated_at: listed.updated_at,
-                                    requester: listed.requester,
-                                    changelog: ChangelogFetch::Error {
-                                        error: SourceError::Authentication,
+                        if access_ready {
+                            if state.auth_revoked {
+                                access_inputs.queried = true;
+                                access_inputs.listing_error = Some(SourceError::Authentication);
+                            } else {
+                                let project_keys =
+                                    access_params.project_keys.as_deref().unwrap_or(&[]);
+                                let issue_types =
+                                    access_params.issue_types.as_deref().unwrap_or(&[]);
+                                let granted_statuses =
+                                    access_params.granted_statuses.as_deref().unwrap_or(&[]);
+                                let lookback_days = access_params.lookback_days.unwrap_or(1);
+                                collect_tickets(
+                                    config,
+                                    &auth,
+                                    &CollectSpec {
+                                        project_keys,
+                                        issue_types,
+                                        target_statuses: granted_statuses,
+                                        standard_lookback_days: lookback_days,
+                                        collection_lookback_days: lookback_days,
+                                        emergency_label: None,
+                                        fetch_remote_links: false,
+                                        started_at,
+                                        deadline,
                                     },
-                                    approvals: ApprovalFetch::NotRequested,
-                                    remote_links: RemoteLinksFetch::NotRequested,
-                                });
-                                continue;
-                            }
-
-                            let changelog = match config
-                                .client
-                                .issue_changelog(&auth, &listed.key, deadline)
-                                .await
-                            {
-                                Ok(transitions) => ChangelogFetch::Ok { transitions },
-                                Err(error) => {
-                                    if error == SourceError::ScopeDenied {
-                                        push_scope(&mut inputs.missing_scopes, rules::WORK_SCOPE);
-                                    } else if error == SourceError::Authentication {
-                                        auth_revoked = true;
-                                        failure = Some(Failure::TokenRefused);
-                                    }
-                                    ChangelogFetch::Error { error }
-                                }
-                            };
-
-                            let mut approvals = ApprovalFetch::NotRequested;
-                            let mut remote_links = RemoteLinksFetch::NotRequested;
-
-                            if let ChangelogFetch::Ok { transitions } = &changelog
-                                && rules::has_implementation_entry_since(
-                                    transitions,
-                                    &listed.current_status,
-                                    listed.created_at,
-                                    &implemented_set,
-                                    fetch_window_start,
+                                    &mut state,
+                                    &mut access_inputs,
                                 )
-                            {
-                                let is_service_desk = listed
-                                    .project_type_key
-                                    .as_deref()
-                                    .map(rules::normalize_token)
-                                    .as_deref()
-                                    == Some("service_desk");
-                                if is_service_desk {
-                                    approvals = match config
-                                        .client
-                                        .issue_approvals(&auth, &listed.key, deadline)
-                                        .await
-                                    {
-                                        Ok(records) => ApprovalFetch::Ok { records },
-                                        Err(ApprovalFetchError::NotServiceDeskRequest) => {
-                                            ApprovalFetch::NotServiceDeskRequest
-                                        }
-                                        Err(ApprovalFetchError::Source(error)) => {
-                                            if error == SourceError::ScopeDenied {
-                                                push_scope(
-                                                    &mut inputs.missing_scopes,
-                                                    rules::SERVICEDESK_SCOPE,
-                                                );
-                                            } else if error == SourceError::Authentication {
-                                                auth_revoked = true;
-                                                failure = Some(Failure::TokenRefused);
-                                            }
-                                            ApprovalFetch::Error { error }
-                                        }
-                                    };
-                                }
-
-                                if !auth_revoked {
-                                    remote_links = if issue_linking_disabled {
-                                        RemoteLinksFetch::IssueLinkingDisabled
-                                    } else {
-                                        match config
-                                            .client
-                                            .issue_remote_links(&auth, &listed.key, deadline)
-                                            .await
-                                        {
-                                            Ok(links) => RemoteLinksFetch::Ok { links },
-                                            Err(RemoteLinksFetchError::IssueLinkingDisabled) => {
-                                                issue_linking_disabled = true;
-                                                RemoteLinksFetch::IssueLinkingDisabled
-                                            }
-                                            Err(RemoteLinksFetchError::Source(error)) => {
-                                                if error == SourceError::ScopeDenied {
-                                                    push_scope(
-                                                        &mut inputs.missing_scopes,
-                                                        rules::WORK_SCOPE,
-                                                    );
-                                                } else if error == SourceError::Authentication {
-                                                    auth_revoked = true;
-                                                    failure = Some(Failure::TokenRefused);
-                                                }
-                                                RemoteLinksFetch::Error { error }
-                                            }
-                                        }
-                                    };
-                                }
-                            }
-
-                            inputs.tickets.push(ObservedTicket {
-                                issue_id: listed.issue_id,
-                                key: listed.key,
-                                project_key: listed.project_key,
-                                project_type_key: listed.project_type_key,
-                                issue_type: listed.issue_type,
-                                title: listed.title,
-                                current_status: listed.current_status,
-                                created_at: listed.created_at,
-                                updated_at: listed.updated_at,
-                                requester: listed.requester,
-                                changelog,
-                                approvals,
-                                remote_links,
-                            });
-                        }
-
-                        // Order-independent proven-scope invariant: never report a scope as
-                        // missing when another call in the same run already proved it granted.
-                        let work_scope_proven = inputs.listing_error.is_none()
-                            || inputs.tickets.iter().any(|ticket| {
-                                matches!(ticket.changelog, ChangelogFetch::Ok { .. })
-                                    || matches!(ticket.remote_links, RemoteLinksFetch::Ok { .. })
-                            });
-                        let servicedesk_scope_proven = inputs
-                            .tickets
-                            .iter()
-                            .any(|ticket| matches!(ticket.approvals, ApprovalFetch::Ok { .. }));
-                        if work_scope_proven {
-                            inputs
-                                .missing_scopes
-                                .retain(|scope| scope != rules::WORK_SCOPE);
-                            if inputs.listing_error == Some(SourceError::ScopeDenied) {
-                                inputs.listing_error = Some(SourceError::Unavailable);
-                            }
-                            for ticket in &mut inputs.tickets {
-                                if matches!(
-                                    ticket.changelog,
-                                    ChangelogFetch::Error {
-                                        error: SourceError::ScopeDenied
-                                    }
-                                ) {
-                                    ticket.changelog = ChangelogFetch::Error {
-                                        error: SourceError::Unavailable,
-                                    };
-                                }
-                                if matches!(
-                                    ticket.remote_links,
-                                    RemoteLinksFetch::Error {
-                                        error: SourceError::ScopeDenied
-                                    }
-                                ) {
-                                    ticket.remote_links = RemoteLinksFetch::Error {
-                                        error: SourceError::Unavailable,
-                                    };
-                                }
+                                .await;
                             }
                         }
-                        if servicedesk_scope_proven {
-                            inputs
-                                .missing_scopes
-                                .retain(|scope| scope != rules::SERVICEDESK_SCOPE);
-                            for ticket in &mut inputs.tickets {
-                                if matches!(
-                                    ticket.approvals,
-                                    ApprovalFetch::Error {
-                                        error: SourceError::ScopeDenied
-                                    }
-                                ) {
-                                    ticket.approvals = ApprovalFetch::Error {
-                                        error: SourceError::Unavailable,
-                                    };
-                                }
-                            }
-                        }
+
+                        normalize_proven_scopes(&mut change_inputs, &mut access_inputs);
                     }
                 }
             }
         }
     }
 
-    inputs.missing_scopes.sort();
-    inputs.missing_scopes.dedup();
-    inputs.observed_at = Utc::now().max(started_at);
-    let health = rules::run_health(&inputs, failure);
-    let receipt = Receipt::new(inputs, settings);
+    let observed_at = Utc::now().max(started_at);
+    change_inputs.observed_at = observed_at;
+    access_inputs.observed_at = observed_at;
+    let health = rules::run_health_all(&change_inputs, Some(&access_inputs), state.failure);
+    let (receipt, judged, access_judged) = Receipt::build_with_access(
+        change_inputs,
+        &settings.change,
+        access_inputs,
+        &settings.access,
+    );
     Collected {
         started_at,
-        settings: settings.clone(),
+        settings: settings.change.clone(),
+        access_settings: settings.access.clone(),
         receipt,
-        failure,
+        judged,
+        access_judged,
+        failure: state.failure,
         health,
     }
 }
 
-/// Reads test settings from PostgreSQL, releases the connection, and performs one Jira Cloud + JSM
-/// collection over HTTP.
+/// Reads test settings for both Jira rules from PostgreSQL, releases the connection, and performs
+/// one Jira Cloud + JSM collection over HTTP.
 pub async fn collect(
     pool: &PgPool,
     config: &Config,
@@ -659,9 +831,17 @@ pub async fn collect(
 ) -> Result<Collected, sqlx::Error> {
     let settings = {
         let mut connection = pool.acquire().await?;
-        test_settings::resolve(&mut connection, &config.workspace, &rules::PARAMETERS).await?
+        let change =
+            test_settings::resolve(&mut connection, &config.workspace, &rules::PARAMETERS).await?;
+        let access = test_settings::resolve(
+            &mut connection,
+            &config.workspace,
+            &rules::ACCESS_PARAMETERS,
+        )
+        .await?;
+        RuleSettings { change, access }
     };
-    Ok(observe(config, &settings, deadline).await)
+    Ok(observe_all(config, &settings, deadline).await)
 }
 
 #[derive(Debug)]
@@ -696,14 +876,23 @@ pub struct Claim {
 }
 
 /// Whether a run finished without a connection or provider gap. A check left undecided only by
-/// an unset test setting does not mark the run incomplete.
-pub(crate) fn run_complete(collected: &Collected, result: &CheckResult) -> bool {
-    collected.failure.is_none() && result.collection().coverage.complete_for_connection()
+/// an unset or overlapping test setting does not mark the run incomplete.
+pub(crate) fn run_complete(
+    collected: &Collected,
+    change_result: &CheckResult,
+    access_result: Option<&CheckResult>,
+) -> bool {
+    collected.failure.is_none()
+        && change_result
+            .collection()
+            .coverage
+            .complete_for_connection()
+        && access_result.is_none_or(|result| result.collection().coverage.complete_for_connection())
 }
 
-/// Stores one run in the caller's transaction: the contract check record, connection health, full
-/// receipt, and for a manual run its Activity event. Refuses recording if the connector was
-/// disconnected while the run read.
+/// Stores one run in the caller's transaction: both contract check records (change approvals and
+/// access-request approvals), connection health, full receipt, and for a manual run its Activity
+/// event. Refuses recording if the connector was disconnected while the run read.
 pub async fn store_run(
     connection: &mut PgConnection,
     config: &Config,
@@ -716,23 +905,40 @@ pub async fn store_run(
     }
     let receipt = &collected.receipt;
     let target_name = config.target_name();
-    let result = rules::result(
-        &config.workspace,
-        config.cloud_id(),
-        &target_name,
+    let target = CheckTarget {
+        workspace: &config.workspace,
+        target_id: config.cloud_id(),
+        target_name: &target_name,
+        started_at: collected.started_at,
+    };
+    let result = rules::result_with_judged(
+        target,
         &receipt.inputs,
         &receipt.assessment,
+        &collected.judged,
         &collected.settings,
-        collected.started_at,
     );
+    let access_result = receipt.access_requests.as_ref().map(|access| {
+        rules::access_result_with_judged(
+            target,
+            &access.inputs,
+            &access.assessment,
+            &collected.access_judged,
+            &collected.access_settings,
+        )
+    });
     let check_id = store::record(connection, &config.workspace, &result).await?;
+    let access_request_check_id = match access_result.as_ref() {
+        Some(access_res) => Some(store::record(connection, &config.workspace, access_res).await?),
+        None => None,
+    };
     health::record_change(connection, &config.workspace, PROVIDER, collected.health).await?;
-    let complete = run_complete(&collected, &result);
+    let complete = run_complete(&collected, &result, access_result.as_ref());
     let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO jira_runs (workspace_id, cloud_id, trigger,
              requested_by_member_id, started_at, finished_at, outcome, complete, failure,
-             check_id, receipt)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+             check_id, access_request_check_id, receipt)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          RETURNING id",
     )
     .bind(&config.workspace)
@@ -748,6 +954,7 @@ pub async fn store_run(
     .bind(complete)
     .bind(collected.failure.map(Failure::as_str))
     .bind(&check_id)
+    .bind(&access_request_check_id)
     .bind(Json(receipt))
     .fetch_one(&mut *connection)
     .await?;
@@ -764,40 +971,67 @@ pub async fn store_run(
     Ok(RunSummary {
         id,
         check_id,
+        access_request_check_id,
         outcome: receipt.assessment.outcome,
+        access_request_outcome: receipt
+            .access_requests
+            .as_ref()
+            .map(|access| access.assessment.outcome),
         complete,
     })
 }
 
 /// Whether the latest recorded run for `(workspace, cloud_id)` reached a decided outcome
-/// (`passed` or `failed`), covered the upstream collection scope of `settings`, and replaying its
-/// stored receipt under `settings` still reaches a decided outcome (`passed` or `failed`).
-pub async fn latest_run_decided(
+/// (`passed` or `failed`) for `rule_id`, covered the upstream collection scope of that rule's
+/// current settings, and replaying its stored receipt under those settings still reaches a decided
+/// outcome (`passed` or `failed`).
+pub async fn rule_scope_decided(
     connection: &mut PgConnection,
     workspace: &str,
     cloud_id: &str,
-    settings: &Settings,
+    rule_id: &str,
 ) -> Result<bool, sqlx::Error> {
-    let row = sqlx::query_as::<_, (String, Json<serde_json::Value>)>(
-        "SELECT outcome, receipt
+    let row = sqlx::query_scalar::<_, Json<serde_json::Value>>(
+        "SELECT receipt
          FROM jira_runs
          WHERE workspace_id = $1 AND cloud_id = $2
          ORDER BY id DESC LIMIT 1",
     )
     .bind(workspace)
     .bind(cloud_id)
-    .fetch_optional(connection)
+    .fetch_optional(&mut *connection)
     .await?;
-    let Some((outcome, Json(raw_receipt))) = row else {
+    let Some(Json(raw_receipt)) = row else {
         return Ok(false);
     };
-    if outcome != "passed" && outcome != "failed" {
-        return Ok(false);
-    }
     let Ok(receipt) = serde_json::from_value::<Receipt>(raw_receipt) else {
         return Ok(false);
     };
-    Ok(receipt.decided_under(settings))
+    match rule_id {
+        rules::RULE_ID => {
+            if !matches!(
+                receipt.assessment.outcome,
+                Outcome::Passed | Outcome::Failed
+            ) {
+                return Ok(false);
+            }
+            let settings =
+                test_settings::resolve(connection, workspace, &rules::PARAMETERS).await?;
+            Ok(receipt.decided_under(&settings))
+        }
+        rules::ACCESS_RULE_ID => {
+            let Some(access) = receipt.access_requests.as_ref() else {
+                return Ok(false);
+            };
+            if !matches!(access.assessment.outcome, Outcome::Passed | Outcome::Failed) {
+                return Ok(false);
+            }
+            let settings =
+                test_settings::resolve(connection, workspace, &rules::ACCESS_PARAMETERS).await?;
+            Ok(access.decided_under(&settings))
+        }
+        _ => Ok(false),
+    }
 }
 
 /// The enabled schedule interval in hours for `workspace`, if any.

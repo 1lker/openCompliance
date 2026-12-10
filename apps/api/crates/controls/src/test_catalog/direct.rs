@@ -2605,6 +2605,70 @@ mod tests {
     }
 
     #[test]
+    fn jira_and_linear_access_request_and_change_rules_map_strictly_separate_requirements() {
+        let access_expected = codes(&[
+            ("aicpa-soc2-security", "CC6.2"),
+            ("iso-iec-27001", "A.5.18"),
+            ("eu-nis2", "CIR-11.2.2"),
+            ("eu-dora", "RTS-1774-ART-21"),
+            ("eu-dora", "RTS-1774-ART-33"),
+        ]);
+        let change_expected = codes(&[
+            ("aicpa-soc2-security", "CC8.1"),
+            ("iso-iec-27001", "A.5.3"),
+            ("iso-iec-27001", "A.8.32"),
+            ("eu-nis2", "CIR-1.2.5"),
+            ("eu-nis2", "CIR-6.4.1"),
+            ("eu-dora", "RTS-1774-ART-17"),
+            ("eu-dora", "RTS-1774-ART-38"),
+        ]);
+
+        for rule_id in [
+            "jira.access-request-approvals",
+            "linear.access-request-approvals",
+        ] {
+            let rule = SHIPPED
+                .iter()
+                .find(|entry| entry.rule.id == rule_id)
+                .unwrap_or_else(|| panic!("{rule_id} missing from SHIPPED"));
+            let mapped = direct_codes(rule.rule.id);
+            assert_eq!(mapped, access_expected, "{rule_id}");
+            for change_code in &change_expected {
+                assert!(
+                    !mapped.contains(change_code),
+                    "{rule_id} must not map change requirement {change_code:?}"
+                );
+            }
+            for excluded in [
+                ("aicpa-soc2-security", "CC6.3"),
+                ("iso-iec-27001", "A.5.16"),
+                ("eu-gdpr", "ART-32"),
+                ("uk-gdpr", "ART-32"),
+            ] {
+                let pair = (excluded.0.to_owned(), excluded.1.to_owned());
+                assert!(
+                    !mapped.contains(&pair),
+                    "{rule_id} must not map excluded requirement {pair:?}"
+                );
+            }
+        }
+
+        for rule_id in [
+            "jira.change-and-access-approvals",
+            "linear.change-and-access-approvals",
+        ] {
+            let mapped = direct_codes(rule_id);
+            assert_eq!(mapped, change_expected, "{rule_id}");
+            for access_code in &access_expected {
+                assert!(
+                    !mapped.contains(access_code),
+                    "{rule_id} must not map access requirement {access_code:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn google_cloud_ian_218_critical_tests_match_aws_counterparts_and_document_exceptions() {
         let file = deserialize(SHIPPED_FILE).unwrap();
         let review_of = |rule_id: &str| -> &str {

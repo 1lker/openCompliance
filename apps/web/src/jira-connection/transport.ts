@@ -16,6 +16,8 @@ export type JiraRun = NonNullable<JiraConnection["latestRun"]>;
 export type JiraSchedule = NonNullable<JiraConnection["schedule"]>;
 export type JiraScope = JiraConnection["scopes"][number];
 export type JiraParameters = JiraConnection["parameters"];
+export type JiraAccessParameters = JiraConnection["accessRequestParameters"];
+export type JiraAccessRequestRun = NonNullable<JiraRun["accessRequests"]>;
 export type JiraAssessment = JiraRun["assessment"];
 export type JiraTicketResult = JiraAssessment["tickets"][number];
 export type JiraActor = NonNullable<JiraTicketResult["requester"]>;
@@ -28,6 +30,7 @@ export type JiraAuthMode = NonNullable<JiraConnection["authMode"]>;
 
 export const JIRA_PATH = "/api/connectors/jira";
 export const JIRA_RULE_ID = "jira.change-and-access-approvals";
+export const JIRA_ACCESS_RULE_ID = "jira.access-request-approvals";
 
 const healthStates = new Set(["not_configured", "configured", "verified", "degraded", "revoked"]);
 const authModes = new Set(["scoped_api_token", "oauth_bearer"]);
@@ -36,9 +39,12 @@ const failures = new Set(["token_unreadable", "token_refused", "rate_limited", "
 const coverages = new Set(["complete", "partial", "unknown"]);
 const standings = new Set([
   "approved",
+  "retrospectively_approved",
   "self_approved",
   "unapproved",
   "approved_after_implementation",
+  "approved_after_grant",
+  "emergency_approval_pending",
   "approval_record_unavailable",
   "unreadable_history",
   "unreadable_approval",
@@ -79,6 +85,17 @@ function isParameters(value: unknown): value is JiraParameters {
     && (value.issueTypes === null || isStringArray(value.issueTypes))
     && (value.approvedStatuses === null || isStringArray(value.approvedStatuses))
     && (value.implementedStatuses === null || isStringArray(value.implementedStatuses))
+    && isNullableCount(value.lookbackDays)
+    && isNullableString(value.emergencyLabel)
+    && isNullableCount(value.retrospectiveApprovalDays);
+}
+
+function isAccessParameters(value: unknown): value is JiraAccessParameters {
+  return isRecord(value)
+    && (value.projectKeys === null || isStringArray(value.projectKeys))
+    && (value.issueTypes === null || isStringArray(value.issueTypes))
+    && (value.approvedStatuses === null || isStringArray(value.approvedStatuses))
+    && (value.grantedStatuses === null || isStringArray(value.grantedStatuses))
     && isNullableCount(value.lookbackDays);
 }
 
@@ -108,6 +125,7 @@ function isTicketResult(value: unknown): value is JiraTicketResult {
     && typeof value.issueId === "string"
     && typeof value.projectKey === "string"
     && typeof value.issueType === "string"
+    && (value.labels === undefined || isStringArray(value.labels))
     && typeof value.title === "string"
     && typeof value.currentStatus === "string"
     && (value.requester === null || isActor(value.requester))
@@ -117,6 +135,8 @@ function isTicketResult(value: unknown): value is JiraTicketResult {
     && Array.isArray(value.transitions) && value.transitions.every(isStatusTransition)
     && Array.isArray(value.linkedPullRequests) && value.linkedPullRequests.every(isLinkedPullRequest)
     && (value.approvalRule === null || (typeof value.approvalRule === "string" && approvalRules.has(value.approvalRule)))
+    && isNullableString(value.emergencyLabelMatched)
+    && isNullableTimestamp(value.retrospectiveDeadline)
     && typeof value.standing === "string" && standings.has(value.standing)
     && typeof value.reason === "string";
 }
@@ -130,12 +150,23 @@ function isAssessment(value: unknown): value is JiraAssessment {
     && (value.issueLinkingDisabled === undefined || typeof value.issueLinkingDisabled === "boolean")
     && isNonNegativeSafeInteger(value.sampledTickets)
     && isNonNegativeSafeInteger(value.approved)
+    && (value.retrospectivelyApproved === undefined || isNonNegativeSafeInteger(value.retrospectivelyApproved))
     && isNonNegativeSafeInteger(value.selfApproved)
     && isNonNegativeSafeInteger(value.unapproved)
     && isNonNegativeSafeInteger(value.approvedAfterImplementation)
+    && (value.approvedAfterGrant === undefined || isNonNegativeSafeInteger(value.approvedAfterGrant))
+    && (value.emergencyPending === undefined || isNonNegativeSafeInteger(value.emergencyPending))
     && isNonNegativeSafeInteger(value.undecided)
     && Array.isArray(value.tickets) && value.tickets.every(isTicketResult)
-    && isStringArray(value.ticketsWithoutApproval);
+    && isStringArray(value.ticketsWithoutApproval)
+    && (value.ticketsRetrospectivelyApproved === undefined || isStringArray(value.ticketsRetrospectivelyApproved));
+}
+
+function isAccessRequestRun(value: unknown): value is JiraAccessRequestRun {
+  return isRecord(value)
+    && isOutcome(value.outcome)
+    && isNullableString(value.checkId)
+    && isAssessment(value.assessment);
 }
 
 function isRun(value: unknown): value is JiraRun {
@@ -146,7 +177,19 @@ function isRun(value: unknown): value is JiraRun {
     && isOutcome(value.outcome)
     && (value.failure === null || (typeof value.failure === "string" && failures.has(value.failure)))
     && typeof value.checkId === "string"
-    && isAssessment(value.assessment);
+    && isAssessment(value.assessment)
+    && (value.accessRequests === null || isAccessRequestRun(value.accessRequests));
+}
+
+function normalizeAssessment(assessment: JiraAssessment): JiraAssessment {
+  return {
+    ...assessment,
+    issueLinkingDisabled: assessment.issueLinkingDisabled ?? false,
+    retrospectivelyApproved: assessment.retrospectivelyApproved ?? 0,
+    approvedAfterGrant: assessment.approvedAfterGrant ?? 0,
+    emergencyPending: assessment.emergencyPending ?? 0,
+    ticketsRetrospectivelyApproved: assessment.ticketsRetrospectivelyApproved ?? [],
+  };
 }
 
 function decodeConnection(payload: unknown): JiraConnection {
@@ -163,6 +206,7 @@ function decodeConnection(payload: unknown): JiraConnection {
     || typeof payload.running !== "boolean"
     || !Array.isArray(payload.scopes) || !payload.scopes.every(isScope)
     || !isParameters(payload.parameters)
+    || !isAccessParameters(payload.accessRequestParameters)
     || !(payload.latestRun === null || isRun(payload.latestRun))
   ) {
     throw new Error("Invalid Jira Cloud connection");
@@ -173,10 +217,13 @@ function decodeConnection(payload: unknown): JiraConnection {
     ...connection,
     latestRun: {
       ...connection.latestRun,
-      assessment: {
-        ...connection.latestRun.assessment,
-        issueLinkingDisabled: connection.latestRun.assessment.issueLinkingDisabled ?? false,
-      },
+      assessment: normalizeAssessment(connection.latestRun.assessment),
+      accessRequests: connection.latestRun.accessRequests
+        ? {
+          ...connection.latestRun.accessRequests,
+          assessment: normalizeAssessment(connection.latestRun.accessRequests.assessment),
+        }
+        : null,
     },
   };
 }

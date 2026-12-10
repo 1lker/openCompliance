@@ -93,6 +93,7 @@ const COVERAGE_REASONS: Record<GoogleAdminCoverageReason, string> = {
   out_of_licence: "The Google Workspace edition does not allow this read.",
   unconfirmed_roster: "An administrator difference is not yet accepted or excluded.",
   setting_not_set: "A required test setting is not set.",
+  overlapping_settings: "Configured test settings overlap.",
 };
 
 function partDetail(part: GoogleTwoStepPart): string {

@@ -8,7 +8,11 @@ import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
+import {
+  hasCompleteCollection,
+  resolveRunOverlappingSettings,
+  resolveRunUnsetSettings,
+} from "../connectors/runCoverage";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -43,10 +47,11 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import JiraAccessRegion, { jiraSiteHost } from "./JiraAccessRegion";
-import JiraNotice, { PARAMETER_LABELS, type DataFailure } from "./JiraNotice";
-import JiraTicketsRegion from "./JiraTicketsRegion";
+import JiraNotice, { ACCESS_PARAMETER_LABELS, PARAMETER_LABELS, type DataFailure } from "./JiraNotice";
+import JiraTicketsRegion, { approvalSummary, JiraAccessRequestsRegion } from "./JiraTicketsRegion";
 import { jiraConnectionKeys, jiraConnectionQuery, jiraTestsQuery } from "./queries";
 import {
+  JIRA_ACCESS_RULE_ID,
   JIRA_RULE_ID,
   runJiraCheck,
   scheduleJiraCheck,
@@ -68,7 +73,11 @@ type CatalogLoadState = "loading" | "error" | "ready";
 const SHIPPED_TESTS = [
   {
     ruleId: JIRA_RULE_ID,
-    title: "Jira Cloud change and access request approvals",
+    title: "Jira Cloud change approvals",
+  },
+  {
+    ruleId: JIRA_ACCESS_RULE_ID,
+    title: "Jira Cloud access request approvals",
   },
 ] as const;
 
@@ -81,6 +90,7 @@ type JiraTestRow = {
   coverage: Coverage | null;
   coverageReasons: CoverageReason[];
   unsetSettings?: readonly string[];
+  overlappingSettings?: readonly string[];
   checkedAt: string | null;
   checkId: string | null;
 };
@@ -118,37 +128,60 @@ function buildTestRows(
     const entry = byId.get(ruleId);
     const scope = latestScope(entry, connection.cloudId);
     const run = connection.latestRun;
-    const isApprovalRule = ruleId === JIRA_RULE_ID;
-    const summary = isApprovalRule
+    const runCheck = !run
+      ? null
+      : ruleId === JIRA_RULE_ID
+        ? {
+          assessment: run.assessment,
+          checkId: run.checkId || null,
+          overlappingKeys: ["approved_statuses", "implemented_statuses"] as const,
+          parameterLabels: PARAMETER_LABELS,
+        }
+        : ruleId === JIRA_ACCESS_RULE_ID && run.accessRequests
+          ? {
+            assessment: run.accessRequests.assessment,
+            checkId: run.accessRequests.checkId || null,
+            overlappingKeys: ["approved_statuses", "granted_statuses"] as const,
+            parameterLabels: ACCESS_PARAMETER_LABELS,
+          }
+          : null;
+    const summary = runCheck
       && run
       && run.failure === null
-      && hasCompleteCollection(run.assessment)
-      && run.assessment.sampledTickets > 0
-      ? `${run.assessment.approved} of ${run.assessment.sampledTickets} approved`
+      && hasCompleteCollection(runCheck.assessment)
+      && runCheck.assessment.sampledTickets > 0
+      ? approvalSummary(runCheck.assessment)
       : null;
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
-    if (isApprovalRule && run && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
+    if (run && runCheck && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
       const scopeMatchesRun = scope !== undefined
-        && ((run.checkId !== "" && scope.checkId === run.checkId)
+        && ((runCheck.checkId !== null && scope.checkId === runCheck.checkId)
           || (Number.isFinite(runFinishedAt) && timestampMs(scope.checkedAt) === runFinishedAt));
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
         summary,
         status: "ready",
-        result: run.assessment.outcome,
-        coverage: COVERAGE_KINDS[run.assessment.coverage],
-        coverageReasons: run.assessment.coverageReasons,
+        result: runCheck.assessment.outcome,
+        coverage: COVERAGE_KINDS[runCheck.assessment.coverage],
+        coverageReasons: runCheck.assessment.coverageReasons,
         unsetSettings: resolveRunUnsetSettings(
-          run.assessment.coverageReasons,
+          runCheck.assessment.coverageReasons,
           scope,
           scopeMatchesRun,
-          run.assessment.missingParameters,
-          (name) => PARAMETER_LABELS[name] ?? name,
+          runCheck.assessment.missingParameters,
+          (name) => runCheck.parameterLabels[name] ?? name,
+        ),
+        overlappingSettings: resolveRunOverlappingSettings(
+          runCheck.assessment.coverageReasons,
+          scope,
+          scopeMatchesRun,
+          runCheck.overlappingKeys,
+          (name) => runCheck.parameterLabels[name] ?? name,
         ),
         checkedAt: run.finishedAt,
-        checkId: run.checkId || null,
+        checkId: runCheck.checkId ?? (scopeMatchesRun ? (scope?.checkId ?? null) : null),
       };
     }
 
@@ -162,6 +195,7 @@ function buildTestRows(
         coverage: COVERAGE_KINDS[scope.coverage],
         coverageReasons: scope.coverageReasons,
         unsetSettings: scope.unsetSettings,
+        overlappingSettings: scope.overlappingSettings,
         checkedAt: scope.checkedAt,
         checkId: scope.checkId,
       };
@@ -217,7 +251,9 @@ function JiraTestsTable({ rows, running }: { rows: readonly JiraTestRow[]; runni
         {row.coverage && (
           <CoverageText
             coverage={row.coverage}
-            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons, row.unsetSettings) : undefined}
+            detail={row.coverageReasons.length > 0
+              ? reasonText(row.coverageReasons, row.unsetSettings, row.overlappingSettings)
+              : undefined}
           />
         )}
       </TightStack>
@@ -303,7 +339,7 @@ function scheduleErrorMessage(error: unknown, enabled: boolean): string {
   return enabled ? "The schedule could not be saved. Try again." : "The schedule could not be turned off. Try again.";
 }
 
-/** The Jira Cloud site this workspace reads: its approval test, sampled tickets, and read-only scopes. */
+/** The Jira Cloud site this workspace reads: its approval tests, sampled tickets, and read-only scopes. */
 export default function JiraConnection({ access }: {
   access: WorkspaceAccess;
 }) {
@@ -489,7 +525,7 @@ export default function JiraConnection({ access }: {
           capability="Jira Cloud"
           labelledBy={headingId}
           access={access}
-          consequence="Change and access approval checks cannot run until the server administrator connects a Jira Cloud site with a server-managed token file."
+          consequence="Change and access approval checks cannot run until a Jira Cloud site is connected."
         />
         <JiraAccessRegion
           scopes={connection.scopes}
@@ -497,7 +533,7 @@ export default function JiraConnection({ access }: {
           cloudId={connection.cloudId}
           siteUrl={connection.siteUrl}
           configured={false}
-          description="Read-only Atlassian Cloud API scopes against Atlassian's official gateway. Uses a server-managed OAuth 2.0 bearer token or Atlassian Scoped API Token file; no credential is entered or stored in Open Compliance."
+          description="Read-only Atlassian Cloud API scopes required to read Jira projects, changelogs, and approvals."
         />
       </Page>
     );
@@ -643,12 +679,14 @@ export default function JiraConnection({ access }: {
       <Region
         title="Tests"
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description="The Jira Cloud check that runs on this site. Open the test to inspect its history and configure its settings."
+        description="The Jira Cloud checks that run on this site. Open a test to inspect its history and configure its settings."
       >
         <JiraTestsTable rows={testRows} running={running} />
       </Region>
 
       <JiraTicketsRegion connection={connection} />
+
+      <JiraAccessRequestsRegion connection={connection} />
 
       <JiraAccessRegion
         scopes={connection.scopes}
@@ -656,7 +694,7 @@ export default function JiraConnection({ access }: {
         cloudId={connection.cloudId}
         siteUrl={connection.siteUrl}
         configured
-        description="Read-only Atlassian Cloud API scopes used on each run. The server token file is read fresh for read-only GET requests."
+        description="Read-only Atlassian Cloud API scopes used on each run."
       />
     </Page>
   );
