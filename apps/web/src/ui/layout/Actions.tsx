@@ -1,5 +1,5 @@
 import { HStack } from "@astryxdesign/core/HStack";
-import { useLayoutEffect, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useState, type ReactNode, type Ref } from "react";
 import { useIsCompact, useIsNarrow } from "../breakpoints";
 import "../ui.css";
 
@@ -67,6 +67,15 @@ function clearActionRowState(root: Element) {
   }
 }
 
+function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
+  if (!ref) return;
+  if (typeof ref === "function") {
+    ref(value);
+  } else {
+    ref.current = value;
+  }
+}
+
 export type ActionsProps = {
   /** Horizontal alignment. Use `"end"` in drawer and dialog footers. */
   align?: "start" | "end" | "between";
@@ -74,6 +83,8 @@ export type ActionsProps = {
   stretchBelow?: "narrow" | "compact";
   /** Accessible label when the action row is a named group. */
   "aria-label"?: string;
+  /** Optional ref to the action row element. */
+  ref?: Ref<HTMLElement>;
   children?: ReactNode;
 };
 
@@ -85,6 +96,7 @@ export function Actions({
   align = "start",
   stretchBelow,
   "aria-label": ariaLabel,
+  ref,
   children,
 }: ActionsProps) {
   const narrow = useIsNarrow();
@@ -92,12 +104,13 @@ export function Actions({
   const stretched = (stretchBelow === "narrow" && narrow) || (stretchBelow === "compact" && compact);
   const [rowEl, setRowEl] = useState<HTMLElement | null>(null);
 
+  const setContainerRef = useCallback((node: HTMLElement | null) => {
+    setRowEl(node);
+    assignRef(ref, node);
+  }, [ref]);
+
   useLayoutEffect(() => {
-    if (!rowEl) return;
-    if (!stretched) {
-      clearActionRowState(rowEl);
-      return;
-    }
+    if (!rowEl || !stretched) return;
 
     syncActionRow(rowEl);
     const observer = typeof MutationObserver !== "undefined"
@@ -107,18 +120,20 @@ export function Actions({
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["aria-haspopup", "role", "class", "hidden"],
+      attributeFilter: ["aria-haspopup", "role", "class", "hidden", "popover", "style"],
     });
 
     return () => {
       observer?.disconnect();
-      clearActionRowState(rowEl);
+      if (!rowEl.parentElement?.closest(".oc-actions-stretched")) {
+        clearActionRowState(rowEl);
+      }
     };
-  }, [rowEl, stretched, children]);
+  }, [rowEl, stretched]);
 
   return (
     <HStack
-      ref={setRowEl}
+      ref={setContainerRef}
       gap={2}
       wrap="wrap"
       vAlign="center"
