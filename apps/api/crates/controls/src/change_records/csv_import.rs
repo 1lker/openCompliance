@@ -238,10 +238,6 @@ pub fn parse_flexible_timestamp(raw: &str) -> Option<DateTime<Utc>> {
     None
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
 fn normalize_key_part(value: &str) -> String {
     value
         .split_whitespace()
@@ -299,7 +295,7 @@ pub fn compute_dedup_key(
         hasher.update([0]);
         hasher.update(normalize_key_part(description).as_bytes());
     }
-    hex(&hasher.finalize())
+    format!("{:x}", hasher.finalize())
 }
 
 struct SystemLookup {

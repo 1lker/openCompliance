@@ -17,7 +17,7 @@ use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
     check_review::exceptions::undecidable::undecidable_ids,
-    config::{DueSoonWindow, setting},
+    config::{DueSoonWindow, invalid_setting, setting},
     connector_coverage::{GoogleWorkspaceConfig, routes::Configs},
     control_register::{PAGE_SIZE, date_state},
     errors, github_inventory,
@@ -256,9 +256,10 @@ pub fn configure() -> io::Result<Option<DueSoonWindow>> {
                 .filter(|days| *days > 0)
                 .map(DueSoonWindow)
                 .ok_or_else(|| {
-                    io::Error::other(format!(
-                        "{DUE_SOON_SETTING} must be a whole number of days greater than zero"
-                    ))
+                    invalid_setting(
+                        DUE_SOON_SETTING,
+                        "must be a whole number of days greater than zero",
+                    )
                 })
         })
         .transpose()

@@ -10,7 +10,7 @@ use crate::{
 
 use super::{
     ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace,
-    text_file_parses,
+    has_setting_prefix, text_file_parses,
 };
 
 /// Why the deployment's Rippling settings were refused before reading the token file.
@@ -49,9 +49,9 @@ fn classify(policy: &AccessPolicy, shared_oidc: bool, message: &str) -> Issue {
     if !shared_oidc {
         return Issue::SignInRequired;
     }
-    if message.starts_with("OPEN_COMPLIANCE_RIPPLING_WORKSPACE ") {
+    if has_setting_prefix(message, "OPEN_COMPLIANCE_RIPPLING_WORKSPACE") {
         Issue::Workspace
-    } else if message.starts_with("OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE ") {
+    } else if has_setting_prefix(message, "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE") {
         Issue::TokenFile
     } else {
         Issue::Invalid

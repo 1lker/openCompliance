@@ -9,7 +9,7 @@
 use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
-use open_compliance_connectors::http::retry_after;
+use open_compliance_connectors::http::retry_after_header;
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tokio::time::Instant;
@@ -1483,21 +1483,16 @@ impl Heroku {
                     if retries >= MAX_RATE_LIMIT_RETRIES {
                         return Err(FetchError::Source(SourceError::RateLimited));
                     }
-                    let wait = response
-                        .headers()
-                        .get(header::RETRY_AFTER)
-                        .and_then(|value| value.to_str().ok())
-                        .and_then(|value| retry_after(value, Utc::now()))
-                        .map_or_else(
-                            || self.backoff_unit * 2u32.pow(retries),
-                            |named| {
-                                if named.is_zero() {
-                                    self.backoff_unit * 2u32.pow(retries)
-                                } else {
-                                    named
-                                }
-                            },
-                        );
+                    let wait = retry_after_header(response.headers(), Utc::now()).map_or_else(
+                        || self.backoff_unit * 2u32.pow(retries),
+                        |named| {
+                            if named.is_zero() {
+                                self.backoff_unit * 2u32.pow(retries)
+                            } else {
+                                named
+                            }
+                        },
+                    );
                     if wait >= deadline.saturating_duration_since(Instant::now()) {
                         return Err(FetchError::Source(SourceError::RateLimited));
                     }

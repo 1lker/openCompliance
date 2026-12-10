@@ -39,7 +39,7 @@ async fn imports_300_finding_multi_region_report_opens_by_control_and_verifies_o
     );
 
     let report_bytes = synthetic_300_report(ACCOUNT_A, now - TimeDelta::minutes(5), canary);
-    let expected_sha = format!("sha256:{:x}", Sha256::digest(&report_bytes));
+    let expected_sha = open_compliance_core::canonical_json::sha256_prefixed(&report_bytes);
 
     let (status, imported) = upload_report(
         &f.app,

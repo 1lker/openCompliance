@@ -8,7 +8,7 @@
 use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::{http::retry_after, secret_file};
+use open_compliance_connectors::{http::retry_after_header, secret_file};
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Deserializer, de};
@@ -364,11 +364,7 @@ impl Kandji {
                         return Err(SourceError::RateLimited);
                     }
                     let now = Utc::now();
-                    let wait = response
-                        .headers()
-                        .get(header::RETRY_AFTER)
-                        .and_then(|value| value.to_str().ok())
-                        .and_then(|value| retry_after(value, now))
+                    let wait = retry_after_header(response.headers(), now)
                         .or_else(|| {
                             response
                                 .headers()

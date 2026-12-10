@@ -11,6 +11,7 @@
 use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{DateTime, Utc};
+use open_compliance_connectors::http::retry_after_header;
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{
@@ -25,6 +26,7 @@ use super::rules::{
     EnvContext, EnvVar, Member, ScanOverrides, Site, SourceError,
 };
 
+#[cfg(test)]
 pub(crate) use open_compliance_connectors::http::retry_after;
 
 /// The production Netlify API origin.
@@ -577,11 +579,7 @@ impl Netlify {
                 StatusCode::TOO_MANY_REQUESTS => {
                     rate_limited = true;
                     let now = Utc::now();
-                    let named = response
-                        .headers()
-                        .get(header::RETRY_AFTER)
-                        .and_then(|value| value.to_str().ok())
-                        .and_then(|value| retry_after(value, now))
+                    let named = retry_after_header(response.headers(), now)
                         .or_else(|| {
                             response
                                 .headers()

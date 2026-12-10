@@ -13,6 +13,7 @@ use std::{
 };
 
 use chrono::Utc;
+use open_compliance_connectors::http::retry_after_header;
 use open_compliance_google_workspace::BACKOFF_DOUBLINGS;
 use reqwest::{Client, StatusCode, header};
 use serde::{Deserialize, Serialize};
@@ -20,6 +21,7 @@ use tokio::time::Instant;
 use url::Url;
 use utoipa::ToSchema;
 
+#[cfg(test)]
 pub(crate) use open_compliance_connectors::http::retry_after;
 
 /// Official PagerDuty REST API v2 US service region origin.
@@ -389,11 +391,7 @@ pub(crate) fn wait_for_retry(
     if let Some(wait) = ratelimit_reset {
         return wait;
     }
-    let retry_after_wait = headers
-        .get(header::RETRY_AFTER)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| retry_after(value, Utc::now()))
-        .filter(|wait| !wait.is_zero());
+    let retry_after_wait = retry_after_header(headers, Utc::now()).filter(|wait| !wait.is_zero());
     retry_after_wait.unwrap_or_else(|| backoff_unit.saturating_mul(2u32.saturating_pow(retries)))
 }
 

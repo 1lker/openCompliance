@@ -11,6 +11,7 @@ use std::{
 };
 
 use chrono::{DateTime, Utc};
+use open_compliance_connectors::http::retry_after_header;
 use reqwest::{Client, Response, StatusCode, header};
 use serde::{Deserialize, Deserializer, Serialize};
 use tokio::time::Instant;
@@ -35,6 +36,7 @@ use crate::{
     test_settings::BODY_LIMIT as MAX_ERROR_SNIFF_BYTES,
 };
 
+#[cfg(test)]
 pub(crate) use open_compliance_connectors::http::retry_after as parse_retry_after;
 
 /// Upper bound on pages followed in one paginated listing so a broken server cannot loop forever.
@@ -332,11 +334,7 @@ impl AdoClient {
 
             if status == StatusCode::TOO_MANY_REQUESTS {
                 saw_rate_limit = true;
-                let retry_after = response
-                    .headers()
-                    .get(header::RETRY_AFTER)
-                    .and_then(|value| value.to_str().ok())
-                    .and_then(|value| parse_retry_after(value, Utc::now()));
+                let retry_after = retry_after_header(response.headers(), Utc::now());
                 last_retry_after_secs = retry_after.map(|d| d.as_secs());
                 if let Some(wait) = effective_retry_delay(retry_after, attempt, self.retry_budget)
                     && wait < deadline.saturating_duration_since(Instant::now())

@@ -11,9 +11,10 @@ use std::{
 };
 
 use chrono::{DateTime, Utc};
+use open_compliance_connectors::http::retry_after_header;
 use open_compliance_entra::entra::source::{Fetch, GRAPH, SourceError as GraphError};
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
-use reqwest::{StatusCode, header};
+use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::time::Instant;
@@ -24,6 +25,7 @@ use super::constants::{
 };
 use crate::connector_contract::CoverageReason;
 
+#[cfg(test)]
 pub(crate) use open_compliance_connectors::http::retry_after;
 
 /// Why a Microsoft Graph v1.0 read for Intune did not finish.
@@ -442,11 +444,7 @@ impl Fetch for IntuneGraph {
                 if retries > BACKOFF_DOUBLINGS {
                     return Err(GraphError::RateLimited);
                 }
-                let wait = response
-                    .headers()
-                    .get(header::RETRY_AFTER)
-                    .and_then(|value| value.to_str().ok())
-                    .and_then(|value| retry_after(value, Utc::now()))
+                let wait = retry_after_header(response.headers(), Utc::now())
                     .filter(|wait| !wait.is_zero())
                     .unwrap_or_else(|| self.backoff_unit.saturating_mul(2u32.pow(retries)));
                 if wait >= self.deadline.saturating_duration_since(Instant::now()) {

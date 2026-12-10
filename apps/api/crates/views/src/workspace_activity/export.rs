@@ -725,7 +725,6 @@ mod tests {
     use axum::http::StatusCode;
     use chrono::{TimeZone, Utc};
     use open_compliance_core::people::PersonRef;
-    use sha2::{Digest, Sha256};
 
     use super::super::filters::RawActivityFilterParams;
     use super::*;
@@ -932,12 +931,8 @@ mod tests {
                 std::str::from_utf8(&rendered.bytes).unwrap(),
                 std::str::from_utf8(&expected).unwrap()
             );
-            let digest = Sha256::digest(&rendered.bytes);
-            let mut expected_digest = String::from("sha256:");
-            for byte in digest {
-                use std::fmt::Write as _;
-                let _ = write!(expected_digest, "{byte:02x}");
-            }
+            let expected_digest =
+                open_compliance_core::canonical_json::sha256_prefixed(&rendered.bytes);
             assert_eq!(rendered.content_digest, expected_digest);
         }
     }

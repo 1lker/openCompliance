@@ -24,6 +24,7 @@ use std::{
 };
 
 use chrono::{DateTime, NaiveDateTime, Utc};
+use open_compliance_connectors::http::retry_after_header;
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, Method, StatusCode, header, redirect::Policy};
 use serde::Deserialize;
@@ -40,6 +41,7 @@ use super::{
     },
 };
 
+#[cfg(test)]
 pub(crate) use open_compliance_connectors::http::retry_after;
 
 /// The production Microsoft Defender for Endpoint API origin.
@@ -546,11 +548,7 @@ impl DefenderClient {
                 if retries > BACKOFF_DOUBLINGS {
                     return Err(SourceError::RateLimited);
                 }
-                let named = response
-                    .headers()
-                    .get(header::RETRY_AFTER)
-                    .and_then(|value| value.to_str().ok())
-                    .and_then(|value| retry_after(value, Utc::now()))
+                let named = retry_after_header(response.headers(), Utc::now())
                     .filter(|wait| !wait.is_zero());
                 let wait = named.unwrap_or_else(|| self.backoff_unit * 2u32.pow(retries));
                 if wait >= deadline.saturating_duration_since(Instant::now()) {

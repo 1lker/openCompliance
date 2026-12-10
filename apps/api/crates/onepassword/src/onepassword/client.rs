@@ -14,6 +14,7 @@ use std::{
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{DateTime, SecondsFormat, Utc};
+use open_compliance_connectors::http::retry_after_header;
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Deserializer};
@@ -26,6 +27,7 @@ use super::rules::{
 };
 use crate::connector_contract::leavers;
 
+#[cfg(test)]
 pub(crate) use open_compliance_connectors::http::retry_after;
 
 /// Official 1Password regional HTTPS API origins and their region labels.
@@ -597,10 +599,7 @@ impl OnePassword {
     }
 
     fn wait_for_retry(&self, headers: &header::HeaderMap, retries: u32) -> Duration {
-        headers
-            .get(header::RETRY_AFTER)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| retry_after(value, Utc::now()))
+        retry_after_header(headers, Utc::now())
             .filter(|wait| !wait.is_zero())
             .unwrap_or_else(|| self.backoff_unit * 2u32.pow(retries))
     }

@@ -10,6 +10,7 @@
 use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{DateTime, Utc};
+use open_compliance_connectors::http::retry_after_header;
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use tokio::time::Instant;
@@ -23,6 +24,7 @@ use super::rules::{
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
 
+#[cfg(test)]
 pub(crate) use open_compliance_connectors::http::retry_after;
 
 /// Default Render Public API origin.
@@ -315,18 +317,13 @@ impl Render {
                         return Err(SourceError::RateLimited);
                     }
                     let now = Utc::now();
-                    let header_wait = response
-                        .headers()
-                        .get(header::RETRY_AFTER)
-                        .and_then(|value| value.to_str().ok())
-                        .and_then(|value| retry_after(value, now))
-                        .or_else(|| {
-                            response
-                                .headers()
-                                .get("ratelimit-reset")
-                                .and_then(|value| value.to_str().ok())
-                                .and_then(|value| rate_limit_reset(value, now))
-                        });
+                    let header_wait = retry_after_header(response.headers(), now).or_else(|| {
+                        response
+                            .headers()
+                            .get("ratelimit-reset")
+                            .and_then(|value| value.to_str().ok())
+                            .and_then(|value| rate_limit_reset(value, now))
+                    });
                     let wait = match header_wait {
                         Some(wait) if !wait.is_zero() => wait,
                         _ => self.backoff_unit.saturating_mul(1u32 << retries),

@@ -15,7 +15,7 @@ use std::{
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::http::retry_after;
+use open_compliance_connectors::http::retry_after_header;
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, Response, StatusCode, header, redirect::Policy};
 use serde::Deserialize;
@@ -680,10 +680,7 @@ impl JiraClient {
     }
 
     fn wait_for_retry(&self, headers: &header::HeaderMap, retries: u32) -> Duration {
-        headers
-            .get(header::RETRY_AFTER)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| retry_after(value, Utc::now()))
+        retry_after_header(headers, Utc::now())
             .filter(|wait| !wait.is_zero())
             .unwrap_or_else(|| self.backoff_unit * 2u32.pow(retries))
     }

@@ -4,6 +4,7 @@
 use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{DateTime, SecondsFormat, Utc};
+use open_compliance_connectors::http::retry_after_header;
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
 use reqwest::{Client, StatusCode, header, redirect};
 use serde::{Deserialize, Deserializer, de::DeserializeOwned};
@@ -16,6 +17,7 @@ use super::rules::{
     ZoneSettingValue,
 };
 
+#[cfg(test)]
 pub(crate) use open_compliance_connectors::http::retry_after;
 
 /// The production Cloudflare Client API origin.
@@ -645,11 +647,7 @@ impl Cloudflare {
                 }
                 StatusCode::TOO_MANY_REQUESTS => {
                     rate_limited = true;
-                    let named = response
-                        .headers()
-                        .get(header::RETRY_AFTER)
-                        .and_then(|value| value.to_str().ok())
-                        .and_then(|value| retry_after(value, Utc::now()))
+                    let named = retry_after_header(response.headers(), Utc::now())
                         .or_else(|| {
                             let joined = response
                                 .headers()

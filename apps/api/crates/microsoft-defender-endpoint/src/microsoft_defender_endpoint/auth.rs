@@ -18,6 +18,7 @@ use base64::{
 };
 use chrono::{Duration as ChronoDuration, Utc};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
+use open_compliance_connectors::http::retry_after_header;
 use open_compliance_google_workspace::BACKOFF_DOUBLINGS;
 use reqwest::{StatusCode, header};
 use serde::{Deserialize, Serialize};
@@ -25,8 +26,6 @@ use sha2::{Digest, Sha256};
 use tokio::time::Instant;
 use url::Url;
 use utoipa::ToSchema;
-
-use super::client::retry_after;
 
 /// The Microsoft Entra ID sign-in origin of the public cloud.
 pub const LOGIN_ORIGIN: &str = "https://login.microsoftonline.com";
@@ -342,12 +341,8 @@ async fn post_client_credentials(
             if retries > BACKOFF_DOUBLINGS {
                 return Err(AuthError::RateLimited);
             }
-            let named = response
-                .headers()
-                .get(header::RETRY_AFTER)
-                .and_then(|value| value.to_str().ok())
-                .and_then(|value| retry_after(value, Utc::now()))
-                .filter(|wait| !wait.is_zero());
+            let named =
+                retry_after_header(response.headers(), Utc::now()).filter(|wait| !wait.is_zero());
             let wait = named.unwrap_or_else(|| backoff_unit * 2u32.pow(retries));
             if wait >= deadline.saturating_duration_since(Instant::now()) {
                 return Err(AuthError::RateLimited);

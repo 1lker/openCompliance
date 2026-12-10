@@ -4,6 +4,7 @@
 use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_connectors::http::retry_after_header;
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, de::DeserializeOwned};
@@ -12,6 +13,7 @@ use url::Url;
 
 use super::rules::{Department, Device, SourceError, Worker};
 
+#[cfg(test)]
 pub(crate) use open_compliance_connectors::http::retry_after;
 
 /// The production API.
@@ -257,11 +259,7 @@ impl Rippling {
                 StatusCode::FORBIDDEN => return Err(SourceError::ScopeDenied),
                 StatusCode::TOO_MANY_REQUESTS => {
                     rate_limited = true;
-                    let named = response
-                        .headers()
-                        .get(header::RETRY_AFTER)
-                        .and_then(|value| value.to_str().ok())
-                        .and_then(|value| retry_after(value, Utc::now()))
+                    let named = retry_after_header(response.headers(), Utc::now())
                         .ok_or(SourceError::RateLimited)?;
                     if retries > BACKOFF_DOUBLINGS {
                         return Err(SourceError::RateLimited);

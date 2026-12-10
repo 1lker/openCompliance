@@ -13,8 +13,10 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use futures_util::FutureExt;
+use open_compliance_core::canonical_json::{
+    sha256_hex as sha256_hex_bytes, sha256_prefixed as sha256_prefixed_bytes,
+};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use tempfile::TempDir;
 use tower::ServiceExt;
@@ -58,14 +60,6 @@ const PDF_REDACTED: &[u8] = b"%PDF-1.7 synthetic evidence redacted copy without 
 const PDF_SECOND: &[u8] = b"%PDF-1.7 synthetic second evidence document payload";
 
 const PDF_REPORT: &[u8] = b"%PDF-1.7 synthetic external penetration test report file";
-
-fn sha256_hex_bytes(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
-}
-
-fn sha256_prefixed_bytes(bytes: &[u8]) -> String {
-    format!("sha256:{}", sha256_hex_bytes(bytes))
-}
 
 async fn test_pool() -> PgPool {
     crate::test_support::connect_and_migrate_env(MAIN_DATABASE).await

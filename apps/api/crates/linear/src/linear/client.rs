@@ -14,7 +14,7 @@ use std::{
 };
 
 use chrono::{DateTime, SecondsFormat, Utc};
-use open_compliance_connectors::http::retry_after;
+use open_compliance_connectors::http::retry_after_header;
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, Response, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, de::DeserializeOwned};
@@ -825,12 +825,7 @@ impl LinearClient {
 
     fn wait_for_retry(&self, headers: &header::HeaderMap, retries: u32) -> Duration {
         let now = Utc::now();
-        if let Some(wait) = headers
-            .get(header::RETRY_AFTER)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| retry_after(value, now))
-            .filter(|wait| !wait.is_zero())
-        {
+        if let Some(wait) = retry_after_header(headers, now).filter(|wait| !wait.is_zero()) {
             return wait;
         }
         let reset_wait = RATE_LIMIT_BUCKETS

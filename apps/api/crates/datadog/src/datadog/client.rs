@@ -13,6 +13,7 @@ use std::{
 };
 
 use chrono::Utc;
+use open_compliance_connectors::http::retry_after_header;
 use open_compliance_core::evidence_store::MAX_OBJECT_BYTES;
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{
@@ -26,6 +27,7 @@ use url::Url;
 
 use super::rules::{ArchiveState, LogArchive, LogIndex, Monitor, SecurityRule, SourceError};
 
+#[cfg(test)]
 pub(crate) use open_compliance_connectors::http::retry_after;
 
 /// Official Datadog sites, site labels, and API origins verified from
@@ -712,13 +714,7 @@ impl Datadog {
 
     fn wait_for_retry(&self, headers: &HeaderMap, retries: u32) -> Duration {
         rate_limit_reset(headers)
-            .or_else(|| {
-                headers
-                    .get(header::RETRY_AFTER)
-                    .and_then(|value| value.to_str().ok())
-                    .and_then(|value| retry_after(value, Utc::now()))
-                    .filter(|wait| !wait.is_zero())
-            })
+            .or_else(|| retry_after_header(headers, Utc::now()).filter(|wait| !wait.is_zero()))
             .unwrap_or_else(|| self.backoff_unit * 2u32.pow(retries))
     }
 
