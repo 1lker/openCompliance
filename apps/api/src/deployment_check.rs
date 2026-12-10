@@ -287,10 +287,7 @@ impl OptionalConfiguration {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);
         };
-        if live::linear::token_status(config.token_file())
-            .await
-            .is_ok()
-        {
+        if live::linear::credentials_readable(config.credentials()).await {
             Self::Configured
         } else {
             Self::Invalid
@@ -2228,6 +2225,61 @@ mod tests {
         std::fs::write(&linear_token, "linear-offline-oauth-token\n").unwrap();
         assert_eq!(
             OptionalConfiguration::linear(load_linear()).await,
+            OptionalConfiguration::Configured
+        );
+
+        // Linear OAuth client_credentials mode: mutually exclusive with token file, invalid while
+        // client secret file is missing/blank/control-char, configured when readable.
+        let linear_secret = directory.path().join("linear-client-secret");
+        assert_eq!(
+            OptionalConfiguration::linear(crate::linear::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[
+                    ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
+                    (
+                        "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
+                        linear_token.to_str().unwrap(),
+                    ),
+                    ("OPEN_COMPLIANCE_LINEAR_CLIENT_ID", "linear-client-id"),
+                    (
+                        "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
+                        linear_secret.to_str().unwrap(),
+                    ),
+                ]),
+            ))
+            .await,
+            OptionalConfiguration::Invalid
+        );
+        let linear_oauth_entries = [
+            ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_CLIENT_ID", "linear-client-id"),
+            (
+                "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
+                linear_secret.to_str().unwrap(),
+            ),
+        ];
+        let load_linear_oauth =
+            || crate::linear::Config::from_settings(&policy, true, lookup(&linear_oauth_entries));
+        assert_eq!(
+            OptionalConfiguration::linear(load_linear_oauth()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&linear_secret, "  \n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::linear(load_linear_oauth()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&linear_secret, "bad\nsecret").unwrap();
+        assert_eq!(
+            OptionalConfiguration::linear(load_linear_oauth()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&linear_secret, "linear-oauth-client-secret-valid\n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::linear(load_linear_oauth()).await,
             OptionalConfiguration::Configured
         );
     }

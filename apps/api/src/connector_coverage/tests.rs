@@ -238,6 +238,7 @@ fn assemble_keeps_unread_scopes_only_for_uncovered_tests_of_connected_connectors
         has_run: true,
         reasons: vec![CoverageReason::MissingPermission],
         unset_settings: Vec::new(),
+        overlapping_settings: Vec::new(),
         run_reason: None,
     };
 

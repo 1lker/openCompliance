@@ -8,7 +8,7 @@
 //! buffers are wiped with volatile writes immediately after use.
 
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     fmt::{self, Write as _},
     time::Duration,
 };
@@ -53,7 +53,7 @@ pub(crate) const APPROVAL_PAGE_SIZE: usize = 50;
 
 /// Metadata-only fields requested on `/rest/api/3/search/jql` (never `description` or `comment`).
 pub(crate) const SEARCH_FIELDS: &str =
-    "summary,status,issuetype,reporter,creator,created,updated,project";
+    "summary,status,issuetype,reporter,creator,created,updated,project,labels";
 
 /// Validates and canonicalizes an Atlassian Cloud ID UUID (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`,
 /// canonical lowercase hex with hyphens, 36 characters).
@@ -282,6 +282,7 @@ pub struct ListedIssue {
     pub project_key: String,
     pub project_type_key: Option<String>,
     pub issue_type: String,
+    pub labels: Vec<String>,
     pub title: String,
     pub current_status: String,
     pub created_at: Option<DateTime<Utc>>,
@@ -356,6 +357,8 @@ struct RawIssueFields {
     issuetype: Option<RawNamed>,
     #[serde(default)]
     project: Option<RawProject>,
+    #[serde(default)]
+    labels: Option<Vec<String>>,
     #[serde(default)]
     reporter: Option<RawUser>,
     #[serde(default)]
@@ -968,6 +971,15 @@ impl JiraClient {
                     .reporter
                     .and_then(RawUser::into_actor)
                     .or_else(|| fields.creator.and_then(RawUser::into_actor));
+                let labels: Vec<String> = fields
+                    .labels
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|value| value.trim().to_owned())
+                    .filter(|value| !value.is_empty())
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .collect();
 
                 by_id.insert(
                     issue_id.clone(),
@@ -977,6 +989,7 @@ impl JiraClient {
                         project_key,
                         project_type_key,
                         issue_type,
+                        labels,
                         title,
                         current_status,
                         created_at,

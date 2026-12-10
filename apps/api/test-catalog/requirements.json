@@ -13712,12 +13712,51 @@
       ]
     },
     {
+      "rule": "jira.access-request-approvals",
+      "source": {
+        "file": "tests-jira.json",
+        "test": "jira-access-request-approvals"
+      },
+      "review": "Directly evidences that each sampled access request in Jira Cloud and Jira Service Management received an independent approval by someone other than the requester before reaching an operator-configured access-granted status (SOC 2 CC6.2; ISO 27001 A.5.18; NIS2 CIR-11.2.2; DORA RTS-1774-ART-21, RTS-1774-ART-33). Intentionally excludes change-management requirements (CC8.1, A.5.3, A.8.32, CIR-1.2.5, CIR-6.4.1, RTS-1774-ART-17, RTS-1774-ART-38) which are evidenced separately by jira.change-and-access-approvals, and omits CC6.3, A.5.16, ART-32, Essential Eight, and US framework packs because access-request approval tickets do not verify role-based least-privilege definitions, access revocation, or identity lifecycle management.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "jira.change-and-access-approvals",
       "source": {
         "file": "tests-jira.json",
         "test": "jira-change-and-access-approvals"
       },
-      "review": "Directly evidences that each sampled change request in Jira Cloud and Jira Service Management received an independent approval by someone other than the requester before reaching an implemented status (SOC 2 CC8.1; ISO 27001 A.5.3, A.8.32; NIS2 CIR-1.2.5, CIR-6.4.1; DORA RTS-1774-ART-17, RTS-1774-ART-38). Intentionally excludes access-provisioning requirements (CC6.2, A.5.18, CIR-11.2.2, RTS-1774-ART-21, RTS-1774-ART-33) because ticket approval and implementation timestamps do not prove access was approved before provisioning in an identity provider or target system, and omits CC5.1, CC5.2, CC6.3, A.5.16, and US framework packs because the check does not evaluate COSO governance selection, role-based least-privilege definitions, access revocation, or identity lifecycle management.",
+      "review": "Directly evidences that each sampled change request in Jira Cloud and Jira Service Management received an independent approval by someone other than the requester before reaching an implemented status, or timely retrospective approval for a labeled emergency change (SOC 2 CC8.1; ISO 27001 A.5.3, A.8.32; NIS2 CIR-1.2.5, CIR-6.4.1; DORA RTS-1774-ART-17, RTS-1774-ART-38). Intentionally excludes access-provisioning requirements (CC6.2, A.5.18, CIR-11.2.2, RTS-1774-ART-21, RTS-1774-ART-33), which are evidenced separately by jira.access-request-approvals using its own access-request ticket filter, and omits CC5.1, CC5.2, CC6.3, A.5.16, and US framework packs because the check does not evaluate COSO governance selection, role-based least-privilege definitions, access revocation, or identity lifecycle management.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -14243,12 +14282,51 @@
       ]
     },
     {
+      "rule": "linear.access-request-approvals",
+      "source": {
+        "file": "tests-linear.json",
+        "test": "linear-access-request-approvals"
+      },
+      "review": "Directly evidences that each sampled access request in Linear received an independent workflow state transition into an operator-configured approved state by someone other than the issue creator before reaching an access-granted state (SOC 2 CC6.2; ISO 27001 A.5.18; NIS2 CIR-11.2.2; DORA RTS-1774-ART-21, RTS-1774-ART-33). Intentionally excludes change-management requirements (CC8.1, A.5.3, A.8.32, CIR-1.2.5, CIR-6.4.1, RTS-1774-ART-17, RTS-1774-ART-38) which are evidenced separately by linear.change-and-access-approvals, and omits CC6.3, A.5.16, ART-32, Essential Eight, and US framework packs because access-request approval tickets do not verify role-based least-privilege definitions, access revocation, or identity lifecycle management.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "linear.change-and-access-approvals",
       "source": {
         "file": "tests-linear.json",
         "test": "linear-change-and-access-approvals"
       },
-      "review": "Directly evidences that each sampled change request in Linear received an independent workflow state transition into an operator-configured approved state by someone other than the issue creator before reaching an implemented state (SOC 2 CC8.1; ISO 27001 A.5.3, A.8.32; NIS2 CIR-1.2.5, CIR-6.4.1; DORA RTS-1774-ART-17, RTS-1774-ART-38). Intentionally excludes access-provisioning requirements (CC6.2, A.5.18, CIR-11.2.2, RTS-1774-ART-21, RTS-1774-ART-33) because ticket approval and implementation timestamps do not prove access was approved before provisioning in an identity provider or target system, and omits CC5.1, CC5.2, CC6.3, A.5.16, and US framework packs because the check does not evaluate COSO governance selection, role-based least-privilege definitions, access revocation, or identity lifecycle management.",
+      "review": "Directly evidences that each sampled change request in Linear received an independent workflow state transition into an operator-configured approved state by someone other than the issue creator before reaching an implemented state, or timely retrospective approval for a labeled emergency change (SOC 2 CC8.1; ISO 27001 A.5.3, A.8.32; NIS2 CIR-1.2.5, CIR-6.4.1; DORA RTS-1774-ART-17, RTS-1774-ART-38). Intentionally excludes access-provisioning requirements (CC6.2, A.5.18, CIR-11.2.2, RTS-1774-ART-21, RTS-1774-ART-33), which are evidenced separately by linear.access-request-approvals using its own access-request ticket filter, and omits CC5.1, CC5.2, CC6.3, A.5.16, and US framework packs because the check does not evaluate COSO governance selection, role-based least-privilege definitions, access revocation, or identity lifecycle management.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",

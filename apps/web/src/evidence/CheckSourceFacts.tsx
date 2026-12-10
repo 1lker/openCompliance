@@ -23,15 +23,25 @@ const reasons: Record<CheckSource["coverageReasons"][number], string> = {
   out_of_licence: "out of licence",
   unconfirmed_roster: "undecided roster difference",
   setting_not_set: "test setting not set",
+  overlapping_settings: "overlapping test settings",
 };
 
 const settingListFormat = new Intl.ListFormat("en", { type: "conjunction" });
 
-function formatReason(reason: CheckSource["coverageReasons"][number], unsetSettings?: readonly string[]): string {
+function formatReason(
+  reason: CheckSource["coverageReasons"][number],
+  unsetSettings?: readonly string[],
+  overlappingSettings?: readonly string[],
+): string {
   if (reason === "setting_not_set" && unsetSettings && unsetSettings.length > 0) {
     return unsetSettings.length === 1
       ? `${unsetSettings[0]} is not set`
       : `${settingListFormat.format(unsetSettings)} are not set`;
+  }
+  if (reason === "overlapping_settings" && overlappingSettings && overlappingSettings.length > 0) {
+    return overlappingSettings.length === 1
+      ? `${overlappingSettings[0]} has overlapping values`
+      : `${settingListFormat.format(overlappingSettings)} overlap`;
   }
   return reasons[reason];
 }
@@ -139,12 +149,15 @@ export function CheckSourceFacts({ check, access }: { check: Check; access?: Wor
     </MetadataListItem>
   );
   if (!source) return location;
-  const gaps = source.coverageReasons.map((reason) => formatReason(reason, source.unsetSettings)).join(", ");
+  const gaps = source.coverageReasons
+    .map((reason) => formatReason(reason, source.unsetSettings, source.overlappingSettings))
+    .join(", ");
+  const hasSettingsGap = (source.coverageReasons.includes("setting_not_set") && (source.unsetSettings?.length ?? 0) > 0)
+    || (source.coverageReasons.includes("overlapping_settings") && (source.overlappingSettings?.length ?? 0) > 0);
   const settingsHref = access
     && changesSettings(access)
-    && source.coverageReasons.includes("setting_not_set")
+    && hasSettingsGap
     && source.ruleId
-    && (source.unsetSettings?.length ?? 0) > 0
     ? testRecordHref(source.ruleId, "settings")
     : undefined;
   return (

@@ -197,6 +197,8 @@ pub enum CoverageReason {
     UnconfirmedRoster,
     /// A test setting the verdict depends on is not set.
     SettingNotSet,
+    /// Two or more test settings overlap, so the verdict cannot be decided.
+    OverlappingSettings,
 }
 
 impl CoverageReason {
@@ -209,13 +211,17 @@ impl CoverageReason {
             Self::OutOfLicence => "out_of_licence",
             Self::UnconfirmedRoster => "unconfirmed_roster",
             Self::SettingNotSet => "setting_not_set",
+            Self::OverlappingSettings => "overlapping_settings",
         }
     }
 
     /// Whether this reason reflects a provider or connection gap (and therefore may degrade
     /// connection health), as opposed to an operator configuration or roster decision.
     pub fn is_connection_gap(self) -> bool {
-        !matches!(self, Self::UnconfirmedRoster | Self::SettingNotSet)
+        !matches!(
+            self,
+            Self::UnconfirmedRoster | Self::SettingNotSet | Self::OverlappingSettings
+        )
     }
 
     /// The inverse of [`Self::as_str`].
@@ -250,6 +256,37 @@ THEN ARRAY(
          WITH ORDINALITY AS blocking(key, ord)
     WHERE NULLIF(blocking.key, '') IS NOT NULL
     ORDER BY blocking.ord
+)
+ELSE ARRAY[]::text[]
+END";
+
+/// SQL expression returning the labels of the overlapping settings recorded at run time in
+/// `record.record->'overlappingSettings'` (resolved against `record.record->'settings'` labels
+/// when present) for a `connector_check_records` alias named `record` whose `coverage_reasons`
+/// contains `'overlapping_settings'`.
+pub const OVERLAPPING_SETTINGS_SQL: &str =
+    "CASE WHEN 'overlapping_settings' = ANY(record.coverage_reasons)
+    AND jsonb_typeof(record.record->'overlappingSettings') = 'array'
+THEN ARRAY(
+    SELECT COALESCE(
+        (
+            SELECT setting->>'label'
+            FROM jsonb_array_elements(
+                CASE WHEN jsonb_typeof(record.record->'settings') = 'array'
+                     THEN record.record->'settings'
+                     ELSE '[]'::jsonb
+                END
+            ) AS setting
+            WHERE setting->>'key' = overlapping.key
+              AND NULLIF(setting->>'label', '') IS NOT NULL
+            LIMIT 1
+        ),
+        overlapping.key
+    )
+    FROM jsonb_array_elements_text(record.record->'overlappingSettings')
+         WITH ORDINALITY AS overlapping(key, ord)
+    WHERE NULLIF(overlapping.key, '') IS NOT NULL
+    ORDER BY overlapping.ord
 )
 ELSE ARRAY[]::text[]
 END";
@@ -326,6 +363,23 @@ impl Coverage {
         }
         self
     }
+
+    /// Removes `CoverageReason::OverlappingSettings` when a check settled to a decided outcome
+    /// (such as `Outcome::Failed`), restoring `CoverageState::Complete` if no other reason
+    /// remains.
+    pub fn without_overlapping_settings(mut self) -> Self {
+        if let Some(pos) = self
+            .reasons
+            .iter()
+            .position(|reason| *reason == CoverageReason::OverlappingSettings)
+        {
+            self.reasons.remove(pos);
+            if self.reasons.is_empty() {
+                self.state = CoverageState::Complete;
+            }
+        }
+        self
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -393,6 +447,12 @@ pub struct CheckResult {
     /// is recorded. Written once at run time so historical runs never depend on live settings.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     blocking_settings: Vec<String>,
+    /// Setting parameter keys (for `RuleParameters` rules) or display labels (for rules
+    /// without recorded `settings`) whose overlapping values blocked this run's verdict when
+    /// `overlapping_settings` is recorded. Written once at run time so historical runs never
+    /// depend on live settings.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    overlapping_settings: Vec<String>,
     /// What the rule judged, in the shape its replay judges again with the recorded settings.
     #[serde(skip_serializing_if = "Option::is_none")]
     judged: Option<serde_json::Value>,
@@ -414,7 +474,10 @@ impl CheckResult {
         observations.dedup();
         let outcome = settle(&collection.coverage, evaluated);
         if outcome != Outcome::InsufficientEvidence {
-            collection.coverage = collection.coverage.without_setting_not_set();
+            collection.coverage = collection
+                .coverage
+                .without_setting_not_set()
+                .without_overlapping_settings();
         }
         Self {
             outcome,
@@ -422,6 +485,7 @@ impl CheckResult {
             observations,
             settings: Vec::new(),
             blocking_settings: Vec::new(),
+            overlapping_settings: Vec::new(),
             judged: None,
             description,
         }
@@ -482,6 +546,36 @@ impl CheckResult {
 
     pub fn blocking_settings(&self) -> &[String] {
         &self.blocking_settings
+    }
+
+    /// Records the setting parameter keys (or display labels for rules without recorded
+    /// `settings`) whose overlapping values blocked this run's verdict. Ignored unless the
+    /// settled result is `Outcome::InsufficientEvidence` carrying
+    /// `CoverageReason::OverlappingSettings`.
+    pub fn with_overlapping_settings<I, S>(mut self, keys: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        if self.outcome == Outcome::InsufficientEvidence
+            && self
+                .collection
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::OverlappingSettings)
+        {
+            for key in keys {
+                let key = key.into();
+                if !key.is_empty() && !self.overlapping_settings.contains(&key) {
+                    self.overlapping_settings.push(key);
+                }
+            }
+        }
+        self
+    }
+
+    pub fn overlapping_settings(&self) -> &[String] {
+        &self.overlapping_settings
     }
 
     /// The same result as insufficient evidence, with `observations` saying what it waits for:
@@ -626,6 +720,15 @@ mod tests {
                 .complete_for_connection()
         );
         assert!(
+            Coverage::complete()
+                .and(true, CoverageReason::OverlappingSettings)
+                .complete_for_connection()
+        );
+        assert!(
+            Coverage::interrupted(false, CoverageReason::OverlappingSettings)
+                .complete_for_connection()
+        );
+        assert!(
             Coverage::interrupted(false, CoverageReason::SettingNotSet).complete_for_connection()
         );
         assert!(
@@ -641,6 +744,12 @@ mod tests {
         assert!(
             !Coverage::complete()
                 .and(true, CoverageReason::SettingNotSet)
+                .and(true, CoverageReason::MissingPermission)
+                .complete_for_connection()
+        );
+        assert!(
+            !Coverage::complete()
+                .and(true, CoverageReason::OverlappingSettings)
                 .and(true, CoverageReason::MissingPermission)
                 .complete_for_connection()
         );
@@ -792,5 +901,90 @@ mod tests {
             undecided_first.check_id().unwrap(),
             undecided_last.check_id().unwrap()
         );
+    }
+
+    #[test]
+    fn overlapping_settings_strip_on_failed_and_stay_order_independent() {
+        let overlap = || Coverage::complete().and(true, CoverageReason::OverlappingSettings);
+
+        let failed = CheckResult::new(
+            test_collection(overlap()),
+            Outcome::Failed,
+            Vec::new(),
+            "Failed with overlapping settings".to_owned(),
+        )
+        .with_overlapping_settings(["approved_statuses", "implemented_statuses"]);
+        assert_eq!(failed.outcome(), Outcome::Failed);
+        assert_eq!(
+            failed.collection().coverage.state(),
+            CoverageState::Complete
+        );
+        assert!(failed.collection().coverage.reasons().is_empty());
+        assert!(failed.overlapping_settings().is_empty());
+        assert!(
+            failed
+                .document()
+                .unwrap()
+                .get("overlappingSettings")
+                .is_none()
+        );
+
+        let setting_not_set = Coverage::complete().and(true, CoverageReason::SettingNotSet);
+        let wrong_reason = CheckResult::new(
+            test_collection(setting_not_set),
+            Outcome::InsufficientEvidence,
+            Vec::new(),
+            "Insufficient without overlapping_settings".to_owned(),
+        )
+        .with_overlapping_settings(["approved_statuses", "implemented_statuses"]);
+        assert!(wrong_reason.overlapping_settings().is_empty());
+        assert!(
+            wrong_reason
+                .document()
+                .unwrap()
+                .get("overlappingSettings")
+                .is_none()
+        );
+
+        let settings = Settings::defaults(&[DAYS]);
+        let judged = json!({"oldestDays": 10});
+        let both = Coverage::complete()
+            .and(true, CoverageReason::SettingNotSet)
+            .and(true, CoverageReason::OverlappingSettings);
+        let base = || {
+            CheckResult::new(
+                test_collection(both.clone()),
+                Outcome::InsufficientEvidence,
+                Vec::new(),
+                "Unset and overlapping".to_owned(),
+            )
+        };
+        let order_a = base()
+            .with_blocking_settings([DAYS.key])
+            .with_overlapping_settings([
+                "",
+                "approved_statuses",
+                "implemented_statuses",
+                "approved_statuses",
+            ])
+            .with_settings(settings.clone())
+            .with_judged(judged.clone());
+        let order_b = base()
+            .with_settings(settings)
+            .with_judged(judged)
+            .with_overlapping_settings(["approved_statuses", "implemented_statuses"])
+            .with_blocking_settings([DAYS.key]);
+
+        assert_eq!(order_a.blocking_settings(), [DAYS.key]);
+        assert_eq!(
+            order_a.overlapping_settings(),
+            ["approved_statuses", "implemented_statuses"]
+        );
+        assert_eq!(
+            order_a.document().unwrap()["overlappingSettings"],
+            json!(["approved_statuses", "implemented_statuses"])
+        );
+        assert_eq!(order_a.document().unwrap(), order_b.document().unwrap());
+        assert_eq!(order_a.check_id().unwrap(), order_b.check_id().unwrap());
     }
 }

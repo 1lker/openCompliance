@@ -68412,6 +68412,13 @@
               }
             ]
           },
+          "overlappingSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of test settings recorded as overlapping when `overlapping_settings` is among the\ncoverage reasons."
+          },
           "provider": {
             "$ref": "#/components/schemas/ConnectorProvider"
           },
@@ -69484,7 +69491,8 @@
           "source_unavailable",
           "out_of_licence",
           "unconfirmed_roster",
-          "setting_not_set"
+          "setting_not_set",
+          "overlapping_settings"
         ]
       },
       "ConnectorCoverageView": {
@@ -69758,6 +69766,13 @@
           "kind": {
             "$ref": "#/components/schemas/ConnectorCoverageViewScopeKind",
             "description": "What kind of scope this is."
+          },
+          "overlappingSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of test settings recorded as overlapping when `overlapping_settings` is among\n`reasons`."
           },
           "reasons": {
             "type": "array",
@@ -96548,6 +96563,88 @@
         },
         "additionalProperties": false
       },
+      "JiraAccessParameters": {
+        "type": "object",
+        "description": "Normalized operator parameters for the separate Jira Cloud access-request approval rule\n(`jira.access-request-approvals`).",
+        "required": [
+          "projectKeys",
+          "issueTypes",
+          "approvedStatuses",
+          "grantedStatuses",
+          "lookbackDays"
+        ],
+        "properties": {
+          "approvedStatuses": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "grantedStatuses": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "issueTypes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "lookbackDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "projectKeys": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "JiraAccessRequestRun": {
+        "type": "object",
+        "description": "Result of the separate Jira Cloud access-request approval check recorded during one run.",
+        "required": [
+          "outcome",
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/JiraAssessment"
+          },
+          "checkId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Contract check ID for `jira.access-request-approvals`; null only on legacy runs stored\nbefore separate access-request checks existed."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/JiraOutcome"
+          }
+        }
+      },
       "JiraActor": {
         "type": "object",
         "description": "An Atlassian user account identity (immutable `accountId` plus display name).",
@@ -96599,6 +96696,12 @@
             "format": "int32",
             "minimum": 0
           },
+          "approvedAfterGrant": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sampled access requests approved by an independent approver only after access was granted.",
+            "minimum": 0
+          },
           "approvedAfterImplementation": {
             "type": "integer",
             "format": "int32",
@@ -96613,6 +96716,12 @@
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
           },
+          "emergencyPending": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sampled emergency tickets still inside their retrospective approval window.",
+            "minimum": 0
+          },
           "issueLinkingDisabled": {
             "type": "boolean",
             "description": "True when Jira Cloud returned HTTP 403 on `/remotelink` because global Issue Linking is\ndisabled on the site."
@@ -96626,6 +96735,12 @@
           },
           "outcome": {
             "$ref": "#/components/schemas/JiraOutcome"
+          },
+          "retrospectivelyApproved": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sampled emergency tickets that passed only through retrospective approval.",
+            "minimum": 0
           },
           "sampledTickets": {
             "type": "integer",
@@ -96642,6 +96757,13 @@
             "items": {
               "$ref": "#/components/schemas/JiraTicketResult"
             }
+          },
+          "ticketsRetrospectivelyApproved": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sorted keys of sampled emergency tickets that passed only through retrospective approval."
           },
           "ticketsWithoutApproval": {
             "type": "array",
@@ -96686,11 +96808,16 @@
           "running",
           "scopes",
           "parameters",
+          "accessRequestParameters",
           "latestRun"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "accessRequestParameters": {
+            "$ref": "#/components/schemas/JiraAccessParameters",
+            "description": "Current operator parameters resolved from the access-request approval test's settings; null\nwhere unset."
           },
           "authMode": {
             "oneOf": [
@@ -96741,7 +96868,7 @@
           },
           "parameters": {
             "$ref": "#/components/schemas/JiraParameters",
-            "description": "Current operator parameters resolved from the test's settings; null where unset."
+            "description": "Current operator parameters resolved from the change-approval test's settings; null where\nunset."
           },
           "running": {
             "type": "boolean",
@@ -96826,7 +96953,9 @@
           "issueTypes",
           "approvedStatuses",
           "implementedStatuses",
-          "lookbackDays"
+          "lookbackDays",
+          "emergencyLabel",
+          "retrospectiveApprovalDays"
         ],
         "properties": {
           "approvedStatuses": {
@@ -96838,6 +96967,13 @@
               "type": "string"
             },
             "description": "Normalized lowercase approved workflow statuses for non-Service Management projects\n(`None` while unset; must be disjoint from `implemented_statuses`)."
+          },
+          "emergencyLabel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Normalized lowercase Jira issue label marking an emergency change eligible for\nretrospective approval (`None` while unset)."
           },
           "implementedStatuses": {
             "type": [
@@ -96877,6 +97013,15 @@
               "type": "string"
             },
             "description": "Normalized lowercase Jira project keys (`None` while unset)."
+          },
+          "retrospectiveApprovalDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Whole days after implementation in which a labeled emergency ticket must receive\nindependent retrospective approval (`0..=65535`); null while unset.",
+            "minimum": 0
           }
         },
         "additionalProperties": false
@@ -96890,9 +97035,21 @@
           "outcome",
           "failure",
           "checkId",
-          "assessment"
+          "assessment",
+          "accessRequests"
         ],
         "properties": {
+          "accessRequests": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JiraAccessRequestRun",
+                "description": "Result of the separate access-request approval check (`jira.access-request-approvals`), or\nnull on legacy runs stored before separate access-request checks existed."
+              }
+            ]
+          },
           "assessment": {
             "$ref": "#/components/schemas/JiraAssessment"
           },
@@ -97064,6 +97221,8 @@
           "approver",
           "approvalAt",
           "implementedAt",
+          "emergencyLabelMatched",
+          "retrospectiveDeadline",
           "transitions",
           "linkedPullRequests",
           "standing",
@@ -97100,6 +97259,13 @@
           "currentStatus": {
             "type": "string"
           },
+          "emergencyLabelMatched": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Configured emergency label matched on this ticket, if any."
+          },
           "implementedAt": {
             "type": [
               "string",
@@ -97115,6 +97281,12 @@
           },
           "key": {
             "type": "string"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "linkedPullRequests": {
             "type": "array",
@@ -97138,6 +97310,14 @@
               }
             ]
           },
+          "retrospectiveDeadline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Retrospective approval deadline applied to this emergency ticket, if any."
+          },
           "standing": {
             "$ref": "#/components/schemas/JiraTicketStanding"
           },
@@ -97158,9 +97338,12 @@
         "description": "What the rule established for one sampled ticket.",
         "enum": [
           "approved",
+          "retrospectively_approved",
           "self_approved",
           "unapproved",
           "approved_after_implementation",
+          "approved_after_grant",
+          "emergency_approval_pending",
           "approval_record_unavailable",
           "unreadable_history",
           "unreadable_approval",
@@ -99992,6 +100175,88 @@
           }
         }
       },
+      "LinearAccessParameters": {
+        "type": "object",
+        "description": "Normalized operator parameters for the separate Linear access-request approval rule\n(`linear.access-request-approvals`).",
+        "required": [
+          "teamKeys",
+          "ticketLabels",
+          "approvedStates",
+          "grantedStates",
+          "lookbackDays"
+        ],
+        "properties": {
+          "approvedStates": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "grantedStates": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "lookbackDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "teamKeys": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "ticketLabels": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "LinearAccessRequestRun": {
+        "type": "object",
+        "description": "Result of the separate Linear access-request approval check recorded during one run.",
+        "required": [
+          "outcome",
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/LinearAssessment"
+          },
+          "checkId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Contract check ID for `linear.access-request-approvals`; null only on legacy runs stored\nbefore separate access-request checks existed."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/LinearOutcome"
+          }
+        }
+      },
       "LinearActor": {
         "type": "object",
         "description": "A Linear user account identity (immutable `id` plus display `name`; email is never stored).",
@@ -100035,6 +100300,12 @@
             "format": "int32",
             "minimum": 0
           },
+          "approvedAfterGrant": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sampled access requests approved by an independent actor only after access was granted.",
+            "minimum": 0
+          },
           "approvedAfterImplementation": {
             "type": "integer",
             "format": "int32",
@@ -100049,6 +100320,12 @@
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
           },
+          "emergencyPending": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sampled emergency issues still inside their retrospective approval window.",
+            "minimum": 0
+          },
           "missingParameters": {
             "type": "array",
             "items": {
@@ -100058,6 +100335,12 @@
           },
           "outcome": {
             "$ref": "#/components/schemas/LinearOutcome"
+          },
+          "retrospectivelyApproved": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sampled emergency issues that passed only through retrospective approval.",
+            "minimum": 0
           },
           "sampledTickets": {
             "type": "integer",
@@ -100074,6 +100357,13 @@
             "items": {
               "$ref": "#/components/schemas/LinearTicketResult"
             }
+          },
+          "ticketsRetrospectivelyApproved": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sorted identifiers of sampled emergency issues that passed only through retrospective\napproval."
           },
           "ticketsWithoutApproval": {
             "type": "array",
@@ -100095,12 +100385,22 @@
         },
         "additionalProperties": false
       },
+      "LinearAuthMode": {
+        "type": "string",
+        "description": "Which server-side credential mode authenticates Linear GraphQL API calls.",
+        "enum": [
+          "token_file",
+          "oauth_app"
+        ]
+      },
       "LinearConnection": {
         "type": "object",
         "required": [
           "access",
           "configured",
           "organization",
+          "authMode",
+          "credentialSource",
           "health",
           "disconnected",
           "schedule",
@@ -100108,15 +100408,38 @@
           "running",
           "scopes",
           "parameters",
+          "accessRequestParameters",
           "latestRun"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
           },
+          "accessRequestParameters": {
+            "$ref": "#/components/schemas/LinearAccessParameters",
+            "description": "Current operator parameters resolved from the access-request approval test's settings; null\nwhere unset."
+          },
+          "authMode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LinearAuthMode",
+                "description": "Server-side authentication mode (`token_file` or `oauth_app`); null while unconfigured."
+              }
+            ]
+          },
           "configured": {
             "type": "boolean",
             "description": "Whether this workspace has a Linear organization connected in deployment settings."
+          },
+          "credentialSource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Static display hint describing the authentication mode; never a raw host filesystem path\nor secret value."
           },
           "disconnected": {
             "type": "boolean",
@@ -100152,7 +100475,7 @@
           },
           "parameters": {
             "$ref": "#/components/schemas/LinearParameters",
-            "description": "Current operator parameters resolved from the test's settings; null where unset."
+            "description": "Current operator parameters resolved from the change-approval test's settings; null where\nunset."
           },
           "running": {
             "type": "boolean",
@@ -100230,7 +100553,9 @@
           "ticketLabels",
           "approvedStates",
           "implementedStates",
-          "lookbackDays"
+          "lookbackDays",
+          "emergencyLabel",
+          "retrospectiveApprovalDays"
         ],
         "properties": {
           "approvedStates": {
@@ -100242,6 +100567,13 @@
               "type": "string"
             },
             "description": "Normalized lowercase approved workflow states (`None` while unset)."
+          },
+          "emergencyLabel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Normalized lowercase Linear issue label marking an emergency change eligible for\nretrospective approval (`None` while unset)."
           },
           "implementedStates": {
             "type": [
@@ -100260,6 +100592,15 @@
             ],
             "format": "int32",
             "description": "Audit period in positive whole days (`1..=65535`); null while unset.",
+            "minimum": 0
+          },
+          "retrospectiveApprovalDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Whole days after implementation in which a labeled emergency issue must receive independent\nretrospective approval (`0..=65535`); null while unset.",
             "minimum": 0
           },
           "teamKeys": {
@@ -100294,9 +100635,21 @@
           "outcome",
           "failure",
           "checkId",
-          "assessment"
+          "assessment",
+          "accessRequests"
         ],
         "properties": {
+          "accessRequests": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LinearAccessRequestRun",
+                "description": "Result of the separate access-request approval check (`linear.access-request-approvals`),\nor null on legacy runs stored before separate access-request checks existed."
+              }
+            ]
+          },
           "assessment": {
             "$ref": "#/components/schemas/LinearAssessment"
           },
@@ -100467,6 +100820,8 @@
           "approver",
           "approvalAt",
           "implementedAt",
+          "emergencyLabelMatched",
+          "retrospectiveDeadline",
           "transitions",
           "linkedPullRequests",
           "standing",
@@ -100492,6 +100847,13 @@
           },
           "currentState": {
             "type": "string"
+          },
+          "emergencyLabelMatched": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Configured emergency label matched on this issue, if any."
           },
           "identifier": {
             "type": "string"
@@ -100531,6 +100893,14 @@
               }
             ]
           },
+          "retrospectiveDeadline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Retrospective approval deadline applied to this emergency issue, if any."
+          },
           "standing": {
             "$ref": "#/components/schemas/LinearTicketStanding"
           },
@@ -100554,12 +100924,16 @@
         "description": "What the rule established for one sampled Linear issue.",
         "enum": [
           "approved",
+          "retrospectively_approved",
           "self_approved",
           "unapproved",
           "approved_after_implementation",
+          "approved_after_grant",
+          "emergency_approval_pending",
           "unreadable_history",
           "missing_requester",
-          "approver_identity_missing"
+          "approver_identity_missing",
+          "setting_not_set"
         ]
       },
       "LinkItemDocument": {
@@ -131112,6 +131486,13 @@
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
           },
+          "overlappingSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of test settings recorded as overlapping when `overlapping_settings` is among the\ncoverage reasons."
+          },
           "pullRequest": {
             "type": [
               "integer",
@@ -131190,6 +131571,13 @@
             ],
             "format": "date-time",
             "description": "The most recent run that read its full scope, whatever its outcome."
+          },
+          "overlappingSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of test settings recorded as overlapping when `overlapping_settings` is among the\ncoverage reasons."
           },
           "result": {
             "$ref": "#/components/schemas/CheckStatus"

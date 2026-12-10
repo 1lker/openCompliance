@@ -203,8 +203,8 @@ pub(super) struct Configured {
     datadog_decided: bool,
     knowbe4_decided: bool,
     onepassword_decided: BTreeSet<&'static str>,
-    jira_decided: bool,
-    linear_decided: bool,
+    jira_decided: BTreeSet<&'static str>,
+    linear_decided: BTreeSet<&'static str>,
     snyk_decided: BTreeSet<&'static str>,
     sending_domains: BTreeSet<String>,
     parked_domains: BTreeSet<String>,
@@ -562,11 +562,11 @@ impl Configured {
             ),
         ));
         // Jira Cloud reads the deployment's Atlassian Cloud ID. Keeping that target in scope
-        // preserves unread scopes, partial reasons, unset settings, and earlier complete run times
-        // while `jira_decided` keeps the test uncovered unless the latest run replays to a
-        // decided outcome under current settings.
+        // preserves unread scopes, partial reasons, unset/overlapping settings, and earlier
+        // complete run times while `jira_decided` keeps each Jira test uncovered unless the latest
+        // run replays to a decided outcome under that test's current settings.
         let mut jira_scopes = BTreeSet::new();
-        let mut jira_decided = false;
+        let mut jira_decided = BTreeSet::new();
         if let Some(config) = jira::routes::configured_for(&platforms.jira, workspace) {
             let target_id = config.cloud_id().to_owned();
             names.insert(
@@ -578,18 +578,21 @@ impl Configured {
                 config.target_name(),
             );
             jira_scopes.insert(target_id);
-            let settings = test_settings::resolve(connection, workspace, &jira::PARAMETERS).await?;
-            jira_decided =
-                jira::latest_run_decided(connection, workspace, config.cloud_id(), &settings)
-                    .await?;
+            for rule in jira::RULES {
+                if jira::rule_scope_decided(connection, workspace, config.cloud_id(), rule.id)
+                    .await?
+                {
+                    jira_decided.insert(rule.id);
+                }
+            }
         }
         listed.push((Provider::Jira, Listed::Only(jira_scopes)));
         // Linear reads the deployment's organization slug. Keeping that target in scope preserves
-        // unread scopes, partial reasons, unset settings, and earlier complete run times while
-        // `linear_decided` keeps the test uncovered unless the latest run replays to a decided
-        // outcome under current settings.
+        // unread scopes, partial reasons, unset/overlapping settings, and earlier complete run
+        // times while `linear_decided` keeps each Linear test uncovered unless the latest run
+        // replays to a decided outcome under that test's current settings.
         let mut linear_scopes = BTreeSet::new();
-        let mut linear_decided = false;
+        let mut linear_decided = BTreeSet::new();
         if let Some(config) = linear::routes::configured_for(&platforms.linear, workspace) {
             let target_id = config.organization().to_owned();
             names.insert(
@@ -601,11 +604,13 @@ impl Configured {
                 config.target_name(),
             );
             linear_scopes.insert(target_id);
-            let settings =
-                test_settings::resolve(connection, workspace, &linear::PARAMETERS).await?;
-            linear_decided =
-                linear::latest_run_decided(connection, workspace, config.organization(), &settings)
-                    .await?;
+            for rule in linear::RULES {
+                if linear::rule_scope_decided(connection, workspace, config.organization(), rule.id)
+                    .await?
+                {
+                    linear_decided.insert(rule.id);
+                }
+            }
         }
         listed.push((Provider::Linear, Listed::Only(linear_scopes)));
         // Snyk reads accessible organizations in the deployment's configured regional scope
@@ -863,8 +868,8 @@ impl Configured {
             Provider::Datadog => self.datadog_decided,
             Provider::Knowbe4 => self.knowbe4_decided,
             Provider::Onepassword => self.onepassword_decided.contains(rule_id),
-            Provider::Jira => self.jira_decided,
-            Provider::Linear => self.linear_decided,
+            Provider::Jira => self.jira_decided.contains(rule_id),
+            Provider::Linear => self.linear_decided.contains(rule_id),
             Provider::Snyk => self.snyk_decided.contains(rule_id),
             _ => true,
         }

@@ -8,7 +8,11 @@ import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
+import {
+  hasCompleteCollection,
+  resolveRunOverlappingSettings,
+  resolveRunUnsetSettings,
+} from "../connectors/runCoverage";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -42,10 +46,11 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import LinearAccessRegion from "./LinearAccessRegion";
-import LinearNotice, { PARAMETER_LABELS, type DataFailure } from "./LinearNotice";
-import LinearTicketsRegion from "./LinearTicketsRegion";
+import LinearNotice, { ACCESS_PARAMETER_LABELS, PARAMETER_LABELS, type DataFailure } from "./LinearNotice";
+import LinearTicketsRegion, { approvalSummary, LinearAccessRequestsRegion } from "./LinearTicketsRegion";
 import { linearConnectionKeys, linearConnectionQuery, linearTestsQuery } from "./queries";
 import {
+  LINEAR_ACCESS_RULE_ID,
   LINEAR_RULE_ID,
   runLinearCheck,
   scheduleLinearCheck,
@@ -67,7 +72,11 @@ type CatalogLoadState = "loading" | "error" | "ready";
 const SHIPPED_TESTS = [
   {
     ruleId: LINEAR_RULE_ID,
-    title: "Linear change and access request approvals",
+    title: "Linear change approvals",
+  },
+  {
+    ruleId: LINEAR_ACCESS_RULE_ID,
+    title: "Linear access request approvals",
   },
 ] as const;
 
@@ -80,6 +89,7 @@ type LinearTestRow = {
   coverage: Coverage | null;
   coverageReasons: CoverageReason[];
   unsetSettings?: readonly string[];
+  overlappingSettings?: readonly string[];
   checkedAt: string | null;
   checkId: string | null;
 };
@@ -117,37 +127,60 @@ function buildTestRows(
     const entry = byId.get(ruleId);
     const scope = latestScope(entry, connection.organization);
     const run = connection.latestRun;
-    const isApprovalRule = ruleId === LINEAR_RULE_ID;
-    const summary = isApprovalRule
+    const runCheck = !run
+      ? null
+      : ruleId === LINEAR_RULE_ID
+        ? {
+          assessment: run.assessment,
+          checkId: run.checkId || null,
+          overlappingKeys: ["approved_states", "implemented_states"] as const,
+          parameterLabels: PARAMETER_LABELS,
+        }
+        : ruleId === LINEAR_ACCESS_RULE_ID && run.accessRequests
+          ? {
+            assessment: run.accessRequests.assessment,
+            checkId: run.accessRequests.checkId || null,
+            overlappingKeys: ["approved_states", "granted_states"] as const,
+            parameterLabels: ACCESS_PARAMETER_LABELS,
+          }
+          : null;
+    const summary = runCheck
       && run
       && run.failure === null
-      && hasCompleteCollection(run.assessment)
-      && run.assessment.sampledTickets > 0
-      ? `${run.assessment.approved} of ${run.assessment.sampledTickets} approved`
+      && hasCompleteCollection(runCheck.assessment)
+      && runCheck.assessment.sampledTickets > 0
+      ? approvalSummary(runCheck.assessment)
       : null;
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
-    if (isApprovalRule && run && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
+    if (run && runCheck && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
       const scopeMatchesRun = scope !== undefined
-        && ((run.checkId !== "" && scope.checkId === run.checkId)
+        && ((runCheck.checkId !== null && scope.checkId === runCheck.checkId)
           || (Number.isFinite(runFinishedAt) && timestampMs(scope.checkedAt) === runFinishedAt));
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
         summary,
         status: "ready",
-        result: run.assessment.outcome,
-        coverage: COVERAGE_KINDS[run.assessment.coverage],
-        coverageReasons: run.assessment.coverageReasons,
+        result: runCheck.assessment.outcome,
+        coverage: COVERAGE_KINDS[runCheck.assessment.coverage],
+        coverageReasons: runCheck.assessment.coverageReasons,
         unsetSettings: resolveRunUnsetSettings(
-          run.assessment.coverageReasons,
+          runCheck.assessment.coverageReasons,
           scope,
           scopeMatchesRun,
-          run.assessment.missingParameters,
-          (name) => PARAMETER_LABELS[name] ?? name,
+          runCheck.assessment.missingParameters,
+          (name) => runCheck.parameterLabels[name] ?? name,
+        ),
+        overlappingSettings: resolveRunOverlappingSettings(
+          runCheck.assessment.coverageReasons,
+          scope,
+          scopeMatchesRun,
+          runCheck.overlappingKeys,
+          (name) => runCheck.parameterLabels[name] ?? name,
         ),
         checkedAt: run.finishedAt,
-        checkId: run.checkId || null,
+        checkId: runCheck.checkId ?? (scopeMatchesRun ? (scope?.checkId ?? null) : null),
       };
     }
 
@@ -161,6 +194,7 @@ function buildTestRows(
         coverage: COVERAGE_KINDS[scope.coverage],
         coverageReasons: scope.coverageReasons,
         unsetSettings: scope.unsetSettings,
+        overlappingSettings: scope.overlappingSettings,
         checkedAt: scope.checkedAt,
         checkId: scope.checkId,
       };
@@ -216,7 +250,9 @@ function LinearTestsTable({ rows, running }: { rows: readonly LinearTestRow[]; r
         {row.coverage && (
           <CoverageText
             coverage={row.coverage}
-            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons, row.unsetSettings) : undefined}
+            detail={row.coverageReasons.length > 0
+              ? reasonText(row.coverageReasons, row.unsetSettings, row.overlappingSettings)
+              : undefined}
           />
         )}
       </TightStack>
@@ -302,7 +338,7 @@ function scheduleErrorMessage(error: unknown, enabled: boolean): string {
   return enabled ? "The schedule could not be saved. Try again." : "The schedule could not be turned off. Try again.";
 }
 
-/** The Linear workspace this workspace reads: its approval test, sampled issues, and read-only scope. */
+/** The Linear workspace this workspace reads: its approval tests, sampled issues, and read-only scope. */
 export default function LinearConnection({ access }: {
   access: WorkspaceAccess;
 }) {
@@ -488,12 +524,13 @@ export default function LinearConnection({ access }: {
           capability="Linear"
           labelledBy={headingId}
           access={access}
-          consequence="Change and access approval checks cannot run until the server administrator connects a Linear workspace with a server-managed OAuth token file."
+          consequence="Change and access approval checks cannot run until a Linear workspace is connected."
         />
         <LinearAccessRegion
           scopes={connection.scopes}
           configured={false}
-          description="Read-only Linear GraphQL scope using a server-managed OAuth 2.0 bearer token file. No credential is entered or stored in Open Compliance."
+          authMode={null}
+          description="Read-only GraphQL scope required to read Linear teams, issues, and workflow history."
         />
       </Page>
     );
@@ -634,17 +671,20 @@ export default function LinearConnection({ access }: {
       <Region
         title="Tests"
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description="The Linear check that runs on this workspace. Open the test to inspect its history and configure its settings."
+        description="The Linear checks that run on this workspace. Open a test to inspect its history and configure its settings."
       >
         <LinearTestsTable rows={testRows} running={running} />
       </Region>
 
       <LinearTicketsRegion connection={connection} />
 
+      <LinearAccessRequestsRegion connection={connection} />
+
       <LinearAccessRegion
         scopes={connection.scopes}
         configured
-        description="Read-only Linear OAuth scope used on each run. The server token file is read fresh for read-only GraphQL queries."
+        authMode={connection.authMode}
+        description="Read-only GraphQL scope used on each run."
       />
     </Page>
   );
