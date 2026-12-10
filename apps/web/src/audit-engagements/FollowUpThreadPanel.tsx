@@ -86,16 +86,65 @@ export function FollowUpThreadPanel({
   const [resolutionNote, setResolutionNote] = useState("");
   const [resolveBusy, setResolveBusy] = useState(false);
   const [resolveError, setResolveError] = useState("");
+  const [completedLocally, setCompletedLocally] = useState(false);
 
   const replyPending = useRef(false);
   const resolvePending = useRef(false);
+  const completedLocallyRef = useRef(false);
+
+  const isRevoked = Boolean(engagement.revokedAt);
+  const isCompletedOnServer = Boolean(engagement.completedAt || engagement.state === "completed");
+  const isCompleted = isCompletedOnServer || completedLocally;
+  const isActiveEngagement = !isRevoked && !isCompleted;
+
+  const prevSnapshotRef = useRef({
+    engagement,
+    engagementId: engagement.id,
+    followUpId,
+    isRevoked,
+    isCompletedOnServer,
+  });
 
   useEffect(() => {
-    setReplyNote("");
-    setReplyError("");
-    setResolutionNote("");
-    setResolveError("");
-  }, [engagement.id, followUpId]);
+    const prev = prevSnapshotRef.current;
+    prevSnapshotRef.current = {
+      engagement,
+      engagementId: engagement.id,
+      followUpId,
+      isRevoked,
+      isCompletedOnServer,
+    };
+
+    if (prev.engagementId !== engagement.id || prev.followUpId !== followUpId) {
+      completedLocallyRef.current = false;
+      setCompletedLocally(false);
+      setReplyNote("");
+      setReplyError("");
+      setResolutionNote("");
+      setResolveError("");
+      return;
+    }
+
+    const engagementRefreshed = prev.engagement !== engagement;
+    const lifecycleChanged = prev.isRevoked !== isRevoked || prev.isCompletedOnServer !== isCompletedOnServer;
+    if (!engagementRefreshed && !lifecycleChanged) {
+      return;
+    }
+
+    const wasCompletedLocally = completedLocallyRef.current;
+    if (!lifecycleChanged && !wasCompletedLocally) {
+      return;
+    }
+
+    const confirmedLocalCompletion =
+      !isRevoked && !prev.isCompletedOnServer && isCompletedOnServer && wasCompletedLocally;
+    completedLocallyRef.current = false;
+    setCompletedLocally(false);
+    if (!confirmedLocalCompletion) {
+      setReplyError("");
+      setResolveError("");
+    }
+  }, [engagement, followUpId, isCompletedOnServer, isRevoked]);
 
   const replyKey = useMemo(
     () =>
@@ -127,7 +176,7 @@ export function FollowUpThreadPanel({
 
   async function submitReply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!signal || signal.aborted || replyPending.current || !isValidFeedbackText(replyNote)) return;
+    if (!signal || signal.aborted || replyPending.current || !isActiveEngagement || !isValidFeedbackText(replyNote)) return;
     replyPending.current = true;
     setReplyBusy(true);
     setReplyError("");
@@ -169,6 +218,13 @@ export function FollowUpThreadPanel({
         markResolvedLocally();
         setReplyError("This follow-up was already resolved.");
         refreshThread();
+      } else if (failure instanceof EngagementApiError && failure.code === "engagement_completed") {
+        replyToken.rotateRequestId();
+        completedLocallyRef.current = true;
+        setCompletedLocally(true);
+        setReplyError("This engagement is completed, so replies are closed.");
+        onFeedbackCommitted();
+        onEngagementMissing();
       } else if (failure instanceof EngagementApiError && failure.code === "request_id_reused") {
         replyToken.rotateRequestId();
         setReplyError("This request ID conflicted with a prior reply. Submit again to retry.");
@@ -188,6 +244,7 @@ export function FollowUpThreadPanel({
       !signal
       || signal.aborted
       || resolvePending.current
+      || !isActiveEngagement
       || (trimmed.length > 0 && !isValidFeedbackText(trimmed))
     ) {
       return;
@@ -234,6 +291,13 @@ export function FollowUpThreadPanel({
         markResolvedLocally();
         setResolveError("This follow-up was already resolved.");
         refreshThread();
+      } else if (failure instanceof EngagementApiError && failure.code === "engagement_completed") {
+        resolveToken.rotateRequestId();
+        completedLocallyRef.current = true;
+        setCompletedLocally(true);
+        setResolveError("This engagement is completed, so replies are closed.");
+        onFeedbackCommitted();
+        onEngagementMissing();
       } else if (failure instanceof EngagementApiError && failure.code === "request_id_reused") {
         resolveToken.rotateRequestId();
         setResolveError("This request ID conflicted with a prior submission. Submit again to retry.");
@@ -246,7 +310,6 @@ export function FollowUpThreadPanel({
     }
   }
 
-  const isActiveEngagement = !engagement.revokedAt;
   const resolutionNoteValid = resolutionNote.trim().length === 0 || isValidFeedbackText(resolutionNote);
   const followUpItemLabel = thread ? formatSelectionLabel(thread.followUp.selection, titles) : undefined;
 
@@ -356,12 +419,19 @@ export function FollowUpThreadPanel({
             {replyError && <Banner status="error" role="alert" title={replyError} />}
             {resolveError && <Banner status="error" role="alert" title={resolveError} />}
 
+            {!isActiveEngagement && !thread.resolved && !replyError && !resolveError && (
+              <Text as="p" color="secondary">
+                {isRevoked
+                  ? "This engagement is revoked. Follow-up replies are closed."
+                  : "This engagement is completed. Follow-up replies are closed."}
+              </Text>
+            )}
+
             {isActiveEngagement && !thread.resolved && access.role === "operator" && !replyRetired && (
               <form onSubmit={(event) => void submitReply(event)}>
                 <FormLayout defaultOptionality="required">
                   <TextArea
                     label="Operator response"
-                    description="Up to 2,000 characters."
                     value={replyNote}
                     onChange={setReplyNote}
                     isRequired
@@ -386,7 +456,6 @@ export function FollowUpThreadPanel({
                 <FormLayout defaultOptionality="required">
                   <TextArea
                     label="Resolution note"
-                    description="Up to 2,000 characters."
                     value={resolutionNote}
                     onChange={setResolutionNote}
                     isOptional

@@ -940,7 +940,7 @@ export function EngagementDetailSheet({
         />
       </OverlayPresence>
 
-      <OverlayPresence value={operator && !locked && addingEvidence}>
+      <OverlayPresence value={operator && addingEvidence}>
         <AddEvidenceDrawer
           access={access}
           engagement={engagement}
@@ -972,7 +972,7 @@ export function EngagementDetailSheet({
             setAddingEvidence(false);
             refreshDetail();
             toast.done(added ? "Evidence added to the engagement" : "The engagement already held this evidence");
-            scheduleDrawerFocus(() => (addingEvidenceRef.current ? null : addEvidenceButton.current));
+            scheduleDrawerFocus(() => (addingEvidenceRef.current ? null : (addEvidenceButton.current ?? headingRef.current)));
           }}
           onPartialCommit={refreshDetail}
           onEngagementMissing={() => {
@@ -981,7 +981,7 @@ export function EngagementDetailSheet({
           }}
           onClose={() => {
             setAddingEvidence(false);
-            scheduleDrawerFocus(() => (addingEvidenceRef.current ? null : addEvidenceButton.current));
+            scheduleDrawerFocus(() => (addingEvidenceRef.current ? null : (addEvidenceButton.current ?? headingRef.current)));
           }}
           onAuthFailure={onAuthFailure}
         />

@@ -22,15 +22,31 @@ export function teamSummary({ activeReviewers, removedReviewers }: AuditEngageme
   return removedReviewers > 0 ? `${current} · ${removedReviewers} removed` : current;
 }
 
-/** When the audit team's access ends, or that the engagement has no access window. */
+/** When the audit team's access ends, that it is closed, or that the engagement has no access window. */
 export function AccessEndText({ engagement }: { engagement: AuditEngagement }) {
+  if (engagement.revokedAt) return <>Access closed · revoked <DateText value={engagement.revokedAt} /></>;
+  if (engagement.completedAt) return <>Access closed · completed <DateText value={engagement.completedAt} /></>;
+  if (engagement.state === "completed") return <>Access closed</>;
+  if (engagement.state === "access_ended") {
+    return engagement.accessEndsOn && !isOpenEnded(engagement.accessEndsOn)
+      ? <>Access closed · ended <DateText value={engagement.accessEndsOn} /></>
+      : <>Access closed</>;
+  }
   if (!engagement.accessEndsOn) return <>No access end date</>;
   if (isOpenEnded(engagement.accessEndsOn)) return <>{NO_END_DATE}</>;
   return <>Access ends <DateText value={engagement.accessEndsOn} /></>;
 }
 
-/** The engagement's access window as one concise line. */
+/** The engagement's access window as one concise line, or its closed access state. */
 export function AccessWindowText({ engagement }: { engagement: AuditEngagement }) {
+  if (engagement.revokedAt) return <>Closed · revoked <DateText value={engagement.revokedAt} /></>;
+  if (engagement.completedAt) return <>Closed · completed <DateText value={engagement.completedAt} /></>;
+  if (engagement.state === "completed") return <>Closed</>;
+  if (engagement.state === "access_ended") {
+    return engagement.accessEndsOn && !isOpenEnded(engagement.accessEndsOn)
+      ? <>Closed · ended <DateText value={engagement.accessEndsOn} /></>
+      : <>Closed</>;
+  }
   if (!engagement.accessStartsOn || !engagement.accessEndsOn) return <>No access window</>;
   if (isOpenEnded(engagement.accessEndsOn)) {
     return <>From <DateText value={engagement.accessStartsOn} /> · {NO_END_DATE}</>;
