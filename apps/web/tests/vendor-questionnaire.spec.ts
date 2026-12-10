@@ -351,6 +351,11 @@ function questionGroup(drawer: Locator, questionId: string) {
   return drawer.getByRole("radiogroup", { name: new RegExp(`^${questionId}:`) });
 }
 
+function errorAlert(drawer: Locator) {
+  // DateField mounts an empty VisuallyHidden role="alert" for date-entry validation; filter to non-empty alert banners.
+  return drawer.getByRole("alert").filter({ hasText: /\S/ });
+}
+
 function deferred<T = void>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
   const promise = new Promise<T>((res) => {
@@ -992,7 +997,7 @@ test("enforces role permissions, hides entry for untiered vendors, handles error
   };
   try {
     const firstDrawer = await openDrawer();
-    await expect(firstDrawer.getByRole("alert")).toBeVisible();
+    await expect(errorAlert(firstDrawer)).toBeVisible();
     const retryButton = firstDrawer.getByRole("button", { name: "Retry", exact: true });
     await retryButton.click();
     await retryStarted.promise;
@@ -1113,7 +1118,7 @@ test("blocks exports and review continuation while conditional questions are upd
 
     // HTTP 500 keeps exports + Continue to review disabled with an alert Banner and footer status reason.
     releaseFirstUpdate.resolve();
-    await expect(drawer.getByRole("alert")).toBeVisible();
+    await expect(errorAlert(drawer)).toBeVisible();
     await expect(printButton).toBeDisabled();
     await expect(csvButton).toBeDisabled();
     await expect(jsonButton).toBeDisabled();
@@ -1130,7 +1135,7 @@ test("blocks exports and review continuation while conditional questions are upd
     await expect(continueButton).toBeDisabled();
 
     releaseRetry.resolve();
-    await expect(drawer.getByRole("alert")).toHaveCount(0);
+    await expect(errorAlert(drawer)).toHaveCount(0);
     await expect(questionGroup(drawer, "VRQ-AI-02")).toHaveCount(0);
     await expect(rulesSection).toHaveCount(0);
     await expect(printButton).toBeEnabled();
@@ -1308,7 +1313,7 @@ test("scopes questionnaire caching to vendor revision so editing to a new revisi
   // Reopen Review questionnaire at rev 4 while first rev-4 read returns 500: cached rev-3 questions must never appear.
   await openButton.click();
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(errorAlert(drawer)).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
   await expect(questionGroup(drawer, "VRQ-GOV-05")).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Print", exact: true })).toHaveCount(0);
@@ -1318,7 +1323,7 @@ test("scopes questionnaire caching to vendor revision so editing to a new revisi
 
   // Retrying loads rev-4 High-tier questions cleanly.
   await drawer.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(drawer.getByRole("alert")).toHaveCount(0);
+  await expect(errorAlert(drawer)).toHaveCount(0);
   await expect(questionGroup(drawer, "VRQ-PRI-01")).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
   expect(rev4Attempts).toBe(2);
