@@ -797,6 +797,31 @@ async fn invalid_or_provider_error_callbacks_redirect_and_clear_matching_consent
         assert_browser_refusal(&response, "invalid_google_consent");
     }
 
+    // Malformed query strings that trigger QueryRejection (duplicate parameters) and invalid
+    // UTF-8 percent-encoding (which form_urlencoded decodes lossily to U+FFFD rather than
+    // rejecting) all redirect to the screen without disturbing an active pending consent.
+    let active_state = h.client.start_consent(&h.operator).await;
+    assert_eq!(h.pending_consent_count().await, 1);
+    for (query, expected_reason) in [
+        ("?state=a&state=b", "invalid_google_consent"),
+        ("?code=a&code=b", "invalid_google_consent"),
+        (
+            "?error=access_denied&error=server_error",
+            "invalid_google_consent",
+        ),
+        ("?state=%FF&code=consent-code", "invalid_google_consent"),
+        ("?error=%FF", "google_not_connected"),
+    ] {
+        let response = h.callback(query).await;
+        assert_browser_refusal(&response, expected_reason);
+        assert_eq!(h.pending_consent_count().await, 1);
+    }
+    let approved = h
+        .callback(&format!("?state={active_state}&code=consent-code"))
+        .await;
+    assert_eq!(approved.status, StatusCode::OK);
+    assert_eq!(h.pending_consent_count().await, 1);
+
     // A server without Google Workspace configured answers 404 like Slack's callback.
     let unconfigured = crate::app(
         AppState {
@@ -817,29 +842,111 @@ async fn invalid_or_provider_error_callbacks_redirect_and_clear_matching_consent
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn callback_pending_consent_cleanup_is_isolated_across_workspaces() {
+    let a = Harness::new().await;
+    let b = Harness::new().await;
+    let state_a = a.client.start_consent(&a.operator).await;
+    let state_b = b.client.start_consent(&b.operator).await;
+    assert_eq!(a.pending_consent_count().await, 1);
+    assert_eq!(b.pending_consent_count().await, 1);
+
+    // Sending workspace B's pending state to workspace A's public callback must never clear
+    // workspace B's (or workspace A's unrelated) pending consent.
+    for (query, expected_reason) in [
+        (
+            format!("?error=access_denied&state={state_b}"),
+            "google_consent_cancelled",
+        ),
+        (format!("?state={state_b}"), "invalid_google_consent"),
+        (
+            format!("?error=server_error&state={state_b}"),
+            "google_not_connected",
+        ),
+    ] {
+        let response = a.callback(&query).await;
+        assert_browser_refusal(&response, expected_reason);
+        assert_eq!(
+            b.pending_consent_count().await,
+            1,
+            "workspace A callback ({query}) must never clear workspace B's pending consent",
+        );
+        assert_eq!(a.pending_consent_count().await, 1);
+    }
+
+    // Forged 64-hex states leave both workspaces' pending consents intact.
+    let forged = access::random_token().unwrap();
+    for (query, expected_reason) in [
+        (
+            format!("?error=access_denied&state={forged}"),
+            "google_consent_cancelled",
+        ),
+        (format!("?state={forged}"), "invalid_google_consent"),
+    ] {
+        let response = a.callback(&query).await;
+        assert_browser_refusal(&response, expected_reason);
+        assert_eq!(a.pending_consent_count().await, 1);
+        assert_eq!(b.pending_consent_count().await, 1);
+    }
+
+    // Cancelling workspace A's own state clears only workspace A; workspace B can still complete.
+    let own_cancel = a
+        .callback(&format!("?error=access_denied&state={state_a}"))
+        .await;
+    assert_browser_refusal(&own_cancel, "google_consent_cancelled");
+    assert_eq!(a.pending_consent_count().await, 0);
+    assert_eq!(b.pending_consent_count().await, 1);
+
+    let b_completed = b.complete_browser(&state_b).await;
+    assert_eq!(b_completed.status, StatusCode::SEE_OTHER);
+    assert_eq!(
+        b_completed
+            .headers
+            .get(header::LOCATION)
+            .and_then(|value| value.to_str().ok()),
+        Some("/google-workspace"),
+    );
+    assert_eq!(b.pending_consent_count().await, 0);
+    assert_eq!(b.token_calls(), 1);
+    assert_eq!(a.token_calls(), 0);
+    a.assert_nothing_recorded().await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn complete_respects_accept_media_ranges_and_quality_weights() {
     let h = Harness::new().await;
     let unknown = "a".repeat(64);
 
-    // Non-browser Accept headers keep JSON responses, including q=0, lower HTML weight, and
-    // substring non-matches like text/html-sandboxed.
+    // Non-browser Accept headers keep JSON responses, including q=0, lower HTML weight (whether
+    // application/json matches explicitly, via application/*, or via */*), and substring
+    // non-matches like text/html-sandboxed.
     for accepts in [
         &["application/json"][..],
         &["*/*"],
         &["application/json, text/html;q=0"],
         &["application/json, text/html;q=0.1"],
         &["application/json", "text/html;q=0"],
+        &["*/*, text/html;q=0.1"],
+        &["application/*, text/html;q=0.5"],
+        &["text/html;q=0.5, */*;q=0.8"],
+        &["text/html;q=0, */*"],
+        &["application/*;q=0, application/json;q=0.8, text/html;q=0.5"],
         &["text/html-sandboxed"],
     ] {
         let response = h.complete_with_accepts(&unknown, accepts).await;
         assert_json_refusal(&response, StatusCode::BAD_REQUEST, "invalid_google_consent");
     }
 
-    // Browser Accept headers with mixed case or multiple headers redirect to the screen.
+    // Browser Accept headers with mixed case, multiple headers, or explicit q=0 overriding
+    // wildcards for application/json redirect to the screen.
     for accepts in [
-        &["Text/HTML"][..],
+        &["text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"][..],
+        &["Text/HTML"],
         &["application/xml", "text/html;q=0.9"],
         &["application/json;q=0.5", "text/html;q=0.8"],
+        &["*/*, application/json;q=0, text/html;q=0.1"],
+        &["application/*, application/json;q=0, text/html;q=0.5"],
+        &["*/*, application/*;q=0, text/html;q=0.1"],
     ] {
         let response = h.complete_with_accepts(&unknown, accepts).await;
         assert_browser_refusal(&response, "invalid_google_consent");
