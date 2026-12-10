@@ -2460,6 +2460,7 @@ async fn tombstoned_document_redacted_copy_verifies_offline_while_original_and_w
             "accessStartsOn": "2026-01-01",
             "accessEndsOn": "2999-12-31",
             "restrictedExportClasses": ["document_versions"],
+            "selections": [],
             "documentVersionSelections": [
                 { "controlId": control_id, "pinId": pin_redacted },
                 { "controlId": control_id, "pinId": pin_withdrawn },
