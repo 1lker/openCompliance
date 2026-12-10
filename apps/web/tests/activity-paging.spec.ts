@@ -103,7 +103,7 @@ test("activity renders as a table with Time, Actor, Action and Record columns an
   await expect(firstRow).toContainText("Production change approval, revision 3");
   // Signed-in actor shows avatar, name and "You" inline on one line.
   const selfActor = firstRow.getByRole("cell").nth(1);
-  await expect(selfActor).toContainText("Priya Shah · You");
+  await expect(selfActor).toContainText(/Priya Shah\s+You/);
 
   const pager = activityPagination(page);
   const previous = pager.getByRole("button", { name: "Go to previous page" });

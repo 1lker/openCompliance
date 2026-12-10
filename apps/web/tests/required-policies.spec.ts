@@ -268,8 +268,8 @@ test("required policies list each policy control with its requirements, status a
   await expect(page.getByRole("heading", { name: "Required policies", exact: true })).toBeVisible();
   await expect(page.getByText("5 listed · 4 missing", { exact: true })).toBeVisible();
   const missing = table.getByRole("row").filter({ hasText: "Access control policy" });
-  await expect(missing).toContainText(/SOC 2\s*·\s*Expected by auditors\s*·\s*CC6\.1/);
-  await expect(missing).toContainText(/ISO\/IEC 27001\s*·\s*Required when the control is applicable\s*·\s*A\.5\.15, A\.8\.3/);
+  await expect(missing).toContainText(/SOC 2\s+Expected by auditors\s+CC6\.1/);
+  await expect(missing).toContainText(/ISO\/IEC 27001\s+Required when the control is applicable\s+A\.5\.15, A\.8\.3/);
   await expect(missing).toContainText("Missing");
   await expect(missing).toContainText("No policy linked");
   const draft = table.getByRole("row").filter({ hasText: "Incident response policy" });
@@ -279,10 +279,10 @@ test("required policies list each policy control with its requirements, status a
   await expect(draft.getByRole("button", { name: "Link policy" })).toHaveCount(1);
   const inForce = table.getByRole("row").filter({ hasText: "Information security policy" });
   await expect(inForce.getByText("In force")).toHaveCount(1);
-  await expect(inForce).toContainText(/SOC 2\s*·\s*Expected by auditors\s*·\s*CC2\.2/);
-  await expect(inForce).toContainText(/ISO\/IEC 27001\s*·\s*Required\s*·\s*A\.5\.1/);
+  await expect(inForce).toContainText(/SOC 2\s+Expected by auditors\s+CC2\.2/);
+  await expect(inForce).toContainText(/ISO\/IEC 27001\s+Required\s+A\.5\.1/);
   const dataProtectionRow = table.getByRole("row").filter({ hasText: "Data protection policy" });
-  await expect(dataProtectionRow).toContainText(/GDPR\s*·\s*Required when proportionate\s*·\s*ART-24/);
+  await expect(dataProtectionRow).toContainText(/GDPR\s+Required when proportionate\s+ART-24/);
   await expect(inForce).toContainText("Revision 1");
   await expect(inForce).toContainText("4 of 6");
   await expect(inForce.getByRole("button", { name: "Link policy" })).toHaveCount(0);
@@ -332,8 +332,8 @@ test("a listed policy whose starter control is not adopted is missing and adds t
   await fixture(page);
   const row = riskRow(page);
   await expect(row).toContainText("Missing");
-  await expect(row).toContainText(/SOC 2\s*·\s*Expected by auditors\s*·\s*CC3\.2/);
-  await expect(row).toContainText(/ISO\/IEC 27001\s*·\s*Required\s*·\s*6\.1\.2/);
+  await expect(row).toContainText(/SOC 2\s+Expected by auditors\s+CC3\.2/);
+  await expect(row).toContainText(/ISO\/IEC 27001\s+Required\s+6\.1\.2/);
   await expect(row.getByRole("button", { name: "Link policy" })).toHaveCount(0);
   const add = row.getByRole("button", { name: "Add control", exact: true });
   await add.click();
