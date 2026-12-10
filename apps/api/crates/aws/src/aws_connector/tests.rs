@@ -7241,7 +7241,7 @@ mod lease {
         };
 
         let url = std::env::var(DATABASE).unwrap();
-        let pool = PgPool::connect(&url).await.unwrap();
+        let pool = open_compliance_core::test_support::connect_test_pool(&url).await;
         open_compliance_core::test_support::migrate_once(
             &url,
             &pool,
