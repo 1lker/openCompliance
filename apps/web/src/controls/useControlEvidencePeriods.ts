@@ -16,12 +16,14 @@ export function useControlEvidencePeriods(
   const [attempt, setAttempt] = useState(0);
   const [paging, setPaging] = useState<"idle" | "loading" | "error">("idle");
   const lifetime = useRef<AbortController | null>(null);
+  const pending = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     lifetime.current = controller;
     setState({ kind: "loading" });
+    pending.current = false;
     setPaging("idle");
     void listEvidencePeriods(access, controlId, null, withRequestTimeout(signal)).then(
       (page) => {
@@ -37,18 +39,27 @@ export function useControlEvidencePeriods(
 
   async function loadOlder() {
     const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted || paging === "loading" || state.kind !== "ready" || state.nextBefore === null) return;
+    if (!signal || signal.aborted || pending.current || state.kind !== "ready" || state.nextBefore === null) return;
+    pending.current = true;
     setPaging("loading");
     try {
       const page = await listEvidencePeriods(access, controlId, state.nextBefore,
         withRequestTimeout(signal));
       if (signal.aborted) return;
-      setState((current) => current.kind === "ready"
-        ? { ...current, periods: [...current.periods, ...page.periods], nextBefore: page.nextBefore ?? null }
-        : current);
+      setState((current) => {
+        if (current.kind !== "ready") return current;
+        const seen = new Set(current.periods.map(({ start }) => start));
+        return {
+          ...current,
+          periods: [...current.periods, ...page.periods.filter(({ start }) => !seen.has(start))],
+          nextBefore: page.nextBefore ?? null,
+        };
+      });
       setPaging("idle");
     } catch (failure) {
       if (!signal.aborted && !onAccessError(failure)) setPaging("error");
+    } finally {
+      if (!signal.aborted) pending.current = false;
     }
   }
 

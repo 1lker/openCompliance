@@ -715,7 +715,7 @@ VALUES
             subprocess.run(["docker", "compose", *ext_opts, "down", "--volumes"],
                            env=ext_env, capture_output=True)
         for container in reversed(ext_cleanup["containers"]):
-            subprocess.run(["docker", "rm", "-f", container], capture_output=True)
+            subprocess.run(["docker", "rm", "-f", "-v", container], capture_output=True)
         for network in reversed(ext_cleanup["networks"]):
             subprocess.run(["docker", "network", "rm", network], capture_output=True)
         for project in reversed(owned):
