@@ -31,7 +31,7 @@ use serde_json::Value;
 
 use super::{
     Evaluation, PRICINGS_READ,
-    essential_eight::{normalize, parse_rfc3339, to_judged_value},
+    essential_eight::{checked_inc, normalize, parse_rfc3339, to_judged_value},
     properties, rule, version,
 };
 use crate::{
@@ -76,7 +76,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Triage and resolve or investigate overdue Microsoft Defender for Cloud security alerts within the workspace's configured SLAs, enable at least one paid Defender threat-detection workload plan (pricingTier Standard) on the subscription, and configure Minimum alert severity (minimum_severity) and triage SLA hours for every in-scope severity (plus optional max_in_progress_hours) on this test's Settings page. When evidence is insufficient due to missing permissions, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
     versions: &[version(
         RULE,
-        "Lists subscription Microsoft Defender for Cloud security alerts (GET Microsoft.Security/alerts?api-version=2022-01-01, following nextLink to the last page) and Defender pricing plans (Microsoft.Security/pricings). Confirms at least one non-deprecated paid Defender threat-detection workload plan (excluding posture-only CloudPosture) is on pricingTier Standard, then checks every Active alert at or above Minimum alert severity (minimum_severity) against its configured severity triage SLA in hours (high_triage_sla_hours, medium_triage_sla_hours, low_triage_sla_hours) and every InProgress alert at or above minimum_severity against the optional Maximum InProgress investigation age (max_in_progress_hours) measured from timeGeneratedUtc. Records the settings and judged summary inputs for offline replay.",
+        "Checks that active Microsoft Defender for Cloud security alerts are triaged within your SLAs. Reads subscription alerts (Microsoft.Security/alerts, API version 2022-01-01, following nextLink to the last page) and Defender pricing plans (Microsoft.Security/pricings). Confirms at least one non-deprecated paid Defender threat-detection workload plan (excluding posture-only CloudPosture) is on pricingTier Standard, then checks every Active alert at or above Minimum alert severity (minimum_severity) against its configured severity triage SLA in hours (high_triage_sla_hours, medium_triage_sla_hours, low_triage_sla_hours) and every InProgress alert at or above minimum_severity against the optional Maximum InProgress investigation age (max_in_progress_hours) measured from timeGeneratedUtc. Records the settings and judged summary inputs for offline replay.",
         "Minimum alert severity and every required severity triage SLA are set, at least one paid Defender threat-detection workload plan is Standard, alerts and pricings were read completely with zero unclassified or corrupt-timestamp alerts, and zero alerts at or above minimum_severity remain Active beyond their severity SLA (or InProgress beyond max_in_progress_hours when set).",
         "At least one observed Active alert at or above minimum_severity exceeds its configured severity triage SLA from timeGeneratedUtc, or an observed InProgress alert at or above minimum_severity exceeds the configured max_in_progress_hours investigation SLA.",
         "Minimum alert severity or any required in-scope severity triage SLA is unset on this test's Settings page (ISM-1228 sets no universal numeric SLA), zero paid Defender threat-detection workload plans are enabled on the subscription (pricingTier Standard, excluding CloudPosture), any alert has an unrecognized status or severity or a missing, unparseable, or future timeGeneratedUtc, or an ARM listing failed (403 missing permission, 401 expired credential, HTTP 429 beyond retry budget, or truncated nextLink pagination).",
@@ -503,16 +503,6 @@ pub(super) fn unreadable_replay(settings: &Settings) -> (Settings, Value) {
     )
 }
 
-fn checked_inc(count: &mut usize) -> bool {
-    match count.checked_add(1) {
-        Some(next) => {
-            *count = next;
-            true
-        }
-        None => false,
-    }
-}
-
 fn clean_text(raw: &str) -> Option<String> {
     let mut out = String::with_capacity(raw.len());
     let mut prev_space = false;
@@ -680,7 +670,13 @@ pub(super) fn evaluate(
         let alert_type =
             clean_field(&props["alertType"]).unwrap_or_else(|| "not reported".to_owned());
 
-        let status = props["status"].as_str().and_then(AlertStatus::parse);
+        // Microsoft Defender for Cloud 2022-01-01 alerts.json Swagger defaults omitted `status`
+        // to "Active" (<https://learn.microsoft.com/en-us/rest/api/defenderforcloud/alerts/list>).
+        let status = match props.get("status") {
+            None | Some(Value::Null) => Some(AlertStatus::Active),
+            Some(Value::String(raw)) => AlertStatus::parse(raw),
+            Some(_) => None,
+        };
         let severity = props["severity"].as_str().and_then(AlertSeverity::parse);
         let raw_ts = &props["timeGeneratedUtc"];
 
@@ -824,7 +820,7 @@ pub(super) fn evaluate(
                     base_key,
                     system_alert_id: display_id,
                     display_name,
-                    reason: "missing or unrecognized alert status",
+                    reason: "unrecognized alert status",
                 });
             }
         }
@@ -972,7 +968,12 @@ pub(super) fn evaluate(
     }
 
     eval.settings = Some(settings.clone());
-    eval.judged = Some(to_judged_value(&DefenderAlertsJudged::Evaluated(inputs)));
+    let judged = if count_overflow {
+        DefenderAlertsJudged::Unreadable
+    } else {
+        DefenderAlertsJudged::Evaluated(inputs)
+    };
+    eval.judged = Some(to_judged_value(&judged));
     eval
 }
 
@@ -1753,6 +1754,36 @@ mod tests {
             None,
             Some(&u32::MAX.to_string()),
         );
+        let canary_secrets = [
+            "SUPER_SECRET_AZURE_TOKEN_DO_NOT_LEAK",
+            "BEARER_SECRET_VALUE_999",
+            "SECRET_DESCRIPTION_CANARY_42",
+            "SECRET_SUPPORTING_EVIDENCE_CANARY_77",
+        ];
+        let inject_canaries = |alert: &mut Value| {
+            alert["properties"]["extendedProperties"] = json!({
+                "clientSecret": canary_secrets[0]
+            });
+            alert["properties"]["entities"] = json!([{
+                "type": "account",
+                "token": canary_secrets[1]
+            }]);
+            alert["properties"]["description"] = json!(canary_secrets[2]);
+            alert["properties"]["supportingEvidence"] = json!({
+                "rawPayload": canary_secrets[3]
+            });
+        };
+        let assert_no_secret_leak = |result: &CheckResult| {
+            let bundle = portable::export(WORKSPACE, result).expect("portable export");
+            let serialized = serde_json::to_string(&bundle).expect("serialize bundle");
+            for secret in canary_secrets {
+                assert!(
+                    !serialized.contains(secret),
+                    "canary secret `{secret}` leaked into exported receipt"
+                );
+            }
+        };
+
         let mut alert_with_secret = alert_json(
             "secret-leak-check",
             "Suspicious login",
@@ -1762,28 +1793,70 @@ mod tests {
             "vm-sec-01",
             &(now - ChronoDuration::hours(10)).to_rfc3339(),
         );
-        // Untrusted extra fields holding synthetic credentials must NEVER enter observations or receipts.
-        alert_with_secret["properties"]["extendedProperties"] = json!({
-            "clientSecret": "SUPER_SECRET_AZURE_TOKEN_DO_NOT_LEAK"
-        });
-        alert_with_secret["properties"]["entities"] = json!([{
-            "type": "account",
-            "token": "BEARER_SECRET_VALUE_999"
-        }]);
-        let snap_max = snapshot_with(
+        // Untrusted extra fields holding synthetic credentials must NEVER enter observations or
+        // receipts, including when overdue or unreadable alert observations are emitted.
+        inject_canaries(&mut alert_with_secret);
+        let snap_secret = snapshot_with(
             standard_vm_pricings(),
             Listing {
                 items: vec![alert_with_secret],
                 gap: None,
             },
         );
-        let res_max = run_check(&snap_max, max_sla, now);
+        let res_max = run_check(&snap_secret, max_sla, now);
         assert_eq!(res_max.outcome(), Outcome::Passed);
-        let serialized = serde_json::to_string(&portable::export(WORKSPACE, &res_max).unwrap())
-            .expect("serialize bundle");
-        assert!(!serialized.contains("SUPER_SECRET_AZURE_TOKEN_DO_NOT_LEAK"));
-        assert!(!serialized.contains("BEARER_SECRET_VALUE_999"));
+        assert_no_secret_leak(&res_max);
         assert_replays(&res_max);
+
+        // Overdue alert (10h > 4h SLA) emits "Overdue security alert" without leaking canaries.
+        let res_overdue = run_check(
+            &snap_secret,
+            settings_with(Some("High"), Some("4"), None, None, None),
+            now,
+        );
+        assert_eq!(res_overdue.outcome(), Outcome::Failed);
+        assert!(
+            res_overdue
+                .observations()
+                .iter()
+                .any(|o| o.label == "Overdue security alert")
+        );
+        assert_no_secret_leak(&res_overdue);
+        assert_replays(&res_overdue);
+
+        // Unreadable alert (unrecognized status) emits "Unreadable security alert" without leaking
+        // canaries.
+        let mut unreadable_with_secret = alert_json(
+            "secret-leak-unreadable",
+            "Unreadable alert with secrets",
+            "VM_Unreadable",
+            "High",
+            "SuppressedByPolicy",
+            "vm-sec-02",
+            &(now - ChronoDuration::hours(1)).to_rfc3339(),
+        );
+        inject_canaries(&mut unreadable_with_secret);
+        let snap_unreadable = snapshot_with(
+            standard_vm_pricings(),
+            Listing {
+                items: vec![unreadable_with_secret],
+                gap: None,
+            },
+        );
+        let res_unreadable = run_check(
+            &snap_unreadable,
+            settings_with(Some("High"), Some("4"), None, None, None),
+            now,
+        );
+        assert_eq!(res_unreadable.outcome(), Outcome::InsufficientEvidence);
+        assert!(
+            res_unreadable
+                .observations()
+                .iter()
+                .any(|o| o.label == "Unreadable security alert")
+        );
+        assert_no_secret_leak(&res_unreadable);
+        assert_replays(&res_unreadable);
 
         // Large backlog of overdue alerts trims cleanly to fit portable::MAX_BYTES and replays.
         let many_alerts: Vec<Value> = (0..400i64)
@@ -1814,6 +1887,182 @@ mod tests {
         assert_eq!(bulk_res.outcome(), Outcome::Failed);
         assert!(portable::fits(WORKSPACE, &bulk_res));
         assert_replays(&bulk_res);
+    }
+
+    #[test]
+    fn omitted_alert_status_defaults_to_active_per_microsoft_alerts_api_2022_01_01() {
+        // Microsoft Defender for Cloud 2022-01-01/alerts.json Swagger
+        // (`Microsoft.Security/stable/2022-01-01/alerts.json`,
+        // <https://learn.microsoft.com/en-us/rest/api/defenderforcloud/alerts/list>) defaults an
+        // omitted or null `status` property to `Active`, while explicit empty, unrecognized, or
+        // non-string values remain unclassified (`InsufficientEvidence`).
+        let now = fixed_now();
+        let settings = settings_with(Some("High"), Some("4"), None, None, None);
+
+        // Omitted `status` older than the 4h SLA -> Failed with Overdue security alert (Active).
+        let mut overdue_omitted = alert_json(
+            "omitted-status-overdue",
+            "Suspicious process without status field",
+            "VM_OmittedStatus",
+            "High",
+            "Active",
+            "vm-omitted-01",
+            &(now - ChronoDuration::hours(6)).to_rfc3339(),
+        );
+        overdue_omitted["properties"]
+            .as_object_mut()
+            .expect("properties object")
+            .remove("status");
+        let snap_overdue = snapshot_with(
+            standard_vm_pricings(),
+            Listing {
+                items: vec![overdue_omitted],
+                gap: None,
+            },
+        );
+        let res_overdue = run_check(&snap_overdue, settings.clone(), now);
+        assert_eq!(res_overdue.outcome(), Outcome::Failed);
+        let obs = res_overdue
+            .observations()
+            .iter()
+            .find(|o| o.label == "Overdue security alert")
+            .expect("overdue observation for omitted status");
+        assert!(obs.detail.contains("systemAlertId=omitted-status-overdue"));
+        assert!(obs.detail.contains("status=Active"));
+        assert_replays(&res_overdue);
+
+        // Explicit null `status` older than the 4h SLA -> defaults to Active and Fails.
+        let mut overdue_null = alert_json(
+            "null-status-overdue",
+            "Suspicious process with null status",
+            "VM_NullStatus",
+            "High",
+            "Active",
+            "vm-null-01",
+            &(now - ChronoDuration::hours(6)).to_rfc3339(),
+        );
+        overdue_null["properties"]["status"] = Value::Null;
+        let snap_null = snapshot_with(
+            standard_vm_pricings(),
+            Listing {
+                items: vec![overdue_null],
+                gap: None,
+            },
+        );
+        let res_null = run_check(&snap_null, settings.clone(), now);
+        assert_eq!(res_null.outcome(), Outcome::Failed);
+        let obs = res_null
+            .observations()
+            .iter()
+            .find(|o| o.label == "Overdue security alert")
+            .expect("overdue observation for null status");
+        assert!(obs.detail.contains("status=Active"));
+        assert_replays(&res_null);
+
+        // Omitted `status` within the 4h SLA -> Passed.
+        let mut fresh_omitted = alert_json(
+            "omitted-status-fresh",
+            "Fresh alert without status field",
+            "VM_OmittedFresh",
+            "High",
+            "Active",
+            "vm-omitted-02",
+            &(now - ChronoDuration::hours(2)).to_rfc3339(),
+        );
+        fresh_omitted["properties"]
+            .as_object_mut()
+            .expect("properties object")
+            .remove("status");
+        let snap_fresh = snapshot_with(
+            standard_vm_pricings(),
+            Listing {
+                items: vec![fresh_omitted],
+                gap: None,
+            },
+        );
+        let res_fresh = run_check(&snap_fresh, settings.clone(), now);
+        assert_eq!(res_fresh.outcome(), Outcome::Passed);
+        assert_replays(&res_fresh);
+
+        // Explicit empty string `status: ""` -> InsufficientEvidence (unclassified).
+        let snap_empty = snapshot_with(
+            standard_vm_pricings(),
+            Listing {
+                items: vec![alert_json(
+                    "empty-status-01",
+                    "Empty status alert",
+                    "VM_EmptyStatus",
+                    "High",
+                    "",
+                    "vm-empty-01",
+                    &(now - ChronoDuration::hours(1)).to_rfc3339(),
+                )],
+                gap: None,
+            },
+        );
+        let res_empty = run_check(&snap_empty, settings.clone(), now);
+        assert_eq!(res_empty.outcome(), Outcome::InsufficientEvidence);
+        let obs = res_empty
+            .observations()
+            .iter()
+            .find(|o| o.label == "Unreadable security alert")
+            .expect("unreadable observation for empty status");
+        assert!(obs.detail.contains("reason=unrecognized alert status"));
+        assert_replays(&res_empty);
+
+        // Explicit unrecognized status `"SuppressedByPolicy"` -> InsufficientEvidence.
+        let snap_unknown = snapshot_with(
+            standard_vm_pricings(),
+            Listing {
+                items: vec![alert_json(
+                    "suppressed-status-01",
+                    "Unrecognized status alert",
+                    "VM_UnknownStatus",
+                    "High",
+                    "SuppressedByPolicy",
+                    "vm-unknown-01",
+                    &(now - ChronoDuration::hours(1)).to_rfc3339(),
+                )],
+                gap: None,
+            },
+        );
+        let res_unknown = run_check(&snap_unknown, settings.clone(), now);
+        assert_eq!(res_unknown.outcome(), Outcome::InsufficientEvidence);
+        let obs = res_unknown
+            .observations()
+            .iter()
+            .find(|o| o.label == "Unreadable security alert")
+            .expect("unreadable observation for unknown status");
+        assert!(obs.detail.contains("reason=unrecognized alert status"));
+        assert_replays(&res_unknown);
+
+        // Non-string JSON `status: 42` -> InsufficientEvidence (unclassified).
+        let mut non_string = alert_json(
+            "non-string-status-01",
+            "Numeric status alert",
+            "VM_NonStringStatus",
+            "High",
+            "Active",
+            "vm-non-string-01",
+            &(now - ChronoDuration::hours(1)).to_rfc3339(),
+        );
+        non_string["properties"]["status"] = json!(42);
+        let snap_non_string = snapshot_with(
+            standard_vm_pricings(),
+            Listing {
+                items: vec![non_string],
+                gap: None,
+            },
+        );
+        let res_non_string = run_check(&snap_non_string, settings, now);
+        assert_eq!(res_non_string.outcome(), Outcome::InsufficientEvidence);
+        let obs = res_non_string
+            .observations()
+            .iter()
+            .find(|o| o.label == "Unreadable security alert")
+            .expect("unreadable observation for non-string status");
+        assert!(obs.detail.contains("reason=unrecognized alert status"));
+        assert_replays(&res_non_string);
     }
 
     struct PagingMockFetch {
