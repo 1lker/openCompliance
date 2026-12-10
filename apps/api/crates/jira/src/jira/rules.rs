@@ -15,10 +15,6 @@ mod receipt;
 mod result;
 mod types;
 
-pub(crate) use self::{
-    evaluate::has_implementation_entry_since,
-    result::{CheckTarget, access_result_with_judged, result_with_judged},
-};
 pub use self::{
     catalog::{
         ACCESS_APPROVED_STATUSES, ACCESS_CATALOG, ACCESS_ISSUE_TYPES, ACCESS_JUDGE,
@@ -39,5 +35,9 @@ pub use self::{
         ReplayError, RuleSettings, SourceError, StatusTransition, TicketResult, TicketStanding,
         run_health, run_health_all,
     },
+};
+pub(crate) use self::{
+    evaluate::has_implementation_entry_since,
+    result::{CheckTarget, access_result_with_judged, result_with_judged},
 };
 pub(crate) use crate::ticketing_approval::normalize_token;

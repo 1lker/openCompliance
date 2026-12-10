@@ -99899,7 +99899,7 @@
               "string",
               "null"
             ],
-            "description": "Static display hint describing where the server reads the credential; never a raw host\nfilesystem path or secret value."
+            "description": "Static display hint describing the authentication mode; never a raw host filesystem path\nor secret value."
           },
           "disconnected": {
             "type": "boolean",

@@ -539,8 +539,7 @@ fn evaluate_workflow_cycle<A: TicketingActor + Clone>(
                             missing_parameter: None,
                             reason: format!(
                                 "Emergency {} (label '{matched_label}') has a post-implementation {}; awaits verifiable independent retrospective approval until {deadline_text}.",
-                                copy.item_noun,
-                                copy.post_impl_missing_actor_phrase,
+                                copy.item_noun, copy.post_impl_missing_actor_phrase,
                             ),
                         }
                     } else {
@@ -579,9 +578,7 @@ fn evaluate_workflow_cycle<A: TicketingActor + Clone>(
                         missing_parameter: None,
                         reason: format!(
                             "Emergency {} (label '{matched_label}') retrospectively {} by someone other than the {} before the retrospective deadline ({deadline_text}).",
-                            copy.item_noun,
-                            copy.retro_approved_verb_phrase,
-                            copy.requester_noun,
+                            copy.item_noun, copy.retro_approved_verb_phrase, copy.requester_noun,
                         ),
                     });
                 }
@@ -653,9 +650,7 @@ fn evaluate_workflow_cycle<A: TicketingActor + Clone>(
                         missing_parameter: None,
                         reason: format!(
                             "Emergency {} (label '{matched_label}') only has self-approval by the {}; awaits {} until {deadline_text}.",
-                            copy.item_noun,
-                            copy.requester_noun,
-                            copy.pending_retro_phrase,
+                            copy.item_noun, copy.requester_noun, copy.pending_retro_phrase,
                         ),
                     },
                     None => CycleOutcome {
@@ -667,8 +662,7 @@ fn evaluate_workflow_cycle<A: TicketingActor + Clone>(
                         missing_parameter: None,
                         reason: format!(
                             "Emergency {} (label '{matched_label}') awaits {} until {deadline_text}.",
-                            copy.item_noun,
-                            copy.pending_retro_phrase,
+                            copy.item_noun, copy.pending_retro_phrase,
                         ),
                     },
                 });

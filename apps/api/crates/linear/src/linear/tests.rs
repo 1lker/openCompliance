@@ -5608,11 +5608,12 @@ fn emergency_retrospective_days_exceeding_lookback_linear() {
         );
 
         // At obs == T0 + R: still EmergencyApprovalPending (InsufficientEvidence).
-        let at_deadline = Receipt::new(
-            mk_inputs(deadline, vec![unapproved_emg.clone()]),
-            &settings,
+        let at_deadline =
+            Receipt::new(mk_inputs(deadline, vec![unapproved_emg.clone()]), &settings);
+        assert_eq!(
+            at_deadline.assessment.outcome,
+            Outcome::InsufficientEvidence
         );
-        assert_eq!(at_deadline.assessment.outcome, Outcome::InsufficientEvidence);
         assert_eq!(at_deadline.assessment.emergency_pending, 1);
         assert_eq!(
             at_deadline.assessment.tickets[0].standing,
@@ -5777,7 +5778,11 @@ fn emergency_retrospective_days_exceeding_lookback_linear() {
     let dropped_receipt = Receipt::new(
         mk_inputs(
             obs,
-            vec![old_pre_approved_emg, old_pre_window_retro_emg, non_emg_outside],
+            vec![
+                old_pre_approved_emg,
+                old_pre_window_retro_emg,
+                non_emg_outside,
+            ],
         ),
         &settings_7_7,
     );

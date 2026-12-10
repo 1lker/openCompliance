@@ -38,8 +38,13 @@ impl AccessRequestReceipt {
     pub(crate) fn build(inputs: Inputs, settings: &Settings) -> (Self, AccessJudgedInputs) {
         let parameters = AccessParameters::from_settings(settings).normalized();
         let observed_at = inputs.observed_at;
-        let (assessment, judged) = evaluate_access_checked(&inputs, &parameters)
-            .unwrap_or_else(|_| (Assessment::overflow_fallback(), AccessJudgedInputs::default()));
+        let (assessment, judged) =
+            evaluate_access_checked(&inputs, &parameters).unwrap_or_else(|_| {
+                (
+                    Assessment::overflow_fallback(),
+                    AccessJudgedInputs::default(),
+                )
+            });
         (
             Self {
                 schema_version: SCHEMA_VERSION,
@@ -140,9 +145,12 @@ impl Receipt {
     pub(crate) fn build(inputs: Inputs, settings: &Settings) -> (Self, JudgedInputs) {
         let parameters = Parameters::from_settings(settings).normalized();
         let observed_at = inputs.observed_at;
-        let (assessment, judged) =
-            evaluate_checked(&inputs, &parameters, OverlapCoverageMode::OverlappingSettings)
-                .unwrap_or_else(|_| (Assessment::overflow_fallback(), JudgedInputs::default()));
+        let (assessment, judged) = evaluate_checked(
+            &inputs,
+            &parameters,
+            OverlapCoverageMode::OverlappingSettings,
+        )
+        .unwrap_or_else(|_| (Assessment::overflow_fallback(), JudgedInputs::default()));
         (
             Self {
                 schema_version: SCHEMA_VERSION,

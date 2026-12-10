@@ -132,9 +132,12 @@ impl Receipt {
     pub(crate) fn build(inputs: Inputs, settings: &Settings) -> (Self, JudgedInputs) {
         let parameters = Parameters::from_settings(settings).normalized();
         let observed_at = inputs.observed_at;
-        let (assessment, judged) =
-            evaluate_checked(&inputs, &parameters, OverlapCoverageMode::OverlappingSettings)
-                .unwrap_or_else(|_| (fallback_assessment(), JudgedInputs::default()));
+        let (assessment, judged) = evaluate_checked(
+            &inputs,
+            &parameters,
+            OverlapCoverageMode::OverlappingSettings,
+        )
+        .unwrap_or_else(|_| (fallback_assessment(), JudgedInputs::default()));
         (
             Self {
                 schema_version: SCHEMA_VERSION,

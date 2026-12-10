@@ -608,9 +608,12 @@ pub fn result(
     started_at: DateTime<Utc>,
 ) -> CheckResult {
     let parameters = Parameters::from_settings(settings);
-    let (_, judged_inputs) =
-        evaluate_checked(inputs, &parameters, OverlapCoverageMode::OverlappingSettings)
-            .unwrap_or_else(|_| (assessment.clone(), JudgedInputs::default()));
+    let (_, judged_inputs) = evaluate_checked(
+        inputs,
+        &parameters,
+        OverlapCoverageMode::OverlappingSettings,
+    )
+    .unwrap_or_else(|_| (assessment.clone(), JudgedInputs::default()));
     result_with_judged(
         CheckTarget {
             workspace,

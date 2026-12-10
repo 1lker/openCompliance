@@ -19999,8 +19999,8 @@ export interface components {
             /** @description Whether this workspace has a Linear organization connected in deployment settings. */
             configured: boolean;
             /**
-             * @description Static display hint describing where the server reads the credential; never a raw host
-             *     filesystem path or secret value.
+             * @description Static display hint describing the authentication mode; never a raw host filesystem path
+             *     or secret value.
              */
             credentialSource: string | null;
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */

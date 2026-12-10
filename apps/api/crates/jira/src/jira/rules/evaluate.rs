@@ -883,9 +883,13 @@ pub(crate) fn evaluate_access_checked(
 /// Evaluates `inputs` under `settings`.
 pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
     let parameters = Parameters::from_settings(settings);
-    evaluate_checked(inputs, &parameters, OverlapCoverageMode::OverlappingSettings)
-        .map(|(assessment, _)| assessment)
-        .unwrap_or_else(|_| Assessment::overflow_fallback())
+    evaluate_checked(
+        inputs,
+        &parameters,
+        OverlapCoverageMode::OverlappingSettings,
+    )
+    .map(|(assessment, _)| assessment)
+    .unwrap_or_else(|_| Assessment::overflow_fallback())
 }
 
 /// Evaluates access-request `inputs` under `settings`.

@@ -418,8 +418,7 @@ fn evaluate_domain(
 
         let candidate_window_start =
             emergency_policy.candidate_window_start(standard_window_start)?;
-        let Some(first_candidate_idx) =
-            entries.iter().position(|&ts| ts >= candidate_window_start)
+        let Some(first_candidate_idx) = entries.iter().position(|&ts| ts >= candidate_window_start)
         else {
             continue;
         };
@@ -669,9 +668,13 @@ pub(crate) fn evaluate_access_checked(
 /// Evaluates change-approval `inputs` under `settings`.
 pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
     let parameters = Parameters::from_settings(settings);
-    evaluate_checked(inputs, &parameters, OverlapCoverageMode::OverlappingSettings)
-        .map(|(assessment, _)| assessment)
-        .unwrap_or_else(|_| fallback_assessment())
+    evaluate_checked(
+        inputs,
+        &parameters,
+        OverlapCoverageMode::OverlappingSettings,
+    )
+    .map(|(assessment, _)| assessment)
+    .unwrap_or_else(|_| fallback_assessment())
 }
 
 /// Evaluates access-request `inputs` under `settings`.

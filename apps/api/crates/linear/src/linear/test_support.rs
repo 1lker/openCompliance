@@ -1369,23 +1369,18 @@ fn handle_sync(
         let pages = inner.issues.get(&after).cloned();
         let include_issues = query_field_includes_archived(&payload.query, "issues(");
         let include_labels = query_field_includes_archived(&payload.query, "labels(");
-        take_page_with(
-            inner,
-            format!("issues:{after}"),
-            pages.as_ref(),
-            |body| {
-                if let Some(issues) = body.pointer_mut("/data/issues") {
-                    filter_archived_nodes(issues, include_issues);
-                    if let Some(nodes) = issues.get_mut("nodes").and_then(Value::as_array_mut) {
-                        for node in nodes {
-                            if let Some(labels) = node.get_mut("labels") {
-                                filter_archived_nodes(labels, include_labels);
-                            }
+        take_page_with(inner, format!("issues:{after}"), pages.as_ref(), |body| {
+            if let Some(issues) = body.pointer_mut("/data/issues") {
+                filter_archived_nodes(issues, include_issues);
+                if let Some(nodes) = issues.get_mut("nodes").and_then(Value::as_array_mut) {
+                    for node in nodes {
+                        if let Some(labels) = node.get_mut("labels") {
+                            filter_archived_nodes(labels, include_labels);
                         }
                     }
                 }
-            },
-        )
+            }
+        })
     } else if payload.query.contains("query TicketingIssueLabels") {
         let pages = inner
             .issue_labels

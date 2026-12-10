@@ -7499,11 +7499,12 @@ fn emergency_retrospective_days_exceeding_lookback_jsm_and_software_matrix() {
             Some(retro_days),
         );
 
-        let make_jsm_ticket = |id: &str,
-                               key: &str,
-                               labels: Vec<&str>,
-                               impl_at: chrono::DateTime<Utc>,
-                               records: Vec<ApprovalRecord>| ObservedTicket {
+        let make_jsm_ticket =
+            |id: &str,
+             key: &str,
+             labels: Vec<&str>,
+             impl_at: chrono::DateTime<Utc>,
+             records: Vec<ApprovalRecord>| ObservedTicket {
                 issue_id: id.to_owned(),
                 key: key.to_owned(),
                 project_key: "CHG".to_owned(),
@@ -7527,35 +7528,36 @@ fn emergency_retrospective_days_exceeding_lookback_jsm_and_software_matrix() {
                 remote_links: RemoteLinksFetch::Ok { links: Vec::new() },
             };
 
-        let make_sw_ticket = |id: &str,
-                              key: &str,
-                              labels: Vec<&str>,
-                              impl_at: chrono::DateTime<Utc>,
-                              extra_transitions: Vec<StatusTransition>| ObservedTicket {
-            issue_id: id.to_owned(),
-            key: key.to_owned(),
-            project_key: "ENG".to_owned(),
-            project_type_key: Some("software".to_owned()),
-            issue_type: "Change".to_owned(),
-            labels: labels.into_iter().map(str::to_owned).collect(),
-            title: format!("Ticket {key}"),
-            current_status: "Done".to_owned(),
-            created_at: Some(impl_at - ChronoDuration::hours(2)),
-            updated_at: Some(impl_at),
-            requester: Some(alice.clone()),
-            changelog: ChangelogFetch::Ok {
-                transitions: std::iter::once(StatusTransition {
-                    created_at: impl_at,
-                    from_status: Some("In Progress".to_owned()),
-                    to_status: Some("Done".to_owned()),
-                    author: Some(alice.clone()),
-                })
-                .chain(extra_transitions)
-                .collect(),
-            },
-            approvals: ApprovalFetch::NotRequested,
-            remote_links: RemoteLinksFetch::Ok { links: Vec::new() },
-        };
+        let make_sw_ticket =
+            |id: &str,
+             key: &str,
+             labels: Vec<&str>,
+             impl_at: chrono::DateTime<Utc>,
+             extra_transitions: Vec<StatusTransition>| ObservedTicket {
+                issue_id: id.to_owned(),
+                key: key.to_owned(),
+                project_key: "ENG".to_owned(),
+                project_type_key: Some("software".to_owned()),
+                issue_type: "Change".to_owned(),
+                labels: labels.into_iter().map(str::to_owned).collect(),
+                title: format!("Ticket {key}"),
+                current_status: "Done".to_owned(),
+                created_at: Some(impl_at - ChronoDuration::hours(2)),
+                updated_at: Some(impl_at),
+                requester: Some(alice.clone()),
+                changelog: ChangelogFetch::Ok {
+                    transitions: std::iter::once(StatusTransition {
+                        created_at: impl_at,
+                        from_status: Some("In Progress".to_owned()),
+                        to_status: Some("Done".to_owned()),
+                        author: Some(alice.clone()),
+                    })
+                    .chain(extra_transitions)
+                    .collect(),
+                },
+                approvals: ApprovalFetch::NotRequested,
+                remote_links: RemoteLinksFetch::Ok { links: Vec::new() },
+            };
 
         // 1. At obs == T0 + R: unapproved emergency ticket is still EmergencyApprovalPending.
         let jsm_at_deadline = Receipt::new(
@@ -7564,16 +7566,28 @@ fn emergency_retrospective_days_exceeding_lookback_jsm_and_software_matrix() {
                 queried: true,
                 listing_error: None,
                 missing_scopes: Vec::new(),
-                tickets: vec![make_jsm_ticket("1", "CHG-1", vec!["emergency"], t0, Vec::new())],
+                tickets: vec![make_jsm_ticket(
+                    "1",
+                    "CHG-1",
+                    vec!["emergency"],
+                    t0,
+                    Vec::new(),
+                )],
             },
             &jsm_settings,
         );
-        assert_eq!(jsm_at_deadline.assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(
+            jsm_at_deadline.assessment.outcome,
+            Outcome::InsufficientEvidence
+        );
         assert_eq!(
             jsm_at_deadline.assessment.tickets[0].standing,
             TicketStanding::EmergencyApprovalPending
         );
-        assert_eq!(jsm_at_deadline.replay().unwrap(), jsm_at_deadline.assessment);
+        assert_eq!(
+            jsm_at_deadline.replay().unwrap(),
+            jsm_at_deadline.assessment
+        );
 
         let sw_at_deadline = Receipt::new(
             Inputs {
@@ -7581,11 +7595,20 @@ fn emergency_retrospective_days_exceeding_lookback_jsm_and_software_matrix() {
                 queried: true,
                 listing_error: None,
                 missing_scopes: Vec::new(),
-                tickets: vec![make_sw_ticket("1", "ENG-1", vec!["emergency"], t0, Vec::new())],
+                tickets: vec![make_sw_ticket(
+                    "1",
+                    "ENG-1",
+                    vec!["emergency"],
+                    t0,
+                    Vec::new(),
+                )],
             },
             &sw_settings,
         );
-        assert_eq!(sw_at_deadline.assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(
+            sw_at_deadline.assessment.outcome,
+            Outcome::InsufficientEvidence
+        );
         assert_eq!(
             sw_at_deadline.assessment.tickets[0].standing,
             TicketStanding::EmergencyApprovalPending
@@ -7741,7 +7764,13 @@ fn emergency_retrospective_days_exceeding_lookback_jsm_and_software_matrix() {
                 queried: true,
                 listing_error: None,
                 missing_scopes: Vec::new(),
-                tickets: vec![make_jsm_ticket("4", "CHG-4", vec!["emergency"], t0, Vec::new())],
+                tickets: vec![make_jsm_ticket(
+                    "4",
+                    "CHG-4",
+                    vec!["emergency"],
+                    t0,
+                    Vec::new(),
+                )],
             },
             &jsm_settings,
         );
@@ -7896,7 +7925,10 @@ fn emergency_retrospective_days_exceeding_lookback_jsm_and_software_matrix() {
             &jsm_settings,
         );
         assert_eq!(non_emg_out.assessment.sampled_tickets, 0);
-        assert_eq!(non_emg_out.assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(
+            non_emg_out.assessment.outcome,
+            Outcome::InsufficientEvidence
+        );
     }
 
     // 7. Parameters::covers enforces effective collection window and emergency_label parity.
@@ -7963,7 +7995,7 @@ fn emergency_retrospective_days_exceeding_lookback_jsm_and_software_matrix() {
 
 #[tokio::test]
 async fn emergency_retrospective_days_exceeding_lookback_live_observe_widens_jql_and_skips_old_non_emergency()
-{
+ {
     let now = Utc::now();
     let pass_impl = now - ChronoDuration::hours(2);
     let emg_impl = now - ChronoDuration::days(8);
@@ -8484,7 +8516,10 @@ fn emergency_retrospective_approvals_jira_software_boundary_and_standing_matrix(
             &sw_emg,
             impl_at,
         );
-        assert_eq!(verify_portable("northwind", &res), receipt.assessment.outcome);
+        assert_eq!(
+            verify_portable("northwind", &res),
+            receipt.assessment.outcome
+        );
         receipt
     };
 
@@ -8823,12 +8858,8 @@ fn receipt_build_with_access_single_pass_and_v2_change_only_copy() {
     };
     let change_settings = default_settings();
     let access_settings = default_access_settings();
-    let (receipt, judged, access_judged) = Receipt::build_with_access(
-        empty.clone(),
-        &change_settings,
-        empty,
-        &access_settings,
-    );
+    let (receipt, judged, access_judged) =
+        Receipt::build_with_access(empty.clone(), &change_settings, empty, &access_settings);
     let access = receipt.access_requests.as_ref().unwrap();
     let access_judged = access_judged.expect("access judged counts present");
     let target = rules::CheckTarget {

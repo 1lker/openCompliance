@@ -780,7 +780,11 @@ fn target_state_entries_and_reopen_helpers_handle_direct_creation_and_reopens() 
         },
     ];
     assert!(created_in_target_state(&transitions, &target));
-    assert!(has_target_state_or_transition(&transitions, "Done", &target));
+    assert!(has_target_state_or_transition(
+        &transitions,
+        "Done",
+        &target
+    ));
     assert_eq!(
         target_state_entries(&transitions, "Done", None, Some(t0), &target),
         Some(vec![t0, t2])
@@ -793,9 +797,23 @@ fn target_state_entries_and_reopen_helpers_handle_direct_creation_and_reopens() 
         first_reopen_exit_between(&transitions, &target, t0, t2),
         Some(t1)
     );
-    assert!(has_target_entry_since(&transitions, "Done", None, Some(t0), &target, Some(t2)));
+    assert!(has_target_entry_since(
+        &transitions,
+        "Done",
+        None,
+        Some(t0),
+        &target,
+        Some(t2)
+    ));
     let later = t2 + secs(1);
-    assert!(!has_target_entry_since(&transitions, "Done", None, Some(t0), &target, Some(later)));
+    assert!(!has_target_entry_since(
+        &transitions,
+        "Done",
+        None,
+        Some(t0),
+        &target,
+        Some(later)
+    ));
 
     // Fallback uses completed_at before created_at when sitting in target state with no history.
     let empty: [WorkflowTransition<'_, TestActor>; 0] = [];

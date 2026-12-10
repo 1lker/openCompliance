@@ -550,9 +550,7 @@ fn evaluate_jsm_active_records(
 
     let verdicts: Vec<JsmGateVerdict<'_>> = gates
         .values()
-        .map(|gate| {
-            evaluate_jsm_gate(gate, requester_id, implemented_at, require_created_at, mode)
-        })
+        .map(|gate| evaluate_jsm_gate(gate, requester_id, implemented_at, require_created_at, mode))
         .collect();
 
     if let Some((at, actor, reason)) = verdicts
@@ -777,12 +775,7 @@ fn evaluate_jsm_cycle(
                         standard_mode,
                     )
                 } else {
-                    (
-                        SharedStanding::Unapproved,
-                        None,
-                        None,
-                        unapproved_reason(),
-                    )
+                    (SharedStanding::Unapproved, None, None, unapproved_reason())
                 }
             }
         }
@@ -792,12 +785,7 @@ fn evaluate_jsm_cycle(
                 .filter(|record| !from_earlier_cycle(record))
                 .collect();
             if active_records.is_empty() {
-                (
-                    SharedStanding::Unapproved,
-                    None,
-                    None,
-                    unapproved_reason(),
-                )
+                (SharedStanding::Unapproved, None, None, unapproved_reason())
             } else {
                 evaluate_jsm_active_records(
                     &active_records,

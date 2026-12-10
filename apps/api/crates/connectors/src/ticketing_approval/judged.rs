@@ -108,9 +108,9 @@ fn workflow_undecided_consistent(
 /// Validates structural consistency and overflow safety of [`ChangeJudgedCounts`].
 pub fn judged_change_consistent(counts: &ChangeJudgedCounts) -> bool {
     if !counts.judged {
-        let rule_zero = counts.rule_counts.is_none_or(|rc| {
-            rc.jsm_approval_tickets == 0 && rc.workflow_transition_tickets == 0
-        });
+        let rule_zero = counts
+            .rule_counts
+            .is_none_or(|rc| rc.jsm_approval_tickets == 0 && rc.workflow_transition_tickets == 0);
         return counts.sampled_tickets == 0
             && counts.approved == 0
             && counts.retrospectively_approved == 0
@@ -169,15 +169,13 @@ pub fn judged_change_outcome(
     ) {
         return None;
     }
-    if counts.self_approved > 0
-        || counts.unapproved > 0
-        || counts.approved_after_implementation > 0
+    if counts.self_approved > 0 || counts.unapproved > 0 || counts.approved_after_implementation > 0
     {
         return Some(ContractOutcome::Failed);
     }
-    let workflow_missing_approved = counts.rule_counts.is_some_and(|rc| {
-        rc.workflow_transition_tickets > 0 && !ctx.has_approved_workflow_states
-    });
+    let workflow_missing_approved = counts
+        .rule_counts
+        .is_some_and(|rc| rc.workflow_transition_tickets > 0 && !ctx.has_approved_workflow_states);
     if workflow_missing_approved
         || counts.emergency_pending > 0
         || counts.undecided > 0
@@ -191,9 +189,9 @@ pub fn judged_change_outcome(
 /// Validates structural consistency and overflow safety of [`AccessJudgedCounts`].
 pub fn judged_access_consistent(counts: &AccessJudgedCounts) -> bool {
     if !counts.judged {
-        let rule_zero = counts.rule_counts.is_none_or(|rc| {
-            rc.jsm_approval_tickets == 0 && rc.workflow_transition_tickets == 0
-        });
+        let rule_zero = counts
+            .rule_counts
+            .is_none_or(|rc| rc.jsm_approval_tickets == 0 && rc.workflow_transition_tickets == 0);
         return counts.sampled_tickets == 0
             && counts.approved == 0
             && counts.self_approved == 0
@@ -239,9 +237,9 @@ pub fn judged_access_outcome(
     if counts.self_approved > 0 || counts.unapproved > 0 || counts.approved_after_grant > 0 {
         return Some(ContractOutcome::Failed);
     }
-    let workflow_missing_approved = counts.rule_counts.is_some_and(|rc| {
-        rc.workflow_transition_tickets > 0 && !ctx.has_approved_workflow_states
-    });
+    let workflow_missing_approved = counts
+        .rule_counts
+        .is_some_and(|rc| rc.workflow_transition_tickets > 0 && !ctx.has_approved_workflow_states);
     if workflow_missing_approved || counts.undecided > 0 || counts.sampled_tickets == 0 {
         return Some(ContractOutcome::InsufficientEvidence);
     }
