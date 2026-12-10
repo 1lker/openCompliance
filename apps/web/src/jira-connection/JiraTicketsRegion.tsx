@@ -14,10 +14,35 @@ import {
   JIRA_RULE_ID,
   type JiraActor,
   type JiraApprovalRule,
+  type JiraAssessment,
   type JiraConnection,
   type JiraLinkedPullRequest,
   type JiraTicketResult,
 } from "./transport";
+
+/** Human-readable ticket approval summary shared by the Tests row and Sampled tickets region. */
+export function approvalSummary(
+  assessment: Pick<JiraAssessment, "approved" | "retrospectivelyApproved" | "sampledTickets">,
+): string {
+  const retrospective = assessment.retrospectivelyApproved ?? 0;
+  const totalApproved = assessment.approved + retrospective;
+  const base = `${totalApproved} of ${assessment.sampledTickets} approved`;
+  return retrospective > 0 ? `${base} (${retrospective} retrospective)` : base;
+}
+
+function emergencyPolicyText(
+  emergencyLabel: string | null,
+  retrospectiveApprovalDays: number | null,
+): string | null {
+  if (emergencyLabel === null && retrospectiveApprovalDays === null) return null;
+  if (emergencyLabel !== null && retrospectiveApprovalDays !== null) {
+    return `Emergency changes labeled ${emergencyLabel} may be approved within ${daysText(retrospectiveApprovalDays)} after implementation.`;
+  }
+  if (emergencyLabel !== null) {
+    return `Emergency change label ${emergencyLabel} is set; set a retrospective approval window to allow post-implementation emergency approvals.`;
+  }
+  return `Retrospective approval window is ${daysText(retrospectiveApprovalDays)}; set an emergency change label to identify emergency changes.`;
+}
 
 function daysText(days: number | null): string {
   if (days === null) return "Not set";
@@ -108,6 +133,12 @@ function emptyReason(connection: JiraConnection): string {
       : "Set the missing Jira test settings and confirm approved and implemented statuses are disjoint on the test's Settings page, then run again.";
   }
   if (hasUnset) {
+    const missing = run.assessment.missingParameters;
+    const emergencyOnly = missing.length > 0
+      && missing.every((param) => param === "emergency_label" || param === "retrospective_approval_days");
+    if (emergencyOnly) {
+      return "Set both the emergency change label and retrospective approval window (or clear both) on the test's Settings page, then run again.";
+    }
     return "Set Jira project keys, issue types, approved statuses for non-Service Management projects, implemented statuses, and the audit period on the test's Settings page, then run again.";
   }
   if (connection.scopes.some((scope) => scope.granted === false)) {
@@ -147,13 +178,30 @@ function TicketsTable({ tickets }: { tickets: readonly JiraTicketResult[] }) {
 
   const approvalCell = (item: JiraTicketResult) => {
     const approver = actorText(item.approver);
+    const showDeadline = item.retrospectiveDeadline !== null && item.standing !== "retrospectively_approved";
+    const deadlineLabel = item.standing === "emergency_approval_pending" ? "Due" : "Deadline";
     if (!approver && !item.approvalAt) {
+      if (showDeadline && item.retrospectiveDeadline) {
+        return (
+          <TightStack>
+            <Text color="secondary">None recorded</Text>
+            <Text type="supporting" color="secondary">
+              {deadlineLabel} <DateText value={item.retrospectiveDeadline} withTime />
+            </Text>
+          </TightStack>
+        );
+      }
       return <Text color="secondary">None recorded</Text>;
     }
     return (
       <TightStack>
         {approver && <Text>{approver}</Text>}
         {item.approvalAt && <DateText value={item.approvalAt} withTime />}
+        {showDeadline && item.retrospectiveDeadline && (
+          <Text type="supporting" color="secondary">
+            {deadlineLabel} <DateText value={item.retrospectiveDeadline} withTime />
+          </Text>
+        )}
       </TightStack>
     );
   };
@@ -165,7 +213,13 @@ function TicketsTable({ tickets }: { tickets: readonly JiraTicketResult[] }) {
   );
 
   const standingCell = (item: JiraTicketResult) => (
-    <LifecycleText kind="ticketing_approval" state={item.standing} />
+    <LifecycleText
+      kind="ticketing_approval"
+      state={item.standing}
+      detail={item.emergencyLabelMatched && item.standing !== "approved"
+        ? `Emergency: ${item.emergencyLabelMatched}`
+        : undefined}
+    />
   );
 
   const narrowColumns: TableColumn<JiraTicketResult>[] = [{
@@ -176,13 +230,16 @@ function TicketsTable({ tickets }: { tickets: readonly JiraTicketResult[] }) {
       const requester = actorText(item.requester);
       const approver = actorText(item.approver);
       const safeLinks = item.linkedPullRequests.filter((pr) => isHttpsLink(pr.url));
+      const deadlineLabel = item.standing === "emergency_approval_pending" ? "Due" : "Deadline";
       const approvalFact = approver && item.approvalAt
         ? <>Approved by {approver}, <DateText value={item.approvalAt} withTime /></>
         : approver
           ? `Approved by ${approver}`
           : item.approvalAt
             ? <>Approved <DateText value={item.approvalAt} withTime /></>
-            : null;
+            : item.retrospectiveDeadline && item.standing !== "retrospectively_approved"
+              ? <>{deadlineLabel} <DateText value={item.retrospectiveDeadline} withTime /></>
+              : null;
       return (
         <TightStack>
           <InlineRow>
@@ -246,14 +303,15 @@ export default function JiraTicketsRegion({
     && run?.failure === null
     && hasCompleteCollection(assessment)
     && assessment.sampledTickets > 0
-    ? `${assessment.approved} of ${assessment.sampledTickets} approved`
+    ? approvalSummary(assessment)
     : undefined;
+  const emergencyPolicy = emergencyPolicyText(parameters.emergencyLabel, parameters.retrospectiveApprovalDays);
 
   return (
     <Region
       title="Sampled tickets"
       meta={meta}
-      description="Implemented change and access tickets from configured Jira projects, verified via Jira Service Management approval records or workflow status transitions before implementation."
+      description="Implemented change and access tickets from configured Jira projects, verified via Jira Service Management approval records or workflow status transitions before implementation, or retrospectively for labeled emergency changes."
       actions={<Link href={testRecordHref(JIRA_RULE_ID, "settings")} hasUnderline>Test settings</Link>}
     >
       <Facts placement="page" aria-label="Approval check parameters">
@@ -271,6 +329,10 @@ export default function JiraTicketsRegion({
         </MetadataListItem>
         <MetadataListItem label="Audit period">{daysText(parameters.lookbackDays)}</MetadataListItem>
       </Facts>
+
+      {emergencyPolicy && (
+        <Text color="secondary">{emergencyPolicy}</Text>
+      )}
 
       {tickets.length > 0 ? (
         <TicketsTable tickets={tickets} />

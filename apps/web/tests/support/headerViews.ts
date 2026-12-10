@@ -738,7 +738,7 @@ export const connections = {
         { scope: "read:servicedesk-request", purpose: "Read Jira Service Management approval records, decisions, approvers, and completion timestamps.", granted: null },
         { scope: "read:jira-user", purpose: "Read requester and approver account identities on issues, changelogs, and approval records to verify separation of duties.", granted: null },
       ],
-      parameters: { projectKeys: null, issueTypes: null, approvedStatuses: null, implementedStatuses: null, lookbackDays: null },
+      parameters: { projectKeys: null, issueTypes: null, approvedStatuses: null, implementedStatuses: null, lookbackDays: null, emergencyLabel: null, retrospectiveApprovalDays: null },
       latestRun: null,
     },
     connected: {
@@ -751,7 +751,7 @@ export const connections = {
         { scope: "read:servicedesk-request", purpose: "Read Jira Service Management approval records, decisions, approvers, and completion timestamps.", granted: true },
         { scope: "read:jira-user", purpose: "Read requester and approver account identities on issues, changelogs, and approval records to verify separation of duties.", granted: true },
       ],
-      parameters: { projectKeys: ["chg"], issueTypes: ["change"], approvedStatuses: ["approved"], implementedStatuses: ["done"], lookbackDays: 30 },
+      parameters: { projectKeys: ["chg"], issueTypes: ["change"], approvedStatuses: ["approved"], implementedStatuses: ["done"], lookbackDays: 30, emergencyLabel: null, retrospectiveApprovalDays: null },
       latestRun: {
         trigger: "scheduled", startedAt: "2026-12-08T08:59:30Z", finishedAt: "2026-12-08T09:00:00Z",
         outcome: "passed", failure: null, checkId: "check-jira-1",
@@ -773,7 +773,7 @@ export const connections = {
       scopes: [
         { scope: "read", purpose: "Read-only GraphQL access to workspace identity, accessible teams, issues in configured teams, workflow state transitions, and pull-request attachments.", granted: null },
       ],
-      parameters: { teamKeys: null, ticketLabels: null, approvedStates: null, implementedStates: null, lookbackDays: null },
+      parameters: { teamKeys: null, ticketLabels: null, approvedStates: null, implementedStates: null, lookbackDays: null, emergencyLabel: null, retrospectiveApprovalDays: null },
       latestRun: null,
     },
     connected: {
@@ -784,7 +784,7 @@ export const connections = {
       scopes: [
         { scope: "read", purpose: "Read-only GraphQL access to workspace identity, accessible teams, issues in configured teams, workflow state transitions, and pull-request attachments.", granted: true },
       ],
-      parameters: { teamKeys: ["chg"], ticketLabels: ["change"], approvedStates: ["approved"], implementedStates: ["done"], lookbackDays: 30 },
+      parameters: { teamKeys: ["chg"], ticketLabels: ["change"], approvedStates: ["approved"], implementedStates: ["done"], lookbackDays: 30, emergencyLabel: null, retrospectiveApprovalDays: null },
       latestRun: {
         trigger: "scheduled", startedAt: "2026-12-08T08:59:30Z", finishedAt: "2026-12-08T09:00:00Z",
         outcome: "passed", failure: null, checkId: "check-linear-1",

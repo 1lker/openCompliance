@@ -338,7 +338,7 @@ const notSetUpConnectors: ReadonlyArray<{
         { scope: "read:servicedesk-request", purpose: "Read Jira Service Management approval records, decisions, approvers, and completion timestamps.", granted: null },
         { scope: "read:jira-user", purpose: "Read requester and approver account identities on issues, changelogs, and approval records to verify separation of duties.", granted: null },
       ],
-      parameters: { projectKeys: null, issueTypes: null, approvedStatuses: null, implementedStatuses: null, lookbackDays: null },
+      parameters: { projectKeys: null, issueTypes: null, approvedStatuses: null, implementedStatuses: null, lookbackDays: null, emergencyLabel: null, retrospectiveApprovalDays: null },
       latestRun: null,
     },
   },
@@ -353,7 +353,7 @@ const notSetUpConnectors: ReadonlyArray<{
       scopes: [
         { scope: "read", purpose: "Read-only GraphQL access to workspace identity, accessible teams, issues in configured teams, workflow state transitions, and pull-request attachments.", granted: null },
       ],
-      parameters: { teamKeys: null, ticketLabels: null, approvedStates: null, implementedStates: null, lookbackDays: null },
+      parameters: { teamKeys: null, ticketLabels: null, approvedStates: null, implementedStates: null, lookbackDays: null, emergencyLabel: null, retrospectiveApprovalDays: null },
       latestRun: null,
     },
   },

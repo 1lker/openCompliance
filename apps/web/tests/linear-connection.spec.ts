@@ -1138,3 +1138,230 @@ test("enforces 403 refusal, 401 session expiry, and hides the page from non-oper
     expect(reads).toBe(0);
   }
 });
+
+test("displays retrospectively approved emergency changes distinctly on the Tests row and sampled issues table", { tag: ["@narrow"] }, async ({ page }) => {
+  await mockSession(page, operator);
+  await mockCatalog(page);
+
+  const preImplIssue = makeTicket({
+    identifier: "CHG-42",
+    issueId: "lin-issue-42",
+    title: "Rotate webhook signing secret",
+    labels: ["change"],
+    emergencyLabelMatched: null,
+    retrospectiveDeadline: null,
+    standing: "approved",
+  });
+  const retroIssue = makeTicket({
+    identifier: "CHG-45",
+    issueId: "lin-issue-45",
+    title: "Patch production TLS trust store",
+    labels: ["change", "emergency"],
+    requester: { id: "lin-user-priya", name: "Priya Shah" },
+    approver: { id: "lin-user-daniel", name: "Daniel Okafor" },
+    implementedAt: "2026-12-08T08:00:00Z",
+    approvalAt: "2026-12-08T10:30:00Z",
+    linkedPullRequests: [],
+    emergencyLabelMatched: "emergency",
+    retrospectiveDeadline: "2026-12-11T08:00:00Z",
+    standing: "retrospectively_approved",
+    reason: "Emergency issue carrying label 'emergency' was independently approved retrospectively by Daniel Okafor before deadline.",
+  });
+
+  await page.route(connectionPath, (route) => route.fulfill({
+    json: passedConnection({
+      parameters: {
+        teamKeys: ["chg", "sec"],
+        ticketLabels: ["change", "access"],
+        approvedStates: ["approved"],
+        implementedStates: ["done"],
+        lookbackDays: 30,
+        emergencyLabel: "emergency",
+        retrospectiveApprovalDays: 3,
+      },
+      latestRun: {
+        ...passedConnection().latestRun!,
+        outcome: "passed",
+        assessment: {
+          ...passedConnection().latestRun!.assessment,
+          outcome: "passed",
+          coverage: "complete",
+          coverageReasons: [],
+          missingParameters: [],
+          sampledTickets: 2,
+          approved: 1,
+          retrospectivelyApproved: 1,
+          emergencyPending: 0,
+          tickets: [preImplIssue, retroIssue],
+          ticketsWithoutApproval: [],
+          ticketsRetrospectivelyApproved: ["CHG-45"],
+        },
+      },
+    }),
+  }));
+
+  await page.goto("/linear");
+  const testsTable = page.getByRole("table", { name: "Linear tests" });
+  await expect(testsTable.locator('[data-status-form="done"]', { hasText: "Passed" })).toHaveCount(1);
+  await expect(testsTable).toContainText("2 of 2 approved (1 retrospective)");
+
+  const ticketsRegion = page.getByRole("region", { name: "Sampled tickets" });
+  await expect(ticketsRegion).toContainText("2 of 2 approved (1 retrospective)");
+  await expect(ticketsRegion.locator('[aria-label="Approval check parameters"] dt')).toHaveCount(5);
+  await expect(ticketsRegion).toContainText(
+    "Emergency changes labeled emergency may be approved within 3 days after implementation.",
+  );
+
+  const issuesTable = page.getByRole("table", { name: "Linear sampled issues" });
+  const preImplRow = issuesTable.getByRole("row").filter({ hasText: "CHG-42" });
+  await expect(preImplRow.locator('[data-status-form="done"]')).toContainText("Approved");
+  await expect(preImplRow.locator('[data-status-form="done"]')).not.toContainText("Retrospectively approved");
+  await expect(preImplRow.locator('[data-status-form="done"]')).not.toContainText("Emergency:");
+
+  const retroRow = issuesTable.getByRole("row").filter({ hasText: "CHG-45" });
+  await expect(retroRow.locator('[data-status-form="done"]')).toContainText("Retrospectively approved");
+  await expect(retroRow.locator('[data-status-form="done"]')).toContainText("Emergency: emergency");
+  await expect(retroRow).toContainText("Daniel Okafor");
+  await expect(retroRow.locator('time[datetime="2026-12-08T10:30:00Z"]')).toHaveCount(1);
+  await expect(retroRow.locator('time[datetime="2026-12-08T08:00:00Z"]')).toHaveCount(1);
+
+  await expectAccessible(page);
+});
+
+test("shows pending emergency retrospective approvals, half-configured emergency settings, and rejects invalid emergency payloads", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockCatalog(page);
+
+  let state: unknown = passedConnection({
+    parameters: {
+      teamKeys: ["chg"],
+      ticketLabels: ["change"],
+      approvedStates: ["approved"],
+      implementedStates: ["done"],
+      lookbackDays: 30,
+      emergencyLabel: "emergency",
+      retrospectiveApprovalDays: 3,
+    },
+    latestRun: {
+      ...passedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: [],
+        sampledTickets: 2,
+        approved: 1,
+        retrospectivelyApproved: 0,
+        emergencyPending: 1,
+        undecided: 1,
+        tickets: [
+          makeTicket(),
+          makeTicket({
+            identifier: "CHG-46",
+            issueId: "lin-issue-46",
+            title: "Fail over payment gateway region",
+            labels: ["change", "emergency"],
+            approver: null,
+            approvalAt: null,
+            implementedAt: "2026-12-08T08:00:00Z",
+            linkedPullRequests: [],
+            emergencyLabelMatched: "emergency",
+            retrospectiveDeadline: "2026-12-11T08:00:00Z",
+            standing: "emergency_approval_pending",
+            reason: "Emergency issue awaiting independent retrospective approval before deadline.",
+          }),
+        ],
+        ticketsWithoutApproval: [],
+        ticketsRetrospectivelyApproved: [],
+      },
+    },
+  });
+  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
+
+  // Pending emergency issue inside retrospective window -> Insufficient evidence, Awaiting retrospective approval, and deadline.
+  await page.goto("/linear");
+  const testsTable = page.getByRole("table", { name: "Linear tests" });
+  const issuesTable = page.getByRole("table", { name: "Linear sampled issues" });
+  const ticketsRegion = page.getByRole("region", { name: "Sampled tickets" });
+  await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
+  await expect(testsTable).toContainText("1 of 2 approved");
+  await expect(testsTable).not.toContainText("retrospective");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(pageMainStatuses(page)).toHaveCount(0);
+
+  const pendingRow = issuesTable.getByRole("row").filter({ hasText: "CHG-46" });
+  await expect(pendingRow.locator('[data-status-form="progress"]')).toContainText("Awaiting retrospective approval");
+  await expect(pendingRow.locator('[data-status-form="progress"]')).toContainText("Emergency: emergency");
+  await expect(pendingRow).toContainText("Due");
+  await expect(pendingRow.locator('time[datetime="2026-12-11T08:00:00Z"]')).toHaveCount(1);
+
+  // Half-configured emergency settings (window set, label unset) -> Setting not set notice naming Emergency change label.
+  state = passedConnection({
+    parameters: {
+      teamKeys: ["chg"],
+      ticketLabels: ["change"],
+      approvedStates: ["approved"],
+      implementedStates: ["done"],
+      lookbackDays: 30,
+      emergencyLabel: null,
+      retrospectiveApprovalDays: 3,
+    },
+    latestRun: {
+      ...passedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        missingParameters: ["emergency_label"],
+        sampledTickets: 1,
+        approved: 0,
+        retrospectivelyApproved: 0,
+        emergencyPending: 0,
+        undecided: 1,
+        tickets: [
+          makeTicket({
+            identifier: "CHG-47",
+            issueId: "lin-issue-47",
+            title: "Emergency hotfix without emergency label setting",
+            labels: ["change"],
+            approver: null,
+            approvalAt: null,
+            linkedPullRequests: [],
+            emergencyLabelMatched: null,
+            retrospectiveDeadline: null,
+            standing: "setting_not_set",
+            reason: "emergency_label is not set.",
+          }),
+        ],
+        ticketsWithoutApproval: [],
+        ticketsRetrospectivelyApproved: [],
+      },
+    },
+  });
+  await page.reload();
+  await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
+  await expect(testsTable).toContainText("Emergency change label is not set");
+  await expect(pageMainStatuses(page).first()).toContainText("Emergency change label");
+  await expect(pageMainStatuses(page).first()).toContainText("Set both the emergency change label and retrospective approval window");
+  await expect(page.getByRole("link", { name: "the test's Settings page" })).toHaveAttribute("href", SETTINGS_HREF);
+  await expect(ticketsRegion).toContainText(
+    "Retrospective approval window is 3 days; set an emergency change label to identify emergency changes.",
+  );
+  const halfRow = issuesTable.getByRole("row").filter({ hasText: "CHG-47" });
+  await expect(halfRow.locator('[data-status-form="attention"]')).toContainText("Setting not set");
+
+  // Malformed retrospectiveApprovalDays fails closed in the transport decoder.
+  state = {
+    ...passedConnection(),
+    parameters: {
+      ...passedConnection().parameters,
+      retrospectiveApprovalDays: -1,
+    },
+  };
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Could not load the Linear connection" })).toBeVisible();
+});

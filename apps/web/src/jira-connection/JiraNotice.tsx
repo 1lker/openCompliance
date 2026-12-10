@@ -30,11 +30,15 @@ export const PARAMETER_LABELS: Record<string, string> = {
   approved_statuses: "Approved statuses",
   implemented_statuses: "Implemented statuses",
   lookback_days: "Audit period in days",
+  emergency_label: "Emergency change label",
+  retrospective_approval_days: "Retrospective approval window",
   projectKeys: "Jira project keys",
   issueTypes: "Change and access issue types",
   approvedStatuses: "Approved statuses",
   implementedStatuses: "Implemented statuses",
   lookbackDays: "Audit period in days",
+  emergencyLabel: "Emergency change label",
+  retrospectiveApprovalDays: "Retrospective approval window",
 };
 
 export function overlappingJiraStatuses(parameters: JiraParameters): string[] {
@@ -305,12 +309,22 @@ export default function JiraNotice({ connection, dataFailure }: {
     const labelText = assessment.missingParameters.length > 0
       ? missingParameterNames(assessment.missingParameters)
       : "test settings";
+    const emergencyOnly = assessment.missingParameters.length > 0
+      && assessment.missingParameters.every(
+        (param) => param === "emergency_label" || param === "retrospective_approval_days",
+      );
     return (
       <Banner
         status="warning"
         role="status"
         title={`Set ${labelText} before deciding ticket approvals`}
-        description={(
+        description={emergencyOnly && !hasOverlap ? (
+          <>
+            Set both the emergency change label and retrospective approval window (or clear both) on{" "}
+            <Link href={testRecordHref(JIRA_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
+            then run again.
+          </>
+        ) : (
           <>
             Configure the Jira projects, issue types, approved statuses for non-Service Management projects, implemented
             statuses, and audit period

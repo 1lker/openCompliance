@@ -1142,3 +1142,231 @@ test("enforces 403 refusal, 401 session expiry, and hides the page from non-oper
     expect(reads).toBe(0);
   }
 });
+
+test("displays retrospectively approved emergency changes distinctly on the Tests row and sampled tickets table", { tag: ["@narrow"] }, async ({ page }) => {
+  await mockSession(page, operator);
+  await mockCatalog(page);
+
+  const preImplTicket = makeTicket({
+    key: "CHG-101",
+    issueId: "10101",
+    title: "Rotate payment signing key",
+    emergencyLabelMatched: null,
+    retrospectiveDeadline: null,
+    standing: "approved",
+  });
+  const retroTicket = makeTicket({
+    key: "CHG-105",
+    issueId: "10105",
+    title: "Patch production TLS trust store",
+    labels: ["emergency"],
+    requester: { accountId: "acct-priya", displayName: "Priya Shah" },
+    approver: { accountId: "acct-daniel", displayName: "Daniel Okafor" },
+    implementedAt: "2026-12-08T08:00:00Z",
+    approvalAt: "2026-12-08T10:30:00Z",
+    linkedPullRequests: [],
+    approvalRule: "jsm_approval_record",
+    emergencyLabelMatched: "emergency",
+    retrospectiveDeadline: "2026-12-11T08:00:00Z",
+    standing: "retrospectively_approved",
+    reason: "Emergency ticket carrying label 'emergency' was independently approved retrospectively by Daniel Okafor before deadline.",
+  });
+
+  await page.route(connectionPath, (route) => route.fulfill({
+    json: passedConnection({
+      parameters: {
+        projectKeys: ["chg", "it"],
+        issueTypes: ["change", "access request"],
+        approvedStatuses: null,
+        implementedStatuses: ["done", "implemented"],
+        lookbackDays: 30,
+        emergencyLabel: "emergency",
+        retrospectiveApprovalDays: 3,
+      },
+      latestRun: {
+        ...passedConnection().latestRun!,
+        outcome: "passed",
+        assessment: {
+          ...passedConnection().latestRun!.assessment,
+          outcome: "passed",
+          coverage: "complete",
+          coverageReasons: [],
+          missingParameters: [],
+          sampledTickets: 2,
+          approved: 1,
+          retrospectivelyApproved: 1,
+          emergencyPending: 0,
+          tickets: [preImplTicket, retroTicket],
+          ticketsWithoutApproval: [],
+          ticketsRetrospectivelyApproved: ["CHG-105"],
+        },
+      },
+    }),
+  }));
+
+  await page.goto("/jira");
+  const testsTable = page.getByRole("table", { name: "Jira Cloud tests" });
+  await expect(testsTable.locator('[data-status-form="done"]', { hasText: "Passed" })).toHaveCount(1);
+  await expect(testsTable).toContainText("2 of 2 approved (1 retrospective)");
+
+  const ticketsRegion = page.getByRole("region", { name: "Sampled tickets" });
+  await expect(ticketsRegion).toContainText("2 of 2 approved (1 retrospective)");
+  await expect(ticketsRegion.locator('[aria-label="Approval check parameters"] dt')).toHaveCount(5);
+  await expect(ticketsRegion).toContainText(
+    "Emergency changes labeled emergency may be approved within 3 days after implementation.",
+  );
+
+  const ticketsTable = page.getByRole("table", { name: "Jira Cloud sampled tickets" });
+  const preImplRow = ticketsTable.getByRole("row").filter({ hasText: "CHG-101" });
+  await expect(preImplRow.locator('[data-status-form="done"]')).toContainText("Approved");
+  await expect(preImplRow.locator('[data-status-form="done"]')).not.toContainText("Retrospectively approved");
+  await expect(preImplRow.locator('[data-status-form="done"]')).not.toContainText("Emergency:");
+
+  const retroRow = ticketsTable.getByRole("row").filter({ hasText: "CHG-105" });
+  await expect(retroRow.locator('[data-status-form="done"]')).toContainText("Retrospectively approved");
+  await expect(retroRow.locator('[data-status-form="done"]')).toContainText("Emergency: emergency");
+  await expect(retroRow).toContainText("Daniel Okafor");
+  await expect(retroRow.locator('time[datetime="2026-12-08T10:30:00Z"]')).toHaveCount(1);
+  await expect(retroRow.locator('time[datetime="2026-12-08T08:00:00Z"]')).toHaveCount(1);
+
+  await expectAccessible(page);
+});
+
+test("shows pending emergency retrospective approvals, half-configured emergency settings, and rejects invalid emergency payloads", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockCatalog(page);
+
+  let state: unknown = passedConnection({
+    parameters: {
+      projectKeys: ["chg"],
+      issueTypes: ["change"],
+      approvedStatuses: null,
+      implementedStatuses: ["done"],
+      lookbackDays: 30,
+      emergencyLabel: "emergency",
+      retrospectiveApprovalDays: 3,
+    },
+    latestRun: {
+      ...passedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: [],
+        sampledTickets: 2,
+        approved: 1,
+        retrospectivelyApproved: 0,
+        emergencyPending: 1,
+        undecided: 1,
+        tickets: [
+          makeTicket(),
+          makeTicket({
+            key: "CHG-106",
+            issueId: "10106",
+            title: "Fail over payment gateway region",
+            labels: ["emergency"],
+            approver: null,
+            approvalAt: null,
+            implementedAt: "2026-12-08T08:00:00Z",
+            linkedPullRequests: [],
+            emergencyLabelMatched: "emergency",
+            retrospectiveDeadline: "2026-12-11T08:00:00Z",
+            standing: "emergency_approval_pending",
+            reason: "Emergency ticket awaiting independent retrospective approval before deadline.",
+          }),
+        ],
+        ticketsWithoutApproval: [],
+        ticketsRetrospectivelyApproved: [],
+      },
+    },
+  });
+  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
+
+  // Pending emergency ticket inside retrospective window -> Insufficient evidence, Awaiting retrospective approval, and deadline.
+  await page.goto("/jira");
+  const testsTable = page.getByRole("table", { name: "Jira Cloud tests" });
+  const ticketsTable = page.getByRole("table", { name: "Jira Cloud sampled tickets" });
+  const ticketsRegion = page.getByRole("region", { name: "Sampled tickets" });
+  await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
+  await expect(testsTable).toContainText("1 of 2 approved");
+  await expect(testsTable).not.toContainText("retrospective");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(pageMainStatuses(page)).toHaveCount(0);
+
+  const pendingRow = ticketsTable.getByRole("row").filter({ hasText: "CHG-106" });
+  await expect(pendingRow.locator('[data-status-form="progress"]')).toContainText("Awaiting retrospective approval");
+  await expect(pendingRow.locator('[data-status-form="progress"]')).toContainText("Emergency: emergency");
+  await expect(pendingRow).toContainText("Due");
+  await expect(pendingRow.locator('time[datetime="2026-12-11T08:00:00Z"]')).toHaveCount(1);
+
+  // Half-configured emergency settings (label set, window unset) -> Setting not set notice naming Retrospective approval window.
+  state = passedConnection({
+    parameters: {
+      projectKeys: ["chg"],
+      issueTypes: ["change"],
+      approvedStatuses: null,
+      implementedStatuses: ["done"],
+      lookbackDays: 30,
+      emergencyLabel: "emergency",
+      retrospectiveApprovalDays: null,
+    },
+    latestRun: {
+      ...passedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        missingParameters: ["retrospective_approval_days"],
+        sampledTickets: 1,
+        approved: 0,
+        retrospectivelyApproved: 0,
+        emergencyPending: 0,
+        undecided: 1,
+        tickets: [
+          makeTicket({
+            key: "CHG-107",
+            issueId: "10107",
+            title: "Emergency hotfix without retrospective window",
+            labels: ["emergency"],
+            approver: null,
+            approvalAt: null,
+            linkedPullRequests: [],
+            emergencyLabelMatched: "emergency",
+            retrospectiveDeadline: null,
+            standing: "setting_not_set",
+            reason: "retrospective_approval_days is not set.",
+          }),
+        ],
+        ticketsWithoutApproval: [],
+        ticketsRetrospectivelyApproved: [],
+      },
+    },
+  });
+  await page.reload();
+  await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
+  await expect(testsTable).toContainText("Retrospective approval window is not set");
+  await expect(pageMainStatuses(page).first()).toContainText("Retrospective approval window");
+  await expect(pageMainStatuses(page).first()).toContainText("Set both the emergency change label and retrospective approval window");
+  await expect(page.getByRole("link", { name: "the test's Settings page" })).toHaveAttribute("href", SETTINGS_HREF);
+  await expect(ticketsRegion).toContainText(
+    "Emergency change label emergency is set; set a retrospective approval window to allow post-implementation emergency approvals.",
+  );
+  const halfRow = ticketsTable.getByRole("row").filter({ hasText: "CHG-107" });
+  await expect(halfRow.locator('[data-status-form="attention"]')).toContainText("Setting not set");
+  await expect(halfRow.locator('[data-status-form="attention"]')).toContainText("Emergency: emergency");
+
+  // Malformed retrospectiveApprovalDays fails closed in the transport decoder.
+  state = {
+    ...passedConnection(),
+    parameters: {
+      ...passedConnection().parameters,
+      retrospectiveApprovalDays: -1,
+    },
+  };
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Could not load the Jira Cloud connection" })).toBeVisible();
+});

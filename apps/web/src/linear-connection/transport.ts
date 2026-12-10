@@ -35,12 +35,16 @@ const failures = new Set(["token_unreadable", "token_refused", "rate_limited", "
 const coverages = new Set(["complete", "partial", "unknown"]);
 const standings = new Set([
   "approved",
+  "retrospectively_approved",
   "self_approved",
   "unapproved",
   "approved_after_implementation",
+  "approved_after_grant",
+  "emergency_approval_pending",
   "unreadable_history",
   "missing_requester",
   "approver_identity_missing",
+  "setting_not_set",
 ]);
 
 function isNullableCount(value: unknown): value is number | null {
@@ -74,7 +78,9 @@ function isParameters(value: unknown): value is LinearParameters {
     && (value.ticketLabels === null || isStringArray(value.ticketLabels))
     && (value.approvedStates === null || isStringArray(value.approvedStates))
     && (value.implementedStates === null || isStringArray(value.implementedStates))
-    && isNullableCount(value.lookbackDays);
+    && isNullableCount(value.lookbackDays)
+    && isNullableString(value.emergencyLabel)
+    && isNullableCount(value.retrospectiveApprovalDays);
 }
 
 function isActor(value: unknown): value is LinearActor {
@@ -111,6 +117,8 @@ function isTicketResult(value: unknown): value is LinearTicketResult {
     && isNullableTimestamp(value.implementedAt)
     && Array.isArray(value.transitions) && value.transitions.every(isStateTransition)
     && Array.isArray(value.linkedPullRequests) && value.linkedPullRequests.every(isLinkedPullRequest)
+    && isNullableString(value.emergencyLabelMatched)
+    && isNullableTimestamp(value.retrospectiveDeadline)
     && typeof value.standing === "string" && standings.has(value.standing)
     && typeof value.reason === "string";
 }
@@ -123,12 +131,16 @@ function isAssessment(value: unknown): value is LinearAssessment {
     && isStringArray(value.missingParameters)
     && isNonNegativeSafeInteger(value.sampledTickets)
     && isNonNegativeSafeInteger(value.approved)
+    && (value.retrospectivelyApproved === undefined || isNonNegativeSafeInteger(value.retrospectivelyApproved))
     && isNonNegativeSafeInteger(value.selfApproved)
     && isNonNegativeSafeInteger(value.unapproved)
     && isNonNegativeSafeInteger(value.approvedAfterImplementation)
+    && (value.approvedAfterGrant === undefined || isNonNegativeSafeInteger(value.approvedAfterGrant))
+    && (value.emergencyPending === undefined || isNonNegativeSafeInteger(value.emergencyPending))
     && isNonNegativeSafeInteger(value.undecided)
     && Array.isArray(value.tickets) && value.tickets.every(isTicketResult)
-    && isStringArray(value.ticketsWithoutApproval);
+    && isStringArray(value.ticketsWithoutApproval)
+    && (value.ticketsRetrospectivelyApproved === undefined || isStringArray(value.ticketsRetrospectivelyApproved));
 }
 
 function isRun(value: unknown): value is LinearRun {
@@ -160,7 +172,20 @@ function decodeConnection(payload: unknown): LinearConnection {
   ) {
     throw new Error("Invalid Linear connection");
   }
-  return payload as unknown as LinearConnection;
+  const connection = payload as unknown as LinearConnection;
+  if (!connection.latestRun) return connection;
+  return {
+    ...connection,
+    latestRun: {
+      ...connection.latestRun,
+      assessment: {
+        ...connection.latestRun.assessment,
+        retrospectivelyApproved: connection.latestRun.assessment.retrospectivelyApproved ?? 0,
+        emergencyPending: connection.latestRun.assessment.emergencyPending ?? 0,
+        ticketsRetrospectivelyApproved: connection.latestRun.assessment.ticketsRetrospectivelyApproved ?? [],
+      },
+    },
+  };
 }
 
 function post(access: WorkspaceAccess, path: string, body: object) {

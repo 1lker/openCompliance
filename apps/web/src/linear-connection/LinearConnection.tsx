@@ -46,7 +46,7 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import LinearAccessRegion from "./LinearAccessRegion";
 import LinearNotice, { PARAMETER_LABELS, type DataFailure } from "./LinearNotice";
-import LinearTicketsRegion from "./LinearTicketsRegion";
+import LinearTicketsRegion, { approvalSummary } from "./LinearTicketsRegion";
 import { linearConnectionKeys, linearConnectionQuery, linearTestsQuery } from "./queries";
 import {
   LINEAR_RULE_ID,
@@ -127,7 +127,7 @@ function buildTestRows(
       && run.failure === null
       && hasCompleteCollection(run.assessment)
       && run.assessment.sampledTickets > 0
-      ? `${run.assessment.approved} of ${run.assessment.sampledTickets} approved`
+      ? approvalSummary(run.assessment)
       : null;
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 

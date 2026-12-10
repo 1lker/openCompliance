@@ -47,7 +47,7 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import JiraAccessRegion, { jiraSiteHost } from "./JiraAccessRegion";
 import JiraNotice, { PARAMETER_LABELS, type DataFailure } from "./JiraNotice";
-import JiraTicketsRegion from "./JiraTicketsRegion";
+import JiraTicketsRegion, { approvalSummary } from "./JiraTicketsRegion";
 import { jiraConnectionKeys, jiraConnectionQuery, jiraTestsQuery } from "./queries";
 import {
   JIRA_RULE_ID,
@@ -128,7 +128,7 @@ function buildTestRows(
       && run.failure === null
       && hasCompleteCollection(run.assessment)
       && run.assessment.sampledTickets > 0
-      ? `${run.assessment.approved} of ${run.assessment.sampledTickets} approved`
+      ? approvalSummary(run.assessment)
       : null;
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 

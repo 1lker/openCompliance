@@ -36,9 +36,12 @@ const failures = new Set(["token_unreadable", "token_refused", "rate_limited", "
 const coverages = new Set(["complete", "partial", "unknown"]);
 const standings = new Set([
   "approved",
+  "retrospectively_approved",
   "self_approved",
   "unapproved",
   "approved_after_implementation",
+  "approved_after_grant",
+  "emergency_approval_pending",
   "approval_record_unavailable",
   "unreadable_history",
   "unreadable_approval",
@@ -79,7 +82,9 @@ function isParameters(value: unknown): value is JiraParameters {
     && (value.issueTypes === null || isStringArray(value.issueTypes))
     && (value.approvedStatuses === null || isStringArray(value.approvedStatuses))
     && (value.implementedStatuses === null || isStringArray(value.implementedStatuses))
-    && isNullableCount(value.lookbackDays);
+    && isNullableCount(value.lookbackDays)
+    && isNullableString(value.emergencyLabel)
+    && isNullableCount(value.retrospectiveApprovalDays);
 }
 
 function isActor(value: unknown): value is JiraActor {
@@ -108,6 +113,7 @@ function isTicketResult(value: unknown): value is JiraTicketResult {
     && typeof value.issueId === "string"
     && typeof value.projectKey === "string"
     && typeof value.issueType === "string"
+    && (value.labels === undefined || isStringArray(value.labels))
     && typeof value.title === "string"
     && typeof value.currentStatus === "string"
     && (value.requester === null || isActor(value.requester))
@@ -117,6 +123,8 @@ function isTicketResult(value: unknown): value is JiraTicketResult {
     && Array.isArray(value.transitions) && value.transitions.every(isStatusTransition)
     && Array.isArray(value.linkedPullRequests) && value.linkedPullRequests.every(isLinkedPullRequest)
     && (value.approvalRule === null || (typeof value.approvalRule === "string" && approvalRules.has(value.approvalRule)))
+    && isNullableString(value.emergencyLabelMatched)
+    && isNullableTimestamp(value.retrospectiveDeadline)
     && typeof value.standing === "string" && standings.has(value.standing)
     && typeof value.reason === "string";
 }
@@ -130,12 +138,16 @@ function isAssessment(value: unknown): value is JiraAssessment {
     && (value.issueLinkingDisabled === undefined || typeof value.issueLinkingDisabled === "boolean")
     && isNonNegativeSafeInteger(value.sampledTickets)
     && isNonNegativeSafeInteger(value.approved)
+    && (value.retrospectivelyApproved === undefined || isNonNegativeSafeInteger(value.retrospectivelyApproved))
     && isNonNegativeSafeInteger(value.selfApproved)
     && isNonNegativeSafeInteger(value.unapproved)
     && isNonNegativeSafeInteger(value.approvedAfterImplementation)
+    && (value.approvedAfterGrant === undefined || isNonNegativeSafeInteger(value.approvedAfterGrant))
+    && (value.emergencyPending === undefined || isNonNegativeSafeInteger(value.emergencyPending))
     && isNonNegativeSafeInteger(value.undecided)
     && Array.isArray(value.tickets) && value.tickets.every(isTicketResult)
-    && isStringArray(value.ticketsWithoutApproval);
+    && isStringArray(value.ticketsWithoutApproval)
+    && (value.ticketsRetrospectivelyApproved === undefined || isStringArray(value.ticketsRetrospectivelyApproved));
 }
 
 function isRun(value: unknown): value is JiraRun {
@@ -176,6 +188,9 @@ function decodeConnection(payload: unknown): JiraConnection {
       assessment: {
         ...connection.latestRun.assessment,
         issueLinkingDisabled: connection.latestRun.assessment.issueLinkingDisabled ?? false,
+        retrospectivelyApproved: connection.latestRun.assessment.retrospectivelyApproved ?? 0,
+        emergencyPending: connection.latestRun.assessment.emergencyPending ?? 0,
+        ticketsRetrospectivelyApproved: connection.latestRun.assessment.ticketsRetrospectivelyApproved ?? [],
       },
     },
   };

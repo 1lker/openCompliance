@@ -33,11 +33,15 @@ export const PARAMETER_LABELS: Record<string, string> = {
   approved_states: "Approved workflow states",
   implemented_states: "Implemented workflow states",
   lookback_days: "Audit period in days",
+  emergency_label: "Emergency change label",
+  retrospective_approval_days: "Retrospective approval window",
   teamKeys: "Linear team keys",
   ticketLabels: "Change and access issue labels",
   approvedStates: "Approved workflow states",
   implementedStates: "Implemented workflow states",
   lookbackDays: "Audit period in days",
+  emergencyLabel: "Emergency change label",
+  retrospectiveApprovalDays: "Retrospective approval window",
 };
 
 export function overlappingLinearStates(parameters: LinearParameters): string[] {
@@ -352,12 +356,22 @@ export default function LinearNotice({ connection, dataFailure }: {
     const labelText = assessment.missingParameters.length > 0
       ? missingParameterNames(assessment.missingParameters)
       : "test settings";
+    const emergencyOnly = assessment.missingParameters.length > 0
+      && assessment.missingParameters.every(
+        (param) => param === "emergency_label" || param === "retrospective_approval_days",
+      );
     return (
       <Banner
         status="warning"
         role="status"
         title={`Set ${labelText} before deciding issue approvals`}
-        description={(
+        description={emergencyOnly && !hasOverlap ? (
+          <>
+            Set both the emergency change label and retrospective approval window (or clear both) on{" "}
+            <Link href={testRecordHref(LINEAR_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
+            then run again.
+          </>
+        ) : (
           <>
             Configure the Linear teams, issue labels, approved workflow states, implemented workflow states, and audit
             period{hasOverlap ? ", and make approved and implemented workflow states disjoint," : ""} on{" "}
