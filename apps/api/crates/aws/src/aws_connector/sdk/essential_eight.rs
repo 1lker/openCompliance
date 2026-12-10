@@ -16,6 +16,7 @@ use super::{
     PROBE_NAME, Session, classify, code, granted_by_dry_run, named, next_page,
     resources::{PROBE_PAGE, granted_or_not_found},
     sigv4::{self, AwsHttpError, JsonPost},
+    threat_detection::{SECURITYHUB_FINDINGS_PAGE, pace_security_hub_get_findings},
 };
 use crate::aws_connector::{
     essential_eight_constants::SECURITY_HUB_RUNTIME_CONTROLS,
@@ -44,8 +45,6 @@ const SSM_PAGE: i32 = 50;
 /// Smallest page size SSM DescribeInstanceInformation accepts ("Minimum value of 5").
 /// https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_DescribeInstanceInformation.html
 const SSM_INSTANCE_PROBE_PAGE: i32 = 5;
-/// Largest page size Security Hub GetFindings documents (1..=100).
-const SECURITYHUB_FINDINGS_PAGE: i32 = 100;
 /// Largest page size Inspector2 ListFindings documents (1..=100).
 const INSPECTOR_FINDINGS_PAGE: i32 = 100;
 /// Largest page size Inspector2 ListCoverage documents (1..=200).
@@ -131,20 +130,6 @@ impl EssentialEightProbe {
     }
 }
 
-fn http_granted_or_not_found(error: &AwsHttpError, not_found: &[&str]) -> Result<(), CallError> {
-    match error.classify() {
-        CallError::Unavailable
-            if error
-                .code
-                .as_deref()
-                .is_some_and(|code| not_found.contains(&code)) =>
-        {
-            Ok(())
-        }
-        other => Err(other),
-    }
-}
-
 fn smithy_datetime(dt: &aws_sdk_backup::primitives::DateTime) -> Option<DateTime<Utc>> {
     DateTime::from_timestamp(dt.secs(), dt.subsec_nanos())
 }
@@ -179,10 +164,6 @@ fn json_str(value: Option<&Value>) -> Option<String> {
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
-}
-
-fn short_arn_id(arn: &str) -> String {
-    arn.rsplit(['/', ':']).next().unwrap_or(arn).to_owned()
 }
 
 fn ec2_instances_dry_run(client: &aws_sdk_ec2::Client) -> DescribeInstancesFluentBuilder {
@@ -229,17 +210,6 @@ pub(super) async fn ec2_instances(
         items,
         next: next_page(output.next_token()),
     })
-}
-
-fn is_valid_s3_bucket_name(bucket: &str) -> bool {
-    let bytes = bucket.as_bytes();
-    (3..=63).contains(&bytes.len())
-        && bytes[0].is_ascii_alphanumeric()
-        && bytes[bytes.len() - 1].is_ascii_alphanumeric()
-        && !bucket.contains("..")
-        && bytes
-            .iter()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-' || *b == b'.')
 }
 
 fn inspector_url(region: &str, path: &str) -> Result<Url, CallError> {
@@ -318,7 +288,6 @@ pub(super) async fn inspector_account_status(
     region: &str,
 ) -> Result<InspectorAccountStatus, CallError> {
     let url = inspector_url(region, "/status/batch/get")?;
-    let creds = session.signing_credentials().await?;
     let payload = json!({ "accountIds": [session.account()] });
     let request = JsonPost {
         url: &url,
@@ -327,7 +296,7 @@ pub(super) async fn inspector_account_status(
         content_type: "application/json",
         amz_target: None,
     };
-    match sigv4::post_json(session.http(), &request, &payload, &creds).await {
+    match sigv4::post_json_with_retry(session, &request, &payload).await {
         Ok(body) => parse_inspector_account_status(&body),
         Err(err) if err.code.as_deref() == Some("ResourceNotFoundException") => {
             Ok(InspectorAccountStatus {
@@ -356,7 +325,7 @@ fn parse_inspector_findings_page(body: &Value) -> Result<Page<InspectorFinding>,
             .and_then(Value::as_array)
             .and_then(|r| r.first());
         items.push(InspectorFinding {
-            id: short_arn_id(&arn),
+            id: sigv4::short_arn_id(&arn),
             status: json_str(entry.get("status")),
             finding_type: json_str(entry.get("type")),
             severity: json_str(entry.get("severity")),
@@ -382,7 +351,6 @@ pub(super) async fn inspector_findings(
     token: Option<String>,
 ) -> Result<Page<InspectorFinding>, CallError> {
     let url = inspector_url(region, "/findings/list")?;
-    let creds = session.signing_credentials().await?;
     let mut payload = json!({
         "filterCriteria": {
             "findingStatus": [{ "comparison": "EQUALS", "value": "ACTIVE" }]
@@ -399,7 +367,7 @@ pub(super) async fn inspector_findings(
         content_type: "application/json",
         amz_target: None,
     };
-    let body = sigv4::post_json(session.http(), &request, &payload, &creds)
+    let body = sigv4::post_json_with_retry(session, &request, &payload)
         .await
         .map_err(|err| err.classify())?;
     parse_inspector_findings_page(&body)
@@ -437,7 +405,6 @@ pub(super) async fn inspector_coverage(
     token: Option<String>,
 ) -> Result<Page<InspectorCoveredResource>, CallError> {
     let url = inspector_url(region, "/coverage/list")?;
-    let creds = session.signing_credentials().await?;
     let mut payload = json!({ "maxResults": INSPECTOR_COVERAGE_PAGE });
     if let Some(next) = token {
         payload["nextToken"] = Value::String(next);
@@ -449,7 +416,7 @@ pub(super) async fn inspector_coverage(
         content_type: "application/json",
         amz_target: None,
     };
-    let body = sigv4::post_json(session.http(), &request, &payload, &creds)
+    let body = sigv4::post_json_with_retry(session, &request, &payload)
         .await
         .map_err(|err| err.classify())?;
     parse_inspector_coverage_page(&body)
@@ -462,8 +429,15 @@ fn parse_inspector_configuration(body: &Value) -> InspectorConfiguration {
             .and_then(|s| s.get("rescanDuration")),
     )
     .or_else(|| json_str(ecr.and_then(|e| e.get("rescanDuration"))));
+    let scan_mode_state = body
+        .get("ec2Configuration")
+        .and_then(|e| e.get("scanModeState"));
+    let ec2_scan_mode = json_str(scan_mode_state.and_then(|s| s.get("scanMode")));
+    let ec2_scan_mode_status = json_str(scan_mode_state.and_then(|s| s.get("scanModeStatus")));
     InspectorConfiguration {
         ecr_rescan_duration: rescan,
+        ec2_scan_mode,
+        ec2_scan_mode_status,
     }
 }
 
@@ -472,7 +446,6 @@ pub(super) async fn inspector_configuration(
     region: &str,
 ) -> Result<InspectorConfiguration, CallError> {
     let url = inspector_url(region, "/configuration/get")?;
-    let creds = session.signing_credentials().await?;
     let request = JsonPost {
         url: &url,
         region,
@@ -480,7 +453,7 @@ pub(super) async fn inspector_configuration(
         content_type: "application/json",
         amz_target: None,
     };
-    let body = sigv4::post_json(session.http(), &request, &json!({}), &creds)
+    let body = sigv4::post_json_with_retry(session, &request, &json!({}))
         .await
         .map_err(|err| err.classify())?;
     Ok(parse_inspector_configuration(&body))
@@ -926,8 +899,7 @@ pub(super) async fn probe_filter_log_events(
     region: &str,
     log_group: &str,
 ) -> Result<(), CallError> {
-    let url = logs_url(region)?;
-    let creds = session.signing_credentials().await?;
+    let url = sigv4::logs_url(region)?;
     let request = JsonPost {
         url: &url,
         region,
@@ -935,26 +907,11 @@ pub(super) async fn probe_filter_log_events(
         content_type: "application/x-amz-json-1.1",
         amz_target: Some("Logs_20140328.FilterLogEvents"),
     };
-    sigv4::post_json(
-        session.http(),
-        &request,
-        &filter_log_events_probe_payload(log_group),
-        &creds,
-    )
-    .await
-    .map(drop)
-    .or_else(|err| http_granted_or_not_found(&err, missing::LOG_GROUP))
-}
-
-fn logs_url(region: &str) -> Result<Url, CallError> {
-    if !sigv4::is_valid_aws_region(region) {
-        return Err(CallError::Unavailable);
-    }
-    Url::parse(&format!(
-        "https://logs.{region}.{}/",
-        sigv4::dns_suffix(region)
-    ))
-    .map_err(|_| CallError::Unavailable)
+    let payload = filter_log_events_probe_payload(log_group);
+    sigv4::post_json_with_retry(session, &request, &payload)
+        .await
+        .map(drop)
+        .or_else(|err| sigv4::http_granted_or_not_found(&err, missing::LOG_GROUP))
 }
 
 fn parse_log_groups_page(body: &Value) -> Result<Page<LogGroup>, CallError> {
@@ -973,9 +930,19 @@ fn parse_log_groups_page(body: &Value) -> Result<Page<LogGroup>, CallError> {
             }
             _ => return Err(CallError::Unavailable),
         };
+        let arn = json_str(group.get("logGroupArn")).or_else(|| json_str(group.get("arn")));
+        let deletion_protection_enabled = match group.get("deletionProtectionEnabled") {
+            None | Some(Value::Null) => None,
+            Some(Value::Bool(enabled)) => Some(*enabled),
+            _ => return Err(CallError::Unavailable),
+        };
+        let kms_key_id = json_str(group.get("kmsKeyId"));
         items.push(LogGroup {
             name,
             retention_days,
+            arn,
+            deletion_protection_enabled,
+            kms_key_id,
         });
     }
     Ok(Page {
@@ -989,8 +956,7 @@ pub(super) async fn log_groups(
     region: &str,
     token: Option<String>,
 ) -> Result<Page<LogGroup>, CallError> {
-    let url = logs_url(region)?;
-    let creds = session.signing_credentials().await?;
+    let url = sigv4::logs_url(region)?;
     let mut payload = json!({ "limit": LOG_GROUPS_PAGE });
     if let Some(next) = token {
         payload["nextToken"] = Value::String(next);
@@ -1002,7 +968,7 @@ pub(super) async fn log_groups(
         content_type: "application/x-amz-json-1.1",
         amz_target: Some("Logs_20140328.DescribeLogGroups"),
     };
-    let body = sigv4::post_json(session.http(), &request, &payload, &creds)
+    let body = sigv4::post_json_with_retry(session, &request, &payload)
         .await
         .map_err(|err| err.classify())?;
     parse_log_groups_page(&body)
@@ -1027,8 +993,7 @@ pub(super) async fn has_log_events(
     end_ms: i64,
     token: Option<String>,
 ) -> Result<LogEventsPage, CallError> {
-    let url = logs_url(region)?;
-    let creds = session.signing_credentials().await?;
+    let url = sigv4::logs_url(region)?;
     let mut payload = json!({
         "logGroupName": log_group,
         "startTime": start_ms,
@@ -1045,35 +1010,10 @@ pub(super) async fn has_log_events(
         content_type: "application/x-amz-json-1.1",
         amz_target: Some("Logs_20140328.FilterLogEvents"),
     };
-    let body = sigv4::post_json(session.http(), &request, &payload, &creds)
+    let body = sigv4::post_json_with_retry(session, &request, &payload)
         .await
         .map_err(|err| err.classify())?;
     parse_filter_log_events_page(&body)
-}
-
-fn s3_bucket_url(bucket: &str, region: &str) -> Result<Url, CallError> {
-    if !sigv4::is_valid_aws_region(region) || !is_valid_s3_bucket_name(bucket) {
-        return Err(CallError::Unavailable);
-    }
-    let suffix = sigv4::dns_suffix(region);
-    let dns_safe = !bucket.contains('.');
-    if dns_safe {
-        Url::parse(&format!(
-            "https://{bucket}.s3.{region}.{suffix}/?object-lock"
-        ))
-    } else {
-        let mut url = Url::parse(&format!("https://s3.{region}.{suffix}/"))
-            .map_err(|_| CallError::Unavailable)?;
-        {
-            let mut segments = url
-                .path_segments_mut()
-                .map_err(|()| CallError::Unavailable)?;
-            segments.push(bucket);
-        }
-        url.set_query(Some("object-lock"));
-        Ok(url)
-    }
-    .map_err(|_| CallError::Unavailable)
 }
 
 pub(super) async fn s3_buckets(
@@ -1092,9 +1032,12 @@ pub(super) async fn s3_buckets(
         }
     }
     let creds = session.signing_credentials().await?;
-    let xml = sigv4::get_text(session.http(), &url, region, "s3", &creds)
-        .await
-        .map_err(|err| err.classify())?;
+    let xml = sigv4::execute_with_retry(
+        || sigv4::get_text(session.http(), &url, region, "s3", &creds),
+        tokio::time::sleep,
+    )
+    .await
+    .map_err(|err| err.classify())?;
     sigv4::parse_s3_buckets_xml(&xml)
 }
 
@@ -1103,10 +1046,7 @@ pub(super) async fn s3_object_lock(
     bucket: &str,
     bucket_region: Option<&str>,
 ) -> Result<S3ObjectLockRead, CallError> {
-    let region = bucket_region.unwrap_or_else(|| session.home_region());
-    let url = s3_bucket_url(bucket, region)?;
-    let creds = session.signing_credentials().await?;
-    match sigv4::get_text(session.http(), &url, region, "s3", &creds).await {
+    match sigv4::s3_get_subresource(session, bucket, bucket_region, "object-lock").await {
         Ok(xml) => Ok(S3ObjectLockRead::Configured(
             sigv4::parse_s3_object_lock_xml(&xml)?,
         )),
@@ -1179,8 +1119,11 @@ pub(super) async fn security_hub_runtime_controls(
 
 pub(super) async fn security_hub_runtime_findings(
     config: &SdkConfig,
+    account_id: &str,
+    region: &str,
     token: Option<String>,
 ) -> Result<Page<SecurityHubRuntimeFinding>, CallError> {
+    pace_security_hub_get_findings(account_id, region).await;
     let eq = |value: &str| {
         StringFilter::builder()
             .comparison(StringFilterComparison::Equals)
@@ -1212,7 +1155,7 @@ pub(super) async fn security_hub_runtime_findings(
             .first()
             .and_then(|r| r.id())
             .filter(|id| !id.is_empty())
-            .map(short_arn_id);
+            .map(sigv4::short_arn_id);
         items.push(SecurityHubRuntimeFinding {
             control_id,
             compliance_status: finding
@@ -1240,7 +1183,7 @@ fn inspector_probe_answer(
     match answer {
         Ok(body) if check_account_status => parse_inspector_account_status(&body).map(drop),
         Ok(_) => Ok(()),
-        Err(err) => http_granted_or_not_found(&err, missing::INSPECTOR_NOT_FOUND),
+        Err(err) => sigv4::http_granted_or_not_found(&err, missing::INSPECTOR_NOT_FOUND),
     }
 }
 
@@ -1252,7 +1195,6 @@ async fn probe_inspector_post(
     check_account_status: bool,
 ) -> Result<(), CallError> {
     let url = inspector_url(region, path)?;
-    let creds = session.signing_credentials().await?;
     let request = JsonPost {
         url: &url,
         region,
@@ -1260,7 +1202,7 @@ async fn probe_inspector_post(
         content_type: "application/json",
         amz_target: None,
     };
-    let answer = sigv4::post_json(session.http(), &request, payload, &creds).await;
+    let answer = sigv4::post_json_with_retry(session, &request, payload).await;
     inspector_probe_answer(answer, check_account_status)
 }
 
@@ -1414,8 +1356,7 @@ pub(super) async fn probe(
             .map(drop)
             .or_else(|err| granted_or_not_found(&err, missing::SSM_ASSOCIATION)),
         EssentialEightProbe::LogGroups => {
-            let url = logs_url(region)?;
-            let creds = session.signing_credentials().await?;
+            let url = sigv4::logs_url(region)?;
             let request = JsonPost {
                 url: &url,
                 region,
@@ -1423,15 +1364,11 @@ pub(super) async fn probe(
                 content_type: "application/x-amz-json-1.1",
                 amz_target: Some("Logs_20140328.DescribeLogGroups"),
             };
-            sigv4::post_json(
-                session.http(),
-                &request,
-                &json!({ "logGroupNamePrefix": PROBE_NAME, "limit": 1 }),
-                &creds,
-            )
-            .await
-            .map(drop)
-            .map_err(|err| err.classify())
+            let payload = json!({ "logGroupNamePrefix": PROBE_NAME, "limit": 1 });
+            sigv4::post_json_with_retry(session, &request, &payload)
+                .await
+                .map(drop)
+                .map_err(|err| err.classify())
         }
         EssentialEightProbe::S3Buckets => {
             let home = session.home_region();
@@ -1439,19 +1376,19 @@ pub(super) async fn probe(
             let url = Url::parse(&format!("https://s3.{home}.{suffix}/?max-buckets=1"))
                 .map_err(|_| CallError::Unavailable)?;
             let creds = session.signing_credentials().await?;
-            sigv4::get_text(session.http(), &url, home, "s3", &creds)
-                .await
-                .map(drop)
-                .map_err(|err| err.classify())
+            sigv4::execute_with_retry(
+                || sigv4::get_text(session.http(), &url, home, "s3", &creds),
+                tokio::time::sleep,
+            )
+            .await
+            .map(drop)
+            .map_err(|err| err.classify())
         }
         EssentialEightProbe::S3ObjectLock => {
-            let home = session.home_region();
-            let url = s3_bucket_url(PROBE_NAME, home)?;
-            let creds = session.signing_credentials().await?;
-            sigv4::get_text(session.http(), &url, home, "s3", &creds)
+            sigv4::s3_get_subresource(session, PROBE_NAME, None, "object-lock")
                 .await
                 .map(drop)
-                .or_else(|err| http_granted_or_not_found(&err, missing::S3_OBJECT_LOCK))
+                .or_else(|err| sigv4::http_granted_or_not_found(&err, missing::S3_OBJECT_LOCK))
         }
         EssentialEightProbe::SecurityHubControls => {
             match aws_sdk_securityhub::Client::new(&config)
@@ -1488,12 +1425,12 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        AwsHttpError, EssentialEightProbe, filter_log_events_probe_payload,
-        http_granted_or_not_found, inspector_probe_answer, missing, parse_compliance_item,
-        parse_filter_log_events_page, parse_inspector_account_status,
-        parse_inspector_configuration, parse_inspector_coverage_page,
-        parse_inspector_findings_page, parse_json_timestamp, parse_log_groups_page,
-        parse_security_hub_controls_output, s3_bucket_url,
+        AwsHttpError, EssentialEightProbe, filter_log_events_probe_payload, inspector_probe_answer,
+        missing, parse_compliance_item, parse_filter_log_events_page,
+        parse_inspector_account_status, parse_inspector_configuration,
+        parse_inspector_coverage_page, parse_inspector_findings_page, parse_json_timestamp,
+        parse_log_groups_page, parse_security_hub_controls_output,
+        sigv4::{http_granted_or_not_found, s3_subresource_url},
     };
     use crate::aws_connector::source::{CallError, LogEventsPage, SecurityHubControlStatus};
 
@@ -1598,15 +1535,76 @@ mod tests {
         assert_eq!(cov.items[0].status_code.as_deref(), Some("ACTIVE"));
 
         let cfg = parse_inspector_configuration(&json!({
-            "ecrConfiguration": { "rescanDurationState": { "rescanDuration": "DAYS_30" } }
+            "ecrConfiguration": { "rescanDurationState": { "rescanDuration": "DAYS_30" } },
+            "ec2Configuration": {
+                "scanModeState": {
+                    "scanMode": "EC2_HYBRID",
+                    "scanModeStatus": "SUCCESS"
+                }
+            }
         }));
         assert_eq!(cfg.ecr_rescan_duration.as_deref(), Some("DAYS_30"));
+        assert_eq!(cfg.ec2_scan_mode.as_deref(), Some("EC2_HYBRID"));
+        assert_eq!(cfg.ec2_scan_mode_status.as_deref(), Some("SUCCESS"));
+
+        let cfg_pending = parse_inspector_configuration(&json!({
+            "ec2Configuration": {
+                "scanModeState": {
+                    "scanMode": "EC2_SSM_AGENT_BASED",
+                    "scanModeStatus": "PENDING"
+                }
+            }
+        }));
+        assert_eq!(cfg_pending.ecr_rescan_duration, None);
+        assert_eq!(
+            cfg_pending.ec2_scan_mode.as_deref(),
+            Some("EC2_SSM_AGENT_BASED")
+        );
+        assert_eq!(cfg_pending.ec2_scan_mode_status.as_deref(), Some("PENDING"));
+
+        let cfg_omitted = parse_inspector_configuration(&json!({}));
+        assert_eq!(cfg_omitted.ecr_rescan_duration, None);
+        assert_eq!(cfg_omitted.ec2_scan_mode, None);
+        assert_eq!(cfg_omitted.ec2_scan_mode_status, None);
 
         let groups = parse_log_groups_page(&json!({
-            "logGroups": [{ "logGroupName": "/aws/appcontrol", "retentionInDays": 90 }]
+            "logGroups": [
+                {
+                    "logGroupName": "/aws/appcontrol",
+                    "logGroupArn": "arn:aws:logs:us-east-1:111122223333:log-group:/aws/appcontrol",
+                    "retentionInDays": 90,
+                    "deletionProtectionEnabled": true,
+                    "kmsKeyId": "arn:aws:kms:us-east-1:111122223333:key/abc"
+                },
+                {
+                    "logGroupName": "/aws/legacy",
+                    "arn": "arn:aws:logs:us-east-1:111122223333:log-group:/aws/legacy:*"
+                }
+            ]
         }))
         .unwrap();
         assert_eq!(groups.items[0].retention_days, Some(90));
+        assert_eq!(
+            groups.items[0].arn.as_deref(),
+            Some("arn:aws:logs:us-east-1:111122223333:log-group:/aws/appcontrol")
+        );
+        assert_eq!(groups.items[0].deletion_protection_enabled, Some(true));
+        assert_eq!(
+            groups.items[0].kms_key_id.as_deref(),
+            Some("arn:aws:kms:us-east-1:111122223333:key/abc")
+        );
+        assert_eq!(
+            groups.items[1].arn.as_deref(),
+            Some("arn:aws:logs:us-east-1:111122223333:log-group:/aws/legacy:*")
+        );
+        assert_eq!(groups.items[1].deletion_protection_enabled, None);
+        assert_eq!(groups.items[1].kms_key_id, None);
+        assert_eq!(
+            parse_log_groups_page(&json!({
+                "logGroups": [{ "logGroupName": "/aws/bad", "deletionProtectionEnabled": "true" }]
+            })),
+            Err(CallError::Unavailable)
+        );
         assert_eq!(
             parse_log_groups_page(&json!({})),
             Err(CallError::Unavailable)
@@ -1621,27 +1619,27 @@ mod tests {
         assert!(parse_json_timestamp(Some(&json!(-1.0))).is_none());
 
         assert_eq!(
-            s3_bucket_url("prod-backups-au", "ap-southeast-2")
+            s3_subresource_url("prod-backups-au", "ap-southeast-2", "object-lock")
                 .unwrap()
                 .as_str(),
             "https://prod-backups-au.s3.ap-southeast-2.amazonaws.com/?object-lock"
         );
         assert_eq!(
-            s3_bucket_url("prod.dotted.bucket", "ap-southeast-2")
+            s3_subresource_url("prod.dotted.bucket", "ap-southeast-2", "object-lock")
                 .unwrap()
                 .as_str(),
             "https://s3.ap-southeast-2.amazonaws.com/prod.dotted.bucket?object-lock"
         );
         assert_eq!(
-            s3_bucket_url("prod-backups-au", "evil.example.com#"),
+            s3_subresource_url("prod-backups-au", "evil.example.com#", "object-lock"),
             Err(CallError::Unavailable)
         );
         assert_eq!(
-            s3_bucket_url("../escape", "ap-southeast-2"),
+            s3_subresource_url("../escape", "ap-southeast-2", "object-lock"),
             Err(CallError::Unavailable)
         );
         assert_eq!(
-            s3_bucket_url("bucket@evil.com", "ap-southeast-2"),
+            s3_subresource_url("bucket@evil.com", "ap-southeast-2", "object-lock"),
             Err(CallError::Unavailable)
         );
         assert!(EssentialEightProbe::of("backup:ListRestoreJobs").is_some());
