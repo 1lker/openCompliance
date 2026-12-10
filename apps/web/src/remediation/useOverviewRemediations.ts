@@ -34,6 +34,8 @@ export function useOverviewRemediations({
   const [state, setState] = useState<OverviewLoadState>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [loadingPrimary, setLoadingPrimary] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
+  const [loadedAt, setLoadedAt] = useState<string>();
   const [busyPage, setBusyPage] = useState<"older" | "latest">();
 
   const stateKindRef = useRef<OverviewLoadState["kind"]>(state.kind);
@@ -210,6 +212,7 @@ export function useOverviewRemediations({
 
     setBusyPage(undefined);
     setFeedback(undefined);
+    setRefreshFailed(false);
     setLoadingPrimary(true);
     setState((previous) => (previous.kind === "ready" ? previous : { kind: "loading" }));
 
@@ -227,6 +230,8 @@ export function useOverviewRemediations({
           return;
         }
         recordConfirmedSuccess(startedGen);
+        setRefreshFailed(false);
+        setLoadedAt(new Date().toISOString());
         setState({ kind: "ready", page, older: false });
       },
       (failure: unknown) => {
@@ -238,13 +243,7 @@ export function useOverviewRemediations({
         }
         const timedOut = failure instanceof RemediationTimeoutError;
         if (stateKindRef.current === "ready") {
-          setFeedback({
-            status: "error",
-            title: timedOut ? "Remediation refresh timed out" : "Could not load GitHub remediations",
-            description: timedOut
-              ? "GitHub remediation tasks did not respond before the timeout. Showing the last recorded tasks; use Refresh to try again."
-              : "Remediation tasks could not be refreshed. Try again.",
-          });
+          setRefreshFailed(true);
           return;
         }
         setState({ kind: "error", timedOut });
@@ -278,6 +277,7 @@ export function useOverviewRemediations({
       if (baseSignal.aborted || pageController.signal.aborted || reqId !== pageSeqRef.current) return;
       if (next === null) {
         recordConfirmedSuccess(startedGen);
+        setRefreshFailed(false);
         setState({ kind: "unavailable" });
         return;
       }
@@ -286,6 +286,8 @@ export function useOverviewRemediations({
         return;
       }
       recordConfirmedSuccess(startedGen);
+      setRefreshFailed(false);
+      setLoadedAt(new Date().toISOString());
       setState({ kind: "ready", page: next, older: direction === "older" });
     } catch (failure) {
       if (baseSignal.aborted || pageController.signal.aborted || reqId !== pageSeqRef.current) return;
@@ -372,6 +374,8 @@ export function useOverviewRemediations({
     state,
     ready,
     reloading,
+    refreshFailed,
+    loadedAt,
     busyPage,
     feedback,
     showAssignForm,

@@ -14,6 +14,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { ContentStack, Facts, MachineText, Region, TightStack } from "../ui/layout";
 import { ConnectionSkeletonBody, PendingBox } from "../ui/states/PageSkeleton";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { LoadedAt, metaLine, useHomeRead } from "../home/homeReads";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { readRecordedCoverage, type RecordedCoverage } from "./recordedCoverage";
 import { collectionFailureMessage } from "./verification";
@@ -152,7 +153,6 @@ export default function RecordedGitHubCoverage({
 }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const pending = useRef<AbortController | null>(null);
-  const refreshButton = useRef<HTMLButtonElement>(null);
   const current: LoadedCoverage | undefined =
     state.kind === "ready"
       ? { result: state.result, loadedAt: state.loadedAt }
@@ -225,6 +225,11 @@ export default function RecordedGitHubCoverage({
     };
   }, [load]);
 
+  // A failed read is the page's one banner; its Retry reads the coverage again and this section keeps what it showed.
+  const failedRead = state.kind === "error";
+  const retryRead = useCallback(() => load(true), [load]);
+  useHomeRead("githubCoverage", { failed: failedRead, hasResult: Boolean(coverage), retry: retryRead });
+
   // A connection that is not set up has no coverage to show; the GitHub connection page says how to set it up.
   if (coverage?.scopeStatus === "not_configured") return null;
 
@@ -242,7 +247,6 @@ export default function RecordedGitHubCoverage({
   );
   const refreshAction = (
     <Button
-      ref={refreshButton}
       label="Refresh recorded coverage"
       variant="secondary"
       isLoading={state.kind === "loading" && Boolean(coverage)}
@@ -257,7 +261,10 @@ export default function RecordedGitHubCoverage({
       mark={{ kind: "connector", id: "github" }}
       headingId="recorded-github-coverage-heading"
       isFocusTarget
-      meta={coverage ? <>As of <CheckTimestamp value={coverage.asOf} /></> : undefined}
+      meta={coverage && metaLine([
+        <>As of <CheckTimestamp value={coverage.asOf} /></>,
+        failedRead && loadedAt && <LoadedAt value={loadedAt} />,
+      ])}
       actions={<>{links}{refreshAction}</>}
     >
       {state.kind === "loading" && !coverage && (
@@ -272,44 +279,7 @@ export default function RecordedGitHubCoverage({
           title={<Heading level={3}>Recorded GitHub coverage unavailable</Heading>}
         />
       )}
-      {state.kind === "error" && (
-        coverage ? (
-          <Banner
-            status="warning"
-            role="alert"
-            title={<Heading level={3}>Could not refresh recorded GitHub coverage</Heading>}
-            description={
-              loadedAt ? <>Showing coverage loaded <CheckTimestamp value={loadedAt} />.</> : undefined
-            }
-            endContent={
-              <Button
-                label="Retry"
-                variant="secondary"
-                onClick={() => {
-                  refreshButton.current?.focus();
-                  load(true);
-                }}
-              />
-            }
-          />
-        ) : (
-          <Banner
-            status="error"
-            role="alert"
-            title={<Heading level={3}>Could not load recorded GitHub coverage</Heading>}
-            endContent={
-              <Button
-                label="Retry"
-                variant="secondary"
-                onClick={() => {
-                  refreshButton.current?.focus();
-                  load();
-                }}
-              />
-            }
-          />
-        )
-      )}
+      {failedRead && !coverage && <Text color="secondary">Not available</Text>}
       {coverage && (
         <ContentStack aria-busy={state.kind === "loading"}>
           <CoverageFacts result={coverage} />
