@@ -884,7 +884,7 @@ test("arrival origin is scoped to the active session and scrubbed on sign-out, 4
   forceCheck401 = true;
   currentAccess = null;
   await page.reload();
-  await expect(page.getByRole("heading", { name: /Sign in/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Sign in to view evidence", exact: true })).toBeVisible();
   await expect(arrivalNav).toHaveCount(0);
   expect(await page.evaluate(() => (window.history.state as { ocArrivalOrigin?: unknown } | null)?.ocArrivalOrigin)).toBeUndefined();
 });

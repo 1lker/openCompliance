@@ -491,7 +491,7 @@ export default function FrameworkPageShell({
           onSelect={selectIsoSection}
         >
           <PageHostProvider
-            title={isCompact ? packSummary.name : undefined}
+            title={isCompact && activeIsoSection !== "requirements" ? packSummary.name : undefined}
             mark={isCompact ? { kind: "framework", id: "iso-iec-27001" } : undefined}
             fallbackTitle={activeIsoSection === "requirements" ? packSummary.name : undefined}
             fallbackMark={activeIsoSection === "requirements" ? { kind: "framework", id: packSummary.framework } : undefined}

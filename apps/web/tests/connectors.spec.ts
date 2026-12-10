@@ -1043,6 +1043,8 @@ for (const [who, access] of withoutAdministration) {
     const connectorsLink = rail.getByRole("link", { name: "Connectors", exact: true });
     if (who === "A compliance manager") {
       await expect(connectorsLink).toHaveAttribute("href", "/connectors/coverage");
+    } else if (who === "A control owner") {
+      await expect(connectorsLink).toHaveAttribute("href", "/connectors/prowler-scans");
     } else {
       await expect(connectorsLink).toHaveCount(0);
     }
