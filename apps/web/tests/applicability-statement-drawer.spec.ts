@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { waitForFiniteAnimations } from "./support/animations";
 import { discardDialog, expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
@@ -409,4 +410,39 @@ test("names the control picker columns for controls rather than generic Record, 
   for (const generic of ["Record", "Result", "Date"]) {
     expect(headers).not.toContain(generic);
   }
+});
+
+test("gives the record picker title column most of the table width without horizontal scroll", { tag: "@tablet" }, async ({ page }) => {
+  await routeWorkspace(page);
+  const drawer = await openDrawer(page);
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill(createdHeader.title);
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+
+  const table = drawer.getByRole("table", { name: "Controls", exact: true });
+  await expect(table.getByRole("checkbox", { name: revisedControl.title, exact: true })).toBeVisible();
+  await waitForFiniteAnimations(page);
+
+  const headers = table.getByRole("columnheader");
+  await expect(headers).toHaveCount(3);
+  const [titleBox, statusBox, dateBox] = await Promise.all([
+    headers.nth(0).boundingBox(),
+    headers.nth(1).boundingBox(),
+    headers.nth(2).boundingBox(),
+  ]);
+  expect(titleBox).not.toBeNull();
+  expect(statusBox).not.toBeNull();
+  expect(dateBox).not.toBeNull();
+  expect(titleBox!.width).toBeGreaterThan(statusBox!.width);
+  expect(titleBox!.width).toBeGreaterThan(dateBox!.width);
+  expect(titleBox!.width).toBeGreaterThan(statusBox!.width + dateBox!.width);
+
+  const overflow = await table.evaluate((element) => {
+    const wrapper = element.closest(".astryx-table-scroll-wrapper") ?? element.parentElement;
+    return {
+      tableOverflow: wrapper ? wrapper.scrollWidth - wrapper.clientWidth : 0,
+      docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  });
+  expect(overflow.tableOverflow).toBeLessThanOrEqual(0);
+  expect(overflow.docOverflow).toBeLessThanOrEqual(0);
 });
