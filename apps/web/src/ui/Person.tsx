@@ -54,21 +54,58 @@ function personSupporting(
 
 function InlinePersonText({
   name,
-  supporting,
+  secondary,
+  trailing,
   size,
 }: {
   name: string;
-  supporting: readonly ReactNode[];
+  secondary: readonly ReactNode[];
+  trailing: readonly ReactNode[];
   size: "body" | "supporting";
 }) {
-  if (supporting.length === 0) {
-    return <Text type={size} className="oc-person-text">{name}</Text>;
+  const hasSecondary = secondary.length > 0;
+  const hasTrailing = trailing.length > 0;
+  const nameNode = (
+    <Text
+      type={size}
+      maxLines={1}
+      wordBreak="break-word"
+      className={hasSecondary || hasTrailing ? "oc-person-name" : "oc-person-text oc-person-name"}
+    >
+      {name}
+    </Text>
+  );
+  if (!hasSecondary && !hasTrailing) {
+    return nameNode;
+  }
+  const secondaryNodes = secondary.map((part, index) => (
+    <Fragment key={`s-${index}`}>
+      {" "}
+      <Text type="supporting" color="secondary" className="oc-fact">
+        {part}
+      </Text>
+    </Fragment>
+  ));
+  if (!hasTrailing) {
+    return (
+      <Text type={size} className="oc-person-text oc-facts-line oc-person-inline oc-person-lead">
+        {nameNode}
+        {secondaryNodes}
+      </Text>
+    );
   }
   return (
     <Text type={size} className="oc-person-text oc-facts-line oc-person-inline">
-      {name}
-      {supporting.map((part, index) => (
-        <Fragment key={index}>
+      {hasSecondary ? (
+        <span className="oc-person-lead">
+          {nameNode}
+          {secondaryNodes}
+        </span>
+      ) : (
+        nameNode
+      )}
+      {trailing.map((part, index) => (
+        <Fragment key={`t-${index}`}>
           {" "}
           <Text type="supporting" color="secondary" className="oc-fact">
             {part}
@@ -114,8 +151,8 @@ export function Person({
   }
   const displayName = person.displayName.trim();
   const name = personName(person);
-  const supporting = personSupporting(
-    secondary,
+  const secondaryFacts = personSupporting(secondary);
+  const trailingFacts = personSupporting(
     personStatus(person, operator),
     showId || !displayName ? person.id : null,
   );
@@ -123,10 +160,11 @@ export function Person({
     return (
       <HStack gap={2} vAlign={size === "supporting" ? "center" : "start"} className="oc-person">
         <Avatar name={displayName || undefined} size="xsm" tooltip={false} aria-hidden />
-        <InlinePersonText name={name} supporting={supporting} size={size} />
+        <InlinePersonText name={name} secondary={secondaryFacts} trailing={trailingFacts} size={size} />
       </HStack>
     );
   }
+  const supporting = [...secondaryFacts, ...trailingFacts];
   return (
     <HStack gap={2} vAlign="center" className="oc-person">
       <Avatar name={displayName || undefined} size="xsm" tooltip={false} aria-hidden />
@@ -153,10 +191,19 @@ export function UnknownPerson({
   inline?: boolean;
   size?: "body" | "supporting";
 }) {
-  const supporting = personSupporting(secondary, operator === false ? FORMER_OPERATOR_LABEL : null);
+  const secondaryFacts = personSupporting(secondary);
+  const trailingFacts = personSupporting(operator === false ? FORMER_OPERATOR_LABEL : null);
   if (inline) {
-    return <InlinePersonText name={UNKNOWN_MEMBER_LABEL} supporting={supporting} size={size} />;
+    return (
+      <InlinePersonText
+        name={UNKNOWN_MEMBER_LABEL}
+        secondary={secondaryFacts}
+        trailing={trailingFacts}
+        size={size}
+      />
+    );
   }
+  const supporting = [...secondaryFacts, ...trailingFacts];
   return (
     <VStack gap={0} className="oc-person-text">
       <Text type={size}>{UNKNOWN_MEMBER_LABEL}</Text>
