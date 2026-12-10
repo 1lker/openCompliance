@@ -1925,6 +1925,14 @@ mod tests {
             let want: BTreeSet<&str> = ism_codes.iter().copied().collect();
             assert_eq!(actual, want, "{rule}");
         }
+        assert_eq!(
+            direct_codes("azure-defender-alerts-timely-triage"),
+            codes(&[("au-essential-eight", "ISM-1228")])
+        );
+        assert!(
+            !direct_codes("azure-defender-alerts-timely-triage")
+                .contains(&("aicpa-soc2-security".to_owned(), "CC7.3".to_owned()))
+        );
 
         // Excluded manual/non-automatable ISM controls and unautomated E8-CC cross-cutting
         // controls must not be directly mapped by any shipped test.
@@ -2083,7 +2091,7 @@ mod tests {
         );
 
         // Total tested Essential Eight requirements across AWS, Google Cloud, Azure, Entra ID,
-        // Google Workspace, and existing MFA checks reaches 41.
+        // Google Workspace, and existing MFA checks reaches 47.
         let tested_e8: BTreeSet<String> = SHIPPED
             .iter()
             .flat_map(|rule| mappings().of(rule.rule.id))

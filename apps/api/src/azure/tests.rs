@@ -779,6 +779,204 @@ async fn a_compliant_subscription_passes_every_test_with_one_check_each() {
 }
 
 #[tokio::test]
+async fn server_log_alerts_passes_with_linux_vm_and_syslog_dcr_through_collect_with_settings() {
+    const LINUX_VM_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-app/providers/Microsoft.Compute/virtualMachines/northwind-linux-01";
+    const LINUX_NIC_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-app/providers/Microsoft.Network/networkInterfaces/northwind-linux-nic";
+    const LINUX_DCR_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-ops/providers/Microsoft.Insights/dataCollectionRules/northwind-linux-syslog-dcr";
+    const LAW_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-ops/providers/Microsoft.OperationalInsights/workspaces/northwind-logs";
+
+    let mut recorded = compliant();
+    recorded.list(
+        "Microsoft.Compute/virtualMachines",
+        collect::COMPUTE_API,
+        json!([
+            {
+                "id": VM_ID,
+                "name": "northwind-web-01",
+                "properties": {
+                    "storageProfile": { "osDisk": { "osType": "Windows" } },
+                    "networkProfile": { "networkInterfaces": [{ "id": NIC_ID }] }
+                }
+            },
+            {
+                "id": LINUX_VM_ID,
+                "name": "northwind-linux-01",
+                "properties": {
+                    "storageProfile": { "osDisk": { "osType": "Linux" } },
+                    "networkProfile": { "networkInterfaces": [{ "id": LINUX_NIC_ID }] }
+                }
+            }
+        ]),
+    );
+    recorded.set(
+        format!(
+            "{RESOURCE_MANAGER}{LINUX_VM_ID}/instanceView?api-version={}",
+            collect::COMPUTE_API
+        ),
+        Ok(json!({
+            "osName": "Ubuntu 24.04.2 LTS",
+            "osVersion": "24.04",
+            "statuses": [{ "code": "PowerState/running" }]
+        })),
+    );
+    recorded.list(
+        "Microsoft.Network/networkInterfaces",
+        collect::NETWORK_API,
+        json!([
+            {
+                "id": NIC_ID,
+                "name": "northwind-web-nic",
+                "properties": {
+                    "virtualMachine": { "id": VM_ID },
+                    "ipConfigurations": [{ "properties": { "publicIPAddress": { "id": PIP_ID } } }]
+                }
+            },
+            {
+                "id": LINUX_NIC_ID,
+                "name": "northwind-linux-nic",
+                "properties": {
+                    "virtualMachine": { "id": LINUX_VM_ID },
+                    "ipConfigurations": [{ "properties": {} }]
+                }
+            }
+        ]),
+    );
+    recorded.list(
+        "Microsoft.Insights/dataCollectionRules",
+        collect::MONITOR_DCR_API,
+        json!([
+            {
+                "id": DCR_ID,
+                "name": "northwind-e8-dcr",
+                "properties": {
+                    "dataSources": {
+                        "windowsEventLogs": [{
+                            "name": "e8-events",
+                            "streams": ["Microsoft-Event"],
+                            "xPathQueries": [
+                                "Microsoft-Windows-CodeIntegrity/Operational!*",
+                                "Microsoft-Windows-AppLocker/EXE and DLL!*",
+                                "Microsoft-Windows-AppLocker/MSI and Script!*",
+                                "Microsoft-Windows-AppLocker/Packaged app-Execution!*",
+                                "Microsoft-Windows-PowerShell/Operational!*",
+                                "Security!*",
+                                "Security!*[System[(EventID=4688)]]"
+                            ]
+                        }],
+                        "logFiles": [{
+                            "name": "powershell-transcripts",
+                            "streams": ["Custom-PowerShellTranscripts_CL"],
+                            "filePatterns": ["C:\\ProgramData\\PowerShellTranscripts\\*.txt"]
+                        }]
+                    },
+                    "destinations": {
+                        "logAnalytics": [{
+                            "name": "central-law",
+                            "workspaceResourceId": LAW_ID
+                        }]
+                    },
+                    "dataFlows": [
+                        { "streams": ["Microsoft-Event"], "destinations": ["central-law"] },
+                        { "streams": ["Custom-PowerShellTranscripts_CL"], "destinations": ["central-law"] }
+                    ]
+                }
+            },
+            {
+                "id": LINUX_DCR_ID,
+                "name": "northwind-linux-syslog-dcr",
+                "properties": {
+                    "dataSources": {
+                        "syslog": [{
+                            "name": "linux-security-syslog",
+                            "streams": ["Microsoft-Syslog"],
+                            "facilityNames": ["auth", "authpriv", "syslog"],
+                            "logLevels": [
+                                "Info",
+                                "Notice",
+                                "Warning",
+                                "Error",
+                                "Critical",
+                                "Alert",
+                                "Emergency"
+                            ]
+                        }]
+                    },
+                    "destinations": {
+                        "logAnalytics": [{
+                            "name": "central-law",
+                            "workspaceResourceId": LAW_ID
+                        }]
+                    },
+                    "dataFlows": [
+                        { "streams": ["Microsoft-Syslog"], "destinations": ["central-law"] }
+                    ]
+                }
+            }
+        ]),
+    );
+    let linux_dcra_url = format!(
+        "{RESOURCE_MANAGER}{LINUX_VM_ID}/providers/Microsoft.Insights/dataCollectionRuleAssociations?api-version={}",
+        collect::MONITOR_DCR_API
+    );
+    recorded.set(
+        linux_dcra_url.clone(),
+        Ok(json!({
+            "value": [{
+                "name": "linux-syslog-assoc",
+                "properties": { "dataCollectionRuleId": LINUX_DCR_ID }
+            }]
+        })),
+    );
+
+    let found = run::collect_with_settings(
+        &recorded,
+        &config(parameters()),
+        &essential_eight_settings(),
+        None,
+    )
+    .await
+    .unwrap();
+    let passed = of(&found, rules::MONITOR_SERVER_LOG_COLLECTION_AND_ALERTS);
+    assert_eq!(passed.outcome(), Outcome::Passed);
+    assert_eq!(
+        passed.collection().coverage.state(),
+        CoverageState::Complete
+    );
+    assert!(
+        passed.observations().iter().any(|obs| {
+            obs.detail.contains("northwind-linux-01")
+                && obs.detail.contains("OS=Linux")
+                && obs.detail.contains("routed syslog streams=[microsoft-syslog]")
+        }),
+        "expected Linux VM syslog observation; got: {:?}",
+        passed.observations()
+    );
+
+    // Removing the Linux VM's DCR association fails server_log_alerts.
+    recorded.set(linux_dcra_url, Ok(json!({ "value": [] })));
+    let after = run::collect_with_settings(
+        &recorded,
+        &config(parameters()),
+        &essential_eight_settings(),
+        None,
+    )
+    .await
+    .unwrap();
+    let failed = of(&after, rules::MONITOR_SERVER_LOG_COLLECTION_AND_ALERTS);
+    assert_eq!(failed.outcome(), Outcome::Failed);
+    let missing_dcr = "no Azure Monitor Data Collection Rule associated for Linux";
+    assert!(
+        failed.observations().iter().any(|obs| {
+            obs.detail.contains("northwind-linux-01")
+                && obs.detail.contains("OS=Linux")
+                && obs.detail.contains(missing_dcr)
+        }),
+        "expected failing Linux VM observation without DCR association; got: {:?}",
+        failed.observations()
+    );
+}
+
+#[tokio::test]
 async fn every_request_is_a_read_of_resource_manager_in_the_subscription() {
     let recorded = compliant();
     results(&recorded, parameters()).await;

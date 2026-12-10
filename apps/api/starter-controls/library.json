@@ -7123,7 +7123,8 @@
         "vercel-audit-log-drain-enabled-and-healthy@1",
         "heroku-enterprise-audit-archives-retained@1",
         "digitalocean-log-export-configured@2",
-        "datadog-log-retention-archives-and-detection-rules@1"
+        "datadog-log-retention-archives-and-detection-rules@1",
+        "azure-event-log-immutability-and-access-protection@1"
       ],
       "mappings": [
         {
