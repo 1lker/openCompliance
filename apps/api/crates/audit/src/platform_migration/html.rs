@@ -276,7 +276,7 @@ fn decode_entity(slice: &str) -> Option<(char, usize)> {
     if semi == 0 || semi > 12 {
         return None;
     }
-    let body = std::str::from_utf8(&slice.as_bytes()[1..1 + semi]).ok()?;
+    let body = &slice[1..1 + semi];
     let consumed = semi + 2;
     let decoded = match body {
         "amp" => '&',
