@@ -41,6 +41,7 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        leavers as shared_leavers,
         portable::{self, Judge, Judged},
     },
     device_roster,
@@ -2176,28 +2177,47 @@ fn format_day(date: NaiveDate) -> String {
 }
 
 fn leaver_roster_fact(recorded: &RecordedRoster, observed_at: DateTime<Utc>) -> Observation {
-    let source = crate::hr_roster::source_name(recorded.provider);
+    let source = recorded.roster.source_label(recorded.provider);
     let leavers = recorded
         .roster
         .people
         .iter()
         .filter(|person| person.status == Status::Leaver)
         .count();
-    Observation {
-        key: "roster".to_owned(),
-        label: "People roster".to_owned(),
-        detail: if recorded.roster.complete {
+    let detail = if recorded.roster.complete {
+        if recorded.roster.conflicts.is_empty() {
             format!(
                 "Read from {source} on {}: {} people, {leavers} of them recorded as having left.",
                 recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
                 recorded.roster.people.len(),
             )
         } else {
+            let conflicts = recorded.roster.conflicts.len();
             format!(
-                "Read from {source} on {}, not in full.",
+                "Read from {source} on {}: {} people, {leavers} of them recorded as having left, and {conflicts} conflicting HR {}.",
                 recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
+                recorded.roster.people.len(),
+                if conflicts == 1 { "record" } else { "records" },
             )
-        },
+        }
+    } else if recorded.roster.sources.len() >= 2 {
+        let incomplete = crate::hr_roster::format_provider_names(
+            &recorded.roster.incomplete_providers(recorded.provider),
+        );
+        format!(
+            "Read from {source} on {}, not in full (incomplete: {incomplete}).",
+            recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
+        )
+    } else {
+        format!(
+            "Read from {source} on {}, not in full.",
+            recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
+        )
+    };
+    Observation {
+        key: "roster".to_owned(),
+        label: "People roster".to_owned(),
+        detail,
         source: format!("{source} people roster"),
         observed_at,
     }
@@ -2283,12 +2303,10 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         let detail = match &inputs.hr_roster {
             None => "No HR connector has recorded a people roster for this workspace yet. Connect a people source (such as BambooHR, Deel, Gusto, HiBob, Personio, Rippling or Workday), run it, and run this check again."
                 .to_owned(),
-            Some(recorded) => format!(
-                "The latest people roster, read from {} on {}, was not read in full, so it lists nobody. Run {} again once it can read the whole roster, and run this check again.",
-                crate::hr_roster::source_name(recorded.provider),
-                recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
-                crate::hr_roster::source_name(recorded.provider),
-            ),
+            Some(recorded) => crate::hr_roster::incomplete_roster_detail(&Recorded {
+                provider: recorded.provider,
+                roster: recorded.roster.clone(),
+            }),
         };
         return leavers_not_judged(
             inputs,
@@ -2329,7 +2347,7 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         );
     }
 
-    let source = crate::hr_roster::source_name(recorded.provider);
+    let source = recorded.roster.source_label(recorded.provider);
     let grace = grace_days(&settings);
     let today = observed_at.date_naive();
 
@@ -2459,24 +2477,38 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
     }
 
     let total = leavers.len();
+    let conflicts = recorded.roster.conflicts.len();
+    judged_inputs.undecided = judged_inputs.undecided.saturating_add(conflicts);
     let judged_count = no_account_count
         .saturating_add(suspended_count)
         .saturating_add(active_after_grace_count);
-    let evaluated = leaver_verdict(leavers.iter().map(|leaver| leaver.standing));
+    let base_outcome = leaver_verdict(leavers.iter().map(|leaver| leaver.standing));
+    let evaluated = if base_outcome != ContractOutcome::Failed && conflicts > 0 {
+        ContractOutcome::InsufficientEvidence
+    } else {
+        base_outcome
+    };
     let coverage = if waiting_grace_count > 0 {
         Coverage::complete().and(true, CoverageReason::SettingNotSet)
     } else {
         Coverage::complete()
     };
 
+    let summary_detail = if conflicts == 0 {
+        format!(
+            "{judged_count} of {total} people who left were judged. No JumpCloud user: {no_account_count}. Suspended user: {suspended_count}. Still active after grace days: {active_after_grace_count}. Not due yet: {not_due_count}. Undecided: {undecided_count}."
+        )
+    } else {
+        format!(
+            "{judged_count} of {total} people who left were judged. No JumpCloud user: {no_account_count}. Suspended user: {suspended_count}. Still active after grace days: {active_after_grace_count}. Not due yet: {not_due_count}. Undecided: {undecided_count}. Conflicting HR records: {conflicts}."
+        )
+    };
     let mut facts = vec![
         leaver_roster_fact(recorded, observed_at),
         Observation {
             key: "summary".to_owned(),
             label: "People who left".to_owned(),
-            detail: format!(
-                "{judged_count} of {total} people who left were judged. No JumpCloud user: {no_account_count}. Suspended user: {suspended_count}. Still active after grace days: {active_after_grace_count}. Not due yet: {not_due_count}. Undecided: {undecided_count}."
-            ),
+            detail: summary_detail,
             source: format!("{USERS_SOURCE} and the {source} people roster"),
             observed_at,
         },
@@ -2495,7 +2527,7 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
             observed_at,
         });
     }
-    if total == 0 {
+    if total == 0 && conflicts == 0 {
         facts.push(Observation {
             key: "summary-nobody-left".to_owned(),
             label: "Nothing to check".to_owned(),
@@ -2509,6 +2541,7 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         .iter()
         .map(|leaver| {
             let person = leaver.person;
+            let person_source = person.source_label(recorded.provider);
             let name = person.work_email.as_deref().unwrap_or("no work email");
             let left = person.end_date.map_or_else(
                 || "with no end date recorded".to_owned(),
@@ -2560,7 +2593,7 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
                 LeaverStanding::NoWorkEmail => (
                     "Undecided",
                     format!(
-                        "A person recorded as having left {left} has no work email in {source}, so no JumpCloud user can be matched."
+                        "A person recorded as having left {left} has no work email in {person_source}, so no JumpCloud user can be matched."
                     ),
                 ),
                 LeaverStanding::Ambiguous => (
@@ -2572,10 +2605,10 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
             };
             let fact_source = match leaver.account {
                 Some(account) => format!(
-                    "{source} person {}; {USERS_SOURCE}, user {}",
+                    "{person_source} person {}; {USERS_SOURCE}, user {}",
                     person.id, account.id
                 ),
-                None => format!("{source} person {}", person.id),
+                None => format!("{person_source} person {}", person.id),
             };
             Observation {
                 key: format!("who-left-{}-{}", leaver.standing.order(), person.id),
@@ -2587,6 +2620,14 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         })
         .collect();
 
+    let conflict_rows =
+        crate::hr_roster::conflict_observations(&recorded.roster.conflicts, observed_at);
+    let failing_count = leavers
+        .iter()
+        .take_while(|leaver| leaver.standing.order() == 0)
+        .count();
+    let listable_total = total + conflict_rows.len();
+
     let judged_json = serde_json::to_value(&judged_inputs).unwrap_or_default();
     let description = format!(
         "JumpCloud accounts of the {total} people who left, from the {source} roster, in {}.",
@@ -2594,15 +2635,27 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
     );
 
     let build = |kept: usize| {
+        let kept_failing = kept.min(failing_count);
+        let kept_conflicts = (kept - kept_failing).min(conflict_rows.len());
+        let kept_rest = kept - kept_failing - kept_conflicts;
+        let kept_leavers = kept_failing + kept_rest;
+
         let mut observations = facts.clone();
-        observations.extend(leaver_rows[..kept].iter().cloned());
-        if kept < total {
+        observations.extend(conflict_rows[..kept_conflicts].iter().cloned());
+        if kept_conflicts < conflict_rows.len() {
+            observations.push(shared_leavers::unlisted_conflicts_fact(
+                conflict_rows.len() - kept_conflicts,
+                observed_at,
+            ));
+        }
+        observations.extend(leaver_rows[..kept_leavers].iter().cloned());
+        if kept_leavers < total {
             observations.push(Observation {
                 key: "unlisted-leavers".to_owned(),
                 label: "Not listed".to_owned(),
                 detail: format!(
                     "{} more people who left are counted in the summary and not listed here, so that the record fits in one export.",
-                    total - kept
+                    total - kept_leavers
                 ),
                 source: format!("{source} people roster"),
                 observed_at,
@@ -2618,7 +2671,7 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         .with_judged(judged_json.clone())
         .with_settings(settings.clone())
     };
-    fit_rows(workspace, total, build)
+    fit_rows(workspace, listable_total, build)
 }
 
 // ============================================================================

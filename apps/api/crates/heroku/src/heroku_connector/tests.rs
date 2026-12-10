@@ -595,6 +595,256 @@ fn rule_03_leavers_removed_fail_and_insufficient_cases() {
 }
 
 #[test]
+fn rule_03_leavers_removed_supports_multi_hr_provenance_conflicts_and_all_conflicting_roster() {
+    let now = Utc::now();
+    let past = now.date_naive() - ChronoDuration::days(10);
+    let mk_person = |id: &str, status: Status, end: Option<NaiveDate>, email: &str| Person {
+        id: id.to_owned(),
+        status,
+        source_status: format!("{status:?}"),
+        start_date: None,
+        end_date: end,
+        work_email: Some(email.to_owned()),
+        manager_id: None,
+        department: None,
+        title: None,
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
+    };
+    let eval_with = |latest: crate::hr_roster::Latest| {
+        let mut inputs = northwind_passing_inputs(now);
+        let (recorded, conflicts) = latest.into_parts();
+        if let Some(rec) = recorded {
+            inputs.hr_roster_provider = Some(rec.provider);
+            inputs.hr_roster = Some(rec.roster);
+        } else {
+            inputs.hr_roster_provider = None;
+            inputs.hr_roster = None;
+        }
+        inputs.hr_roster_conflicts = conflicts;
+        let receipt = Receipt::new(inputs);
+        let round_trip: Receipt =
+            serde_json::from_value(serde_json::to_value(&receipt).unwrap()).unwrap();
+        let replayed = evaluate_all(&round_trip.inputs, now, now);
+        assert_portable_replay(&replayed);
+        find_rule(&replayed, LEAVERS_REMOVED.id).clone()
+    };
+
+    // 1. Two active HR sources (BambooHR + Deel): per-person provenance + active-overrides-leaver -> Pass
+    let composed = crate::hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: now,
+                complete: true,
+                people: vec![
+                    mk_person("b-ana", Status::Active, None, "ana@northwind.example"),
+                    mk_person("b-gone", Status::Leaver, Some(past), "b-gone@northwind.example"),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: now,
+                complete: true,
+                people: vec![
+                    mk_person("d-ana", Status::Leaver, Some(past), "ana@northwind.example"),
+                    mk_person("d-gone", Status::Leaver, Some(past), "d-gone@northwind.example"),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let pass = eval_with(composed);
+    assert_eq!(pass.outcome(), Outcome::Passed);
+    assert!(
+        pass.observations()
+            .iter()
+            .any(|o| o.key == "summary" && o.detail.contains("BambooHR and Deel"))
+    );
+    assert!(
+        pass.observations()
+            .iter()
+            .any(|o| o.detail.contains("b-gone@northwind.example") && o.source.contains("BambooHR"))
+    );
+    assert!(
+        pass.observations()
+            .iter()
+            .any(|o| o.detail.contains("d-gone@northwind.example") && o.source.contains("Deel"))
+    );
+
+    // 2. Conflicting person emits hr-roster-conflict-0, prevents false Pass -> InsufficientEvidence,
+    //    and preserves Failed when a non-conflicting leaver still has Heroku access.
+    let conflicted = crate::hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: now,
+                complete: true,
+                people: vec![
+                    mk_person("b-gone", Status::Leaver, Some(past), "b-gone@northwind.example"),
+                    mk_person("b-carol", Status::Active, None, "carol@northwind.example"),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person(
+                    "d-carol",
+                    Status::NotStarted,
+                    None,
+                    "carol@northwind.example",
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let conf = eval_with(conflicted);
+    assert_eq!(conf.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        conf.observations()
+            .iter()
+            .any(|o| o.key == "hr-roster-conflict-0" && o.detail.contains("carol@northwind.example"))
+    );
+
+    let conflicted_fail = crate::hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: now,
+                complete: true,
+                people: vec![
+                    mk_person("b-ana", Status::Leaver, Some(past), "ana@northwind.example"),
+                    mk_person("b-carol", Status::Active, None, "carol@northwind.example"),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person(
+                    "d-carol",
+                    Status::NotStarted,
+                    None,
+                    "carol@northwind.example",
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    assert_eq!(eval_with(conflicted_fail).outcome(), Outcome::Failed);
+
+    // 3. All-conflicting roster (people.is_empty() && !conflicts.is_empty()) -> InsufficientEvidence
+    //    with hr-roster-conflict-0 (not NotApplicable).
+    let all_conflicted = crate::hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person(
+                    "b-carol",
+                    Status::Active,
+                    None,
+                    "carol@northwind.example",
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person(
+                    "d-carol",
+                    Status::NotStarted,
+                    None,
+                    "carol@northwind.example",
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let all_conf = eval_with(all_conflicted);
+    assert_eq!(all_conf.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        all_conf
+            .observations()
+            .iter()
+            .any(|o| o.key == "hr-roster-conflict-0")
+    );
+
+    // 4. Incomplete source in multi-HR composition names the incomplete HR system.
+    let partial = crate::hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person(
+                    "b-ana",
+                    Status::Active,
+                    None,
+                    "ana@northwind.example",
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            false,
+            Roster {
+                as_of: now,
+                complete: false,
+                people: Vec::new(),
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let partial_res = eval_with(partial);
+    assert_eq!(partial_res.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        partial_res
+            .observations()
+            .iter()
+            .any(|o| o.key == "evidence-gap-hr-roster"
+                && o.detail.contains("BambooHR and Deel")
+                && o.detail.contains("Deel"))
+    );
+}
+
+#[test]
 fn rule_04_admin_count_bounded_fail_and_insufficient_cases() {
     let now = Utc::now();
 

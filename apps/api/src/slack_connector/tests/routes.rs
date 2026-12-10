@@ -1885,3 +1885,255 @@ async fn slack_leaver_permission_and_cross_workspace_boundaries_are_enforced() {
     assert_eq!(missing_status, StatusCode::NOT_FOUND);
     assert_eq!(foreign_bytes, missing_bytes);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn slack_leaver_check_composes_two_hr_rosters_and_reports_conflicts_end_to_end() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+
+    let members_page = || {
+        let mut cleo = member("U0CLEO", "Cleo Patel", "member", Some(false));
+        cleo["deleted"] = json!(true);
+        let mut dana = member("U0DANA", "Dana Ross", "member", Some(false));
+        dana["deleted"] = json!(true);
+        (
+            "users.list",
+            200,
+            page(
+                vec![
+                    member("U0PRIYA", "Priya Shah", "owner", Some(true)),
+                    cleo,
+                    dana,
+                    member("U0MARCUS", "Marcus Lee", "member", Some(true)),
+                ],
+                "",
+            ),
+        )
+    };
+    let fake = FakeSlack::start(vec![
+        auth_test("T0NORTHWIND"),
+        auth_test("T0NORTHWIND"),
+        members_page(),
+        auth_test("T0NORTHWIND"),
+        members_page(),
+    ])
+    .await;
+    let config = Config::fixture(workspace.clone(), token_file(TOKEN), fake.slack.clone());
+    let app = slack_app(&pool, config);
+
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/start",
+        &operator,
+        Some(json!({"intervalHours": 24, "maxOwnersAndAdmins": 5})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (status, body) = send_json(
+        &app,
+        Method::PUT,
+        "/api/test-catalog/slack.leavers-deactivated/settings/leaver_grace_days",
+        &operator,
+        Some(json!({"state": "operator", "value": {"kind": "days", "days": 14}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // 1. Seed BambooHR + Deel: disjoint deactivated leavers + Marcus active in BambooHR and leaver
+    //    in Deel (active overrides leaver) -> Passed with per-person source provenance.
+    let now = Utc::now();
+    let today = now.date_naive();
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        hr_roster::record(
+            &mut conn,
+            &workspace,
+            Provider::Bamboohr,
+            &Roster {
+                as_of: now - Duration::minutes(10),
+                complete: true,
+                people: vec![
+                    roster_person(
+                        "b-cleo",
+                        Some("cleo.patel@northwind.example"),
+                        Some(today - Days::new(30)),
+                    ),
+                    roster_person("b-marcus", Some("marcus.lee@northwind.example"), None),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        )
+        .await
+        .unwrap();
+        hr_roster::record(
+            &mut conn,
+            &workspace,
+            Provider::Deel,
+            &Roster {
+                as_of: now - Duration::minutes(15),
+                complete: true,
+                people: vec![
+                    roster_person(
+                        "d-dana",
+                        Some("dana.ross@northwind.example"),
+                        Some(today - Days::new(20)),
+                    ),
+                    roster_person(
+                        "d-marcus",
+                        Some("marcus.lee@northwind.example"),
+                        Some(today - Days::new(40)),
+                    ),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        )
+        .await
+        .unwrap();
+    }
+
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/run",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (passed_id, outcome, record) = latest_leaver_check(&pool, &workspace).await;
+    assert_eq!(outcome, "passed", "{record}");
+    let observations = record["observations"].as_array().unwrap();
+    let roster_obs = observations
+        .iter()
+        .find(|obs| obs["key"] == "roster")
+        .unwrap();
+    assert!(
+        roster_obs["detail"]
+            .as_str()
+            .unwrap()
+            .contains("BambooHR and Deel"),
+        "{roster_obs}"
+    );
+    let cleo_obs = observations
+        .iter()
+        .find(|obs| obs["key"].as_str().unwrap().ends_with("-bamboohr:b-cleo"))
+        .unwrap();
+    assert!(
+        cleo_obs["source"].as_str().unwrap().contains("BambooHR"),
+        "{cleo_obs}"
+    );
+    assert!(
+        !cleo_obs["source"].as_str().unwrap().contains("Deel"),
+        "{cleo_obs}"
+    );
+    let dana_obs = observations
+        .iter()
+        .find(|obs| obs["key"].as_str().unwrap().ends_with("-deel:d-dana"))
+        .unwrap();
+    assert!(
+        dana_obs["source"].as_str().unwrap().contains("Deel"),
+        "{dana_obs}"
+    );
+    assert!(
+        !dana_obs["source"].as_str().unwrap().contains("BambooHR"),
+        "{dana_obs}"
+    );
+    assert!(
+        !observations.iter().any(|obs| {
+            obs["detail"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("marcus.lee@northwind.example")
+        }),
+        "active-overrides-leaver person must not be flagged as a leaver"
+    );
+    let (verified, _) = export_and_replay(&app, &workspace, &operator, &passed_id).await;
+    assert_eq!(verified.outcome, Outcome::Passed);
+
+    // 2. Introduce a cross-source status conflict (Active vs NotStarted) -> InsufficientEvidence
+    //    with `hr-roster-conflict-0` and matching offline replay.
+    let later = now + Duration::minutes(5);
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        hr_roster::record(
+            &mut conn,
+            &workspace,
+            Provider::Bamboohr,
+            &Roster {
+                as_of: later,
+                complete: true,
+                people: vec![
+                    roster_person(
+                        "b-cleo",
+                        Some("cleo.patel@northwind.example"),
+                        Some(today - Days::new(30)),
+                    ),
+                    roster_person("b-conf", Some("conflict.person@northwind.example"), None),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        )
+        .await
+        .unwrap();
+        hr_roster::record(
+            &mut conn,
+            &workspace,
+            Provider::Deel,
+            &Roster {
+                as_of: later,
+                complete: true,
+                people: vec![
+                    roster_person(
+                        "d-dana",
+                        Some("dana.ross@northwind.example"),
+                        Some(today - Days::new(20)),
+                    ),
+                    Person {
+                        status: Status::NotStarted,
+                        source_status: "PENDING".to_owned(),
+                        ..roster_person("d-conf", Some("conflict.person@northwind.example"), None)
+                    },
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        )
+        .await
+        .unwrap();
+    }
+
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/run",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (conflicted_id, outcome, record) = latest_leaver_check(&pool, &workspace).await;
+    assert_eq!(outcome, "insufficient_evidence", "{record}");
+    let conflict_obs = record["observations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|obs| obs["key"] == "hr-roster-conflict-0")
+        .expect("missing hr-roster-conflict-0 observation");
+    assert_eq!(conflict_obs["label"], "Conflicting HR record");
+    assert!(
+        conflict_obs["detail"]
+            .as_str()
+            .unwrap()
+            .contains("conflict.person@northwind.example"),
+        "{conflict_obs}"
+    );
+    let (verified, _) = export_and_replay(&app, &workspace, &operator, &conflicted_id).await;
+    assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
+}

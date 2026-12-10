@@ -277,8 +277,32 @@ pub(crate) fn eval_all_members_mfa_or_sso(ctx: &EvalContext<'_>) -> CheckResult 
     eval_member_mfa_or_sso(ctx, ALL_MEMBERS_MFA_OR_SSO, false)
 }
 
-fn hr_provider_label(provider: Option<Provider>) -> &'static str {
-    provider.map_or("HR roster", crate::hr_roster::source_name)
+fn hr_roster_source_label(
+    roster: &crate::hr_roster::Roster,
+    provider: Option<Provider>,
+) -> String {
+    match provider {
+        Some(provider) => roster.source_label(provider),
+        None if !roster.sources.is_empty() => crate::hr_roster::format_provider_names(
+            &roster
+                .sources
+                .iter()
+                .map(|source| source.provider)
+                .collect::<Vec<_>>(),
+        ),
+        None => "HR roster".to_owned(),
+    }
+}
+
+fn hr_person_source_label(
+    person: &crate::hr_roster::Person,
+    provider: Option<Provider>,
+) -> String {
+    match provider {
+        Some(provider) => person.source_label(provider),
+        None if !person.sources.is_empty() => person.source_label(Provider::Rippling),
+        None => "HR roster".to_owned(),
+    }
 }
 
 /// Rule 3: `heroku-leavers-removed`
@@ -315,11 +339,19 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
     let Some(roster) = inputs.hr_roster.as_ref().filter(|roster| roster.complete) else {
         let detail = match &inputs.hr_roster {
             None => "No HR connector has recorded a people roster for this workspace yet. Connect an HR connector (such as Rippling), run it until its roster is complete, and run this check again.".to_owned(),
-            Some(partial) => format!(
-                "The latest people roster from {} ({}) was not read in full, so no leaver can be judged.",
-                hr_provider_label(inputs.hr_roster_provider),
-                partial.as_of.format("%-d %b %Y, %H:%M UTC"),
-            ),
+            Some(partial) => match inputs.hr_roster_provider {
+                Some(provider) => crate::hr_roster::incomplete_roster_detail(
+                    &crate::hr_roster::Recorded {
+                        provider,
+                        roster: partial.clone(),
+                    },
+                ),
+                None => format!(
+                    "The latest people roster from {} ({}) was not read in full, so no leaver can be judged.",
+                    hr_roster_source_label(partial, None),
+                    partial.as_of.format("%-d %b %Y, %H:%M UTC"),
+                ),
+            },
         };
         facts.push(ctx.obs(
             "evidence-gap-hr-roster",
@@ -582,26 +614,30 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
         }
     }
 
+    let roster_source = hr_roster_source_label(roster, inputs.hr_roster_provider);
+    let conflicts = roster.conflicts.len();
     let mut failed = 0u32;
     let mut passed = 0u32;
     let mut not_due = 0u32;
-    let mut undecided = 0u32;
+    let mut undecided = u32::try_from(conflicts).unwrap_or(u32::MAX);
+    let mut passing_facts = Vec::new();
 
     for person in roster
         .people
         .iter()
         .filter(|person| person.status == Status::Leaver)
     {
+        let person_source = hr_person_source_label(person, inputs.hr_roster_provider);
         let Some(email) = person.key(MatchKey::WorkEmail) else {
             undecided = undecided.saturating_add(1);
             facts.push(ctx.obs(
                 format!("leaver-no-email-{}", person.id),
                 "Leaver missing work email",
                 format!(
-                    "Terminated HR person {} has no work email recorded, so Heroku access cannot be matched.",
+                    "Terminated HR person {} ({person_source}) has no work email recorded, so Heroku access cannot be matched.",
                     person.id
                 ),
-                "Open Compliance HR people roster",
+                format!("{person_source} people roster"),
             ));
             continue;
         };
@@ -611,14 +647,20 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
                 format!("leaver-ambiguous-{}", person.id),
                 "Ambiguous HR email",
                 format!(
-                    "Multiple HR people share work email {email}; cannot unambiguously attribute Heroku access."
+                    "Multiple HR people share work email {email} on {roster_source}; cannot unambiguously attribute Heroku access."
                 ),
-                "Open Compliance HR people roster",
+                format!("{person_source} people roster"),
             ));
             continue;
         }
         let Some(found) = surfaces.get(&email) else {
             passed = passed.saturating_add(1);
+            passing_facts.push(ctx.obs(
+                format!("ok-leaver-removed-{}", person.id),
+                "Leaver removed",
+                format!("{email} (from {person_source}) has no remaining Heroku access."),
+                format!("{person_source} person {}", person.id),
+            ));
             continue;
         };
         let found_list = found.join("; ");
@@ -629,9 +671,9 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
                     format!("leaver-no-end-date-{}", person.id),
                     "Leaver missing end date",
                     format!(
-                        "{email} is marked terminated with no end date recorded and still appears on Heroku: {found_list}."
+                        "{email} (from {person_source}) is marked terminated with no end date recorded and still appears on Heroku: {found_list}."
                     ),
-                    format!("{SOURCE} and HR roster"),
+                    format!("{SOURCE} and {person_source} person {}", person.id),
                 ));
             }
             Some(end) if end < cutoff => {
@@ -640,27 +682,47 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
                     format!("leaver-active-{}", person.id),
                     "Leaver retains Heroku access",
                     format!(
-                        "{email} left on {end} (past {grace}-day grace window) and still appears on Heroku: {found_list}."
+                        "{email} (from {person_source}) left on {end} (past {grace}-day grace window) and still appears on Heroku: {found_list}."
                     ),
-                    format!("{SOURCE} and HR roster"),
+                    format!("{SOURCE} and {person_source} person {}", person.id),
                 ));
             }
-            Some(_) => {
+            Some(end) => {
                 not_due = not_due.saturating_add(1);
+                passing_facts.push(ctx.obs(
+                    format!("ok-leaver-not-due-{}", person.id),
+                    "Leaver within grace window",
+                    format!(
+                        "{email} (from {person_source}) left on {end} and is within the {grace}-day grace window."
+                    ),
+                    format!("{SOURCE} and {person_source} person {}", person.id),
+                ));
             }
         }
     }
 
+    facts.extend(crate::hr_roster::conflict_observations(
+        &roster.conflicts,
+        ctx.finished_at,
+    ));
+    facts.extend(passing_facts);
+
+    let summary_detail = if conflicts == 0 {
+        format!(
+            "HR roster ({roster_source}): {passed} removed, {failed} active past grace, {not_due} within grace/not yet due, {undecided} undecided.",
+        )
+    } else {
+        format!(
+            "HR roster ({roster_source}): {passed} removed, {failed} active past grace, {not_due} within grace/not yet due, {undecided} undecided ({conflicts} conflicting HR record(s)).",
+        )
+    };
     facts.insert(
         0,
         ctx.obs(
             "summary",
             "Heroku leavers summary",
-            format!(
-                "HR roster ({}): {passed} removed, {failed} active past grace, {not_due} within grace/not yet due, {undecided} undecided.",
-                hr_provider_label(inputs.hr_roster_provider),
-            ),
-            format!("{SOURCE} and HR roster"),
+            summary_detail,
+            format!("{SOURCE} and {roster_source} people roster"),
         ),
     );
 

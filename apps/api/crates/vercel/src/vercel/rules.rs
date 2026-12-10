@@ -1812,11 +1812,10 @@ fn eval_leavers_removed(
                 "No HR connector has recorded a people roster for this workspace yet. Connect an HR system, run it, and run Vercel checks again."
                     .to_owned()
             }
-            Some(snapshot) => format!(
-                "The latest people roster from {} on {} was not read in full. Run the HR connector again and rerun Vercel checks.",
-                crate::hr_roster::source_name(snapshot.provider),
-                snapshot.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
-            ),
+            Some(snapshot) => crate::hr_roster::incomplete_roster_detail(&Recorded {
+                provider: snapshot.provider,
+                roster: snapshot.roster.clone(),
+            }),
         };
         return not_judged(
             Coverage::interrupted(false, CoverageReason::SourceUnavailable),
@@ -1952,10 +1951,11 @@ fn eval_leavers_removed(
                 &b.person.id,
             ))
     });
+    let conflicts = snapshot.roster.conflicts.len();
     let mut judged = LeaverInputs {
         readable: true,
         passed: 0,
-        undecided: 0,
+        undecided: conflicts,
         still_active: BTreeMap::new(),
     };
     for leaver in &evaluated {
@@ -1988,8 +1988,8 @@ fn eval_leavers_removed(
     if !evaluated.is_empty() && has_missing_email {
         coverage = coverage.and(!by_email.is_empty(), CoverageReason::SourceUnavailable);
     }
-    let outcome = leaver_verdict(evaluated.iter().map(|leaver| leaver.standing));
-    let source_hr = crate::hr_roster::source_name(snapshot.provider);
+    let outcome = judged.outcome(grace, today);
+    let source_hr = snapshot.roster.source_label(snapshot.provider);
     let count = |target: LeaverStanding| {
         evaluated
             .iter()
@@ -2000,27 +2000,48 @@ fn eval_leavers_removed(
         .iter()
         .filter(|leaver| leaver.standing.undecided())
         .count();
+    let roster_detail = if conflicts == 0 {
+        format!(
+            "Read from {source_hr} on {}: {} people, {} recorded as having left.",
+            snapshot.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
+            snapshot.roster.people.len(),
+            evaluated.len(),
+        )
+    } else {
+        format!(
+            "Read from {source_hr} on {}: {} people, {} recorded as having left, and {conflicts} conflicting HR {}.",
+            snapshot.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
+            snapshot.roster.people.len(),
+            evaluated.len(),
+            if conflicts == 1 { "record" } else { "records" },
+        )
+    };
+    let summary_detail = if conflicts == 0 {
+        format!(
+            "Removed: {}. Still present after grace: {}. Not due yet: {}. Undecided: {undecided_count}.",
+            count(LeaverStanding::Removed),
+            count(LeaverStanding::ActiveAfterGrace),
+            count(LeaverStanding::NotDue),
+        )
+    } else {
+        format!(
+            "Removed: {}. Still present after grace: {}. Not due yet: {}. Undecided: {undecided_count}. Conflicting HR records: {conflicts}.",
+            count(LeaverStanding::Removed),
+            count(LeaverStanding::ActiveAfterGrace),
+            count(LeaverStanding::NotDue),
+        )
+    };
     let mut base = vec![
         ctx.observation(
             "roster",
             "People roster",
-            format!(
-                "Read from {source_hr} on {}: {} people, {} recorded as having left.",
-                snapshot.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
-                snapshot.roster.people.len(),
-                evaluated.len(),
-            ),
+            roster_detail,
             format!("{source_hr} people roster"),
         ),
         ctx.observation(
             "summary",
             "People who left",
-            format!(
-                "Removed: {}. Still present after grace: {}. Not due yet: {}. Undecided: {undecided_count}.",
-                count(LeaverStanding::Removed),
-                count(LeaverStanding::ActiveAfterGrace),
-                count(LeaverStanding::NotDue),
-            ),
+            summary_detail,
             format!("{SOURCE} and {source_hr} people roster"),
         ),
     ];
@@ -2058,92 +2079,101 @@ fn eval_leavers_removed(
             SOURCE,
         ));
     }
-    let item_facts: Vec<Observation> = evaluated
+    let build_leaver_obs = |leaver: &EvaluatedLeaver<'_>| {
+        let person_source = leaver.person.source_label(snapshot.provider);
+        let email = leaver
+            .person
+            .work_email
+            .as_deref()
+            .unwrap_or("no work email");
+        let end_text = leaver.person.end_date.map_or_else(
+            || "with no end date recorded".to_owned(),
+            |end| format!("on {}", end.format("%-d %b %Y")),
+        );
+        let matched_text = if leaver.matched.is_empty() {
+            "No Vercel membership or active invite".to_owned()
+        } else {
+            leaver
+                .matched
+                .iter()
+                .map(|identity| {
+                    format!(
+                        "Vercel {} {} (role {})",
+                        identity.kind, identity.id, identity.role
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let (label, detail) = match leaver.standing {
+            LeaverStanding::ActiveAfterGrace => (
+                "Still has Vercel access",
+                format!(
+                    "{email} left {end_text}. {matched_text} remains active past the {} grace days.",
+                    grace.unwrap_or_default()
+                ),
+            ),
+            LeaverStanding::Removed => (
+                "Removed",
+                format!(
+                    "{email} left {end_text}. No Vercel team membership or unexpired invite found."
+                ),
+            ),
+            LeaverStanding::NotDue => (
+                "Not due yet",
+                format!("{email} left {end_text}. {matched_text} is within the grace window."),
+            ),
+            LeaverStanding::GraceNotSet => (
+                "Undecided",
+                format!(
+                    "{email} left {end_text}. {matched_text} remains active and Leaver grace days is not set."
+                ),
+            ),
+            LeaverStanding::NoEndDate => (
+                "Undecided",
+                format!(
+                    "{email} is recorded as having left {end_text}. {matched_text} remains active."
+                ),
+            ),
+            LeaverStanding::NoWorkEmail => (
+                "Undecided",
+                format!(
+                    "Person {} left {end_text} with no work email in {person_source}.",
+                    leaver.person.id
+                ),
+            ),
+            LeaverStanding::Ambiguous => (
+                "Undecided",
+                format!(
+                    "{email} left {end_text}, but multiple people on the {source_hr} roster share this work email."
+                ),
+            ),
+            LeaverStanding::ProviderEmailMissing => (
+                "Undecided",
+                format!(
+                    "{email} left {end_text}. No Vercel record matched this email, but {} Vercel member(s)/unexpired invite(s) lacked an email address.",
+                    missing_email_ids.len(),
+                ),
+            ),
+        };
+        ctx.observation(
+            format!("leaver-{}-{}", leaver.standing.order(), leaver.person.id),
+            label,
+            detail,
+            format!("{person_source} person {}", leaver.person.id),
+        )
+    };
+    let failing_count = evaluated
         .iter()
-        .map(|leaver| {
-            let email = leaver
-                .person
-                .work_email
-                .as_deref()
-                .unwrap_or("no work email");
-            let end_text = leaver.person.end_date.map_or_else(
-                || "with no end date recorded".to_owned(),
-                |end| format!("on {}", end.format("%-d %b %Y")),
-            );
-            let matched_text = if leaver.matched.is_empty() {
-                "No Vercel membership or active invite".to_owned()
-            } else {
-                leaver
-                    .matched
-                    .iter()
-                    .map(|identity| {
-                        format!(
-                            "Vercel {} {} (role {})",
-                            identity.kind, identity.id, identity.role
-                        )
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            };
-            let (label, detail) = match leaver.standing {
-                LeaverStanding::ActiveAfterGrace => (
-                    "Still has Vercel access",
-                    format!(
-                        "{email} left {end_text}. {matched_text} remains active past the {} grace days.",
-                        grace.unwrap_or_default()
-                    ),
-                ),
-                LeaverStanding::Removed => (
-                    "Removed",
-                    format!(
-                        "{email} left {end_text}. No Vercel team membership or unexpired invite found."
-                    ),
-                ),
-                LeaverStanding::NotDue => (
-                    "Not due yet",
-                    format!("{email} left {end_text}. {matched_text} is within the grace window."),
-                ),
-                LeaverStanding::GraceNotSet => (
-                    "Undecided",
-                    format!(
-                        "{email} left {end_text}. {matched_text} remains active and Leaver grace days is not set."
-                    ),
-                ),
-                LeaverStanding::NoEndDate => (
-                    "Undecided",
-                    format!(
-                        "{email} is recorded as having left {end_text}. {matched_text} remains active."
-                    ),
-                ),
-                LeaverStanding::NoWorkEmail => (
-                    "Undecided",
-                    format!(
-                        "Person {} left {end_text} with no work email in {source_hr}.",
-                        leaver.person.id
-                    ),
-                ),
-                LeaverStanding::Ambiguous => (
-                    "Undecided",
-                    format!(
-                        "{email} left {end_text}, but multiple people on the {source_hr} roster share this work email."
-                    ),
-                ),
-                LeaverStanding::ProviderEmailMissing => (
-                    "Undecided",
-                    format!(
-                        "{email} left {end_text}. No Vercel record matched this email, but {} Vercel member(s)/unexpired invite(s) lacked an email address.",
-                        missing_email_ids.len(),
-                    ),
-                ),
-            };
-            ctx.observation(
-                format!("leaver-{}-{}", leaver.standing.order(), leaver.person.id),
-                label,
-                detail,
-                format!("{source_hr} person {}", leaver.person.id),
-            )
-        })
-        .collect();
+        .take_while(|leaver| leaver.standing.order() == 0)
+        .count();
+    let mut item_facts: Vec<Observation> = Vec::with_capacity(evaluated.len() + conflicts);
+    item_facts.extend(evaluated[..failing_count].iter().map(&build_leaver_obs));
+    item_facts.extend(crate::hr_roster::conflict_observations(
+        &snapshot.roster.conflicts,
+        ctx.finished_at,
+    ));
+    item_facts.extend(evaluated[failing_count..].iter().map(&build_leaver_obs));
     let judged_json = serde_json::to_value(&judged).unwrap_or_default();
     build_bounded(ctx, base, item_facts, "leavers", |observations| {
         CheckResult::new(

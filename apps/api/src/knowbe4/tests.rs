@@ -8,7 +8,7 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode, header},
 };
-use chrono::Utc;
+use chrono::{Duration as ChronoDuration, Utc};
 use open_compliance_connectors::hr_roster;
 use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
@@ -21,7 +21,7 @@ use super::{
     run_scheduled,
     test_support::{
         ACCOUNT_PATH, API_KEY, ENROLLMENTS_FIRST_PAGE, FakeKnowBe4, Page, complete_roster,
-        incomplete_roster, northwind_roster, secret_file,
+        hr_person, incomplete_roster, northwind_roster, secret_file,
     },
 };
 use crate::{
@@ -1614,4 +1614,256 @@ async fn knowbe4_activity_events_filter_by_kind_connector_and_export_with_labels
     assert!(csv.contains("KnowBe4 check run"), "{csv}");
     assert!(csv.contains("KnowBe4 schedule updated"), "{csv}");
     assert!(!csv.contains("Recorded activity"), "{csv}");
+}
+
+/// Two active HR rosters (BambooHR + Deel) compose end-to-end through PostgreSQL into KnowBe4
+/// with per-person source provenance, active-overrides-leaver, conflict reporting, and offline
+/// replay parity.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn knowbe4_composes_two_hr_rosters_and_reports_conflicts_end_to_end() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let now = Utc::now();
+    let old_start = (now - ChronoDuration::days(200)).date_naive();
+
+    let fake = FakeKnowBe4::start().await;
+    fake.serve_all_completed(now);
+    let (_dir, key_file) = secret_file();
+    let config = Config::fixture(&workspace, fake.origin.clone(), key_file);
+
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    for (key, value) in [
+        (
+            TRAINING_WINDOW_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 365}}),
+        ),
+        (
+            ONBOARDING_GRACE_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 30}}),
+        ),
+        (EXCLUDED_EMAILS.key, json!({"state": "none"})),
+    ] {
+        let (status, saved) = put(
+            &deployment,
+            &format!("/api/test-catalog/{}/settings/{key}", RULE.id),
+            &operator,
+            value,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{key}: {saved}");
+    }
+
+    // 1. Seed BambooHR + Deel: disjoint completed people + Dev active in BambooHR and leaver in
+    //    Deel (active overrides leaver) -> Passed with per-person HR source provenance.
+    seed_hr_roster(
+        &pool,
+        &workspace,
+        &complete_roster(
+            Provider::Bamboohr,
+            now - ChronoDuration::minutes(10),
+            vec![
+                hr_person(
+                    "b-alice",
+                    hr_roster::Status::Active,
+                    Some("alice@northwind.example"),
+                    Some(old_start),
+                    Some("Engineering"),
+                ),
+                hr_person(
+                    "b-dev",
+                    hr_roster::Status::Active,
+                    Some("dev@northwind.example"),
+                    Some(old_start),
+                    Some("Finance"),
+                ),
+            ],
+        ),
+    )
+    .await;
+    seed_hr_roster(
+        &pool,
+        &workspace,
+        &complete_roster(
+            Provider::Deel,
+            now - ChronoDuration::minutes(15),
+            vec![
+                hr_person(
+                    "d-bob",
+                    hr_roster::Status::Active,
+                    Some("bob@northwind.example"),
+                    Some(old_start),
+                    Some("Sales"),
+                ),
+                hr_person(
+                    "d-dev",
+                    hr_roster::Status::Leaver,
+                    Some("dev@northwind.example"),
+                    Some(old_start),
+                    Some("Finance"),
+                ),
+            ],
+        ),
+    )
+    .await;
+
+    let (status, running) = post(
+        &deployment,
+        "/api/connectors/knowbe4/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{running}");
+    recorded_knowbe4_runs(&pool, &workspace, 1).await;
+
+    let (status, connection) = get(&deployment, "/api/connectors/knowbe4", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{connection}");
+    assert_eq!(connection["latestRun"]["outcome"], "passed");
+    assert_eq!(
+        connection["latestRun"]["assessment"]["rosterSource"],
+        "BambooHR and Deel"
+    );
+    assert_eq!(connection["latestRun"]["assessment"]["inScope"], 3);
+    assert_eq!(connection["latestRun"]["assessment"]["completed"], 3);
+
+    let check_id = connection["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "passed");
+
+    let exported: Value = serde_json::from_slice(&bytes).unwrap();
+    let observations = exported["record"]["observations"].as_array().unwrap();
+    let alice_obs = observations
+        .iter()
+        .find(|obs| obs["key"] == "person-bamboohr:b-alice")
+        .expect("missing person-bamboohr:b-alice");
+    assert!(
+        alice_obs["source"].as_str().unwrap().contains("BambooHR")
+            && !alice_obs["source"].as_str().unwrap().contains("Deel"),
+        "{alice_obs}"
+    );
+    let bob_obs = observations
+        .iter()
+        .find(|obs| obs["key"] == "person-deel:d-bob")
+        .expect("missing person-deel:d-bob");
+    assert!(
+        bob_obs["source"].as_str().unwrap().contains("Deel")
+            && !bob_obs["source"].as_str().unwrap().contains("BambooHR"),
+        "{bob_obs}"
+    );
+    let dev_obs = observations
+        .iter()
+        .find(|obs| obs["key"] == "person-bamboohr:b-dev")
+        .expect("missing person-bamboohr:b-dev");
+    assert!(
+        dev_obs["source"]
+            .as_str()
+            .unwrap()
+            .contains("BambooHR and Deel"),
+        "{dev_obs}"
+    );
+
+    // 2. Introduce a cross-source status conflict (Active vs NotStarted) -> InsufficientEvidence
+    //    with `hr-roster-conflict-0` and matching offline replay.
+    let later = now + ChronoDuration::minutes(5);
+    seed_hr_roster(
+        &pool,
+        &workspace,
+        &complete_roster(
+            Provider::Bamboohr,
+            later,
+            vec![
+                hr_person(
+                    "b-alice",
+                    hr_roster::Status::Active,
+                    Some("alice@northwind.example"),
+                    Some(old_start),
+                    Some("Engineering"),
+                ),
+                hr_person(
+                    "b-clara",
+                    hr_roster::Status::Active,
+                    Some("clara@northwind.example"),
+                    Some(old_start),
+                    Some("Operations"),
+                ),
+            ],
+        ),
+    )
+    .await;
+    seed_hr_roster(
+        &pool,
+        &workspace,
+        &complete_roster(
+            Provider::Deel,
+            later,
+            vec![
+                hr_person(
+                    "d-bob",
+                    hr_roster::Status::Active,
+                    Some("bob@northwind.example"),
+                    Some(old_start),
+                    Some("Sales"),
+                ),
+                hr_person(
+                    "d-clara",
+                    hr_roster::Status::NotStarted,
+                    Some("clara@northwind.example"),
+                    Some((now + ChronoDuration::days(7)).date_naive()),
+                    Some("Operations"),
+                ),
+            ],
+        ),
+    )
+    .await;
+
+    let (status, running) = post(
+        &deployment,
+        "/api/connectors/knowbe4/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{running}");
+    recorded_knowbe4_runs(&pool, &workspace, 2).await;
+
+    let (status, connection) = get(&deployment, "/api/connectors/knowbe4", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{connection}");
+    assert_eq!(connection["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(connection["latestRun"]["assessment"]["undecided"], 1);
+    let check_id = connection["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "insufficient_evidence");
+
+    let exported: Value = serde_json::from_slice(&bytes).unwrap();
+    let conflict_obs = exported["record"]["observations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|obs| obs["key"] == "hr-roster-conflict-0")
+        .expect("missing hr-roster-conflict-0 observation");
+    assert_eq!(conflict_obs["label"], "Conflicting HR record");
+    assert!(
+        conflict_obs["detail"]
+            .as_str()
+            .unwrap()
+            .contains("clara@northwind.example"),
+        "{conflict_obs}"
+    );
+
+    let stored_receipt: Value = sqlx::query_scalar(
+        "SELECT receipt FROM knowbe4_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let receipt: Receipt = serde_json::from_value(stored_receipt).unwrap();
+    assert_eq!(receipt.replay_recorded(), Some(Outcome::InsufficientEvidence));
 }

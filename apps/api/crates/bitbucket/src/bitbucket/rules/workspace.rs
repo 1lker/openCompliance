@@ -363,6 +363,8 @@ fn empty_judged(collection: &Collection) -> serde_json::Value {
             hr_roster_state: HrRosterState::Missing,
             hr_provider: None,
             hr_roster_conflicts: Vec::new(),
+            hr_roster_conflict_count: 0,
+            hr_conflict_member_count: 0,
             members_complete: false,
             email_lookup_complete: false,
             total_members: 0,
@@ -1142,8 +1144,13 @@ enum MemberHrMatch {
     Leaver,
     NotStarted,
     Other,
+    ConflictingHr,
     Ambiguous,
     Unmatched,
+}
+
+fn is_zero_u64(value: &u64) -> bool {
+    *value == 0
 }
 
 /// Compact fixed-size judged payload for `bitbucket-accounts-linked-to-current-people`, guaranteed
@@ -1155,6 +1162,10 @@ struct AccountsLinkedJudged {
     hr_provider: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     hr_roster_conflicts: Vec<Provider>,
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    hr_roster_conflict_count: u64,
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    hr_conflict_member_count: u64,
     members_complete: bool,
     email_lookup_complete: bool,
     total_members: u64,
@@ -1176,6 +1187,9 @@ fn evaluate_accounts_linked_judged(
     if !payload.hr_roster_conflicts.is_empty() || payload.hr_roster_state != HrRosterState::Ready {
         return Some(Outcome::InsufficientEvidence);
     }
+    if payload.hr_conflict_member_count > 0 && payload.hr_roster_conflict_count == 0 {
+        return None;
+    }
     let accounted = payload
         .active_count
         .checked_add(payload.service_account_count)?
@@ -1185,7 +1199,8 @@ fn evaluate_accounts_linked_judged(
         .checked_add(payload.unmatched_pending_setting_count)?
         .checked_add(payload.no_email_count)?
         .checked_add(payload.ambiguous_count)?
-        .checked_add(payload.other_status_count)?;
+        .checked_add(payload.other_status_count)?
+        .checked_add(payload.hr_conflict_member_count)?;
     if accounted != payload.total_members {
         return None;
     }
@@ -1207,6 +1222,8 @@ fn evaluate_accounts_linked_judged(
         || payload.no_email_count > 0
         || payload.ambiguous_count > 0
         || payload.other_status_count > 0
+        || payload.hr_roster_conflict_count > 0
+        || payload.hr_conflict_member_count > 0
     {
         return Some(Outcome::InsufficientEvidence);
     }
@@ -1255,20 +1272,28 @@ pub(crate) fn evaluate_accounts_linked<'a>(
         }
         hr_roster::LatestRef::One(recorded) if !recorded.roster.complete => (
             HrRosterState::Incomplete,
-            Some(recorded.provider.as_str().to_owned()),
+            Some(recorded.source_slugs()),
             Vec::new(),
         ),
-        hr_roster::LatestRef::One(recorded) if recorded.roster.people.is_empty() => (
-            HrRosterState::Empty,
-            Some(recorded.provider.as_str().to_owned()),
-            Vec::new(),
-        ),
+        hr_roster::LatestRef::One(recorded)
+            if recorded.roster.people.is_empty() && recorded.roster.conflicts.is_empty() =>
+        {
+            (
+                HrRosterState::Empty,
+                Some(recorded.source_slugs()),
+                Vec::new(),
+            )
+        }
         hr_roster::LatestRef::One(recorded) => (
             HrRosterState::Ready,
-            Some(recorded.provider.as_str().to_owned()),
+            Some(recorded.source_slugs()),
             Vec::new(),
         ),
     };
+    let hr_roster_conflict_count: u64 = single_roster
+        .filter(|recorded| recorded.roster.complete)
+        .map_or(0, |recorded| recorded.roster.conflicts.len() as u64);
+    let hr_source_label = single_roster.map(hr_roster::Recorded::source_label);
 
     let mut unique_members: BTreeMap<String, &WorkspaceMember> = BTreeMap::new();
     for member in members {
@@ -1283,7 +1308,8 @@ pub(crate) fn evaluate_accounts_linked<'a>(
         })
     });
     let email_lookup_complete = member_emails_failure.is_none()
-        && (hr_roster_state != HrRosterState::Ready || hr_has_any_email);
+        && (hr_roster_state != HrRosterState::Ready
+            || (hr_has_any_email && hr_roster_conflict_count == 0));
 
     let service_accounts = settings.names(APPROVED_SERVICE_ACCOUNTS.key);
     let mut active_count: u64 = 0;
@@ -1295,7 +1321,9 @@ pub(crate) fn evaluate_accounts_linked<'a>(
     let mut no_email_count: u64 = 0;
     let mut ambiguous_count: u64 = 0;
     let mut other_status_count: u64 = 0;
-    let mut flagged: Vec<(String, String, String)> = Vec::new();
+    let mut hr_conflict_member_count: u64 = 0;
+    let mut flagged: Vec<(String, String, String, String)> = Vec::new();
+    let mut active_items: Vec<(String, String, String, String)> = Vec::new();
 
     if hr_roster_state == HrRosterState::Ready {
         for (norm_uuid, member) in &unique_members {
@@ -1305,41 +1333,66 @@ pub(crate) fn evaluate_accounts_linked<'a>(
                 .or(member.email.as_deref())
                 .unwrap_or(member.uuid.as_str());
 
-            let (hr_match, matched_person_id) = match (single_roster, member.email.as_deref()) {
-                (Some(recorded), Some(email)) => {
-                    let norm_email = normalize_id(email);
-                    let matches: Vec<&hr_roster::Person> = recorded
-                        .roster
-                        .people
-                        .iter()
-                        .filter(|person| {
-                            person.key(MatchKey::WorkEmail).as_deref() == Some(norm_email.as_str())
-                        })
-                        .collect();
-                    match matches.as_slice() {
-                        [] => (MemberHrMatch::Unmatched, None),
-                        [person] => {
-                            let state = match person.status {
-                                Status::Active => MemberHrMatch::Active,
-                                Status::Leaver => MemberHrMatch::Leaver,
-                                Status::NotStarted => MemberHrMatch::NotStarted,
-                                Status::Other => MemberHrMatch::Other,
-                            };
-                            (state, Some(person.id.clone()))
+            let (hr_match, matched_person_id, matched_person_source) =
+                match (single_roster, member.email.as_deref()) {
+                    (Some(recorded), Some(email)) => {
+                        let norm_email = normalize_id(email);
+                        let matches: Vec<&hr_roster::Person> = recorded
+                            .roster
+                            .people
+                            .iter()
+                            .filter(|person| {
+                                person.key(MatchKey::WorkEmail).as_deref()
+                                    == Some(norm_email.as_str())
+                            })
+                            .collect();
+                        match matches.as_slice() {
+                            [] => {
+                                if recorded
+                                    .roster
+                                    .conflicts
+                                    .iter()
+                                    .any(|conflict| conflict.work_email == norm_email)
+                                {
+                                    (MemberHrMatch::ConflictingHr, None, None)
+                                } else {
+                                    (MemberHrMatch::Unmatched, None, None)
+                                }
+                            }
+                            [person] => {
+                                let state = match person.status {
+                                    Status::Active => MemberHrMatch::Active,
+                                    Status::Leaver => MemberHrMatch::Leaver,
+                                    Status::NotStarted => MemberHrMatch::NotStarted,
+                                    Status::Other => MemberHrMatch::Other,
+                                };
+                                (
+                                    state,
+                                    Some(person.id.clone()),
+                                    Some(person.source_label(recorded.provider)),
+                                )
+                            }
+                            _ => (MemberHrMatch::Ambiguous, None, None),
                         }
-                        _ => (MemberHrMatch::Ambiguous, None),
                     }
-                }
-                // When batched `q=user.email IN (<HR roster emails>)` completed cleanly, any
-                // member returned without an email does not match any email in the HR roster.
-                (_, None) if email_lookup_complete => (MemberHrMatch::Unmatched, None),
-                (_, None) => (MemberHrMatch::NoEmail, None),
-                (None, Some(_)) => (MemberHrMatch::Unmatched, None),
-            };
+                    // When batched `q=user.email IN (<HR roster emails>)` completed cleanly, any
+                    // member returned without an email does not match any email in the HR roster.
+                    (_, None) if email_lookup_complete => (MemberHrMatch::Unmatched, None, None),
+                    (_, None) => (MemberHrMatch::NoEmail, None, None),
+                    (None, Some(_)) => (MemberHrMatch::Unmatched, None, None),
+                };
 
-            // HR Leaver / NotStarted checks run BEFORE approved_service_accounts so a terminated
-            // employee can never be bypassed through the service-account list.
-            if matches!(hr_match, MemberHrMatch::Leaver | MemberHrMatch::NotStarted) {
+            let person_source = matched_person_source
+                .as_deref()
+                .or(hr_source_label.as_deref())
+                .unwrap_or("HR roster");
+
+            // HR Leaver / NotStarted / ConflictingHr checks run BEFORE approved_service_accounts so
+            // a terminated or conflicting employee can never be bypassed through the service-account list.
+            if matches!(
+                hr_match,
+                MemberHrMatch::Leaver | MemberHrMatch::NotStarted | MemberHrMatch::ConflictingHr
+            ) {
                 match hr_match {
                     MemberHrMatch::Leaver => {
                         leaver_count = leaver_count.saturating_add(1);
@@ -1347,10 +1400,11 @@ pub(crate) fn evaluate_accounts_linked<'a>(
                             format!("leaver-{norm_uuid}"),
                             format!("Leaver account: {label_name}"),
                             format!(
-                                "Bitbucket member {label_name} ({}) matches HR leaver {}.",
+                                "Bitbucket member {label_name} ({}) matches HR leaver {} (from {person_source}).",
                                 member.uuid,
                                 matched_person_id.as_deref().unwrap_or("unknown")
                             ),
+                            format!("{SOURCE_MEMBERS}; {person_source} people roster"),
                         ));
                     }
                     MemberHrMatch::NotStarted => {
@@ -1359,10 +1413,23 @@ pub(crate) fn evaluate_accounts_linked<'a>(
                             format!("not-started-{norm_uuid}"),
                             format!("Not-started person account: {label_name}"),
                             format!(
-                                "Bitbucket member {label_name} ({}) matches HR person {} who has not started.",
+                                "Bitbucket member {label_name} ({}) matches HR person {} (from {person_source}) who has not started.",
                                 member.uuid,
                                 matched_person_id.as_deref().unwrap_or("unknown")
                             ),
+                            format!("{SOURCE_MEMBERS}; {person_source} people roster"),
+                        ));
+                    }
+                    MemberHrMatch::ConflictingHr => {
+                        hr_conflict_member_count = hr_conflict_member_count.saturating_add(1);
+                        flagged.push((
+                            format!("hr-conflict-member-{norm_uuid}"),
+                            format!("Conflicting HR record: {label_name}"),
+                            format!(
+                                "Bitbucket member {label_name} ({}) matches conflicting HR records across connected HR sources.",
+                                member.uuid,
+                            ),
+                            SOURCE_HR_ROSTER.to_owned(),
                         ));
                     }
                     _ => {}
@@ -1390,6 +1457,16 @@ pub(crate) fn evaluate_accounts_linked<'a>(
             match hr_match {
                 MemberHrMatch::Active => {
                     active_count = active_count.saturating_add(1);
+                    active_items.push((
+                        format!("active-{norm_uuid}"),
+                        format!("Active person: {label_name}"),
+                        format!(
+                            "Bitbucket member {label_name} ({}) matches active HR person {} (from {person_source}).",
+                            member.uuid,
+                            matched_person_id.as_deref().unwrap_or("unknown")
+                        ),
+                        format!("{SOURCE_MEMBERS}; {person_source} people roster"),
+                    ));
                 }
                 MemberHrMatch::Unmatched => {
                     if service_accounts.is_none() {
@@ -1402,6 +1479,7 @@ pub(crate) fn evaluate_accounts_linked<'a>(
                                 "Bitbucket member {label_name} ({}) does not match the HR roster; set approved_service_accounts to classify it.",
                                 member.uuid
                             ),
+                            SOURCE_MEMBERS.to_owned(),
                         ));
                     } else {
                         unmatched_count = unmatched_count.saturating_add(1);
@@ -1412,6 +1490,7 @@ pub(crate) fn evaluate_accounts_linked<'a>(
                                 "Bitbucket member {label_name} ({}) matches no current person in the HR roster and is not an approved service account.",
                                 member.uuid
                             ),
+                            SOURCE_MEMBERS.to_owned(),
                         ));
                     }
                 }
@@ -1424,6 +1503,7 @@ pub(crate) fn evaluate_accounts_linked<'a>(
                             "Bitbucket Cloud did not expose an email address for member {label_name} ({}) and it is not listed as an approved service account.",
                             member.uuid
                         ),
+                        SOURCE_MEMBERS.to_owned(),
                     ));
                 }
                 MemberHrMatch::Ambiguous => {
@@ -1435,6 +1515,7 @@ pub(crate) fn evaluate_accounts_linked<'a>(
                             "Multiple HR roster records share the work email of Bitbucket member {label_name} ({}).",
                             member.uuid
                         ),
+                        SOURCE_HR_ROSTER.to_owned(),
                     ));
                 }
                 MemberHrMatch::Other => {
@@ -1443,13 +1524,16 @@ pub(crate) fn evaluate_accounts_linked<'a>(
                         format!("other-status-{norm_uuid}"),
                         format!("Unmapped HR status: {label_name}"),
                         format!(
-                            "Bitbucket member {label_name} ({}) matched HR person {} with an unmapped status.",
+                            "Bitbucket member {label_name} ({}) matched HR person {} (from {person_source}) with an unmapped status.",
                             member.uuid,
                             matched_person_id.as_deref().unwrap_or("unknown")
                         ),
+                        format!("{SOURCE_MEMBERS}; {person_source} people roster"),
                     ));
                 }
-                MemberHrMatch::Leaver | MemberHrMatch::NotStarted => {}
+                MemberHrMatch::Leaver
+                | MemberHrMatch::NotStarted
+                | MemberHrMatch::ConflictingHr => {}
             }
         }
     }
@@ -1458,6 +1542,8 @@ pub(crate) fn evaluate_accounts_linked<'a>(
         hr_roster_state,
         hr_provider: hr_provider.clone(),
         hr_roster_conflicts,
+        hr_roster_conflict_count,
+        hr_conflict_member_count,
         members_complete: members_failure.is_none(),
         email_lookup_complete,
         total_members: unique_members.len() as u64,
@@ -1501,32 +1587,53 @@ pub(crate) fn evaluate_accounts_linked<'a>(
         });
     }
 
+    let display_source = hr_source_label
+        .as_deref()
+        .or(hr_provider.as_deref())
+        .unwrap_or("HR connector");
     let hr_detail = match hr_roster_state {
         HrRosterState::Missing => "No HR people source is connected in Open Compliance yet; connect an HR connector so Bitbucket members can be matched to current people.".to_owned(),
         HrRosterState::Multiple => hr_roster::multiple_sources_detail(&payload.hr_roster_conflicts),
-        HrRosterState::Incomplete => format!(
-            "Latest HR roster from {} was not read in full; accounts cannot be judged against a partial roster.",
-            hr_provider.as_deref().unwrap_or("HR connector")
-        ),
+        HrRosterState::Incomplete => single_roster
+            .map(hr_roster::incomplete_roster_detail)
+            .unwrap_or_else(|| {
+                format!(
+                    "Latest HR roster from {display_source} was not read in full; accounts cannot be judged against a partial roster."
+                )
+            }),
         HrRosterState::Empty => format!(
-            "Latest HR roster from {} contains no people.",
-            hr_provider.as_deref().unwrap_or("HR connector")
+            "Latest HR roster from {display_source} contains no people."
         ),
-        HrRosterState::Ready => format!(
-            "Matched {} workspace member(s) against complete HR roster from {} ({} active, {} approved service account(s), {} leaver(s), {} not started, {} unmatched, {} pending/unidentified/ambiguous/other).",
-            payload.total_members,
-            hr_provider.as_deref().unwrap_or("HR connector"),
-            payload.active_count,
-            payload.service_account_count,
-            payload.leaver_count,
-            payload.not_started_count,
-            payload.unmatched_count,
-            payload
+        HrRosterState::Ready => {
+            let undecided_members = payload
                 .unmatched_pending_setting_count
                 .saturating_add(payload.no_email_count)
                 .saturating_add(payload.ambiguous_count)
                 .saturating_add(payload.other_status_count)
-        ),
+                .saturating_add(payload.hr_conflict_member_count);
+            if payload.hr_roster_conflict_count > 0 {
+                format!(
+                    "Matched {} workspace member(s) against complete HR roster from {display_source} ({} active, {} approved service account(s), {} leaver(s), {} not started, {} unmatched, {undecided_members} pending/unidentified/ambiguous/other, {} conflicting HR record(s)).",
+                    payload.total_members,
+                    payload.active_count,
+                    payload.service_account_count,
+                    payload.leaver_count,
+                    payload.not_started_count,
+                    payload.unmatched_count,
+                    payload.hr_roster_conflict_count,
+                )
+            } else {
+                format!(
+                    "Matched {} workspace member(s) against complete HR roster from {display_source} ({} active, {} approved service account(s), {} leaver(s), {} not started, {} unmatched, {undecided_members} pending/unidentified/ambiguous/other).",
+                    payload.total_members,
+                    payload.active_count,
+                    payload.service_account_count,
+                    payload.leaver_count,
+                    payload.not_started_count,
+                    payload.unmatched_count,
+                )
+            }
+        }
     };
     summary.push(Observation {
         key: "hr-roster-linkage".to_owned(),
@@ -1536,16 +1643,33 @@ pub(crate) fn evaluate_accounts_linked<'a>(
         observed_at: finished_at,
     });
 
-    let items: Vec<Observation> = flagged
+    let mut items: Vec<Observation> = flagged
         .into_iter()
-        .map(|(key, label, detail)| Observation {
+        .map(|(key, label, detail, source)| Observation {
             key,
             label,
             detail,
-            source: SOURCE_MEMBERS.to_owned(),
+            source,
             observed_at: finished_at,
         })
         .collect();
+    if let Some(recorded) = single_roster.filter(|recorded| recorded.roster.complete) {
+        items.extend(hr_roster::conflict_observations(
+            &recorded.roster.conflicts,
+            finished_at,
+        ));
+    }
+    items.extend(
+        active_items
+            .into_iter()
+            .map(|(key, label, detail, source)| Observation {
+                key,
+                label,
+                detail,
+                source,
+                observed_at: finished_at,
+            }),
+    );
 
     let description = match outcome {
         Outcome::Passed => format!(

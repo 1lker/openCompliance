@@ -1723,6 +1723,317 @@ fn ado_users_linked_covers_every_account_user_status_and_empty_principal() {
 }
 
 #[test]
+fn ado_users_linked_supports_multi_hr_provenance_conflicts_and_all_conflicting_roster() {
+    use crate::connector_contract::Provider;
+
+    let now = fixed_time();
+    let target = Target {
+        id: ORG.to_owned(),
+        name: ORG.to_owned(),
+    };
+    let mk_person = |id: &str, status: HrStatus, email: &str| Person {
+        id: id.to_owned(),
+        status,
+        source_status: format!("{status:?}"),
+        start_date: None,
+        end_date: None,
+        work_email: Some(email.to_owned()),
+        manager_id: None,
+        department: None,
+        title: None,
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
+    };
+    let mk_user = |id: &str, email: &str| UserEntitlement {
+        id: id.to_owned(),
+        descriptor: Some(format!("aad.{id}")),
+        principal_name: Some(email.to_owned()),
+        mail_address: Some(email.to_owned()),
+        display_name: Some(id.to_owned()),
+        origin: Some("aad".to_owned()),
+        subject_kind: Some("user".to_owned()),
+        access_level_status: Some("active".to_owned()),
+        license_display_name: Some("Basic".to_owned()),
+        last_accessed_date: Some(now),
+    };
+    let confirmed_none_svc = Settings::new(vec![crate::test_settings::Setting {
+        key: rules::PARAM_APPROVED_SERVICE_IDENTITIES.key.to_owned(),
+        label: rules::PARAM_APPROVED_SERVICE_IDENTITIES.label.to_owned(),
+        state: State::None,
+    }]);
+
+    // 1. Two active HR sources (BambooHR + Deel): disjoint people + active-overrides-leaver -> Pass
+    let composed = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: now,
+                complete: true,
+                people: vec![
+                    mk_person("b1", HrStatus::Active, "alice@northwind.example"),
+                    mk_person("b2", HrStatus::Active, "overlap@northwind.example"),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: now,
+                complete: true,
+                people: vec![
+                    mk_person("d1", HrStatus::Active, "bob@northwind.example"),
+                    mk_person("d2", HrStatus::Leaver, "overlap@northwind.example"),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let users = vec![
+        mk_user("u-alice", "alice@northwind.example"),
+        mk_user("u-bob", "bob@northwind.example"),
+        mk_user("u-overlap", "overlap@northwind.example"),
+    ];
+    let (judged_ok, ctx_ok) =
+        rules::build_judged_users_linked(true, Some(3), &users, &composed);
+    let (res_ok, _) = rules::users_linked_check(
+        WORKSPACE,
+        target.clone(),
+        &judged_ok,
+        &ctx_ok,
+        &confirmed_none_svc,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&res_ok, Outcome::Passed);
+    assert!(
+        res_ok
+            .observations()
+            .iter()
+            .any(|o| o.key == "users-linked-summary" && o.detail.contains("BambooHR and Deel"))
+    );
+    assert!(
+        res_ok
+            .observations()
+            .iter()
+            .any(|o| o.label.contains("alice@northwind.example") && o.detail.contains("BambooHR"))
+    );
+    assert!(
+        res_ok
+            .observations()
+            .iter()
+            .any(|o| o.label.contains("bob@northwind.example") && o.detail.contains("Deel"))
+    );
+    assert!(
+        res_ok
+            .observations()
+            .iter()
+            .any(|o| o.label.contains("overlap@northwind.example")
+                && o.detail.contains("BambooHR and Deel"))
+    );
+
+    // 2. Conflicting person between sources emits hr-roster-conflict-0, prevents false Pass ->
+    //    InsufficientEvidence, and preserves Failed when another non-conflicting leaver fails.
+    let conflicted = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: now,
+                complete: true,
+                people: vec![
+                    mk_person("b1", HrStatus::Active, "alice@northwind.example"),
+                    mk_person("b2", HrStatus::Active, "carol@northwind.example"),
+                    mk_person("b3", HrStatus::Leaver, "leaver@northwind.example"),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person("d2", HrStatus::NotStarted, "carol@northwind.example")],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let (judged_conf, ctx_conf) = rules::build_judged_users_linked(
+        true,
+        Some(2),
+        &[
+            mk_user("u-alice", "alice@northwind.example"),
+            mk_user("u-carol", "carol@northwind.example"),
+        ],
+        &conflicted,
+    );
+    let (res_conf, _) = rules::users_linked_check(
+        WORKSPACE,
+        target.clone(),
+        &judged_conf,
+        &ctx_conf,
+        &confirmed_none_svc,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&res_conf, Outcome::InsufficientEvidence);
+    assert!(
+        res_conf
+            .observations()
+            .iter()
+            .any(|o| o.key == "hr-roster-conflict-0" && o.detail.contains("carol@northwind.example"))
+    );
+
+    let (judged_fail, ctx_fail) = rules::build_judged_users_linked(
+        true,
+        Some(2),
+        &[
+            mk_user("u-carol", "carol@northwind.example"),
+            mk_user("u-leaver", "leaver@northwind.example"),
+        ],
+        &conflicted,
+    );
+    let (res_fail, _) = rules::users_linked_check(
+        WORKSPACE,
+        target.clone(),
+        &judged_fail,
+        &ctx_fail,
+        &confirmed_none_svc,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&res_fail, Outcome::Failed);
+    assert!(
+        res_fail
+            .observations()
+            .iter()
+            .any(|o| o.key == "hr-roster-conflict-0")
+    );
+
+    // 3. All-conflicting roster (people.is_empty() && !conflicts.is_empty()) reports HR conflicts
+    //    instead of "empty roster" and replays offline.
+    let all_conflicted = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person("b1", HrStatus::Active, "carol@northwind.example")],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person("d1", HrStatus::NotStarted, "carol@northwind.example")],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let (judged_all_conf, ctx_all_conf) = rules::build_judged_users_linked(
+        true,
+        Some(1),
+        &[mk_user("u-carol", "carol@northwind.example")],
+        &all_conflicted,
+    );
+    assert!(!judged_all_conf.hr_roster_empty);
+    assert_eq!(judged_all_conf.hr_roster_conflict_count, 1);
+    let (res_all_conf, _) = rules::users_linked_check(
+        WORKSPACE,
+        target.clone(),
+        &judged_all_conf,
+        &ctx_all_conf,
+        &confirmed_none_svc,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&res_all_conf, Outcome::InsufficientEvidence);
+    assert!(
+        res_all_conf
+            .observations()
+            .iter()
+            .any(|o| o.key == "hr-roster-conflict-0" && o.detail.contains("carol@northwind.example"))
+    );
+    assert!(
+        !res_all_conf
+            .observations()
+            .iter()
+            .any(|o| o.detail.contains("roster is empty"))
+    );
+
+    // 4. Incomplete source in multi-HR composition names the incomplete HR provider.
+    let partial = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person("b1", HrStatus::Active, "alice@northwind.example")],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            false,
+            Roster {
+                as_of: now,
+                complete: false,
+                people: Vec::new(),
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let (judged_partial, ctx_partial) = rules::build_judged_users_linked(
+        true,
+        Some(1),
+        &[mk_user("u-alice", "alice@northwind.example")],
+        &partial,
+    );
+    let (res_partial, _) = rules::users_linked_check(
+        WORKSPACE,
+        target,
+        &judged_partial,
+        &ctx_partial,
+        &confirmed_none_svc,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&res_partial, Outcome::InsufficientEvidence);
+    assert!(
+        res_partial
+            .observations()
+            .iter()
+            .any(|o| o.key == "users-linked-summary"
+                && o.detail.contains("BambooHR and Deel")
+                && o.detail.contains("Deel"))
+    );
+}
+
+#[test]
 fn ado_public_projects_and_in_scope_repositories_covered_pass_fail_insufficient_with_replay() {
     let now = fixed_time();
     let proj_target = Target {

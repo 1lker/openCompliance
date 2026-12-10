@@ -38,7 +38,7 @@ use crate::{
         CoverageReason, CoverageState, Outcome as ContractOutcome, Provider, RuleIdentity,
         health::HealthState, portable,
     },
-    hr_roster::{Recorded, Status as HrStatus},
+    hr_roster::{self, Recorded, Roster, Status as HrStatus},
     test_settings::{Settings, Value as SettingValue},
 };
 
@@ -2362,4 +2362,392 @@ fn email_fallback_does_not_attribute_conflicting_user_id_enrollments() {
         assert_eq!(res.people[0].standing, Standing::WithinOnboardingGrace);
         assert_eq!(res.people[0].enrollment_count, 0);
     }
+}
+
+#[test]
+fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conflicts() {
+    let observed_at = Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
+    let today = observed_at.date_naive();
+    let old_start = today - ChronoDuration::days(180);
+    let recent = Some(observed_at - ChronoDuration::days(10));
+    let full_settings = settings_with(Some(365), Some(30), Some(vec![]));
+
+    let make_user = |id: i64, email: &str| KnowBe4User {
+        id,
+        email: Some(email.to_owned()),
+        aliases: Vec::new(),
+        first_name: None,
+        last_name: None,
+        employee_number: None,
+        status: Some("active".to_owned()),
+        department: Some("Engineering".to_owned()),
+        joined_on: None,
+        employee_start_date: None,
+        archived_at: None,
+        last_sign_in: None,
+    };
+    let make_enr = |id: i64, user_id: i64, email: &str, status: &str, completed| {
+        TrainingEnrollment {
+            enrollment_id: id,
+            campaign_id: Some(10),
+            campaign_name: Some("Annual".to_owned()),
+            store_purchase_id: Some(1),
+            content_type: Some("Store Purchase".to_owned()),
+            module_name: Some("SAT".to_owned()),
+            user_id: Some(user_id),
+            user_email: Some(email.to_owned()),
+            user_employee_number: None,
+            enrollment_date: Some(observed_at - ChronoDuration::days(20)),
+            start_date: Some(observed_at - ChronoDuration::days(19)),
+            completion_date: completed,
+            status: Some(status.to_owned()),
+            time_spent: Some(600),
+            policy_acknowledged: None,
+        }
+    };
+    let build_inputs = |recorded: Recorded,
+                        users: Vec<KnowBe4User>,
+                        enrollments: Vec<TrainingEnrollment>| Inputs {
+        observed_at,
+        roster: Some(RecordedRoster::from(recorded)),
+        hr_roster_conflicts: Vec::new(),
+        account: Some(Account {
+            name: Some("Northwind".to_owned()),
+            account_type: Some("paid".to_owned()),
+            subscription_level: Some("Diamond".to_owned()),
+            number_of_seats: Some(25),
+            domains: vec!["northwind.example".to_owned()],
+        }),
+        users,
+        campaigns: Vec::new(),
+        enrollments,
+        source_error: None,
+        failed_endpoint: None,
+        observed_any: true,
+    };
+    let check_and_replay = |inputs: &Inputs| {
+        let assessment = assess(inputs, &full_settings);
+        let check = rules::result(
+            WORKSPACE,
+            "knowbe4-us",
+            "KnowBe4 (us)",
+            inputs,
+            &assessment,
+            &full_settings,
+            observed_at - ChronoDuration::seconds(5),
+        );
+        let replayed = portable::export(WORKSPACE, &check)
+            .unwrap()
+            .replay_judged([rules::RULE], &[rules::JUDGE])
+            .unwrap()
+            .outcome;
+        let receipt = Receipt::new(inputs.clone(), &full_settings);
+        assert_eq!(receipt.replay_recorded(), Some(assessment.outcome));
+        assert_eq!(replayed, assessment.outcome.contract());
+        (assessment, check)
+    };
+
+    let users = vec![
+        make_user(1, "bhr@northwind.example"),
+        make_user(2, "deel@northwind.example"),
+        make_user(3, "converted@northwind.example"),
+        make_user(4, "conflict@northwind.example"),
+    ];
+    let clean_enrollments = vec![
+        make_enr(101, 1, "bhr@northwind.example", "Completed", recent),
+        make_enr(102, 2, "deel@northwind.example", "Completed", recent),
+        make_enr(103, 3, "converted@northwind.example", "Completed", recent),
+    ];
+
+    // 1. Two active HR sources (BambooHR + Deel): disjoint active people + active-overrides-leaver
+    //    combine with per-person source provenance -> Passed + offline replay.
+    let composed_clean = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: observed_at - ChronoDuration::hours(1),
+                complete: true,
+                people: vec![
+                    hr_person(
+                        "b-1",
+                        HrStatus::Active,
+                        Some("bhr@northwind.example"),
+                        Some(old_start),
+                        Some("Engineering"),
+                    ),
+                    hr_person(
+                        "b-conv",
+                        HrStatus::Active,
+                        Some("converted@northwind.example"),
+                        Some(old_start),
+                        Some("Engineering"),
+                    ),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: observed_at - ChronoDuration::hours(2),
+                complete: true,
+                people: vec![
+                    hr_person(
+                        "d-1",
+                        HrStatus::Active,
+                        Some("deel@northwind.example"),
+                        Some(old_start),
+                        Some("Operations"),
+                    ),
+                    hr_person(
+                        "d-conv",
+                        HrStatus::Leaver,
+                        Some("converted@northwind.example"),
+                        Some(old_start),
+                        Some("Engineering"),
+                    ),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let clean_recorded = composed_clean.single().unwrap().clone();
+    let (assessment, check) = check_and_replay(&build_inputs(
+        clean_recorded,
+        users.clone(),
+        clean_enrollments.clone(),
+    ));
+    assert_eq!(assessment.outcome, Outcome::Passed);
+    assert_eq!(assessment.roster_source.as_deref(), Some("BambooHR and Deel"));
+    assert_eq!(assessment.in_scope, 3);
+    assert_eq!(assessment.completed, 3);
+    let roster_obs = check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "roster")
+        .unwrap();
+    assert!(roster_obs.detail.contains("BambooHR and Deel"), "{roster_obs:?}");
+    let bhr_obs = check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "person-bamboohr:b-1")
+        .unwrap();
+    assert!(bhr_obs.source.contains("BambooHR"), "{bhr_obs:?}");
+    assert!(!bhr_obs.source.contains("Deel"), "{bhr_obs:?}");
+    let deel_obs = check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "person-deel:d-1")
+        .unwrap();
+    assert!(deel_obs.source.contains("Deel"), "{deel_obs:?}");
+    assert!(!deel_obs.source.contains("BambooHR"), "{deel_obs:?}");
+    let conv_obs = check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "person-bamboohr:b-conv")
+        .unwrap();
+    assert!(conv_obs.source.contains("BambooHR and Deel"), "{conv_obs:?}");
+
+    // 2. Incomplete second HR source fails closed naming the incomplete HR source.
+    let incomplete_multi = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: observed_at - ChronoDuration::hours(1),
+                complete: true,
+                people: vec![hr_person(
+                    "b-1",
+                    HrStatus::Active,
+                    Some("bhr@northwind.example"),
+                    Some(old_start),
+                    None,
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            false,
+            Roster {
+                as_of: observed_at - ChronoDuration::hours(2),
+                complete: false,
+                people: Vec::new(),
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let (inc_assessment, inc_check) = check_and_replay(&build_inputs(
+        incomplete_multi.single().unwrap().clone(),
+        users.clone(),
+        clean_enrollments.clone(),
+    ));
+    assert_eq!(inc_assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        inc_assessment.roster_source.as_deref(),
+        Some("BambooHR and Deel")
+    );
+    let people_obs = inc_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "people")
+        .unwrap();
+    assert!(
+        people_obs.detail.contains("BambooHR and Deel") && people_obs.detail.contains("Deel"),
+        "{people_obs:?}"
+    );
+
+    // 3. Conflicting person between sources alongside completed active people prevents false Pass
+    //    -> InsufficientEvidence with `hr-roster-conflict-0` and offline replay parity.
+    let conflict_with_pass = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: observed_at - ChronoDuration::hours(1),
+                complete: true,
+                people: vec![
+                    hr_person(
+                        "b-1",
+                        HrStatus::Active,
+                        Some("bhr@northwind.example"),
+                        Some(old_start),
+                        None,
+                    ),
+                    hr_person(
+                        "b-c",
+                        HrStatus::Active,
+                        Some("conflict@northwind.example"),
+                        Some(old_start),
+                        None,
+                    ),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: observed_at - ChronoDuration::hours(2),
+                complete: true,
+                people: vec![hr_person(
+                    "d-c",
+                    HrStatus::NotStarted,
+                    Some("conflict@northwind.example"),
+                    Some(today + ChronoDuration::days(10)),
+                    None,
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let (conf_assessment, conf_check) = check_and_replay(&build_inputs(
+        conflict_with_pass.single().unwrap().clone(),
+        users.clone(),
+        clean_enrollments.clone(),
+    ));
+    assert_eq!(conf_assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(conf_assessment.undecided, 1);
+    assert!(
+        conf_assessment.unmatched_knowbe4_users.iter().all(|u| {
+            u.email.as_deref() != Some("conflict@northwind.example")
+        }),
+        "conflicting HR person must not be mislabeled as unmatched KnowBe4 user"
+    );
+    let conflict_obs = conf_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "hr-roster-conflict-0")
+        .expect("missing hr-roster-conflict-0");
+    assert_eq!(conflict_obs.label, "Conflicting HR record");
+    assert!(
+        conflict_obs.detail.contains("conflict@northwind.example"),
+        "{conflict_obs:?}"
+    );
+
+    // 4. Conflicting person alongside a definite Overdue failure preserves Failed and replays.
+    let overdue_enrollments = vec![make_enr(101, 1, "bhr@northwind.example", "Past Due", None)];
+    let (fail_assessment, fail_check) = check_and_replay(&build_inputs(
+        conflict_with_pass.single().unwrap().clone(),
+        users.clone(),
+        overdue_enrollments,
+    ));
+    assert_eq!(fail_assessment.outcome, Outcome::Failed);
+    assert!(
+        fail_check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "hr-roster-conflict-0")
+    );
+
+    // 5. All-conflicting composed roster (`active_people.is_empty() && !conflicts.is_empty()`)
+    //    reports HR conflicts with InsufficientEvidence rather than "No active people are in scope".
+    let all_conflicting = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: observed_at - ChronoDuration::hours(1),
+                complete: true,
+                people: vec![hr_person(
+                    "b-c",
+                    HrStatus::Active,
+                    Some("conflict@northwind.example"),
+                    Some(old_start),
+                    None,
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: observed_at - ChronoDuration::hours(2),
+                complete: true,
+                people: vec![hr_person(
+                    "d-c",
+                    HrStatus::NotStarted,
+                    Some("conflict@northwind.example"),
+                    Some(today + ChronoDuration::days(10)),
+                    None,
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let (all_conf_assessment, all_conf_check) = check_and_replay(&build_inputs(
+        all_conflicting.single().unwrap().clone(),
+        users,
+        clean_enrollments,
+    ));
+    assert_eq!(all_conf_assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(all_conf_assessment.in_scope, 1);
+    assert_eq!(all_conf_assessment.undecided, 1);
+    let people_obs = all_conf_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "people")
+        .unwrap();
+    assert!(
+        !people_obs.detail.contains("No active people are in scope"),
+        "all-conflicting roster must not report empty roster: {people_obs:?}"
+    );
+    assert!(
+        all_conf_check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "hr-roster-conflict-0")
+    );
 }

@@ -18,7 +18,7 @@ use crate::{
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         health::{HealthChange, HealthState},
-        leavers::{normalize_email, source_name as hr_source_name},
+        leavers::{normalize_email, unlisted_conflicts_fact},
         portable::{self, Judge, Judged},
     },
     hr_roster,
@@ -376,6 +376,15 @@ impl From<hr_roster::Recorded> for RecordedRoster {
         Self {
             provider: recorded.provider,
             roster: recorded.roster,
+        }
+    }
+}
+
+impl RecordedRoster {
+    fn as_recorded(&self) -> hr_roster::Recorded {
+        hr_roster::Recorded {
+            provider: self.provider,
+            roster: self.roster.clone(),
         }
     }
 }
@@ -944,7 +953,7 @@ fn evaluate_detailed(
     let roster_source = inputs
         .roster
         .as_ref()
-        .map(|recorded| hr_source_name(recorded.provider).to_owned());
+        .map(|recorded| recorded.roster.source_label(recorded.provider));
     let roster_complete = inputs
         .roster
         .as_ref()
@@ -1096,8 +1105,14 @@ fn evaluate_detailed(
         .copied()
         .filter(|person| person.status == hr_roster::Status::Active)
         .collect();
+    let roster_conflicts: u32 = recorded
+        .roster
+        .conflicts
+        .len()
+        .try_into()
+        .unwrap_or(u32::MAX);
 
-    if active_people.is_empty() {
+    if active_people.is_empty() && roster_conflicts == 0 {
         let coverage = Coverage::complete();
         return (
             empty_assessment(
@@ -1198,6 +1213,7 @@ fn evaluate_detailed(
 
     let mut judged = JudgedInputs {
         judged: true,
+        undecided: roster_conflicts,
         ..JudgedInputs::default()
     };
     let mut people_results: Vec<PersonRecord> = Vec::with_capacity(active_people.len());
@@ -1593,12 +1609,18 @@ fn evaluate_detailed(
         (&a.work_email, &a.roster_person_id).cmp(&(&b.work_email, &b.roster_person_id))
     });
 
+    let conflict_emails: BTreeSet<String> = recorded
+        .roster
+        .conflicts
+        .iter()
+        .filter_map(|conflict| normalized_text(Some(conflict.work_email.as_str())))
+        .collect();
     let mut unmatched_knowbe4_users: Vec<UnmatchedKnowBe4User> = active_users
         .into_iter()
         .filter(|user| {
-            user_addresses(user)
-                .iter()
-                .all(|address| !active_hr_emails.contains(address))
+            user_addresses(user).iter().all(|address| {
+                !active_hr_emails.contains(address) && !conflict_emails.contains(address)
+            })
         })
         .map(|user| {
             let mut non_active_statuses: BTreeSet<hr_roster::Status> = BTreeSet::new();
@@ -1644,7 +1666,7 @@ fn evaluate_detailed(
     let overdue = count(|standing| standing == Standing::Overdue);
     let incomplete = count(|standing| standing == Standing::Incomplete);
     let not_enrolled = count(|standing| standing == Standing::NotEnrolled);
-    let undecided = count(Standing::is_undecided);
+    let undecided = count(Standing::is_undecided).saturating_add(roster_conflicts);
     let excluded = count(|standing| standing == Standing::Excluded);
     let in_scope = completed
         .saturating_add(within_onboarding_grace)
@@ -1769,6 +1791,7 @@ fn day(value: Option<NaiveDate>) -> String {
 
 fn person_observation(
     person: &PersonRecord,
+    hr_source: Option<&str>,
     rep: Option<RepresentativeEnrollment>,
     observed_at: DateTime<Utc>,
 ) -> Observation {
@@ -1804,7 +1827,10 @@ fn person_observation(
             person.enrollment_count,
             person.reason,
         ),
-        source: format!("{SOURCE}, HR person {}", person.roster_person_id),
+        source: match hr_source {
+            Some(hr) => format!("{SOURCE}; {hr} person {}", person.roster_person_id),
+            None => format!("{SOURCE}, HR person {}", person.roster_person_id),
+        },
         observed_at,
     }
 }
@@ -1885,6 +1911,12 @@ pub fn result(
     let judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
     let blocking_settings = blocking_setting_keys(&assessment.missing_parameters);
 
+    let roster_conflicts = inputs
+        .roster
+        .as_ref()
+        .filter(|recorded| recorded.roster.complete)
+        .map_or(0, |recorded| recorded.roster.conflicts.len());
+
     let summary_detail = if let Some(error) = inputs.source_error {
         source_error_detail(error).to_owned()
     } else if !inputs.hr_roster_conflicts.is_empty() {
@@ -1893,13 +1925,21 @@ pub fn result(
         "No HR connector has recorded a people roster for this workspace yet, so active people cannot be judged."
             .to_owned()
     } else if !assessment.roster_complete {
-        format!(
-            "The latest HR people roster from {} is incomplete, so active people cannot be judged.",
-            assessment
-                .roster_source
-                .as_deref()
-                .unwrap_or("the HR connector")
-        )
+        if let Some(recorded) = inputs
+            .roster
+            .as_ref()
+            .filter(|recorded| recorded.roster.sources.len() >= 2)
+        {
+            hr_roster::incomplete_roster_detail(&recorded.as_recorded())
+        } else {
+            format!(
+                "The latest HR people roster from {} is incomplete, so active people cannot be judged.",
+                assessment
+                    .roster_source
+                    .as_deref()
+                    .unwrap_or("the HR connector")
+            )
+        }
     } else if assessment.anonymized_console {
         "KnowBe4 returned anonymized or unidentifiable user or enrolment records, so population completeness cannot be verified."
             .to_owned()
@@ -1908,9 +1948,30 @@ pub fn result(
             "No active people are in scope ({} excluded), so training completion cannot pass.",
             assessment.excluded
         )
-    } else {
+    } else if assessment.people.is_empty() && roster_conflicts > 0 {
+        format!(
+            "{roster_conflicts} conflicting HR {} across connected HR sources; training completion cannot be decided until the HR conflicts are resolved.",
+            if roster_conflicts == 1 {
+                "record"
+            } else {
+                "records"
+            },
+        )
+    } else if roster_conflicts == 0 {
         format!(
             "{} of {} active people in scope completed training in the window; {} within onboarding grace, {} overdue, {} incomplete, {} not enrolled, {} undecided, {} excluded.",
+            assessment.completed,
+            assessment.in_scope,
+            assessment.within_onboarding_grace,
+            assessment.overdue,
+            assessment.incomplete,
+            assessment.not_enrolled,
+            assessment.undecided,
+            assessment.excluded,
+        )
+    } else {
+        format!(
+            "{} of {} active people in scope completed training in the window; {} within onboarding grace, {} overdue, {} incomplete, {} not enrolled, {} undecided, {} excluded. Conflicting HR records: {roster_conflicts}.",
             assessment.completed,
             assessment.in_scope,
             assessment.within_onboarding_grace,
@@ -1957,22 +2018,41 @@ pub fn result(
     }
 
     if let Some(recorded) = &inputs.roster {
-        let source = hr_source_name(recorded.provider);
-        facts.push(Observation {
-            key: "roster".to_owned(),
-            label: "People roster".to_owned(),
-            detail: if recorded.roster.complete {
+        let source = recorded.roster.source_label(recorded.provider);
+        let detail = if recorded.roster.complete {
+            if recorded.roster.conflicts.is_empty() {
                 format!(
                     "Read from {source} on {}: {} people recorded.",
                     recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
                     recorded.roster.people.len(),
                 )
             } else {
+                let conflicts = recorded.roster.conflicts.len();
                 format!(
-                    "Read from {source} on {}, not in full.",
+                    "Read from {source} on {}: {} people recorded, and {conflicts} conflicting HR {}.",
                     recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
+                    recorded.roster.people.len(),
+                    if conflicts == 1 { "record" } else { "records" },
                 )
-            },
+            }
+        } else if recorded.roster.sources.len() >= 2 {
+            let incomplete = hr_roster::format_provider_names(
+                &recorded.roster.incomplete_providers(recorded.provider),
+            );
+            format!(
+                "Read from {source} on {}, not in full (incomplete: {incomplete}).",
+                recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
+            )
+        } else {
+            format!(
+                "Read from {source} on {}, not in full.",
+                recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
+            )
+        };
+        facts.push(Observation {
+            key: "roster".to_owned(),
+            label: "People roster".to_owned(),
+            detail,
             source: format!("{source} people roster"),
             observed_at: finished_at,
         });
@@ -2006,18 +2086,59 @@ pub fn result(
         });
     }
 
+    let person_sources: BTreeMap<&str, String> = inputs
+        .roster
+        .as_ref()
+        .map(|recorded| {
+            recorded
+                .roster
+                .people
+                .iter()
+                .map(|person| (person.id.as_str(), person.source_label(recorded.provider)))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let conflict_facts: Vec<Observation> = if inputs.source_error.is_none()
+        && inputs.hr_roster_conflicts.is_empty()
+        && assessment.roster_complete
+        && !assessment.anonymized_console
+    {
+        inputs
+            .roster
+            .as_ref()
+            .map(|recorded| {
+                hr_roster::conflict_observations(&recorded.roster.conflicts, finished_at)
+            })
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+
     enum ListedItem<'a> {
         Person(&'a PersonRecord),
+        Conflict(&'a Observation),
         UnmatchedKnowBe4User(&'a UnmatchedKnowBe4User),
     }
 
-    let mut listed: Vec<ListedItem<'_>> =
-        Vec::with_capacity(assessment.people.len() + assessment.unmatched_knowbe4_users.len());
+    let mut listed: Vec<ListedItem<'_>> = Vec::with_capacity(
+        assessment.people.len()
+            + conflict_facts.len()
+            + assessment.unmatched_knowbe4_users.len(),
+    );
     listed.extend(
         assessment
             .people
             .iter()
-            .filter(|person| person.standing.observation_order() <= 1)
+            .filter(|person| person.standing.observation_order() == 0)
+            .map(ListedItem::Person),
+    );
+    listed.extend(conflict_facts.iter().map(ListedItem::Conflict));
+    listed.extend(
+        assessment
+            .people
+            .iter()
+            .filter(|person| person.standing.observation_order() == 1)
             .map(ListedItem::Person),
     );
     listed.extend(
@@ -2049,28 +2170,35 @@ pub fn result(
 
     let keeping = |kept: usize| {
         let mut observations = facts.clone();
-        observations.extend(listed[..kept].iter().map(|item| {
-            match item {
-                ListedItem::Person(person) => person_observation(
-                    person,
-                    representative_by_person
-                        .get(&person.roster_person_id)
-                        .copied(),
-                    finished_at,
-                ),
-                ListedItem::UnmatchedKnowBe4User(user) => {
-                    unmatched_knowbe4_user_observation(user, finished_at)
-                }
+        observations.extend(listed[..kept].iter().map(|item| match item {
+            ListedItem::Person(person) => person_observation(
+                person,
+                person_sources
+                    .get(person.roster_person_id.as_str())
+                    .map(String::as_str),
+                representative_by_person
+                    .get(&person.roster_person_id)
+                    .copied(),
+                finished_at,
+            ),
+            ListedItem::Conflict(obs) => (*obs).clone(),
+            ListedItem::UnmatchedKnowBe4User(user) => {
+                unmatched_knowbe4_user_observation(user, finished_at)
             }
         }));
         if kept < listed.len() {
             let mut omitted_people = 0usize;
+            let mut omitted_conflicts = 0usize;
             let mut omitted_unmatched = 0usize;
             for item in &listed[kept..] {
                 match item {
                     ListedItem::Person(_) => omitted_people += 1,
+                    ListedItem::Conflict(_) => omitted_conflicts += 1,
                     ListedItem::UnmatchedKnowBe4User(_) => omitted_unmatched += 1,
                 }
+            }
+            if omitted_conflicts > 0 {
+                observations.push(unlisted_conflicts_fact(omitted_conflicts, finished_at));
             }
             if omitted_people > 0 {
                 observations.push(Observation {
