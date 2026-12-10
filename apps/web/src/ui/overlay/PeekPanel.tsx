@@ -26,6 +26,7 @@ import {
   useRetainedWhileOpen,
   watchDialogClose,
 } from "./OverlayPresence";
+import { useFocusableScrollRegion } from "./useFocusableScrollRegion";
 import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
 
 const MENU_OR_LISTBOX_SELECTOR =
@@ -110,6 +111,7 @@ export function PeekPanel({
   const openerTableRef = useRef<HTMLElement | null>(null);
   const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
   const isClosing = useDrawerClosingState(effectiveOpen, dialogElRef);
+  const { setScrollEl, setBodyEl } = useFocusableScrollRegion(effectiveOpen);
 
   const retained = useRetainedWhileOpen(
     effectiveOpen,
@@ -493,8 +495,9 @@ export function PeekPanel({
         <Layout
           header={header}
           content={(
-            <LayoutContent>
+            <LayoutContent ref={setScrollEl} className="oc-scroll-region">
               <VStack
+                ref={setBodyEl}
                 gap={4}
                 className={retained.wholeTimes ? "oc-drawer-content oc-peek-blocks oc-whole-times" : "oc-drawer-content oc-peek-blocks"}
               >

@@ -27,6 +27,7 @@ import {
   type OverlayPresenceRegistry,
 } from "./OverlayPresence";
 import { useDialogExitTransition } from "./useDialogExitTransition";
+import { useFocusableScrollRegion } from "./useFocusableScrollRegion";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 
 const DIALOG_WIDTH = 480;
@@ -450,6 +451,7 @@ export function InfoDialog({
     presence,
     returnFocusFallbackRef,
   );
+  const { setScrollEl, setBodyEl } = useFocusableScrollRegion(effectiveOpen);
 
   const retained = useRetainedWhileOpen(
     effectiveOpen,
@@ -473,8 +475,8 @@ export function InfoDialog({
               />
             )}
             content={(
-              <LayoutContent>
-                <VStack gap={4}>{retained.children}</VStack>
+              <LayoutContent ref={setScrollEl} className="oc-scroll-region">
+                <VStack ref={setBodyEl} gap={4}>{retained.children}</VStack>
               </LayoutContent>
             )}
             footer={(

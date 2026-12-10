@@ -20,6 +20,7 @@ import {
   useRetainedWhileOpen,
   watchDialogClose,
 } from "./OverlayPresence";
+import { useFocusableScrollRegion } from "./useFocusableScrollRegion";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
 
@@ -56,6 +57,7 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
   onCloseRef.current = onClose;
   const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
   const isClosing = useDrawerClosingState(effectiveOpen, dialogElRef);
+  const { setScrollEl, setBodyEl } = useFocusableScrollRegion(effectiveOpen);
   useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
 
   // Keep Astryx's top-layer ToastViewport above this non-modal InfoDrawer both on open and once
@@ -184,8 +186,9 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
             />
           )}
           content={(
-            <LayoutContent>
+            <LayoutContent ref={setScrollEl} className="oc-scroll-region">
               <VStack
+                ref={setBodyEl}
                 gap={4}
                 className={retained.wholeTimes ? "oc-drawer-content oc-peek-blocks oc-whole-times" : "oc-drawer-content oc-peek-blocks"}
               >

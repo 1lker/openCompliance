@@ -969,6 +969,16 @@ a:has(.oc-break-at-separators) {
   max-block-size: calc(var(--spacing-11) * 4);
 }
 
+/* Keyboard-focusable scroll regions in read-only overlays show an inset focus ring only on keyboard focus. */
+.oc-scroll-region:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.oc-scroll-region:focus-visible {
+  outline: var(--focus-outline-width, 2px) solid var(--focus-outline-color, var(--color-accent));
+  outline-offset: calc(-1 * var(--focus-outline-width, 2px));
+}
+
 /*
  * RecordPicker disabled rows keep their title at AA contrast in light and dark themes and
  * never dimmer than the supporting subtitle underneath (DESIGN.md Pattern 9, DESIGN-GATE Check 12).
