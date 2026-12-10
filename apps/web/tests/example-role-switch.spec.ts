@@ -56,8 +56,16 @@ test("enters a roster role from the sign-in page and lands on its start screen",
   await expect(chooser.getByRole("button")).toHaveCount(roster.members.length);
   await expect(page.getByLabel("Access code")).toBeVisible();
 
+  for (const role of ["Operator", "Reviewer", "Tester", "Participant"]) {
+    await expect(chooser.getByRole("button", { name: new RegExp(`·\\s*${role}`) })).toHaveCount(0);
+    await expect(chooser.getByRole("button", { name: new RegExp(`\\b${role}\\b`) })).toHaveCount(1);
+  }
+  const reviewer = chooser.getByRole("button", { name: /\bReviewer\b/ });
+  await expect(reviewer).toHaveAccessibleName(/Daniel Okafor\s+Reviewer/);
+  expect(await reviewer.ariaSnapshot()).not.toContain("·");
+
   const navigation = page.waitForURL(/\/my-work$/);
-  await chooser.getByRole("button", { name: /Daniel Okafor · Reviewer/ }).click();
+  await reviewer.click();
   await navigation;
   expect(switched).toEqual([{ memberId: "example-reviewer" }]);
 });
@@ -69,10 +77,10 @@ test("keeps the current session and reports a refused switch", async ({ page }) 
 
   await page.goto("/");
   const chooser = page.getByRole("region", { name: "Example workspace" });
-  await chooser.getByRole("button", { name: /Lena Fischer · Tester/ }).click();
+  await chooser.getByRole("button", { name: /Lena Fischer\s+Tester/ }).click();
   await expect(chooser.getByRole("alert")).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
-  await expect(chooser.getByRole("button", { name: /Lena Fischer · Tester/ })).toBeEnabled();
+  await expect(chooser.getByRole("button", { name: /Lena Fischer\s+Tester/ })).toBeEnabled();
 });
 
 test("shows no role switch or example marker outside the example mode", { tag: "@narrow" }, async ({ page }) => {
@@ -165,7 +173,7 @@ test("a participant entered through the switch can leave from the account area; 
 
   access = undefined;
   await page.goto("/");
-  const enter = page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /Marco Alvarez · Participant/ });
+  const enter = page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /Marco Alvarez\s+Participant/ });
   await expect(enter).toBeEnabled();
   access = participant;
   const arrival = page.waitForURL(/\/my-work$/);
