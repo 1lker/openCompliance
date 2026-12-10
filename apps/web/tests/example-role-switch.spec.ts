@@ -56,8 +56,16 @@ test("enters a roster role from the sign-in page and lands on its start screen",
   await expect(chooser.getByRole("button")).toHaveCount(roster.members.length);
   await expect(page.getByLabel("Access code")).toBeVisible();
 
+  for (const role of ["Operator", "Reviewer", "Tester", "Participant"]) {
+    await expect(chooser.getByRole("button", { name: new RegExp(`·\\s*${role}`) })).toHaveCount(0);
+    await expect(chooser.getByRole("button", { name: new RegExp(`\\b${role}\\b`) })).toHaveCount(1);
+  }
+  const reviewer = chooser.getByRole("button", { name: /\bReviewer\b/ });
+  await expect(reviewer).toHaveAccessibleName(/Daniel Okafor\s+Reviewer/);
+  expect(await reviewer.ariaSnapshot()).not.toContain("·");
+
   const navigation = page.waitForURL(/\/my-work$/);
-  await chooser.getByRole("button", { name: /Daniel Okafor\s+Reviewer/ }).click();
+  await reviewer.click();
   await navigation;
   expect(switched).toEqual([{ memberId: "example-reviewer" }]);
 });

@@ -1,6 +1,7 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { selectElementText } from "./support/selection";
 
 type Row = components["schemas"]["MemberRow"];
 
@@ -48,20 +49,6 @@ async function routeMembers(page: Page, members: Row[]) {
 async function openMembers(page: Page, width: number) {
   await page.setViewportSize({ width, height: 900 });
   await routeMembers(page, [owner, reviewer, tester, former, otherFormer]);
-}
-
-async function selectElementText(locator: Locator): Promise<string> {
-  return locator.evaluate((element) => {
-    const selection = window.getSelection();
-    if (!selection) return "";
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    selection.removeAllRanges();
-    selection.addRange(range);
-    const text = selection.toString();
-    selection.removeAllRanges();
-    return text;
-  });
 }
 
 for (const width of [768, 1024, 1440]) {

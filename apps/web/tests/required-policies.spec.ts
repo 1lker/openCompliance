@@ -4,6 +4,7 @@ import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 import { observeLayoutShift } from "./support/layoutShift";
+import { selectElementText } from "./support/selection";
 import { expectOneToastOnly } from "./support/toast";
 
 type Schemas = components["schemas"];
@@ -270,6 +271,27 @@ test("required policies list each policy control with its requirements, status a
   const missing = table.getByRole("row").filter({ hasText: "Access control policy" });
   await expect(missing).toContainText(/SOC 2\s+Expected by auditors\s+CC6\.1/);
   await expect(missing).toContainText(/ISO\/IEC 27001\s+Required when the control is applicable\s+A\.5\.15, A\.8\.3/);
+  const factLines = missing.locator(".oc-facts-line");
+  await expect(factLines.first()).toBeVisible();
+  const factLineCount = await factLines.count();
+  expect(factLineCount).toBeGreaterThan(0);
+  for (let i = 0; i < factLineCount; i += 1) {
+    const line = factLines.nth(i);
+    const facts = line.locator(".oc-fact");
+    const factCount = await facts.count();
+    expect(factCount).toBeGreaterThanOrEqual(2);
+    const factTexts: string[] = [];
+    for (let j = 0; j < factCount; j += 1) {
+      const text = (await facts.nth(j).textContent())?.trim() ?? "";
+      expect(text.length).toBeGreaterThan(0);
+      expect(text).not.toContain("·");
+      factTexts.push(text);
+    }
+    const selected = await selectElementText(line);
+    for (const text of factTexts) expect(selected).toContain(text);
+    expect(selected).not.toContain("·");
+    expect(await line.ariaSnapshot()).not.toContain("·");
+  }
   await expect(missing).toContainText("Missing");
   await expect(missing).toContainText("No policy linked");
   const draft = table.getByRole("row").filter({ hasText: "Incident response policy" });
@@ -527,45 +549,3 @@ test("a failed required-policies load shows a titled error banner and Retry load
   const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control policy" });
   await expect(row.getByRole("button", { name: "Link policy", exact: true })).toBeVisible();
 });
-
-test(
-  "selecting a required policy's InlineFacts supporting line never includes a separator",
-  { tag: ["@narrow", "@webkit"] },
-  async ({ page }) => {
-    await fixture(page);
-    const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control policy" });
-    const lines = row.locator(".oc-facts-line");
-    await expect(lines.first()).toBeVisible();
-    const lineCount = await lines.count();
-    expect(lineCount).toBeGreaterThan(0);
-
-    for (let i = 0; i < lineCount; i += 1) {
-      const line = lines.nth(i);
-      const facts = line.locator(".oc-fact");
-      const factCount = await facts.count();
-      expect(factCount).toBeGreaterThanOrEqual(2);
-      const factTexts: string[] = [];
-      for (let j = 0; j < factCount; j += 1) {
-        const text = (await facts.nth(j).textContent())?.trim() ?? "";
-        expect(text.length).toBeGreaterThan(0);
-        expect(text).not.toContain("·");
-        factTexts.push(text);
-      }
-
-      const selected = await line.evaluate((element) => {
-        const selection = window.getSelection();
-        if (!selection) return "";
-        const range = document.createRange();
-        range.selectNodeContents(element);
-        selection.removeAllRanges();
-        selection.addRange(range);
-        const text = selection.toString();
-        selection.removeAllRanges();
-        return text;
-      });
-      for (const text of factTexts) expect(selected).toContain(text);
-      expect(selected).not.toContain("·");
-      expect(await line.ariaSnapshot()).not.toContain("·");
-    }
-  },
-);

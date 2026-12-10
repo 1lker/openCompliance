@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import { person } from "./support/people";
+import { selectElementText } from "./support/selection";
 
 const activityPath = /\/api\/workspace\/activity(?:\?|$)/;
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
@@ -289,17 +290,7 @@ test(
     await expect(actorCell).toContainText("Priya Shah");
     await expect(actorCell).toContainText("You");
 
-    const selected = await actorCell.evaluate((element) => {
-      const selection = window.getSelection();
-      if (!selection) return "";
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      selection.removeAllRanges();
-      selection.addRange(range);
-      const text = selection.toString();
-      selection.removeAllRanges();
-      return text;
-    });
+    const selected = await selectElementText(actorCell);
     expect(selected).toContain("Priya Shah");
     expect(selected).toContain("You");
     expect(selected).not.toContain("·");
