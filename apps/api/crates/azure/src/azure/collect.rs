@@ -336,6 +336,14 @@ pub fn graph_user_url(principal_id: &str) -> String {
     )
 }
 
+/// Lightweight Microsoft Graph v1.0 probe verifying `User.Read.All` tenant admin consent without
+/// requesting PII (`userPrincipalName`, email, or display name) and without relying on basic-only
+/// attributes covered by `User.ReadBasic.All`. See Microsoft Learn, List users:
+/// https://learn.microsoft.com/en-us/graph/api/user-list
+pub fn graph_users_probe_url() -> String {
+    format!("{GRAPH}/users?$top=1&$select=id,userType,accountEnabled")
+}
+
 /// URL for reading an Azure SQL server's default blob auditing policy.
 pub fn sql_auditing_url(server_id: &str) -> String {
     format!(

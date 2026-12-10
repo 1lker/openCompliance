@@ -263,6 +263,13 @@ function renderServerChange(
         before: change.before ? <Person person={change.before} inline /> : <Absent />,
         after: change.after ? <Person person={change.after} inline /> : <Absent />,
       };
+    case "review_interval_months":
+      return {
+        key: change.field,
+        label: "Review interval",
+        before: change.before != null ? <Text>{formatReviewInterval(change.before)}</Text> : <Absent />,
+        after: change.after != null ? <Text>{formatReviewInterval(change.after)}</Text> : <Absent />,
+      };
   }
 }
 

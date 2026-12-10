@@ -156,7 +156,7 @@ export function isRoleRestricted(
       && (access.role !== "operator" || access.workspaceId === "demo"))
     || (access.role === "tester"
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))
-    || (access.role === "reviewer" && (view === "findings" || view === "github"))
+    || (access.role === "reviewer" && (view === "overview" || view === "findings" || view === "github"))
   );
 }
 

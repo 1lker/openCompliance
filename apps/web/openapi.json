@@ -25026,7 +25026,7 @@
         },
         "responses": {
           "200": {
-            "description": "Review interval saved; the schedule after it",
+            "description": "Review interval saved (recording a new revision when changed); the schedule after it",
             "content": {
               "application/json": {
                 "schema": {
@@ -25067,6 +25067,16 @@
           },
           "404": {
             "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Control reached the revision limit",
             "content": {
               "application/json": {
                 "schema": {
@@ -38714,7 +38724,7 @@
         "operationId": "getWorkspaceOverview",
         "responses": {
           "200": {
-            "description": "Totals for all authorized checks and up to five recent check summaries",
+            "description": "Totals for all authorized checks, up to five recent check summaries, and the nearest open audit engagement milestone",
             "content": {
               "application/json": {
                 "schema": {
@@ -58802,6 +58812,24 @@
               }
             ]
           },
+          "exceptionReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Free-text rationale recorded on a check exception proposal or decision."
+          },
+          "exceptionReasonCode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskAcceptanceReason",
+                "description": "Structured reason code of a check exception proposal or decision, when recorded."
+              }
+            ]
+          },
           "externalFindingId": {
             "type": [
               "string",
@@ -58913,6 +58941,35 @@
               "string",
               "null"
             ]
+          },
+          "oktaAdministrator": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Okta administrator a roster decision is about: the login, else the user ID."
+          },
+          "oktaRosterDecision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Okta roster decision: expected, excluded or removed."
+          },
+          "oktaRosterExpiresOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last UTC date an Okta roster exclusion covers."
+          },
+          "oktaRosterReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reason the operator gave for the Okta roster decision."
           },
           "policyId": {
             "type": [
@@ -61980,6 +62037,17 @@
             "$ref": "#/components/schemas/ManualEvidence"
           }
         }
+      },
+      "AuditMilestoneKind": {
+        "type": "string",
+        "description": "What date on an open audit engagement the next audit milestone names.",
+        "enum": [
+          "as_of",
+          "period_starts",
+          "period_ends",
+          "access_starts",
+          "access_ends"
+        ]
       },
       "AuditPeriod": {
         "type": "object",
@@ -69227,7 +69295,7 @@
                   "null"
                 ],
                 "format": "int32",
-                "description": "Months between reviews; null when the control has none, and on an older revision."
+                "description": "Months between reviews recorded on this revision; null when the control has none or on an\nolder legacy revision written before review intervals were stored in each revision."
               },
               "reviewState": {
                 "oneOf": [
@@ -69695,6 +69763,36 @@
                 "type": "string",
                 "enum": [
                   "evidence_assignee"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              },
+              "before": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "review_interval_months"
                 ]
               }
             }
@@ -104935,6 +105033,31 @@
         },
         "additionalProperties": false
       },
+      "NextAuditMilestone": {
+        "type": "object",
+        "description": "Nearest upcoming date of an open audit engagement visible to the caller, shown on Home's\ndescription line.",
+        "required": [
+          "engagementId",
+          "engagementTitle",
+          "kind",
+          "date"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "engagementId": {
+            "type": "string"
+          },
+          "engagementTitle": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AuditMilestoneKind"
+          }
+        }
+      },
       "NextStep": {
         "type": "string",
         "description": "What the operator should do next to reach a first check result.",
@@ -107588,6 +107711,17 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "nextAuditMilestone": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NextAuditMilestone",
+                "description": "Nearest upcoming date of an open audit engagement visible to the caller; absent when no\nopen engagement has an upcoming date or the caller cannot read engagements."
+              }
+            ]
           },
           "passed": {
             "type": "integer",

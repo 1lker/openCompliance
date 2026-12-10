@@ -4,6 +4,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
+import { isAuthError } from "../shared/apiError";
 import { personInSentence, ScopePageActions } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { InlineFact, InlineFacts, InlineRow, Region, Rows, TightStack } from "../ui/layout";
@@ -84,7 +85,10 @@ export default function RiskHistory({ current, access, onAccessError }: {
     const { revisions, nextBefore } = await listRiskRevisions(access, current, before, signal);
     return { items: revisions.map((risk) => ({ id: String(risk.revision), risk })), nextBefore };
   }, [access, current]);
-  const history = usePagedRecordsQuery(riskRegisterKeys.revisions(access, current.id), read, onAccessError);
+  const onNonAuthScopeError = useCallback((failure: unknown) => {
+    if (!isAuthError(failure)) onAccessError(failure);
+  }, [onAccessError]);
+  const history = usePagedRecordsQuery(riskRegisterKeys.revisions(access, current.id), read, onNonAuthScopeError);
   const cursor = history.page?.nextBefore ?? null;
 
   return (

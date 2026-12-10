@@ -207,14 +207,25 @@ pub fn permissions() -> Vec<&'static str> {
 }
 
 /// Every Microsoft Graph application permission the shipped Azure tests read with.
-#[cfg(test)]
-pub(crate) fn graph_permissions() -> Vec<&'static str> {
+pub fn graph_permissions() -> Vec<&'static str> {
     let mut all: Vec<&'static str> = Vec::new();
     for rule in RULES {
         for &permission in rule.permissions {
             if !permission.contains('/') && !all.contains(&permission) {
                 all.push(permission);
             }
+        }
+    }
+    all
+}
+
+/// Every permission the shipped Azure tests read with: Azure Resource Manager permissions
+/// followed by Microsoft Graph application permissions (deduplicated).
+pub fn all_permissions() -> Vec<&'static str> {
+    let mut all = permissions();
+    for permission in graph_permissions() {
+        if !all.contains(&permission) {
+            all.push(permission);
         }
     }
     all

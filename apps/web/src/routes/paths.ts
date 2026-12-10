@@ -83,6 +83,8 @@ const prowlerScanRecordPath = /^\/prowler-scans\/([^/]+)$/;
 const prowlerScanRecordSearchKey = "scan";
 const controlRecordPathPrefix = `${viewPaths.controls}/`;
 const controlPathSearchKey = "controlId";
+const policyRecordPathPrefix = `${viewPaths.policies}/`;
+const policyPathSearchKey = "policyId";
 
 const viewByPath = new Map<string, WorkspaceView>(
   (Object.entries(viewPaths) as [WorkspaceView, string][]).map(([view, path]) => [path, view]),
@@ -101,7 +103,9 @@ const processingActivitiesPrefix = `${viewPaths["processing-activities"]}/`;
 /** True when `pathname` is a processing activity record route (`/processing-activities/<id>` or `$activityId`). */
 export function isProcessingActivityRecordPath(pathname: string): boolean {
   const path = trimTrailingSlash(pathname);
-  return path.startsWith(processingActivitiesPrefix) && path.length > processingActivitiesPrefix.length;
+  if (!path.startsWith(processingActivitiesPrefix)) return false;
+  const segment = path.slice(processingActivitiesPrefix.length);
+  return segment.length > 0 && !segment.includes("/");
 }
 
 /** Link to a single processing activity record page with optional search parameters. */
@@ -150,6 +154,17 @@ function controlRecordIdForPath(path: string): string | undefined {
   }
 }
 
+function policyRecordIdForPath(path: string): string | undefined {
+  if (!path.startsWith(policyRecordPathPrefix)) return undefined;
+  const segment = path.slice(policyRecordPathPrefix.length);
+  if (!segment || segment.includes("/")) return undefined;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 /** The view a path shows, or undefined when the path is not a workspace route. */
 export function viewForPath(pathname: string): WorkspaceView | undefined {
   const path = trimTrailingSlash(pathname);
@@ -160,7 +175,8 @@ export function viewForPath(pathname: string): WorkspaceView | undefined {
   return viewByPath.get(path)
     ?? (vulnerabilityRecordPath.test(path) ? "vulnerabilities" : undefined)
     ?? (prowlerScanRecordPath.test(path) ? "prowler-scans" : undefined)
-    ?? (controlRecordIdForPath(path) !== undefined ? "controls" : undefined);
+    ?? (controlRecordIdForPath(path) !== undefined ? "controls" : undefined)
+    ?? (policyRecordIdForPath(path) !== undefined ? "policies" : undefined);
 }
 
 function withQuery(path: string, params: URLSearchParams) {
@@ -226,6 +242,13 @@ export function hrefForViewSearch(search: string): string {
       return withQuery(`${controlRecordPathPrefix}${encodeURIComponent(controlId)}`, params);
     }
   }
+  if (view === "policies") {
+    const policyId = params.get(policyPathSearchKey);
+    if (policyId && !policyId.includes("/")) {
+      params.delete(policyPathSearchKey);
+      return withQuery(`${policyRecordPathPrefix}${encodeURIComponent(policyId)}`, params);
+    }
+  }
   return withQuery(viewPaths[view], params);
 }
 
@@ -275,6 +298,11 @@ export function viewSearchForLocation(pathname: string, search: string): string 
     if (controlId !== undefined) params.set(controlPathSearchKey, controlId);
     else params.delete(controlPathSearchKey);
   }
+  if (view === "policies") {
+    const policyId = policyRecordIdForPath(path);
+    if (policyId !== undefined) params.set(policyPathSearchKey, policyId);
+    else params.delete(policyPathSearchKey);
+  }
   const rest = params.toString();
   return `?${viewSearchKey}=${view}${rest ? `&${rest}` : ""}`;
 }
@@ -282,6 +310,24 @@ export function viewSearchForLocation(pathname: string, search: string): string 
 /** True when a home-path search still uses the legacy `?view=` form and must move to its path. */
 export function isLegacyViewSearch(search: string): boolean {
   return new URLSearchParams(search).has(viewSearchKey);
+}
+
+/** True when `search` carries a legacy `?view=` parameter naming a known workspace view. */
+export function isKnownLegacyViewSearch(search: string): boolean {
+  return isWorkspaceView(new URLSearchParams(search).get(viewSearchKey));
+}
+
+/** True when `search` carries a legacy `?view=` parameter that names no workspace view. */
+export function isUnknownLegacyViewSearch(search: string): boolean {
+  const params = new URLSearchParams(search);
+  return params.has(viewSearchKey) && !isWorkspaceView(params.get(viewSearchKey));
+}
+
+/** True when no workspace screen answers this location (an unknown path, or an unknown legacy `?view=` on `/`). */
+export function isUnknownWorkspaceLocation(pathname: string, search: string): boolean {
+  const path = trimTrailingSlash(pathname);
+  if (path === homePath) return isUnknownLegacyViewSearch(search);
+  return viewForPath(path) === undefined && !isKnownLegacyViewSearch(search);
 }
 
 /** Public anonymous Trust Center route pattern (`/trust/$slug`), mounted outside the workspace shell. */
