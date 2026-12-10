@@ -197,8 +197,8 @@ pub(super) struct Configured {
     intune_decided: BTreeSet<&'static str>,
     jamf_pro_decided: BTreeSet<&'static str>,
     kandji_decided: BTreeSet<&'static str>,
-    crowdstrike_decided: bool,
-    defender_decided: bool,
+    crowdstrike_decided: BTreeSet<&'static str>,
+    defender_decided: BTreeSet<&'static str>,
     datadog_decided: bool,
     knowbe4_decided: bool,
     onepassword_decided: BTreeSet<&'static str>,
@@ -405,53 +405,44 @@ impl Configured {
         listed.push((Provider::Kandji, Listed::Only(kandji_scopes)));
         // CrowdStrike Falcon reads the deployment's cloud base URL. Keeping that target in scope
         // preserves unread scopes, partial reasons, and earlier complete run times while
-        // `crowdstrike_decided` keeps the test uncovered unless the latest run replays to a
-        // decided outcome under current settings.
+        // `crowdstrike_decided` tracks per-rule decidedness so each rule stays uncovered unless
+        // the latest run replays to a decided outcome under that rule's current settings.
         let mut crowdstrike_scopes = BTreeSet::new();
-        let mut crowdstrike_decided = false;
-        if let Some(config) =
+        let crowdstrike_decided = if let Some(config) =
             crowdstrike_falcon::routes::configured_for(&platforms.crowdstrike_falcon, workspace)
         {
             crowdstrike_scopes.insert(config.base_url().to_owned());
-            let settings =
-                test_settings::resolve(connection, workspace, &crowdstrike_falcon::PARAMETERS)
-                    .await?;
-            crowdstrike_decided = crowdstrike_falcon::latest_run_decided(
-                connection,
-                workspace,
-                config.base_url(),
-                &settings,
-            )
-            .await?;
-        }
+            crowdstrike_falcon::decided_rules(connection, workspace, config.base_url()).await?
+        } else {
+            BTreeSet::new()
+        };
         listed.push((
             Provider::CrowdstrikeFalcon,
             Listed::Only(crowdstrike_scopes),
         ));
         // Microsoft Defender for Endpoint reads the deployment's tenant. Keeping that target in
         // scope preserves unread scopes, partial reasons, and earlier complete run times while
-        // `defender_decided` keeps the test uncovered unless the latest run replays to a decided
-        // outcome under current settings.
+        // `defender_decided` keeps each test uncovered unless the latest run replays to a decided
+        // outcome under that rule's current settings.
         let mut defender_scopes = BTreeSet::new();
-        let mut defender_decided = false;
+        let mut defender_decided = BTreeSet::new();
         if let Some(config) = microsoft_defender_endpoint::routes::configured_for(
             &platforms.microsoft_defender_endpoint,
             workspace,
         ) {
             defender_scopes.insert(config.tenant_id().to_owned());
-            let settings = test_settings::resolve(
-                connection,
-                workspace,
-                &microsoft_defender_endpoint::PARAMETERS,
-            )
-            .await?;
-            defender_decided = microsoft_defender_endpoint::latest_run_decided(
-                connection,
-                workspace,
-                config.tenant_id(),
-                &settings,
-            )
-            .await?;
+            for rule in microsoft_defender_endpoint::ALL_RULES {
+                if microsoft_defender_endpoint::rule_scope_decided(
+                    connection,
+                    workspace,
+                    config.tenant_id(),
+                    rule.id,
+                )
+                .await?
+                {
+                    defender_decided.insert(rule.id);
+                }
+            }
         }
         listed.push((
             Provider::MicrosoftDefenderEndpoint,
@@ -836,8 +827,8 @@ impl Configured {
             Provider::Intune => self.intune_decided.contains(rule_id),
             Provider::JamfPro => self.jamf_pro_decided.contains(rule_id),
             Provider::Kandji => self.kandji_decided.contains(rule_id),
-            Provider::CrowdstrikeFalcon => self.crowdstrike_decided,
-            Provider::MicrosoftDefenderEndpoint => self.defender_decided,
+            Provider::CrowdstrikeFalcon => self.crowdstrike_decided.contains(rule_id),
+            Provider::MicrosoftDefenderEndpoint => self.defender_decided.contains(rule_id),
             Provider::Datadog => self.datadog_decided,
             Provider::Knowbe4 => self.knowbe4_decided,
             Provider::Onepassword => self.onepassword_decided.contains(rule_id),

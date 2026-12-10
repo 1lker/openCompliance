@@ -23012,7 +23012,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "description": "Origin, actor binding or role refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -23062,7 +23062,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/evidence-requests/{evidence_request_id}": {
@@ -23585,7 +23585,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused, or the submitter reviews their own submission while another member could review it (evidence_review_not_independent); or the route does not admit the member's role",
+            "description": "Origin, actor binding or role refused, or the submitter reviews their own submission while another member could review it (evidence_review_not_independent); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -23625,7 +23625,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/evidence-requests/{evidence_request_id}/submit": {
@@ -37632,9 +37632,29 @@
           "my_work"
         ],
         "operationId": "listMyWork",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "Queue scope: mine (default), everyone, or no_owner (program managers only)",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/WorkScope"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Comma-separated WorkKind values to include",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "The signed-in member's own open work grouped as overdue, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group",
+            "description": "Open work grouped as overdue, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group",
             "content": {
               "application/json": {
                 "schema": {
@@ -37644,7 +37664,7 @@
             }
           },
           "400": {
-            "description": "The queue takes no parameters",
+            "description": "Unknown query parameter, scope, or kind",
             "content": {
               "application/json": {
                 "schema": {
@@ -37664,7 +37684,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "Team scopes require program management; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -37697,6 +37717,218 @@
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
       }
     },
+    "/api/my-work/bulk/assign-owner": {
+      "post": {
+        "tags": [
+          "my_work::bulk"
+        ],
+        "operationId": "bulkAssignMyWorkOwner",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkAssignWorkOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkWorkOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Each eligible open item moved to the new owner; closed or unchanged items are listed as skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkWorkOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid owner, reason, request ID, or item list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "An item or the target owner is unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused or a record reached the revision limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The target owner's role or presets cannot hold one of the selected item kinds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The reassignment could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/my-work/bulk/due-date": {
+      "post": {
+        "tags": [
+          "my_work::bulk"
+        ],
+        "operationId": "bulkMoveMyWorkDueDate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkMoveWorkDueDate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkWorkOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Each movable open item moved to the new due date; closed, unchanged, or fixed-schedule items are listed as skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkWorkOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid reason, due date, request ID, or item list, or a due date before today in UTC (invalid_due_date)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "An item is unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused or a record reached the revision limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The new due dates could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/my-work/{group}": {
       "get": {
         "tags": [
@@ -37721,11 +37953,29 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "Queue scope: mine (default), everyone, or no_owner (program managers only)",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/WorkScope"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Comma-separated WorkKind values to include",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 of the signed-in member's own items in one group, continuing after the cursor",
+            "description": "Up to 30 open items in one group, continuing after the cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -37735,7 +37985,7 @@
             }
           },
           "400": {
-            "description": "Unknown group or invalid page cursor",
+            "description": "Unknown group, scope, kind, or invalid page cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -37755,7 +38005,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "Team scopes require program management; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -65612,6 +65862,45 @@
           "high_risk"
         ]
       },
+      "BulkAssignWorkOwner": {
+        "type": "object",
+        "description": "Assigns up to 30 open work items to one eligible owner in a single transaction.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "items",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkItemKey"
+            }
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required (1..=2000 characters) when `items` includes any `evidence_request`."
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "BulkControlOwnerOutcome": {
         "type": "object",
         "required": [
@@ -65667,6 +65956,43 @@
               "$ref": "#/components/schemas/RegisterRequestKey"
             },
             "description": "One to 30 distinct requests."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BulkMoveWorkDueDate": {
+        "type": "object",
+        "description": "Moves the due date of up to 30 open work items in a single transaction.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "items",
+          "dueOn",
+          "reason"
+        ],
+        "properties": {
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkItemKey"
+            }
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
@@ -65768,6 +66094,41 @@
           }
         },
         "additionalProperties": false
+      },
+      "BulkSkipReason": {
+        "type": "string",
+        "description": "Why one item in a bulk queue update was left unchanged.",
+        "enum": [
+          "not_open",
+          "unchanged",
+          "not_movable"
+        ]
+      },
+      "BulkWorkOutcome": {
+        "type": "object",
+        "description": "Outcome of a bulk owner or due-date update on the My work queue.",
+        "required": [
+          "access",
+          "updated",
+          "skipped"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedWorkItem"
+            }
+          },
+          "updated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkItemKey"
+            }
+          }
+        }
       },
       "CadenceState": {
         "type": "string",
@@ -101441,6 +101802,7 @@
         "required": [
           "permission",
           "purpose",
+          "optional",
           "granted"
         ],
         "properties": {
@@ -101450,6 +101812,10 @@
               "null"
             ],
             "description": "Whether the latest run was allowed under this permission; null before Defender has answered."
+          },
+          "optional": {
+            "type": "boolean",
+            "description": "Whether this permission is optional; an ungranted optional permission never degrades\nconnection health or blocks checks."
           },
           "permission": {
             "type": "string"
@@ -101467,6 +101833,8 @@
           "finishedAt",
           "outcome",
           "failure",
+          "graphFailure",
+          "machinesError",
           "checkId",
           "assessment"
         ],
@@ -101484,13 +101852,35 @@
               },
               {
                 "$ref": "#/components/schemas/MicrosoftDefenderEndpointRunFailure",
-                "description": "Why token acquisition failed before Defender could be called; null once a token was issued."
+                "description": "Why WindowsDefenderATP token acquisition failed before Defender could be called; null once a token was issued."
               }
             ]
           },
           "finishedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "graphFailure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MicrosoftDefenderEndpointRunFailure",
+                "description": "Why Microsoft Graph token acquisition failed before Graph Security endpoints could be called; null once a Graph token was issued or when Graph was not requested."
+              }
+            ]
+          },
+          "machinesError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MicrosoftDefenderEndpointSourceError",
+                "description": "Why `GET /api/machines` failed, if it did; null when machines were read cleanly (including when the device roster is missing or incomplete)."
+              }
+            ]
           },
           "outcome": {
             "$ref": "#/components/schemas/MicrosoftDefenderEndpointOutcome"
@@ -101593,6 +101983,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "MicrosoftDefenderEndpointSourceError": {
+        "type": "string",
+        "description": "Why the Defender machines listing could not be read in full.",
+        "enum": [
+          "authentication",
+          "consent_missing",
+          "unauthorized",
+          "permission_denied",
+          "wrong_audience",
+          "no_machines_in_retention",
+          "out_of_licence",
+          "endpoint_not_found",
+          "rate_limited",
+          "pagination_gap",
+          "unavailable",
+          "invalid_response"
+        ]
       },
       "MicrosoftDefenderEndpointUnmatchedComputer": {
         "type": "object",
@@ -105306,7 +105714,7 @@
             "items": {
               "$ref": "#/components/schemas/WorkKind"
             },
-            "description": "The kinds of work this member can be asked to do, by the permission matrix, in source\norder: what the queue holds once there is work."
+            "description": "The kinds of work available in this scope for this member, in source order."
           },
           "dueSoonDays": {
             "type": [
@@ -105319,6 +105727,10 @@
           },
           "groups": {
             "$ref": "#/components/schemas/WorkGroups"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/WorkScope",
+            "description": "Queue scope returned: `mine`, `everyone`, or `no_owner`."
           }
         }
       },
@@ -105339,6 +105751,10 @@
           },
           "group": {
             "$ref": "#/components/schemas/WorkGroup"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/WorkScope",
+            "description": "Queue scope returned: `mine`, `everyone`, or `no_owner`."
           }
         }
       },
@@ -127195,6 +127611,32 @@
           }
         }
       },
+      "SkippedWorkItem": {
+        "type": "object",
+        "description": "One item skipped during a bulk queue update, with the reason it was left alone.",
+        "required": [
+          "kind",
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/WorkKind"
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/BulkSkipReason"
+          }
+        }
+      },
       "SlackConnection": {
         "type": "object",
         "description": "The Slack connection as the operator's screen shows it.",
@@ -134747,6 +135189,14 @@
           "count"
         ],
         "properties": {
+          "canAssignOwner": {
+            "type": "boolean",
+            "description": "True when a program manager can reassign this row's owner in bulk."
+          },
+          "canMoveDueDate": {
+            "type": "boolean",
+            "description": "True when a program manager can move this row's due date in bulk."
+          },
           "checkId": {
             "type": [
               "string",
@@ -134798,6 +135248,24 @@
           "kind": {
             "$ref": "#/components/schemas/WorkKind"
           },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Person currently assigned or owning the record; omitted on workspace-level work with no single owner."
+              }
+            ]
+          },
+          "ownerActive": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether `owner` still holds a role/preset allowed to hold this work; sent to program managers\nonly, and omitted on items with no single owner."
+          },
           "parentId": {
             "type": [
               "string",
@@ -134835,6 +135303,29 @@
           }
         }
       },
+      "WorkItemKey": {
+        "type": "object",
+        "description": "Identifies one open work item in a bulk request or outcome. `parentId` names the owning control\nfor `evidence_request` items.",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/WorkKind"
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "WorkKind": {
         "type": "string",
         "description": "The kinds of work a member can be asked to do. Each kind has one module under `sources`.",
@@ -134871,6 +135362,15 @@
           "change_record",
           "security_incident",
           "incident_follow_up"
+        ]
+      },
+      "WorkScope": {
+        "type": "string",
+        "description": "Which slice of open work the queue reads.",
+        "enum": [
+          "mine",
+          "everyone",
+          "no_owner"
         ]
       },
       "WorkState": {

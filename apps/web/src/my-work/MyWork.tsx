@@ -1,114 +1,174 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useState } from "react";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { Pagination } from "@astryxdesign/core/Pagination";
+import { TableSelectionToolbar, useTableSelectionState } from "@astryxdesign/core/Table";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
-import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
-import { lacksViewCapability } from "../workspace-session/capabilities";
-import { useActionToast } from "../ui/feedback";
+import { isAuthError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
+import { useActionToast } from "../ui/feedback";
 import {
-  Actions,
-  InlineFacts,
-  InlineRow,
-  ItemLines,
+  ContentStack,
   Page,
   Region,
-  RegisterTable,
-  TightStack,
+  SelectionToolbarFrame,
+  SelectionToolbarSlot,
 } from "../ui/layout";
-import { Mark } from "../ui/marks/Mark";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { Person } from "../ui/Person";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
-import { DueText } from "../ui/status/DueText";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
+import { meets } from "../workspace-session/capabilities";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import BulkAssignOwnerDialog from "./BulkAssignOwnerDialog";
+import BulkDueDateDialog from "./BulkDueDateDialog";
+import { availableKindOptions, groupTitle, MyWorkFilterBar } from "./MyWorkFilters";
+import { myWorkKeys } from "./queries";
 import {
-  isGroupedRow,
+  allWorkKinds,
+  bulkAssignWorkOwner,
+  bulkMoveWorkDueDate,
+  bulkWorkItemKey,
+  isBulkSelectable,
+  MyWorkScopeError,
   workGroupKeys,
   workItemKey,
-  workRowHref,
   workTotal,
-  type WorkAction,
-  type WorkGroup,
+  type BulkWorkSkipReason,
+  type MyWork as MyWorkData,
   type WorkGroupKey,
   type WorkItem,
   type WorkKind,
+  type WorkScope,
+  type WorkState,
 } from "./transport";
-import { useMyWork, workTitleId, type MoreStatus } from "./useMyWork";
+import { useMyWork, type GroupPageView } from "./useMyWork";
+import {
+  hasReason,
+  kindLabels,
+  queueRows,
+  rowTitle,
+  Why,
+  WorkTable,
+  type OpenItem,
+  type QueueRow,
+} from "./WorkTable";
 
-export const kindLabels: Record<WorkKind, string> = {
-  control_review: "Control review",
-  evidence_request: "Evidence request",
-  remediation_task: "Remediation",
-  exception_decision: "Exception decision",
-  expired_exception: "Expired exception",
-  policy_acknowledgement: "Policy acknowledgement",
-  finding: "External finding",
-  engagement: "Audit engagement",
-  vendor_review: "Vendor review",
-  vendor_certificate: "Vendor certificate",
-  failed_check: "Check",
-  insufficient_evidence: "Check",
-  policy_approval: "Policy approval",
-  control_owner: "Control",
-  risk_owner: "Risk",
-  connector_attention: "Connection",
-  risk_acceptance_decision: "Risk acceptance",
-  risk_acceptance_review: "Risk acceptance review",
-  risk_owner_acceptance: "Residual risk acceptance",
-  management_review: "Management review",
-  internal_audit: "Internal audit",
-  corrective_action: "Corrective action",
-  review_follow_up: "Auditor follow-up",
-  setup_evidence: "Required evidence",
-  setup_policy: "Required policy",
-  setup_step: "Setup step",
-  processing_activity: "Processing activity",
-  data_subject_request: "Data subject request",
-  vulnerability: "Vulnerability",
-  change_record: "Change record",
-  security_incident: "Security incident",
-  incident_follow_up: "Incident follow-up",
+export { kindLabels, queueRows, Why, WorkTable, type OpenItem, type QueueRow };
+
+/** The one line under the page title, shared by every shell that hosts this view. */
+export const MY_WORK_DESCRIPTION = "Everything assigned to you, most urgent first.";
+
+const SCOPE_DESCRIPTIONS: Record<WorkScope, string> = {
+  mine: MY_WORK_DESCRIPTION,
+  everyone: "Open work across the workspace, most urgent first.",
+  no_owner: "Open work without an owner, most urgent first.",
 };
 
-const actionLabels: Record<WorkAction, string> = {
-  review_control: "Review control",
-  upload_evidence: "Upload evidence",
-  open_check: "Open check",
-  decide_exception: "Decide",
-  acknowledge_policy: "Acknowledge",
-  record_report: "Record report",
-  review_audit: "Review",
-  record_vendor_review: "Record review",
-  review_policy: "Review policy",
-  assign_owner: "Assign owner",
-  open_connection: "Open connection",
-  verify_fix: "Verify fix",
-  decide_risk_acceptance: "Decide",
-  review_risk_acceptance: "Review risk",
-  accept_residual_risk: "Accept residual risk",
-  open_management_review: "Open review",
-  open_internal_audit: "Open audit",
-  open_corrective_action: "Open action",
-  respond: "Respond",
-  collect_evidence: "Collect evidence",
-  publish_policy: "Publish policy",
-  complete_setup: "Open step",
-  open_processing_activity: "Open activity",
-  open_data_subject_request: "Open request",
-  open_vulnerability: "Open vulnerability",
-  open_change_record: "Open change",
-  open_incident: "Open incident",
-  open_incident_follow_up: "Open follow-up",
+const WORK_KIND_SET: ReadonlySet<string> = new Set(allWorkKinds);
+
+const URGENCY_PARAM_BY_KEY: Record<WorkGroupKey, WorkState> = {
+  overdue: "overdue",
+  waiting: "waiting",
+  dueSoon: "due_soon",
+  upcoming: "upcoming",
+  noDate: "no_date",
 };
+
+const URGENCY_KEY_BY_TOKEN: ReadonlyMap<string, WorkGroupKey> = new Map<string, WorkGroupKey>([
+  ["overdue", "overdue"],
+  ["waiting", "waiting"],
+  ["due_soon", "dueSoon"],
+  ["dueSoon", "dueSoon"],
+  ["upcoming", "upcoming"],
+  ["no_date", "noDate"],
+  ["noDate", "noDate"],
+]);
+
+type ParsedMyWorkSearch = {
+  scope: WorkScope;
+  kinds: WorkKind[];
+  urgencies: WorkGroupKey[];
+  needsScopeNormalization: boolean;
+};
+
+function readSearchTokens(params: URLSearchParams, key: string): string[] {
+  const tokens: string[] = [];
+  for (const entry of params.getAll(key)) {
+    for (const part of entry.split(",")) {
+      const trimmed = part.trim();
+      if (trimmed) tokens.push(trimmed);
+    }
+  }
+  return tokens;
+}
+
+function parseMyWorkSearch(search: string, canManageTeam: boolean): ParsedMyWorkSearch {
+  const params = new URLSearchParams(search);
+  const rawScope = params.getAll("scope").at(-1)?.trim();
+  const parsedScope: WorkScope =
+    rawScope === "everyone" || rawScope === "no_owner" || rawScope === "mine"
+      ? rawScope
+      : "mine";
+  const scope: WorkScope = canManageTeam ? parsedScope : "mine";
+  const needsScopeNormalization = !canManageTeam && params.has("scope");
+
+  const kindSet = new Set<WorkKind>();
+  for (const token of readSearchTokens(params, "kind")) {
+    if (WORK_KIND_SET.has(token)) {
+      kindSet.add(token as WorkKind);
+    }
+  }
+  const kinds = [...kindSet].sort();
+
+  const urgencySet = new Set<WorkGroupKey>();
+  for (const token of readSearchTokens(params, "urgency")) {
+    const key = URGENCY_KEY_BY_TOKEN.get(token);
+    if (key) urgencySet.add(key);
+  }
+  const urgencies = [...urgencySet].sort((a, b) =>
+    URGENCY_PARAM_BY_KEY[a].localeCompare(URGENCY_PARAM_BY_KEY[b]),
+  );
+
+  return { scope, kinds, urgencies, needsScopeNormalization };
+}
+
+function buildMyWorkViewSearch({
+  scope,
+  kinds,
+  urgencies,
+}: {
+  scope: WorkScope;
+  kinds: readonly WorkKind[];
+  urgencies: readonly WorkGroupKey[];
+}): string {
+  const params = new URLSearchParams({ view: "my-work" });
+  if (scope !== "mine") {
+    params.set("scope", scope);
+  }
+  const sortedKinds = [...new Set(kinds)].sort();
+  if (sortedKinds.length > 0) {
+    params.set("kind", sortedKinds.join(","));
+  }
+  const sortedUrgencies = [...new Set(urgencies)]
+    .map((key) => URGENCY_PARAM_BY_KEY[key])
+    .sort();
+  if (sortedUrgencies.length > 0) {
+    params.set("urgency", sortedUrgencies.join(","));
+  }
+  return `?${params.toString()}`;
+}
 
 /** The next step an empty queue offers: the list that holds this role's work. */
 const emptyNextSteps: Partial<Record<WorkspaceAccess["role"], { view: "engagements" | "findings" | "assigned-policies"; label: string }>> = {
@@ -117,294 +177,12 @@ const emptyNextSteps: Partial<Record<WorkspaceAccess["role"], { view: "engagemen
   participant: { view: "assigned-policies", label: "Open assigned policies" },
 };
 
-/** A row that stands for every item of its kind in its group, by the kinds the server groups. */
-const groupedTitles: Partial<Record<WorkKind, (count: number) => string>> = {
-  control_review: (count) => `Review ${count} controls`,
-};
+const TEAM_QUEUE_REQUIRES = "program_management:workspace";
 
-const groupedActionLabels: Partial<Record<WorkKind, string>> = {
-  control_review: "Review controls",
-};
-
-/** One row of a queue, with the group the server placed it in. */
-export type QueueRow = WorkItem & { rowKey: string; group: WorkGroupKey };
-
-export function queueRows(items: readonly WorkItem[], group: WorkGroupKey): QueueRow[] {
-  return items.map((item) => ({ ...item, rowKey: workItemKey(item), group }));
-}
-
-function workTitleTextId(rowKey: string): string {
-  return `${workTitleId(rowKey)}-text`;
-}
-
-function rowTitle(item: WorkItem): string {
-  return isGroupedRow(item) ? (groupedTitles[item.kind]?.(item.count) ?? item.title) : item.title;
-}
-
-/** Action button label for a workspace setup step, chosen strictly from its stable machine `(id, parentId)` tokens. */
-function setupStepActionLabel(item: Pick<WorkItem, "id" | "parentId">): string {
-  switch (item.id) {
-    case "frameworks_active":
-      return "Activate a framework";
-    case "scope_recorded":
-      return "Record program scope";
-    case "applicability_recorded":
-      return "Record applicability";
-    case "requirements_mapped":
-      return item.parentId === "starter" ? "Add starter controls" : "Map controls";
-    case "reviews_scheduled":
-      return "Schedule reviews";
-    case "policies_in_force":
-      return item.parentId === "link" ? "Link a policy" : "Publish policies";
-    case "evidence_collected":
-      return "Add evidence items";
-    case "policies_acknowledged":
-      return "Assign policies";
-    case "connectors_working":
-      return item.parentId === "none" ? "Connect a source" : "Check connectors";
-    case "vendors_tiered":
-      return item.parentId === "none" ? "Add vendors" : "Tier vendors";
-    case "risks_assessed":
-      return "Assess risks";
-    case "auditor_invited":
-      return item.parentId === "none" ? "Create an engagement" : "Invite an auditor";
-    default:
-      return actionLabels.complete_setup;
-  }
-}
-
-/** A remediation item opened from a record rather than a check opens that record. */
-function recordItemLabel(item: WorkItem): string | undefined {
-  return item.kind === "remediation_task" && !item.checkId && item.parentId ? "Open item" : undefined;
-}
-
-function actionLabel(item: WorkItem, access: WorkspaceAccess): string {
-  if (item.primaryAction === "verify_fix") return actionLabels.verify_fix;
-  if (opensTaskInPlace(item, access)) return "Open task";
-  if (item.kind === "setup_step" && !isGroupedRow(item)) return setupStepActionLabel(item);
-  return isGroupedRow(item)
-    ? (groupedActionLabels[item.kind] ?? actionLabels[item.primaryAction])
-    : recordItemLabel(item) ?? actionLabels[item.primaryAction];
-}
-
-/** A check's result with the day it was checked: "Failed · checked 3 Dec 2026". */
-function CheckWhy({ item }: { item: WorkItem }) {
-  return (
-    <InlineRow>
-      <CheckResultBadge result={item.kind === "failed_check" ? "failed" : "insufficient_evidence"} />
-      <Text color="secondary">checked <DateText value={item.waitingSince ?? ""} /></Text>
-    </InlineRow>
-  );
-}
-
-/** Why a row needs the member: its result, health or owner, else its governing date in the group the server chose. */
-export function Why({ item, asOf }: { item: QueueRow; asOf: string }) {
-  switch (item.kind) {
-    case "failed_check":
-    case "insufficient_evidence":
-      return <CheckWhy item={item} />;
-    case "connector_attention":
-      return <ConnectorHealthText state="degraded" reason={<>since <DateText value={item.waitingSince ?? ""} /></>} />;
-    case "control_owner":
-    case "risk_owner":
-      return <Person person={null} />;
-    default:
-      break;
-  }
-  // A record whose owner can no longer act is waiting for an owner, whatever its date.
-  if (item.primaryAction === "assign_owner") return <Person person={null} />;
-  switch (item.group) {
-    case "overdue":
-      return <DueText date={item.dueOn} state="overdue" asOf={asOf} />;
-    case "dueSoon":
-      return <DueText date={item.dueOn} state="due_soon" />;
-    case "upcoming":
-      return <DueText date={item.dueOn} state="none" prefix="Due" />;
-    case "waiting":
-      return <DueText date={item.waitingSince} state="waiting" />;
-    case "noDate":
-      return <DueText date={null} state="none" />;
-  }
-}
-
-/** Whether a row needs the member for a reason other than its date: its result, health or owner. */
-function hasReason(item: WorkItem) {
-  return item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention"
-    || item.kind === "control_owner" || item.kind === "risk_owner" || item.primaryAction === "assign_owner";
-}
-
-/** An evidence request is answered in a drawer over the queue, so any assignee can submit without leaving it. */
-export type OpenItem = (item: WorkItem) => void;
-
-/** The view a remediation task's record opens in: its check's, its DSR's, its control's (a control review names a revision), its vendor's or a finding's. */
-function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "findings" | "data-subject-requests" {
-  if (item.checkId) return "evidence";
-  if (!item.parentId) return "findings";
-  if (item.parentId.startsWith("dsr:")) return "data-subject-requests";
-  return item.revision !== null ? "controls" : "vendors";
-}
-
-/**
- * The member's own task on a check, external finding, or vendor finding, or a recorded fix on one
- * that waits for their verification, is done in a drawer over the queue: it shows the check or
- * links to the finding or vendor, takes the assignee's fix (or replacement), and takes program
- * management's verification or send-back. A task without an owner opens its record view, where it
- * is reassigned. Any other task (such as a control review, which carries a non-null revision) opens
- * its record, unless the member cannot open it.
- */
-function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess) {
-  if (item.kind !== "remediation_task" || isGroupedRow(item)) return false;
-  const opensForFixFlow = Boolean(item.checkId) || !item.parentId || item.revision === null;
-  if (opensForFixFlow && (item.primaryAction === "open_check" || item.primaryAction === "verify_fix")) return true;
-  return lacksViewCapability(access, taskRecordView(item));
-}
-
-function opensInPlace(item: WorkItem, access: WorkspaceAccess) {
-  return (item.kind === "evidence_request" && item.primaryAction === "upload_evidence" && Boolean(item.parentId)
-    && !isGroupedRow(item)) || opensTaskInPlace(item, access);
-}
-
-/**
- * Kinds whose detail is a sentence a person wrote: the request's prompt, the follow-up, the exception's
- * reason. The row names the kind and the record shows the sentence, so a row stays two layers at any width.
- */
-const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>(["evidence_request", "review_follow_up", "exception_decision"]);
-
-function ItemTitle({ item, access, onOpen, asLink }: {
-  item: QueueRow;
-  access: WorkspaceAccess;
-  onOpen: OpenItem;
-  /** Below 640 px the row's one action is its button, so the title is text. */
-  asLink: boolean;
-}) {
-  const title = rowTitle(item);
-  const label = asLink ? (
-    <Link
-      href={workRowHref(item, item.group, access)}
-      id={workTitleId(item.rowKey)}
-      onClick={opensInPlace(item, access) ? (event) => { event.preventDefault(); onOpen(item); } : undefined}
-    >
-      {title}
-    </Link>
-  ) : (
-    <Text id={workTitleTextId(item.rowKey)}>{title}</Text>
-  );
-  const detailText = item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
-    ? checkSubjectText({ repository: item.detail, selfReported: item.selfReported })
-    : null;
-  const kind = <Text as="span" type="supporting" color="secondary">{kindLabels[item.kind]}</Text>;
-  return (
-    <ItemLines
-      lead={item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{label}</Mark> : label}
-      supporting={detailText ? (
-        <InlineFacts
-          items={[
-            kind,
-            <Text key="detail" as="span" type="supporting" color="secondary" maxLines={2}>{detailText}</Text>,
-          ]}
-        />
-      ) : kind}
-    />
-  );
-}
-
-function ActionButton({ item, access, onOpen, id, describedBy }: {
-  item: QueueRow;
-  access: WorkspaceAccess;
-  onOpen: OpenItem;
-  id?: string;
-  /** The row's title, when the button is the row's only control and its label alone does not name the record. */
-  describedBy?: string;
-}) {
-  const inPlace = opensInPlace(item, access);
-  return (
-    <Button
-      id={id}
-      aria-describedby={describedBy}
-      label={actionLabel(item, access)}
-      href={inPlace ? undefined : workRowHref(item, item.group, access)}
-      onClick={inPlace ? () => onOpen(item) : undefined}
-      variant="secondary"
-    />
-  );
-}
-
-/**
- * The rows of a work queue. At 640 px and wider each row has its title link, why it needs the
- * member, and its action; below that each row stacks its title, why and one action at full width.
- */
-export function WorkTable({ rows, headingId, asOf, access, onOpen, showWhy = true }: {
-  rows: QueueRow[];
-  headingId: string;
-  asOf: string;
-  access: WorkspaceAccess;
-  onOpen: OpenItem;
-  showWhy?: boolean;
-}) {
-  const columns: TableColumn<QueueRow>[] = [
-    {
-      key: "item",
-      header: "Item",
-      width: proportional(2, { minWidth: 180 }),
-      renderCell: (item: QueueRow) => <ItemTitle item={item} access={access} onOpen={onOpen} asLink />,
-    },
-    ...(showWhy ? [{
-      key: "why",
-      header: "Why",
-      width: proportional(1.4, { minWidth: 180 }),
-      renderCell: (item: QueueRow) => <Why item={item} asOf={asOf} />,
-    }] : []),
-    {
-      key: "action",
-      header: "Action",
-      width: pixel(216),
-      align: "end" as const,
-      renderCell: (item: QueueRow) => <ActionButton item={item} access={access} onOpen={onOpen} />,
-    },
-  ];
-  const narrowColumns: TableColumn<QueueRow>[] = [
-    {
-      key: "item",
-      header: "Item",
-      width: proportional(1),
-      renderCell: (item: QueueRow) => (
-        <TightStack>
-          <ItemTitle item={item} access={access} onOpen={onOpen} asLink={false} />
-          {showWhy && <Why item={item} asOf={asOf} />}
-          <Actions stretchBelow="narrow">
-            <ActionButton
-              item={item}
-              access={access}
-              onOpen={onOpen}
-              id={workTitleId(item.rowKey)}
-              describedBy={workTitleTextId(item.rowKey)}
-            />
-          </Actions>
-        </TightStack>
-      ),
-    },
-  ];
-  return (
-    <RegisterTable
-      kind="records"
-      aria-labelledby={headingId}
-      data={rows}
-      idKey="rowKey"
-      columns={columns}
-      narrowColumns={narrowColumns}
-    />
-  );
-}
-
-/** The one line under the page title, shared by every shell that hosts this view. */
-export const MY_WORK_DESCRIPTION = "Everything assigned to you, most urgent first.";
-
-const groupTitles: Record<WorkGroupKey, string> = {
-  overdue: "Overdue",
-  dueSoon: "Due soon",
-  upcoming: "Upcoming",
-  waiting: "Waiting for you",
-  noDate: "No due date",
+const SKIP_REASONS: Record<BulkWorkSkipReason, string> = {
+  not_open: "It is no longer open.",
+  unchanged: "It already had that value.",
+  not_movable: "Its due date is set by a review schedule.",
 };
 
 /** How an empty queue names each kind of work its member can be asked for. */
@@ -461,45 +239,146 @@ export function askedDescription(asked: readonly WorkKind[], role: WorkspaceAcce
   return `${list.charAt(0).toUpperCase()}${list.slice(1)} appear here.${sender ? ` ${sender}` : ""}`;
 }
 
-function WorkGroupSection({ groupKey, group, dueSoonDays, asOf, access, more, onMore, onOpen }: {
+type BulkDialogState =
+  | { kind: "assign"; items: QueueRow[]; totalSelectedCount: number }
+  | { kind: "due"; items: QueueRow[]; totalSelectedCount: number }
+  | null;
+
+type BulkInput =
+  | { kind: "assign"; ownerMemberId: string; reason?: string }
+  | { kind: "due"; dueOn: string; reason: string };
+
+type SkippedNotice = {
+  updatedCount: number;
+  skipped: Array<{ title: string; reason: BulkWorkSkipReason }>;
+};
+
+function itemCount(count: number): string {
+  return `${count} ${count === 1 ? "item" : "items"}`;
+}
+
+function groupCountLabel(view: GroupPageView): string {
+  const { page, startIndex, group } = view;
+  const shown = group.items.length;
+  if (page === 1 && group.nextCursor === null && shown === group.total) {
+    return itemCount(group.total);
+  }
+  if (shown === 0) {
+    return `0 of ${group.total}`;
+  }
+  const endIndex = startIndex + shown - 1;
+  return startIndex === endIndex
+    ? `Showing ${startIndex} of ${group.total}`
+    : `Showing ${startIndex}–${endIndex} of ${group.total}`;
+}
+
+function bulkFailureMessage(failure: unknown): string {
+  if (failure instanceof ApiError) {
+    if (failure.code === "invalid_due_date") return "Choose today or a later UTC date.";
+    if (failure.code === "evidence_request_assignee_role_not_allowed") {
+      return "That member may not be asked for evidence.";
+    }
+    if (failure.code === "invalid_remediation_owner" || failure.status === 422) {
+      return "That member cannot own all of the selected items.";
+    }
+    if (failure.status === 404) {
+      return "The selected owner or one of the items is no longer available. Reload and try again.";
+    }
+    if (failure.status === 409 && failure.code === "request_id_reused") {
+      return "This update conflicts with an earlier one. Close and try again.";
+    }
+    if (failure.status === 400) {
+      return `Select up to ${REGISTER_PAGE_SIZE} eligible items and check the fields before trying again.`;
+    }
+  }
+  return "The change could not be saved. Nothing was changed; try again.";
+}
+
+function WorkGroupSection({
+  groupKey,
+  scope,
+  view,
+  dueSoonDays,
+  asOf,
+  access,
+  showOwner,
+  selectedKeys,
+  onSelectedKeysChange,
+  onPageChange,
+  onRetryPage,
+  onOpen,
+  tableRef,
+  isBusy,
+}: {
   groupKey: WorkGroupKey;
-  group: WorkGroup;
+  scope: WorkScope;
+  view: GroupPageView;
   dueSoonDays: number | null;
   asOf: string;
   access: WorkspaceAccess;
-  more: MoreStatus[WorkGroupKey];
-  onMore: (key: WorkGroupKey, cursor: string) => void;
+  showOwner: boolean;
+  selectedKeys?: Set<string>;
+  onSelectedKeysChange?: (updater: Set<string> | ((previous: Set<string>) => Set<string>)) => void;
+  onPageChange: (key: WorkGroupKey, page: number) => void;
+  onRetryPage: (key: WorkGroupKey) => void;
   onOpen: OpenItem;
+  tableRef?: Ref<HTMLTableElement>;
+  isBusy?: boolean;
 }) {
   const headingId = `my-work-${groupKey}`;
-  const cursor = group.nextCursor;
-  const rows = queueRows(group.items, groupKey);
+  const title = groupTitle(groupKey, scope);
+  const rows = useMemo(() => queueRows(view.group.items, groupKey), [view.group.items, groupKey]);
+  const showPagination = view.page > 1 || view.group.nextCursor !== null;
+  const pagination = showPagination ? (
+    <Pagination
+      variant="none"
+      label={`${title} pages`}
+      page={view.page}
+      hasMore={view.group.nextCursor !== null}
+      isDisabled={Boolean(isBusy) || view.status === "loading"}
+      onChange={(target) => onPageChange(groupKey, target)}
+    />
+  ) : undefined;
+
   return (
     <Region
-      title={groupTitles[groupKey]}
+      title={title}
       headingId={headingId}
-      meta={group.items.length < group.total
-        ? `Showing ${group.items.length} of ${group.total}`
-        : `${group.total} ${group.total === 1 ? "item" : "items"}`}
+      meta={groupCountLabel(view)}
       description={groupKey === "dueSoon" && dueSoonDays !== null
         ? `Due within ${dueSoonDays} ${dueSoonDays === 1 ? "day" : "days"}`
         : undefined}
-      actions={cursor && more !== "error" && (
-        <Button
-          label="Show more"
-          variant="secondary"
-          isLoading={more === "loading"}
-          onClick={() => onMore(groupKey, cursor)}
+    >
+      {rows.length === 0 && view.page > 1 ? (
+        <EmptyState
+          isCompact
+          headingLevel={3}
+          title="No items on this page"
+          description="The queue changed since this page was read; it starts again on the first page."
+          actions={<Button label="Go to the first page" variant="secondary" onClick={() => onPageChange(groupKey, 1)} />}
+        />
+      ) : (
+        <WorkTable
+          rows={rows}
+          headingId={headingId}
+          asOf={asOf}
+          access={access}
+          onOpen={onOpen}
+          showWhy={groupKey !== "noDate" || rows.some((row) => hasReason(row, showOwner))}
+          showOwner={showOwner}
+          selectedKeys={selectedKeys}
+          onSelectedKeysChange={onSelectedKeysChange}
+          pagination={pagination}
+          tableRef={tableRef}
+          isBusy={isBusy || view.status === "loading"}
         />
       )}
-    >
-      <WorkTable rows={rows} headingId={headingId} asOf={asOf} access={access} onOpen={onOpen} showWhy={groupKey !== "noDate" || rows.some(hasReason)} />
-      {more === "error" && (
+      {view.status === "error" && (
         <Banner
           status="warning"
           role="status"
           title="More items could not be loaded"
-          endContent={cursor && <Button label="Retry" onClick={() => onMore(groupKey, cursor)} />}
+          endContent={<Button label="Retry" variant="secondary" onClick={() => onRetryPage(groupKey)} />}
         />
       )}
     </Region>
@@ -508,78 +387,494 @@ function WorkGroupSection({ groupKey, group, dueSoonDays, asOf, access, more, on
 
 export default function MyWork({
   access,
+  search,
+  onNavigateSearch,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
+  search?: string;
+  onNavigateSearch?: (search: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { data, loadedAt, status, more, loadMore, retry } = useMyWork({ access, onAccessChange });
+  const narrow = useIsNarrow();
+  const queryClient = useQueryClient();
+  const canManageTeam = meets(access, TEAM_QUEUE_REQUIRES);
+  const [localSearch, setLocalSearch] = useState("");
+  const activeSearch = search ?? localSearch;
+  const parsed = useMemo(() => parseMyWorkSearch(activeSearch, canManageTeam), [activeSearch, canManageTeam]);
+  const {
+    scope: activeScope,
+    kinds: selectedKinds,
+    urgencies: selectedUrgencies,
+    needsScopeNormalization,
+  } = parsed;
+  const queryFilterKey = `${activeScope}|${selectedKinds.join(",")}`;
+  const urgencyFilterKey = selectedUrgencies.join(",");
+  const scopeDescription = SCOPE_DESCRIPTIONS[activeScope];
+
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
+  const [dialog, setDialog] = useState<BulkDialogState>(null);
+  const [bulkError, setBulkError] = useState("");
+  const [skippedNotice, setSkippedNotice] = useState<SkippedNotice | null>(null);
   const [opened, setOpened] = useState<WorkItem>();
+  const [bulkRefreshToken, setBulkRefreshToken] = useState(0);
+
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const firstTableRef = useRef<HTMLTableElement>(null);
+  const nextBulkRefreshToken = useRef(0);
+  const bulkFocusTarget = useRef<number | null>(null);
+  const requestIdRef = useRef<{ key: string; id: string } | null>(null);
+  const inflightRef = useRef<AbortController | null>(null);
+  const onNavigateSearchRef = useRef(onNavigateSearch);
+  onNavigateSearchRef.current = onNavigateSearch;
+  useEffect(() => () => inflightRef.current?.abort(), []);
+
+  const sessionHash = useMemo(() => JSON.stringify(myWorkKeys.all(access)), [access]);
+  const lastSessionAsked = useRef<{ session: string; asked: readonly WorkKind[] } | null>(null);
+  if (lastSessionAsked.current !== null && lastSessionAsked.current.session !== sessionHash) {
+    lastSessionAsked.current = null;
+  }
+
+  const clearInteractionState = useCallback(() => {
+    setSelectedKeys(new Set());
+    setDialog(null);
+    setBulkError("");
+    setSkippedNotice(null);
+    requestIdRef.current = null;
+    bulkFocusTarget.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (!needsScopeNormalization) return;
+    const normalized = buildMyWorkViewSearch({
+      scope: "mine",
+      kinds: selectedKinds,
+      urgencies: selectedUrgencies,
+    });
+    if (onNavigateSearchRef.current) {
+      onNavigateSearchRef.current(normalized, { replace: true, settled: true });
+    } else {
+      setLocalSearch(normalized);
+    }
+  }, [needsScopeNormalization, selectedKinds, selectedUrgencies]);
+
+  const prevFilterKeysRef = useRef<{ query: string; urgency: string } | null>(null);
+  useEffect(() => {
+    const previous = prevFilterKeysRef.current;
+    prevFilterKeysRef.current = { query: queryFilterKey, urgency: urgencyFilterKey };
+    if (previous === null) return;
+    if (previous.query !== queryFilterKey) {
+      clearInteractionState();
+    } else if (previous.urgency !== urgencyFilterKey) {
+      setSelectedKeys(new Set());
+    }
+  }, [queryFilterKey, urgencyFilterKey, clearInteractionState]);
+
+  const {
+    data,
+    loadedAt,
+    status,
+    isFetching,
+    groupView,
+    goToGroupPage,
+    retryGroupPage,
+    retry,
+  } = useMyWork({
+    access,
+    onAccessChange,
+    scope: activeScope,
+    kinds: selectedKinds,
+  });
+
+  if (data) {
+    lastSessionAsked.current = { session: sessionHash, asked: data.asked };
+  }
+  const hasLoaded = lastSessionAsked.current !== null;
+
   const toast = useActionToast();
   const onAccessError = useCallback((failure: unknown) => {
+    requestIdRef.current = null;
     setOpened(undefined);
+    setDialog(null);
     onAccessChange(failure instanceof ApiError ? failure : undefined);
   }, [onAccessChange]);
   const open = useCallback((item: WorkItem) => { toast.clearFailures(); setOpened(item); }, [toast]);
 
+  const nonEmptyGroupKeys = useMemo(
+    () => (data ? workGroupKeys.filter((key) => data.groups[key].total > 0) : []),
+    [data],
+  );
+  const visibleGroupKeys = useMemo(
+    () => (selectedUrgencies.length > 0
+      ? nonEmptyGroupKeys.filter((key) => selectedUrgencies.includes(key))
+      : nonEmptyGroupKeys),
+    [nonEmptyGroupKeys, selectedUrgencies],
+  );
+  const visibleViews = useMemo(() => {
+    const entries: Array<{ key: WorkGroupKey; view: GroupPageView }> = [];
+    for (const key of visibleGroupKeys) {
+      const view = groupView(key);
+      if (view) entries.push({ key, view });
+    }
+    return entries;
+  }, [visibleGroupKeys, groupView]);
+
+  const allVisibleRows = useMemo(
+    () => visibleViews.flatMap(({ key, view }) => queueRows(view.group.items, key)),
+    [visibleViews],
+  );
+  const evidenceRequest = useMemo(
+    () => (opened?.kind === "evidence_request" && opened.parentId
+      ? { id: opened.id, parentId: opened.parentId }
+      : null),
+    [opened],
+  );
+
+  // Prune selection when visible rows change (for example after paging or refreshing).
+  useEffect(() => {
+    setSelectedKeys((previous) => {
+      if (previous.size === 0) return previous;
+      const selectable = new Set(allVisibleRows.filter(isBulkSelectable).map((row) => row.rowKey));
+      let changed = false;
+      const next = new Set<string>();
+      for (const key of previous) {
+        if (selectable.has(key)) next.add(key);
+        else changed = true;
+      }
+      return changed ? next : previous;
+    });
+  }, [allVisibleRows]);
+
+  useEffect(() => {
+    if (
+      bulkFocusTarget.current === null
+      || bulkRefreshToken < bulkFocusTarget.current
+      || dialog !== null
+      || isFetching
+    ) {
+      return;
+    }
+    bulkFocusTarget.current = null;
+    (firstTableRef.current ?? headingRef.current)?.focus({ preventScroll: true });
+  }, [dialog, bulkRefreshToken, isFetching]);
+
+  const { selectionState: toolbarSelectionState } = useTableSelectionState({
+    data: allVisibleRows,
+    idKey: "rowKey",
+    getIsItemSelectable: isBulkSelectable,
+    selectedKeys,
+    setSelectedKeys,
+  });
+
+  const chosen = useMemo(
+    () => allVisibleRows.filter((row) => selectedKeys.has(row.rowKey)),
+    [allVisibleRows, selectedKeys],
+  );
+  const assignableChosen = useMemo(() => chosen.filter((row) => row.canAssignOwner === true), [chosen]);
+  const movableChosen = useMemo(() => chosen.filter((row) => row.canMoveDueDate === true), [chosen]);
+
+  const bulkMutation = useMutation({
+    mutationFn: ({ input, items, signal }: { input: BulkInput; items: QueueRow[]; signal: AbortSignal }) => {
+      const keys = items.map(bulkWorkItemKey);
+      const idempotencyKey = JSON.stringify([keys, input]);
+      if (requestIdRef.current?.key !== idempotencyKey) {
+        requestIdRef.current = { key: idempotencyKey, id: createRequestId() };
+      }
+      return input.kind === "assign"
+        ? bulkAssignWorkOwner(access, keys, input.ownerMemberId, input.reason, requestIdRef.current.id, signal)
+        : bulkMoveWorkDueDate(access, keys, input.dueOn, input.reason, requestIdRef.current.id, signal);
+    },
+    onSuccess: (outcome, { input, items }) => {
+      requestIdRef.current = null;
+      const token = ++nextBulkRefreshToken.current;
+      bulkFocusTarget.current = token;
+      setDialog(null);
+      setBulkError("");
+      setSelectedKeys(new Set());
+      const titleByKey = new Map(items.map((item) => [item.rowKey, rowTitle(item)]));
+      const skipped = outcome.skipped.map((entry) => ({
+        title: titleByKey.get(workItemKey(entry)) ?? kindLabels[entry.kind],
+        reason: entry.reason,
+      }));
+      setSkippedNotice(skipped.length > 0 ? { updatedCount: outcome.updated.length, skipped } : null);
+      if (outcome.updated.length > 0) {
+        toast.done(
+          input.kind === "assign"
+            ? `${itemCount(outcome.updated.length)} assigned.`
+            : `${itemCount(outcome.updated.length)} given a new due date.`,
+        );
+      }
+      void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access), refetchType: "none" });
+      void retry().finally(() => {
+        setBulkRefreshToken(token);
+      });
+    },
+    onError: (failure) => {
+      if (isAuthError(failure)) {
+        requestIdRef.current = null;
+        setDialog(null);
+        onAccessChange(failure);
+        return;
+      }
+      if (failure instanceof MyWorkScopeError) {
+        requestIdRef.current = null;
+        setDialog(null);
+        onAccessChange();
+        return;
+      }
+      if (failure instanceof ApiError && failure.status === 409 && failure.code === "request_id_reused") {
+        requestIdRef.current = null;
+      }
+      setBulkError(bulkFailureMessage(failure));
+    },
+  });
+
+  function commitSearch(next: {
+    scope: WorkScope;
+    kinds: readonly WorkKind[];
+    urgencies: readonly WorkGroupKey[];
+  }) {
+    const nextSearch = buildMyWorkViewSearch({
+      scope: canManageTeam ? next.scope : "mine",
+      kinds: next.kinds,
+      urgencies: next.urgencies,
+    });
+    if (onNavigateSearchRef.current) {
+      onNavigateSearchRef.current(nextSearch, { replace: true, settled: true });
+    } else {
+      setLocalSearch(nextSearch);
+    }
+  }
+
+  function changeScope(next: WorkScope) {
+    if (!canManageTeam || next === activeScope) return;
+    clearInteractionState();
+    commitSearch({ scope: next, kinds: selectedKinds, urgencies: selectedUrgencies });
+  }
+
+  function changeKinds(next: WorkKind[]) {
+    clearInteractionState();
+    commitSearch({ scope: activeScope, kinds: next, urgencies: selectedUrgencies });
+  }
+
+  function changeUrgencies(next: WorkGroupKey[]) {
+    setSelectedKeys(new Set());
+    commitSearch({ scope: activeScope, kinds: selectedKinds, urgencies: next });
+  }
+
+  function clearFilters() {
+    clearInteractionState();
+    commitSearch({ scope: activeScope, kinds: [], urgencies: [] });
+  }
+
+  function handleGroupPageChange(key: WorkGroupKey, page: number) {
+    setSelectedKeys(new Set());
+    goToGroupPage(key, page);
+  }
+
+  function openBulk(kind: "assign" | "due") {
+    const items = kind === "assign" ? assignableChosen : movableChosen;
+    if (items.length === 0) return;
+    setBulkError("");
+    setDialog({ kind, items, totalSelectedCount: chosen.length });
+  }
+
+  function closeBulkDialog() {
+    requestIdRef.current = null;
+    setDialog(null);
+    setBulkError("");
+  }
+
+  function submitBulk(input: BulkInput) {
+    if (!dialog || dialog.items.length === 0) return;
+    inflightRef.current?.abort();
+    const controller = new AbortController();
+    inflightRef.current = controller;
+    setBulkError("");
+    bulkMutation.mutate({
+      input,
+      items: dialog.items,
+      signal: withRequestTimeout(controller.signal),
+    });
+  }
+
+  const hasFilters = selectedKinds.length > 0 || selectedUrgencies.length > 0;
+
   if (status === "unavailable") {
     return (
-      <Page type="overview">
+      <Page type="overview" description={scopeDescription} headingRef={headingRef}>
         <Banner status="warning" role="alert" title="My work is not available in this workspace" />
       </Page>
     );
   }
-  if (!data) {
-    return status === "error" ? (
-      <Page type="overview">
+  if (!data && !hasLoaded && status === "loading") {
+    return <WorkspacePending view="my-work" />;
+  }
+  if (!data && !hasLoaded && status === "error" && !canManageTeam && !hasFilters) {
+    return (
+      <Page type="overview" description={scopeDescription} headingRef={headingRef}>
         <Banner
           status="error"
           role="alert"
           title="Could not load your work"
-          endContent={<Button label="Retry" onClick={retry} />}
+          endContent={<Button label="Retry" onClick={() => { void retry(); }} />}
         />
       </Page>
-    ) : (
-      <WorkspacePending view="my-work" />
     );
   }
 
-  const total = workTotal(data.groups);
-  const nextStep = emptyNextSteps[access.role];
-  const refreshBanner = status === "error" && loadedAt ? (
+  const total = data ? workTotal(data.groups) : 0;
+  const visibleTotal = data ? visibleGroupKeys.reduce((sum, key) => sum + data.groups[key].total, 0) : 0;
+  const showOwner = activeScope !== "mine";
+  const presentKinds = allVisibleRows.map((row) => row.kind);
+  const asked = data?.asked ?? (activeScope === "mine" ? (lastSessionAsked.current?.asked ?? []) : []);
+  const kindOptions = availableKindOptions(activeScope, asked, presentKinds, selectedKinds);
+  const showFilterBar = canManageTeam || total > 0 || hasFilters || (!data && kindOptions.length > 1);
+  const nextStep = activeScope === "mine" ? emptyNextSteps[access.role] : undefined;
+
+  const refreshBanner = data && status === "error" && loadedAt ? (
     <Banner
       status="warning"
       role="status"
       title="Your work could not be refreshed"
       description={<>Showing results loaded at <DateText value={loadedAt} withTime />.</>}
-      endContent={<Button label="Retry" onClick={retry} />}
+      endContent={<Button label="Retry" variant="secondary" onClick={() => { void retry(); }} />}
     />
   ) : null;
-  const summaryLine = total > 0 ? (
-    <Text type="supporting" color="secondary" hasTabularNumbers>
-      {total} {total === 1 ? "item" : "items"} · As of <DateText value={data.asOf} withTime />
-    </Text>
+
+  const skippedBanner = skippedNotice ? (
+    <Banner
+      status="warning"
+      role="status"
+      title={skippedNotice.updatedCount > 0
+        ? `${itemCount(skippedNotice.updatedCount)} updated, ${itemCount(skippedNotice.skipped.length)} skipped`
+        : skippedNotice.skipped.length === 1
+          ? "1 item left as it was"
+          : `${skippedNotice.skipped.length} items left as they were`}
+      description={skippedNotice.skipped.map(({ title, reason }) => `${title}: ${SKIP_REASONS[reason]}`).join(" ")}
+      isDismissable
+      onDismiss={() => setSkippedNotice(null)}
+    />
   ) : null;
-  const notice = refreshBanner || summaryLine ? (
-    <>
+
+  const notice = refreshBanner && skippedBanner ? (
+    <ContentStack>
       {refreshBanner}
-      {summaryLine}
-    </>
+      {skippedBanner}
+    </ContentStack>
+  ) : (refreshBanner ?? skippedBanner ?? undefined);
+
+  const selectionToolbar = canManageTeam && toolbarSelectionState.hasSelection ? (
+    <SelectionToolbarFrame aria-label="Bulk work item actions">
+      <TableSelectionToolbar
+        selection={toolbarSelectionState}
+        label="Selected work items"
+        clearLabel="Unselect all"
+        renderSelectionLabel={(count) => `${count} selected`}
+        startContent={narrow ? (
+          assignableChosen.length > 0 && movableChosen.length > 0 ? (
+            <>
+              <Button label="Assign owner" variant="secondary" onClick={() => openBulk("assign")} />
+              <MoreMenu
+                label="More actions for the selected items"
+                items={[{ label: "Move due date", onClick: () => openBulk("due") }]}
+              />
+            </>
+          ) : assignableChosen.length > 0 ? (
+            <Button label="Assign owner" variant="secondary" onClick={() => openBulk("assign")} />
+          ) : movableChosen.length > 0 ? (
+            <Button label="Move due date" variant="secondary" onClick={() => openBulk("due")} />
+          ) : undefined
+        ) : (
+          <>
+            <Button
+              label="Assign owner"
+              variant="secondary"
+              isDisabled={assignableChosen.length === 0}
+              onClick={() => openBulk("assign")}
+            />
+            <Button
+              label="Move due date"
+              variant="secondary"
+              isDisabled={movableChosen.length === 0}
+              onClick={() => openBulk("due")}
+            />
+          </>
+        )}
+      />
+    </SelectionToolbarFrame>
   ) : undefined;
+
+  const filterBarNode = showFilterBar ? (
+    <SelectionToolbarSlot
+      filterBar={(
+        <MyWorkFilterBar
+          canManageTeam={canManageTeam}
+          scope={activeScope}
+          onScopeChange={changeScope}
+          kindOptions={kindOptions}
+          selectedKinds={selectedKinds}
+          onKindsChange={changeKinds}
+          groups={data?.groups}
+          selectedUrgencies={selectedUrgencies}
+          onUrgenciesChange={changeUrgencies}
+          onClearFilters={clearFilters}
+          total={total}
+          visibleTotal={visibleTotal}
+          asOf={data?.asOf}
+          isLoaded={Boolean(data)}
+          hasFilters={hasFilters}
+        />
+      )}
+      selectionToolbar={!narrow ? selectionToolbar : undefined}
+    />
+  ) : undefined;
+
+  const emptyState = hasFilters ? (
+    <EmptyState
+      title="No items match"
+      description="Change or clear the filters to see more work."
+      headingLevel={2}
+      actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+    />
+  ) : activeScope === "no_owner" ? (
+    <EmptyState
+      title="Everything has an owner"
+      description="Open items missing an owner or assigned to someone who left the workspace appear here."
+      headingLevel={2}
+    />
+  ) : activeScope === "everyone" ? (
+    <EmptyState
+      title="No open work in this workspace"
+      description="Control reviews, evidence requests, remediations, checks, policies and vendor reviews appear here."
+      headingLevel={2}
+    />
+  ) : (
+    <EmptyState
+      title="Nothing is assigned to you"
+      description={askedDescription(data?.asked ?? [], access.role)}
+      headingLevel={2}
+      actions={nextStep && <Link href={views[nextStep.view].href} hasUnderline>{nextStep.label}</Link>}
+    />
+  );
+
+  const remediationTask = opened?.kind === "remediation_task" ? opened : null;
+  const assignDialog = dialog?.kind === "assign" ? dialog : null;
+  const dueDialog = dialog?.kind === "due" ? dialog : null;
   const overlays = (
     <>
-      <OverlayPresence value={opened?.kind === "remediation_task" ? opened : null}>
+      <OverlayPresence value={remediationTask}>
         {(activeItem) => (
           <RemediationTaskDrawer
             access={access}
             taskId={activeItem.id}
             onClose={() => setOpened(undefined)}
             onAccessError={onAccessError}
-            onFixed={(message) => { setOpened(undefined); toast.done(message); retry(); }}
+            onFixed={(message) => { setOpened(undefined); toast.done(message); void retry(); }}
           />
         )}
       </OverlayPresence>
-      <OverlayPresence value={opened?.kind === "evidence_request" && opened.parentId ? { id: opened.id, parentId: opened.parentId } : null}>
+      <OverlayPresence value={evidenceRequest}>
         {(activeItem) => (
           <RequestSubmissionDrawer
             access={access}
@@ -587,37 +882,101 @@ export default function MyWork({
             requestId={activeItem.id}
             onClose={() => setOpened(undefined)}
             onAccessError={onAccessError}
-            onSubmitted={(message) => { setOpened(undefined); toast.done(message); retry(); }}
+            onSubmitted={(message) => { setOpened(undefined); toast.done(message); void retry(); }}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={assignDialog}>
+        {(activeDialog) => (
+          <BulkAssignOwnerDialog
+            access={access}
+            items={activeDialog.items}
+            totalSelectedCount={activeDialog.totalSelectedCount}
+            busy={bulkMutation.isPending}
+            error={bulkError}
+            returnFocusFallbackRef={headingRef}
+            onCancel={closeBulkDialog}
+            onConfirm={({ ownerMemberId, reason }) => submitBulk({ kind: "assign", ownerMemberId, reason })}
+            onAuthFailure={onAccessError}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={dueDialog}>
+        {(activeDialog) => (
+          <BulkDueDateDialog
+            items={activeDialog.items}
+            totalSelectedCount={activeDialog.totalSelectedCount}
+            asOf={data?.asOf ?? ""}
+            busy={bulkMutation.isPending}
+            error={bulkError}
+            returnFocusFallbackRef={headingRef}
+            onCancel={closeBulkDialog}
+            onConfirm={({ dueOn, reason }) => submitBulk({ kind: "due", dueOn, reason })}
           />
         )}
       </OverlayPresence>
     </>
   );
+
+  const renderSection = (
+    { key, view }: { key: WorkGroupKey; view: GroupPageView },
+    index: number,
+    loaded: MyWorkData,
+  ) => (
+    <WorkGroupSection
+      key={key}
+      groupKey={key}
+      scope={activeScope}
+      view={view}
+      dueSoonDays={loaded.dueSoonDays}
+      asOf={loaded.asOf}
+      access={access}
+      showOwner={showOwner}
+      selectedKeys={canManageTeam ? selectedKeys : undefined}
+      onSelectedKeysChange={canManageTeam ? setSelectedKeys : undefined}
+      onPageChange={handleGroupPageChange}
+      onRetryPage={retryGroupPage}
+      onOpen={open}
+      tableRef={index === 0 ? firstTableRef : undefined}
+      isBusy={isFetching}
+    />
+  );
+
   return (
-    <Page type="overview" notice={notice} overlays={overlays}>
-      {total === 0 ? (
-        <EmptyState
-          title="Nothing is assigned to you"
-          description={askedDescription(data.asked, access.role)}
-          headingLevel={2}
-          actions={nextStep && <Link href={views[nextStep.view].href} hasUnderline>{nextStep.label}</Link>}
-        />
+    <Page
+      type="overview"
+      description={scopeDescription}
+      headingRef={headingRef}
+      toolbar={filterBarNode}
+      notice={notice}
+      overlays={overlays}
+      isBusy={isFetching}
+    >
+      {!data ? (
+        status === "error" ? (
+          <Banner
+            status="error"
+            role="alert"
+            title="Could not load your work"
+            endContent={<Button label="Retry" onClick={() => { void retry(); }} />}
+          />
+        ) : (
+          <RegionSkeleton label="Loading work queue" rows={5} />
+        )
+      ) : visibleViews.length === 0 ? (
+        emptyState
+      ) : narrow && selectionToolbar ? (
+        <ContentStack>
+          {visibleViews.map((entry, index) => (
+            <Fragment key={entry.key}>
+              {index > 0 && <Divider />}
+              {renderSection(entry, index, data)}
+            </Fragment>
+          ))}
+          {selectionToolbar}
+        </ContentStack>
       ) : (
-        workGroupKeys
-          .filter((key) => data.groups[key].total > 0)
-          .map((key) => (
-            <WorkGroupSection
-              key={key}
-              groupKey={key}
-              group={data.groups[key]}
-              dueSoonDays={data.dueSoonDays}
-              asOf={data.asOf}
-              access={access}
-              more={more[key]}
-              onMore={loadMore}
-              onOpen={open}
-            />
-          ))
+        visibleViews.map((entry, index) => renderSection(entry, index, data))
       )}
     </Page>
   );

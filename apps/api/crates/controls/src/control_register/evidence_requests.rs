@@ -20,7 +20,7 @@ use super::{
         require_dated_by_upload, stored_file_json, validate_metadata,
     },
     record_activity,
-    revisions::{current_revision, require_control},
+    revisions::{current_revision, require_control, require_own_control},
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -607,7 +607,7 @@ pub async fn detail(
         (status=201, description="Evidence requested for the selected control revision", body=EvidenceRequestResponse),
         (status=400, description="Invalid request, assignee or due date", body=ApiError),
         (status=401, description="Sign-in required", body=ApiError),
-        (status=403, description="Origin or actor binding refused", body=ApiError),
+        (status=403, description="Origin, actor binding or role refused", body=ApiError),
         (status=404, description="Control or assignee unavailable in this scope", body=ApiError),
         (status=409, description="Revision changed or request ID already used", body=ApiError),
         (status=422, description="The assignee's role may not be asked for evidence (evidence_request_assignee_role_not_allowed)", body=ApiError),
@@ -637,6 +637,7 @@ pub async fn create(
     }
     input.prompt = text(&input.prompt, limits::TEXT_MAX)?;
     require_control(&mut tx, &member, id, false).await?;
+    require_own_control(&mut tx, &member, id).await?;
     let (existing, eligible) = match issued_request(&mut tx, &member, id, &input.request_id).await?
     {
         Some(saved) => (Some(saved), Ok(())),
@@ -645,6 +646,7 @@ pub async fn create(
                 assignee_eligibility(&mut tx, &member.workspace_id, &input.assignee_member_id)
                     .await?;
             require_control(&mut tx, &member, id, true).await?;
+            require_own_control(&mut tx, &member, id).await?;
             (
                 issued_request(&mut tx, &member, id, &input.request_id).await?,
                 eligible,
