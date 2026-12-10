@@ -1,6 +1,4 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -12,7 +10,7 @@ import { ApiError, isAuthError } from "../shared/apiError";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, Page, PageHeaderMenu, Region } from "../ui/layout";
+import { ContentStack, Facts, Page, PageFailure, PageHeaderMenu, Region } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -217,8 +215,9 @@ export default function KnowBe4Connection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={KNOWBE4_MARK} actions={null}>
-        <Banner
-          status="warning"
+        <PageFailure
+          kind="denied"
+          announcement="status"
           title="The KnowBe4 connection is not available"
           description="Only an operator of this workspace can see the KnowBe4 connection."
         />
@@ -229,12 +228,12 @@ export default function KnowBe4Connection({ access }: {
   if (load.kind === "error") {
     return (
       <Page type="connection" mark={KNOWBE4_MARK} actions={null}>
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load the KnowBe4 connection</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load the KnowBe4 connection"
           description="The connection and the latest results could not be read. Try again."
-          endContent={<Button label="Retry" onClick={() => void query.refetch()} />}
+          onRetry={() => void query.refetch()}
         />
       </Page>
     );

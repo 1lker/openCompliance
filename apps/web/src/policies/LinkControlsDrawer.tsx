@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -10,6 +9,7 @@ import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { apiErrorCode } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { linkPolicyControls, listPolicyChoices, type PolicyControlLink } from "./linksTransport";
 import { invalidateLinkReads, policyLinkKeys, useLinkQuery } from "./queries";
@@ -116,12 +116,18 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
       onClose={onClose} onSubmit={() => void submit()} submitLabel="Link policy" isSubmitting={busy}
       disabledReason={missing || undefined} error={error || undefined}>
       {loadError && (
-        <Banner status="error" role="alert" title="Could not load controls."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void controls.refetch()} />} />
+        <PageFailure
+          kind="load"
+          title="Could not load controls."
+          onRetry={() => void controls.refetch()}
+        />
       )}
       {policies.status === "error" && (
-        <Banner status="error" role="alert" title="Could not load policies."
-          endContent={<Button label="Retry" variant="secondary" onClick={policies.refetch} />} />
+        <PageFailure
+          kind="load"
+          title="Could not load policies."
+          onRetry={policies.refetch}
+        />
       )}
       {!fixedPolicy && (
         <Selector label="Policy" options={policyOptions} value={policyId} onChange={(value) => setPolicyId(value ?? undefined)}

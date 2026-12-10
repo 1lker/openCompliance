@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -21,6 +20,7 @@ import {
   Facts,
   InlineRow,
   Page,
+  PageFailure,
   PageHeaderMenu,
   Region,
   Rows,
@@ -159,8 +159,7 @@ export function VendorRecord({
     }
     return (
       <Page type="record" title="Vendor" breadcrumbs={crumbs} overlays={overlays}>
-        <Banner status="error" role="alert" title="The vendor could not be loaded."
-          endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
+        <PageFailure kind="load" title="The vendor could not be loaded." onRetry={onRetry} />
       </Page>
     );
   }
@@ -272,8 +271,13 @@ export function VendorRecord({
   );
 
   const notice = state.status === "failed" ? (
-    <Banner status="error" role="alert" title="The vendor could not be refreshed." description="Showing the last loaded record."
-      endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
+    <PageFailure
+      kind="refresh"
+      announcement="alert"
+      title="The vendor could not be refreshed."
+      description="Showing the last loaded record."
+      onRetry={onRetry}
+    />
   ) : undefined;
 
   return (

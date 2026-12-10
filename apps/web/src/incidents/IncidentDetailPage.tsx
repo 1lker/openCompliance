@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -28,6 +27,7 @@ import {
   ItemLines,
   MachineText,
   Page,
+  PageFailure,
   PageHeaderMenu,
   Region,
   RegisterTable,
@@ -248,11 +248,10 @@ function TimelineTab({
     >
       <ContentStack>
         {cursors.length > 0 && pagedQuery.isError && (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Could not load older timeline entries."
-            endContent={<Button label="Retry" variant="secondary" onClick={pagedQuery.retry} />}
+            onRetry={pagedQuery.retry}
           />
         )}
         {cursors.length > 0 && pagedQuery.isLoading ? (
@@ -888,17 +887,22 @@ function ActivityTab({
     <Region title="Activity" meta="Newest first">
       <ContentStack>
         {query.isError && (
-          <Banner
-            status={page ? "warning" : "error"}
-            role="alert"
-            title={page ? "Activity could not be refreshed." : "Activity could not be loaded."}
-            description={page
-              ? (query.loadedAt
-                ? <>Showing events loaded at <DateText value={new Date(query.loadedAt).toISOString()} withTime />.</>
-                : "Showing the last loaded events.")
-              : undefined}
-            endContent={<Button label="Retry" variant="secondary" onClick={query.retry} />}
-          />
+          page ? (
+            <PageFailure
+              kind="refresh"
+              announcement="alert"
+              title="Activity could not be refreshed."
+              description={query.loadedAt ? undefined : "Showing the last loaded events."}
+              loadedAt={query.loadedAt || undefined}
+              onRetry={query.retry}
+            />
+          ) : (
+            <PageFailure
+              kind="load"
+              title="Activity could not be loaded."
+              onRetry={query.retry}
+            />
+          )
         )}
         {!page && query.isLoading ? (
           <RegionSkeleton label="Loading activity" rows={2} />
@@ -1035,11 +1039,10 @@ export default function IncidentDetailPage({
         <ContentStack>
           {crumbs}
           {detail.isError ? (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind="load"
               title="Could not load incident."
-              endContent={<Button label="Retry" variant="secondary" onClick={detail.retry} />}
+              onRetry={detail.retry}
             />
           ) : (
             <PageSkeleton kind="record" label="Loading incident" />
@@ -1113,14 +1116,13 @@ export default function IncidentDetailPage({
     || (!canManage && incident.engagements.some((pin) => pin.redactRestrictedFields));
 
   const notice = detail.isError ? (
-    <Banner
-      status="warning"
-      role="alert"
+    <PageFailure
+      kind="refresh"
+      announcement="alert"
       title="Incident could not be refreshed."
-      description={detail.loadedAt
-        ? <>Showing record loaded at <DateText value={new Date(detail.loadedAt).toISOString()} withTime />.</>
-        : "Showing the last loaded record."}
-      endContent={<Button label="Retry" variant="secondary" onClick={detail.retry} />}
+      description={detail.loadedAt ? undefined : "Showing the last loaded record."}
+      loadedAt={detail.loadedAt || undefined}
+      onRetry={detail.retry}
     />
   ) : recordRedacted ? (
     <ItemLines>

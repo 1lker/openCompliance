@@ -1,8 +1,6 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,7 +14,7 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { ContentStack, Facts, Page, PageHeaderMenu } from "../ui/layout";
+import { ContentStack, Facts, Page, PageFailure, PageHeaderMenu } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -191,11 +189,11 @@ export function DataSubjectRequestDetailPage({
         <ContentStack aria-busy={query.isLoading || undefined}>
           {crumbs}
           {query.isError ? (
-            <Banner
-              status="error"
-              role="alert"
-              title={<Heading level={2}>This data subject request could not be loaded.</Heading>}
-              endContent={<Button label="Retry" variant="secondary" onClick={() => void query.refetch()} />}
+            <PageFailure
+              kind="load"
+              headingLevel={2}
+              title="This data subject request could not be loaded."
+              onRetry={() => void query.refetch()}
             />
           ) : (
             <PageSkeleton kind="record" label="Loading data subject request" />
@@ -396,12 +394,12 @@ export function DataSubjectRequestDetailPage({
         />
       ) : undefined}
       notice={query.isError ? (
-        <Banner
-          status="warning"
-          role="status"
-          title={<Heading level={2}>This data subject request could not be refreshed.</Heading>}
+        <PageFailure
+          kind="refresh"
+          headingLevel={2}
+          title="This data subject request could not be refreshed."
           description="Showing the last loaded record."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void query.refetch()} />}
+          onRetry={() => void query.refetch()}
         />
       ) : undefined}
       facts={(

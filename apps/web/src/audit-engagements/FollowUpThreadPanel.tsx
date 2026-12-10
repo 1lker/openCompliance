@@ -4,7 +4,6 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { ListItem } from "@astryxdesign/core/List";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -13,8 +12,9 @@ import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError"
 import { withRequestTimeout } from "../shared/timeouts";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { useActionToast } from "../ui/feedback";
-import { Actions, ContentStack, InlineRow, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Region } from "../ui/Region";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { FeedbackKindText } from "./FeedbackKindText";
@@ -323,7 +323,7 @@ export function FollowUpThreadPanel({
       actions={<Button label="Close thread" variant="ghost" onClick={onClose} />}
     >
       <ContentStack>
-        {loading && <Spinner label="Loading follow-up thread" />}
+        {loading && <RegionSkeleton label="Loading follow-up thread" rows={3} />}
 
         {notFound && (
           <EmptyState
@@ -336,11 +336,10 @@ export function FollowUpThreadPanel({
         )}
 
         {error && (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title={error}
-            endContent={<Button label="Retry" onClick={refreshThread} />}
+            onRetry={refreshThread}
           />
         )}
 

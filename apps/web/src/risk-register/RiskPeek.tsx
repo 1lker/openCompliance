@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -8,7 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineFacts, MachineText, Rows } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, MachineText, PageFailure, Rows } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
@@ -92,11 +91,10 @@ export default function RiskPeek({
             description="It may not exist in this workspace."
           />
         ) : status === "error" ? (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Could not load this risk."
-            endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />}
+            onRetry={onRetry}
           />
         ) : (
           <PeekSkeleton label="Loading risk" />

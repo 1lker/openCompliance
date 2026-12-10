@@ -1045,3 +1045,32 @@ test("suppresses stale run failure notices and disconnected copy when no connect
   await expect(main.getByRole("status").filter({ hasText: /run again/i })).toBeVisible();
   await expect(main.getByText(/update the connection/i)).toHaveCount(0);
 });
+
+test("omits server environment variable names across connected mode, update drawer, and unreadable API key errors", async ({ page }) => {
+  await mockSession(page, operator);
+  const state = makeConnection({
+    health: "revoked",
+    latestRun: makeRun({ complete: false, failure: "key_unreadable" }),
+  });
+  await page.route(basePath, (route) => route.fulfill({ json: state }));
+  await page.route("**/api/connectors/jumpcloud/connect", (route) =>
+    route.fulfill({ status: 409, json: { error: "jumpcloud_api_key_unreadable" } }));
+
+  await page.goto("/jumpcloud");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("alert")).toBeVisible();
+  await expect(main).not.toContainText(/OPEN_COMPLIANCE_[A-Z0-9_]+/);
+  await expect(main).not.toContainText("key_unreadable");
+
+  await openActionsMenu(page);
+  await page.getByRole("menuitem", { name: "Update connection" }).click();
+  const drawer = page.getByRole("dialog", { name: "Update JumpCloud connection" });
+  await expect(drawer).toBeVisible();
+  await expect(drawer).not.toContainText(/OPEN_COMPLIANCE_[A-Z0-9_]+/);
+
+  await drawer.getByRole("button", { name: "Save connection" }).click();
+  const drawerAlert = drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])');
+  await expect(drawerAlert).toBeVisible();
+  await expect(drawer).not.toContainText(/OPEN_COMPLIANCE_[A-Z0-9_]+/);
+  await expect(drawer).not.toContainText("jumpcloud_api_key_unreadable");
+});

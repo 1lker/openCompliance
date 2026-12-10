@@ -1,8 +1,5 @@
-import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
-import { useIsNarrow } from "../breakpoints";
 import "../ui.css";
 
 export type FilterBarProps = {
@@ -17,45 +14,29 @@ export type FilterBarProps = {
 
 /**
  * Register filter row (LAYOUT-SPEC §1, §2 and §3, DESIGN 5.1):
- * `HStack gap={3} wrap="wrap"` holding search `TextInput`, `Selector`/`MultiSelector`s,
+ * horizontal flex row (`gap: var(--spacing-3)`) holding search `TextInput`, `Selector`/`MultiSelector`s,
  * `SegmentedControl`, and trailing count text ([T:table-page:915], [T:incident-console:582]).
- * Stacks cleanly below 640 px so inputs fill width without screens passing `width`.
+ * Keeps one stable DOM structure across the 640 px breakpoint and switches layout by CSS so typed text,
+ * focus, and open filter controls survive window resizes.
  */
 export function FilterBar({ label, count, endContent, children }: FilterBarProps) {
-  const narrow = useIsNarrow();
   const countNode = count !== undefined && count !== null && count !== false ? (
     typeof count === "string" || typeof count === "number"
       ? <Text type="supporting" color="secondary" role="status" hasTabularNumbers>{count}</Text>
       : count
   ) : null;
 
-  if (narrow) {
-    return (
-      <VStack gap={3} role={label ? "search" : undefined} aria-label={label} className="oc-filter-bar oc-filter-bar-narrow">
-        <VStack gap={2} className="oc-filter-bar-controls">
-          {children}
-        </VStack>
-        {(countNode || endContent) && (
-          <HStack gap={3} wrap="wrap" vAlign="center" justify="between">
-            {countNode}
-            {endContent}
-          </HStack>
-        )}
-      </VStack>
-    );
-  }
-
   return (
-    <HStack gap={3} wrap="wrap" vAlign="end" justify="between" role={label ? "search" : undefined} aria-label={label} className="oc-filter-bar">
-      <HStack gap={3} wrap="wrap" vAlign="end" className="oc-filter-bar-controls">
+    <div role={label ? "search" : undefined} aria-label={label} className="oc-filter-bar">
+      <div className="oc-filter-bar-controls">
         {children}
-      </HStack>
+      </div>
       {(countNode || endContent) && (
-        <HStack gap={3} wrap="wrap" vAlign="center" className="oc-filter-bar-end">
+        <div className="oc-filter-bar-end">
           {countNode}
           {endContent}
-        </HStack>
+        </div>
       )}
-    </HStack>
+    </div>
   );
 }

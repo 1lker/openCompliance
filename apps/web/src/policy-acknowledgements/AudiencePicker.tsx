@@ -1,11 +1,10 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MultiSelector, type MultiSelectorOptionData } from "@astryxdesign/core/MultiSelector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Token } from "@astryxdesign/core/Token";
 import { useMemo } from "react";
-import { Actions, ContentStack, TightStack, TokenList } from "../ui/layout";
+import { Actions, ContentStack, PageFailure, TightStack, TokenList } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { PolicyAudienceGroup, PolicyDirectoryPerson } from "./transport";
 import type { AudienceGroupSummary } from "./useAudienceGroupsPicker";
@@ -245,15 +244,10 @@ export default function AudiencePicker({
             }}
           />
           {groupsError && (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind="load"
               title={groupsError}
-              endContent={
-                onRetryGroups ? (
-                  <Button type="button" label="Retry" variant="secondary" onClick={onRetryGroups} />
-                ) : undefined
-              }
+              onRetry={onRetryGroups}
             />
           )}
           {groupsHasMore && onLoadMoreGroups && (
@@ -331,15 +325,10 @@ export default function AudiencePicker({
           }}
         />
         {peopleError && (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title={peopleError}
-            endContent={
-              onRetryPeople ? (
-                <Button type="button" label="Retry" variant="secondary" onClick={onRetryPeople} />
-              ) : undefined
-            }
+            onRetry={onRetryPeople}
           />
         )}
         {peopleHasMore && onLoadMorePeople && (

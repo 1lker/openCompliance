@@ -14,7 +14,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, DividerRows, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, InlineRow, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -127,8 +127,11 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
         )}
         {error && <Banner status="error" role="alert" title={error} />}
         {links.status === "error" && (
-          <Banner status="error" role="alert" title="Could not load the linked controls."
-            endContent={<Button label="Retry" variant="secondary" onClick={links.refetch} />} />
+          <PageFailure
+            kind="load"
+            title="Could not load the linked controls."
+            onRetry={links.refetch}
+          />
         )}
         {links.data && current.length === 0 && (
           <EmptyState title="Not linked to a control" headingLevel={3} isCompact

@@ -1,7 +1,5 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -9,8 +7,9 @@ import type { ManualEvidence } from "../controls/manualEvidenceTransport";
 import { sameMemberScope } from "../shared/access";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { ContentStack, Rows } from "../ui/layout";
+import { ContentStack, PageFailure, Rows } from "../ui/layout";
 import { Region } from "../ui/Region";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { pinnedManualEvidenceLabel } from "./helpers";
 import ManualEvidenceMetadata from "./ManualEvidenceMetadata";
 import { readAuditManualEvidence } from "./transport";
@@ -128,14 +127,13 @@ export default function PinnedManualEvidence({
             );
           })}
         </Rows>
-        {active?.result.kind === "loading" && <Spinner label="Loading pinned manual evidence" />}
+        {active?.result.kind === "loading" && <RegionSkeleton label="Loading pinned manual evidence" rows={2} />}
         {active?.result.kind === "ready" && <ManualEvidenceMetadata evidence={active.result.evidence} canDownload={access.role === "operator"} />}
         {active?.result.kind === "error" && (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title={active.result.message}
-            endContent={<Button label="Retry" variant="secondary" onClick={() => void inspect(active.selection, active.target)} />}
+            onRetry={() => void inspect(active.selection, active.target)}
           />
         )}
       </ContentStack>

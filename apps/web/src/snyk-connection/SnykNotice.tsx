@@ -1,9 +1,8 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import type { ReactNode } from "react";
 import { testRecordHref } from "../test-catalog/route";
-import { DateText } from "../ui/DateText";
+import { PageFailure } from "../ui/layout";
 import { views } from "../workspace-nav";
 import {
   MONITORED_RULE_ID,
@@ -112,14 +111,12 @@ export default function SnykNotice({ connection, refreshFailure }: {
 }) {
   if (refreshFailure) {
     return (
-      <Banner
-        status="warning"
-        role="status"
+      <PageFailure
+        kind="refresh"
         title="Snyk data could not be refreshed"
-        description={refreshFailure.loadedAt
-          ? <>Showing results loaded at <DateText value={refreshFailure.loadedAt} withTime />.</>
-          : "Try again."}
-        endContent={<Button label="Retry" onClick={refreshFailure.retry} />}
+        loadedAt={refreshFailure.loadedAt ?? undefined}
+        description={refreshFailure.loadedAt ? undefined : "Try again."}
+        onRetry={refreshFailure.retry}
       />
     );
   }

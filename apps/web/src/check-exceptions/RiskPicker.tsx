@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Selector } from "@astryxdesign/core/Selector";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -6,7 +5,7 @@ import type { WorkspaceAccess } from "../api";
 import { listRisks } from "../risk-register/transport";
 import { type ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { Actions, TightStack } from "../ui/layout";
+import { Actions, PageFailure, TightStack } from "../ui/layout";
 
 export type RiskChoice = { id: string; title: string };
 
@@ -59,8 +58,11 @@ export default function RiskPicker({ access, value, disabled, onChange, onAccess
         options={options} value={value?.id ?? NO_RISK} isDisabled={disabled || status === "loading"}
         isOptional onChange={(id) => onChange(risks.find((risk) => risk.id === id))} />
       {status === "error" && (
-        <Banner status="error" role="alert" title="Could not load risks."
-          endContent={<Button type="button" label="Retry" variant="secondary" onClick={() => void load(null)} />} />
+        <PageFailure
+          kind="load"
+          title="Could not load risks."
+          onRetry={() => void load(null)}
+        />
       )}
       {status === "ready" && nextBefore !== null && (
         <Actions>

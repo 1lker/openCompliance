@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -8,7 +7,7 @@ import type { WorkspaceAccess } from "../api";
 import type { Control } from "../controls/transport";
 import { ApiError } from "../shared/apiError";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
-import { Facts, MachineText } from "../ui/layout";
+import { Facts, MachineText, PageFailure } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -138,19 +137,17 @@ function ConfirmSuggestionDialog({
         <RegionSkeleton label="Loading workspace controls" rows={2} />
       )}
       {controls.state.kind === "authorization" && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Workspace controls are unavailable for your current session."
-          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       )}
       {controls.state.kind === "error" && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load workspace controls."
-          endContent={<Button label="Retry" variant="secondary" onClick={controls.refetch} />}
+          onRetry={controls.refetch}
         />
       )}
       {controls.state.kind === "empty" && (

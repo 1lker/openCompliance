@@ -17,6 +17,7 @@ export const API_LIMITS = {
   bodyLimit: 32768,
   bodyLimit64k: 65536,
   bodyLimit256k: 262144,
+  bodyLimit2m: 2097152,
   bodyLimit3m: 3145728,
 } as const satisfies components["schemas"]["ApiLimits"];
 
@@ -45,8 +46,12 @@ export const BODY_LIMIT = API_LIMITS.bodyLimit;
 export const BODY_LIMIT_64K = API_LIMITS.bodyLimit64k;
 /** Request body limit (256 KiB) for long-form document writes (`x-api-limits.bodyLimit256k`). */
 export const BODY_LIMIT_256K = API_LIMITS.bodyLimit256k;
+/** Request body limit (2 MiB) for custom framework pack and default control/change CSV imports (`x-api-limits.bodyLimit2m`). */
+export const BODY_LIMIT_2M = API_LIMITS.bodyLimit2m;
 /** Request body limit (3 MiB) for applicability statement snapshots (`x-api-limits.bodyLimit3m`). */
 export const BODY_LIMIT_3M = API_LIMITS.bodyLimit3m;
+/** Default control and change CSV import byte limit (`x-api-limits.bodyLimit2m`, `limits::BODY_LIMIT_2M`). */
+export const CONTROL_IMPORT_MAX_BYTES = BODY_LIMIT_2M;
 
 // --- OpenAPI schema property `maxLength` / `maxItems` limits (`apps/web/openapi.json`) ---
 
@@ -73,8 +78,6 @@ export const SCANNER_NAME_MAX = SCOPE_NAME_MAX;
 export const PROWLER_MAX_REPORT_BYTES = BODY_LIMIT_256K;
 /** Evidence object / workspace Prowler scan import / statement export byte limit (`apps/api/crates/core/src/evidence_store.rs` `MAX_OBJECT_BYTES = 8 * 1024 * 1024`). */
 export const EVIDENCE_OBJECT_MAX_BYTES = 8 * 1024 * 1024;
-/** Default control and change CSV import byte limit (`apps/api/crates/controls/src/control_register/starter_controls/import.rs` `DEFAULT_BODY_LIMIT = 2 * 1024 * 1024`). */
-export const CONTROL_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
 /** Google Directory portable export byte limit (`apps/api/crates/google-workspace/src/google_workspace/portable.rs` `MAX_BYTES = 64 * 1024`). */
 export const GOOGLE_EXPORT_MAX_BYTES = BODY_LIMIT_64K;
 /** Shorter connector/statement rationale text limit, in characters (`apps/api/crates/github/src/github_repositories.rs:395` & `apps/api/crates/bitbucket/src/bitbucket/constants.rs:124` `MAX_REASON_CHARS = 1000`, `apps/api/crates/controls/src/control_register/applicability_statements.rs:108`). */

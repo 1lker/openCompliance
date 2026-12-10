@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -49,6 +48,7 @@ import {
   InlineRow,
   MachineText,
   Page,
+  PageFailure,
   Region,
   RegisterTable,
   SplitView,
@@ -410,8 +410,12 @@ export default function GapView({ access, pack, requirement, missing, period, se
     }
     return gaps.status === "error" ? (
       <Page type="register">
-        <Banner status="error" role="alert" title={<Heading level={2}>Could not load requirements.</Heading>}
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void gaps.load()} />} />
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load requirements."
+          onRetry={() => void gaps.load()}
+        />
       </Page>
     ) : <WorkspacePending view="frameworks" />;
   }
@@ -466,13 +470,16 @@ export default function GapView({ access, pack, requirement, missing, period, se
   );
 
   const staleBanner = (staleRequirements || staleReadiness) ? (
-    <Banner status="warning"
-      title={<Heading level={2}>{`Could not refresh ${[staleRequirements && "requirements", staleReadiness && "readiness"].filter(Boolean).join(" and ")}.`}</Heading>}
+    <PageFailure
+      kind="refresh"
+      headingLevel={2}
+      title={`Could not refresh ${[staleRequirements && "requirements", staleReadiness && "readiness"].filter(Boolean).join(" and ")}.`}
       description={<>Showing {staleWhen}.</>}
-      endContent={<Button label="Retry" variant="secondary" onClick={() => {
+      onRetry={() => {
         if (staleRequirements) void gaps.load();
         if (staleReadiness) void readiness.refetch();
-      }} />} />
+      }}
+    />
   ) : undefined;
 
   const summaryFacts = [

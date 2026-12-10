@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
@@ -10,7 +9,7 @@ import type { WorkspaceAccess } from "../api";
 import type { ApiError } from "../shared/apiError";
 import { useIsCompact, useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, DividerRows, InlineRow, Page, Region } from "../ui/layout";
+import { ContentStack, DividerRows, InlineRow, Page, PageFailure, Region } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { views } from "../workspace-nav";
@@ -145,9 +144,13 @@ export default function ConnectorInventory({ access, onAccessChange }: {
   if (vm.status === "unavailable") {
     return (
       <Page type="register">
-        <Banner status="warning" role="alert" title={<Heading level={2}>Connectors unavailable</Heading>}
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          title="Connectors unavailable"
           description="Could not confirm operator access to this workspace. Ask an operator of this workspace for access."
-          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+        />
       </Page>
     );
   }
@@ -159,8 +162,11 @@ export default function ConnectorInventory({ access, onAccessChange }: {
   if (!vm.connectors) {
     return (
       <Page type="register">
-        <Banner status="error" role="alert" title="Connectors could not be loaded."
-          endContent={<Button label="Retry" variant="secondary" onClick={retry} />} />
+        <PageFailure
+          kind="load"
+          title="Connectors could not be loaded."
+          onRetry={retry}
+        />
       </Page>
     );
   }
@@ -168,11 +174,14 @@ export default function ConnectorInventory({ access, onAccessChange }: {
   const notice = (vm.status === "error" || unreadOwn.length > 0 || error) ? (
     <ContentStack>
       {(vm.status === "error" || unreadOwn.length > 0) && (
-        <Banner status="error" role="alert" title="The latest connector state could not be loaded."
+        <PageFailure
+          kind="load"
+          title="The latest connector state could not be loaded."
           description={unreadOwn.length > 0
             ? `${new Intl.ListFormat("en").format(unreadOwn.map((provider) => providerDisplay[provider].label))} could not be read.`
             : undefined}
-          endContent={<Button label="Retry" variant="secondary" onClick={retry} />} />
+          onRetry={retry}
+        />
       )}
       {error && <Banner status="error" role="alert" title={error} />}
     </ContentStack>

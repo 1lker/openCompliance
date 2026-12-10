@@ -19,6 +19,7 @@ import {
   Facts,
   MachineText,
   Page,
+  PageFailure,
   PageHeaderMenu,
   Region,
   Rows,
@@ -74,12 +75,11 @@ function PageNotice({
 }) {
   if (refreshFailure) {
     return (
-      <Banner
-        status="warning"
-        role="status"
+      <PageFailure
+        kind="refresh"
         title="Bitbucket Cloud data could not be refreshed"
-        description={<>Showing results loaded at <DateText value={refreshFailure.loadedAt} withTime />.</>}
-        endContent={<Button label="Retry" onClick={refreshFailure.retry} />}
+        loadedAt={refreshFailure.loadedAt}
+        onRetry={refreshFailure.retry}
       />
     );
   }
@@ -318,12 +318,12 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
   if (load.kind === "error") {
     return (
       <Page type="connection" mark={BITBUCKET_MARK} actions={null}>
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load the Bitbucket Cloud connection</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load the Bitbucket Cloud connection"
           description="The connection and the latest result could not be read. Try again."
-          endContent={<Button label="Retry" onClick={refreshAll} />}
+          onRetry={refreshAll}
         />
       </Page>
     );

@@ -1,7 +1,5 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -19,6 +17,7 @@ import {
   FilterBar,
   InlineFacts,
   ItemLines,
+  PageFailure,
   Region,
   RegisterTable,
   TightStack,
@@ -331,12 +330,12 @@ export function LegalHoldsTab({
 
   if (unavailable) {
     return (
-      <Banner
-        status="warning"
-        role="alert"
-        title={<Heading level={2}>Legal holds unavailable</Heading>}
+      <PageFailure
+        kind="denied"
+        headingLevel={2}
+        title="Legal holds unavailable"
         description="Could not confirm access to legal holds in this workspace."
-        endContent={onAccessChange
+        action={onAccessChange
           ? <Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />
           : undefined}
       />
@@ -379,12 +378,13 @@ export function LegalHoldsTab({
       </FilterBar>
 
       {holdsQuery.isError && (
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load legal holds</Heading>}
+        <PageFailure
+          kind={holds.length > 0 ? "refresh" : "load"}
+          announcement="alert"
+          headingLevel={2}
+          title="Could not load legal holds"
           description={holds.length > 0 ? "Showing the last loaded holds." : "Try loading legal holds again."}
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void holdsQuery.refetch()} />}
+          onRetry={() => void holdsQuery.refetch()}
         />
       )}
 

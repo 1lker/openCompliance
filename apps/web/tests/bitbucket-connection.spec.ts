@@ -921,3 +921,40 @@ for (const member of [reviewer, participant, controlOwner, complianceManager]) {
     expect(bitbucketCalls).toBe(0);
   });
 }
+
+test("omits server environment variable names across connected mode and connect or verify workspace drawers", async ({ page }) => {
+  await mockSession(page, administrator);
+  await mockEmergencyRule(page, administrator);
+
+  let current = makeConnectionView(administrator, {
+    connection: null,
+    repositories: [],
+    notCovered: [],
+    latestRun: null,
+    health: "not_configured",
+  });
+  await page.route(BITBUCKET_PATH, (route) => route.fulfill({ json: current }));
+
+  await page.goto("/bitbucket");
+  const main = page.getByRole("main");
+  await expect(page.getByRole("button", { name: "Connect workspace" })).toBeVisible();
+  await expect(main).not.toContainText(/OPEN_COMPLIANCE_[A-Z0-9_]+/);
+
+  await page.getByRole("button", { name: "Connect workspace" }).click();
+  const connectDrawer = page.getByRole("dialog", { name: "Connect Bitbucket Cloud workspace" });
+  await expect(connectDrawer).toBeVisible();
+  await expect(connectDrawer).not.toContainText(/OPEN_COMPLIANCE_[A-Z0-9_]+/);
+  await connectDrawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(connectDrawer).toBeHidden();
+
+  current = makeConnectionView(administrator);
+  await page.reload();
+  await expect(main.getByRole("region", { name: "Connection" })).toBeVisible();
+  await expect(main).not.toContainText(/OPEN_COMPLIANCE_[A-Z0-9_]+/);
+
+  await page.getByRole("button", { name: "Bitbucket Cloud connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Verify or update workspace" }).click();
+  const verifyDrawer = page.getByRole("dialog", { name: "Verify or update Bitbucket Cloud workspace" });
+  await expect(verifyDrawer).toBeVisible();
+  await expect(verifyDrawer).not.toContainText(/OPEN_COMPLIANCE_[A-Z0-9_]+/);
+});

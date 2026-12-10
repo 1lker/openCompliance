@@ -174,15 +174,6 @@ export default function Gallery() {
               inSetupCheck={false}
             />
           </Specimen>
-          <Specimen id="not-set-up-deprecated-level" label="Deprecated headingLevel={4}">
-            <NotSetUp
-              capability="Scheduled collection"
-              consequence="Scheduled collections without a browser cannot run yet."
-              access={operatorAccess}
-              headingLevel={4}
-              inSetupCheck={false}
-            />
-          </Specimen>
         </Group>
 
         <Group id="gallery-regions" title="Regions">

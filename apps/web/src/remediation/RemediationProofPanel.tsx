@@ -10,7 +10,7 @@ import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import type { MemberViewer } from "../people/useMemberPeople";
 import { formatDateTime } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineRow, TightStack, TileGrid } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineRow, PageFailure, TightStack, TileGrid } from "../ui/layout";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { truncateMiddle } from "../ui/truncate";
 import { CheckTimestamp, evidenceHref } from "../WorkspaceOverview";
@@ -215,15 +215,15 @@ export function RemediationProofPanel({
       </TileGrid>
 
       {showRunsErrorBanner && (
-        <Banner
-          status="error"
-          role={announceRunsError ? "alert" : undefined}
+        <PageFailure
+          kind="load"
+          announcement={announceRunsError ? "alert" : "status"}
           title={
             runsFetchError === "timeout"
               ? "Scheduled run lookup timed out."
               : "Could not load scheduled runs."
           }
-          endContent={
+          action={
             onRetryRuns ? (
               <Button
                 label="Retry"

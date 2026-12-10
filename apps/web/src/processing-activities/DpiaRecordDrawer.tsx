@@ -1,5 +1,4 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
@@ -9,6 +8,7 @@ import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { useActionToast } from "../ui/feedback";
+import { PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import {
@@ -376,20 +376,12 @@ export function DpiaRecordDrawer({
             description="It may not exist in this workspace or may have been removed from view."
           />
         ) : detailQuery.isError ? (
-          <Banner
-            status="error"
-            role="alert"
-            collapsible={false}
+          <PageFailure
+            kind="load"
             title="Could not load the current DPIA record."
             description="Try again before recording or updating the DPIA."
-            endContent={(
-              <Button
-                label="Retry"
-                variant="secondary"
-                isLoading={detailQuery.isFetching}
-                onClick={detailQuery.refetch}
-              />
-            )}
+            isRetrying={detailQuery.isFetching}
+            onRetry={detailQuery.refetch}
           />
         ) : (
           <RegionSkeleton label="Loading DPIA record" rows={4} />
@@ -397,20 +389,13 @@ export function DpiaRecordDrawer({
       ) : (
         <>
           {needsDetail && detailQuery.isError && (
-            <Banner
-              status="error"
-              role="alert"
-              collapsible={false}
+            <PageFailure
+              kind="refresh"
+              announcement="alert"
               title="Could not refresh the current DPIA record."
               description="Showing the last loaded DPIA."
-              endContent={(
-                <Button
-                  label="Retry"
-                  variant="secondary"
-                  isLoading={detailQuery.isFetching}
-                  onClick={detailQuery.refetch}
-                />
-              )}
+              isRetrying={detailQuery.isFetching}
+              onRetry={detailQuery.refetch}
             />
           )}
 

@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
@@ -16,7 +15,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateField, toDateValue } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
-import { Actions, ContentStack, DividerRow, DividerRows, Facts, InlineRow, TightStack } from "../ui/layout";
+import { Actions, ContentStack, DividerRow, DividerRows, Facts, InlineRow, PageFailure, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -438,20 +437,21 @@ export function VendorQuestionnaireDrawer({
           description="It may not exist, or it may not be shared with you."
         />
       ) : vm.phase === "failed" || !vm.data ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="The review questionnaire could not be loaded."
-          endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={vm.retry} />}
+          isRetrying={vm.isFetching}
+          onRetry={vm.retry}
         />
       ) : (
         <ContentStack aria-busy={vm.isUpdating}>
           {vm.refreshFailed && (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind="refresh"
+              announcement="alert"
               title="Conditional questions could not be updated."
-              endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={vm.retry} />}
+              isRetrying={vm.isFetching}
+              onRetry={vm.retry}
             />
           )}
           {showHighTierNote && (
