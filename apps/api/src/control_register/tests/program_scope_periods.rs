@@ -871,3 +871,764 @@ async fn the_same_day_retirement_migration_fixes_a_stored_entry_and_runs_twice()
     })
     .await;
 }
+
+/// Correcting a scope entry's first in-scope day keeps the previous day and written reason on the
+/// entry and in Activity, enforces permissions/validation/idempotency/bounds, and updates every
+/// reader (engagements, control assignments, scoped readiness, needs-attention, and coverage).
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn correcting_scope_entry_first_day_keeps_history_records_activity_and_updates_every_reader()
+{
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester).await;
+    let participant = sign_in(&pool, &app, &workspace, "participant", Role::Participant).await;
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
+    let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    let today: chrono::NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let today_iso = today.to_string();
+
+    // 1. Entry recorded today (default inScopeFrom = today) cannot be named on a 2025 SOC 2 Type II
+    //    engagement until its first in-scope day is corrected.
+    let create_payload = json!({
+        "workspaceId": workspace,
+        "memberId": "operator",
+        "requestId": "payments-api",
+        "kind": "system",
+        "name": "Payments API",
+        "description": "Core payment service."
+    });
+    let (status, created) = call(
+        &app,
+        PROGRAM_SCOPE,
+        Some(&operator),
+        Some(create_payload.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let entry = created["entry"]["id"].as_str().unwrap().to_owned();
+    let first_period_id = created["entry"]["latestPeriodId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(created["entry"]["inScopeFrom"], today_iso);
+    let detail_path = format!("{PROGRAM_SCOPE}/{entry}");
+    let first_day_path = format!("{detail_path}/first-day");
+
+    // Seed one control + manual evidence in 2025-03-01 so an engagement has a valid selection.
+    let (status, control) = call(
+        &app,
+        CONTROLS,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "eng-control",
+            "title": "Change control",
+            "objective": "Approve production changes.",
+            "scope": "Payments API",
+            "ownerMemberId": "operator",
+            "applicability": "applicable",
+            "nextReviewOn": "2027-06-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{control}");
+    let control_id = control["control"]["id"].as_str().unwrap().to_owned();
+    let (status, evidence) = call(
+        &app,
+        &format!("{CONTROLS}/{control_id}/manual-evidence"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "fy25-manual",
+            "expectedRevision": 1,
+            "title": "FY25 change log",
+            "documentReference": "fy25-changes.pdf",
+            "documentDigest": format!("sha256:{}", "a".repeat(64)),
+            "evidenceOn": "2025-03-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{evidence}");
+    let evidence_id = evidence["evidence"]["id"].as_str().unwrap().to_owned();
+
+    let engagement_body = |request_id: &str| {
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": request_id,
+            "title": "FY25 SOC 2 Type II",
+            "assuranceType": "soc2_type2",
+            "periodFrom": "2025-01-01",
+            "periodUntil": "2025-07-01",
+            "accessStartsOn": "2025-01-01",
+            "accessEndsOn": "2999-12-31",
+            "reviewerMemberId": "reviewer",
+            "selections": [],
+            "manualEvidenceSelections": [{"controlId": control_id, "manualEvidenceId": evidence_id}],
+            "scopeEntryIds": [entry]
+        })
+    };
+    let (status, refused) = call(
+        &app,
+        "/api/audit-engagements",
+        Some(&operator),
+        Some(engagement_body("eng-before-correction")),
+    )
+    .await;
+    assert_eq!(
+        (status, refused["error"].as_str()),
+        (StatusCode::CONFLICT, Some("scope_entry_not_in_scope")),
+        "{refused}"
+    );
+
+    // 2. Permissions, cross-workspace isolation (byte-identical 404), and session binding.
+    let base_correction = json!({
+        "workspaceId": workspace,
+        "memberId": "operator",
+        "requestId": "fix-fy25",
+        "periodId": first_period_id,
+        "expectedInScopeFrom": today_iso,
+        "inScopeFrom": "2025-01-01",
+        "reason": "  System entered scope at FY25 start; recorded late.  "
+    });
+    for (cookie, member, ws, expected) in [
+        (&reviewer, "reviewer", &workspace, &wrong_role),
+        (&tester, "tester", &workspace, &wrong_role),
+        (&participant, "participant", &workspace, &wrong_role),
+        (&foreign, "operator", &foreign_workspace, &hidden),
+    ] {
+        let mut denied = base_correction.clone();
+        denied["memberId"] = json!(member);
+        denied["workspaceId"] = json!(ws);
+        assert_eq!(
+            call(&app, &first_day_path, Some(cookie), Some(denied)).await,
+            *expected
+        );
+    }
+    let mut missing_entry = base_correction.clone();
+    missing_entry["requestId"] = json!("missing-entry");
+    assert_eq!(
+        call(
+            &app,
+            &format!("{PROGRAM_SCOPE}/999999999/first-day"),
+            Some(&operator),
+            Some(missing_entry)
+        )
+        .await,
+        hidden
+    );
+    let mut foreign_ws_body = base_correction.clone();
+    foreign_ws_body["workspaceId"] = json!(foreign_workspace);
+    assert_eq!(
+        call(
+            &app,
+            &first_day_path,
+            Some(&operator),
+            Some(foreign_ws_body)
+        )
+        .await,
+        hidden
+    );
+    let mut wrong_member = base_correction.clone();
+    wrong_member["memberId"] = json!("other-operator");
+    assert_eq!(
+        call(&app, &first_day_path, Some(&operator), Some(wrong_member)).await,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error":"session_binding_mismatch"})
+        )
+    );
+
+    // 3. Validation: blank reason, > TEXT_MAX reason, and same-day no-op.
+    let mut blank = base_correction.clone();
+    blank["reason"] = json!("   ");
+    assert_eq!(
+        call(&app, &first_day_path, Some(&operator), Some(blank)).await,
+        (StatusCode::BAD_REQUEST, json!({"error":"reason_required"}))
+    );
+    let mut too_long = base_correction.clone();
+    too_long["reason"] = json!("a".repeat(TEXT_MAX + 1));
+    assert_eq!(
+        call(&app, &first_day_path, Some(&operator), Some(too_long)).await,
+        (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
+    );
+    let mut unchanged = base_correction.clone();
+    unchanged["inScopeFrom"] = json!(today_iso);
+    assert_eq!(
+        call(&app, &first_day_path, Some(&operator), Some(unchanged)).await,
+        (
+            StatusCode::BAD_REQUEST,
+            json!({"error":"in_scope_from_unchanged"})
+        )
+    );
+
+    // 4. Correct first day earlier (today -> 2025-01-01): 201 Created, replay 200 OK (no dup rows),
+    //    requestId reuse 409, stale expectedInScopeFrom 409, and original create replay still 200.
+    let (status, corrected) = call(
+        &app,
+        &first_day_path,
+        Some(&operator),
+        Some(base_correction.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{corrected}");
+    assert_eq!(corrected["entry"]["inScopeFrom"], "2025-01-01");
+    assert_eq!(corrected["entry"]["status"], "active");
+
+    let (status, replayed) = call(
+        &app,
+        &first_day_path,
+        Some(&operator),
+        Some(base_correction.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed, corrected);
+
+    let correction_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM program_scope_first_day_corrections
+         WHERE workspace_id = $1 AND scope_entry_id = $2::bigint",
+    )
+    .bind(&workspace)
+    .bind(&entry)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(correction_count, 1);
+    let event_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND kind = 'scope_entry_first_day_corrected'
+           AND scope_entry_id = $2::bigint",
+    )
+    .bind(&workspace)
+    .bind(&entry)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(event_count, 1);
+
+    let mut reused = base_correction.clone();
+    reused["reason"] = json!("Different reason.");
+    assert_eq!(
+        call(&app, &first_day_path, Some(&operator), Some(reused)).await,
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
+    );
+    let mut stale = base_correction.clone();
+    stale["requestId"] = json!("fix-stale");
+    stale["inScopeFrom"] = json!("2024-12-01");
+    assert_eq!(
+        call(&app, &first_day_path, Some(&operator), Some(stale)).await,
+        (StatusCode::CONFLICT, json!({"error":"period_changed"}))
+    );
+
+    // Original creation replay stays 200 OK even after the first day was corrected.
+    let (status, create_replay) =
+        call(&app, PROGRAM_SCOPE, Some(&operator), Some(create_payload)).await;
+    assert_eq!(status, StatusCode::OK, "{create_replay}");
+    assert_eq!(create_replay["entry"]["id"], entry.as_str());
+    assert_eq!(create_replay["entry"]["inScopeFrom"], "2025-01-01");
+
+    // 5. Audit engagement reader: 2025 engagement now accepts the entry, open engagement updates
+    //    live when corrected again, and completed engagement freezes its snapshot.
+    let (status, engagement) = call(
+        &app,
+        "/api/audit-engagements",
+        Some(&operator),
+        Some(engagement_body("eng-after-correction")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let eng_id = engagement["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        engagement["scopeEntries"][0]["inScope"],
+        json!([{"inScopeFrom": "2025-01-01", "retiredOn": null}])
+    );
+
+    // Move first day forward to 2025-03-01 while engagement is open: open engagement reflects it live.
+    let (status, moved_forward) = call(
+        &app,
+        &first_day_path,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "fix-fy25-march",
+            "periodId": first_period_id,
+            "expectedInScopeFrom": "2025-01-01",
+            "inScopeFrom": "2025-03-01",
+            "reason": "Production launch was 1 March 2025."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{moved_forward}");
+    let (status, open_eng) = call(
+        &app,
+        &format!("/api/audit-engagements/{eng_id}"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{open_eng}");
+    assert_eq!(
+        open_eng["engagement"]["scopeEntries"][0]["inScope"],
+        json!([{"inScopeFrom": "2025-03-01", "retiredOn": null}])
+    );
+
+    // Complete engagement -> freezes 2025-03-01; subsequent correction to 2025-02-01 updates the
+    // register without altering the completed engagement's frozen scope dates.
+    let (status, completed) = call(
+        &app,
+        &format!("/api/audit-engagements/{eng_id}/complete"),
+        Some(&operator),
+        Some(json!({"workspaceId": workspace, "memberId": "operator"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{completed}");
+    let (status, third_fix) = call(
+        &app,
+        &first_day_path,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "fix-fy25-feb",
+            "periodId": first_period_id,
+            "expectedInScopeFrom": "2025-03-01",
+            "inScopeFrom": "2025-02-01",
+            "reason": "Staging cutover completed 1 February 2025."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{third_fix}");
+    let (status, closed_eng) = call(
+        &app,
+        &format!("/api/audit-engagements/{eng_id}"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{closed_eng}");
+    assert_eq!(
+        closed_eng["engagement"]["scopeEntries"][0]["inScope"],
+        json!([{"inScopeFrom": "2025-03-01", "retiredOn": null}])
+    );
+
+    // Scope detail shows firstPeriod and all 3 corrections newest-first with previous dates & reasons.
+    let (status, detail) = call(&app, &detail_path, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["firstPeriod"]["id"], first_period_id.as_str());
+    assert_eq!(detail["firstPeriod"]["inScopeFrom"], "2025-02-01");
+    let corrections = detail["firstDayCorrections"].as_array().unwrap();
+    assert_eq!(corrections.len(), 3, "{detail}");
+    assert_eq!(corrections[0]["previousInScopeFrom"], "2025-03-01");
+    assert_eq!(corrections[0]["inScopeFrom"], "2025-02-01");
+    assert_eq!(
+        corrections[0]["reason"],
+        "Staging cutover completed 1 February 2025."
+    );
+    assert_eq!(corrections[1]["previousInScopeFrom"], "2025-01-01");
+    assert_eq!(corrections[1]["inScopeFrom"], "2025-03-01");
+    assert_eq!(corrections[2]["previousInScopeFrom"], today_iso);
+    assert_eq!(corrections[2]["inScopeFrom"], "2025-01-01");
+    assert_eq!(
+        corrections[2]["reason"],
+        "System entered scope at FY25 start; recorded late."
+    );
+
+    // 6. Control assignment, scoped readiness, needs-attention, and moving forward into the future.
+    let future_day = today + chrono::Days::new(30);
+    let past_day = today - chrono::Days::new(10);
+    let (pending_entry, pending_period, pending_created) = recorded(
+        &app,
+        &operator,
+        &workspace,
+        "analytics-db",
+        future_day,
+        None,
+    )
+    .await;
+    assert_eq!(pending_created["status"], "pending");
+    let (status, gap_ctl) = call(
+        &app,
+        CONTROLS,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "analytics-ctl",
+            "title": "Database encryption",
+            "objective": "Encrypt analytics database at rest.",
+            "scope": "Analytics",
+            "ownerMemberId": "operator",
+            "applicability": "applicable",
+            "nextReviewOn": "2027-06-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{gap_ctl}");
+    let gap_ctl_id = gap_ctl["control"]["id"].as_str().unwrap().to_owned();
+    let link_body = json!({
+        "workspaceId": workspace,
+        "memberId": "operator",
+        "expectedRevision": 1,
+        "scopeEntryId": pending_entry
+    });
+    assert_eq!(
+        call(
+            &app,
+            &format!("{CONTROLS}/{gap_ctl_id}/scope-links"),
+            Some(&operator),
+            Some(link_body.clone()),
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"scope_entry_not_in_scope"})
+        )
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("/api/workspace/readiness/control-evidence?scopeEntryId={pending_entry}"),
+            Some(&operator),
+            None,
+        )
+        .await,
+        hidden
+    );
+
+    // Move pending entry earlier -> active: control assignment, readiness, and needs-attention see it.
+    let pending_first_day = format!("{PROGRAM_SCOPE}/{pending_entry}/first-day");
+    let (status, activated) = call(
+        &app,
+        &pending_first_day,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "activate-analytics",
+            "periodId": pending_period,
+            "expectedInScopeFrom": future_day,
+            "inScopeFrom": past_day,
+            "reason": "Database went live earlier than scheduled."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{activated}");
+    assert_eq!(activated["entry"]["status"], "active");
+    assert_eq!(
+        call(
+            &app,
+            &format!("{CONTROLS}/{gap_ctl_id}/scope-links"),
+            Some(&operator),
+            Some(link_body),
+        )
+        .await
+        .0,
+        StatusCode::CREATED
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("/api/workspace/readiness/control-evidence?scopeEntryId={pending_entry}"),
+            Some(&operator),
+            None,
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert!(scope_gaps(&app, &operator).await.contains(&gap_ctl_id));
+
+    // Move forward to future again -> pending: readiness 404, out of needs-attention, new link 409.
+    let (status, back_to_pending) = call(
+        &app,
+        &pending_first_day,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "defer-analytics",
+            "periodId": pending_period,
+            "expectedInScopeFrom": past_day,
+            "inScopeFrom": future_day,
+            "reason": "Cutover pushed back to next month."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{back_to_pending}");
+    assert_eq!(back_to_pending["entry"]["status"], "pending");
+    assert_eq!(
+        call(
+            &app,
+            &format!("/api/workspace/readiness/control-evidence?scopeEntryId={pending_entry}"),
+            Some(&operator),
+            None,
+        )
+        .await,
+        hidden
+    );
+    assert!(!scope_gaps(&app, &operator).await.contains(&gap_ctl_id));
+    assert_eq!(
+        call(
+            &app,
+            &format!("{CONTROLS}/{control_id}/scope-links"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "expectedRevision": 1,
+                "scopeEntryId": pending_entry
+            })),
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"scope_entry_not_in_scope"})
+        )
+    );
+
+    // 7. Multi-period entry: first period retired on 2026-06-01, second period starts 2026-10-01.
+    //    Only period 1 may be corrected, and never past its retirement day; period 2 stays intact.
+    let june_1 = chrono::NaiveDate::from_ymd_opt(2026, 6, 1).unwrap();
+    let (multi_id, multi_p1, _) = recorded(
+        &app,
+        &operator,
+        &workspace,
+        "warehouse",
+        june_1,
+        Some(june_1),
+    )
+    .await;
+    let (status, reentered) = call(
+        &app,
+        &format!("{PROGRAM_SCOPE}/{multi_id}/periods"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "warehouse-reenter",
+            "expectedPeriodId": multi_p1,
+            "inScopeFrom": "2026-10-01",
+            "reason": "Warehouse reopened."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reentered}");
+    let multi_p2 = reentered["entry"]["latestPeriodId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let multi_first_day = format!("{PROGRAM_SCOPE}/{multi_id}/first-day");
+
+    // Passing period 2 ID is refused with 409 period_changed.
+    assert_eq!(
+        call(
+            &app,
+            &multi_first_day,
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": "wrong-period",
+                "periodId": multi_p2,
+                "expectedInScopeFrom": "2026-10-01",
+                "inScopeFrom": "2026-09-01",
+                "reason": "Attempt to alter later period."
+            })),
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"period_changed"}))
+    );
+    // Moving period 1 past its retirement day (2026-06-02 > 2026-06-01) -> 400 in_scope_from_after_retirement.
+    assert_eq!(
+        call(
+            &app,
+            &multi_first_day,
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": "after-retire",
+                "periodId": multi_p1,
+                "expectedInScopeFrom": "2026-06-01",
+                "inScopeFrom": "2026-06-02",
+                "reason": "Past retirement."
+            })),
+        )
+        .await,
+        (
+            StatusCode::BAD_REQUEST,
+            json!({"error":"in_scope_from_after_retirement"})
+        )
+    );
+    // Correcting period 1 earlier (2026-06-01 -> 2026-01-01) succeeds without touching period 2 or retirement.
+    let (status, multi_fixed) = call(
+        &app,
+        &multi_first_day,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "fix-warehouse-p1",
+            "periodId": multi_p1,
+            "expectedInScopeFrom": "2026-06-01",
+            "inScopeFrom": "2026-01-01",
+            "reason": "Warehouse was already operating from 1 January 2026."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{multi_fixed}");
+    assert_eq!(multi_fixed["entry"]["latestPeriodId"], multi_p2.as_str());
+    assert_eq!(multi_fixed["entry"]["inScopeFrom"], "2026-10-01");
+    assert!(in_scope(&app, &operator, &multi_id, "2026-01-01", "2026-05-31").await);
+    assert!(!in_scope(&app, &operator, &multi_id, "2026-06-01", "2026-09-30").await);
+    assert!(in_scope(&app, &operator, &multi_id, "2026-10-01", "2026-10-31").await);
+    let (status, multi_detail) = call(
+        &app,
+        &format!("{PROGRAM_SCOPE}/{multi_id}"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{multi_detail}");
+    assert_eq!(multi_detail["firstPeriod"]["id"], multi_p1.as_str());
+    assert_eq!(multi_detail["firstPeriod"]["inScopeFrom"], "2026-01-01");
+    assert_eq!(multi_detail["firstPeriod"]["retiredOn"], "2026-06-01");
+    // Replaying the original creation with its original explicit inScopeFrom (2026-06-01) stays 200 OK.
+    let (status, multi_create_replay) = call(
+        &app,
+        PROGRAM_SCOPE,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "warehouse",
+            "kind": "system",
+            "name": "warehouse",
+            "description": "Fixture.",
+            "inScopeFrom": "2026-06-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{multi_create_replay}");
+    assert_eq!(multi_create_replay["entry"]["id"], multi_id.as_str());
+
+    // 8. Workspace Activity: recordType=scope_entry, kind, text search (reason & entry name), and CSV export.
+    let (status, by_record) = call(
+        &app,
+        &format!("/api/workspace/activity?recordType=scope_entry&recordId={entry}"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_record}");
+    let record_events = by_record["events"].as_array().unwrap();
+    assert_eq!(record_events.len(), 3, "{by_record}");
+    assert_eq!(record_events[0]["kind"], "scope_entry_first_day_corrected");
+    assert_eq!(record_events[0]["scopeEntryId"], entry.as_str());
+    assert_eq!(record_events[0]["scopeEntryName"], "Payments API");
+    assert_eq!(record_events[0]["previousInScopeFrom"], "2025-03-01");
+    assert_eq!(record_events[0]["inScopeFrom"], "2025-02-01");
+    assert_eq!(
+        record_events[0]["scopeFirstDayReason"],
+        "Staging cutover completed 1 February 2025."
+    );
+
+    let (status, by_kind) = call(
+        &app,
+        "/api/workspace/activity?kind=scope_entry_first_day_corrected",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_kind}");
+    assert_eq!(by_kind["events"].as_array().unwrap().len(), 6, "{by_kind}");
+
+    let (status, by_reason) = call(
+        &app,
+        "/api/workspace/activity?q=cutover",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_reason}");
+    assert!(
+        by_reason["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|ev| ev["scopeEntryId"] == entry.as_str()
+                && ev["kind"] == "scope_entry_first_day_corrected"),
+        "{by_reason}"
+    );
+
+    let (status, by_name) = call(
+        &app,
+        "/api/workspace/activity?q=Payments",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_name}");
+    assert!(
+        by_name["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|ev| ev["scopeEntryId"] == entry.as_str()
+                && ev["kind"] == "scope_entry_first_day_corrected"),
+        "{by_name}"
+    );
+
+    let csv_response = app
+        .clone()
+        .oneshot(
+            Request::get(format!(
+                "/api/workspace/activity/export?format=csv&recordType=scope_entry&recordId={entry}"
+            ))
+            .header(header::COOKIE, &operator)
+            .body(Body::empty())
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(csv_response.status(), StatusCode::OK);
+    let csv_bytes = to_bytes(csv_response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let csv = String::from_utf8(csv_bytes.to_vec()).unwrap();
+    assert!(csv.contains("Scope entry first day corrected"), "{csv}");
+    assert!(
+        csv.contains(&format!(",scope_entry,{entry},Payments API,")),
+        "{csv}"
+    );
+    assert!(
+        csv.contains("In scope from 2025-03-01, now 2025-02-01; Reason: Staging cutover completed 1 February 2025."),
+        "{csv}"
+    );
+}

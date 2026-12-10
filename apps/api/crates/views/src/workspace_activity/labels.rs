@@ -639,6 +639,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("audit_record_access_denied", "Audit record access refused"),
     ("dsr_erasure_executed", "DSR erasure executed"),
     (
+        "scope_entry_first_day_corrected",
+        "Scope entry first day corrected",
+    ),
+    (
         "people_joins_screening_imported",
         "Pre-employment screening import recorded",
     ),
@@ -734,7 +738,7 @@ mod tests {
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
         let migration =
-            include_str!("../../../../migrations/0182_people_joins_and_screening.sql");
+            include_str!("../../../../migrations/0183_people_joins_and_screening.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");
