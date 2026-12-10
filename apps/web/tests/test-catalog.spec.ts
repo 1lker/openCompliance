@@ -1,6 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
-import { CONNECTOR_SETUP_GUIDE_URL } from "../src/connector-coverage/display";
 import type { components } from "../src/generated/schema";
 import type { PeopleJoinsStatus } from "../src/people-joins/transport";
 import { scanAccessibility } from "./support/accessibility";
@@ -857,7 +856,7 @@ test("pages a test record's runs forward and backward, scopes paging errors to t
 });
 
 test("a people-joins test shows API setupNote and setup guide links for admins, and makes zero /api/people-joins requests for reviewer, non-admin operator, and demo sessions", async ({ page }) => {
-  const peopleJoinsGuideHref = `${CONNECTOR_SETUP_GUIDE_URL}#people-joins-setup`;
+  const peopleJoinsGuideHref = "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#people-joins-setup";
   const setupNote = "No direct pre-employment screening connector exists until a vendor confirms a read-only credential.";
   const peopleJoinsDisabled: Entry = {
     ruleId: "people-joins-background-check-before-start",

@@ -2620,14 +2620,14 @@ async fn bitbucket_single_hr_complete_and_incomplete_origin_main_parity() {
             .unwrap();
             let receipt: bb_rules::RunReceipt =
                 serde_json::from_value(receipt_json).expect("decode Bitbucket RunReceipt");
+            let (check_id, record) = fetch_single_record(&pool, &workspace, rule.id).await;
             let replayed = receipt.replay().expect("Bitbucket RunReceipt replays");
             assert!(
-                replayed.iter().any(|v| v.rule_version == rule.version),
-                "replayed Bitbucket receipt must include {}",
-                rule.version
+                replayed.iter().any(|v| v.check_id == check_id),
+                "replayed Bitbucket receipt must reproduce persisted check_id {check_id}"
             );
 
-            fetch_single_record(&pool, &workspace, rule.id).await
+            (check_id, record)
         }
     };
 
