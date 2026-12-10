@@ -994,89 +994,31 @@ async fn privileged_access_partial_page_throttled_zero_instances_replicated_and_
     assert_replays(&check, Outcome::Failed);
     assert_eq!(check.collection().coverage.state(), CoverageState::Partial);
 
-    // 4. Multi-Region replicated instance deduplication: same instance_arn in EU and US.
+    // 4. Multi-Region replicated instance deduplication: same instance_arn in EU (alphabetically
+    //    first, secondary replica) and US (PrimaryRegion). Reads must route to US only and skip EU.
     let mut replicated = healthy();
+    let mut replica = active_instance();
+    replica.regions.push(IdentityCenterInstanceRegion {
+        region_name: EU.to_owned(),
+        is_primary_region: false,
+        status: Some("ACTIVE".to_owned()),
+    });
     replicated
         .sso_instances
-        .insert((EU.to_owned(), None), page(vec![active_instance()]));
-    // Move the instance data to EU (sorted first) so US skips re-reading the duplicate ARN!
-    for (key, value) in replicated.sso_permission_sets.clone() {
-        if key.0 == US {
-            replicated
-                .sso_permission_sets
-                .insert((EU.to_owned(), key.1, key.2), value);
-        }
-    }
-    for (key, value) in replicated.sso_permission_set.clone() {
-        if key.0 == US {
-            replicated
-                .sso_permission_set
-                .insert((EU.to_owned(), key.1, key.2), value);
-        }
-    }
-    for (key, value) in replicated.sso_managed_policies.clone() {
-        if key.0 == US {
-            replicated
-                .sso_managed_policies
-                .insert((EU.to_owned(), key.1, key.2, key.3), value);
-        }
-    }
-    for (key, value) in replicated.sso_inline_policy.clone() {
-        if key.0 == US {
-            replicated
-                .sso_inline_policy
-                .insert((EU.to_owned(), key.1, key.2), value);
-        }
-    }
-    for (key, value) in replicated.sso_customer_managed_policy_refs.clone() {
-        if key.0 == US {
-            replicated
-                .sso_customer_managed_policy_refs
-                .insert((EU.to_owned(), key.1, key.2, key.3), value);
-        }
-    }
-    for (key, value) in replicated.sso_provisioned_accounts.clone() {
-        if key.0 == US {
-            replicated
-                .sso_provisioned_accounts
-                .insert((EU.to_owned(), key.1, key.2, key.3), value);
-        }
-    }
-    for (key, value) in replicated.sso_account_assignments.clone() {
-        if key.0 == US {
-            replicated
-                .sso_account_assignments
-                .insert((EU.to_owned(), key.1, key.2, key.3, key.4), value);
-        }
-    }
-    for (key, value) in replicated.identity_store_users.clone() {
-        if key.0 == US {
-            replicated
-                .identity_store_users
-                .insert((EU.to_owned(), key.1, key.2), value);
-        }
-    }
-    for (key, value) in replicated.identity_store_groups.clone() {
-        if key.0 == US {
-            replicated
-                .identity_store_groups
-                .insert((EU.to_owned(), key.1, key.2), value);
-        }
-    }
-    for (key, value) in replicated.identity_store_group_memberships.clone() {
-        if key.0 == US {
-            replicated
-                .identity_store_group_memberships
-                .insert((EU.to_owned(), key.1, key.2, key.3), value);
-        }
-    }
-    // Remove US sub-calls to prove US did NOT re-read the replicated instance.
+        .insert((US.to_owned(), None), page(vec![replica.clone()]));
     replicated
-        .sso_permission_sets
-        .remove(&(US.to_owned(), INSTANCE_ARN.to_owned(), None));
-    replicated
-        .identity_store_users
-        .remove(&(US.to_owned(), IDENTITY_STORE_ID.to_owned(), None));
+        .sso_instances
+        .insert((EU.to_owned(), None), page(vec![replica]));
+    // Inject errors in EU to prove the secondary replica Region is never queried for permission
+    // sets or Identity Store users.
+    replicated.sso_permission_sets.insert(
+        (EU.to_owned(), INSTANCE_ARN.to_owned(), None),
+        Err(CallError::Unavailable),
+    );
+    replicated.identity_store_users.insert(
+        (EU.to_owned(), IDENTITY_STORE_ID.to_owned(), None),
+        Err(CallError::Unavailable),
+    );
     let (eval, check) = run_rule(
         &replicated,
         rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
@@ -1085,7 +1027,7 @@ async fn privileged_access_partial_page_throttled_zero_instances_replicated_and_
     )
     .await;
     assert_replays(&check, Outcome::Passed);
-    assert!(details(&eval).contains("already inspected in another Region"));
+    assert!(details(&eval).contains("was inspected in its primary Region."));
 }
 
 #[tokio::test]
