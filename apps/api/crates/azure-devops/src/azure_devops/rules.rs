@@ -31,7 +31,7 @@ use crate::{
         portable::{self, Judge, Judged},
         settle,
     },
-    hr_roster::{self, MatchKey, Roster, Status as HrStatus},
+    hr_roster::{self, MatchKey, Recorded, Status as HrStatus},
     test_settings::{self, Kind, Parameter, RuleParameters, Settings},
 };
 
@@ -1473,13 +1473,29 @@ fn judge_collection_admins(input: &Judged<'_>) -> Option<Outcome> {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HrUserMatch {
-    ActivePerson { person_id: String },
-    NotStartedPerson { person_id: String },
-    Leaver { person_id: String },
-    OtherStatus { person_id: String },
+    ActivePerson { person_id: String, source: String },
+    NotStartedPerson { person_id: String, source: String },
+    Leaver { person_id: String, source: String },
+    OtherStatus { person_id: String, source: String },
+    ConflictingHr { work_email: String },
     Ambiguous,
     Unmatched,
     NoIdentifier,
+}
+
+fn is_zero(value: &usize) -> bool {
+    *value == 0
+}
+
+/// Non-serialized HR roster context passed alongside [`JudgedUsersLinked`] to emit per-person
+/// source provenance, incomplete-roster details, and multi-HR conflict observations.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct HrUsersLinkedContext {
+    pub findings: Vec<(String, String, Option<String>)>,
+    pub matched_people: Vec<(String, String, String)>,
+    pub conflicts: Vec<hr_roster::PersonConflict>,
+    pub source_label: Option<String>,
+    pub incomplete_detail: Option<String>,
 }
 
 /// Compact representation of an unmatched active Azure DevOps user whose verdict depends on
@@ -1510,6 +1526,10 @@ pub struct JudgedUsersLinked {
     pub hr_roster_empty: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hr_conflicting_providers: Vec<Provider>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub hr_roster_conflict_count: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub hr_conflict_user_count: usize,
     pub leaver_count: usize,
     pub ambiguous_count: usize,
     pub other_status_count: usize,
@@ -1534,7 +1554,7 @@ pub(crate) fn user_is_active(status: Option<&str>) -> bool {
     )
 }
 
-fn match_user_to_roster(user: &UserEntitlement, roster: &Roster) -> HrUserMatch {
+fn match_user_to_roster(user: &UserEntitlement, recorded: &Recorded) -> HrUserMatch {
     let mut keys: Vec<String> = Vec::new();
     for raw in [user.mail_address.as_deref(), user.principal_name.as_deref()] {
         if let Some(val) = raw
@@ -1549,8 +1569,25 @@ fn match_user_to_roster(user: &UserEntitlement, roster: &Roster) -> HrUserMatch 
         return HrUserMatch::NoIdentifier;
     }
 
+    // Check whether any identifier hits `roster.conflicts` before returning a Leaver (Failed) so
+    // an aliased user whose mail_address conflicts and whose principal_name hits a Leaver yields
+    // ConflictingHr (InsufficientEvidence) rather than false Failed.
     for candidate in &keys {
-        let mut matched: Vec<&hr_roster::Person> = roster
+        if recorded
+            .roster
+            .conflicts
+            .iter()
+            .any(|conflict| conflict.work_email.trim().to_ascii_lowercase() == *candidate)
+        {
+            return HrUserMatch::ConflictingHr {
+                work_email: candidate.clone(),
+            };
+        }
+    }
+
+    for candidate in &keys {
+        let mut matched: Vec<&hr_roster::Person> = recorded
+            .roster
             .people
             .iter()
             .filter(|person| person.key(MatchKey::WorkEmail).as_deref() == Some(candidate.as_str()))
@@ -1564,21 +1601,27 @@ fn match_user_to_roster(user: &UserEntitlement, roster: &Roster) -> HrUserMatch 
             return HrUserMatch::Ambiguous;
         }
         let person = matched[0];
+        let source = person.source_label(recorded.provider);
         return match person.status {
             HrStatus::Active => HrUserMatch::ActivePerson {
                 person_id: person.id.clone(),
+                source,
             },
             HrStatus::NotStarted => HrUserMatch::NotStartedPerson {
                 person_id: person.id.clone(),
+                source,
             },
             HrStatus::Leaver => HrUserMatch::Leaver {
                 person_id: person.id.clone(),
+                source,
             },
             HrStatus::Other => HrUserMatch::OtherStatus {
                 person_id: person.id.clone(),
+                source,
             },
         };
     }
+
     HrUserMatch::Unmatched
 }
 
@@ -1591,25 +1634,57 @@ fn user_label(principal_name: Option<&str>, mail_address: Option<&str>, id: &str
 }
 
 /// Joins Azure DevOps user entitlements with the workspace's latest HR people roster (if any),
-/// returning compact [`JudgedUsersLinked`] plus per-user observation findings (leavers, ambiguous,
-/// unmapped status).
+/// returning compact [`JudgedUsersLinked`] plus per-user observation context (leavers, conflicts,
+/// ambiguous, unmapped status, and per-person source provenance).
 pub(crate) fn build_judged_users_linked<'a>(
     entitlements_complete: bool,
     reported_total: Option<usize>,
     users: &[UserEntitlement],
     hr: impl Into<hr_roster::LatestRef<'a>>,
-) -> (JudgedUsersLinked, Vec<(String, String)>) {
+) -> (JudgedUsersLinked, HrUsersLinkedContext) {
     let hr = hr.into();
     let single_hr = hr.single();
-    let (hr_source, hr_roster_complete, hr_roster_empty, hr_conflicting_providers) = match hr {
-        hr_roster::LatestRef::One(recorded) => (
-            Some(recorded.provider.as_str().to_owned()),
-            recorded.roster.complete,
-            recorded.roster.people.is_empty(),
+    let is_multi_hr = single_hr.is_some_and(|recorded| !recorded.roster.sources.is_empty());
+    let (
+        hr_source,
+        hr_roster_complete,
+        hr_roster_empty,
+        hr_conflicting_providers,
+        hr_roster_conflict_count,
+        conflicts,
+        source_label,
+        incomplete_detail,
+    ) = match hr {
+        hr_roster::LatestRef::One(recorded) => {
+            let roster_complete = recorded.roster.complete;
+            let roster_conflicts = if roster_complete {
+                recorded.roster.conflicts.clone()
+            } else {
+                Vec::new()
+            };
+            (
+                Some(recorded.source_slugs()),
+                roster_complete,
+                recorded.roster.people.is_empty() && recorded.roster.conflicts.is_empty(),
+                Vec::new(),
+                roster_conflicts.len(),
+                roster_conflicts,
+                is_multi_hr.then(|| recorded.source_label()),
+                (!roster_complete && is_multi_hr)
+                    .then(|| hr_roster::incomplete_roster_detail(recorded)),
+            )
+        }
+        hr_roster::LatestRef::None => (None, false, true, Vec::new(), 0, Vec::new(), None, None),
+        hr_roster::LatestRef::Multiple(providers) => (
+            None,
+            false,
+            true,
+            providers.to_vec(),
+            0,
             Vec::new(),
+            None,
+            None,
         ),
-        hr_roster::LatestRef::None => (None, false, true, Vec::new()),
-        hr_roster::LatestRef::Multiple(providers) => (None, false, true, providers.to_vec()),
     };
 
     let mut active_count: usize = 0;
@@ -1617,8 +1692,10 @@ pub(crate) fn build_judged_users_linked<'a>(
     let mut leaver_count: usize = 0;
     let mut ambiguous_count: usize = 0;
     let mut other_status_count: usize = 0;
+    let mut hr_conflict_user_count: usize = 0;
     let mut unmatched_users = Vec::new();
     let mut hr_findings = Vec::new();
+    let mut matched_people = Vec::new();
 
     for user in users {
         if !user_is_active(user.access_level_status.as_deref()) {
@@ -1626,9 +1703,7 @@ pub(crate) fn build_judged_users_linked<'a>(
         }
         active_count = active_count.saturating_add(1);
         let hr_match = match single_hr {
-            Some(recorded) if recorded.roster.complete => {
-                match_user_to_roster(user, &recorded.roster)
-            }
+            Some(recorded) if recorded.roster.complete => match_user_to_roster(user, recorded),
             _ => HrUserMatch::Unmatched,
         };
         let label = user_label(
@@ -1637,14 +1712,56 @@ pub(crate) fn build_judged_users_linked<'a>(
             &user.id,
         );
         match hr_match {
-            HrUserMatch::ActivePerson { .. } | HrUserMatch::NotStartedPerson { .. } => {
+            HrUserMatch::ActivePerson { person_id, source } => {
                 matched_current_count = matched_current_count.saturating_add(1);
+                if is_multi_hr {
+                    matched_people.push((
+                        label,
+                        format!(
+                            "active Azure DevOps user matches current HR person ({person_id}, from {source})"
+                        ),
+                        source,
+                    ));
+                }
             }
-            HrUserMatch::Leaver { person_id } => {
+            HrUserMatch::NotStartedPerson { person_id, source } => {
+                matched_current_count = matched_current_count.saturating_add(1);
+                if is_multi_hr {
+                    matched_people.push((
+                        label,
+                        format!(
+                            "active Azure DevOps user matches not-started HR person ({person_id}, from {source})"
+                        ),
+                        source,
+                    ));
+                }
+            }
+            HrUserMatch::Leaver { person_id, source } => {
                 leaver_count = leaver_count.saturating_add(1);
+                if is_multi_hr {
+                    hr_findings.push((
+                        label,
+                        format!(
+                            "active Azure DevOps user matches HR leaver ({person_id}, from {source})"
+                        ),
+                        Some(source),
+                    ));
+                } else {
+                    hr_findings.push((
+                        label,
+                        format!("active Azure DevOps user matches HR leaver ({person_id})"),
+                        None,
+                    ));
+                }
+            }
+            HrUserMatch::ConflictingHr { work_email } => {
+                hr_conflict_user_count = hr_conflict_user_count.saturating_add(1);
                 hr_findings.push((
                     label,
-                    format!("active Azure DevOps user matches HR leaver ({person_id})"),
+                    format!(
+                        "matches conflicting HR records for {work_email} across connected HR sources"
+                    ),
+                    source_label.clone(),
                 ));
             }
             HrUserMatch::Ambiguous => {
@@ -1652,14 +1769,26 @@ pub(crate) fn build_judged_users_linked<'a>(
                 hr_findings.push((
                     label,
                     "matches more than one person on the HR roster".to_owned(),
+                    source_label.clone(),
                 ));
             }
-            HrUserMatch::OtherStatus { person_id } => {
+            HrUserMatch::OtherStatus { person_id, source } => {
                 other_status_count = other_status_count.saturating_add(1);
-                hr_findings.push((
-                    label,
-                    format!("HR person ({person_id}) has an unmapped employment status"),
-                ));
+                if is_multi_hr {
+                    hr_findings.push((
+                        label,
+                        format!(
+                            "HR person ({person_id}, from {source}) has an unmapped employment status"
+                        ),
+                        Some(source),
+                    ));
+                } else {
+                    hr_findings.push((
+                        label,
+                        format!("HR person ({person_id}) has an unmapped employment status"),
+                        None,
+                    ));
+                }
             }
             HrUserMatch::Unmatched | HrUserMatch::NoIdentifier => {
                 unmatched_users.push(CompactUnmatchedUser {
@@ -1683,6 +1812,8 @@ pub(crate) fn build_judged_users_linked<'a>(
             hr_roster_complete,
             hr_roster_empty,
             hr_conflicting_providers,
+            hr_roster_conflict_count,
+            hr_conflict_user_count,
             leaver_count,
             ambiguous_count,
             other_status_count,
@@ -1691,7 +1822,13 @@ pub(crate) fn build_judged_users_linked<'a>(
             omitted_unmatched_failed_count: 0,
             omitted_unmatched_insufficient_count: 0,
         },
-        hr_findings,
+        HrUsersLinkedContext {
+            findings: hr_findings,
+            matched_people,
+            conflicts,
+            source_label,
+            incomplete_detail,
+        },
     )
 }
 
@@ -1719,11 +1856,15 @@ pub fn evaluate_users_linked(
         .checked_add(judged.leaver_count)?
         .checked_add(judged.ambiguous_count)?
         .checked_add(judged.other_status_count)?
+        .checked_add(judged.hr_conflict_user_count)?
         .checked_add(judged.unmatched_users.len())?
         .checked_add(judged.omitted_approved_service_count)?
         .checked_add(judged.omitted_unmatched_failed_count)?
         .checked_add(judged.omitted_unmatched_insufficient_count)?;
     if accounted_active != judged.active_count {
+        return None;
+    }
+    if judged.hr_conflict_user_count > 0 && judged.hr_roster_conflict_count == 0 {
         return None;
     }
 
@@ -1761,7 +1902,9 @@ pub fn evaluate_users_linked(
                 .to_owned(),
         ));
     }
-    if !judged.hr_roster_complete || judged.hr_roster_empty {
+    if !judged.hr_roster_complete
+        || (judged.hr_roster_empty && judged.hr_roster_conflict_count == 0)
+    {
         return Some((
             Outcome::InsufficientEvidence,
             Vec::new(),
@@ -1774,9 +1917,10 @@ pub fn evaluate_users_linked(
     let mut failed_count = judged
         .leaver_count
         .checked_add(judged.omitted_unmatched_failed_count)?;
-    let mut insufficient_count = judged
+    let mut undecided_users = judged
         .ambiguous_count
         .checked_add(judged.other_status_count)?
+        .checked_add(judged.hr_conflict_user_count)?
         .checked_add(judged.omitted_unmatched_insufficient_count)?;
 
     for user in &judged.unmatched_users {
@@ -1799,7 +1943,7 @@ pub fn evaluate_users_linked(
                     .to_owned(),
             ));
         } else {
-            insufficient_count = insufficient_count.checked_add(1)?;
+            undecided_users = undecided_users.checked_add(1)?;
             unmatched_findings.push((
                 label,
                 "unmatched active user; approved_service_identities list is not configured"
@@ -1810,15 +1954,22 @@ pub fn evaluate_users_linked(
 
     let outcome = if failed_count > 0 {
         Outcome::Failed
-    } else if insufficient_count > 0 {
+    } else if undecided_users > 0 || judged.hr_roster_conflict_count > 0 {
         Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
     };
-    let detail = format!(
-        "{} active Azure DevOps user(s) checked against HR roster: {failed_count} failed, {insufficient_count} undecided",
-        judged.active_count
-    );
+    let detail = if judged.hr_roster_conflict_count > 0 {
+        format!(
+            "{} active Azure DevOps user(s) checked against HR roster: {failed_count} failed, {undecided_users} undecided ({} conflicting HR record(s))",
+            judged.active_count, judged.hr_roster_conflict_count
+        )
+    } else {
+        format!(
+            "{} active Azure DevOps user(s) checked against HR roster: {failed_count} failed, {undecided_users} undecided",
+            judged.active_count
+        )
+    };
     Some((outcome, unmatched_findings, detail))
 }
 
@@ -1827,18 +1978,38 @@ pub(crate) fn users_linked_check(
     workspace: &str,
     target: Target,
     judged: &JudgedUsersLinked,
-    hr_findings: &[(String, String)],
+    hr_context: &HrUsersLinkedContext,
     settings: &Settings,
     coverage: Coverage,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> (CheckResult, JudgedUsersLinked) {
-    let (outcome, unmatched_findings, detail) =
-        evaluate_users_linked(judged, settings).unwrap_or((
+    let (outcome, unmatched_findings, evaluated_detail) = evaluate_users_linked(judged, settings)
+        .unwrap_or((
             Outcome::InsufficientEvidence,
             Vec::new(),
             "user count arithmetic overflowed".to_owned(),
         ));
+    let entitlements_untruncated = judged
+        .reported_total
+        .is_none_or(|total| judged.listed_count >= total);
+    let summary_detail = if !judged.hr_roster_complete
+        && judged.entitlements_complete
+        && entitlements_untruncated
+        && judged.hr_conflicting_providers.is_empty()
+        && let Some(incomplete) = &hr_context.incomplete_detail
+    {
+        incomplete.clone()
+    } else if let Some(source_label) = &hr_context.source_label
+        && judged.entitlements_complete
+        && entitlements_untruncated
+        && judged.hr_roster_complete
+        && (!judged.hr_roster_empty || judged.hr_roster_conflict_count > 0)
+    {
+        evaluated_detail.replacen("HR roster", &format!("{source_label} HR roster"), 1)
+    } else {
+        evaluated_detail
+    };
     let coverage = if !judged.hr_conflicting_providers.is_empty() {
         coverage.and(false, CoverageReason::SourceUnavailable)
     } else if outcome == Outcome::InsufficientEvidence
@@ -1851,38 +2022,110 @@ pub(crate) fn users_linked_check(
     } else {
         coverage
     };
-    let mut findings: Vec<(String, String)> =
-        Vec::with_capacity(hr_findings.len().saturating_add(unmatched_findings.len()));
-    findings.extend(hr_findings.iter().cloned());
-    findings.extend(unmatched_findings);
-    let total_named = findings.len();
+    let mut findings: Vec<(String, String, Option<String>)> = Vec::with_capacity(
+        hr_context
+            .findings
+            .len()
+            .saturating_add(unmatched_findings.len()),
+    );
+    findings.extend(hr_context.findings.iter().cloned());
+    findings.extend(
+        unmatched_findings
+            .into_iter()
+            .map(|(who, why)| (who, why, None)),
+    );
+    let conflict_obs = hr_roster::conflict_observations(&hr_context.conflicts, finished_at);
+    let total_findings = findings.len();
+    let total_conflicts = conflict_obs.len();
+    let total_matched = hr_context.matched_people.len();
+    let total_listable = total_findings
+        .saturating_add(total_conflicts)
+        .saturating_add(total_matched);
+
+    let summary_source = match &hr_context.source_label {
+        Some(label) => format!("{SOURCE_NAME}, {}; {label} people roster", target.name),
+        None => format!("{SOURCE_NAME}, {}", target.name),
+    };
 
     let build_with = |kept_obs: usize, current_judged: &JudgedUsersLinked| {
+        let kept_findings = kept_obs.min(total_findings);
+        let kept_conflicts = kept_obs.saturating_sub(kept_findings).min(total_conflicts);
+        let kept_matched = kept_obs
+            .saturating_sub(kept_findings)
+            .saturating_sub(kept_conflicts)
+            .min(total_matched);
+
         let mut observations = vec![Observation {
             key: "users-linked-summary".to_owned(),
             label: "Users linked to current people".to_owned(),
-            detail: detail.clone(),
-            source: format!("{SOURCE_NAME}, {}", target.name),
+            detail: summary_detail.clone(),
+            source: summary_source.clone(),
             observed_at: finished_at,
         }];
-        for (idx, (who, why)) in findings.iter().take(kept_obs).enumerate() {
+        for (idx, (who, why, hr_src)) in findings.iter().take(kept_findings).enumerate() {
             let label = non_empty(Some(who.as_str())).unwrap_or("unknown-user");
             let reason = non_empty(Some(why.as_str())).unwrap_or("user finding");
+            let source = match hr_src {
+                Some(hr_label) => {
+                    format!("{SOURCE_NAME}, {}; {hr_label} people roster", target.name)
+                }
+                None => format!("{SOURCE_NAME}, {}", target.name),
+            };
             observations.push(Observation {
                 key: format!("user-finding-{idx}"),
                 label: label.to_owned(),
                 detail: reason.to_owned(),
-                source: format!("{SOURCE_NAME}, {}", target.name),
+                source,
                 observed_at: finished_at,
             });
         }
-        if kept_obs < total_named {
+        observations.extend(conflict_obs.iter().take(kept_conflicts).cloned());
+        if kept_conflicts < total_conflicts {
+            observations.push(Observation {
+                key: "unlisted-conflicts".to_owned(),
+                label: "Not listed".to_owned(),
+                detail: format!(
+                    "{} additional conflicting HR record(s) omitted to fit export size",
+                    total_conflicts.saturating_sub(kept_conflicts)
+                ),
+                source: "Open Compliance people roster".to_owned(),
+                observed_at: finished_at,
+            });
+        }
+        for (idx, (who, why, hr_label)) in hr_context
+            .matched_people
+            .iter()
+            .take(kept_matched)
+            .enumerate()
+        {
+            let label = non_empty(Some(who.as_str())).unwrap_or("unknown-user");
+            observations.push(Observation {
+                key: format!("user-matched-{idx}"),
+                label: label.to_owned(),
+                detail: why.clone(),
+                source: format!("{SOURCE_NAME}, {}; {hr_label} people roster", target.name),
+                observed_at: finished_at,
+            });
+        }
+        let omitted_findings = total_findings.saturating_sub(kept_findings);
+        if omitted_findings > 0 {
             observations.push(Observation {
                 key: "users-omitted".to_owned(),
                 label: "Additional users".to_owned(),
                 detail: format!(
-                    "{} additional user finding(s) omitted to fit export size",
-                    total_named.saturating_sub(kept_obs)
+                    "{omitted_findings} additional user finding(s) omitted to fit export size"
+                ),
+                source: format!("{SOURCE_NAME}, {}", target.name),
+                observed_at: finished_at,
+            });
+        }
+        let omitted_matched = total_matched.saturating_sub(kept_matched);
+        if omitted_matched > 0 {
+            observations.push(Observation {
+                key: "matched-users-omitted".to_owned(),
+                label: "Additional matched users".to_owned(),
+                detail: format!(
+                    "{omitted_matched} additional matched user(s) omitted to fit export size"
                 ),
                 source: format!("{SOURCE_NAME}, {}", target.name),
                 observed_at: finished_at,
@@ -1917,7 +2160,7 @@ pub(crate) fn users_linked_check(
     };
 
     // Phase 1: keep all `unmatched_users` in `judged` and trim observations to fit 64 KiB.
-    let first_pass = fitting(workspace, total_named, |kept| build_with(kept, judged));
+    let first_pass = fitting(workspace, total_listable, |kept| build_with(kept, judged));
     if portable::fits(workspace, &first_pass) {
         return (first_pass, judged.clone());
     }
@@ -1981,7 +2224,7 @@ pub(crate) fn users_linked_check(
         }
     }
     let fitted_judged = trim_judged(low);
-    let fitted_result = fitting(workspace, total_named, |kept| {
+    let fitted_result = fitting(workspace, total_listable, |kept| {
         build_with(kept, &fitted_judged)
     });
     (fitted_result, fitted_judged)

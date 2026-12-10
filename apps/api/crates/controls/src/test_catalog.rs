@@ -13,6 +13,8 @@ pub mod direct;
 
 pub use direct::{DirectMappings, Supported};
 
+use open_compliance_hr::people_joins;
+
 pub use crate::connector_contract::catalog::{CatalogRule, RuleVersion};
 use crate::{
     aws_connector::rules as aws,
@@ -629,6 +631,9 @@ pub const SHIPPED: &[CatalogRule] = &[
     linear::ACCESS_CATALOG,
     snyk::rules::CATALOG[0],
     snyk::rules::CATALOG[1],
+    people_joins::CATALOG[0],
+    people_joins::CATALOG[1],
+    people_joins::CATALOG[2],
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -644,6 +649,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         google_directory::ENFORCEMENT_POLICY,
         google_directory::ENFORCEMENT_POLICY_V1,
         google_directory::LEAVERS_SUSPENDED,
+        google_directory::LEAVERS_SUSPENDED_V1,
         google_directory::alert_center::ALERT_CENTER_ALERTS_TRIAGED,
         google_directory::SYSTEM_ALERT_NOTIFICATIONS,
     ]
@@ -717,6 +723,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(gitlab::RULES)
     .chain(gitlab::V1_RULES)
     .chain(snyk::rules::RULES)
+    .chain(people_joins::RULES)
 }
 
 /// The settings each rule judges with, by rule. A rule with none has no Settings section.
@@ -762,6 +769,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(snyk::rules::PARAMETERS)
         .chain(crate::onepassword::ALL_PARAMETERS)
         .chain(crate::crowdstrike_falcon::ALL_PARAMETERS)
+        .chain(people_joins::PARAMETERS)
 }
 
 /// The parameters of `rule_id`, or none.
@@ -780,6 +788,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(entra::PARAMETER_INPUTS)
         .chain(entra::M365_PARAMETER_INPUTS)
         .chain(entra::IDENTITY_PROTECTION_PARAMETER_INPUTS)
+        .chain(google_directory::LEAVERS_PARAMETER_INPUTS)
         .chain(google_directory::essential_eight::PARAMETER_INPUTS)
         .chain(google_directory::alert_center::PARAMETER_INPUTS)
         .chain(datadog::PARAMETER_INPUTS)
@@ -796,6 +805,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(microsoft_defender_endpoint::edr_telemetry::PARAMETER_INPUTS)
         .chain(microsoft_defender_endpoint::vuln_freshness::PARAMETER_INPUTS)
         .chain(crate::crowdstrike_falcon::PARAMETER_INPUTS)
+        .chain(people_joins::PARAMETER_INPUTS)
         .copied()
 }
 
@@ -815,6 +825,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .into_iter()
         .chain([
             google_directory::LEAVERS_JUDGE,
+            google_directory::LEAVERS_JUDGE_V1,
             google_directory::alert_center::JUDGE,
             google_directory::SYSTEM_ALERT_NOTIFICATIONS_JUDGE,
             crate::rippling::rules::JUDGE,
@@ -857,6 +868,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(snyk::rules::JUDGES)
         .chain(crate::onepassword::JUDGES)
         .chain(crate::crowdstrike_falcon::JUDGES)
+        .chain(people_joins::JUDGES)
         .collect()
 }
 

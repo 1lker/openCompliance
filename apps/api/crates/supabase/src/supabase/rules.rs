@@ -1594,7 +1594,7 @@ fn leaver_not_judged(
 }
 
 fn roster_observation(inputs: &Inputs, recorded: &HrRosterSnapshot) -> Observation {
-    let source = crate::hr_roster::source_name(recorded.provider);
+    let source = recorded.roster.source_label(recorded.provider);
     let leavers = recorded
         .roster
         .people
@@ -1602,10 +1602,28 @@ fn roster_observation(inputs: &Inputs, recorded: &HrRosterSnapshot) -> Observati
         .filter(|person| person.status == HrStatus::Leaver)
         .count();
     let detail = if recorded.roster.complete {
+        if recorded.roster.conflicts.is_empty() {
+            format!(
+                "Read from {source} on {}: {} people, {leavers} recorded as having left.",
+                recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
+                recorded.roster.people.len(),
+            )
+        } else {
+            let conflicts = recorded.roster.conflicts.len();
+            format!(
+                "Read from {source} on {}: {} people, {leavers} recorded as having left, and {conflicts} conflicting HR {}.",
+                recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
+                recorded.roster.people.len(),
+                if conflicts == 1 { "record" } else { "records" },
+            )
+        }
+    } else if recorded.roster.sources.len() >= 2 {
+        let incomplete = crate::hr_roster::format_provider_names(
+            &recorded.roster.incomplete_providers(recorded.provider),
+        );
         format!(
-            "Read from {source} on {}: {} people, {leavers} recorded as having left.",
+            "Read from {source} on {}, not in full (incomplete: {incomplete}).",
             recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
-            recorded.roster.people.len(),
         )
     } else {
         format!(
@@ -1672,6 +1690,12 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
         let detail = match &inputs.hr_roster {
             None => "No HR connector has read a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again."
                 .to_owned(),
+            Some(recorded) if !recorded.roster.sources.is_empty() => {
+                crate::hr_roster::incomplete_roster_detail(&crate::hr_roster::Recorded {
+                    provider: recorded.provider,
+                    roster: recorded.roster.clone(),
+                })
+            }
             Some(recorded) => format!(
                 "The latest people roster from {} was not read in full, so no leavers can be judged.",
                 crate::hr_roster::source_name(recorded.provider),
@@ -1804,7 +1828,11 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
             ))
     });
 
-    let mut judged = LeaverInputs::default();
+    let conflicts = recorded.roster.conflicts.len();
+    let mut judged = LeaverInputs {
+        undecided: conflicts,
+        ..LeaverInputs::default()
+    };
     let mut removed_count = 0usize;
     let mut active_after_grace = 0usize;
     let mut not_due = 0usize;
@@ -1846,7 +1874,7 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
     }
 
     let total = leavers.len();
-    let evaluated = leaver_verdict(leavers.iter().map(|l| l.standing));
+    let evaluated = judged.outcome(grace, today);
     let mut coverage = Coverage::complete();
     if waiting > 0 {
         coverage = coverage.and(true, CoverageReason::SettingNotSet);
@@ -1857,17 +1885,25 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
             CoverageReason::SourceUnavailable,
         );
     }
-    let source = crate::hr_roster::source_name(recorded.provider);
+    let source = recorded.roster.source_label(recorded.provider);
+    let summary_detail = if conflicts == 0 {
+        format!(
+            "{} of {total} people who left were judged. Removed: {removed_count}. Still member after grace days: {active_after_grace}. Not due yet: {not_due}. Undecided: {undecided_count}.",
+            removed_count.saturating_add(active_after_grace)
+        )
+    } else {
+        format!(
+            "{} of {total} people who left were judged. Removed: {removed_count}. Still member after grace days: {active_after_grace}. Not due yet: {not_due}. Undecided: {undecided_count}. Conflicting HR records: {conflicts}.",
+            removed_count.saturating_add(active_after_grace)
+        )
+    };
     let mut base_facts = vec![
         roster_observation(inputs, recorded),
         observation(
             inputs,
             "summary",
             "People who left",
-            format!(
-                "{} of {total} people who left were judged. Removed: {removed_count}. Still member after grace days: {active_after_grace}. Not due yet: {not_due}. Undecided: {undecided_count}.",
-                removed_count.saturating_add(active_after_grace)
-            ),
+            summary_detail,
             format!("{SOURCE} and the {source} people roster"),
         ),
     ];
@@ -1907,7 +1943,7 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
             "Open Compliance test settings",
         ));
     }
-    if total == 0 {
+    if total == 0 && conflicts == 0 {
         base_facts.push(observation(
             inputs,
             "summary-nobody-left",
@@ -1916,6 +1952,13 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
             format!("{source} people roster"),
         ));
     }
+    let conflict_facts =
+        crate::hr_roster::conflict_observations(&recorded.roster.conflicts, inputs.observed_at);
+    let failing_count = leavers
+        .iter()
+        .take_while(|leaver| leaver.standing.order() == 0)
+        .count();
+    let listable_total = total.saturating_add(conflict_facts.len());
     let judged_value = serde_json::to_value(&judged).unwrap_or_default();
     let description = format!(
         "Supabase organization membership of the {total} people who left, from the {source} roster, in Supabase organization {}.",
@@ -1924,9 +1967,24 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
     bounded_result(
         workspace,
         |kept| {
+            let kept_failing = kept.min(failing_count);
+            let kept_conflicts = kept.saturating_sub(kept_failing).min(conflict_facts.len());
+            let kept_rest = kept
+                .saturating_sub(kept_failing)
+                .saturating_sub(kept_conflicts);
+            let kept_leavers = kept_failing.saturating_add(kept_rest).min(total);
+
             let mut facts = base_facts.clone();
-            for (idx, leaver) in leavers[..kept].iter().enumerate() {
+            facts.extend(conflict_facts[..kept_conflicts].iter().cloned());
+            if kept_conflicts < conflict_facts.len() {
+                facts.push(crate::connector_contract::leavers::unlisted_conflicts_fact(
+                    conflict_facts.len() - kept_conflicts,
+                    inputs.observed_at,
+                ));
+            }
+            for (idx, leaver) in leavers[..kept_leavers].iter().enumerate() {
                 let person = leaver.person;
+                let person_source = person.source_label(recorded.provider);
                 let email = person.work_email.as_deref().unwrap_or("no work email");
                 let ids: Vec<&str> = leaver.matched.iter().map(|m| m.id.as_str()).collect();
                 let accounts_desc = if ids.len() > 1 {
@@ -1969,10 +2027,17 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
                     ),
                     LeaverStanding::NoWorkEmail => (
                         "Undecided",
-                        format!(
-                            "HR person {} has no work email, so Supabase membership cannot be matched.",
-                            person.id
-                        ),
+                        if !recorded.roster.sources.is_empty() {
+                            format!(
+                                "HR person {} ({person_source}) has no work email, so Supabase membership cannot be matched.",
+                                person.id
+                            )
+                        } else {
+                            format!(
+                                "HR person {} has no work email, so Supabase membership cannot be matched.",
+                                person.id
+                            )
+                        },
                     ),
                     LeaverStanding::Ambiguous => (
                         "Undecided",
@@ -1993,24 +2058,24 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
                     label,
                     detail,
                     if ids.is_empty() {
-                        format!("{source} person {}", person.id)
+                        format!("{person_source} person {}", person.id)
                     } else {
                         format!(
-                            "{source} person {}; {SOURCE}, members {}",
+                            "{person_source} person {}; {SOURCE}, members {}",
                             person.id,
                             ids.join(", ")
                         )
                     },
                 ));
             }
-            if kept < total {
+            if kept_leavers < total {
                 facts.push(observation(
                     inputs,
                     "not-listed",
                     "Not listed",
                     format!(
                         "{} additional people who left are counted in the summary.",
-                        total - kept
+                        total - kept_leavers
                     ),
                     format!("{source} people roster"),
                 ));
@@ -2025,7 +2090,7 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
             .with_judged(judged_value.clone())
             .with_settings(settings.clone())
         },
-        total,
+        listable_total,
     )
 }
 

@@ -1782,3 +1782,323 @@ async fn b75c_356_43_remediation_tasks_survive_tombstoning_and_open_tasks_hold_c
         "{settled_open_resp}"
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn people_joins_import_pruning_respects_legal_holds_and_latest_id_order() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let pool = test_pool().await;
+    let (_dir, _store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+
+    let upload_screening = |csv: &str| {
+        let app = app.clone();
+        let operator = operator.clone();
+        let csv = csv.to_owned();
+        async move {
+            let (st, body) = send_json(
+                &app,
+                Method::POST,
+                "/api/people-joins/screening-imports",
+                &operator,
+                Some(json!({
+                    "sourceKind": "screening_csv",
+                    "sourceName": "Checkr CSV",
+                    "csv": csv,
+                })),
+            )
+            .await;
+            assert_eq!(st, StatusCode::CREATED, "{body}");
+            body["import"]["id"]
+                .as_str()
+                .unwrap()
+                .parse::<i64>()
+                .unwrap()
+        }
+    };
+
+    // 1. Uploading a 2nd screening import prunes the unheld 1st import.
+    let scr_1 = upload_screening(
+        "work_email,record_id,status,outcome_category,completed_on\nalice@northwind.example,chk-1,completed,clear,2026-03-01\n",
+    )
+    .await;
+    let scr_2 = upload_screening(
+        "work_email,record_id,status,outcome_category,completed_on\nalice@northwind.example,chk-2,completed,clear,2026-03-02\n",
+    )
+    .await;
+    assert!(scr_2 > scr_1);
+    let scr_ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM people_joins_screening_imports WHERE workspace_id = $1 ORDER BY id ASC",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        scr_ids,
+        vec![scr_2],
+        "unheld superseded screening import must be pruned"
+    );
+
+    // 2. Placing a record-specific legal hold on scr_2 preserves scr_2 across subsequent uploads.
+    let (st, rec_hold) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/legal-holds",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "prune-hold-scr-2",
+            "evidenceClass": "people_records",
+            "recordId": format!("people_joins_screening_import:{scr_2}"),
+            "title": "Preserve screening import #2",
+            "reason": "Litigation hold",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{rec_hold}");
+    let rec_hold_id = rec_hold["hold"]["id"].as_str().unwrap().to_owned();
+
+    let scr_3 = upload_screening(
+        "work_email,record_id,status,outcome_category,completed_on\nalice@northwind.example,chk-3,completed,clear,2026-03-03\n",
+    )
+    .await;
+    let scr_ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM people_joins_screening_imports WHERE workspace_id = $1 ORDER BY id ASC",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        scr_ids,
+        vec![scr_2, scr_3],
+        "legally held superseded screening import must not be pruned"
+    );
+
+    // 3. Even if scr_3 has an earlier imported_at timestamp (backwards clock step), ORDER BY id DESC
+    //    LIMIT 1 still selects scr_3 as the latest import (412-35).
+    sqlx::query(
+        "UPDATE people_joins_screening_imports
+         SET imported_at = imported_at - interval '1 hour'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(scr_3)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (st, status) = send_json(&app, Method::GET, "/api/people-joins", &operator, None).await;
+    assert_eq!(st, StatusCode::OK, "{status}");
+    assert_eq!(
+        status["latestScreeningImport"]["id"],
+        scr_3.to_string(),
+        "latest screening import must follow ORDER BY id DESC LIMIT 1: {status}"
+    );
+
+    // 4. Uploading scr_4 prunes unheld scr_3 while continuing to preserve held scr_2.
+    let scr_4 = upload_screening(
+        "work_email,record_id,status,outcome_category,completed_on\nalice@northwind.example,chk-4,completed,clear,2026-03-04\n",
+    )
+    .await;
+    let scr_ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM people_joins_screening_imports WHERE workspace_id = $1 ORDER BY id ASC",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        scr_ids,
+        vec![scr_2, scr_4],
+        "unheld scr_3 must be pruned while held scr_2 remains"
+    );
+
+    // 5. Release record hold and place a class-wide people_records legal hold: all existing rows
+    //    must survive a new upload, and once released a subsequent upload prunes them all.
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/retention/legal-holds/{rec_hold_id}/release"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "prune-hold-scr-2-rel",
+            "reason": "Replaced by class hold",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, class_hold) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/legal-holds",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "prune-class-hold",
+            "evidenceClass": "people_records",
+            "title": "Class-wide people records hold",
+            "reason": "Preserve all people records",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{class_hold}");
+    let class_hold_id = class_hold["hold"]["id"].as_str().unwrap().to_owned();
+
+    let scr_5 = upload_screening(
+        "work_email,record_id,status,outcome_category,completed_on\nalice@northwind.example,chk-5,completed,clear,2026-03-05\n",
+    )
+    .await;
+    let scr_ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM people_joins_screening_imports WHERE workspace_id = $1 ORDER BY id ASC",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        scr_ids,
+        vec![scr_2, scr_4, scr_5],
+        "class-wide people_records hold must prevent pruning all superseded screening imports"
+    );
+
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/retention/legal-holds/{class_hold_id}/release"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "prune-class-hold-rel",
+            "reason": "Hold lifted",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let scr_6 = upload_screening(
+        "work_email,record_id,status,outcome_category,completed_on\nalice@northwind.example,chk-6,completed,clear,2026-03-06\n",
+    )
+    .await;
+    let scr_ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM people_joins_screening_imports WHERE workspace_id = $1 ORDER BY id ASC",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        scr_ids,
+        vec![scr_6],
+        "all unheld superseded screening imports must be pruned once holds are released"
+    );
+
+    // 6. Repeat pruning + legal-hold preservation + ORDER BY id DESC verification for training imports.
+    let upload_training = |csv: &str| {
+        let app = app.clone();
+        let operator = operator.clone();
+        let csv = csv.to_owned();
+        async move {
+            let (st, body) = send_json(
+                &app,
+                Method::POST,
+                "/api/people-joins/training-imports",
+                &operator,
+                Some(json!({
+                    "sourceKind": "knowbe4_csv",
+                    "sourceName": "KnowBe4 CSV",
+                    "csv": csv,
+                })),
+            )
+            .await;
+            assert_eq!(st, StatusCode::CREATED, "{body}");
+            body["import"]["id"]
+                .as_str()
+                .unwrap()
+                .parse::<i64>()
+                .unwrap()
+        }
+    };
+
+    let trn_1 = upload_training(
+        "work_email,enrollment_id,campaign_name,status,completed_on\nalice@northwind.example,enr-1,Security Onboarding,Completed,2026-03-01\n",
+    )
+    .await;
+    let trn_2 = upload_training(
+        "work_email,enrollment_id,campaign_name,status,completed_on\nalice@northwind.example,enr-2,Security Onboarding,Completed,2026-03-02\n",
+    )
+    .await;
+    assert!(trn_2 > trn_1);
+    let trn_ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM people_joins_training_imports WHERE workspace_id = $1 ORDER BY id ASC",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        trn_ids,
+        vec![trn_2],
+        "unheld superseded training import must be pruned"
+    );
+
+    let (st, trn_hold) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/legal-holds",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "prune-hold-trn-2",
+            "evidenceClass": "people_records",
+            "recordId": format!("people_joins_training_import:{trn_2}"),
+            "title": "Preserve training import #2",
+            "reason": "Regulatory review",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{trn_hold}");
+
+    let trn_3 = upload_training(
+        "work_email,enrollment_id,campaign_name,status,completed_on\nalice@northwind.example,enr-3,Security Onboarding,Completed,2026-03-03\n",
+    )
+    .await;
+    let trn_ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM people_joins_training_imports WHERE workspace_id = $1 ORDER BY id ASC",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        trn_ids,
+        vec![trn_2, trn_3],
+        "legally held superseded training import must not be pruned"
+    );
+
+    sqlx::query(
+        "UPDATE people_joins_training_imports
+         SET imported_at = imported_at - interval '1 hour'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(trn_3)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (st, status) = send_json(&app, Method::GET, "/api/people-joins", &operator, None).await;
+    assert_eq!(st, StatusCode::OK, "{status}");
+    assert_eq!(
+        status["latestTrainingImport"]["id"],
+        trn_3.to_string(),
+        "latest training import must follow ORDER BY id DESC LIMIT 1: {status}"
+    );
+}

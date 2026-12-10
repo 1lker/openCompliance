@@ -28,8 +28,9 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, CoverageReason, Observation, Outcome, Target,
+        CheckResult, CoverageReason, Observation, Outcome, Provider, Target,
         catalog::{CatalogRule, RuleVersion},
+        leavers as shared_leavers,
         portable::{self, Judge, Judged},
     },
     hr_roster::{MatchKey, Person, Recorded, Status},
@@ -287,6 +288,7 @@ enum Standing {
     LeaverNoEndDate,
     UnmappedStatus,
     AmbiguousRoster,
+    ConflictingRoster,
     AmbiguousLink,
     ConflictingSettings,
     ConflictingIdentity,
@@ -311,6 +313,7 @@ impl Standing {
                 | Self::LeaverNoEndDate
                 | Self::UnmappedStatus
                 | Self::AmbiguousRoster
+                | Self::ConflictingRoster
                 | Self::AmbiguousLink
                 | Self::ConflictingSettings
                 | Self::ConflictingIdentity
@@ -502,6 +505,10 @@ struct LinkedPeopleInputs {
     /// whenever any login-bearing list was compacted; absent when nothing was omitted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     omitted_settings_digest: Option<String>,
+    /// Conflicting HR records omitted from a composed multi-HR roster; any non-zero count prevents
+    /// a false pass and replays offline as undecided while preserving `Failed`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    hr_roster_conflicts: usize,
 }
 
 fn is_normalized_token(value: &str) -> bool {
@@ -537,7 +544,8 @@ impl LinkedPeopleInputs {
                 && self.unlinked_logins.is_empty()
                 && self.conflicting_logins.is_empty()
                 && !self.has_omitted()
-                && self.omitted_settings_digest.is_none();
+                && self.omitted_settings_digest.is_none()
+                && self.hr_roster_conflicts == 0;
         }
         let digest_ok = if self.has_omitted() {
             self.omitted_settings_digest
@@ -663,7 +671,8 @@ impl LinkedPeopleInputs {
                     .try_fold(acc, |sum, entry| sum.checked_add(entry.count))
             })
             .and_then(|acc| acc.checked_add(omitted_dual_accounts))
-            .and_then(|acc| acc.checked_add(login_accounts));
+            .and_then(|acc| acc.checked_add(login_accounts))
+            .and_then(|acc| acc.checked_add(self.hr_roster_conflicts));
         total.is_some_and(|count| count > 0)
     }
 }
@@ -757,7 +766,7 @@ fn decide_inputs(
     }
 
     let mut failed = inputs.email_unmatched > 0;
-    let mut undecided = inputs.email_undecided > 0;
+    let mut undecided = inputs.email_undecided > 0 || inputs.hr_roster_conflicts > 0;
 
     for &end_date in inputs.email_leavers.keys() {
         apply_roster(
@@ -1014,14 +1023,17 @@ fn fact(key: String, label: &str, detail: String) -> (String, String, String) {
 }
 
 fn roster_fact(recorded: &Recorded) -> (String, String, String) {
-    let source = crate::hr_roster::source_name(recorded.provider);
+    let source = recorded.source_label();
     let as_of = recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC");
     if !recorded.roster.complete {
-        return fact(
-            "roster".to_owned(),
-            "People roster",
-            format!("Read from {source} on {as_of}, not in full."),
-        );
+        let detail = if recorded.roster.sources.len() >= 2 {
+            let incomplete =
+                crate::hr_roster::format_provider_names(&recorded.incomplete_providers());
+            format!("Read from {source} on {as_of}, not in full (incomplete: {incomplete}).")
+        } else {
+            format!("Read from {source} on {as_of}, not in full.")
+        };
+        return fact("roster".to_owned(), "People roster", detail);
     }
     let current = recorded
         .roster
@@ -1035,14 +1047,20 @@ fn roster_fact(recorded: &Recorded) -> (String, String, String) {
         .iter()
         .filter(|person| person.status == Status::Leaver)
         .count();
-    fact(
-        "roster".to_owned(),
-        "People roster",
+    let detail = if recorded.roster.conflicts.is_empty() {
         format!(
             "Read from {source} on {as_of}: {} people ({current} current, {leavers} recorded as having left).",
             recorded.roster.people.len(),
-        ),
-    )
+        )
+    } else {
+        let conflicts = recorded.roster.conflicts.len();
+        format!(
+            "Read from {source} on {as_of}: {} people ({current} current, {leavers} recorded as having left), and {conflicts} conflicting HR {}.",
+            recorded.roster.people.len(),
+            if conflicts == 1 { "record" } else { "records" },
+        )
+    };
+    fact("roster".to_owned(), "People roster", detail)
 }
 
 fn roster_gap_fact(roster: crate::hr_roster::LatestRef<'_>) -> (String, String, String) {
@@ -1051,18 +1069,25 @@ fn roster_gap_fact(roster: crate::hr_roster::LatestRef<'_>) -> (String, String, 
         crate::hr_roster::LatestRef::Multiple(providers) => {
             crate::hr_roster::multiple_sources_detail(providers)
         }
-        crate::hr_roster::LatestRef::One(recorded) if !recorded.roster.complete => format!(
-            "The latest people roster, read from {} on {}, was not read in full, so accounts cannot be judged. Run {} again once it can read the whole roster, and run this check again.",
-            crate::hr_roster::source_name(recorded.provider),
-            recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
-            crate::hr_roster::source_name(recorded.provider),
-        ),
-        crate::hr_roster::LatestRef::One(recorded) => format!(
-            "The latest people roster, read from {} on {}, is empty, so accounts cannot be judged. Sync people into {} and run this check again.",
-            crate::hr_roster::source_name(recorded.provider),
-            recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
-            crate::hr_roster::source_name(recorded.provider),
-        ),
+        crate::hr_roster::LatestRef::One(recorded) if !recorded.roster.complete => {
+            if !recorded.roster.sources.is_empty() {
+                crate::hr_roster::incomplete_roster_detail(recorded)
+            } else {
+                format!(
+                    "The latest people roster, read from {} on {}, was not read in full, so accounts cannot be judged. Run {} again once it can read the whole roster, and run this check again.",
+                    crate::hr_roster::source_name(recorded.provider),
+                    recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
+                    crate::hr_roster::source_name(recorded.provider),
+                )
+            }
+        }
+        crate::hr_roster::LatestRef::One(recorded) => {
+            let source = recorded.source_label();
+            format!(
+                "The latest people roster, read from {source} on {}, is empty, so accounts cannot be judged. Sync people into {source} and run this check again.",
+                recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
+            )
+        }
     };
     fact("evidence-gap-roster".to_owned(), "Evidence gap", detail)
 }
@@ -1127,17 +1152,21 @@ impl EvaluatedAccount<'_, '_> {
     fn observation(
         &self,
         source: &str,
+        fallback_provider: Provider,
         grace: Option<u32>,
         today: NaiveDate,
     ) -> (String, String, String) {
         let identity = self.display_identity();
         let membership = self.kind.as_str();
         let id = self.id;
-        let person_summary = |person: &Person| match person.work_email.as_deref() {
-            Some(email) if !email.trim().is_empty() => {
-                format!("{source} person {} ({})", person.id, email.trim())
+        let person_summary = |person: &Person| {
+            let person_source = person.source_label(fallback_provider);
+            match person.work_email.as_deref() {
+                Some(email) if !email.trim().is_empty() => {
+                    format!("{person_source} person {} ({})", person.id, email.trim())
+                }
+                _ => format!("{person_source} person {}", person.id),
             }
-            _ => format!("{source} person {}", person.id),
         };
         let (label, detail) = match self.standing {
             Standing::LeaverAfterGrace => {
@@ -1244,6 +1273,16 @@ impl EvaluatedAccount<'_, '_> {
                 format!("Undecided {}", membership.replace('_', " ")),
                 format!(
                     "{identity} (ID {id}, {membership}) matches more than one person on the {source} people roster."
+                ),
+            ),
+            Standing::ConflictingRoster => (
+                format!("Undecided {}", membership.replace('_', " ")),
+                format!(
+                    "{identity} (ID {id}, {membership}) is matched to {}, whose records conflict across connected HR sources ({source}), so this account cannot be judged.",
+                    self.linked_email
+                        .as_deref()
+                        .or(self.email)
+                        .unwrap_or("a conflicting HR work email"),
                 ),
             ),
             Standing::AmbiguousLink => (
@@ -1447,8 +1486,10 @@ pub fn result<'a>(
         .filter_map(|(key, label, source)| source.err().map(|gap| (*key, *label, gap)))
         .collect();
 
-    let roster_ready = single_roster
-        .filter(|recorded| recorded.roster.complete && !recorded.roster.people.is_empty());
+    let roster_ready = single_roster.filter(|recorded| {
+        recorded.roster.complete
+            && (!recorded.roster.people.is_empty() || !recorded.roster.conflicts.is_empty())
+    });
 
     // If any GitHub listing failed, return insufficient evidence naming the exact gap(s)
     // (including missing-permission-members when Members read is not accepted).
@@ -1619,39 +1660,53 @@ pub fn result<'a>(
         return ensure_fits(workspace, target, settings, started_at, finished_at, result);
     };
 
-    // Index the HR roster by normalized work email.
+    // Index the HR roster by normalized work email and track conflicting HR work emails so
+    // accounts matched to conflicting HR records stay undecided rather than failing as unmatched.
     let mut roster_by_email: BTreeMap<String, Vec<&Person>> = BTreeMap::new();
     for person in &recorded.roster.people {
         if let Some(email) = person.key(MatchKey::WorkEmail) {
             roster_by_email.entry(email).or_default().push(person);
         }
     }
-    let lookup_roster = |email_lower: &str| -> (RosterMatch, Option<&Person>) {
+    let conflict_emails: BTreeSet<String> = recorded
+        .roster
+        .conflicts
+        .iter()
+        .map(|conflict| conflict.work_email.trim().to_ascii_lowercase())
+        .filter(|email| !email.is_empty())
+        .collect();
+    let lookup_roster = |email_lower: &str| -> (RosterMatch, Option<&Person>, bool) {
+        if conflict_emails.contains(email_lower) {
+            return (RosterMatch::Ambiguous, None, true);
+        }
         match roster_by_email
             .get(email_lower)
             .map(Vec::as_slice)
             .unwrap_or_default()
         {
-            [] => (RosterMatch::NotOnRoster, None),
+            [] => (RosterMatch::NotOnRoster, None, false),
             [person] => match person.status {
-                Status::Active | Status::NotStarted => (RosterMatch::Current, Some(*person)),
+                Status::Active | Status::NotStarted => (RosterMatch::Current, Some(*person), false),
                 Status::Leaver => (
                     RosterMatch::Leaver {
                         end_date: person.end_date,
                     },
                     Some(*person),
+                    false,
                 ),
-                Status::Other => (RosterMatch::UnmappedStatus, Some(*person)),
+                Status::Other => (RosterMatch::UnmappedStatus, Some(*person), false),
             },
-            _ => (RosterMatch::Ambiguous, None),
+            _ => (RosterMatch::Ambiguous, None, false),
         }
     };
 
     let parsed = ParsedSettings::from_settings(settings);
     let today = finished_at.date_naive();
+    let hr_conflicts = recorded.roster.conflicts.len();
 
     let mut inputs = LinkedPeopleInputs {
         sources_complete: true,
+        hr_roster_conflicts: hr_conflicts,
         ..LinkedPeopleInputs::default()
     };
     let mut linked_acc: BTreeMap<String, (String, RosterMatch, usize)> = BTreeMap::new();
@@ -1697,16 +1752,17 @@ pub fn result<'a>(
             }
             Some(emails) => {
                 let email_lower = &emails[0];
-                let (matched, person) = lookup_roster(email_lower);
+                let (matched, person, conflicted) = lookup_roster(email_lower);
                 let entry = linked_acc
                     .entry(login_lower)
                     .or_insert_with(|| (email_lower.clone(), matched, 0));
                 entry.2 += 1;
-                (
-                    roster_standing(matched, parsed.grace, today, true),
-                    Some(email_lower.clone()),
-                    person,
-                )
+                let standing = if conflicted {
+                    Standing::ConflictingRoster
+                } else {
+                    roster_standing(matched, parsed.grace, today, true)
+                };
+                (standing, Some(email_lower.clone()), person)
             }
             None => {
                 unlinked_set.insert(login_lower);
@@ -1743,7 +1799,7 @@ pub fn result<'a>(
             (Some(_), None) => {}
             (None, Some(email)) => {
                 let email_lower = email.trim().to_ascii_lowercase();
-                let (matched, person) = lookup_roster(&email_lower);
+                let (matched, person, conflicted) = lookup_roster(&email_lower);
                 match matched {
                     RosterMatch::Current => inputs.email_current += 1,
                     RosterMatch::NotOnRoster => inputs.email_unmatched += 1,
@@ -1758,6 +1814,11 @@ pub fn result<'a>(
                         *inputs.email_leavers.entry(end).or_default() += 1;
                     }
                 }
+                let standing = if conflicted {
+                    Standing::ConflictingRoster
+                } else {
+                    roster_standing(matched, parsed.grace, today, false)
+                };
                 evaluated.push(EvaluatedAccount {
                     kind: MembershipKind::Invitation,
                     id: invitation.id,
@@ -1765,13 +1826,13 @@ pub fn result<'a>(
                     email: Some(email),
                     linked_email: None,
                     person,
-                    standing: roster_standing(matched, parsed.grace, today, false),
+                    standing,
                 });
             }
             (Some(login), Some(email)) => {
                 let login_lower = login.trim().to_ascii_lowercase();
                 let email_lower = email.trim().to_ascii_lowercase();
-                let (matched, person) = lookup_roster(&email_lower);
+                let (matched, person, conflicted) = lookup_roster(&email_lower);
                 let entry = dual_acc
                     .entry((login_lower.clone(), email_lower.clone()))
                     .or_insert((matched, 0));
@@ -1794,11 +1855,12 @@ pub fn result<'a>(
                 } else if is_service {
                     (Standing::ApprovedServiceAccount, None, None)
                 } else if matched != RosterMatch::NotOnRoster {
-                    (
-                        roster_standing(matched, parsed.grace, today, false),
-                        None,
-                        person,
-                    )
+                    let standing = if conflicted {
+                        Standing::ConflictingRoster
+                    } else {
+                        roster_standing(matched, parsed.grace, today, false)
+                    };
+                    (standing, None, person)
                 } else if linked.is_some() {
                     (Standing::LinkedEmailNotOnRoster, Some(email_lower), None)
                 } else if parsed.service_accounts.is_none() {
@@ -1954,26 +2016,39 @@ pub fn result<'a>(
     }
 
     let decided = decide_inputs(&inputs, settings, today).unwrap_or(Outcome::InsufficientEvidence);
-    let source = crate::hr_roster::source_name(recorded.provider);
+    let source = recorded.source_label();
 
+    let accounts_summary_detail = if hr_conflicts == 0 {
+        format!(
+            "{} accounts read ({} members, {} outside collaborators, {} pending invitations). Current people: {current_count}. Approved service accounts: {service_count}. Leavers within grace: {within_grace_count}. Failing: {failing_count}. Undecided: {undecided_count}.",
+            evaluated.len(),
+            members.len(),
+            collaborators.len(),
+            invitations.len(),
+        )
+    } else {
+        format!(
+            "{} accounts read ({} members, {} outside collaborators, {} pending invitations). Current people: {current_count}. Approved service accounts: {service_count}. Leavers within grace: {within_grace_count}. Failing: {failing_count}. Undecided: {undecided_count}. Conflicting HR records: {hr_conflicts}.",
+            evaluated.len(),
+            members.len(),
+            collaborators.len(),
+            invitations.len(),
+        )
+    };
     let summary_facts = vec![
         roster_fact(recorded),
         fact(
             "accounts-summary".to_owned(),
             "Organization accounts",
-            format!(
-                "{} accounts read ({} members, {} outside collaborators, {} pending invitations). Current people: {current_count}. Approved service accounts: {service_count}. Leavers within grace: {within_grace_count}. Failing: {failing_count}. Undecided: {undecided_count}.",
-                evaluated.len(),
-                members.len(),
-                collaborators.len(),
-                invitations.len(),
-            ),
+            accounts_summary_detail,
         ),
     ];
     let account_facts: Vec<(String, String, String)> = evaluated
         .iter()
-        .map(|account| account.observation(source, parsed.grace, today))
+        .map(|account| account.observation(&source, recorded.provider, parsed.grace, today))
         .collect();
+    let conflict_facts =
+        crate::hr_roster::conflict_observations(&recorded.roster.conflicts, finished_at);
     let evaluated_keys: Vec<AccountKey> = evaluated
         .iter()
         .map(|account| match (account.login, account.email) {
@@ -2134,6 +2209,7 @@ pub fn result<'a>(
             omitted_unlinked_waiting,
             omitted_conflicting,
             omitted_settings_digest: None,
+            hr_roster_conflicts: inputs.hr_roster_conflicts,
         };
         if trimmed.has_omitted() {
             trimmed.omitted_settings_digest = Some(settings_digest.clone());
@@ -2141,11 +2217,17 @@ pub fn result<'a>(
         trimmed
     };
 
+    let listable_total = account_facts.len() + conflict_facts.len();
     let keeping = |kept: usize| {
+        let kept_failing = kept.min(failing_count);
+        let kept_conflicts = (kept - kept_failing).min(conflict_facts.len());
+        let kept_rest = kept - kept_failing - kept_conflicts;
+        let kept_accounts = kept_failing + kept_rest;
+
         let mut facts = summary_facts.clone();
-        facts.extend(account_facts[..kept].iter().cloned());
-        if kept < account_facts.len() {
-            let omitted = account_facts.len() - kept;
+        facts.extend(account_facts[..kept_accounts].iter().cloned());
+        if kept_accounts < account_facts.len() {
+            let omitted = account_facts.len() - kept_accounts;
             let (noun, verb) = if omitted == 1 {
                 ("account", "is")
             } else {
@@ -2172,6 +2254,16 @@ pub fn result<'a>(
             started_at,
             finished_at,
         );
+        if !conflict_facts.is_empty() {
+            let mut extra: Vec<Observation> = conflict_facts[..kept_conflicts].to_vec();
+            if kept_conflicts < conflict_facts.len() {
+                extra.push(shared_leavers::unlisted_conflicts_fact(
+                    conflict_facts.len() - kept_conflicts,
+                    finished_at,
+                ));
+            }
+            result = result.with_observations(extra);
+        }
         if decided == Outcome::InsufficientEvidence && !waiting.is_empty() {
             result = result.undecided_for(
                 blocking_keys.iter().copied(),
@@ -2187,11 +2279,11 @@ pub fn result<'a>(
                 }],
             );
         }
-        let judged = serde_json::to_value(inputs_for(kept)).unwrap_or_default();
+        let judged = serde_json::to_value(inputs_for(kept_accounts)).unwrap_or_default();
         result.with_judged(judged).with_settings(settings.clone())
     };
 
-    let whole = keeping(account_facts.len());
+    let whole = keeping(listable_total);
     if portable::fits(workspace, &whole) {
         return whole;
     }
@@ -2199,7 +2291,7 @@ pub fn result<'a>(
     if !portable::fits(workspace, &smallest) {
         return export_too_large(workspace, target, settings, started_at, finished_at);
     }
-    let (mut fitting, mut over) = (0usize, account_facts.len());
+    let (mut fitting, mut over) = (0usize, listable_total);
     while over - fitting > 1 {
         let middle = fitting + (over - fitting) / 2;
         if portable::fits(workspace, &keeping(middle)) {

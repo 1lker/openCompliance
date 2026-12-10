@@ -288,6 +288,10 @@ pub fn northwind_hr_roster(as_of: DateTime<Utc>) -> hr_roster::Recorded {
                     manager_id: None,
                     department: Some("Security".to_owned()),
                     title: Some("Admin".to_owned()),
+                    sources: Vec::new(),
+                    country: None,
+                    candidate_id: None,
+                    screening: None,
                 },
                 Person {
                     id: "wkr-cleo".to_owned(),
@@ -299,8 +303,14 @@ pub fn northwind_hr_roster(as_of: DateTime<Utc>) -> hr_roster::Recorded {
                     manager_id: Some("wkr-ana".to_owned()),
                     department: Some("Engineering".to_owned()),
                     title: Some("Engineer".to_owned()),
+                    sources: Vec::new(),
+                    country: None,
+                    candidate_id: None,
+                    screening: None,
                 },
             ],
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     }
 }

@@ -142,6 +142,10 @@ pub fn hr_roster_removed_leaver() -> Recorded {
                     manager_id: None,
                     department: Some("Engineering".to_owned()),
                     title: Some("CTO".to_owned()),
+                    sources: Vec::new(),
+                    country: None,
+                    candidate_id: None,
+                    screening: None,
                 },
                 Person {
                     id: "wkr-cleo".to_owned(),
@@ -153,8 +157,14 @@ pub fn hr_roster_removed_leaver() -> Recorded {
                     manager_id: Some("wkr-ana".to_owned()),
                     department: Some("Engineering".to_owned()),
                     title: Some("Engineer".to_owned()),
+                    sources: Vec::new(),
+                    country: None,
+                    candidate_id: None,
+                    screening: None,
                 },
             ],
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     }
 }
@@ -179,6 +189,10 @@ pub fn hr_roster_active_leaver() -> Recorded {
                     manager_id: None,
                     department: Some("Engineering".to_owned()),
                     title: Some("CTO".to_owned()),
+                    sources: Vec::new(),
+                    country: None,
+                    candidate_id: None,
+                    screening: None,
                 },
                 Person {
                     id: "wkr-ben".to_owned(),
@@ -190,8 +204,14 @@ pub fn hr_roster_active_leaver() -> Recorded {
                     manager_id: Some("wkr-ana".to_owned()),
                     department: Some("Engineering".to_owned()),
                     title: Some("Staff Engineer".to_owned()),
+                    sources: Vec::new(),
+                    country: None,
+                    candidate_id: None,
+                    screening: None,
                 },
             ],
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     }
 }

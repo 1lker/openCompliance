@@ -17,6 +17,8 @@ mod router;
 mod runtime_config;
 mod setup_check;
 #[cfg(test)]
+mod single_hr_parity_tests;
+#[cfg(test)]
 mod test_support;
 
 mod api_tokens;
@@ -80,6 +82,7 @@ mod onepassword;
 mod page_cursor;
 mod pagerduty_connector;
 mod people;
+mod people_joins;
 mod platform_migration;
 mod processing_activities;
 mod prowler_imports;

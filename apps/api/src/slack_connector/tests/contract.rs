@@ -329,6 +329,10 @@ pub(crate) async fn results_of_a_run(rate_limited: bool) -> Vec<CheckResult> {
                     manager_id: None,
                     department: None,
                     title: None,
+                    sources: Vec::new(),
+                    country: None,
+                    candidate_id: None,
+                    screening: None,
                 },
                 Person {
                     id: "w-former".to_owned(),
@@ -340,8 +344,14 @@ pub(crate) async fn results_of_a_run(rate_limited: bool) -> Vec<CheckResult> {
                     manager_id: None,
                     department: None,
                     title: None,
+                    sources: Vec::new(),
+                    country: None,
+                    candidate_id: None,
+                    screening: None,
                 },
             ],
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     };
     let settings = Settings::defaults(LEAVERS_PARAMETERS.parameters)
@@ -931,7 +941,13 @@ async fn users_list_and_admin_users_list_parse_email_is_active_and_deactivated_t
                 manager_id: None,
                 department: None,
                 title: None,
+                sources: Vec::new(),
+                country: None,
+                candidate_id: None,
+                screening: None,
             }],
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     };
     let settings = Settings::defaults(LEAVERS_PARAMETERS.parameters)
@@ -1062,7 +1078,13 @@ async fn admin_users_list_classifies_documented_permission_and_plan_errors() {
                 manager_id: None,
                 department: None,
                 title: None,
+                sources: Vec::new(),
+                country: None,
+                candidate_id: None,
+                screening: None,
             }],
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     };
     let settings = Settings::defaults(LEAVERS_PARAMETERS.parameters)
@@ -1261,7 +1283,13 @@ async fn users_list_excludes_app_users_workflow_bots_and_slack_connect_strangers
                 manager_id: None,
                 department: None,
                 title: None,
+                sources: Vec::new(),
+                country: None,
+                candidate_id: None,
+                screening: None,
             }],
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     };
     let settings = Settings::defaults(LEAVERS_PARAMETERS.parameters)

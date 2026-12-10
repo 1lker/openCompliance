@@ -250,6 +250,10 @@ async fn seed_hr_roster(pool: &PgPool, workspace: &str) {
                 manager_id: None,
                 department: Some("Engineering".to_owned()),
                 title: Some("Lead".to_owned()),
+                sources: Vec::new(),
+                country: None,
+                candidate_id: None,
+                screening: None,
             },
             Person {
                 id: "p-cleo".to_owned(),
@@ -261,8 +265,14 @@ async fn seed_hr_roster(pool: &PgPool, workspace: &str) {
                 manager_id: None,
                 department: Some("Engineering".to_owned()),
                 title: Some("Engineer".to_owned()),
+                sources: Vec::new(),
+                country: None,
+                candidate_id: None,
+                screening: None,
             },
         ],
+        sources: Vec::new(),
+        conflicts: Vec::new(),
     };
     let mut connection = pool.acquire().await.unwrap();
     hr_roster::record(&mut connection, workspace, Provider::Rippling, &roster)

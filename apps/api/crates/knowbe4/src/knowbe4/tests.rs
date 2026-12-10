@@ -38,7 +38,7 @@ use crate::{
         CoverageReason, CoverageState, Outcome as ContractOutcome, Provider, RuleIdentity,
         health::HealthState, portable,
     },
-    hr_roster::{Recorded, Status as HrStatus},
+    hr_roster::{self, Recorded, Roster, Status as HrStatus},
     test_settings::{Settings, Value as SettingValue},
 };
 
@@ -2362,4 +2362,862 @@ fn email_fallback_does_not_attribute_conflicting_user_id_enrollments() {
         assert_eq!(res.people[0].standing, Standing::WithinOnboardingGrace);
         assert_eq!(res.people[0].enrollment_count, 0);
     }
+}
+
+#[test]
+fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conflicts() {
+    let observed_at = Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
+    let today = observed_at.date_naive();
+    let old_start = today - ChronoDuration::days(180);
+    let recent = Some(observed_at - ChronoDuration::days(10));
+    let full_settings = settings_with(Some(365), Some(30), Some(vec![]));
+
+    let make_user = |id: i64, email: &str| KnowBe4User {
+        id,
+        email: Some(email.to_owned()),
+        aliases: Vec::new(),
+        first_name: None,
+        last_name: None,
+        employee_number: None,
+        status: Some("active".to_owned()),
+        department: Some("Engineering".to_owned()),
+        joined_on: None,
+        employee_start_date: None,
+        archived_at: None,
+        last_sign_in: None,
+    };
+    let make_enr =
+        |id: i64, user_id: i64, email: &str, status: &str, completed| TrainingEnrollment {
+            enrollment_id: id,
+            campaign_id: Some(10),
+            campaign_name: Some("Annual".to_owned()),
+            store_purchase_id: Some(1),
+            content_type: Some("Store Purchase".to_owned()),
+            module_name: Some("SAT".to_owned()),
+            user_id: Some(user_id),
+            user_email: Some(email.to_owned()),
+            user_employee_number: None,
+            enrollment_date: Some(observed_at - ChronoDuration::days(20)),
+            start_date: Some(observed_at - ChronoDuration::days(19)),
+            completion_date: completed,
+            status: Some(status.to_owned()),
+            time_spent: Some(600),
+            policy_acknowledged: None,
+        };
+    let build_inputs = |recorded: Recorded,
+                        users: Vec<KnowBe4User>,
+                        enrollments: Vec<TrainingEnrollment>| Inputs {
+        observed_at,
+        roster: Some(RecordedRoster::from(recorded)),
+        hr_roster_conflicts: Vec::new(),
+        account: Some(Account {
+            name: Some("Northwind".to_owned()),
+            account_type: Some("paid".to_owned()),
+            subscription_level: Some("Diamond".to_owned()),
+            number_of_seats: Some(25),
+            domains: vec!["northwind.example".to_owned()],
+        }),
+        users,
+        campaigns: Vec::new(),
+        enrollments,
+        source_error: None,
+        failed_endpoint: None,
+        observed_any: true,
+    };
+    let check_and_replay = |inputs: &Inputs| {
+        let assessment = assess(inputs, &full_settings);
+        let check = rules::result(
+            WORKSPACE,
+            "knowbe4-us",
+            "KnowBe4 (us)",
+            inputs,
+            &assessment,
+            &full_settings,
+            observed_at - ChronoDuration::seconds(5),
+        );
+        let replayed = portable::export(WORKSPACE, &check)
+            .unwrap()
+            .replay_judged([rules::RULE], &[rules::JUDGE])
+            .unwrap()
+            .outcome;
+        let receipt = Receipt::new(inputs.clone(), &full_settings);
+        assert_eq!(receipt.replay_recorded(), Some(assessment.outcome));
+        assert_eq!(replayed, assessment.outcome.contract());
+        (assessment, check)
+    };
+
+    let users = vec![
+        make_user(1, "bhr@northwind.example"),
+        make_user(2, "deel@northwind.example"),
+        make_user(3, "converted@northwind.example"),
+        make_user(4, "conflict@northwind.example"),
+    ];
+    let clean_enrollments = vec![
+        make_enr(101, 1, "bhr@northwind.example", "Completed", recent),
+        make_enr(102, 2, "deel@northwind.example", "Completed", recent),
+        make_enr(103, 3, "converted@northwind.example", "Completed", recent),
+    ];
+
+    // 1. Two active HR sources (BambooHR + Deel): disjoint active people + active-overrides-leaver
+    //    combine with per-person source provenance -> Passed + offline replay.
+    let composed_clean = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: observed_at - ChronoDuration::hours(1),
+                complete: true,
+                people: vec![
+                    hr_person(
+                        "b-1",
+                        HrStatus::Active,
+                        Some("bhr@northwind.example"),
+                        Some(old_start),
+                        Some("Engineering"),
+                    ),
+                    hr_person(
+                        "b-conv",
+                        HrStatus::Active,
+                        Some("converted@northwind.example"),
+                        Some(old_start),
+                        Some("Engineering"),
+                    ),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: observed_at - ChronoDuration::hours(2),
+                complete: true,
+                people: vec![
+                    hr_person(
+                        "d-1",
+                        HrStatus::Active,
+                        Some("deel@northwind.example"),
+                        Some(old_start),
+                        Some("Operations"),
+                    ),
+                    hr_person(
+                        "d-conv",
+                        HrStatus::Leaver,
+                        Some("converted@northwind.example"),
+                        Some(old_start),
+                        Some("Engineering"),
+                    ),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let clean_recorded = composed_clean.single().unwrap().clone();
+    let (assessment, check) = check_and_replay(&build_inputs(
+        clean_recorded,
+        users.clone(),
+        clean_enrollments.clone(),
+    ));
+    assert_eq!(assessment.outcome, Outcome::Passed);
+    assert_eq!(
+        assessment.roster_source.as_deref(),
+        Some("BambooHR and Deel")
+    );
+    assert_eq!(assessment.in_scope, 3);
+    assert_eq!(assessment.completed, 3);
+    let roster_obs = check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "roster")
+        .unwrap();
+    assert!(
+        roster_obs.detail.contains("BambooHR and Deel"),
+        "{roster_obs:?}"
+    );
+    let bhr_obs = check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "person-bamboohr:b-1")
+        .unwrap();
+    assert!(bhr_obs.source.contains("BambooHR"), "{bhr_obs:?}");
+    assert!(!bhr_obs.source.contains("Deel"), "{bhr_obs:?}");
+    let deel_obs = check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "person-deel:d-1")
+        .unwrap();
+    assert!(deel_obs.source.contains("Deel"), "{deel_obs:?}");
+    assert!(!deel_obs.source.contains("BambooHR"), "{deel_obs:?}");
+    let conv_obs = check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "person-bamboohr:b-conv")
+        .unwrap();
+    assert!(
+        conv_obs.source.contains("BambooHR and Deel"),
+        "{conv_obs:?}"
+    );
+
+    // 2. Incomplete second HR source fails closed naming the incomplete HR source.
+    let incomplete_multi = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: observed_at - ChronoDuration::hours(1),
+                complete: true,
+                people: vec![hr_person(
+                    "b-1",
+                    HrStatus::Active,
+                    Some("bhr@northwind.example"),
+                    Some(old_start),
+                    None,
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            false,
+            Roster {
+                as_of: observed_at - ChronoDuration::hours(2),
+                complete: false,
+                people: Vec::new(),
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let (inc_assessment, inc_check) = check_and_replay(&build_inputs(
+        incomplete_multi.single().unwrap().clone(),
+        users.clone(),
+        clean_enrollments.clone(),
+    ));
+    assert_eq!(inc_assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        inc_assessment.roster_source.as_deref(),
+        Some("BambooHR and Deel")
+    );
+    let people_obs = inc_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "people")
+        .unwrap();
+    assert!(
+        people_obs.detail.contains("BambooHR and Deel") && people_obs.detail.contains("Deel"),
+        "{people_obs:?}"
+    );
+
+    // 3. Conflicting person between sources alongside completed active people prevents false Pass
+    //    -> InsufficientEvidence with `hr-roster-conflict-0` and offline replay parity.
+    let conflict_with_pass = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: observed_at - ChronoDuration::hours(1),
+                complete: true,
+                people: vec![
+                    hr_person(
+                        "b-1",
+                        HrStatus::Active,
+                        Some("bhr@northwind.example"),
+                        Some(old_start),
+                        None,
+                    ),
+                    hr_person(
+                        "b-c",
+                        HrStatus::Active,
+                        Some("conflict@northwind.example"),
+                        Some(old_start),
+                        None,
+                    ),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: observed_at - ChronoDuration::hours(2),
+                complete: true,
+                people: vec![hr_person(
+                    "d-c",
+                    HrStatus::NotStarted,
+                    Some("conflict@northwind.example"),
+                    Some(today + ChronoDuration::days(10)),
+                    None,
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let (conf_assessment, conf_check) = check_and_replay(&build_inputs(
+        conflict_with_pass.single().unwrap().clone(),
+        users.clone(),
+        clean_enrollments.clone(),
+    ));
+    assert_eq!(conf_assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(conf_assessment.undecided, 1);
+    assert!(
+        conf_assessment
+            .unmatched_knowbe4_users
+            .iter()
+            .all(|u| { u.email.as_deref() != Some("conflict@northwind.example") }),
+        "conflicting HR person must not be mislabeled as unmatched KnowBe4 user"
+    );
+    let conflict_obs = conf_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "hr-roster-conflict-0")
+        .expect("missing hr-roster-conflict-0");
+    assert_eq!(conflict_obs.label, "Conflicting HR record");
+    assert!(
+        conflict_obs.detail.contains("conflict@northwind.example"),
+        "{conflict_obs:?}"
+    );
+
+    // 4. Conflicting person alongside a definite Overdue failure preserves Failed and replays.
+    let overdue_enrollments = vec![make_enr(101, 1, "bhr@northwind.example", "Past Due", None)];
+    let (fail_assessment, fail_check) = check_and_replay(&build_inputs(
+        conflict_with_pass.single().unwrap().clone(),
+        users.clone(),
+        overdue_enrollments,
+    ));
+    assert_eq!(fail_assessment.outcome, Outcome::Failed);
+    assert!(
+        fail_check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "hr-roster-conflict-0")
+    );
+
+    // 5. All-conflicting composed roster (`active_people.is_empty() && !conflicts.is_empty()`)
+    //    reports HR conflicts with InsufficientEvidence rather than "No active people are in scope".
+    let all_conflicting = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: observed_at - ChronoDuration::hours(1),
+                complete: true,
+                people: vec![hr_person(
+                    "b-c",
+                    HrStatus::Active,
+                    Some("conflict@northwind.example"),
+                    Some(old_start),
+                    None,
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: observed_at - ChronoDuration::hours(2),
+                complete: true,
+                people: vec![hr_person(
+                    "d-c",
+                    HrStatus::NotStarted,
+                    Some("conflict@northwind.example"),
+                    Some(today + ChronoDuration::days(10)),
+                    None,
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let (all_conf_assessment, all_conf_check) = check_and_replay(&build_inputs(
+        all_conflicting.single().unwrap().clone(),
+        users,
+        clean_enrollments,
+    ));
+    assert_eq!(all_conf_assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(all_conf_assessment.in_scope, 1);
+    assert_eq!(all_conf_assessment.undecided, 1);
+    let people_obs = all_conf_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "people")
+        .unwrap();
+    assert!(
+        !people_obs.detail.contains("No active people are in scope"),
+        "all-conflicting roster must not report empty roster: {people_obs:?}"
+    );
+    assert!(
+        all_conf_check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "hr-roster-conflict-0")
+    );
+}
+
+#[tokio::test]
+async fn training_snapshot_fails_closed_on_errors_and_anonymized_console_without_roster() {
+    use open_compliance_connectors::training_roster::TrainingStatus;
+
+    let now = Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
+    let settings = unset_settings();
+
+    // 1. Clean run with duplicate enrollment_id, cancelled campaign by ID, and cancelled campaign
+    //    by unique name (campaign_id: None) -> complete: true with deduplicated active records.
+    let fake = FakeKnowBe4::start().await;
+    fake.set(
+        ACCOUNT_PATH,
+        vec![Page::ok(account_json("Northwind Trading", "Diamond", 50))],
+    );
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(json!([
+            user_json(101, Some("Alice@Northwind.Example"), Some("active"), &[]),
+            user_json(102, Some("bob@northwind.example"), Some("active"), &[]),
+        ]))],
+    );
+    fake.set(
+        CAMPAIGNS_FIRST_PAGE,
+        vec![Page::ok(json!([
+            campaign_json(1, "Annual Security Awareness", "In Progress"),
+            campaign_json(2, "Cancelled By Id", "Cancelled"),
+            campaign_json(3, "Cancelled By Name Only", "Canceled"),
+        ]))],
+    );
+    fake.set(
+        ENROLLMENTS_FIRST_PAGE,
+        vec![Page::ok(json!([
+            // Duplicate enrollment_id=10: later entry wins.
+            enrollment_json(
+                10,
+                Some(1),
+                Some("Annual Security Awareness"),
+                "2026 Module",
+                Some(101),
+                None,
+                Some("Not Started"),
+                None,
+            ),
+            enrollment_json(
+                10,
+                Some(1),
+                Some("Annual Security Awareness"),
+                "2026 Module",
+                Some(101),
+                None,
+                Some("Completed"),
+                Some(now - ChronoDuration::days(3)),
+            ),
+            // Cancelled by campaign_id -> ignored.
+            enrollment_json(
+                11,
+                Some(2),
+                Some("Cancelled By Id"),
+                "Old Module",
+                Some(102),
+                Some("bob@northwind.example"),
+                Some("Past Due"),
+                None,
+            ),
+            // Cancelled by unique campaign name with campaign_id: None -> ignored.
+            enrollment_json(
+                12,
+                None,
+                Some("Cancelled By Name Only"),
+                "Legacy Module",
+                Some(102),
+                Some("bob@northwind.example"),
+                Some("Past Due"),
+                None,
+            ),
+        ]))],
+    );
+    let clean = run_fixture(&fake, None, &settings).await;
+    let clean_snap = super::training_snapshot_from_run(&clean);
+    assert!(clean_snap.complete);
+    assert_eq!(clean_snap.records.len(), 1);
+    assert_eq!(clean_snap.records[0].work_email, "alice@northwind.example");
+    assert_eq!(clean_snap.records[0].record_id, "10");
+    assert_eq!(clean_snap.records[0].status, TrainingStatus::Completed);
+
+    // 2. Failed run (HTTP 500 on enrollments) -> complete: false, records: [].
+    fake.set(
+        ENROLLMENTS_FIRST_PAGE,
+        vec![Page::raw(StatusCode::INTERNAL_SERVER_ERROR, "boom")],
+    );
+    let failed = run_fixture(&fake, None, &settings).await;
+    let failed_snap = super::training_snapshot_from_run(&failed);
+    assert!(!failed_snap.complete);
+    assert!(failed_snap.records.is_empty());
+
+    // 3. Anonymized console (active user missing email) WITH roster: None ->
+    //    `assessment.anonymized_console` was skipped due to absent roster, yet
+    //    `training_snapshot_from_run` MUST still fail closed (`complete: false, records: []`).
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(json!([user_json(101, None, Some("active"), &[])]))],
+    );
+    fake.set(
+        ENROLLMENTS_FIRST_PAGE,
+        vec![Page::ok(json!([enrollment_json(
+            20,
+            Some(1),
+            Some("Annual Security Awareness"),
+            "2026 Module",
+            Some(101),
+            Some("alice@northwind.example"),
+            Some("Completed"),
+            Some(now - ChronoDuration::days(1)),
+        )]))],
+    );
+    let anon = run_fixture(&fake, None, &settings).await;
+    assert!(!anon.receipt.assessment.anonymized_console);
+    let anon_snap = super::training_snapshot_from_run(&anon);
+    assert!(!anon_snap.complete);
+    assert!(anon_snap.records.is_empty());
+
+    // 4. Non-cancelled enrollment whose user_id cannot resolve to any valid email (roster: None)
+    //    MUST fail closed instead of skipping the enrollment.
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(json!([user_json(
+            101,
+            Some("alice@northwind.example"),
+            Some("active"),
+            &[],
+        )]))],
+    );
+    fake.set(
+        ENROLLMENTS_FIRST_PAGE,
+        vec![Page::ok(json!([enrollment_json(
+            21,
+            Some(1),
+            Some("Annual Security Awareness"),
+            "2026 Module",
+            Some(999),
+            None,
+            Some("Completed"),
+            Some(now - ChronoDuration::days(1)),
+        )]))],
+    );
+    let unresolved = run_fixture(&fake, None, &settings).await;
+    let unresolved_snap = super::training_snapshot_from_run(&unresolved);
+    assert!(!unresolved_snap.complete);
+    assert!(unresolved_snap.records.is_empty());
+}
+
+#[tokio::test]
+async fn training_snapshot_resolves_user_id_first_and_prefers_campaign_lookup_over_module_name() {
+    use open_compliance_connectors::training_roster::{TrainingRecord, TrainingStatus};
+
+    let now = Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
+    let completed_at = now - ChronoDuration::days(2);
+    let settings = unset_settings();
+
+    let fake = FakeKnowBe4::start().await;
+    fake.set(
+        ACCOUNT_PATH,
+        vec![Page::ok(account_json("Northwind Trading", "Diamond", 50))],
+    );
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(json!([
+            user_json(101, Some("alice@northwind.example"), Some("active"), &[]),
+            user_json(102, Some("bob@northwind.example"), Some("active"), &[]),
+            // Archived known user with no email or aliases.
+            user_json(103, None, Some("archived"), &[]),
+            // User whose primary email was renamed after earlier enrolments were stamped.
+            user_json(
+                104,
+                Some("Carol.New@Northwind.Example"),
+                Some("active"),
+                &[]
+            ),
+        ]))],
+    );
+    fake.set(
+        CAMPAIGNS_FIRST_PAGE,
+        vec![Page::ok(json!([
+            campaign_json(1, "Annual Security Awareness", "In Progress"),
+            campaign_json(2, "   ", "In Progress"),
+        ]))],
+    );
+    fake.set(
+        ENROLLMENTS_FIRST_PAGE,
+        vec![Page::ok(json!([
+            // 1. Conflicting user_id (Bob) vs user_email (Alice): must attribute to Bob, NEVER Alice.
+            enrollment_json(
+                30,
+                Some(1),
+                None,
+                "Generic Phishing Module",
+                Some(102),
+                Some("alice@northwind.example"),
+                Some("Completed"),
+                Some(completed_at),
+            ),
+            // 2. Archived known user without email carrying Alice's email: must skip, NEVER attribute to Alice.
+            enrollment_json(
+                31,
+                Some(1),
+                Some("Annual Security Awareness"),
+                "Generic Phishing Module",
+                Some(103),
+                Some("alice@northwind.example"),
+                Some("Completed"),
+                Some(completed_at),
+            ),
+            // 3. Renamed user email + blank campaign_name: resolves to current email & campaign_id name.
+            enrollment_json(
+                32,
+                Some(1),
+                Some("   "),
+                "Generic Phishing Module",
+                Some(104),
+                Some("carol.old@northwind.example"),
+                Some("Completed"),
+                Some(completed_at),
+            ),
+            // 4. Unknown user_id (not in /v1/users) with valid user_email falls back to user_email;
+            //    explicit campaign_name takes precedence over campaigns_by_id and module_name.
+            enrollment_json(
+                33,
+                Some(1),
+                Some("Explicit Campaign Title"),
+                "Generic Phishing Module",
+                Some(999),
+                Some("Dan@Northwind.Example"),
+                Some("Passed"),
+                Some(completed_at),
+            ),
+            // 5. Blank campaign name in campaigns_by_id falls back to module_name.
+            enrollment_json(
+                34,
+                Some(2),
+                None,
+                "Fallback Module Title",
+                Some(102),
+                None,
+                Some("Completed"),
+                Some(completed_at),
+            ),
+            // 6. Missing campaign_id and campaign_name falls back to module_name.
+            enrollment_json(
+                35,
+                None,
+                None,
+                "Standalone Module",
+                None,
+                Some("eve@northwind.example"),
+                Some("Completed"),
+                Some(completed_at),
+            ),
+        ]))],
+    );
+
+    let collected = run_fixture(&fake, None, &settings).await;
+    let snap = super::training_snapshot_from_run(&collected);
+    assert!(snap.complete);
+    assert_eq!(snap.records.len(), 5, "{:?}", snap.records);
+
+    // Alice must NOT inherit Bob's completion or the archived user's completion.
+    assert!(
+        snap.records
+            .iter()
+            .all(|record| record.work_email != "alice@northwind.example"),
+        "alice must not inherit another user's completion: {:?}",
+        snap.records
+    );
+
+    let by_id: BTreeMap<&str, &TrainingRecord> = snap
+        .records
+        .iter()
+        .map(|record| (record.record_id.as_str(), record))
+        .collect();
+
+    // Conflicting user_id vs user_email resolves to Bob, and campaign_id beats module_name.
+    assert_eq!(by_id["30"].work_email, "bob@northwind.example");
+    assert_eq!(
+        by_id["30"].content_name.as_deref(),
+        Some("Annual Security Awareness")
+    );
+    assert_eq!(by_id["30"].status, TrainingStatus::Completed);
+
+    // Archived known user without email is skipped cleanly.
+    assert!(!by_id.contains_key("31"));
+
+    // Renamed user resolves to current normalized email; whitespace campaign_name uses campaign_id.
+    assert_eq!(by_id["32"].work_email, "carol.new@northwind.example");
+    assert_eq!(
+        by_id["32"].content_name.as_deref(),
+        Some("Annual Security Awareness")
+    );
+
+    // Unknown user_id falls back to enrollment.user_email; explicit campaign_name wins.
+    assert_eq!(by_id["33"].work_email, "dan@northwind.example");
+    assert_eq!(
+        by_id["33"].content_name.as_deref(),
+        Some("Explicit Campaign Title")
+    );
+
+    // Blank campaign name and absent campaign_id both fall back to module_name.
+    assert_eq!(by_id["34"].work_email, "bob@northwind.example");
+    assert_eq!(
+        by_id["34"].content_name.as_deref(),
+        Some("Fallback Module Title")
+    );
+    assert_eq!(by_id["35"].work_email, "eve@northwind.example");
+    assert_eq!(
+        by_id["35"].content_name.as_deref(),
+        Some("Standalone Module")
+    );
+}
+
+#[test]
+fn aliased_user_shared_with_conflicting_hr_person_is_ambiguous_not_failed() {
+    let observed_at = Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
+    let today = observed_at.date_naive();
+    let old_start = today - ChronoDuration::days(180);
+    let settings = settings_with(Some(365), Some(30), Some(Vec::new()));
+
+    // KnowBe4 user 101 holds primary email alice@northwind.example AND alias
+    // conflict@northwind.example, with a Past Due enrollment.
+    let composed = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: observed_at - ChronoDuration::hours(1),
+                complete: true,
+                people: vec![
+                    hr_person(
+                        "b-alice",
+                        HrStatus::Active,
+                        Some("alice@northwind.example"),
+                        Some(old_start),
+                        Some("Engineering"),
+                    ),
+                    hr_person(
+                        "b-conf",
+                        HrStatus::Active,
+                        Some("conflict@northwind.example"),
+                        Some(old_start),
+                        Some("Engineering"),
+                    ),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: observed_at - ChronoDuration::hours(2),
+                complete: true,
+                people: vec![hr_person(
+                    "d-conf",
+                    HrStatus::NotStarted,
+                    Some("conflict@northwind.example"),
+                    Some(today + ChronoDuration::days(10)),
+                    Some("Engineering"),
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+
+    let inputs = Inputs {
+        observed_at,
+        roster: Some(RecordedRoster::from(composed.single().unwrap().clone())),
+        hr_roster_conflicts: Vec::new(),
+        account: Some(Account {
+            name: Some("Northwind Aliased".to_owned()),
+            account_type: Some("paid".to_owned()),
+            subscription_level: Some("Diamond".to_owned()),
+            number_of_seats: Some(50),
+            domains: vec!["northwind.example".to_owned()],
+        }),
+        users: vec![KnowBe4User {
+            id: 101,
+            email: Some("alice@northwind.example".to_owned()),
+            aliases: vec!["conflict@northwind.example".to_owned()],
+            first_name: None,
+            last_name: None,
+            employee_number: None,
+            status: Some("active".to_owned()),
+            department: Some("Engineering".to_owned()),
+            joined_on: None,
+            employee_start_date: None,
+            archived_at: None,
+            last_sign_in: None,
+        }],
+        campaigns: vec![TrainingCampaign {
+            campaign_id: 1,
+            name: "Annual Security Awareness".to_owned(),
+            status: Some("In Progress".to_owned()),
+            duration_type: None,
+            start_date: None,
+            end_date: None,
+            relative_duration: None,
+            auto_enroll: Some(true),
+        }],
+        enrollments: vec![TrainingEnrollment {
+            enrollment_id: 1,
+            campaign_id: Some(1),
+            campaign_name: Some("Annual Security Awareness".to_owned()),
+            store_purchase_id: Some(1),
+            content_type: Some("Store Purchase".to_owned()),
+            module_name: Some("2026 Security Awareness".to_owned()),
+            user_id: Some(101),
+            user_email: Some("alice@northwind.example".to_owned()),
+            user_employee_number: None,
+            enrollment_date: Some(observed_at - ChronoDuration::days(30)),
+            start_date: Some(observed_at - ChronoDuration::days(29)),
+            completion_date: None,
+            status: Some("Past Due".to_owned()),
+            time_spent: Some(0),
+            policy_acknowledged: None,
+        }],
+        source_error: None,
+        failed_endpoint: None,
+        observed_any: true,
+    };
+
+    let assessment = assess(&inputs, &settings);
+    assert_eq!(
+        assessment.outcome,
+        Outcome::InsufficientEvidence,
+        "aliased KnowBe4 user shared with conflicting HR person must be Ambiguous, never Failed"
+    );
+    assert_eq!(assessment.overdue, 0);
+    assert_eq!(assessment.people.len(), 1);
+    assert_eq!(assessment.people[0].standing, Standing::Ambiguous);
+
+    let check = rules::result(
+        WORKSPACE,
+        "https://us.api.knowbe4.com",
+        "KnowBe4 (us)",
+        &inputs,
+        &assessment,
+        &settings,
+        observed_at - ChronoDuration::seconds(5),
+    );
+    let bundle = portable::export(WORKSPACE, &check).unwrap();
+    let bytes = serde_json::to_vec(&bundle).unwrap();
+    let verified = portable::verify_judged(
+        bytes.as_slice(),
+        &digest(&bytes),
+        [rules::RULE],
+        &[rules::JUDGE],
+    )
+    .unwrap();
+    assert_eq!(verified.outcome, ContractOutcome::InsufficientEvidence);
 }

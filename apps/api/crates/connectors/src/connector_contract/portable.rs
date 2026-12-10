@@ -1,6 +1,9 @@
 //! Portable export and offline replay of any check recorded through the contract.
 
-use std::io::{self, Read};
+use std::{
+    cell::Cell,
+    io::{self, Read},
+};
 
 use chrono::{DateTime, Utc};
 pub use open_compliance_google_workspace::portable::MAX_BYTES;
@@ -114,6 +117,38 @@ pub struct Judged<'a> {
     pub settings: Settings,
     pub judged: &'a serde_json::Value,
     pub finished_at: DateTime<Utc>,
+}
+
+thread_local! {
+    static REPLAY_COVERAGE_STATE: Cell<Option<CoverageState>> = const { Cell::new(None) };
+}
+
+struct ReplayCoverageGuard(Option<CoverageState>);
+
+impl ReplayCoverageGuard {
+    fn enter(state: CoverageState) -> Self {
+        Self(REPLAY_COVERAGE_STATE.with(|slot| slot.replace(Some(state))))
+    }
+}
+
+impl Drop for ReplayCoverageGuard {
+    fn drop(&mut self) {
+        REPLAY_COVERAGE_STATE.with(|slot| slot.set(self.0));
+    }
+}
+
+/// The coverage state of the record currently being replayed inside [`Bundle::replay_judged`],
+/// or `None` outside replay.
+pub fn replay_coverage_state() -> Option<CoverageState> {
+    REPLAY_COVERAGE_STATE.with(Cell::get)
+}
+
+impl Judged<'_> {
+    /// The coverage state of the record currently being replayed inside [`Bundle::replay_judged`],
+    /// or `None` when [`Judged`] was constructed directly outside replay.
+    pub fn coverage_state(&self) -> Option<CoverageState> {
+        replay_coverage_state()
+    }
 }
 
 /// A rule version whose record carries what it judged, and the function that judges it again.
@@ -241,6 +276,7 @@ impl Bundle {
         match (judge, &record.judged) {
             (None, None) if record.settings.is_empty() => {}
             (Some(judge), Some(judged)) => {
+                let _coverage = ReplayCoverageGuard::enter(coverage.state);
                 let evaluated = (judge.judge)(&Judged {
                     settings: Settings::new(record.settings.clone()),
                     judged,
