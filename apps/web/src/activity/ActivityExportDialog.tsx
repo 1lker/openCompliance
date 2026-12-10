@@ -74,6 +74,8 @@ export function ActivityExportDialog({
   const [format, setFormat] = useState<ActivityExportFormat>("csv");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
+  const [lastAttemptFailed, setLastAttemptFailed] = useState(false);
+  const [attemptSeq, setAttemptSeq] = useState(0);
   const [receipt, setReceipt] = useState<{
     filename: string;
     byteSize: number;
@@ -81,13 +83,19 @@ export function ActivityExportDialog({
     exportedAt: string;
   } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const doneButtonRef = useRef<HTMLButtonElement | null>(null);
+  const retryButtonRef = useRef<HTMLButtonElement | null>(null);
+  const pendingFocusRef = useRef<"done" | "retry" | null>(null);
 
   useEffect(() => {
     if (!isOpen) {
       abortRef.current?.abort();
       abortRef.current = null;
+      pendingFocusRef.current = null;
       setSubmitting(false);
       setError(undefined);
+      setLastAttemptFailed(false);
       setReceipt(null);
     }
   }, [isOpen]);
@@ -96,6 +104,21 @@ export function ActivityExportDialog({
     abortRef.current?.abort();
     abortRef.current = null;
   }, []);
+
+  useEffect(() => {
+    if (!isOpen || submitting || pendingFocusRef.current === null) return;
+    const target = pendingFocusRef.current;
+    pendingFocusRef.current = null;
+    if (target === "done") {
+      doneButtonRef.current?.focus();
+    } else if (target === "retry") {
+      if (retryButtonRef.current && !retryButtonRef.current.disabled) {
+        retryButtonRef.current.focus();
+      } else {
+        formRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+      }
+    }
+  }, [isOpen, submitting, attemptSeq]);
 
   async function handleExport() {
     if (submitting || Boolean(disabledReason)) return;
@@ -114,6 +137,9 @@ export function ActivityExportDialog({
         contentDigest: downloaded.contentDigest,
         exportedAt: new Date().toISOString(),
       });
+      setLastAttemptFailed(false);
+      pendingFocusRef.current = "done";
+      setAttemptSeq((count) => count + 1);
       toast.done(`Activity exported as ${format.toUpperCase()}`);
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -122,6 +148,9 @@ export function ActivityExportDialog({
         onAccessChange(failure);
         return;
       }
+      setLastAttemptFailed(true);
+      pendingFocusRef.current = "retry";
+      setAttemptSeq((count) => count + 1);
       if (failure instanceof ApiError && failure.status === 422) {
         setError("This filtered range exceeds the export size limit. Narrow the date range or filters and try again.");
       } else {
@@ -176,6 +205,7 @@ export function ActivityExportDialog({
   );
 
   const downloadLabel = format === "csv" ? "Download CSV" : "Download JSON";
+  const showDonePrimary = Boolean(receipt) && !error && !lastAttemptFailed;
 
   return (
     <FormDialog
@@ -184,18 +214,19 @@ export function ActivityExportDialog({
       subtitle="Downloads every event matching your current filters, newest first."
       onClose={onClose}
       onSubmit={() => {
-        if (receipt) {
+        if (showDonePrimary) {
           onClose();
         } else {
           void handleExport();
         }
       }}
       submitLabel={downloadLabel}
-      cancelLabel="Cancel"
+      cancelLabel={receipt ? "Done" : "Cancel"}
       isSubmitting={submitting}
       disabledReason={disabledReason}
+      formRef={formRef}
       useFormLayout={false}
-      footer={receipt ? (
+      footer={showDonePrimary ? (
         <>
           <Button
             type="button"
@@ -206,6 +237,7 @@ export function ActivityExportDialog({
             onClick={() => { void handleExport(); }}
           />
           <Button
+            ref={doneButtonRef}
             type="button"
             label="Done"
             variant="primary"
@@ -224,6 +256,7 @@ export function ActivityExportDialog({
           description={error}
           endContent={(
             <Button
+              ref={retryButtonRef}
               type="button"
               label="Retry"
               variant="secondary"
@@ -249,6 +282,7 @@ export function ActivityExportDialog({
             if (value === "csv" || value === "json") {
               setFormat(value);
               setError(undefined);
+              setLastAttemptFailed(false);
             }
           }}
         >

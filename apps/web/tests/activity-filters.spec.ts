@@ -330,11 +330,16 @@ test("exports the currently filtered activity range as CSV or JSON and shows a d
   const csvBody = "id,recorded_at,kind,action\n91,2026-12-07T11:00:00Z,control_revised,Control revised\n";
   const exportRequests: URL[] = [];
   let csvAttempt = 0;
+  let jsonAttempt = 0;
   await page.route(exportPath, (route) => {
     const url = new URL(route.request().url());
     exportRequests.push(url);
     const fmt = url.searchParams.get("format");
     if (fmt === "json") {
+      jsonAttempt += 1;
+      if (jsonAttempt === 1) {
+        return route.fulfill({ status: 422, json: { error: "export_too_large" } });
+      }
       return route.fulfill({
         status: 200,
         headers: {
@@ -370,26 +375,41 @@ test("exports the currently filtered activity range as CSV or JSON and shows a d
   await expect(dialog).toContainText("1 Dec 2026 to 7 Dec 2026 (UTC)");
   await expect(dialog).not.toContainText("2026-12-01");
 
+  const cancelButton = dialog.getByRole("button", { name: "Cancel", exact: true });
+  const doneButton = dialog.getByRole("button", { name: "Done", exact: true });
   const downloadCsvButton = dialog.getByRole("button", { name: "Download CSV", exact: true });
   const primaryFill = await fillOf(downloadCsvButton);
-  await expect(dialog.getByRole("button", { name: "Done", exact: true })).toHaveCount(0);
+  await expect(cancelButton).toBeVisible();
+  await expect(doneButton).toHaveCount(0);
 
-  // 422 and 500 failures render an error alert with a working Retry button.
+  // 422 and 500 failures render an error alert with Retry and never promote Done over Download CSV.
   await downloadCsvButton.click();
   const errorAlert = dialog.getByRole("alert");
   await expect(errorAlert).toBeVisible();
   const retryButton = dialog.getByRole("button", { name: "Retry", exact: true });
   await expect(retryButton).toBeVisible();
   await expect.poll(() => exportRequests.length).toBe(1);
+  await page.mouse.move(0, 0);
+  await expect(doneButton).toHaveCount(0);
+  await expect(cancelButton).toBeVisible();
+  await expect(downloadCsvButton).toBeEnabled();
+  await expect.poll(() => fillOf(downloadCsvButton)).toBe(primaryFill);
+  await expect(retryButton).toBeFocused();
 
-  await retryButton.click();
+  await page.keyboard.press("Enter");
   await expect.poll(() => exportRequests.length).toBe(2);
   await expect(errorAlert).toBeVisible();
   await expect(retryButton).toBeEnabled();
+  await expect(retryButton).toBeFocused();
+  await expect(doneButton).toHaveCount(0);
+  await expect(cancelButton).toBeVisible();
+  await expect(downloadCsvButton).toBeEnabled();
+  await expect.poll(() => fillOf(downloadCsvButton)).toBe(primaryFill);
 
-  // Retrying once the endpoint succeeds triggers a real browser download and displays the receipt.
+  // Retrying via keyboard once the endpoint succeeds triggers a real browser download, displays the receipt,
+  // promotes Done to primary (removing Cancel), and moves focus onto Done rather than dropping to body.
   const csvDownloadPromise = page.waitForEvent("download");
-  await retryButton.click();
+  await page.keyboard.press("Enter");
   const csvDownload = await csvDownloadPromise;
   expect(csvDownload.suggestedFilename()).toBe("workspace-activity.csv");
   await expect(errorAlert).toHaveCount(0);
@@ -400,12 +420,12 @@ test("exports the currently filtered activity range as CSV or JSON and shows a d
   await expect(receiptRegion.locator("time[datetime]")).toBeVisible();
   await expect(receiptRegion.getByRole("button", { name: "Copy SHA-256 fingerprint" })).toBeVisible();
 
-  // Once the file has downloaded, Done becomes the primary action while Download CSV stays offered.
+  await expect(cancelButton).toHaveCount(0);
   await expect(downloadCsvButton).toBeVisible();
   await expect(downloadCsvButton).toBeEnabled();
   await expect.poll(() => fillOf(downloadCsvButton)).not.toBe(primaryFill);
-  const doneButton = dialog.getByRole("button", { name: "Done", exact: true });
   await expect(doneButton).toBeVisible();
+  await expect(doneButton).toBeFocused();
   await expect.poll(() => fillOf(doneButton)).toBe(primaryFill);
 
   expect(exportRequests[2]!.searchParams.get("format")).toBe("csv");
@@ -414,19 +434,41 @@ test("exports the currently filtered activity range as CSV or JSON and shows a d
   expect(exportRequests[2]!.searchParams.get("from")).toBe("2026-12-01");
   expect(exportRequests[2]!.searchParams.get("to")).toBe("2026-12-07");
 
+  // Switching to JSON and hitting a failed subsequent download preserves the prior CSV receipt,
+  // demotes Done out of the primary slot while restoring Download JSON as primary, and keeps focus inside the dialog.
   await dialog.getByRole("radio", { name: "JSON", exact: true }).click();
   const downloadJsonButton = dialog.getByRole("button", { name: "Download JSON", exact: true });
-  const jsonDownloadPromise = page.waitForEvent("download");
-  await downloadJsonButton.click();
-  const jsonDownload = await jsonDownloadPromise;
-  expect(jsonDownload.suggestedFilename()).toBe("workspace-activity.json");
-  await expect(receiptRegion).toContainText("workspace-activity.json");
-  await expect(receiptRegion.getByRole("button", { name: "Copy SHA-256 fingerprint" })).toBeVisible();
+  await expect(doneButton).toBeVisible();
   await expect.poll(() => fillOf(doneButton)).toBe(primaryFill);
   await expect.poll(() => fillOf(downloadJsonButton)).not.toBe(primaryFill);
-  expect(exportRequests[3]!.searchParams.get("format")).toBe("json");
+  await downloadJsonButton.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => exportRequests.length).toBe(4);
+  await expect(errorAlert).toBeVisible();
+  await expect(receiptRegion).toContainText("workspace-activity.csv");
+  await expect(cancelButton).toHaveCount(0);
+  await expect(retryButton).toBeFocused();
+  await expect.poll(() => fillOf(doneButton)).not.toBe(primaryFill);
+  await expect(downloadJsonButton).toBeEnabled();
+  await expect.poll(() => fillOf(downloadJsonButton)).toBe(primaryFill);
 
-  await doneButton.click();
+  // Activating primary Download JSON from the keyboard succeeds, updates the receipt, promotes Done back to primary,
+  // and focuses Done so pressing Enter dismisses the dialog.
+  const jsonDownloadPromise = page.waitForEvent("download");
+  await downloadJsonButton.focus();
+  await page.keyboard.press("Enter");
+  const jsonDownload = await jsonDownloadPromise;
+  expect(jsonDownload.suggestedFilename()).toBe("workspace-activity.json");
+  await expect(errorAlert).toHaveCount(0);
+  await expect(receiptRegion).toContainText("workspace-activity.json");
+  await expect(receiptRegion.getByRole("button", { name: "Copy SHA-256 fingerprint" })).toBeVisible();
+  await expect(cancelButton).toHaveCount(0);
+  await expect(doneButton).toBeFocused();
+  await expect.poll(() => fillOf(doneButton)).toBe(primaryFill);
+  await expect.poll(() => fillOf(downloadJsonButton)).not.toBe(primaryFill);
+  expect(exportRequests[4]!.searchParams.get("format")).toBe("json");
+
+  await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
 });
 
@@ -1357,28 +1399,77 @@ test("disables export on an empty scope and closes the export dialog on 401 or 4
     controlTitle: "Access reviews",
   });
   let currentEvents: unknown[] = [];
-  await page.route(activityPath, (route) => route.fulfill({
-    json: { access: operator, events: currentEvents, nextBefore: null },
-  }));
+  let activityRequests = 0;
+  await page.route(activityPath, (route) => {
+    activityRequests += 1;
+    return route.fulfill({
+      json: { access: operator, events: currentEvents, nextBefore: null },
+    });
+  });
 
-  let exportStatus = 403;
-  await page.route(exportPath, (route) => route.fulfill({
-    status: exportStatus,
-    json: { error: exportStatus === 401 ? "sign_in_required" : "capability_required" },
-  }));
+  let exportStatus = 200;
+  await page.route(exportPath, (route) => {
+    if (exportStatus === 200) {
+      return route.fulfill({
+        status: 200,
+        headers: {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": 'attachment; filename="workspace-activity.csv"',
+          "x-content-digest": `sha256:${"d".repeat(64)}`,
+        },
+        body: "id,recorded_at,kind,action\n401,2026-12-07T11:00:00Z,control_revised,Control revised\n",
+      });
+    }
+    return route.fulfill({
+      status: exportStatus,
+      json: { error: exportStatus === 401 ? "sign_in_required" : "capability_required" },
+    });
+  });
 
   // Empty loaded scope disables the Export button.
   await page.goto("/activity");
   await expect(page.getByRole("heading", { name: "No activity yet" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Export", exact: true })).toBeDisabled();
 
+  // If the scope becomes empty after a download succeeds, the post-download footer still renders
+  // the disabledReason status line alongside the disabled Download CSV button while Done stays enabled.
+  currentEvents = [sampleEvent];
+  await page.goto("/activity");
+  await expect(page.getByRole("table", { name: "Activity events", exact: true })).toContainText("Access reviews");
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Export activity" });
+  await expect(dialog).toBeVisible();
+  const csvDownloadPromise = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Download CSV", exact: true }).click();
+  await csvDownloadPromise;
+  const doneButton = dialog.getByRole("button", { name: "Done", exact: true });
+  const downloadCsvButton = dialog.getByRole("button", { name: "Download CSV", exact: true });
+  await expect(doneButton).toBeVisible();
+  await expect(downloadCsvButton).toBeEnabled();
+  await expect(dialog.getByRole("status")).toHaveCount(0);
+
+  const requestsBeforeFocus = activityRequests;
+  currentEvents = [];
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("focus"));
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(() => activityRequests).toBeGreaterThan(requestsBeforeFocus);
+  await expect(downloadCsvButton).toBeDisabled();
+  await expect(doneButton).toBeEnabled();
+  const disabledStatus = dialog.getByRole("status");
+  await expect(disabledStatus).toBeVisible();
+  await expect(disabledStatus).toHaveText(/\S/);
+  await doneButton.click();
+  await expect(dialog).toHaveCount(0);
+
   // Export HTTP 403 closes the dialog and triggers session refusal/recheck.
+  exportStatus = 403;
   currentEvents = [sampleEvent];
   await page.goto("/activity");
   await expect(page.getByRole("table", { name: "Activity events", exact: true })).toContainText("Access reviews");
   const sessionsBefore403 = sessionRequests;
   await page.getByRole("button", { name: "Export", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Export activity" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Download CSV", exact: true }).click();
   await expect(dialog).toHaveCount(0);
