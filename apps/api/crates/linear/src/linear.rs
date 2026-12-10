@@ -461,8 +461,8 @@ async fn collect_issues_with_auth(
         ticketing_approval::window_from_days(ctx.started_at, Some(filter.collection_days))
             .and_then(|start| start.checked_sub_signed(skew))
             .unwrap_or(ctx.started_at);
-    let widened_for_emergency = filter.collection_days > filter.standard_lookback_days
-        && filter.emergency_label.is_some();
+    let widened_for_emergency =
+        filter.collection_days > filter.standard_lookback_days && filter.emergency_label.is_some();
     let standard_updated_cutoff =
         standard_window_start.and_then(|start| start.checked_sub_signed(skew));
 
