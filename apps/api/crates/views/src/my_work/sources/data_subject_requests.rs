@@ -16,9 +16,22 @@ pub(super) const SOURCE: Source = Source {
     asks: DSR_OWNERS,
     grouped: false,
     items,
+    everyone_items: Some(everyone),
+    no_owner_items: Some(no_owner),
 };
 
-fn items() -> String {
+fn active_owner() -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM workspace_members owner
+                 WHERE owner.workspace_id = $1
+                   AND owner.member_id = d.owner_member_id
+                   AND {})",
+        DSR_OWNERS.member_sql("owner"),
+    )
+}
+
+fn query(extra: &str) -> String {
+    let active = active_owner();
     format!(
         "SELECT d.id::text AS id, NULL::text AS parent_id, NULL::int AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
@@ -31,7 +44,10 @@ fn items() -> String {
                      THEN ({TODAY_UTC} - pause_agg.active_paused_on)
                      ELSE 0
                    END) AS due_on,
-                NULL::date AS waiting_since
+                NULL::date AS waiting_since,
+                d.owner_member_id AS owner_member_id,
+                ({active}) AS owner_active,
+                FALSE AS can_move_due_date
          FROM data_subject_requests d
          LEFT JOIN LATERAL (
              SELECT COALESCE(SUM(p.paused_days), 0)::bigint AS completed_pause_days,
@@ -40,7 +56,18 @@ fn items() -> String {
              WHERE (p.workspace_id, p.dsr_id) = (d.workspace_id, d.id)
          ) pause_agg ON TRUE
          WHERE d.workspace_id = $1
-           AND d.closed_at IS NULL
-           AND d.owner_member_id = $2"
+           AND d.closed_at IS NULL{extra}"
     )
+}
+
+fn items() -> String {
+    query("\n           AND d.owner_member_id = $2")
+}
+
+fn everyone() -> String {
+    query("")
+}
+
+fn no_owner() -> String {
+    query(&format!("\n           AND NOT ({})", active_owner()))
 }
