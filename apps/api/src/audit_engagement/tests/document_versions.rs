@@ -927,6 +927,38 @@ async fn policy_in(pool: &PgPool, workspace: &str, request: &str, effective_from
     id.to_string()
 }
 
+async fn assert_foreign_refused(
+    f: &Fixture,
+    path: &str,
+    foreign: Value,
+    absent_body: Value,
+    replacements: &[(&str, &str)],
+) {
+    let mut named = f.actor("operator");
+    named
+        .as_object_mut()
+        .unwrap()
+        .extend(foreign.as_object().unwrap().clone());
+    let mut unknown = f.actor("operator");
+    unknown
+        .as_object_mut()
+        .unwrap()
+        .extend(absent_body.as_object().unwrap().clone());
+    let (status, body) = post_bytes(&f.app, path, &f.operator, &named).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{foreign}");
+    let parsed: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(parsed["error"], "selection_unavailable", "{parsed}");
+    let (status, missing) = post_bytes(&f.app, path, &f.operator, &unknown).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{foreign}");
+    let mut expected = String::from_utf8(missing).unwrap();
+    for &(needle, replacement) in replacements {
+        let from = format!("\"{needle}\"");
+        let to = format!("\"{replacement}\"");
+        expected = expected.replace(&from, &to);
+    }
+    assert_eq!(String::from_utf8(body).unwrap(), expected, "{foreign}");
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn an_operator_adds_a_policy_and_a_document_after_release_and_the_reviewer_reads_both_pinned()
@@ -1052,47 +1084,232 @@ async fn an_operator_adds_a_policy_and_a_document_after_release_and_the_reviewer
     .await;
     assert_eq!(refused.0, StatusCode::NOT_FOUND);
     assert_eq!(refused, missing);
-    // Another workspace's policy or document pin answers exactly as one that does not exist.
+    // Another workspace's evidence answers identically to records that do not exist.
     let foreign_policy =
         policy_in(&f.pool, &f.other_workspace, "foreign-policy", "2026-01-01").await;
     let foreign_pin = f.foreign_pin().await;
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, 'foreign-check', 'Foreign check', 'Fixture', 'manual/case', '2026-01-12T12:00:00Z', 'passed', 'Fixture')",
+    )
+    .bind(&f.other_workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let foreign_check = check_selection(&f.app, &f.foreign, "foreign-check").await;
+
+    let foreign_tester = sign_in(
+        &f.app,
+        &f.pool,
+        &f.other_workspace,
+        "tester",
+        Role::Tester,
+        None,
+    )
+    .await;
+    let (status, foreign_finding) = call(
+        &f.app,
+        FINDINGS,
+        &f.foreign,
+        Some(json!({
+            "workspaceId": f.other_workspace,
+            "memberId": "operator",
+            "requestId": "foreign-finding",
+            "title": "Foreign external assessment",
+            "scope": "Fixture",
+            "testerMemberId": "tester",
+            "remediationOwnerMemberId": "operator",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{foreign_finding}");
+    let foreign_finding_id = foreign_finding["id"].as_str().unwrap().to_owned();
+    let (status, foreign_report) = call(
+        &f.app,
+        &format!("{FINDINGS}/{foreign_finding_id}/reports"),
+        &foreign_tester,
+        Some(json!({
+            "workspaceId": f.other_workspace,
+            "memberId": "tester",
+            "requestId": "foreign-report",
+            "assessedOn": "2026-01-15",
+            "outcome": "finding_confirmed",
+            "documentReference": "foreign-report.pdf",
+            "documentDigest": format!("sha256:{}", "e".repeat(64)),
+            "summary": "Foreign report",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{foreign_report}");
+    let foreign_report_id = foreign_report["id"].as_str().unwrap().to_owned();
+
+    let (status, manual) = call(
+        &f.app,
+        &format!("/api/controls/{}/manual-evidence", f.foreign_control),
+        &f.foreign,
+        Some(json!({
+            "workspaceId": f.other_workspace,
+            "memberId": "operator",
+            "requestId": "foreign-manual",
+            "expectedRevision": 1,
+            "title": "Foreign custodian sign-off",
+            "documentReference": "foreign-manual.pdf",
+            "documentDigest": format!("sha256:{}", "f".repeat(64)),
+            "evidenceOn": "2026-01-14",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{manual}");
+    let foreign_manual_id = manual["evidence"]["id"].as_str().unwrap().to_owned();
+
+    let foreign_control_id: i64 = f.foreign_control.parse().unwrap();
+    let foreign_prowler_id: String = sqlx::query_scalar(
+        "INSERT INTO control_prowler_evidence
+            (workspace_id, control_id, control_revision, scanner_version, account_id,
+             check_id, resource_id, observed_at, source_digest, reported_verdict,
+             reported_coverage, submitted_by_member_id, request_id)
+         VALUES ($1, $2, 1, '5.53.0', '111122223333',
+                 's3_account_level_public_access_blocks',
+                 'arn:aws:s3:us-east-1:111122223333:account', '2026-01-13T12:00:00Z'::timestamptz,
+                 'sha256:' || repeat('9', 64), 'pass', 'partial', 'operator', 'foreign-prowler')
+         RETURNING id::text",
+    )
+    .bind(&f.other_workspace)
+    .bind(foreign_control_id)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+
+    let (status, saved) = call(
+        &f.app,
+        "/api/program/applicability-statements",
+        &f.foreign,
+        Some(json!({
+            "workspaceId": f.other_workspace,
+            "memberId": "operator",
+            "requestId": "foreign-statement",
+            "title": "Foreign Statement",
+            "entries": [{"controlId": f.foreign_control, "controlRevision": 1}],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    let foreign_statement_id = saved["statement"]["id"].as_str().unwrap().to_owned();
+
     let absent = i64::MAX.to_string();
-    for (foreign, id, absent_body) in [
-        (
-            json!({"policyIds":[foreign_policy]}),
-            &foreign_policy,
-            json!({"policyIds":[absent]}),
-        ),
-        (
-            json!({"documentVersionSelections":[{"controlId":f.foreign_control,"pinId":foreign_pin}]}),
-            &foreign_pin,
-            json!({"documentVersionSelections":[{"controlId":f.foreign_control,"pinId":absent}]}),
-        ),
-    ] {
-        let mut named = f.actor("operator");
-        named
-            .as_object_mut()
-            .unwrap()
-            .extend(foreign.as_object().unwrap().clone());
-        let mut unknown = f.actor("operator");
-        unknown
-            .as_object_mut()
-            .unwrap()
-            .extend(absent_body.as_object().unwrap().clone());
-        let (status, body) = post_bytes(&f.app, &path, &f.operator, &named).await;
-        assert_eq!(status, StatusCode::CONFLICT, "{foreign}");
-        let parsed: Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(parsed["error"], "selection_unavailable", "{parsed}");
-        let (status, missing) = post_bytes(&f.app, &path, &f.operator, &unknown).await;
-        assert_eq!(status, StatusCode::CONFLICT, "{foreign}");
-        assert_eq!(
-            String::from_utf8(body).unwrap(),
-            String::from_utf8(missing)
-                .unwrap()
-                .replace(&format!("\"{absent}\""), &format!("\"{id}\"")),
-            "{foreign}"
-        );
-    }
+    assert_foreign_refused(
+        &f,
+        &path,
+        json!({"policyIds": [foreign_policy]}),
+        json!({"policyIds": [absent]}),
+        &[(absent.as_str(), foreign_policy.as_str())],
+    )
+    .await;
+    assert_foreign_refused(
+        &f,
+        &path,
+        json!({
+            "documentVersionSelections": [{
+                "controlId": f.foreign_control,
+                "pinId": foreign_pin,
+            }],
+        }),
+        json!({
+            "documentVersionSelections": [{
+                "controlId": f.foreign_control,
+                "pinId": absent,
+            }],
+        }),
+        &[(absent.as_str(), foreign_pin.as_str())],
+    )
+    .await;
+    assert_foreign_refused(
+        &f,
+        &path,
+        json!({"selections": [foreign_check]}),
+        json!({
+            "selections": [{
+                "kind": "check",
+                "checkId": "absent-check",
+                "evidenceRevisionDigest": foreign_check["evidenceRevisionDigest"],
+            }],
+        }),
+        &[("absent-check", "foreign-check")],
+    )
+    .await;
+    assert_foreign_refused(
+        &f,
+        &path,
+        json!({
+            "selections": [{
+                "kind": "report",
+                "findingId": foreign_finding_id,
+                "reportId": foreign_report_id,
+            }],
+        }),
+        json!({
+            "selections": [{
+                "kind": "report",
+                "findingId": "absent-finding",
+                "reportId": "absent-report",
+            }],
+        }),
+        &[
+            ("absent-finding", foreign_finding_id.as_str()),
+            ("absent-report", foreign_report_id.as_str()),
+        ],
+    )
+    .await;
+    assert_foreign_refused(
+        &f,
+        &path,
+        json!({
+            "manualEvidenceSelections": [{
+                "controlId": f.foreign_control,
+                "manualEvidenceId": foreign_manual_id,
+            }],
+        }),
+        json!({
+            "manualEvidenceSelections": [{
+                "controlId": f.foreign_control,
+                "manualEvidenceId": absent,
+            }],
+        }),
+        &[(absent.as_str(), foreign_manual_id.as_str())],
+    )
+    .await;
+    assert_foreign_refused(
+        &f,
+        &path,
+        json!({
+            "prowlerEvidenceSelections": [{
+                "controlId": f.foreign_control,
+                "controlRevision": 1,
+                "prowlerEvidenceId": foreign_prowler_id,
+            }],
+        }),
+        json!({
+            "prowlerEvidenceSelections": [{
+                "controlId": f.foreign_control,
+                "controlRevision": 1,
+                "prowlerEvidenceId": absent,
+            }],
+        }),
+        &[(absent.as_str(), foreign_prowler_id.as_str())],
+    )
+    .await;
+
+    // Another workspace's applicability statement answers identically to one that does not exist.
+    let mut foreign_stmt = f.actor("operator");
+    foreign_stmt["applicabilityStatementId"] = json!(foreign_statement_id);
+    let mut absent_stmt = f.actor("operator");
+    absent_stmt["applicabilityStatementId"] = json!(absent);
+    let foreign_stmt_res = post_bytes(&f.app, &path, &f.operator, &foreign_stmt).await;
+    let absent_stmt_res = post_bytes(&f.app, &path, &f.operator, &absent_stmt).await;
+    assert_eq!(foreign_stmt_res.0, StatusCode::NOT_FOUND);
+    let parsed: Value = serde_json::from_slice(&foreign_stmt_res.1).unwrap();
+    assert_eq!(parsed, json!({"error": "not_found"}));
+    assert_eq!(foreign_stmt_res, absent_stmt_res);
 }
 
 #[tokio::test]

@@ -1366,3 +1366,157 @@ async fn reviewer_signed_in_recognizes_role_switch_and_active_session_but_not_un
     assert!(signed_in_of("signed-in").await);
     assert!(!signed_in_of("unvisited").await);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn engagement_list_and_detail_count_only_unresolved_follow_ups() {
+    async fn assert_counts(
+        team: &Team,
+        cookies: &[&str],
+        id: &str,
+        items_to_review: i64,
+        open_follow_ups: i64,
+    ) {
+        let path = format!("{ENGAGEMENTS}/{id}");
+        for &cookie in cookies {
+            let listed = team.listed(cookie, id).await.unwrap();
+            assert_eq!(listed["itemsToReview"], items_to_review, "{listed}");
+            assert_eq!(listed["openFollowUps"], open_follow_ups, "{listed}");
+            let (status, detail) = call(&team.app, &path, cookie, None).await;
+            assert_eq!(status, StatusCode::OK, "{detail}");
+            let engagement = &detail["engagement"];
+            assert_eq!(engagement["itemsToReview"], items_to_review, "{detail}");
+            assert_eq!(engagement["openFollowUps"], open_follow_ups, "{detail}");
+        }
+    }
+
+    let team = Team::new().await;
+    let lead = team.reviewer("lead", "Priya Shah").await;
+    let selection = team.check("approval").await;
+    let one = std::slice::from_ref(&selection);
+    let eng_1 = team.create("open-fu-1", Some("lead"), one).await;
+    team.release(&eng_1).await;
+    let eng_2 = team.create("open-fu-2", Some("lead"), one).await;
+    team.release(&eng_2).await;
+
+    let other = Team::on(team.pool.clone()).await;
+    let other_lead = other.reviewer("lead", "Daniel Okafor").await;
+    let other_selection = other.check("approval").await;
+    let other_one = std::slice::from_ref(&other_selection);
+    let other_eng = other.create("other-fu", Some("lead"), other_one).await;
+    other.release(&other_eng).await;
+
+    let cookies = [lead.as_str(), team.operator.as_str()];
+    let other_cookies = [other_lead.as_str(), other.operator.as_str()];
+    assert_counts(&team, &cookies, &eng_1, 1, 0).await;
+    assert_counts(&team, &cookies, &eng_2, 1, 0).await;
+    assert_counts(&other, &other_cookies, &other_eng, 1, 0).await;
+
+    let (status, disposed) = team.disposition(&lead, "lead", &eng_1, &selection).await;
+    assert_eq!(status, StatusCode::CREATED, "{disposed}");
+    assert_counts(&team, &cookies, &eng_1, 0, 0).await;
+
+    let feedback = format!("{ENGAGEMENTS}/{eng_1}/feedback");
+    let (status, first) = team
+        .post(
+            &lead,
+            &feedback,
+            "lead",
+            json!({
+                "requestId": "follow-up-1",
+                "action": "follow_up",
+                "selection": selection,
+                "prompt": "Please share the deployment ticket.",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    let fu_1 = first["id"].as_str().unwrap().to_owned();
+
+    let (status, second) = team
+        .post(
+            &lead,
+            &feedback,
+            "lead",
+            json!({
+                "requestId": "follow-up-2",
+                "action": "follow_up",
+                "selection": selection,
+                "prompt": "Please confirm reviewer sign-off.",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    let fu_2 = second["id"].as_str().unwrap().to_owned();
+
+    let other_feedback = format!("{ENGAGEMENTS}/{other_eng}/feedback");
+    let (status, foreign) = other
+        .post(
+            &other_lead,
+            &other_feedback,
+            "lead",
+            json!({
+                "requestId": "other-follow-up",
+                "action": "follow_up",
+                "selection": other_selection,
+                "prompt": "Unrelated workspace question.",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{foreign}");
+
+    assert_counts(&team, &cookies, &eng_1, 0, 2).await;
+    assert_counts(&team, &cookies, &eng_2, 1, 0).await;
+    assert_counts(&other, &other_cookies, &other_eng, 1, 1).await;
+
+    // An operator response leaves the follow-up open until the reviewer resolves it.
+    let (status, reply) = team
+        .post(
+            &team.operator,
+            &feedback,
+            "operator",
+            json!({
+                "requestId": "reply-1",
+                "action": "response",
+                "followUpId": fu_1,
+                "note": "Linked deployment ticket #412.",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{reply}");
+    assert_counts(&team, &cookies, &eng_1, 0, 2).await;
+
+    // Resolving one follow-up decrements the open count by one.
+    let (status, resolved_1) = team
+        .post(
+            &lead,
+            &feedback,
+            "lead",
+            json!({
+                "requestId": "resolve-1",
+                "action": "resolution",
+                "followUpId": fu_1,
+                "note": "Ticket confirmed.",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{resolved_1}");
+    assert_counts(&team, &cookies, &eng_1, 0, 1).await;
+
+    // Resolving the final follow-up brings the open count back to zero.
+    let (status, resolved_2) = team
+        .post(
+            &lead,
+            &feedback,
+            "lead",
+            json!({
+                "requestId": "resolve-2",
+                "action": "resolution",
+                "followUpId": fu_2,
+                "note": "Sign-off confirmed.",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{resolved_2}");
+    assert_counts(&team, &cookies, &eng_1, 0, 0).await;
+}

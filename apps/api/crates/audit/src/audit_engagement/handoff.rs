@@ -779,6 +779,7 @@ pub async fn export(
     let handoff = Handoff {
         format_version: 1,
         engagement: AuditEngagement {
+            open_follow_ups: None,
             created_by: None,
             revoked_by: None,
             completed_by: None,
