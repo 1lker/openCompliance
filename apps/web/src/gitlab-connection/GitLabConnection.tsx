@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useCallback, useId, useMemo, useState } from "react";
@@ -18,6 +17,7 @@ import {
   Facts,
   MachineText,
   Page,
+  PageFailure,
   PageHeaderMenu,
   Region,
   Rows,
@@ -108,38 +108,33 @@ function PageNotice({
   if (dataFailure) {
     if (dataFailure.connectionRefetchFailed) {
       return (
-        <Banner
-          status="warning"
-          role="status"
+        <PageFailure
+          kind="refresh"
           title="GitLab data could not be refreshed"
-          description={dataFailure.connectionLoadedAt
-            ? <>Showing results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
-            : "Try again."}
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
+          loadedAt={dataFailure.connectionLoadedAt ?? undefined}
+          description={dataFailure.connectionLoadedAt ? undefined : "Try again."}
+          onRetry={dataFailure.retry}
         />
       );
     }
     if (dataFailure.catalogRefetchFailed) {
       return (
-        <Banner
-          status="warning"
-          role="status"
+        <PageFailure
+          kind="refresh"
           title="The tests catalog could not be refreshed"
-          description={dataFailure.catalogLoadedAt
-            ? <>Showing test results loaded at <DateText value={dataFailure.catalogLoadedAt} withTime />.</>
-            : "Try again."}
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
+          loadedAt={dataFailure.catalogLoadedAt ?? undefined}
+          description={dataFailure.catalogLoadedAt ? undefined : "Try again."}
+          onRetry={dataFailure.retry}
         />
       );
     }
     if (dataFailure.catalogFailed) {
       return (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="The tests catalog could not be loaded"
           description="Catalog history for GitLab tests could not be loaded. Try again."
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
+          onRetry={dataFailure.retry}
         />
       );
     }
@@ -192,7 +187,7 @@ function PageNotice({
           : "GitLab connection needs attention"}
         description={status.healthReason
           ? `${reasonText([status.healthReason])}. Verify the server token and project permissions, then run again.`
-          : "Verify the server token in OPEN_COMPLIANCE_GITLAB_TOKEN_FILE and run again."}
+          : "Verify the server token and run again."}
       />
     );
   }
@@ -488,12 +483,12 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
   if (status === null) {
     return (
       <Page type="connection" mark={GITLAB_MARK} actions={null}>
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load the GitLab connection</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load the GitLab connection"
           description="The connection and latest results could not be read. Try again."
-          endContent={<Button label="Retry" onClick={() => void connectionQuery.refetch()} />}
+          onRetry={() => void connectionQuery.refetch()}
         />
       </Page>
     );
@@ -832,7 +827,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
 
           <Region
             title="Access"
-            description="Open Compliance reads GitLab using the server-managed read_api token file (OPEN_COMPLIANCE_GITLAB_TOKEN_FILE) and writes nothing to GitLab."
+            description="Open Compliance reads GitLab using the server-managed read_api token file and writes nothing to GitLab."
           >
             <Facts placement="page" aria-label="GitLab access details">
               <MetadataListItem label="Connected by">
