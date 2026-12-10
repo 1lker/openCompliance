@@ -3693,7 +3693,12 @@ mod tests {
         let base = parse(SHIPPED).unwrap();
         assert_eq!(check_csa_star_rows(&base), Ok(()));
 
-        type Case = (&'static str, &'static str, &'static str, fn(&mut CatalogCertification));
+        type Case = (
+            &'static str,
+            &'static str,
+            &'static str,
+            fn(&mut CatalogCertification),
+        );
         let cases: &[Case] = &[
             (
                 "search URL on active row",
