@@ -91,7 +91,6 @@ use super::{
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access,
-    canonical_json::canonical_sha256_prefixed as core_canonical_sha256_prefixed,
     errors::{conflict, database_unavailable, invalid, not_found},
     evidence_store::EvidenceStore,
     limits::TEXT_MAX,
@@ -1875,7 +1874,7 @@ pub async fn delete_record_to_tombstone(
                     if req_row.request.get("redacted").and_then(Value::as_bool) == Some(true) {
                         continue;
                     }
-                    let request_digest = core_canonical_sha256_prefixed(&req_row.request);
+                    let request_digest = canonical_sha256_prefixed(&req_row.request);
                     sqlx::query(
                         "UPDATE workspace_member_requests
                          SET request = jsonb_build_object(

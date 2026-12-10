@@ -9,7 +9,8 @@
 
 use std::{collections::BTreeSet, fmt, time::Duration};
 
-use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
+use chrono::{DateTime, Utc};
+use open_compliance_connectors::http::retry_after_header;
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use tokio::time::Instant;
@@ -22,6 +23,9 @@ use super::rules::{
     ResourceLogStream, Service, SourceError, TeamMember,
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
+
+#[cfg(test)]
+pub(crate) use open_compliance_connectors::http::retry_after;
 
 /// Default Render Public API origin.
 /// Source: https://api-docs.render.com/openapi/render-public-api-1.json
@@ -100,16 +104,6 @@ pub(crate) struct Listing<T> {
     pub(crate) error: Option<SourceError>,
 }
 
-/// Parses a `Retry-After` header (delay-seconds or RFC 9110 HTTP-date).
-pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let value = value.trim();
-    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return value.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
 /// Parses Render's `RateLimit-Reset` header, accepting either seconds-until-reset (per
 /// `https://api-docs.render.com/openapi/render-public-api-1.json` `429RateLimit`) or UTC epoch
 /// seconds (per `https://api-docs.render.com/reference/rate-limiting.md`).
@@ -125,21 +119,6 @@ pub(crate) fn rate_limit_reset(value: &str, now: DateTime<Utc>) -> Option<Durati
     } else {
         Some(Duration::from_secs(raw))
     }
-}
-
-fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
-    if year > now.year() + 50 {
-        year -= 100;
-    }
-    at.with_year(year).map(|at| at.and_utc())
 }
 
 fn looks_plan_gated(body: &[u8]) -> bool {
@@ -338,18 +317,13 @@ impl Render {
                         return Err(SourceError::RateLimited);
                     }
                     let now = Utc::now();
-                    let header_wait = response
-                        .headers()
-                        .get(header::RETRY_AFTER)
-                        .and_then(|value| value.to_str().ok())
-                        .and_then(|value| retry_after(value, now))
-                        .or_else(|| {
-                            response
-                                .headers()
-                                .get("ratelimit-reset")
-                                .and_then(|value| value.to_str().ok())
-                                .and_then(|value| rate_limit_reset(value, now))
-                        });
+                    let header_wait = retry_after_header(response.headers(), now).or_else(|| {
+                        response
+                            .headers()
+                            .get("ratelimit-reset")
+                            .and_then(|value| value.to_str().ok())
+                            .and_then(|value| rate_limit_reset(value, now))
+                    });
                     let wait = match header_wait {
                         Some(wait) if !wait.is_zero() => wait,
                         _ => self.backoff_unit.saturating_mul(1u32 << retries),

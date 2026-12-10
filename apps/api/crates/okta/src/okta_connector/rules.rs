@@ -20,6 +20,7 @@ use crate::{
         identity_evidence::{
             AccountObservation, AccountOutcome, AccountStanding, IdentityEvidence, IdentityReceipt,
         },
+        rebuilt_coverage,
     },
 };
 
@@ -30,11 +31,11 @@ pub use crate::connector_contract::identity_evidence::{
 /// Lists users and their factors, authenticator enrollments and groups.
 pub const USERS_SCOPE: &str = "okta.users.read";
 /// Lists the users who hold an admin role, and the roles of users and groups.
-pub const ROLES_SCOPE: &str = "okta.roles.read";
+pub(crate) const ROLES_SCOPE: &str = "okta.roles.read";
 /// Lists groups and their members, for roles held through a group.
-pub const GROUPS_SCOPE: &str = "okta.groups.read";
+pub(crate) const GROUPS_SCOPE: &str = "okta.groups.read";
 /// Reads the Admin Console authentication policy and its rules.
-pub const POLICIES_SCOPE: &str = "okta.policies.read";
+pub(crate) const POLICIES_SCOPE: &str = "okta.policies.read";
 /// Every scope the token request asks for; each is read-only.
 pub const SCOPES: [&str; 4] = [USERS_SCOPE, ROLES_SCOPE, GROUPS_SCOPE, POLICIES_SCOPE];
 
@@ -74,7 +75,7 @@ pub(crate) const SUSPENDED: &str = "SUSPENDED";
 const ACTIVE: &str = "ACTIVE";
 /// The factor types that prove possession of a device or key. Okta's other factor types do not
 /// count: a security question (`question`), email, and any type Okta adds that is not listed here.
-pub const POSSESSION_FACTOR_TYPES: [&str; 9] = [
+pub(crate) const POSSESSION_FACTOR_TYPES: [&str; 9] = [
     "push",
     "signed_nonce",
     "token:software:totp",
@@ -87,7 +88,7 @@ pub const POSSESSION_FACTOR_TYPES: [&str; 9] = [
 ];
 /// The factor types that reach the person over the telephone network, SMS and voice call. They
 /// count as enrolled; an account whose only counted factors are these reads `SMS or voice only`.
-pub const TELEPHONE_FACTOR_TYPES: [&str; 2] = ["sms", "call"];
+pub(crate) const TELEPHONE_FACTOR_TYPES: [&str; 2] = ["sms", "call"];
 /// The authenticator type of a phone, which Okta Identity Engine uses for SMS and voice call.
 const PHONE_AUTHENTICATOR_TYPE: &str = "phone";
 /// Authenticator types whose enrollment never counts: a password, a security question and email.
@@ -741,16 +742,6 @@ pub fn assess(inputs: &Inputs) -> Assessment {
     }
 }
 
-fn rebuilt_coverage(assessment: &Assessment) -> Coverage {
-    let observed_any = assessment.coverage == CoverageState::Partial;
-    assessment
-        .coverage_reasons
-        .iter()
-        .fold(Coverage::complete(), |coverage, reason| {
-            coverage.and(observed_any, *reason)
-        })
-}
-
 /// The check the connector contract records for one assessed run.
 pub fn result(inputs: &Inputs, assessment: &Assessment, started_at: DateTime<Utc>) -> CheckResult {
     let finished_at = inputs.observed_at;
@@ -818,7 +809,7 @@ pub fn result(inputs: &Inputs, assessment: &Assessment, started_at: DateTime<Utc
                 started_at,
                 finished_at,
             },
-            coverage: rebuilt_coverage(assessment),
+            coverage: rebuilt_coverage(assessment.coverage, &assessment.coverage_reasons),
         },
         assessment.outcome.contract(),
         facts,

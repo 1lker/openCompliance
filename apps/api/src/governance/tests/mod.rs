@@ -1,0 +1,226 @@
+//! Router-level integration tests for IAN-99 (internal audits, management reviews,
+//! nonconformities/corrective actions, engagement pinning, exception-noted conversion,
+//! Overview/My work overdue surfacing, and permission boundaries).
+
+use std::path::Path;
+
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Method, Request, StatusCode, header},
+};
+use chrono::{Days, NaiveDate};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use crate::{
+    AppState,
+    access::{self, AccessPolicy, Role},
+    capabilities::Preset,
+    control_register::TODAY_UTC,
+};
+
+mod cadence;
+mod engagement_pinning;
+mod internal_audits;
+mod nonconformities;
+mod reviewer_access;
+
+const ORIGIN: &str = "http://127.0.0.1:3000";
+
+async fn pool() -> PgPool {
+    crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
+        .await
+}
+
+fn signed_app(pool: &PgPool) -> Router {
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    crate::handoff_package::signed_app(state, Path::new("unused"))
+}
+
+async fn raw_call(
+    app: &Router,
+    method: Method,
+    path: &str,
+    cookie: Option<&str>,
+    body: Option<Value>,
+) -> (StatusCode, Vec<u8>, bool) {
+    let mut request = Request::builder().method(method).uri(path);
+    if body.is_some() {
+        request = request
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::CONTENT_TYPE, "application/json");
+    }
+    if let Some(cookie) = cookie {
+        request = request.header(header::COOKIE, cookie);
+    }
+    let request = request
+        .body(body.map_or_else(Body::empty, |value| Body::from(value.to_string())))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let is_zip = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|value| value == "application/zip");
+    let bytes = to_bytes(response.into_body(), 2 * 1024 * 1024)
+        .await
+        .unwrap()
+        .to_vec();
+    (status, bytes, is_zip)
+}
+
+async fn call(
+    app: &Router,
+    method: Method,
+    path: &str,
+    cookie: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let (status, bytes, is_zip) = raw_call(app, method, path, Some(cookie), body).await;
+    if is_zip {
+        return (status, crate::handoff_package::test_support::unpack(&bytes));
+    }
+    let parsed = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, parsed)
+}
+
+async fn get(app: &Router, path: &str, cookie: &str) -> (StatusCode, Value) {
+    call(app, Method::GET, path, cookie, None).await
+}
+
+async fn post(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
+    call(app, Method::POST, path, cookie, Some(body)).await
+}
+
+async fn put(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
+    call(app, Method::PUT, path, cookie, Some(body)).await
+}
+
+async fn today(pool: &PgPool) -> NaiveDate {
+    sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+fn days_ago(day: NaiveDate, days: u64) -> NaiveDate {
+    day.checked_sub_days(Days::new(days)).unwrap()
+}
+
+fn days_ahead(day: NaiveDate, days: u64) -> NaiveDate {
+    day.checked_add_days(Days::new(days)).unwrap()
+}
+
+fn assert_no_active_key(value: &Value, context: &str) {
+    match value {
+        Value::Object(map) => {
+            assert!(
+                !map.contains_key("active"),
+                "restricted field `active` leaked in {context}: {value}"
+            );
+            for child in map.values() {
+                assert_no_active_key(child, context);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                assert_no_active_key(item, context);
+            }
+        }
+        _ => {}
+    }
+}
+
+async fn sign_in_as(
+    pool: &PgPool,
+    app: &Router,
+    workspace: &str,
+    member: &str,
+    role: Role,
+    presets: &[Preset],
+) -> String {
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
+        .await
+        .unwrap();
+    if !presets.is_empty() {
+        sqlx::query(
+            "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(workspace)
+        .bind(member)
+        .bind(presets)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/api/session")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "code": code }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    response.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+async fn create_control(
+    app: &Router,
+    workspace: &str,
+    (actor, cookie): (&str, &str),
+    owner: &str,
+    next_review_on: NaiveDate,
+    request_id: &str,
+    title: &str,
+) -> String {
+    let (status, body) = post(
+        app,
+        "/api/controls",
+        cookie,
+        json!({
+            "workspaceId": workspace,
+            "memberId": actor,
+            "requestId": request_id,
+            "title": title,
+            "objective": "Synthetic objective for internal audit test",
+            "scope": "Synthetic scope",
+            "ownerMemberId": owner,
+            "applicability": "applicable",
+            "nextReviewOn": next_review_on
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    body["control"]["id"].as_str().unwrap().to_owned()
+}
+
+fn complete_inputs_json() -> Value {
+    json!([
+        { "key": "prior_actions", "status": "addressed", "summary": "All prior actions reviewed." },
+        { "key": "context_and_scope_changes", "status": "addressed", "summary": "Scope unchanged." },
+        { "key": "performance_and_control_health", "status": "addressed", "summary": "Controls monitored." },
+        { "key": "incidents_and_exercises", "status": "addressed", "summary": "Zero major incidents." },
+        { "key": "audit_results_and_nonconformities", "status": "addressed", "summary": "Internal audit and closed nonconformity reviewed." },
+        { "key": "risk_assessment_and_exceptions", "status": "addressed", "summary": "Risk register current." },
+        { "key": "supplier_security", "status": "not_applicable", "notApplicableReason": "No new critical suppliers onboarded in period." },
+        { "key": "stakeholder_feedback_and_improvement", "status": "addressed", "summary": "Approved continuous improvement priorities." }
+    ])
+}

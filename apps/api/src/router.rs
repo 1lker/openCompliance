@@ -1,0 +1,19 @@
+//! Assembled API route table merging system routes and per-feature crate routers.
+
+mod connectors;
+mod system;
+#[cfg(test)]
+mod tests;
+
+use crate::{access::AccessPolicy, route_guard::ApiRoutes};
+
+pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
+    ApiRoutes::new()
+        .merge(system::routes(access))
+        .merge(open_compliance_identity::routes())
+        .merge(open_compliance_controls::routes())
+        .merge(open_compliance_remediation::routes())
+        .merge(open_compliance_audit::routes())
+        .merge(open_compliance_views::routes())
+        .merge(connectors::routes())
+}

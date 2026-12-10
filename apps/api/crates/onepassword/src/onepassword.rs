@@ -25,7 +25,7 @@ use self::{
 };
 use crate::{
     access,
-    config::setting,
+    config::{invalid_setting, setting},
     connector_contract::{
         CheckResult, Provider,
         health::{self, HealthChange, HealthState},
@@ -88,10 +88,6 @@ impl fmt::Debug for Config {
             .field("client_id", &self.client_id)
             .finish_non_exhaustive()
     }
-}
-
-fn invalid(key: &str, problem: &str) -> io::Error {
-    io::Error::other(format!("{key} {problem}"))
 }
 
 fn valid_client_id(value: &str) -> bool {
@@ -167,12 +163,14 @@ impl Config {
         }
         let workspace = read(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
-            .ok_or_else(|| invalid(WORKSPACE, "must name the workspace that owns the connector"))?;
+            .ok_or_else(|| {
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
+            })?;
         let (origin, label) = read(BASE_URL)
             .as_deref()
             .and_then(client::parse_region_origin)
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     BASE_URL,
                     "must be one of the official 1Password regional HTTPS base URLs with no path",
                 )
@@ -181,7 +179,7 @@ impl Config {
             .map(|id| id.trim().to_owned())
             .filter(|id| client::valid_account_id(id))
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     ACCOUNT_ID,
                     "must be a 26-character uppercase alphanumeric 1Password Account ID",
                 )
@@ -190,7 +188,7 @@ impl Config {
             .map(|id| id.trim().to_owned())
             .filter(|id| valid_client_id(id))
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     CLIENT_ID,
                     "must be the 1Password OAuth client ID with no whitespace or ':'",
                 )
@@ -200,7 +198,7 @@ impl Config {
             .filter(|file| !file.is_empty())
             .map(PathBuf::from)
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     CLIENT_SECRET_FILE,
                     "must name the client secret file on the server",
                 )

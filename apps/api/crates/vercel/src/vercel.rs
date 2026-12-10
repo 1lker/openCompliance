@@ -27,7 +27,7 @@ use self::{
 };
 use crate::{
     access,
-    config::setting,
+    config::{invalid_setting, setting},
     connector_contract::{
         CoverageReason, CoverageState, Provider,
         health::{self, HealthChange, HealthState},
@@ -47,7 +47,7 @@ pub(crate) const COLLECTED: &str = "vercel_collected";
 
 /// Whether `value` is a valid Vercel team identifier: non-empty ASCII alphanumeric, `-` or `_`,
 /// up to 128 characters.
-pub fn valid_team_id(value: &str) -> bool {
+pub(crate) fn valid_team_id(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 128
         && value
@@ -72,10 +72,6 @@ impl fmt::Debug for Config {
             .field("team_id", &self.team_id)
             .finish_non_exhaustive()
     }
-}
-
-fn invalid(key: &str, problem: &str) -> io::Error {
-    io::Error::other(format!("{key} {problem}"))
 }
 
 impl Config {
@@ -119,12 +115,14 @@ impl Config {
         }
         let workspace = read(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
-            .ok_or_else(|| invalid(WORKSPACE, "must name the workspace that owns the connector"))?;
+            .ok_or_else(|| {
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
+            })?;
         let team_id = read(TEAM_ID)
             .map(|id| id.trim().to_owned())
             .filter(|id| valid_team_id(id))
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     TEAM_ID,
                     "must be a Vercel team ID (ASCII letters, digits, '-' or '_', up to 128 chars)",
                 )
@@ -133,7 +131,9 @@ impl Config {
             .map(|file| file.trim().to_owned())
             .filter(|file| !file.is_empty())
             .map(PathBuf::from)
-            .ok_or_else(|| invalid(TOKEN_FILE, "must name the API token file on the server"))?;
+            .ok_or_else(|| {
+                invalid_setting(TOKEN_FILE, "must name the API token file on the server")
+            })?;
         let origin = Url::parse(client::API_ORIGIN).map_err(io::Error::other)?;
         let vercel =
             Vercel::new(origin).map_err(|_| io::Error::other("no HTTPS client for Vercel"))?;

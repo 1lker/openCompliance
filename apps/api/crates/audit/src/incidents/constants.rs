@@ -18,7 +18,7 @@ pub const GDPR_AUTHORITY_DEADLINE_HOURS: i64 = 72;
 /// Default editable severity tiers from the 5 Dec 2026 research preset.
 /// These are project-written defaults with no external statutory source and are editable per
 /// workspace; `initial_response_sla_minutes` starts as `None` ("set by the operator").
-pub fn default_severity_tiers() -> Vec<SeverityTierSetting> {
+pub(crate) fn default_severity_tiers() -> Vec<SeverityTierSetting> {
     vec![
         SeverityTierSetting {
             severity: IncidentSeverity::Critical,
@@ -52,7 +52,7 @@ pub fn default_severity_tiers() -> Vec<SeverityTierSetting> {
 }
 
 /// Canonical GDPR Art. 33 supervisory authority notification checklist (6 steps).
-pub const ART33_CHECKLIST_IDS: [&str; 6] = [
+pub(crate) const ART33_CHECKLIST_IDS: [&str; 6] = [
     "art33_nature_and_counts",
     "art33_dpo_contact",
     "art33_likely_consequences",
@@ -61,7 +61,7 @@ pub const ART33_CHECKLIST_IDS: [&str; 6] = [
     "art33_phased_scope",
 ];
 
-pub fn art33_checklist_steps() -> Vec<ChecklistStep> {
+pub(crate) fn art33_checklist_steps() -> Vec<ChecklistStep> {
     vec![
         ChecklistStep {
             id: "art33_nature_and_counts".to_owned(),
@@ -97,14 +97,14 @@ pub fn art33_checklist_steps() -> Vec<ChecklistStep> {
 }
 
 /// Canonical GDPR Art. 34 data subject communication checklist (4 steps).
-pub const ART34_CHECKLIST_IDS: [&str; 4] = [
+pub(crate) const ART34_CHECKLIST_IDS: [&str; 4] = [
     "art34_plain_language_nature",
     "art34_dpo_contact",
     "art34_likely_consequences",
     "art34_measures_and_advice",
 ];
 
-pub fn art34_checklist_steps() -> Vec<ChecklistStep> {
+pub(crate) fn art34_checklist_steps() -> Vec<ChecklistStep> {
     vec![
         ChecklistStep {
             id: "art34_plain_language_nature".to_owned(),

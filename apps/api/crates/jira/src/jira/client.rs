@@ -14,7 +14,8 @@ use std::{
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
+use chrono::{DateTime, Utc};
+use open_compliance_connectors::http::retry_after_header;
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, Response, StatusCode, header, redirect::Policy};
 use serde::Deserialize;
@@ -57,7 +58,7 @@ pub(crate) const SEARCH_FIELDS: &str =
 
 /// Validates and canonicalizes an Atlassian Cloud ID UUID (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`,
 /// canonical lowercase hex with hyphens, 36 characters).
-pub fn parse_cloud_id(value: &str) -> Option<String> {
+pub(crate) fn parse_cloud_id(value: &str) -> Option<String> {
     let trimmed = value.trim();
     let bytes = trimmed.as_bytes();
     if bytes.len() != 36 {
@@ -94,7 +95,7 @@ pub fn valid_email(value: &str) -> bool {
 
 /// Validates an optional Jira Cloud site browsing URL (`https://<subdomain>.atlassian.net` with no
 /// path, query, fragment, userinfo, or explicit port). Returns `(normalized_url, host)`.
-pub fn parse_site_url(value: &str) -> Option<(String, String)> {
+pub(crate) fn parse_site_url(value: &str) -> Option<(String, String)> {
     let url = Url::parse(value.trim()).ok()?;
     if url.scheme() != "https"
         || !url.username().is_empty()
@@ -127,7 +128,7 @@ pub fn parse_site_url(value: &str) -> Option<(String, String)> {
 /// Sanitizes a remote pull/merge request URL: accepts `https` only, rejects any URL containing
 /// `userinfo`, requires a pull/merge request URL path (`/pull/`, `/merge_requests/`,
 /// `/pull-requests/`, or `/pullrequest/`), and strips query strings and fragments.
-pub fn sanitize_pr_url(raw: &str) -> Option<String> {
+pub(crate) fn sanitize_pr_url(raw: &str) -> Option<String> {
     let mut url = Url::parse(raw.trim()).ok()?;
     if url.scheme() != "https"
         || !url.username().is_empty()
@@ -151,7 +152,7 @@ pub fn sanitize_pr_url(raw: &str) -> Option<String> {
 
 /// Parses an Atlassian timestamp string in RFC 3339 (`+00:00`/`Z`) or Atlassian offset format
 /// (`+0000` without colon, with or without fractional seconds).
-pub fn parse_atlassian_timestamp(raw: &str) -> Option<DateTime<Utc>> {
+pub(crate) fn parse_atlassian_timestamp(raw: &str) -> Option<DateTime<Utc>> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return None;
@@ -189,7 +190,11 @@ fn escape_jql_string(value: &str) -> String {
 
 /// Builds the read-only JQL query from validated normalized parameters, padding `lookback_days`
 /// by 1 day (`lookback_days.saturating_add(1)`) for upstream clock-skew safety.
-pub fn build_jql(project_keys: &[String], issue_types: &[String], lookback_days: u32) -> String {
+pub(crate) fn build_jql(
+    project_keys: &[String],
+    issue_types: &[String],
+    lookback_days: u32,
+) -> String {
     let projects = project_keys
         .iter()
         .map(|key| format!("\"{}\"", escape_jql_string(&key.to_ascii_uppercase())))
@@ -583,31 +588,6 @@ fn parse_decision(raw: Option<&str>) -> Option<ApprovalDecision> {
     }
 }
 
-/// Parses a `Retry-After` header value: delay-seconds or an RFC 9110 HTTP-date.
-pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let value = value.trim();
-    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return value.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
-fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
-    if year > now.year() + 50 {
-        year -= 100;
-    }
-    at.with_year(year).map(|at| at.and_utc())
-}
-
 async fn read_bounded_body(
     mut response: Response,
     deadline: Instant,
@@ -703,10 +683,7 @@ impl JiraClient {
     }
 
     fn wait_for_retry(&self, headers: &header::HeaderMap, retries: u32) -> Duration {
-        headers
-            .get(header::RETRY_AFTER)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| retry_after(value, Utc::now()))
+        retry_after_header(headers, Utc::now())
             .filter(|wait| !wait.is_zero())
             .unwrap_or_else(|| self.backoff_unit * 2u32.pow(retries))
     }

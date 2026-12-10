@@ -102,10 +102,6 @@ pub(crate) struct PlannedEvidenceVersion {
     pub(crate) content_digest: String,
     pub(crate) bytes: Vec<u8>,
     pub(crate) governing_date: NaiveDate,
-    /// Preview-time live-version reuse hint; `execute.rs` re-verifies live versions under
-    /// `L2(S, UD)` + `FOR SHARE` before deciding whether to write bytes to `EvidenceStore`.
-    #[allow(dead_code)]
-    pub(crate) existing_version: Option<i32>,
     pub(crate) source_metadata: Value,
 }
 
@@ -1789,7 +1785,6 @@ pub(crate) async fn build_plan(
                 content_digest: verified.digest,
                 bytes: bytes.clone(),
                 governing_date,
-                existing_version,
                 source_metadata: serde_json::json!({
                     "evidenceId": ev_pk,
                     "sourceVersion": version_num,

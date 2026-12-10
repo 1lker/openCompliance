@@ -5,7 +5,10 @@ use std::{path::Path, sync::Arc};
 
 use crate::{access::AccessPolicy, okta_connector::Config};
 
-use super::{ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace};
+use super::{
+    ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace,
+    has_setting_prefix, text_file_parses,
+};
 
 /// Why the deployment's Okta settings were refused before reading the private key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,15 +49,15 @@ fn classify(policy: &AccessPolicy, shared_oidc: bool, message: &str) -> Issue {
     if !shared_oidc {
         return Issue::SignInRequired;
     }
-    if message.starts_with("OPEN_COMPLIANCE_OKTA_WORKSPACE ") {
+    if has_setting_prefix(message, "OPEN_COMPLIANCE_OKTA_WORKSPACE") {
         Issue::Workspace
-    } else if message.starts_with("OPEN_COMPLIANCE_OKTA_ORG_URL ") {
+    } else if has_setting_prefix(message, "OPEN_COMPLIANCE_OKTA_ORG_URL") {
         Issue::OrgUrl
-    } else if message.starts_with("OPEN_COMPLIANCE_OKTA_CLIENT_ID ") {
+    } else if has_setting_prefix(message, "OPEN_COMPLIANCE_OKTA_CLIENT_ID") {
         Issue::ClientId
-    } else if message.starts_with("OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE ") {
+    } else if has_setting_prefix(message, "OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE") {
         Issue::PrivateKeyFile
-    } else if message.starts_with("OPEN_COMPLIANCE_OKTA_KEY_ID ") {
+    } else if has_setting_prefix(message, "OPEN_COMPLIANCE_OKTA_KEY_ID") {
         Issue::KeyId
     } else {
         Issue::Invalid
@@ -90,12 +93,13 @@ pub(super) async fn probes(
 /// Checks that the private key file is readable and holds an RSA or P-256 PEM private key,
 /// matching what the Okta client signs client assertions with, without printing or logging it.
 pub(crate) async fn private_key_readable(path: &Path) -> bool {
-    let Ok(pem) = tokio::fs::read_to_string(path).await else {
-        return false;
-    };
-    let bytes = pem.trim().as_bytes();
-    jsonwebtoken::EncodingKey::from_rsa_pem(bytes).is_ok()
-        || jsonwebtoken::EncodingKey::from_ec_pem(bytes).is_ok()
+    text_file_parses(path, |pem| {
+        let bytes = pem.trim().as_bytes();
+        let valid = jsonwebtoken::EncodingKey::from_rsa_pem(bytes).is_ok()
+            || jsonwebtoken::EncodingKey::from_ec_pem(bytes).is_ok();
+        valid.then_some(())
+    })
+    .await
 }
 
 async fn check(config: &Config) -> Probe {

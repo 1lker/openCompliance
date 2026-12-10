@@ -23,9 +23,11 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        format_when,
         health::{HealthChange, HealthState},
         leavers,
         portable::{self, Judge, Judged},
+        rebuilt_coverage,
     },
     hr_roster::{self, MatchKey, Status as HrStatus},
     test_settings::{Kind, Parameter, RuleParameters, Settings},
@@ -40,7 +42,7 @@ pub use super::mfa::{
 /// Narrowest 1Password scope required to list active and suspended users.
 pub const USERS_SCOPE: &str = "users.view";
 /// Narrowest 1Password scope required to read 120-day MFA and sign-in audit event metadata.
-pub const AUDIT_EVENTS_SCOPE: &str = "audit-events.view";
+pub(crate) const AUDIT_EVENTS_SCOPE: &str = "audit-events.view";
 /// Every scope the connector reads with; read-only only.
 pub const SCOPES: [&str; 2] = [USERS_SCOPE, AUDIT_EVENTS_SCOPE];
 
@@ -55,7 +57,7 @@ pub const LOOKBACK_DAYS: u32 = 120;
 const EMAIL_LOCAL_MAX: usize = 64;
 
 /// CamelCase parameter names reported in `missing_parameters` and observations.
-pub const LEAVER_GRACE_DAYS_PARAMETER: &str = "leaverGraceDays";
+pub(crate) const LEAVER_GRACE_DAYS_PARAMETER: &str = "leaverGraceDays";
 pub const APPROVED_UNMATCHED_ACCOUNTS_PARAMETER: &str = "approvedUnmatchedAccounts";
 
 /// Historical `@1` identity kept for offline replay of recorded `@1` checks.
@@ -1872,23 +1874,6 @@ fn judge_enrolment_and_leavers_v2(judged: &Judged<'_>) -> Option<ContractOutcome
     inputs.outcome(&parameters, judged.finished_at.date_naive())
 }
 
-fn rebuilt_coverage(assessment: &Assessment) -> Coverage {
-    let observed_any = assessment.coverage == CoverageState::Partial;
-    assessment
-        .coverage_reasons
-        .iter()
-        .fold(Coverage::complete(), |coverage, reason| {
-            coverage.and(observed_any, *reason)
-        })
-}
-
-pub(crate) fn when(value: Option<DateTime<Utc>>) -> String {
-    value.map_or_else(
-        || "none in last 120 days".to_owned(),
-        |value| value.format("%-d %b %Y, %H:%M UTC").to_string(),
-    )
-}
-
 pub(crate) fn users_error_detail(error: SourceError) -> &'static str {
     match error {
         SourceError::Authentication => {
@@ -1963,15 +1948,15 @@ fn person_observation(person: &PersonResult, observed_at: DateTime<Utc>) -> Obse
             person.events.sign_in_count,
             person.events.mfa_sign_in_count,
             person.events.failed_mfa_sign_in_count,
-            when(person.events.last_sign_in_at),
-            when(person.events.last_mfa_sign_in_at),
+            format_when(person.events.last_sign_in_at, "none in last 120 days"),
+            format_when(person.events.last_mfa_sign_in_at, "none in last 120 days"),
             person.events.mfa_event_count,
             person
                 .events
                 .last_mfa_event_action
                 .as_deref()
                 .unwrap_or("none"),
-            when(person.events.last_mfa_event_at),
+            format_when(person.events.last_mfa_event_at, "none in last 120 days"),
         )
     } else {
         String::new()
@@ -2294,7 +2279,7 @@ pub fn result(
                     started_at,
                     finished_at,
                 },
-                coverage: rebuilt_coverage(assessment),
+                coverage: rebuilt_coverage(assessment.coverage, &assessment.coverage_reasons),
             },
             assessment.outcome.contract(),
             observations,

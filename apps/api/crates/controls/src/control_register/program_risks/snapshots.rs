@@ -11,8 +11,8 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_core::canonical_json::sha256_hex;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
@@ -357,7 +357,7 @@ fn compute_digest(
     if bytes.len() > MAX_DOWNLOAD_BYTES {
         return Err(unprocessable(ErrorCode::ExportTooLarge));
     }
-    Ok(format!("{:x}", Sha256::digest(&bytes)))
+    Ok(sha256_hex(&bytes))
 }
 
 async fn record_event(

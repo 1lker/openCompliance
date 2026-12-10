@@ -9,10 +9,10 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useIsNarrow } from "../breakpoints";
-import { Actions } from "../layout/Actions";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
 import "../ui.css";
+import { useFocusableScrollRegion } from "../useFocusableScrollRegion";
 import {
   ACTIVE_MODAL_SELECTOR,
   getOverlayPortalContainer,
@@ -26,6 +26,7 @@ import {
   useRetainedWhileOpen,
   watchDialogClose,
 } from "./OverlayPresence";
+import { OverlayFooterActions } from "./OverlayFooterActions";
 import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
 
 const MENU_OR_LISTBOX_SELECTOR =
@@ -110,6 +111,7 @@ export function PeekPanel({
   const openerTableRef = useRef<HTMLElement | null>(null);
   const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
   const isClosing = useDrawerClosingState(effectiveOpen, dialogElRef);
+  const { setScrollEl, setBodyEl } = useFocusableScrollRegion(effectiveOpen);
 
   const retained = useRetainedWhileOpen(
     effectiveOpen,
@@ -493,8 +495,9 @@ export function PeekPanel({
         <Layout
           header={header}
           content={(
-            <LayoutContent>
+            <LayoutContent ref={setScrollEl} className="oc-scroll-region">
               <VStack
+                ref={setBodyEl}
                 gap={4}
                 className={retained.wholeTimes ? "oc-drawer-content oc-peek-blocks oc-whole-times" : "oc-drawer-content oc-peek-blocks"}
               >
@@ -504,7 +507,7 @@ export function PeekPanel({
           )}
           footer={retained.footer ? (
             <LayoutFooter hasDivider>
-              <Actions align="end">{retained.footer}</Actions>
+              <OverlayFooterActions>{retained.footer}</OverlayFooterActions>
             </LayoutFooter>
           ) : undefined}
         />

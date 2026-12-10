@@ -615,7 +615,7 @@ pub fn code_scanning(facts: &RepositoryFacts) -> Evaluation {
 /// https://docs.github.com/en/rest/orgs/members#list-organization-members
 pub const EVERY_ACCOUNT: &str = "all";
 pub const WITHOUT_TWO_FACTOR: &str = "2fa_disabled";
-pub const INSECURE_TWO_FACTOR: &str = "2fa_insecure";
+pub(crate) const INSECURE_TWO_FACTOR: &str = "2fa_insecure";
 
 /// A listing's accounts by ID, each once: an account that moved from one page to the next while
 /// the pages were read is listed twice, and the first answer stands.

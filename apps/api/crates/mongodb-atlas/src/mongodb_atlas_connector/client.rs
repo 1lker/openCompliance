@@ -14,7 +14,8 @@ use std::{
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use chrono::{DateTime, Datelike, Days, NaiveDateTime, Utc};
+use chrono::{DateTime, Days, Utc};
+use open_compliance_connectors::http::retry_after_header;
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use tokio::time::Instant;
@@ -1514,10 +1515,7 @@ fn is_tier_error(code: &str) -> bool {
 fn retry_wait(headers: &header::HeaderMap, backoff_unit: Duration, attempts: usize) -> Duration {
     let shift = u32::try_from(attempts.min(16)).unwrap_or(16);
     let backoff = backoff_unit.saturating_mul(1u32 << shift);
-    let parsed = headers
-        .get(header::RETRY_AFTER)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| parse_retry_after(value, Utc::now()));
+    let parsed = retry_after_header(headers, Utc::now());
     match parsed {
         Some(wait) if !wait.is_zero() => wait,
         _ => backoff,
@@ -1531,32 +1529,6 @@ async fn sleep_within_deadline(wait: Duration, deadline: Instant) -> bool {
     }
     tokio::time::sleep(wait).await;
     true
-}
-
-/// Parses RFC 9110 `Retry-After` (integer delay-seconds or HTTP-date).
-pub(crate) fn parse_retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let trimmed = value.trim();
-    if !trimmed.is_empty() && trimmed.bytes().all(|byte| byte.is_ascii_digit()) {
-        return trimmed.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = parse_http_date(trimmed, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
-fn parse_http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let adjusted = if at.year() > now.year() + 50 {
-        at.with_year(at.year() - 100)?
-    } else {
-        at
-    };
-    Some(adjusted.and_utc())
 }
 
 // =============================================================================

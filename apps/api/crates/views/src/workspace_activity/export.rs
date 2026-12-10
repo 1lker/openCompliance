@@ -8,9 +8,10 @@ use std::{
 use chrono::NaiveDate;
 use open_compliance_audit::evidence_retention::SYSTEM_RETENTION_ACTOR;
 use open_compliance_connectors::admin_roster::timed_decision_label;
-use open_compliance_core::{AppError, ErrorCode, errors::unprocessable};
+use open_compliance_core::{
+    AppError, ErrorCode, canonical_json::sha256_prefixed, errors::unprocessable,
+};
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 
 use super::{
     ActivityEvent,
@@ -318,18 +319,12 @@ impl<'a> ActivityExportEncoder<'a> {
             }
         };
 
-        let digest = Sha256::digest(&bytes);
-        let mut hex = String::with_capacity(7 + 64);
-        hex.push_str("sha256:");
-        for byte in digest {
-            use std::fmt::Write as _;
-            let _ = write!(hex, "{byte:02x}");
-        }
+        let content_digest = sha256_prefixed(&bytes);
 
         let filename = export_filename(self.format, self.filters);
         Ok(RenderedActivityExport {
             bytes,
-            content_digest: hex,
+            content_digest,
             filename,
         })
     }
@@ -970,12 +965,8 @@ mod tests {
                 std::str::from_utf8(&rendered.bytes).unwrap(),
                 std::str::from_utf8(&expected).unwrap()
             );
-            let digest = Sha256::digest(&rendered.bytes);
-            let mut expected_digest = String::from("sha256:");
-            for byte in digest {
-                use std::fmt::Write as _;
-                let _ = write!(expected_digest, "{byte:02x}");
-            }
+            let expected_digest =
+                open_compliance_core::canonical_json::sha256_prefixed(&rendered.bytes);
             assert_eq!(rendered.content_digest, expected_digest);
         }
     }

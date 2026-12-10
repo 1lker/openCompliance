@@ -12,7 +12,7 @@ use ring::{
     rand::{SecureRandom, SystemRandom},
 };
 
-use crate::config::{Lookup, secret_file, setting};
+use crate::config::{Lookup, invalid_setting, secret_file, setting};
 
 /// The setting naming the file that holds the server encryption secret.
 pub(crate) const SETTING: &str = "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE";
@@ -139,9 +139,10 @@ pub(crate) fn configure_with(lookup: Lookup<'_>) -> io::Result<Option<Encryption
     let secret = secret_file(lookup, SETTING)?;
     // HKDF-SHA256 needs input keying material at least as long as its output to give a full-strength key.
     if secret.len() < SHA256_OUTPUT_LEN {
-        return Err(io::Error::other(format!(
-            "{SETTING} must name a file holding at least {SHA256_OUTPUT_LEN} bytes"
-        )));
+        return Err(invalid_setting(
+            SETTING,
+            &format!("must name a file holding at least {SHA256_OUTPUT_LEN} bytes"),
+        ));
     }
     Ok(Some(EncryptionSecret::from_bytes(secret.as_bytes())))
 }

@@ -3,7 +3,8 @@
 
 use std::{collections::BTreeSet, fmt, time::Duration};
 
-use chrono::{DateTime, Datelike, NaiveDateTime, SecondsFormat, Utc};
+use chrono::{DateTime, SecondsFormat, Utc};
+use open_compliance_connectors::http::retry_after_header;
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
 use reqwest::{Client, StatusCode, header, redirect};
 use serde::{Deserialize, Deserializer, de::DeserializeOwned};
@@ -15,6 +16,9 @@ use super::rules::{
     SourceError, UserGroup, WafRule, WafRuleOverride, WafRuleset, Zone, ZoneEntitlement,
     ZoneSettingValue,
 };
+
+#[cfg(test)]
+pub(crate) use open_compliance_connectors::http::retry_after;
 
 /// The production Cloudflare Client API origin.
 pub const API_ORIGIN: &str = "https://api.cloudflare.com";
@@ -157,17 +161,6 @@ fn decode_envelope<T: DeserializeOwned>(bytes: &[u8]) -> Result<Envelope<T>, Sou
     serde_json::from_slice(bytes).map_err(|_| SourceError::InvalidResponse)
 }
 
-/// How long a `Retry-After` header asks to wait: delay-seconds or an HTTP-date (RFC 9110:
-/// IMF-fixdate, RFC 850, or asctime). A date already in the past asks for zero wait.
-pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let value = value.trim();
-    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return value.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
 fn split_comma_outside_quotes(value: &str) -> Vec<&str> {
     let mut items = Vec::new();
     let mut start = 0usize;
@@ -225,21 +218,6 @@ pub(crate) fn ratelimit_reset(value: &str) -> Option<Duration> {
         }
     }
     exhausted_max.or(overall_max).map(Duration::from_secs)
-}
-
-fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
-    if year > now.year() + 50 {
-        year -= 100;
-    }
-    at.with_year(year).map(|at| at.and_utc())
 }
 
 enum FetchOutcome {
@@ -669,11 +647,7 @@ impl Cloudflare {
                 }
                 StatusCode::TOO_MANY_REQUESTS => {
                     rate_limited = true;
-                    let named = response
-                        .headers()
-                        .get(header::RETRY_AFTER)
-                        .and_then(|value| value.to_str().ok())
-                        .and_then(|value| retry_after(value, Utc::now()))
+                    let named = retry_after_header(response.headers(), Utc::now())
                         .or_else(|| {
                             let joined = response
                                 .headers()

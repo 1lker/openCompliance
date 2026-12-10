@@ -15,6 +15,8 @@ mod receipt;
 mod result;
 mod types;
 
+#[cfg(test)]
+pub(crate) use self::catalog::{valid_jira_name, valid_project_key};
 pub use self::{
     catalog::{
         ACCESS_APPROVED_STATUSES, ACCESS_CATALOG, ACCESS_ISSUE_TYPES, ACCESS_JUDGE,
@@ -23,7 +25,7 @@ pub use self::{
         GRANTED_STATUSES, IMPLEMENTED_STATUSES, ISSUE_TYPES, JUDGE, JUDGE_V1, LOOKBACK_DAYS,
         PARAMETER_INPUTS, PARAMETERS, PARAMETERS_V1, PROJECT_KEYS, RETROSPECTIVE_APPROVAL_DAYS,
         RULE, RULE_ID, RULE_V1, RULE_VERSION, RULE_VERSION_V1, RULES, SCHEMA_VERSION, SCOPES,
-        SERVICEDESK_SCOPE, SOURCE, USER_SCOPE, WORK_SCOPE, valid_jira_name, valid_project_key,
+        SOURCE,
     },
     evaluate::{assess, assess_access},
     receipt::{AccessRequestReceipt, Receipt},
@@ -37,6 +39,7 @@ pub use self::{
     },
 };
 pub(crate) use self::{
+    catalog::{SERVICEDESK_SCOPE, USER_SCOPE, WORK_SCOPE},
     evaluate::has_implementation_entry_since,
     result::{CheckTarget, access_result_with_judged, result_with_judged},
 };

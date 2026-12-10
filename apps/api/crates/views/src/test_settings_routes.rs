@@ -235,12 +235,11 @@ pub async fn change(
         .iter()
         .find(|parameter| parameter.key == key)
         .ok_or_else(errors::not_found)?;
-    let Json(change) = match payload {
-        Ok(change) => change,
-        Err(JsonRejection::JsonDataError(_)) => return Err(invalid_setting(parameter)),
-        Err(_) => return Err(errors::invalid()),
-    };
-    let (before, after) = match test_settings::change(
+    let Json(change) = payload.map_err(|error| match error {
+        JsonRejection::JsonDataError(_) => invalid_setting(parameter),
+        _ => errors::invalid(),
+    })?;
+    let (before, after) = test_settings::change(
         &mut tx,
         &member.workspace_id,
         rule.rule_id,
@@ -250,15 +249,12 @@ pub async fn change(
     )
     .await
     .map_err(errors::database_input)?
-    {
-        Ok(states) => states,
-        Err(Refusal::Invalid) => return Err(invalid_setting(parameter)),
-        Err(Refusal::OutOfVendorRange(code)) => {
-            return Err(errors::invalid_code(
-                ErrorCode::parse(code).unwrap_or(ErrorCode::InvalidTestSetting),
-            ));
+    .map_err(|refusal| match refusal {
+        Refusal::Invalid => invalid_setting(parameter),
+        Refusal::OutOfVendorRange(code) => {
+            errors::invalid_code(ErrorCode::parse(code).unwrap_or(ErrorCode::InvalidTestSetting))
         }
-    };
+    })?;
     if before != after {
         sqlx::query(
             "INSERT INTO access_events

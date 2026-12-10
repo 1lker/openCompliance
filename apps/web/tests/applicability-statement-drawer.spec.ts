@@ -395,7 +395,7 @@ test("keeps input across save failures, validates field limits, and retries fail
   expect(writes[1]).toEqual(writes[0]);
 });
 
-test("names the control picker columns for controls rather than generic Record, Result and Date", { tag: "@matrix" }, async ({ page }) => {
+test("names the control picker columns for controls rather than generic Record, Result and Date", { tag: "@narrow" }, async ({ page }) => {
   await routeWorkspace(page);
   const drawer = await openDrawer(page);
   await drawer.getByRole("textbox", { name: /^Title/ }).fill(createdHeader.title);

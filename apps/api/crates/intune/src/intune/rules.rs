@@ -62,8 +62,8 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, Coverage, CoverageReason, CoverageState, Observation,
-        Outcome as ContractOutcome, RuleIdentity,
+        CheckResult, CoverageReason, CoverageState, Observation, Outcome as ContractOutcome,
+        RuleIdentity,
         catalog::CatalogRule,
         portable::{self, Judge},
     },
@@ -79,13 +79,13 @@ pub const RECEIPT_VERSION: &str = "microsoft-intune.receipt@3";
 /// Historical `@2` receipt schema version retained for offline replay compatibility.
 pub const RECEIPT_V2_VERSION: &str = "microsoft-intune.receipt@2";
 /// Historical `@1` receipt schema version retained for offline replay compatibility.
-pub const RECEIPT_V1_VERSION: &str = "microsoft-intune.receipt@1";
+pub(crate) const RECEIPT_V1_VERSION: &str = "microsoft-intune.receipt@1";
 
 /// Research parameter names surfaced in missing-parameter observations.
-pub const MAX_DAYS_SINCE_LAST_SYNC_RESEARCH_NAME: &str = "maxDaysSinceLastSync";
-pub const INCLUDED_OWNER_TYPES_RESEARCH_NAME: &str = "includedOwnerTypes";
-pub const INCLUDED_PLATFORMS_RESEARCH_NAME: &str = "includedPlatforms";
-pub const SELECTED_POLICIES_RESEARCH_NAME: &str = "selectedCompliancePolicyIds";
+pub(crate) const MAX_DAYS_SINCE_LAST_SYNC_RESEARCH_NAME: &str = "maxDaysSinceLastSync";
+pub(crate) const INCLUDED_OWNER_TYPES_RESEARCH_NAME: &str = "includedOwnerTypes";
+pub(crate) const INCLUDED_PLATFORMS_RESEARCH_NAME: &str = "includedPlatforms";
+pub(crate) const SELECTED_POLICIES_RESEARCH_NAME: &str = "selectedCompliancePolicyIds";
 
 /// One read-only Microsoft Graph application permission the Intune connector uses, the facts it
 /// unlocks, and its licence prerequisite.
@@ -380,7 +380,7 @@ pub fn settings_decided(rule_id: &str, resolved: &Settings) -> bool {
 }
 
 /// Returns the `RuleParameters` definition for a shipped Intune rule ID.
-pub fn parameters_for(rule_id: &str) -> Option<&'static RuleParameters> {
+pub(crate) fn parameters_for(rule_id: &str) -> Option<&'static RuleParameters> {
     PARAMETERS.iter().find(|entry| entry.rule_id == rule_id)
 }
 
@@ -607,7 +607,7 @@ pub fn results(
 /// `Some(true)` when at least one endpoint needing that permission succeeded; `Some(false)` when
 /// Microsoft Graph returned HTTP 403 for it; `None` when the run could not sign in or failed
 /// before Graph answered on permissions.
-pub fn granted_permissions(inputs: &Snapshot) -> [(&'static str, Option<bool>); 2] {
+pub(crate) fn granted_permissions(inputs: &Snapshot) -> [(&'static str, Option<bool>); 2] {
     let managed = if inputs
         .missing_permissions
         .iter()
@@ -670,22 +670,6 @@ pub(crate) fn checked_increment(count: &mut u32) -> bool {
         }
         None => false,
     }
-}
-
-pub(crate) fn rebuilt_coverage(state: CoverageState, reasons: &[CoverageReason]) -> Coverage {
-    let observed_any = state == CoverageState::Partial;
-    reasons
-        .iter()
-        .fold(Coverage::complete(), |coverage, reason| {
-            coverage.and(observed_any, *reason)
-        })
-}
-
-pub(crate) fn when(value: Option<DateTime<Utc>>) -> String {
-    value.map_or_else(
-        || "never".to_owned(),
-        |timestamp| timestamp.format("%-d %b %Y, %H:%M UTC").to_string(),
-    )
 }
 
 /// Human-readable error observation classifying 401 vs 403 (naming the specific permission) vs

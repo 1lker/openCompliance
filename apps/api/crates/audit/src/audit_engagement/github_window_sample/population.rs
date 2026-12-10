@@ -2,11 +2,12 @@ use std::{collections::BTreeSet, num::NonZeroU64, ops::Range};
 
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 
 use crate::{
-    AppError, ErrorCode, errors,
+    AppError, ErrorCode,
+    canonical_json::sha256_prefixed,
+    errors,
     evidence_store::EvidenceStore,
     github_approval::{self, ApprovalSnapshot, Outcome},
     github_source::has_required_facts,
@@ -159,7 +160,7 @@ pub(super) async fn validate(
         population.push(PopulationCapture {
             check_id: row.check_id,
             pull_request: record.pull_request,
-            capture_digest: format!("sha256:{:x}", Sha256::digest(bytes)),
+            capture_digest: sha256_prefixed(&bytes),
             outcome: evaluation.outcome,
         });
     }
