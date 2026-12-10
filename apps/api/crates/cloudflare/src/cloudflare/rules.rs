@@ -2475,7 +2475,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
     // so a single HR leaver matching multiple active/pending Cloudflare records is unremoved
     // access and fails once past grace.
     let mut hr_email_counts: BTreeMap<String, usize> = BTreeMap::new();
-    let mut hr_member_holders: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    let mut hr_member_holders: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
     for person in &recorded.roster.people {
         if let Some(key) = person.key(MatchKey::WorkEmail) {
             if let Some(matched) = by_email.get(&key) {
@@ -2483,7 +2483,21 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
                     hr_member_holders
                         .entry(member.id.as_str())
                         .or_default()
-                        .insert(person.id.as_str());
+                        .insert(format!("person:{}", person.id));
+                }
+            }
+            *hr_email_counts.entry(key).or_default() += 1;
+        }
+    }
+    for (index, conflict) in recorded.roster.conflicts.iter().enumerate() {
+        let key = conflict.work_email.trim().to_ascii_lowercase();
+        if !key.is_empty() {
+            if let Some(matched) = by_email.get(&key) {
+                for member in matched {
+                    hr_member_holders
+                        .entry(member.id.as_str())
+                        .or_default()
+                        .insert(format!("conflict:{index}"));
                 }
             }
             *hr_email_counts.entry(key).or_default() += 1;

@@ -2019,7 +2019,7 @@ fn ado_users_linked_supports_multi_hr_provenance_conflicts_and_all_conflicting_r
     );
     let (res_partial, _) = rules::users_linked_check(
         WORKSPACE,
-        target,
+        target.clone(),
         &judged_partial,
         &ctx_partial,
         &confirmed_none_svc,
@@ -2036,6 +2036,32 @@ fn ado_users_linked_supports_multi_hr_provenance_conflicts_and_all_conflicting_r
                 && o.detail.contains("BambooHR and Deel")
                 && o.detail.contains("Deel"))
     );
+
+    // 5. Aliased user whose mail_address matches a conflicting HR person and whose principal_name
+    //    hits a Leaver (or vice versa) yields ConflictingHr (InsufficientEvidence), never Failed.
+    for (mail, principal) in [
+        ("carol@northwind.example", "leaver@northwind.example"),
+        ("leaver@northwind.example", "carol@northwind.example"),
+    ] {
+        let mut aliased = mk_user("u-aliased", mail);
+        aliased.mail_address = Some(mail.to_owned());
+        aliased.principal_name = Some(principal.to_owned());
+        let (judged_aliased, ctx_aliased) =
+            rules::build_judged_users_linked(true, Some(1), &[aliased], &conflicted);
+        assert_eq!(judged_aliased.leaver_count, 0);
+        assert_eq!(judged_aliased.hr_conflict_user_count, 1);
+        let (res_aliased, _) = rules::users_linked_check(
+            WORKSPACE,
+            target.clone(),
+            &judged_aliased,
+            &ctx_aliased,
+            &confirmed_none_svc,
+            Coverage::complete(),
+            now,
+            now,
+        );
+        assert_portable_replay(&res_aliased, Outcome::InsufficientEvidence);
+    }
 }
 
 #[test]

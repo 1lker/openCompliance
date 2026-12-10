@@ -940,3 +940,234 @@ async fn permission_cross_workspace_and_input_validation_boundaries() {
     let body: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(body["error"], "unsupported_media_type");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn import_endpoints_reject_urls_in_metadata_or_cells_and_mismatched_source_kinds() {
+    let pool = pool().await;
+    let deployment = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let admin =
+        sign_in_with_presets(&pool, &deployment, &workspace, "priya", Role::Operator, &[]).await;
+
+    let secret_url = "https://token:secret@vendor.invalid/reports/ssn-123.pdf";
+
+    // 1. URLs in sourceName / fileName rejected with 400 invalid_request (never echoed) on both
+    //    JSON and text/csv upload paths.
+    for (path, payload) in [
+        (
+            "/api/people-joins/screening-imports",
+            json!({
+                "sourceKind": "screening_csv",
+                "sourceName": secret_url,
+                "csv": "work_email,status\nalice@northwind.example,completed\n",
+            }),
+        ),
+        (
+            "/api/people-joins/screening-imports",
+            json!({
+                "sourceKind": "screening_csv",
+                "sourceName": "Checkr export",
+                "fileName": "http:report.csv",
+                "csv": "work_email,status\nalice@northwind.example,completed\n",
+            }),
+        ),
+        (
+            "/api/people-joins/training-imports",
+            json!({
+                "sourceKind": "knowbe4_csv",
+                "sourceName": secret_url,
+                "csv": "work_email,status\nalice@northwind.example,completed\n",
+            }),
+        ),
+        (
+            "/api/people-joins/training-imports",
+            json!({
+                "sourceKind": "knowbe4_csv",
+                "sourceName": "KnowBe4 export",
+                "fileName": "mailto:alice@vendor.invalid",
+                "csv": "work_email,status\nalice@northwind.example,completed\n",
+            }),
+        ),
+    ] {
+        let (status, body) = post(&deployment, path, &admin, payload).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {body}");
+        assert_eq!(body["error"], "invalid_request");
+        assert!(!body.to_string().contains("vendor.invalid"));
+        assert!(!body.to_string().contains("token:secret"));
+    }
+
+    for (path, csv_body) in [
+        (
+            "/api/people-joins/screening-imports?sourceName=https%3A%2F%2Fvendor.invalid%2Fexport",
+            "work_email,status\nalice@northwind.example,completed\n",
+        ),
+        (
+            "/api/people-joins/screening-imports?sourceName=Checkr&fileName=file%3Areport.csv",
+            "work_email,status\nalice@northwind.example,completed\n",
+        ),
+        (
+            "/api/people-joins/training-imports?sourceName=https%3A%2F%2Fvendor.invalid%2Fkb4",
+            "work_email,status\nalice@northwind.example,completed\n",
+        ),
+        (
+            "/api/people-joins/training-imports?sourceName=KB4&fileName=javascript%3Aalert(1)",
+            "work_email,status\nalice@northwind.example,completed\n",
+        ),
+    ] {
+        let (status, bytes) = raw_request(
+            &deployment,
+            Method::POST,
+            path,
+            Some(&admin),
+            Some(ROUTER_ORIGIN),
+            Some("text/csv"),
+            Body::from(csv_body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{path}");
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["error"], "invalid_request");
+        assert!(!body.to_string().contains("vendor.invalid"));
+    }
+
+    // 2. URLs in work_email / person_id / candidate_id / content_name return 400
+    //    people_joins_import_invalid without echoing the URL.
+    for (path, payload, expected_reason) in [
+        (
+            "/api/people-joins/screening-imports",
+            json!({
+                "sourceKind": "screening_csv",
+                "sourceName": "Checkr",
+                "csv": format!("work_email,status\n{secret_url},completed\n"),
+            }),
+            "invalid_email",
+        ),
+        (
+            "/api/people-joins/screening-imports",
+            json!({
+                "sourceKind": "screening_csv",
+                "sourceName": "Checkr",
+                "csv": format!("person_id,status\n{secret_url},completed\n"),
+            }),
+            "invalid_row",
+        ),
+        (
+            "/api/people-joins/training-imports",
+            json!({
+                "sourceKind": "knowbe4_csv",
+                "sourceName": "KnowBe4",
+                "csv": format!("work_email,content_name,status\nalice@northwind.example,{secret_url},completed\n"),
+            }),
+            "invalid_row",
+        ),
+    ] {
+        let (status, body) = post(&deployment, path, &admin, payload).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {body}");
+        assert_eq!(body["error"], "people_joins_import_invalid");
+        assert_eq!(body["detail"]["reason"], expected_reason);
+        assert!(!body.to_string().contains("vendor.invalid"));
+        assert!(!body.to_string().contains("token:secret"));
+    }
+
+    // 3. Mismatched JSON (sourceKind, csv, records) combinations return 400 invalid_request on
+    //    both screening and training import endpoints.
+    for (path, payload) in [
+        (
+            "/api/people-joins/screening-imports",
+            json!({
+                "sourceKind": "screening_csv",
+                "sourceName": "Mismatch screening",
+                "records": [{
+                    "workEmail": "alice@northwind.example",
+                    "status": "completed",
+                    "outcomeCategory": "clear",
+                    "completedOn": "2026-03-01",
+                }],
+            }),
+        ),
+        (
+            "/api/people-joins/screening-imports",
+            json!({
+                "sourceKind": "hris_fields",
+                "sourceName": "Mismatch screening",
+                "csv": "work_email,status\nalice@northwind.example,completed\n",
+            }),
+        ),
+        (
+            "/api/people-joins/training-imports",
+            json!({
+                "sourceKind": "knowbe4_csv",
+                "sourceName": "Mismatch training",
+                "records": [{
+                    "workEmail": "alice@northwind.example",
+                    "status": "completed",
+                    "completedOn": "2026-03-01",
+                }],
+            }),
+        ),
+        (
+            "/api/people-joins/training-imports",
+            json!({
+                "sourceKind": "hris_training_csv",
+                "sourceName": "Mismatch training",
+                "records": [{
+                    "workEmail": "alice@northwind.example",
+                    "status": "completed",
+                    "completedOn": "2026-03-01",
+                }],
+            }),
+        ),
+        (
+            "/api/people-joins/training-imports",
+            json!({
+                "sourceKind": "hris_fields",
+                "sourceName": "Mismatch training",
+                "csv": "work_email,status\nalice@northwind.example,completed\n",
+            }),
+        ),
+    ] {
+        let (status, body) = post(&deployment, path, &admin, payload).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {body}");
+        assert_eq!(body["error"], "invalid_request");
+    }
+
+    // 4. Matching hris_fields + records succeeds on both endpoints.
+    let (status, scr_ok) = post(
+        &deployment,
+        "/api/people-joins/screening-imports",
+        &admin,
+        json!({
+            "sourceKind": "hris_fields",
+            "sourceName": "BambooHR screening fields",
+            "records": [{
+                "workEmail": "alice@northwind.example",
+                "status": "completed",
+                "outcomeCategory": "clear",
+                "completedOn": "2026-03-01",
+            }],
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{scr_ok}");
+    assert_eq!(scr_ok["import"]["sourceKind"], "hris_fields");
+
+    let (status, trn_ok) = post(
+        &deployment,
+        "/api/people-joins/training-imports",
+        &admin,
+        json!({
+            "sourceKind": "hris_fields",
+            "sourceName": "BambooHR training fields",
+            "records": [{
+                "workEmail": "alice@northwind.example",
+                "contentName": "Security Onboarding",
+                "status": "completed",
+                "completedOn": "2026-03-01",
+            }],
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{trn_ok}");
+    assert_eq!(trn_ok["import"]["sourceKind"], "hris_fields");
+}

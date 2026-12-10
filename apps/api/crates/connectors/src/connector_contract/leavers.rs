@@ -11,11 +11,11 @@ use chrono::{DateTime, Days, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    CheckResult, Observation, Outcome, Provider,
+    CheckResult, CoverageState, Observation, Outcome, Provider,
     portable::{self, Judged},
 };
 use crate::{
-    hr_roster::{MatchKey, Person, Recorded, Status},
+    hr_roster::{MatchKey, Person, PersonConflict, Recorded, Status},
     test_settings::{Kind, Parameter, Settings},
 };
 
@@ -203,6 +203,19 @@ pub fn evaluate<'p, 'a, A: Account>(
     grace: Option<u32>,
     today: NaiveDate,
 ) -> Evaluation<'p, 'a, A, A::Inactive> {
+    evaluate_with_conflicts(accounts, people, &[], grace, today)
+}
+
+/// [`evaluate`], also accounting for conflicting HR records omitted from `people` so an active
+/// aliased account shared between a leaver and a conflicting person is judged
+/// [`Standing::Ambiguous`] instead of falsely failing as an active leaver account.
+pub fn evaluate_with_conflicts<'p, 'a, A: Account>(
+    accounts: &'a [A],
+    people: &'p [Person],
+    conflicts: &[PersonConflict],
+    grace: Option<u32>,
+    today: NaiveDate,
+) -> Evaluation<'p, 'a, A, A::Inactive> {
     let mut by_email: BTreeMap<String, Vec<&'a A>> = BTreeMap::new();
     for account in accounts {
         let addresses: BTreeSet<String> = account
@@ -221,6 +234,20 @@ pub fn evaluate<'p, 'a, A: Account>(
             && let Some(&[account]) = by_email.get(&key).map(Vec::as_slice)
         {
             *holders.entry(account.id()).or_default() += 1;
+        }
+    }
+    // Each conflicting HR record omitted from `people` still claims its work email for collision
+    // detection, deduplicated per normalized conflict email.
+    let conflict_emails: BTreeSet<String> = conflicts
+        .iter()
+        .map(|conflict| normalize_email(&conflict.work_email))
+        .filter(|email| !email.is_empty())
+        .collect();
+    for email in conflict_emails {
+        if let Some(matched) = by_email.get(&email) {
+            for account in matched {
+                *holders.entry(account.id()).or_default() += 1;
+            }
         }
     }
     let mut leavers: Vec<EvaluatedLeaver<'p, 'a, A, A::Inactive>> = people
@@ -407,7 +434,13 @@ pub fn max_roster_age_days(settings: &Settings) -> Option<u32> {
 /// Whether a complete HR roster read at `as_of` is older than `max_days` when judged at
 /// `finished_at`.
 pub fn roster_is_stale(as_of: DateTime<Utc>, finished_at: DateTime<Utc>, max_days: u32) -> bool {
-    finished_at.signed_duration_since(as_of) > chrono::TimeDelta::days(i64::from(max_days))
+    chrono::TimeDelta::try_days(i64::from(max_days))
+        .is_some_and(|limit| finished_at.signed_duration_since(as_of) > limit)
+}
+
+/// Whether a complete HR roster's `as_of` timestamp is later than the check run's `finished_at`.
+pub fn roster_is_in_future(as_of: DateTime<Utc>, finished_at: DateTime<Utc>) -> bool {
+    as_of > finished_at
 }
 
 /// Replays a `@1` recorded leaver check against its recorded `parameters`, settings, and judged
@@ -442,44 +475,52 @@ pub fn judge_leavers_v2(judged: &Judged<'_>, parameters: &[Parameter]) -> Option
     let inputs = serde_json::from_value::<LeaverInputs>(judged.judged.clone())
         .ok()
         .filter(LeaverInputs::consistent)?;
+    let coverage = judged.coverage_state();
     match inputs.roster_as_of {
         None => {
-            if inputs.evaluated
+            if coverage == Some(CoverageState::Complete)
+                || inputs.evaluated
                 || inputs.passed != 0
                 || inputs.undecided != 0
                 || !inputs.still_active.is_empty()
             {
                 return None;
             }
-            Some(Outcome::NotApplicable)
+            Some(Outcome::InsufficientEvidence)
         }
-        Some(as_of) => match max_roster_age_days(&judged.settings) {
-            None => {
-                if !inputs.evaluated {
-                    return None;
-                }
-                Some(Outcome::InsufficientEvidence)
+        Some(as_of) => {
+            if roster_is_in_future(as_of, judged.finished_at) {
+                return None;
             }
-            Some(max_days) if roster_is_stale(as_of, judged.finished_at, max_days) => {
-                if inputs.evaluated
-                    || inputs.passed != 0
-                    || inputs.undecided != 0
-                    || !inputs.still_active.is_empty()
-                {
-                    return None;
+            match max_roster_age_days(&judged.settings) {
+                None => {
+                    if coverage == Some(CoverageState::Complete) || !inputs.evaluated {
+                        return None;
+                    }
+                    Some(Outcome::InsufficientEvidence)
                 }
-                Some(Outcome::InsufficientEvidence)
-            }
-            Some(_) => {
-                if !inputs.evaluated {
-                    return None;
+                Some(max_days) if roster_is_stale(as_of, judged.finished_at, max_days) => {
+                    if coverage == Some(CoverageState::Complete)
+                        || inputs.evaluated
+                        || inputs.passed != 0
+                        || inputs.undecided != 0
+                        || !inputs.still_active.is_empty()
+                    {
+                        return None;
+                    }
+                    Some(Outcome::InsufficientEvidence)
                 }
-                Some(inputs.outcome(
-                    grace_days(&judged.settings),
-                    judged.finished_at.date_naive(),
-                ))
+                Some(_) => {
+                    if !inputs.evaluated {
+                        return None;
+                    }
+                    Some(inputs.outcome(
+                        grace_days(&judged.settings),
+                        judged.finished_at.date_naive(),
+                    ))
+                }
             }
-        },
+        }
     }
 }
 

@@ -919,6 +919,14 @@ pub fn compose(mut rows: Vec<(Provider, bool, Roster)>) -> Latest {
     })
 }
 
+/// Whether `provider` records an HR people roster in `hr_rosters`.
+pub fn is_provider(provider: Provider) -> bool {
+    matches!(
+        provider,
+        Provider::Rippling | Provider::Bamboohr | Provider::Deel
+    )
+}
+
 /// Records `roster` as the latest one `provider` read for `workspace`, in the caller's
 /// transaction. It replaces an earlier one, also when it was read in part, since the HR system's
 /// people are then not known; it never replaces a roster read later.
@@ -942,6 +950,22 @@ pub async fn record(
     .bind(Json(roster))
     .execute(connection)
     .await?;
+    Ok(())
+}
+
+/// Removes `provider`'s HR roster row for `workspace` in the caller's transaction so a
+/// disconnected HR connector stops contributing to people checks and cannot resurrect a stale
+/// pre-disconnect roster on reconnect before a fresh run completes.
+pub async fn remove(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM hr_rosters WHERE workspace_id = $1 AND provider = $2")
+        .bind(workspace)
+        .bind(provider.as_str())
+        .execute(connection)
+        .await?;
     Ok(())
 }
 

@@ -1627,7 +1627,13 @@ pub(crate) fn leavers_deactivated(
 
     let grace = leavers::grace_days(settings);
     let today = finished_at.date_naive();
-    let baseline = leavers::evaluate(&known_accounts, &recorded.roster.people, grace, today);
+    let baseline = leavers::evaluate_with_conflicts(
+        &known_accounts,
+        &recorded.roster.people,
+        &recorded.roster.conflicts,
+        grace,
+        today,
+    );
     let conflict_count = recorded.roster.conflicts.len();
 
     if baseline.leavers.is_empty() && conflict_count == 0 {

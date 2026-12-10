@@ -797,7 +797,10 @@ impl JudgedInputs {
     }
 }
 
-fn latest_by_key<'a, T, K: Ord>(items: &'a [T], key: impl Fn(&'a T) -> K) -> Vec<&'a T> {
+pub(crate) fn latest_by_key<'a, T, K: Ord>(
+    items: &'a [T],
+    key: impl Fn(&'a T) -> K,
+) -> Vec<&'a T> {
     let mut latest = BTreeMap::new();
     for item in items {
         latest.insert(key(item), item);
@@ -805,14 +808,14 @@ fn latest_by_key<'a, T, K: Ord>(items: &'a [T], key: impl Fn(&'a T) -> K) -> Vec
     latest.into_values().collect()
 }
 
-fn normalized_text(value: Option<&str>) -> Option<String> {
+pub(crate) fn normalized_text(value: Option<&str>) -> Option<String> {
     value
         .map(str::trim)
         .filter(|text| !text.is_empty())
         .map(str::to_ascii_lowercase)
 }
 
-fn user_addresses(user: &KnowBe4User) -> BTreeSet<String> {
+pub(crate) fn user_addresses(user: &KnowBe4User) -> BTreeSet<String> {
     let mut addresses = BTreeSet::new();
     if let Some(email) = normalized_text(user.email.as_deref()) {
         addresses.insert(email);
@@ -843,7 +846,7 @@ fn classify_enrollment_status(status: Option<&str>) -> EnrollmentClass {
     }
 }
 
-fn is_cancelled_status(status: Option<&str>) -> bool {
+pub(crate) fn is_cancelled_status(status: Option<&str>) -> bool {
     matches!(
         normalized_text(status).as_deref(),
         Some("cancelled" | "canceled")
@@ -1181,7 +1184,9 @@ fn evaluate_detailed(
         }
     }
 
-    // Count active HR email collisions and KnowBe4 user ID collisions.
+    // Count active HR email collisions and KnowBe4 user ID collisions (including conflicting HR
+    // records so an aliased KnowBe4 user shared with a conflicting HR person becomes Ambiguous
+    // rather than falsely Failing).
     let mut active_hr_emails: BTreeSet<String> = BTreeSet::new();
     let mut hr_email_counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut kb4_user_hr_counts: BTreeMap<i64, usize> = BTreeMap::new();
@@ -1193,6 +1198,15 @@ fn evaluate_detailed(
                 && matched.len() == 1
             {
                 *kb4_user_hr_counts.entry(matched[0].id).or_default() += 1;
+            }
+        }
+    }
+    for conflict in &recorded.roster.conflicts {
+        if let Some(email) = normalized_text(Some(conflict.work_email.as_str()))
+            && let Some(matched) = active_users_by_email.get(&email)
+        {
+            for user in matched {
+                *kb4_user_hr_counts.entry(user.id).or_default() += 1;
             }
         }
     }

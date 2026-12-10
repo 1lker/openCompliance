@@ -8,20 +8,21 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode, header},
 };
-use chrono::{Duration as ChronoDuration, Utc};
-use open_compliance_connectors::hr_roster;
+use chrono::{Duration as ChronoDuration, TimeZone, Utc};
+use open_compliance_connectors::{hr_roster, training_roster};
 use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    COLLECTOR_VERSION, Config, claim_due, deadline,
+    COLLECTOR_VERSION, Config, RunTrigger, claim_due, deadline, observe,
     rules::{EXCLUDED_EMAILS, ONBOARDING_GRACE_DAYS, Outcome, RULE, Receipt, TRAINING_WINDOW_DAYS},
-    run_scheduled,
+    run_scheduled, store_run,
     test_support::{
-        ACCOUNT_PATH, API_KEY, ENROLLMENTS_FIRST_PAGE, FakeKnowBe4, Page, complete_roster,
-        hr_person, incomplete_roster, northwind_roster, secret_file,
+        ACCOUNT_PATH, API_KEY, ENROLLMENTS_FIRST_PAGE, FakeKnowBe4, Page, USERS_FIRST_PAGE,
+        complete_roster, hr_person, incomplete_roster, northwind_roster, secret_file,
+        unset_settings, user_json,
     },
 };
 use crate::{
@@ -1869,4 +1870,147 @@ async fn knowbe4_composes_two_hr_rosters_and_reports_conflicts_end_to_end() {
         receipt.replay_recorded(),
         Some(Outcome::InsufficientEvidence)
     );
+}
+
+/// KnowBe4 persists training completion snapshots to `training_completion_snapshots` across clean,
+/// failed, and anonymized-without-HR-roster runs while enforcing monotonic `as_of` upserts.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn training_snapshot_persists_clean_failed_anonymized_without_roster_and_monotonic_as_of() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let t2 = Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
+    let t1 = t2 - ChronoDuration::minutes(10);
+    let t3 = t2 + ChronoDuration::minutes(1);
+    let t4 = t2 + ChronoDuration::minutes(2);
+    let t5 = t2 + ChronoDuration::minutes(3);
+
+    let fake = FakeKnowBe4::start().await;
+    fake.serve_all_completed(t2);
+    let (_dir, key_file) = secret_file();
+    let config = Config::fixture(&workspace, fake.origin.clone(), key_file);
+
+    let deployment = app(&pool, None);
+    let _operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    let settings = unset_settings();
+
+    // 1. Clean run with NO HR roster seeded -> complete: true snapshot stored.
+    let mut clean = observe(&config, None, &settings, deadline()).await;
+    clean.started_at = t2 - ChronoDuration::seconds(1);
+    clean.receipt.inputs.observed_at = t2;
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        store_run(&mut conn, &config, RunTrigger::Manual, Some("priya"), clean)
+            .await
+            .unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace).await.unwrap();
+        assert_eq!(snaps.len(), 1);
+        assert_eq!(snaps[0].0, Provider::Knowbe4);
+        assert!(snaps[0].1.complete);
+        assert_eq!(snaps[0].1.as_of, t2);
+        assert!(!snaps[0].1.records.is_empty());
+    }
+
+    // 2. Older failed run (`t1 < t2`) must NOT overwrite the newer snapshot (monotonic `as_of`).
+    fake.set(
+        ENROLLMENTS_FIRST_PAGE,
+        vec![Page::raw(StatusCode::INTERNAL_SERVER_ERROR, "server error")],
+    );
+    let mut older_failed = observe(&config, None, &settings, deadline()).await;
+    older_failed.started_at = t1 - ChronoDuration::seconds(1);
+    older_failed.receipt.inputs.observed_at = t1;
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        store_run(
+            &mut conn,
+            &config,
+            RunTrigger::Manual,
+            Some("priya"),
+            older_failed,
+        )
+        .await
+        .unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace).await.unwrap();
+        assert_eq!(snaps.len(), 1);
+        assert!(snaps[0].1.complete);
+        assert_eq!(snaps[0].1.as_of, t2);
+        assert!(!snaps[0].1.records.is_empty());
+    }
+
+    // 3. Newer failed run (`t3 > t2`) overwrites with `complete: false, records: []`.
+    let mut newer_failed = observe(&config, None, &settings, deadline()).await;
+    newer_failed.started_at = t3 - ChronoDuration::seconds(1);
+    newer_failed.receipt.inputs.observed_at = t3;
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        store_run(
+            &mut conn,
+            &config,
+            RunTrigger::Manual,
+            Some("priya"),
+            newer_failed,
+        )
+        .await
+        .unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace).await.unwrap();
+        assert_eq!(snaps.len(), 1);
+        assert!(!snaps[0].1.complete);
+        assert_eq!(snaps[0].1.as_of, t3);
+        assert!(snaps[0].1.records.is_empty());
+    }
+
+    // 4. Newer clean run (`t4 > t3`) restores `complete: true`.
+    fake.serve_all_completed(t4);
+    let mut restored = observe(&config, None, &settings, deadline()).await;
+    restored.started_at = t4 - ChronoDuration::seconds(1);
+    restored.receipt.inputs.observed_at = t4;
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        store_run(
+            &mut conn,
+            &config,
+            RunTrigger::Manual,
+            Some("priya"),
+            restored,
+        )
+        .await
+        .unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace).await.unwrap();
+        assert!(snaps[0].1.complete);
+        assert_eq!(snaps[0].1.as_of, t4);
+        assert!(!snaps[0].1.records.is_empty());
+    }
+
+    // 5. Newer anonymized console run WITH NO HR roster (`t5 > t4`) fails closed to
+    //    `complete: false, records: []`.
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(json!([user_json(
+            101,
+            None,
+            Some("active"),
+            &[]
+        )]))],
+    );
+    let mut anonymized = observe(&config, None, &settings, deadline()).await;
+    assert!(!anonymized.receipt.assessment.anonymized_console);
+    anonymized.started_at = t5 - ChronoDuration::seconds(1);
+    anonymized.receipt.inputs.observed_at = t5;
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        store_run(
+            &mut conn,
+            &config,
+            RunTrigger::Manual,
+            Some("priya"),
+            anonymized,
+        )
+        .await
+        .unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace).await.unwrap();
+        assert_eq!(snaps.len(), 1);
+        assert!(!snaps[0].1.complete);
+        assert_eq!(snaps[0].1.as_of, t5);
+        assert!(snaps[0].1.records.is_empty());
+    }
 }

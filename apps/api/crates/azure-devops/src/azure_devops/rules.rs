@@ -1569,6 +1569,22 @@ fn match_user_to_roster(user: &UserEntitlement, recorded: &Recorded) -> HrUserMa
         return HrUserMatch::NoIdentifier;
     }
 
+    // Check whether any identifier hits `roster.conflicts` before returning a Leaver (Failed) so
+    // an aliased user whose mail_address conflicts and whose principal_name hits a Leaver yields
+    // ConflictingHr (InsufficientEvidence) rather than false Failed.
+    for candidate in &keys {
+        if recorded
+            .roster
+            .conflicts
+            .iter()
+            .any(|conflict| conflict.work_email.trim().to_ascii_lowercase() == *candidate)
+        {
+            return HrUserMatch::ConflictingHr {
+                work_email: candidate.clone(),
+            };
+        }
+    }
+
     for candidate in &keys {
         let mut matched: Vec<&hr_roster::Person> = recorded
             .roster
@@ -1604,19 +1620,6 @@ fn match_user_to_roster(user: &UserEntitlement, recorded: &Recorded) -> HrUserMa
                 source,
             },
         };
-    }
-
-    for candidate in &keys {
-        if recorded
-            .roster
-            .conflicts
-            .iter()
-            .any(|conflict| conflict.work_email == *candidate)
-        {
-            return HrUserMatch::ConflictingHr {
-                work_email: candidate.clone(),
-            };
-        }
     }
 
     HrUserMatch::Unmatched

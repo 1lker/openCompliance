@@ -443,6 +443,28 @@ pub fn leavers_result<'a>(
             not_judged_description,
         );
     }
+    if shared::roster_is_in_future(recorded.roster.as_of, run.finished_at) {
+        let as_of_text = recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC");
+        let finished_text = run.finished_at.format("%-d %b %Y, %H:%M UTC");
+        return not_judged(
+            run,
+            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            run.observation(
+                "evidence-gap-roster-clock".to_owned(),
+                "Evidence gap",
+                format!(
+                    "The latest complete people roster from {source} reports an as-of timestamp ({as_of_text}) later than this run's finish time ({finished_text}), so its freshness cannot be trusted. Check system and connector clocks, run the connected HR connector again, then run this check again."
+                ),
+                "Open Compliance people roster".to_owned(),
+            ),
+            Some(recorded),
+            shared::LeaverInputs::unevaluated(None),
+            settings,
+            format!(
+                "The accounts of the people who left could not be judged in Google Workspace {customer}: the latest complete people roster from {source} (as of {as_of_text}) is timestamped later than this run finished ({finished_text})."
+            ),
+        );
+    }
     let max_age_days = shared::max_roster_age_days(settings);
     if let Some(max_days) = max_age_days
         && shared::roster_is_stale(recorded.roster.as_of, run.finished_at, max_days)
@@ -472,7 +494,13 @@ pub fn leavers_result<'a>(
     let grace = shared::grace_days(settings);
     let today = run.finished_at.date_naive();
     let accounts: Vec<DirectoryAccount<'_>> = users.iter().map(DirectoryAccount).collect();
-    let evaluation = shared::evaluate(&accounts, &recorded.roster.people, grace, today);
+    let evaluation = shared::evaluate_with_conflicts(
+        &accounts,
+        &recorded.roster.people,
+        &recorded.roster.conflicts,
+        grace,
+        today,
+    );
     let count = |standing: shared::Standing<Inactive>| evaluation.count(|found| found == standing);
     let total = evaluation.leavers.len();
     let undecided = evaluation.count(shared::Standing::undecided);

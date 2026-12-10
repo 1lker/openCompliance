@@ -1305,11 +1305,14 @@ pub(crate) fn evaluate_accounts_linked<'a>(
             person
                 .key(MatchKey::WorkEmail)
                 .is_some_and(|email| valid_email(&email))
-        })
+        }) || recorded
+            .roster
+            .conflicts
+            .iter()
+            .any(|conflict| valid_email(&normalize_id(&conflict.work_email)))
     });
     let email_lookup_complete = member_emails_failure.is_none()
-        && (hr_roster_state != HrRosterState::Ready
-            || (hr_has_any_email && hr_roster_conflict_count == 0));
+        && (hr_roster_state != HrRosterState::Ready || hr_has_any_email);
 
     let service_accounts = settings.names(APPROVED_SERVICE_ACCOUNTS.key);
     let mut active_count: u64 = 0;
@@ -1348,12 +1351,9 @@ pub(crate) fn evaluate_accounts_linked<'a>(
                             .collect();
                         match matches.as_slice() {
                             [] => {
-                                if recorded
-                                    .roster
-                                    .conflicts
-                                    .iter()
-                                    .any(|conflict| conflict.work_email == norm_email)
-                                {
+                                if recorded.roster.conflicts.iter().any(|conflict| {
+                                    normalize_id(&conflict.work_email) == norm_email
+                                }) {
                                     (MemberHrMatch::ConflictingHr, None, None)
                                 } else {
                                     (MemberHrMatch::Unmatched, None, None)

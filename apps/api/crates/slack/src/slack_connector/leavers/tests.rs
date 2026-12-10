@@ -1738,3 +1738,67 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
     );
     assert_eq!(replayed(&legacy_res), Outcome::InsufficientEvidence);
 }
+
+#[test]
+fn active_slack_account_shared_between_leaver_and_conflicting_hr_person_is_insufficient_not_failed()
+{
+    let granted = scopes(&[
+        REQUIRED_SCOPES[0],
+        REQUIRED_SCOPES[1],
+        USERS_READ_EMAIL,
+        ADMIN_USERS_READ,
+    ]);
+    let listing = Listing {
+        members: vec![
+            member(
+                "U0PRIYA",
+                "Priya Shah",
+                Some("priya@northwind.example"),
+                false,
+            ),
+            member(
+                "U0SHARED",
+                "Shared Account",
+                Some("shared@northwind.example"),
+                false,
+            ),
+        ],
+        error: None,
+    };
+    let read = reading(&listing, None, Some(Plan::NotEnterprise), &granted);
+    let shared_leaver = leaver("b-shared", Some("shared@northwind.example"), Some(ago(30)));
+    let recorded = Recorded {
+        provider: Provider::Bamboohr,
+        roster: Roster {
+            as_of: finished() - Duration::hours(1),
+            complete: true,
+            people: vec![shared_leaver.clone()],
+            sources: Vec::new(),
+            conflicts: vec![hr_roster::PersonConflict {
+                work_email: "shared@northwind.example".to_owned(),
+                kind: hr_roster::ConflictKind::ConflictingStatus,
+                records: vec![
+                    hr_roster::PersonSource::from_person(Provider::Bamboohr, &shared_leaver),
+                    hr_roster::PersonSource {
+                        provider: Provider::Deel,
+                        person_id: "d-shared".to_owned(),
+                        status: Status::NotStarted,
+                        source_status: "PENDING".to_owned(),
+                        start_date: None,
+                        end_date: None,
+                    },
+                ],
+            }],
+        },
+    };
+    let res = leavers_result(&read, WORKSPACE, Some(&recorded), &grace(Some(14)));
+    assert_eq!(
+        res.outcome(),
+        Outcome::InsufficientEvidence,
+        "active account shared with a conflicting HR person must be Ambiguous, never Failed"
+    );
+    let (label, _) = person(&res, "b-shared").unwrap();
+    assert_eq!(label, "Undecided");
+    assert!(fact(&res, "hr-roster-conflict-0").is_some());
+    assert_eq!(replayed(&res), Outcome::InsufficientEvidence);
+}

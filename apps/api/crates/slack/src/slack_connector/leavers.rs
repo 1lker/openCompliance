@@ -526,7 +526,13 @@ pub(super) fn leavers_result<'a>(
     let source = recorded.source_label();
     let grace = shared::grace_days(settings);
     let today = reading.finished_at.date_naive();
-    let evaluation = shared::evaluate(&accounts, &recorded.roster.people, grace, today);
+    let evaluation = shared::evaluate_with_conflicts(
+        &accounts,
+        &recorded.roster.people,
+        &recorded.roster.conflicts,
+        grace,
+        today,
+    );
     let count = |standing: Standing| evaluation.count(|found| found == standing);
     let total = evaluation.leavers.len();
     let undecided = evaluation.count(Standing::undecided);

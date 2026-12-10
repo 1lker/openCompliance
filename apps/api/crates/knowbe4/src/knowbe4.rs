@@ -409,9 +409,10 @@ pub(crate) fn run_complete(collected: &Collected, result: &CheckResult) -> bool 
 }
 
 /// Projects a KnowBe4 collection run into the shared read-only training completion snapshot used
-/// by `people-joins-training-completed-annually`. Errors or anonymized consoles record an
-/// incomplete empty snapshot so downstream joins fail closed instead of trusting stale data.
-fn training_snapshot_from_run(
+/// by `people-joins-training-completed-annually`. Errors, anonymized consoles, or unidentifiable
+/// enrolments record an incomplete empty snapshot directly from `inputs` (even when no HR roster
+/// is recorded yet) so downstream joins fail closed instead of trusting partial or stale data.
+pub(crate) fn training_snapshot_from_run(
     collected: &Collected,
 ) -> open_compliance_connectors::training_roster::TrainingSnapshot {
     use std::collections::{BTreeMap, BTreeSet};
@@ -421,75 +422,109 @@ fn training_snapshot_from_run(
     };
 
     let inputs = &collected.receipt.inputs;
-    if collected.failure.is_some()
-        || inputs.source_error.is_some()
-        || collected.receipt.assessment.anonymized_console
-    {
-        return TrainingSnapshot {
-            as_of: inputs.observed_at,
-            complete: false,
-            records: Vec::new(),
-        };
+    let incomplete = || TrainingSnapshot {
+        as_of: inputs.observed_at,
+        complete: false,
+        records: Vec::new(),
+    };
+    if collected.failure.is_some() || inputs.source_error.is_some() {
+        return incomplete();
     }
 
-    let is_cancelled = |status: Option<&str>| {
-        status.map(str::trim).is_some_and(|s| {
-            s.eq_ignore_ascii_case("cancelled") || s.eq_ignore_ascii_case("canceled")
-        })
-    };
-    let cancelled_campaigns: BTreeSet<i64> = inputs
-        .campaigns
+    // Deduplicate campaigns and compute cancelled campaign IDs + unique cancelled names
+    // identically to `rules::evaluate_detailed`.
+    let campaigns = rules::latest_by_key(&inputs.campaigns, |campaign| campaign.campaign_id);
+    let campaigns_by_id: BTreeMap<i64, &rules::TrainingCampaign> = campaigns
         .iter()
-        .filter(|campaign| is_cancelled(campaign.status.as_deref()))
+        .map(|campaign| (campaign.campaign_id, *campaign))
+        .collect();
+    let cancelled_campaign_ids: BTreeSet<i64> = campaigns
+        .iter()
+        .filter(|campaign| rules::is_cancelled_status(campaign.status.as_deref()))
         .map(|campaign| campaign.campaign_id)
         .collect();
-    let campaign_names: BTreeMap<i64, &str> = inputs
-        .campaigns
+    let mut campaign_name_counts: BTreeMap<String, usize> = BTreeMap::new();
+    for campaign in &campaigns {
+        if let Some(name) = rules::normalized_text(Some(campaign.name.as_str())) {
+            *campaign_name_counts.entry(name).or_default() += 1;
+        }
+    }
+    let unique_cancelled_names: BTreeSet<String> = campaigns
         .iter()
-        .map(|campaign| (campaign.campaign_id, campaign.name.as_str()))
+        .filter(|campaign| rules::is_cancelled_status(campaign.status.as_deref()))
+        .filter_map(|campaign| rules::normalized_text(Some(campaign.name.as_str())))
+        .filter(|name| campaign_name_counts.get(name).copied().unwrap_or(0) == 1)
         .collect();
-    let user_emails: BTreeMap<i64, String> = inputs
-        .users
+
+    // Deduplicate users and detect anonymized/unidentifiable consoles directly from `inputs`,
+    // without relying on `assessment.anonymized_console` (which is skipped when `roster` is absent
+    // or incomplete).
+    let users = rules::latest_by_key(&inputs.users, |user| user.id);
+    let mut active_users = Vec::new();
+    let mut unknown_status_user = false;
+    for user in &users {
+        match rules::normalized_text(user.status.as_deref()).as_deref() {
+            Some("active") => active_users.push(*user),
+            Some("archived") => {}
+            _ => unknown_status_user = true,
+        }
+    }
+
+    let enrollments: Vec<&rules::TrainingEnrollment> =
+        rules::latest_by_key(&inputs.enrollments, |enrollment| enrollment.enrollment_id)
+            .into_iter()
+            .filter(|enrollment| {
+                if let Some(cid) = enrollment.campaign_id {
+                    !cancelled_campaign_ids.contains(&cid)
+                } else {
+                    !rules::normalized_text(enrollment.campaign_name.as_deref())
+                        .is_some_and(|name| unique_cancelled_names.contains(&name))
+                }
+            })
+            .collect();
+
+    let active_user_missing_email = active_users
+        .iter()
+        .any(|user| rules::user_addresses(user).is_empty());
+    let enrollment_unidentifiable = enrollments.iter().any(|enrollment| {
+        enrollment.user_id.is_none()
+            && rules::normalized_text(enrollment.user_email.as_deref()).is_none()
+    });
+    if unknown_status_user || active_user_missing_email || enrollment_unidentifiable {
+        return incomplete();
+    }
+
+    let user_emails: BTreeMap<i64, String> = users
         .iter()
         .filter_map(|user| {
-            let email = user
-                .email
-                .as_deref()
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .map(str::to_ascii_lowercase)?;
+            let email = rules::normalized_text(user.email.as_deref()).or_else(|| {
+                user.aliases
+                    .iter()
+                    .find_map(|alias| rules::normalized_text(Some(alias.as_str())))
+            })?;
             Some((user.id, email))
         })
         .collect();
 
-    let mut records = Vec::new();
-    for enrollment in &inputs.enrollments {
-        if enrollment
-            .campaign_id
-            .is_some_and(|id| cancelled_campaigns.contains(&id))
-        {
-            continue;
-        }
-        let Some(work_email) = enrollment
-            .user_email
-            .as_deref()
+    let non_empty = |value: Option<&str>| {
+        value
             .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(str::to_ascii_lowercase)
-            .or_else(|| {
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned)
+    };
+
+    let mut records = Vec::with_capacity(enrollments.len());
+    for enrollment in enrollments {
+        let Some(work_email) =
+            rules::normalized_text(enrollment.user_email.as_deref()).or_else(|| {
                 enrollment
                     .user_id
                     .and_then(|id| user_emails.get(&id).cloned())
             })
         else {
-            continue;
+            return incomplete();
         };
-        let status = match enrollment
-            .status
-            .as_deref()
-            .map(|value| value.trim().to_ascii_lowercase())
-            .as_deref()
-        {
+        let status = match rules::normalized_text(enrollment.status.as_deref()).as_deref() {
             Some("completed" | "passed") => TrainingStatus::Completed,
             Some("past due" | "past_due" | "overdue") => TrainingStatus::PastDue,
             Some("not started" | "not_started" | "in progress" | "in_progress" | "enrolled") => {
@@ -498,19 +533,13 @@ fn training_snapshot_from_run(
             Some("cancelled" | "canceled") => TrainingStatus::Cancelled,
             _ => TrainingStatus::Unknown,
         };
-        let non_empty = |value: Option<&str>| {
-            value
-                .map(str::trim)
-                .filter(|text| !text.is_empty())
-                .map(str::to_owned)
-        };
         let content_name = non_empty(enrollment.campaign_name.as_deref())
             .or_else(|| non_empty(enrollment.module_name.as_deref()))
             .or_else(|| {
                 enrollment
                     .campaign_id
-                    .and_then(|id| campaign_names.get(&id).copied())
-                    .and_then(|name| non_empty(Some(name)))
+                    .and_then(|id| campaigns_by_id.get(&id))
+                    .and_then(|campaign| non_empty(Some(campaign.name.as_str())))
             });
         records.push(TrainingRecord {
             work_email,

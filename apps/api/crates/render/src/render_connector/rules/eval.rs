@@ -2318,10 +2318,11 @@ fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
             active_hr_by_email.entry(email).or_default().push(person);
         }
     }
-    let conflicting_hr_emails: BTreeSet<&str> = roster
+    let conflicting_hr_emails: BTreeSet<String> = roster
         .conflicts
         .iter()
-        .map(|conflict| conflict.work_email.as_str())
+        .map(|conflict| conflict.work_email.trim().to_ascii_lowercase())
+        .filter(|email| !email.is_empty())
         .collect();
     let approved_external: BTreeSet<&str> = ctx
         .params

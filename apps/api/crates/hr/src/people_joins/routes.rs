@@ -21,8 +21,8 @@ use super::{
     COLLECTED, PROVIDER, SCREENING_IMPORTED, SETUP_NOTE, TRAINING_IMPORTED,
     parser::{
         ImportParseError, RawScreeningRecord, RawTrainingRecord, ScreeningSourceKind,
-        TrainingSourceKind, parse_screening_csv, parse_screening_records, parse_training_csv,
-        parse_training_records,
+        TrainingSourceKind, looks_like_url, parse_screening_csv, parse_screening_records,
+        parse_training_csv, parse_training_records,
     },
     rules::{
         self, ApiTrainingSnapshot, BACKGROUND_CHECK_PARAMETERS, ImportState, Receipt,
@@ -238,6 +238,7 @@ fn normalize_source_name(raw: Option<&str>, fallback: &str) -> Result<String, Ap
     if chosen.is_empty()
         || chosen.chars().count() > limits::TITLE_MAX
         || chosen.chars().any(char::is_control)
+        || looks_like_url(chosen)
     {
         return Err(invalid());
     }
@@ -249,6 +250,7 @@ fn normalize_required_source_name(raw: &str) -> Result<String, AppError> {
     if trimmed.is_empty()
         || trimmed.chars().count() > limits::TITLE_MAX
         || trimmed.chars().any(char::is_control)
+        || looks_like_url(trimmed)
     {
         return Err(invalid());
     }
@@ -265,6 +267,7 @@ fn normalize_optional_file_name(raw: Option<&str>) -> Result<Option<String>, App
         || trimmed.contains('/')
         || trimmed.contains('\\')
         || trimmed.chars().any(char::is_control)
+        || looks_like_url(trimmed)
     {
         return Err(invalid());
     }
@@ -375,7 +378,7 @@ pub async fn import_screening(
     body: Body,
 ) -> Result<(StatusCode, Json<ScreeningImportResponse>), AppError> {
     state.access.require_origin(&headers)?;
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     if member.workspace_id == access::DEMO_WORKSPACE {
         return Err(errors::forbidden(ErrorCode::PermissionDenied));
     }
@@ -390,9 +393,13 @@ pub async fn import_screening(
             let source_name = normalize_required_source_name(&req.source_name)?;
             let file_name = normalize_optional_file_name(req.file_name.as_deref())?;
             let complete = req.complete.unwrap_or(true);
-            let parsed = match (req.csv.as_deref(), req.records.as_deref()) {
-                (Some(csv), None) => parse_screening_csv(csv.as_bytes()),
-                (None, Some(records)) => parse_screening_records(records),
+            let parsed = match (req.source_kind, req.csv.as_deref(), req.records.as_deref()) {
+                (ScreeningSourceKind::ScreeningCsv, Some(csv), None) => {
+                    parse_screening_csv(csv.as_bytes())
+                }
+                (ScreeningSourceKind::HrisFields, None, Some(records)) => {
+                    parse_screening_records(records)
+                }
                 _ => return Err(invalid()),
             }
             .map_err(map_import_parse_error)?;
@@ -415,6 +422,13 @@ pub async fn import_screening(
             )
         }
     };
+
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
 
     let import = store::insert_screening_import(
         &mut tx,
@@ -475,7 +489,7 @@ pub async fn import_training(
     body: Body,
 ) -> Result<(StatusCode, Json<TrainingImportResponse>), AppError> {
     state.access.require_origin(&headers)?;
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     if member.workspace_id == access::DEMO_WORKSPACE {
         return Err(errors::forbidden(ErrorCode::PermissionDenied));
     }
@@ -490,9 +504,15 @@ pub async fn import_training(
             let source_name = normalize_required_source_name(&req.source_name)?;
             let file_name = normalize_optional_file_name(req.file_name.as_deref())?;
             let complete = req.complete.unwrap_or(true);
-            let parsed = match (req.csv.as_deref(), req.records.as_deref()) {
-                (Some(csv), None) => parse_training_csv(csv.as_bytes()),
-                (None, Some(records)) => parse_training_records(records),
+            let parsed = match (req.source_kind, req.csv.as_deref(), req.records.as_deref()) {
+                (
+                    TrainingSourceKind::Knowbe4Csv | TrainingSourceKind::HrisTrainingCsv,
+                    Some(csv),
+                    None,
+                ) => parse_training_csv(csv.as_bytes()),
+                (TrainingSourceKind::HrisFields, None, Some(records)) => {
+                    parse_training_records(records)
+                }
                 _ => return Err(invalid()),
             }
             .map_err(map_import_parse_error)?;
@@ -511,6 +531,13 @@ pub async fn import_training(
             (source_kind, source_name, file_name, complete, parsed)
         }
     };
+
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
 
     let import = store::insert_training_import(
         &mut tx,
@@ -567,7 +594,7 @@ pub async fn run_checks(
     body: Body,
 ) -> Result<(StatusCode, Json<RunChecksResponse>), AppError> {
     state.access.require_origin(&headers)?;
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     if member.workspace_id == access::DEMO_WORKSPACE {
         return Err(errors::forbidden(ErrorCode::PermissionDenied));
     }
@@ -575,6 +602,13 @@ pub async fn run_checks(
     if !bytes.is_empty() {
         let _: RunChecksRequest = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
     }
+
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
 
     let started_at = Utc::now();
     let roster = match hr_roster::latest(&mut tx, &member.workspace_id)

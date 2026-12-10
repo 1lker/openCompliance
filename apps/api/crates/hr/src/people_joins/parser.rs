@@ -188,37 +188,62 @@ fn has_control_chars(value: &str) -> bool {
     value.chars().any(char::is_control)
 }
 
-fn looks_like_url(value: &str) -> bool {
-    let lower = value.to_ascii_lowercase();
+pub(crate) fn looks_like_url(value: &str) -> bool {
+    let lower = value.trim().to_ascii_lowercase();
     lower.contains("://")
+        || lower.starts_with("//")
         || lower.starts_with("http:")
         || lower.starts_with("https:")
         || lower.starts_with("file:")
         || lower.starts_with("data:")
+        || lower.starts_with("ftp:")
+        || lower.starts_with("mailto:")
+        || lower.starts_with("javascript:")
 }
 
-/// Strict RFC-like work email check (`<= limits::EMAIL_MAX`, no whitespace or control characters).
+fn valid_hostname_label(label: &str) -> bool {
+    !label.is_empty()
+        && label.len() <= 63
+        && !label.starts_with('-')
+        && !label.ends_with('-')
+        && label
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+}
+
+/// Strict RFC-like work email check (`<= limits::EMAIL_MAX`, no URLs, path/query/scheme
+/// delimiters, whitespace, or control characters, and valid ASCII hostname labels).
 pub fn valid_work_email(value: &str) -> bool {
+    if has_control_chars(value) {
+        return false;
+    }
     let trimmed = value.trim();
     if trimmed.len() < 3 || trimmed.len() > limits::EMAIL_MAX {
         return false;
     }
+    if looks_like_url(trimmed) {
+        return false;
+    }
     if trimmed
         .chars()
-        .any(|ch| ch.is_control() || ch.is_whitespace())
+        .any(|ch| ch.is_control() || ch.is_whitespace() || matches!(ch, '/' | ':' | '?' | '#' | '\\'))
     {
         return false;
     }
     let Some((local, domain)) = trimmed.split_once('@') else {
         return false;
     };
-    !local.is_empty()
-        && !domain.is_empty()
-        && !domain.contains('@')
-        && domain.contains('.')
-        && !domain.starts_with('.')
-        && !domain.ends_with('.')
-        && !domain.contains("..")
+    if local.is_empty() || domain.is_empty() || domain.contains('@') {
+        return false;
+    }
+    let mut label_count = 0usize;
+    for label in domain.split('.') {
+        if !valid_hostname_label(label) {
+            return false;
+        }
+        label_count += 1;
+    }
+    label_count >= 2
 }
 
 fn normalize_optional_email(
@@ -241,7 +266,7 @@ fn normalize_optional_email(
     Ok(Some(trimmed.to_ascii_lowercase()))
 }
 
-fn normalize_optional_id(
+fn normalize_optional_text(
     raw: Option<&str>,
     max_len: usize,
     row: usize,
@@ -262,11 +287,25 @@ fn normalize_optional_id(
     Ok(Some(trimmed.to_owned()))
 }
 
+fn normalize_optional_id(
+    raw: Option<&str>,
+    max_len: usize,
+    row: usize,
+) -> Result<Option<String>, ImportParseError> {
+    let Some(value) = normalize_optional_text(raw, max_len, row)? else {
+        return Ok(None);
+    };
+    if looks_like_url(&value) {
+        return Err(ImportParseError::InvalidRow { row });
+    }
+    Ok(Some(value))
+}
+
 fn normalize_optional_record_id(
     raw: Option<&str>,
     row: usize,
 ) -> Result<Option<String>, ImportParseError> {
-    let Some(value) = normalize_optional_id(raw, limits::TITLE_MAX, row)? else {
+    let Some(value) = normalize_optional_text(raw, limits::TITLE_MAX, row)? else {
         return Ok(None);
     };
     if looks_like_url(&value) {
@@ -282,9 +321,6 @@ fn normalize_optional_outcome(
     let Some(value) = normalize_optional_id(raw, limits::ID_MAX, row)? else {
         return Ok(None);
     };
-    if looks_like_url(&value) {
-        return Err(ImportParseError::InvalidRow { row });
-    }
     Ok(Some(value.to_ascii_lowercase()))
 }
 
@@ -374,15 +410,20 @@ fn normalize_training_status(raw: &str, row: usize) -> Result<TrainingStatus, Im
         return Err(ImportParseError::FieldTooLong { row });
     }
     let lower = trimmed.to_ascii_lowercase();
-    Ok(match lower.as_str() {
-        "completed" | "passed" => TrainingStatus::Completed,
-        "past due" | "past_due" | "overdue" => TrainingStatus::PastDue,
+    match lower.as_str() {
+        "completed" | "passed" => Ok(TrainingStatus::Completed),
+        "past due" | "past_due" | "overdue" => Ok(TrainingStatus::PastDue),
         "not started" | "not_started" | "in progress" | "in_progress" | "enrolled" => {
-            TrainingStatus::Incomplete
+            Ok(TrainingStatus::Incomplete)
         }
-        "cancelled" | "canceled" => TrainingStatus::Cancelled,
-        _ => TrainingStatus::Unknown,
-    })
+        "cancelled" | "canceled" => Ok(TrainingStatus::Cancelled),
+        _ => {
+            if looks_like_url(&lower) {
+                return Err(ImportParseError::InvalidRow { row });
+            }
+            Ok(TrainingStatus::Unknown)
+        }
+    }
 }
 
 fn map_csv_error(error: csv::Error, fallback_row: usize) -> ImportParseError {
@@ -512,6 +553,10 @@ pub fn parse_screening_csv(
 
     if records.is_empty() {
         return Err(ImportParseError::Empty);
+    }
+    let canonical = serde_json::to_vec(&records).map_err(|_| ImportParseError::Empty)?;
+    if canonical.len() > limits::BODY_LIMIT_3M {
+        return Err(ImportParseError::PayloadTooLarge);
     }
 
     Ok(ParsedImport {
@@ -650,6 +695,10 @@ pub fn parse_training_csv(
 
     if records.is_empty() {
         return Err(ImportParseError::Empty);
+    }
+    let canonical = serde_json::to_vec(&records).map_err(|_| ImportParseError::Empty)?;
+    if canonical.len() > limits::BODY_LIMIT_3M {
+        return Err(ImportParseError::PayloadTooLarge);
     }
 
     Ok(ParsedImport {

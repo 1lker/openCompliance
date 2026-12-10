@@ -859,18 +859,49 @@ async fn three_provider_hr_roster_composes_disconnects_and_feeds_downstream_leav
     assert_eq!(gh_passed.outcome(), ContractOutcome::Passed);
     assert!(serde_json::to_string(&gh_passed).unwrap().contains("Deel"));
 
-    // 8. Reconnecting BambooHR in DB immediately restores multi-HR composition (BambooHR + Deel).
+    // 8. Reconnecting BambooHR in DB after step 6's HTTP disconnect (which removed BambooHR's
+    //    hr_rosters row) does NOT resurrect the pre-disconnect roster: hr_roster::latest fails
+    //    closed naming BambooHR as incomplete until a fresh BambooHR roster is recorded.
     reconnect_in_inventory(&pool, &workspace, Provider::Bamboohr).await;
+    let reconnected_without_run = {
+        let mut conn = pool.acquire().await.unwrap();
+        hr_roster::latest(&mut conn, &workspace).await.unwrap()
+    };
+    let rec_incomplete = reconnected_without_run
+        .single()
+        .expect("reconnected BambooHR alongside Deel must fail closed");
+    assert_eq!(
+        rec_incomplete.providers(),
+        vec![Provider::Bamboohr, Provider::Deel]
+    );
+    assert!(!rec_incomplete.roster.complete);
+    assert_eq!(
+        rec_incomplete.incomplete_providers(),
+        vec![Provider::Bamboohr]
+    );
+    assert!(rec_incomplete.roster.people.is_empty());
+
+    // 9. Recording a fresh BambooHR roster restores complete multi-HR composition, and then
+    //    disconnecting Deel leaves only BambooHR active -> single-source Latest::One(BambooHR).
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        hr_roster::record(&mut conn, &workspace, Provider::Bamboohr, &bamboohr_roster)
+            .await
+            .unwrap();
+    }
     let composed_again = {
         let mut conn = pool.acquire().await.unwrap();
         hr_roster::latest(&mut conn, &workspace).await.unwrap()
     };
+    let rec_complete = composed_again
+        .single()
+        .expect("fresh BambooHR roster alongside Deel composes cleanly");
     assert_eq!(
-        composed_again.single().map(|recorded| recorded.providers()),
-        Some(vec![Provider::Bamboohr, Provider::Deel])
+        rec_complete.providers(),
+        vec![Provider::Bamboohr, Provider::Deel]
     );
+    assert!(rec_complete.roster.complete);
 
-    // 9. Disconnecting Deel leaves only BambooHR active -> single-source Latest::One(BambooHR).
     disconnect_in_inventory(&pool, &workspace, Provider::Deel, TARGET_ID).await;
     let only_bamboohr = {
         let mut conn = pool.acquire().await.unwrap();
@@ -881,4 +912,142 @@ async fn three_provider_hr_roster_composes_disconnects_and_feeds_downstream_leav
         .expect("single active BambooHR roster");
     assert_eq!(only_bhr.provider, Provider::Bamboohr);
     assert!(only_bhr.roster.sources.is_empty());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn disconnect_and_reconnect_deel_via_http_fails_closed_until_fresh_run_completes() {
+    let pool = pool().await;
+    let state = app_state(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+
+    let now = Utc::now();
+    let bamboohr_roster = Roster {
+        as_of: now - Duration::hours(1),
+        complete: true,
+        people: vec![Person {
+            id: "bhr-101".to_owned(),
+            status: Status::Leaver,
+            source_status: "Inactive".to_owned(),
+            start_date: Some(NaiveDate::from_ymd_opt(2023, 6, 1).unwrap()),
+            end_date: Some(NaiveDate::from_ymd_opt(2026, 2, 10).unwrap()),
+            work_email: Some("bamboohr-leaver@northwind.example".to_owned()),
+            manager_id: None,
+            department: Some("Finance".to_owned()),
+            title: Some("Controller".to_owned()),
+            sources: Vec::new(),
+            country: None,
+            candidate_id: None,
+            screening: None,
+        }],
+        sources: Vec::new(),
+        conflicts: Vec::new(),
+    };
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        hr_roster::record(&mut conn, &workspace, Provider::Bamboohr, &bamboohr_roster)
+            .await
+            .unwrap();
+    }
+
+    let fake = FakeDeel::start().await;
+    let (_dir, file) = token_file();
+    let deel_cfg = Config::fixture(&workspace, fake.origin.clone(), file);
+    let deel = Some(Arc::clone(&deel_cfg));
+    started(&state, &deel, &operator, &workspace, "priya")
+        .await
+        .unwrap();
+    recorded_run(&pool, &workspace, 1).await;
+
+    let before = {
+        let mut conn = pool.acquire().await.unwrap();
+        hr_roster::latest(&mut conn, &workspace).await.unwrap()
+    };
+    let before_rec = before.single().expect("composed BambooHR + Deel roster");
+    assert!(before_rec.roster.complete);
+    assert_eq!(
+        before_rec.providers(),
+        vec![Provider::Bamboohr, Provider::Deel]
+    );
+
+    let router = app(&pool, None).layer(Extension(deel_cfg));
+    let cookie = sign_in(&pool, &router, &workspace, "priya", Role::Operator).await;
+
+    // Disconnect Deel through the real HTTP route -> removes Deel's hr_rosters row.
+    let disconnect_res = router
+        .clone()
+        .oneshot(
+            Request::post("/api/connectors/inventory/deel/disconnect")
+                .header(header::COOKIE, &cookie)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(disconnect_res.status(), StatusCode::OK);
+
+    let after_disconnect = {
+        let mut conn = pool.acquire().await.unwrap();
+        hr_roster::latest(&mut conn, &workspace).await.unwrap()
+    };
+    let after_disconnect_rec = after_disconnect
+        .single()
+        .expect("single active BambooHR roster after disconnecting Deel");
+    assert_eq!(after_disconnect_rec.provider, Provider::Bamboohr);
+    assert!(after_disconnect_rec.roster.complete);
+    assert!(after_disconnect_rec.roster.sources.is_empty());
+
+    // Reconnect Deel through HTTP without running it -> must fail closed naming Deel as
+    // incomplete rather than resurrecting the stale pre-disconnect Deel roster.
+    let reconnect_res = router
+        .clone()
+        .oneshot(
+            Request::post("/api/connectors/inventory/deel/reconnect")
+                .header(header::COOKIE, &cookie)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(reconnect_res.status(), StatusCode::OK);
+
+    let after_reconnect = {
+        let mut conn = pool.acquire().await.unwrap();
+        hr_roster::latest(&mut conn, &workspace).await.unwrap()
+    };
+    let after_reconnect_rec = after_reconnect
+        .single()
+        .expect("reconnected Deel alongside BambooHR must fail closed");
+    assert!(!after_reconnect_rec.roster.complete);
+    assert_eq!(
+        after_reconnect_rec.providers(),
+        vec![Provider::Bamboohr, Provider::Deel]
+    );
+    assert_eq!(
+        after_reconnect_rec.incomplete_providers(),
+        vec![Provider::Deel]
+    );
+    assert!(after_reconnect_rec.roster.people.is_empty());
+
+    // Once a fresh Deel collection run finishes, multi-HR composition becomes complete again.
+    started(&state, &deel, &operator, &workspace, "priya")
+        .await
+        .unwrap();
+    recorded_run(&pool, &workspace, 2).await;
+
+    let after_fresh_run = {
+        let mut conn = pool.acquire().await.unwrap();
+        hr_roster::latest(&mut conn, &workspace).await.unwrap()
+    };
+    let after_fresh_rec = after_fresh_run
+        .single()
+        .expect("composed BambooHR + Deel roster after fresh Deel run");
+    assert!(after_fresh_rec.roster.complete);
+    assert_eq!(
+        after_fresh_rec.providers(),
+        vec![Provider::Bamboohr, Provider::Deel]
+    );
 }

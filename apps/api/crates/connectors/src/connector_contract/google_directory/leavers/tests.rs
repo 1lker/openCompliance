@@ -10,6 +10,7 @@ use crate::{
     connector_contract::{
         CheckResult, CoverageReason, CoverageState, Outcome, Provider,
         google_directory::Run,
+        leavers as shared,
         portable::{self, Bundle, FORMAT},
     },
     hr_roster::{self, Person, Recorded, Roster, Status},
@@ -1515,4 +1516,259 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
     assert_eq!(stale_multi.outcome(), Outcome::InsufficientEvidence);
     assert!(fact(&stale_multi, "evidence-gap-roster-age").is_some());
     assert_eq!(replayed(&stale_multi), Outcome::InsufficientEvidence);
+}
+
+#[test]
+fn replay_refuses_forged_complete_coverage_and_future_roster_timestamps() {
+    let base = check(
+        vec![account("1", "cleo@northwind.example", true, false)],
+        vec![leaver(
+            "w-cleo",
+            Some("cleo@northwind.example"),
+            Some(ago(30)),
+        )],
+        Some(14),
+    );
+    assert_eq!(base.outcome(), Outcome::Passed);
+    assert_eq!(replayed(&base), Outcome::Passed);
+
+    let unevaluated = json!({
+        "passed": 0,
+        "undecided": 0,
+        "stillActive": {},
+    });
+    let stale_as_of = (finished() - Duration::days(30)).to_rfc3339();
+    let fresh_as_of = (finished() - Duration::hours(1)).to_rfc3339();
+    let future_by_one_second = (finished() + Duration::seconds(1)).to_rfc3339();
+    let far_future = "2099-01-01T00:00:00Z";
+
+    let forged_cases: Vec<(&str, Bundle)> = vec![
+        (
+            "Complete + not_applicable with missing rosterAsOf and max_roster_age_days=7",
+            edited(&base, |document| {
+                document["coverage"] = json!({"state": "complete", "reasons": []});
+                document["outcome"] = json!("not_applicable");
+                document["judged"] = unevaluated.clone();
+            }),
+        ),
+        (
+            "Complete + not_applicable with missing rosterAsOf and max_roster_age_days=unset",
+            edited(&base, |document| {
+                document["coverage"] = json!({"state": "complete", "reasons": []});
+                document["outcome"] = json!("not_applicable");
+                document["judged"] = unevaluated.clone();
+                set_recorded(document, MAX_ROSTER_AGE_DAYS.key, json!({"state": "unset"}));
+            }),
+        ),
+        (
+            "Complete + insufficient_evidence with missing rosterAsOf and max_roster_age_days=7",
+            edited(&base, |document| {
+                document["coverage"] = json!({"state": "complete", "reasons": []});
+                document["outcome"] = json!("insufficient_evidence");
+                document["judged"] = unevaluated.clone();
+            }),
+        ),
+        (
+            "Complete + insufficient_evidence with missing rosterAsOf and max_roster_age_days=unset",
+            edited(&base, |document| {
+                document["coverage"] = json!({"state": "complete", "reasons": []});
+                document["outcome"] = json!("insufficient_evidence");
+                document["judged"] = unevaluated;
+                set_recorded(document, MAX_ROSTER_AGE_DAYS.key, json!({"state": "unset"}));
+            }),
+        ),
+        (
+            "Complete + insufficient_evidence with stale rosterAsOf",
+            edited(&base, |document| {
+                document["coverage"] = json!({"state": "complete", "reasons": []});
+                document["outcome"] = json!("insufficient_evidence");
+                document["judged"] = json!({
+                    "passed": 0,
+                    "undecided": 0,
+                    "stillActive": {},
+                    "rosterAsOf": stale_as_of,
+                    "evaluated": false,
+                });
+            }),
+        ),
+        (
+            "Complete + insufficient_evidence with max_roster_age_days=unset and evaluated=true",
+            edited(&base, |document| {
+                document["coverage"] = json!({"state": "complete", "reasons": []});
+                document["outcome"] = json!("insufficient_evidence");
+                document["judged"] = json!({
+                    "passed": 1,
+                    "undecided": 0,
+                    "stillActive": {},
+                    "rosterAsOf": fresh_as_of,
+                    "evaluated": true,
+                });
+                set_recorded(document, MAX_ROSTER_AGE_DAYS.key, json!({"state": "unset"}));
+            }),
+        ),
+        (
+            "future rosterAsOf (+1s beyond finishedAt)",
+            edited(&base, |document| {
+                document["judged"]["rosterAsOf"] = json!(future_by_one_second);
+            }),
+        ),
+        (
+            "far-future rosterAsOf (2099-01-01T00:00:00Z)",
+            edited(&base, |document| {
+                document["judged"]["rosterAsOf"] = json!(far_future);
+            }),
+        ),
+    ];
+
+    let accepted: Vec<&str> = forged_cases
+        .iter()
+        .filter_map(|(name, bundle)| {
+            bundle
+                .replay_judged([LEAVERS_SUSPENDED], &[LEAVERS_JUDGE])
+                .is_ok()
+                .then_some(*name)
+        })
+        .collect();
+    assert!(
+        accepted.is_empty(),
+        "replay accepted forged @2 bundles: {accepted:?}"
+    );
+}
+
+#[test]
+fn future_roster_timestamp_fails_closed_and_max_u32_roster_age_does_not_panic() {
+    let granted = granted();
+    let reading = Reading {
+        users: Ok(vec![account("1", "cleo@northwind.example", true, false)]),
+        policies: Ok(Vec::new()),
+    };
+    let future_as_of = finished() + Duration::minutes(5);
+    let result = leavers_result(
+        &run(&granted),
+        &reading,
+        Some(&roster_at(
+            vec![leaver(
+                "w-cleo",
+                Some("cleo@northwind.example"),
+                Some(ago(30)),
+            )],
+            future_as_of,
+        )),
+        &settings_with(Some(14), Some(7)),
+    );
+    assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(result.collection().coverage.state(), CoverageState::Unknown);
+    assert_eq!(
+        result.collection().coverage.reasons(),
+        [CoverageReason::SourceUnavailable]
+    );
+    let (gap_label, gap_detail) = fact(&result, "evidence-gap-roster-clock").unwrap();
+    assert_eq!(gap_label, "Evidence gap");
+    assert!(gap_detail.contains("Rippling"), "{gap_detail}");
+    assert!(gap_detail.contains("10:05 UTC"), "{gap_detail}");
+    assert!(gap_detail.contains("10:00 UTC"), "{gap_detail}");
+    assert!(person(&result, "w-cleo").is_none());
+    assert!(fact(&result, "roster").is_some());
+    assert_eq!(replayed(&result), Outcome::InsufficientEvidence);
+
+    assert!(!shared::roster_is_in_future(finished(), finished()));
+    assert!(shared::roster_is_in_future(
+        finished() + Duration::seconds(1),
+        finished(),
+    ));
+    assert!(!shared::roster_is_stale(
+        finished(),
+        finished() + Duration::days(1),
+        u32::MAX,
+    ));
+    assert!(!shared::roster_is_stale(
+        finished() - Duration::days(1),
+        finished(),
+        u32::MAX,
+    ));
+}
+
+#[test]
+fn aliased_account_shared_with_conflicting_hr_person_is_ambiguous_not_failed() {
+    let granted = granted();
+    let mut shared_user = account("u-dana", "dana.ross@northwind.example", false, false);
+    shared_user.aliases = vec!["dana@northwind.example".to_owned()];
+    let reading = Reading {
+        users: Ok(vec![shared_user.clone()]),
+        policies: Ok(Vec::new()),
+    };
+
+    // BambooHR records a leaver at the alias (`dana@northwind.example`, past grace) AND an active
+    // employee at the primary email (`dana.ross@northwind.example`), while Deel records
+    // `dana.ross@northwind.example` as NotStarted -> `dana.ross@northwind.example` becomes a
+    // `PersonConflict` omitted from `roster.people`.
+    let composed = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: finished() - Duration::hours(1),
+                complete: true,
+                people: vec![
+                    leaver("b-leaver", Some("dana@northwind.example"), Some(ago(30))),
+                    employee("b-dana-ross", "dana.ross@northwind.example"),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: finished() - Duration::hours(2),
+                complete: true,
+                people: vec![Person {
+                    status: Status::NotStarted,
+                    source_status: "PENDING".to_owned(),
+                    end_date: None,
+                    ..leaver("d-dana-ross", Some("dana.ross@northwind.example"), None)
+                }],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+
+    let recorded = composed.single().unwrap();
+    assert_eq!(recorded.roster.conflicts.len(), 1);
+    assert_eq!(
+        recorded.roster.conflicts[0].work_email,
+        "dana.ross@northwind.example"
+    );
+
+    let accounts = [super::DirectoryAccount(&shared_user)];
+    let eval = shared::evaluate_with_conflicts(
+        &accounts,
+        &recorded.roster.people,
+        &recorded.roster.conflicts,
+        Some(14),
+        finished().date_naive(),
+    );
+    assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(eval.leavers.len(), 1);
+    assert_eq!(eval.leavers[0].standing, shared::Standing::Ambiguous);
+
+    let result = leavers_result(
+        &run(&granted),
+        &reading,
+        &composed,
+        &settings_with(Some(14), Some(7)),
+    );
+    assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+    let (label, detail) = person(&result, "bamboohr:b-leaver").unwrap();
+    assert_eq!(label, "Undecided");
+    assert!(
+        detail.contains("more than one person on the roster reaches the account"),
+        "{detail}"
+    );
+    let (conflict_label, conflict_detail) = fact(&result, "hr-roster-conflict-0").unwrap();
+    assert_eq!(conflict_label, "Conflicting HR record");
+    assert!(conflict_detail.contains("dana.ross@northwind.example"));
+    assert_eq!(replayed(&result), Outcome::InsufficientEvidence);
 }

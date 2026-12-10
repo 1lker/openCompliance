@@ -16,8 +16,8 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
-        Provider, RuleIdentity, Target,
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
+        Observation, Outcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         leavers::fit_within_export,
         portable::{Judge, Judged},
@@ -682,32 +682,86 @@ fn checked_nested_sum<K1, K2>(map: &BTreeMap<K1, BTreeMap<K2, u32>>) -> Option<u
     Some(sum)
 }
 
-fn person_match_values(person: &Person, key: ScreeningMatchKey) -> Vec<String> {
+fn has_non_empty_exempt_tokens(settings: &Settings) -> bool {
+    settings
+        .names(EXEMPT_ROLES_OR_COUNTRIES.key)
+        .is_some_and(|names| names.iter().any(|token| !token.trim().is_empty()))
+}
+
+struct PersonMatchKeys {
+    primary: Vec<String>,
+    raw_aliases: Vec<String>,
+}
+
+impl PersonMatchKeys {
+    fn is_empty(&self) -> bool {
+        self.primary.is_empty() && self.raw_aliases.is_empty()
+    }
+
+    fn all_keys(&self) -> impl Iterator<Item = &str> {
+        self.primary
+            .iter()
+            .chain(self.raw_aliases.iter())
+            .map(String::as_str)
+    }
+
+    fn display_key(&self) -> &str {
+        self.primary
+            .first()
+            .or_else(|| self.raw_aliases.first())
+            .map_or("", String::as_str)
+    }
+}
+
+fn push_unique(list: &mut Vec<String>, value: String) {
+    if !list.iter().any(|existing| existing == &value) {
+        list.push(value);
+    }
+}
+
+fn person_match_keys(person: &Person, key: ScreeningMatchKey) -> PersonMatchKeys {
     match key {
-        ScreeningMatchKey::WorkEmail => normalized_lower(person.work_email.as_deref())
-            .into_iter()
-            .collect(),
-        ScreeningMatchKey::CandidateId => person
-            .candidate_id
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(str::to_owned)
-            .into_iter()
-            .collect(),
+        ScreeningMatchKey::WorkEmail => PersonMatchKeys {
+            primary: normalized_lower(person.work_email.as_deref())
+                .into_iter()
+                .collect(),
+            raw_aliases: Vec::new(),
+        },
+        ScreeningMatchKey::CandidateId => PersonMatchKeys {
+            primary: person
+                .candidate_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned)
+                .into_iter()
+                .collect(),
+            raw_aliases: Vec::new(),
+        },
         ScreeningMatchKey::PersonId => {
-            let mut values = Vec::new();
+            let mut primary = Vec::new();
             let id = person.id.trim();
             if !id.is_empty() {
-                values.push(id.to_owned());
+                primary.push(id.to_owned());
             }
             for source in &person.sources {
                 let raw = source.person_id.trim();
-                if !raw.is_empty() && !values.iter().any(|existing| existing == raw) {
-                    values.push(raw.to_owned());
+                if !raw.is_empty() {
+                    let namespaced = format!("{}:{raw}", source.provider.as_str());
+                    push_unique(&mut primary, namespaced);
                 }
             }
-            values
+            let mut raw_aliases = Vec::new();
+            for source in &person.sources {
+                let raw = source.person_id.trim();
+                if !raw.is_empty() && !primary.iter().any(|existing| existing == raw) {
+                    push_unique(&mut raw_aliases, raw.to_owned());
+                }
+            }
+            PersonMatchKeys {
+                primary,
+                raw_aliases,
+            }
         }
     }
 }
@@ -812,6 +866,16 @@ impl BackgroundCheckJudgedInputs {
                 && self.undecided_joiners == 0
                 && self.conflicts == 0;
         }
+        if self
+            .completed_by_outcome_and_days_late
+            .keys()
+            .any(|outcome| outcome.is_empty() || *outcome != outcome.trim().to_ascii_lowercase())
+        {
+            return false;
+        }
+        if self.pending_days_past_start.keys().any(|&days| days < 0) {
+            return false;
+        }
         let Some(completed) = checked_nested_sum(&self.completed_by_outcome_and_days_late) else {
             return false;
         };
@@ -834,11 +898,22 @@ impl BackgroundCheckJudgedInputs {
         if !self.evaluated {
             return Some((Outcome::NotApplicable, Vec::new()));
         }
-        let _lookback = settings.days(LOOKBACK_DAYS.key).filter(|&d| d >= 1)?;
+        let lookback = settings.days(LOOKBACK_DAYS.key).filter(|&d| d >= 1)?;
         let _match_key = settings
             .label(MATCH_KEY.key)
             .as_deref()
             .and_then(ScreeningMatchKey::parse)?;
+        if self.exempt > 0 && !has_non_empty_exempt_tokens(settings) {
+            return None;
+        }
+        let max_days = i64::from(lookback);
+        if self
+            .pending_days_past_start
+            .keys()
+            .any(|&days| days < 0 || days > max_days)
+        {
+            return None;
+        }
 
         let non_exempt = self.in_scope.checked_sub(self.exempt)?;
         if non_exempt == 0 {
@@ -948,6 +1023,9 @@ fn judge_background_check(judged: &Judged<'_>) -> Option<Outcome> {
         return None;
     }
     let inputs: BackgroundCheckJudgedInputs = serde_json::from_value(judged.judged.clone()).ok()?;
+    if !inputs.evaluated && judged.coverage_state() == Some(CoverageState::Complete) {
+        return None;
+    }
     inputs.decide(&judged.settings).map(|(outcome, _)| outcome)
 }
 
@@ -1170,12 +1248,34 @@ pub fn evaluate_background_check(
     let exempt_tokens = settings.names(EXEMPT_ROLES_OR_COUNTRIES.key);
     let max_unmatched = settings.count(MAX_UNMATCHED_RECORDS.key);
 
-    // Index all HR people's match keys so we detect both HR key collisions and unmatched screening
-    // records across the whole roster.
+    // Index all HR people's match keys (namespaced primary keys + raw aliases) so we detect true
+    // HR key collisions and unmatched screening records across the whole roster.
     let mut hr_key_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut hr_known_keys: BTreeSet<String> = BTreeSet::new();
     for person in &recorded.roster.people {
-        for value in person_match_values(person, match_key) {
-            *hr_key_counts.entry(value).or_default() += 1;
+        let keys = person_match_keys(person, match_key);
+        for value in keys.all_keys() {
+            *hr_key_counts.entry(value.to_owned()).or_default() += 1;
+            hr_known_keys.insert(value.to_owned());
+        }
+    }
+    for conflict in &recorded.roster.conflicts {
+        match match_key {
+            ScreeningMatchKey::WorkEmail => {
+                if let Some(email) = normalized_lower(Some(conflict.work_email.as_str())) {
+                    hr_known_keys.insert(email);
+                }
+            }
+            ScreeningMatchKey::PersonId => {
+                for rec in &conflict.records {
+                    let raw = rec.person_id.trim();
+                    if !raw.is_empty() {
+                        hr_known_keys.insert(raw.to_owned());
+                        hr_known_keys.insert(format!("{}:{raw}", rec.provider.as_str()));
+                    }
+                }
+            }
+            ScreeningMatchKey::CandidateId => {}
         }
     }
 
@@ -1255,7 +1355,7 @@ pub fn evaluate_background_check(
             continue;
         }
 
-        let keys = person_match_values(person, match_key);
+        let keys = person_match_keys(person, match_key);
         if keys.is_empty() {
             let _ = checked_inc(&mut judged.undecided_joiners);
             detail_items.push((
@@ -1274,10 +1374,17 @@ pub fn evaluate_background_check(
             continue;
         }
 
-        if keys
+        let colliding_key = keys
+            .primary
             .iter()
-            .any(|key_value| hr_key_counts.get(key_value).copied().unwrap_or(0) > 1)
-        {
+            .find(|key_value| hr_key_counts.get(key_value.as_str()).copied().unwrap_or(0) > 1)
+            .or_else(|| {
+                keys.raw_aliases.iter().find(|key_value| {
+                    hr_key_counts.get(key_value.as_str()).copied().unwrap_or(0) > 1
+                        && screening_by_key.contains_key(key_value.as_str())
+                })
+            });
+        if let Some(colliding_key) = colliding_key {
             let _ = checked_inc(&mut judged.undecided_joiners);
             detail_items.push((
                 ScreeningPriority::Undecided,
@@ -1285,8 +1392,8 @@ pub fn evaluate_background_check(
                     key: format!("joiner-{idx}"),
                     label: "Joiner match ambiguous".to_owned(),
                     detail: format!(
-                        "Person {} from {} (start {start}) shares match key '{}' with another HR record.",
-                        person.id, person_source, keys[0]
+                        "Person {} from {} (start {start}) shares match key '{colliding_key}' with another HR record.",
+                        person.id, person_source
                     ),
                     source: SOURCE_LABEL.to_owned(),
                     observed_at: finished_at,
@@ -1295,9 +1402,11 @@ pub fn evaluate_background_check(
             continue;
         }
 
+        let display_key = keys.display_key();
+
         // Gather unique matching screening import rows across candidate keys.
         let mut matched_rows: Vec<&ScreeningRecord> = Vec::new();
-        for key_value in &keys {
+        for key_value in keys.all_keys() {
             if let Some(indices) = screening_by_key.get(key_value) {
                 for &rec_idx in indices {
                     matched_screening_indices.insert(rec_idx);
@@ -1336,10 +1445,9 @@ pub fn evaluate_background_check(
                     key: format!("joiner-{idx}"),
                     label: "Joiner screening ambiguous".to_owned(),
                     detail: format!(
-                        "Person {} from {} (start {start}, key {}) matched {} distinct screening records.",
+                        "Person {} from {} (start {start}, key {display_key}) matched {} distinct screening records.",
                         person.id,
                         person_source,
-                        keys[0],
                         matched_rows.len()
                     ),
                     source: SOURCE_LABEL.to_owned(),
@@ -1361,8 +1469,8 @@ pub fn evaluate_background_check(
                     key: format!("joiner-{idx}"),
                     label: "Joiner missing screening".to_owned(),
                     detail: format!(
-                        "Person {} from {} (start {start}, key {}) matched no pre-employment screening record.",
-                        person.id, person_source, keys[0]
+                        "Person {} from {} (start {start}, key {display_key}) matched no pre-employment screening record.",
+                        person.id, person_source
                     ),
                     source: SOURCE_LABEL.to_owned(),
                     observed_at: finished_at,
@@ -1418,9 +1526,10 @@ pub fn evaluate_background_check(
                 ));
             }
             ScreeningStatus::Completed => {
-                let (Some(completed_on), Some(outcome)) =
-                    (rec.completed_on, rec.outcome_category.as_deref())
-                else {
+                let (Some(completed_on), Some(outcome)) = (
+                    rec.completed_on,
+                    normalized_lower(rec.outcome_category.as_deref()),
+                ) else {
                     let _ = checked_inc(&mut judged.undecided_joiners);
                     detail_items.push((
                         ScreeningPriority::Undecided,
@@ -1445,7 +1554,7 @@ pub fn evaluate_background_check(
                 };
                 let bucket = judged
                     .completed_by_outcome_and_days_late
-                    .entry(outcome.to_owned())
+                    .entry(outcome.clone())
                     .or_default()
                     .entry(days_late)
                     .or_default();
@@ -1460,7 +1569,7 @@ pub fn evaluate_background_check(
                             person.id, person_source
                         ),
                     ),
-                    Some(accepted) if !accepted.contains(outcome) => {
+                    Some(accepted) if !accepted.contains(&outcome) => {
                         failed_count = failed_count.saturating_add(1);
                         (
                             ScreeningPriority::Failed,
@@ -1549,7 +1658,7 @@ pub fn evaluate_background_check(
     let mut unmatched_import_count = 0usize;
     for (rec_idx, record) in screening_records.iter().enumerate() {
         let matched_any_hr = screening_record_key(record, match_key)
-            .is_some_and(|key_value| hr_key_counts.contains_key(&key_value))
+            .is_some_and(|key_value| hr_known_keys.contains(&key_value))
             || matched_screening_indices.contains(&rec_idx);
         if !matched_any_hr {
             let key_display = screening_record_key(record, match_key)
@@ -1696,6 +1805,11 @@ impl TrainingOnHireJudgedInputs {
                 && self.undecided_joiners == 0
                 && self.conflicts == 0;
         }
+        if self.incomplete_days_since_start.keys().any(|&days| days < 0)
+            || self.no_record_days_since_start.keys().any(|&days| days < 0)
+        {
+            return false;
+        }
         let Some(completed) = checked_map_sum(&self.completed_days_after_start) else {
             return false;
         };
@@ -1733,8 +1847,20 @@ impl TrainingOnHireJudgedInputs {
         if !self.evaluated {
             return Some((Outcome::NotApplicable, Vec::new()));
         }
-        let _lookback = settings.days(LOOKBACK_DAYS.key).filter(|&d| d >= 1)?;
+        let lookback = settings.days(LOOKBACK_DAYS.key).filter(|&d| d >= 1)?;
         let _selected_content = settings.names(SELECTED_TRAINING_CONTENT.key)?;
+        if self.exempt > 0 && !has_non_empty_exempt_tokens(settings) {
+            return None;
+        }
+        let max_days = i64::from(lookback);
+        if self
+            .incomplete_days_since_start
+            .keys()
+            .chain(self.no_record_days_since_start.keys())
+            .any(|&days| days < 0 || days > max_days)
+        {
+            return None;
+        }
 
         let non_exempt = self.in_scope.checked_sub(self.exempt)?;
         if non_exempt == 0 {
@@ -1807,6 +1933,9 @@ fn judge_training_on_hire(judged: &Judged<'_>) -> Option<Outcome> {
         return None;
     }
     let inputs: TrainingOnHireJudgedInputs = serde_json::from_value(judged.judged.clone()).ok()?;
+    if !inputs.evaluated && judged.coverage_state() == Some(CoverageState::Complete) {
+        return None;
+    }
     inputs.decide(&judged.settings).map(|(outcome, _)| outcome)
 }
 
@@ -2049,9 +2178,16 @@ pub fn evaluate_training_on_hire(
     let max_unmatched = settings.count(MAX_UNMATCHED_RECORDS.key);
 
     let mut hr_email_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut hr_all_emails: BTreeSet<String> = BTreeSet::new();
     for person in &recorded.roster.people {
         if let Some(email) = normalized_lower(person.work_email.as_deref()) {
-            *hr_email_counts.entry(email).or_default() += 1;
+            *hr_email_counts.entry(email.clone()).or_default() += 1;
+            hr_all_emails.insert(email);
+        }
+    }
+    for conflict in &recorded.roster.conflicts {
+        if let Some(email) = normalized_lower(Some(conflict.work_email.as_str())) {
+            hr_all_emails.insert(email);
         }
     }
 
@@ -2441,7 +2577,7 @@ pub fn evaluate_training_on_hire(
     // Unmatched training CSV rows matching no HR person.
     let mut unmatched_import_count = 0usize;
     for row in &training_records {
-        if !hr_email_counts.contains_key(&row.work_email) {
+        if !hr_all_emails.contains(&row.work_email) {
             let ref_display = row.record_id.as_deref().unwrap_or("unnumbered");
             detail_items.push((
                 ScreeningPriority::UnmatchedImport,
@@ -2600,6 +2736,9 @@ impl TrainingAnnualJudgedInputs {
         }
         let recurrence = settings.days(RECURRENCE_DAYS.key).filter(|&d| d >= 1)?;
         let _selected_content = settings.names(SELECTED_TRAINING_CONTENT.key)?;
+        if self.exempt > 0 && !has_non_empty_exempt_tokens(settings) {
+            return None;
+        }
 
         let non_exempt = self.in_scope.checked_sub(self.exempt)?;
         if non_exempt == 0 {
@@ -2651,6 +2790,9 @@ fn judge_training_annual(judged: &Judged<'_>) -> Option<Outcome> {
         return None;
     }
     let inputs: TrainingAnnualJudgedInputs = serde_json::from_value(judged.judged.clone()).ok()?;
+    if !inputs.evaluated && judged.coverage_state() == Some(CoverageState::Complete) {
+        return None;
+    }
     inputs.decide(&judged.settings).map(|(outcome, _)| outcome)
 }
 
@@ -2866,6 +3008,11 @@ pub fn evaluate_training_annual(
             if person.status == Status::Active {
                 *active_email_counts.entry(email).or_default() += 1;
             }
+        }
+    }
+    for conflict in &recorded.roster.conflicts {
+        if let Some(email) = normalized_lower(Some(conflict.work_email.as_str())) {
+            hr_all_emails.insert(email);
         }
     }
 

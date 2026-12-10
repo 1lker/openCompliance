@@ -841,6 +841,51 @@ async fn leavers_removed_supports_multi_hr_provenance_conflicts_and_all_conflict
                 && o.detail.contains("Deel"))
     );
     verify_all_portable(&collected_partial.receipt.inputs);
+
+    // 5. Aliased Cloudflare member whose `user.email` matches a past-grace Leaver and whose
+    //    membership `email` matches a conflicting HR person in `roster.conflicts` ->
+    //    InsufficientEvidence (Ambiguous, NEVER Failed) with offline replay parity.
+    let fake_aliased = FakeCloudflare::start().await;
+    let harness_aliased = Harness::new(&fake_aliased);
+    fake_aliased.set(
+        &format!("/client/v4/accounts/{ACCOUNT_ID}/members?page=1&per_page=50"),
+        vec![Page::ok(paged_envelope_without_total_pages(
+            vec![json!({
+                "id": "mem-aliased",
+                "status": "accepted",
+                "email": "carol@northwind.example",
+                "user": {
+                    "id": "usr-aliased",
+                    "email": "ana@northwind.example",
+                    "two_factor_authentication_enabled": true
+                },
+                "roles": [],
+                "policies": []
+            })],
+            1,
+            50,
+            1,
+        ))],
+    );
+    let collected_aliased = harness_aliased
+        .collect(&fake_aliased, &settings, conflicted_with_fail.single())
+        .await;
+    assert_eq!(
+        collected_aliased.receipt.outcomes[LEAVERS_REMOVED.id],
+        Outcome::InsufficientEvidence,
+        "aliased member shared between a Leaver and a conflicting HR person must not fail"
+    );
+    let check_aliased = rules::results(WORKSPACE, &collected_aliased.receipt.inputs)
+        .into_iter()
+        .find(|c| c.collection().rule.id == LEAVERS_REMOVED.id)
+        .unwrap();
+    assert!(
+        check_aliased
+            .observations()
+            .iter()
+            .any(|o| o.key == "hr-roster-conflict-0")
+    );
+    verify_all_portable(&collected_aliased.receipt.inputs);
 }
 
 #[tokio::test]

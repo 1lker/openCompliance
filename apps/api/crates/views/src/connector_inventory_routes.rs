@@ -8,6 +8,7 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     http::HeaderMap,
 };
+use open_compliance_connectors::hr_roster;
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
@@ -1556,6 +1557,11 @@ async fn set_connected(
             }
             if !connected && device_roster::is_provider(bootstrap.provider) {
                 device_roster::remove(&mut tx, &member.workspace_id, bootstrap.provider)
+                    .await
+                    .map_err(errors::database_unavailable)?;
+            }
+            if !connected && hr_roster::is_provider(bootstrap.provider) {
+                hr_roster::remove(&mut tx, &member.workspace_id, bootstrap.provider)
                     .await
                     .map_err(errors::database_unavailable)?;
             }

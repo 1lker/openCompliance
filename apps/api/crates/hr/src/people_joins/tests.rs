@@ -5,7 +5,9 @@ use serde_json::{Value, json};
 
 use super::{
     parser::{
-        ImportParseError, ScreeningRecord, ScreeningStatus, parse_screening_csv, parse_training_csv,
+        ImportParseError, RawScreeningRecord, RawTrainingRecord, ScreeningRecord, ScreeningStatus,
+        parse_screening_csv, parse_screening_records, parse_training_csv, parse_training_records,
+        valid_work_email,
     },
     rules::{
         ACCEPTED_OUTCOMES, ApiTrainingSnapshot, BACKGROUND_CHECK_BEFORE_START,
@@ -26,6 +28,7 @@ use crate::{
     hr_roster::{
         ConflictKind, Person, PersonConflict, PersonScreening, PersonSource, Roster, Status,
     },
+    limits,
     test_settings::{Settings, Value as SettingValue},
     training_roster::{TrainingRecord, TrainingSnapshot, TrainingStatus},
 };
@@ -1279,4 +1282,577 @@ fn offline_replay_verifies_all_three_rules_rejects_tampering_and_fits_portable_l
         large_bundle.replay_judged(RULES, &JUDGES).unwrap().outcome,
         Outcome::Failed
     );
+}
+
+#[test]
+fn parser_rejects_urls_across_every_field_and_enforces_csv_jsonb_size_cap() {
+    let report_url = "https://token:secret@vendor.invalid/reports/ssn-123.pdf";
+
+    // 1. valid_work_email rejects URLs, path/query/scheme delimiters, and invalid hostname labels.
+    assert!(valid_work_email("alice+ops@sub-1.example.test"));
+    assert!(valid_work_email("a@b.c"));
+    for bad_email in [
+        report_url,
+        "token:secret@vendor.invalid",
+        "alice@vendor.invalid/reports/1.pdf",
+        "alice@vendor.invalid?token=secret",
+        "alice@vendor.invalid#fragment",
+        r"alice@vendor.invalid\share",
+        "alice@-bad.test",
+        "alice@bad-.test",
+        "alice@localhost",
+        "alice@example.test\n",
+    ] {
+        assert!(
+            !valid_work_email(bad_email),
+            "expected valid_work_email to reject {bad_email:?}"
+        );
+    }
+
+    // 2. URL in work_email is rejected across screening & training CSV and record parsers without
+    //    echoing the URL.
+    let scr_email_csv = format!("work_email,status\n{report_url},completed\n");
+    let err = parse_screening_csv(scr_email_csv.as_bytes()).unwrap_err();
+    assert_eq!(err, ImportParseError::InvalidEmail { row: 2 });
+    assert!(!serde_json::to_string(&err).unwrap().contains("vendor.invalid"));
+
+    let trn_email_csv = format!("work_email,status\n{report_url},completed\n");
+    let err = parse_training_csv(trn_email_csv.as_bytes()).unwrap_err();
+    assert_eq!(err, ImportParseError::InvalidEmail { row: 2 });
+    assert!(!serde_json::to_string(&err).unwrap().contains("vendor.invalid"));
+
+    let err = parse_screening_records(&[RawScreeningRecord {
+        work_email: Some(report_url.to_owned()),
+        candidate_id: None,
+        person_id: None,
+        record_id: None,
+        status: "completed".to_owned(),
+        outcome_category: Some("clear".to_owned()),
+        completed_on: Some("2026-03-01".to_owned()),
+    }])
+    .unwrap_err();
+    assert_eq!(err, ImportParseError::InvalidEmail { row: 1 });
+
+    let err = parse_training_records(&[RawTrainingRecord {
+        work_email: report_url.to_owned(),
+        record_id: None,
+        content_name: Some("Onboarding".to_owned()),
+        status: "completed".to_owned(),
+        completed_on: Some("2026-03-01".to_owned()),
+    }])
+    .unwrap_err();
+    assert_eq!(err, ImportParseError::InvalidEmail { row: 1 });
+
+    // 3. URL in person_id, candidate_id, and content_name is rejected with InvalidRow (no echo),
+    //    while URL in record_id continues returning InvalidRecordId.
+    for url in [
+        report_url,
+        "//vendor.invalid/reports/ssn-123.pdf",
+        "mailto:alice@vendor.invalid",
+        "ftp://vendor.invalid/export.csv",
+    ] {
+        let scr_person_csv = format!("person_id,status\n{url},completed\n");
+        let err = parse_screening_csv(scr_person_csv.as_bytes()).unwrap_err();
+        assert_eq!(err, ImportParseError::InvalidRow { row: 2 });
+        assert!(!serde_json::to_string(&err).unwrap().contains("vendor.invalid"));
+
+        let scr_cand_csv = format!("candidate_id,status\n{url},completed\n");
+        let err = parse_screening_csv(scr_cand_csv.as_bytes()).unwrap_err();
+        assert_eq!(err, ImportParseError::InvalidRow { row: 2 });
+        assert!(!serde_json::to_string(&err).unwrap().contains("vendor.invalid"));
+
+        let trn_content_csv =
+            format!("work_email,content_name,status\nalice@example.test,{url},completed\n");
+        let err = parse_training_csv(trn_content_csv.as_bytes()).unwrap_err();
+        assert_eq!(err, ImportParseError::InvalidRow { row: 2 });
+        assert!(!serde_json::to_string(&err).unwrap().contains("vendor.invalid"));
+    }
+
+    let rec_url_csv = format!("work_email,record_id,status\nalice@example.test,{report_url},completed\n");
+    assert_eq!(
+        parse_screening_csv(rec_url_csv.as_bytes()).unwrap_err(),
+        ImportParseError::InvalidRecordId { row: 2 }
+    );
+
+    // 4. Compact CSVs under 3 MiB raw whose sanitized canonical JSONB exceeds 3 MiB are rejected.
+    let mut screening_amplified = String::with_capacity(240_000);
+    screening_amplified.push_str("person_id,status\n");
+    for _ in 0..56_000 {
+        screening_amplified.push_str("a,p\n");
+    }
+    assert!(screening_amplified.len() < limits::BODY_LIMIT_3M);
+    assert_eq!(
+        parse_screening_csv(screening_amplified.as_bytes()).unwrap_err(),
+        ImportParseError::PayloadTooLarge
+    );
+
+    let mut training_amplified = String::with_capacity(1_000_000);
+    training_amplified.push_str("work_email,status\n");
+    for _ in 0..74_000 {
+        training_amplified.push_str("a@b.c,passed\n");
+    }
+    assert!(training_amplified.len() < limits::BODY_LIMIT_3M);
+    assert_eq!(
+        parse_training_csv(training_amplified.as_bytes()).unwrap_err(),
+        ImportParseError::PayloadTooLarge
+    );
+}
+
+#[test]
+fn multi_hr_person_id_match_resolves_namespaced_ids_and_reports_exact_colliding_key() {
+    let now = utc(2026, 3, 20);
+    let mut bamboo_alice = person(
+        "bamboohr:1",
+        "alice@example.test",
+        Status::Active,
+        Some(date(2026, 3, 10)),
+    );
+    bamboo_alice.sources = vec![PersonSource {
+        provider: Provider::Bamboohr,
+        person_id: "1".to_owned(),
+        status: Status::Active,
+        source_status: "Active".to_owned(),
+        start_date: Some(date(2026, 3, 10)),
+        end_date: None,
+    }];
+
+    let mut deel_bob = person(
+        "deel:1",
+        "bob@example.test",
+        Status::Active,
+        Some(date(2026, 3, 12)),
+    );
+    deel_bob.sources = vec![PersonSource {
+        provider: Provider::Deel,
+        person_id: "1".to_owned(),
+        status: Status::Active,
+        source_status: "active".to_owned(),
+        start_date: Some(date(2026, 3, 12)),
+        end_date: None,
+    }];
+
+    let composed_roster = RecordedRoster {
+        provider: Provider::Bamboohr,
+        roster: Roster {
+            as_of: utc(2026, 3, 19),
+            complete: true,
+            people: vec![bamboo_alice, deel_bob],
+            sources: Vec::new(),
+            conflicts: Vec::new(),
+        },
+    };
+    let settings = bg_settings(90, 5, &["clear"], &[], "person_id", 0);
+
+    // 1. Namespaced person IDs (`bamboohr:1`, `deel:1`) match cleanly -> Passed!
+    let namespaced_csv = parse_screening_csv(
+        b"person_id,record_id,status,outcome_category,completed_on\n\
+          bamboohr:1,chk-bhr,completed,clear,2026-03-09\n\
+          deel:1,chk-deel,completed,clear,2026-03-11\n",
+    )
+    .unwrap();
+    let passed = evaluate_background_check(
+        "ws-multi-hr",
+        Some(&composed_roster),
+        &screening_complete(namespaced_csv.records),
+        &settings,
+        now,
+        now,
+    );
+    assert_eq!(passed.outcome(), Outcome::Passed);
+    let verified = portable::export("ws-multi-hr", &passed)
+        .unwrap()
+        .replay_judged(RULES, &JUDGES)
+        .unwrap();
+    assert_eq!(verified.outcome, Outcome::Passed);
+
+    // 2. Ambiguous raw person_id ("1") -> InsufficientEvidence naming "'1'", NOT "'bamboohr:1'"!
+    let raw_ambiguous_csv = parse_screening_csv(
+        b"person_id,record_id,status,outcome_category,completed_on\n\
+          1,chk-raw,completed,clear,2026-03-09\n",
+    )
+    .unwrap();
+    let ambiguous = evaluate_background_check(
+        "ws-multi-hr",
+        Some(&composed_roster),
+        &screening_complete(raw_ambiguous_csv.records),
+        &settings,
+        now,
+        now,
+    );
+    assert_eq!(ambiguous.outcome(), Outcome::InsufficientEvidence);
+    let ambiguous_obs: Vec<_> = ambiguous
+        .observations()
+        .iter()
+        .filter(|obs| obs.label == "Joiner match ambiguous")
+        .collect();
+    assert_eq!(ambiguous_obs.len(), 2);
+    for obs in ambiguous_obs {
+        assert!(
+            obs.detail.contains("shares match key '1'"),
+            "expected actual colliding key '1' in detail: {}",
+            obs.detail
+        );
+        assert!(
+            !obs.detail.contains("shares match key 'bamboohr:1'")
+                && !obs.detail.contains("shares match key 'deel:1'"),
+            "must not misreport non-colliding primary key: {}",
+            obs.detail
+        );
+    }
+}
+
+#[test]
+fn offline_replay_rejects_forged_exempt_unevaluated_complete_and_out_of_bounds_inputs() {
+    let now = utc(2026, 3, 30);
+    let inputs = RunInputs {
+        roster: Some(roster(
+            utc(2026, 3, 29),
+            true,
+            vec![
+                person(
+                    "emp-new",
+                    "joiner@example.test",
+                    Status::Active,
+                    Some(date(2026, 3, 10)),
+                ),
+                person(
+                    "emp-old",
+                    "veteran@example.test",
+                    Status::Active,
+                    Some(date(2024, 1, 1)),
+                ),
+            ],
+        )),
+        screening_import: screening_complete(vec![ScreeningRecord {
+            work_email: Some("joiner@example.test".to_owned()),
+            candidate_id: None,
+            person_id: None,
+            record_id: Some("chk-1".to_owned()),
+            status: ScreeningStatus::Completed,
+            outcome_category: Some("clear".to_owned()),
+            completed_on: Some(date(2026, 3, 12)),
+        }]),
+        training_import: ImportState::Complete {
+            source_name: "KnowBe4 CSV".to_owned(),
+            imported_at: utc(2026, 3, 29),
+            records: parse_training_csv(
+                b"work_email,content_name,status,completed_on\n\
+                  joiner@example.test,Onboarding,completed,2026-03-15\n\
+                  veteran@example.test,Annual,completed,2026-01-15\n",
+            )
+            .unwrap()
+            .records,
+        },
+        api_training_snapshots: Vec::new(),
+    };
+    let bg = bg_settings(90, 5, &["clear"], &[], "work_email", 0);
+    let hire = hire_settings(90, 30, &[], &[], 0);
+    let annual = annual_settings(365, &[], &[], 0);
+    let run_settings = RunSettings {
+        background_check: &bg,
+        training_on_hire: &hire,
+        training_annual: &annual,
+    };
+    let evaluated = evaluate_run("ws-forge", &inputs, run_settings, now, now);
+
+    // 1. All 3 rules reject forged exempt > 0 when exempt_roles_or_countries is State::None or
+    //    State::Unset, and reject forged !evaluated + CoverageState::Complete + NotApplicable.
+    for (result, forged_exempt, forged_uneval) in [
+        (
+            &evaluated.background_check,
+            serde_json::to_value(BackgroundCheckJudgedInputs {
+                evaluated: true,
+                in_scope: 1,
+                exempt: 1,
+                ..BackgroundCheckJudgedInputs::default()
+            })
+            .unwrap(),
+            serde_json::to_value(BackgroundCheckJudgedInputs::default()).unwrap(),
+        ),
+        (
+            &evaluated.training_on_hire,
+            serde_json::to_value(TrainingOnHireJudgedInputs {
+                evaluated: true,
+                in_scope: 1,
+                exempt: 1,
+                ..TrainingOnHireJudgedInputs::default()
+            })
+            .unwrap(),
+            serde_json::to_value(TrainingOnHireJudgedInputs::default()).unwrap(),
+        ),
+        (
+            &evaluated.training_annual,
+            serde_json::to_value(TrainingAnnualJudgedInputs {
+                evaluated: true,
+                in_scope: 1,
+                exempt: 1,
+                ..TrainingAnnualJudgedInputs::default()
+            })
+            .unwrap(),
+            serde_json::to_value(TrainingAnnualJudgedInputs::default()).unwrap(),
+        ),
+    ] {
+        // Forged exempt > 0 with State::None
+        let mut exempt_none = portable::export("ws-forge", result).unwrap();
+        exempt_none.record["outcome"] = Value::String("not_applicable".to_owned());
+        exempt_none.record["judged"] = forged_exempt.clone();
+        assert!(
+            readdress(exempt_none)
+                .replay_judged(RULES, &JUDGES)
+                .is_err(),
+            "rule {} must reject exempt > 0 with State::None",
+            result.collection().rule.id
+        );
+
+        // Forged exempt > 0 with State::Unset
+        let mut exempt_unset = portable::export("ws-forge", result).unwrap();
+        for setting in exempt_unset.record["settings"].as_array_mut().unwrap() {
+            if setting["key"] == EXEMPT_ROLES_OR_COUNTRIES.key {
+                let map = setting.as_object_mut().unwrap();
+                map.insert("state".to_owned(), Value::String("unset".to_owned()));
+                map.remove("value");
+            }
+        }
+        exempt_unset.record["outcome"] = Value::String("not_applicable".to_owned());
+        exempt_unset.record["judged"] = forged_exempt;
+        assert!(
+            readdress(exempt_unset)
+                .replay_judged(RULES, &JUDGES)
+                .is_err(),
+            "rule {} must reject exempt > 0 with State::Unset",
+            result.collection().rule.id
+        );
+
+        // Forged !evaluated + CoverageState::Complete + NotApplicable
+        let mut uneval_complete = portable::export("ws-forge", result).unwrap();
+        uneval_complete.record["coverage"] = json!({ "state": "complete", "reasons": [] });
+        uneval_complete.record["outcome"] = Value::String("not_applicable".to_owned());
+        uneval_complete.record["judged"] = forged_uneval;
+        assert!(
+            readdress(uneval_complete)
+                .replay_judged(RULES, &JUDGES)
+                .is_err(),
+            "rule {} must reject !evaluated with CoverageState::Complete",
+            result.collection().rule.id
+        );
+    }
+
+    // 2. Rule 1 rejects negative and > lookback_days pending keys, plus empty / uppercase outcomes.
+    for (bad_judged, outcome) in [
+        (
+            BackgroundCheckJudgedInputs {
+                evaluated: true,
+                in_scope: 1,
+                pending_days_past_start: BTreeMap::from([(-1, 1)]),
+                ..BackgroundCheckJudgedInputs::default()
+            },
+            "insufficient_evidence",
+        ),
+        (
+            BackgroundCheckJudgedInputs {
+                evaluated: true,
+                in_scope: 1,
+                pending_days_past_start: BTreeMap::from([(91, 1)]),
+                ..BackgroundCheckJudgedInputs::default()
+            },
+            "failed",
+        ),
+        (
+            BackgroundCheckJudgedInputs {
+                evaluated: true,
+                in_scope: 1,
+                completed_by_outcome_and_days_late: BTreeMap::from([(
+                    String::new(),
+                    BTreeMap::from([(0, 1)]),
+                )]),
+                ..BackgroundCheckJudgedInputs::default()
+            },
+            "failed",
+        ),
+        (
+            BackgroundCheckJudgedInputs {
+                evaluated: true,
+                in_scope: 1,
+                completed_by_outcome_and_days_late: BTreeMap::from([(
+                    "CLEAR".to_owned(),
+                    BTreeMap::from([(0, 1)]),
+                )]),
+                ..BackgroundCheckJudgedInputs::default()
+            },
+            "failed",
+        ),
+    ] {
+        let mut forged = portable::export("ws-forge", &evaluated.background_check).unwrap();
+        forged.record["outcome"] = Value::String(outcome.to_owned());
+        forged.record["judged"] = serde_json::to_value(bad_judged).unwrap();
+        assert!(readdress(forged).replay_judged(RULES, &JUDGES).is_err());
+    }
+
+    // 3. Rule 2 rejects negative and > lookback_days keys in both incomplete and no_record maps.
+    for (bad_judged, outcome) in [
+        (
+            TrainingOnHireJudgedInputs {
+                evaluated: true,
+                in_scope: 1,
+                incomplete_days_since_start: BTreeMap::from([(-1, 1)]),
+                ..TrainingOnHireJudgedInputs::default()
+            },
+            "passed",
+        ),
+        (
+            TrainingOnHireJudgedInputs {
+                evaluated: true,
+                in_scope: 1,
+                incomplete_days_since_start: BTreeMap::from([(91, 1)]),
+                ..TrainingOnHireJudgedInputs::default()
+            },
+            "failed",
+        ),
+        (
+            TrainingOnHireJudgedInputs {
+                evaluated: true,
+                in_scope: 1,
+                no_record_days_since_start: BTreeMap::from([(-1, 1)]),
+                ..TrainingOnHireJudgedInputs::default()
+            },
+            "passed",
+        ),
+        (
+            TrainingOnHireJudgedInputs {
+                evaluated: true,
+                in_scope: 1,
+                no_record_days_since_start: BTreeMap::from([(91, 1)]),
+                ..TrainingOnHireJudgedInputs::default()
+            },
+            "failed",
+        ),
+    ] {
+        let mut forged = portable::export("ws-forge", &evaluated.training_on_hire).unwrap();
+        forged.record["outcome"] = Value::String(outcome.to_owned());
+        forged.record["judged"] = serde_json::to_value(bad_judged).unwrap();
+        assert!(readdress(forged).replay_judged(RULES, &JUDGES).is_err());
+    }
+
+    // 4. Legitimate unevaluated checks (Partial coverage, evaluated: false) still replay cleanly.
+    let legit_uneval = evaluate_background_check(
+        "ws-forge",
+        inputs.roster.as_ref(),
+        &ImportState::Missing,
+        &bg,
+        now,
+        now,
+    );
+    assert_eq!(legit_uneval.outcome(), Outcome::InsufficientEvidence);
+    let verified = portable::export("ws-forge", &legit_uneval)
+        .unwrap()
+        .replay_judged(RULES, &JUDGES)
+        .unwrap();
+    assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
+}
+
+#[test]
+fn conflicting_hr_email_is_not_misreported_as_unmatched_import() {
+    let now = utc(2026, 3, 30);
+    let roster_with_conflict = RecordedRoster {
+        provider: Provider::Bamboohr,
+        roster: Roster {
+            as_of: utc(2026, 3, 29),
+            complete: true,
+            people: vec![person(
+                "emp-ok",
+                "ok@example.test",
+                Status::Active,
+                Some(date(2024, 1, 1)),
+            )],
+            sources: Vec::new(),
+            conflicts: vec![PersonConflict {
+                work_email: "conflict@example.test".to_owned(),
+                kind: ConflictKind::ConflictingStartDate,
+                records: vec![
+                    PersonSource {
+                        provider: Provider::Bamboohr,
+                        person_id: "b-1".to_owned(),
+                        status: Status::Active,
+                        source_status: "Active".to_owned(),
+                        start_date: Some(date(2026, 3, 1)),
+                        end_date: None,
+                    },
+                    PersonSource {
+                        provider: Provider::Deel,
+                        person_id: "d-1".to_owned(),
+                        status: Status::Active,
+                        source_status: "active".to_owned(),
+                        start_date: Some(date(2026, 3, 5)),
+                        end_date: None,
+                    },
+                ],
+            }],
+        },
+    };
+
+    let screening_import = screening_complete(vec![ScreeningRecord {
+        work_email: Some("conflict@example.test".to_owned()),
+        candidate_id: None,
+        person_id: None,
+        record_id: Some("chk-conflict".to_owned()),
+        status: ScreeningStatus::Completed,
+        outcome_category: Some("clear".to_owned()),
+        completed_on: Some(date(2026, 2, 25)),
+    }]);
+    let training_import = ImportState::Complete {
+        source_name: "KnowBe4 CSV".to_owned(),
+        imported_at: utc(2026, 3, 29),
+        records: parse_training_csv(
+            b"work_email,record_id,content_name,status,completed_on\n\
+              ok@example.test,enr-ok,Annual,completed,2026-01-10\n\
+              conflict@example.test,enr-conflict,Annual,completed,2026-03-10\n",
+        )
+        .unwrap()
+        .records,
+    };
+
+    let bg = evaluate_background_check(
+        "ws-conflict",
+        Some(&roster_with_conflict),
+        &screening_import,
+        &bg_settings(90, 5, &["clear"], &[], "work_email", 0),
+        now,
+        now,
+    );
+    let hire = evaluate_training_on_hire(
+        "ws-conflict",
+        Some(&roster_with_conflict),
+        &training_import,
+        &hire_settings(90, 30, &[], &[], 0),
+        now,
+        now,
+    );
+    let annual = evaluate_training_annual(
+        "ws-conflict",
+        Some(&roster_with_conflict),
+        &training_import,
+        &[],
+        &annual_settings(365, &[], &[], 0),
+        now,
+        now,
+    );
+
+    for check in [&bg, &hire, &annual] {
+        assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+        assert!(
+            check
+                .observations()
+                .iter()
+                .any(|o| o.key == "hr-roster-conflict-0")
+        );
+        assert!(
+            !check.observations().iter().any(|o| {
+                (o.key.starts_with("unmatched-screening-")
+                    || o.key.starts_with("unmatched-training-"))
+                    && o.detail.contains("conflict@example.test")
+            }),
+            "rule {} must not misreport conflicting HR email as unmatched import",
+            check.collection().rule.id
+        );
+    }
 }

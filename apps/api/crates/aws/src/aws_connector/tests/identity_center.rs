@@ -4111,4 +4111,40 @@ async fn leavers_multi_hr_composed_roster_provenance_conflicts_and_replay() {
     let many_judged: JudgedIdentityCenterLeavers =
         serde_json::from_value(many_rec["judged"].clone()).unwrap();
     assert_eq!(many_judged.undecided, 250);
+
+    // 7. Active aliased Identity Store user shared between a past-grace Leaver in `roster.people`
+    //    and a conflicting HR person in `roster.conflicts` -> InsufficientEvidence (NEVER Failed).
+    let mut aliased_fake = healthy();
+    aliased_fake.identity_store_users.insert(
+        (US.to_owned(), IDENTITY_STORE_ID.to_owned(), None),
+        page(vec![
+            idc_user(
+                PRIYA_ID,
+                Some("priya"),
+                Some("Priya Nair"),
+                &["priya@northwind.example"],
+                IdentityCenterUserStatus::Enabled,
+            ),
+            idc_user(
+                CLEO_ID,
+                Some("cleo"),
+                Some("Cleo Aliased"),
+                &["cleo@northwind.example", "conflict@northwind.example"],
+                IdentityCenterUserStatus::Enabled,
+            ),
+        ]),
+    );
+    let (_eval, aliased_check) = run_rule(
+        &aliased_fake,
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &conflict_with_leaver,
+    )
+    .await;
+    assert_replays(&aliased_check, Outcome::InsufficientEvidence);
+    let aliased_rec = serde_json::to_value(&aliased_check).unwrap();
+    let aliased_judged: JudgedIdentityCenterLeavers =
+        serde_json::from_value(aliased_rec["judged"].clone()).unwrap();
+    assert_eq!(aliased_judged.undecided, 2);
+    assert!(aliased_judged.still_active.is_empty());
 }

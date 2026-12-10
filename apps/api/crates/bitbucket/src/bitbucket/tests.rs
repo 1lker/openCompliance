@@ -3241,3 +3241,120 @@ fn workspace_2fa_and_admin_catalog_use_accurate_scope_and_access_management_path
             .contains("service account")
     );
 }
+
+#[tokio::test]
+async fn observe_looks_up_conflicting_hr_emails_and_classifies_unmatched_members() {
+    let fake = FakeBitbucket::start().await;
+    let now = Utc::now();
+    let alice_uuid = "{eeee0011-0000-0000-0000-000000000011}";
+    let rogue_uuid = "{eeee0012-0000-0000-0000-000000000012}";
+    fake.set_members(
+        TEST_BB_WORKSPACE,
+        vec![
+            FakeMember {
+                uuid: alice_uuid.to_owned(),
+                account_id: "acct-alice".to_owned(),
+                display_name: "Alice Conflict".to_owned(),
+                email: Some("alice@northwind.example".to_owned()),
+            },
+            FakeMember {
+                uuid: rogue_uuid.to_owned(),
+                account_id: "acct-rogue".to_owned(),
+                display_name: "Rogue Member".to_owned(),
+                email: None,
+            },
+        ],
+    );
+
+    let mk_person = |id: &str, status: hr_roster::Status, email: &str| hr_roster::Person {
+        id: id.to_owned(),
+        status,
+        source_status: format!("{status:?}"),
+        start_date: NaiveDate::from_ymd_opt(2024, 1, 1),
+        end_date: None,
+        work_email: Some(email.to_owned()),
+        manager_id: None,
+        department: None,
+        title: None,
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
+    };
+    let composed = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            hr_roster::Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person(
+                    "b-alice",
+                    hr_roster::Status::Active,
+                    "alice@northwind.example",
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            hr_roster::Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person(
+                    "d-alice",
+                    hr_roster::Status::NotStarted,
+                    "alice@northwind.example",
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+
+    let mut ctx = base_context(now);
+    ctx.hr_roster = composed;
+    // Putting Alice's UUID in `approved_service_accounts` must NOT bypass ConflictingHr once
+    // batched `q=user.email IN (...)` resolves her email from `roster.conflicts`.
+    ctx.settings.accounts_linked = with_param(
+        Settings::defaults(rules::ACCOUNTS_LINKED_PARAMETERS.parameters),
+        &APPROVED_SERVICE_ACCOUNTS,
+        SettingValue::Names {
+            names: vec![alice_uuid.to_owned()],
+        },
+    );
+
+    let run = observe(
+        &fake.client(),
+        Some(&fake.token()),
+        None,
+        ctx,
+        Instant::now() + budget(),
+    )
+    .await;
+    assert!(run.failure.is_none());
+
+    let queried_alice = fake.requests().into_iter().any(|req| {
+        req.contains("/members?")
+            && req.contains("q=user.email")
+            && (req.contains("alice%40northwind.example")
+                || req.contains("alice@northwind.example"))
+    });
+    assert!(
+        queried_alice,
+        "batched email lookup must include emails from roster.conflicts"
+    );
+
+    let check = find_checks(&run.evaluated.results, ACCOUNTS_LINKED_TO_PEOPLE.id)[0];
+    assert_eq!(check.outcome(), Outcome::Failed);
+    let judged = serde_json::to_value(check).unwrap()["judged"].clone();
+    assert_eq!(judged["emailLookupComplete"], true, "{judged}");
+    assert_eq!(judged["hrConflictMemberCount"], 1, "{judged}");
+    assert_eq!(judged["serviceAccountCount"], 0, "{judged}");
+    assert_eq!(judged["unmatchedCount"], 1, "{judged}");
+    assert_eq!(judged["noEmailCount"], 0, "{judged}");
+    run.evaluated.receipt.replay().unwrap();
+    assert_portable_replays(std::slice::from_ref(check));
+}
