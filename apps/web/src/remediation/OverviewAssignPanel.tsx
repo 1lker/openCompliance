@@ -95,7 +95,6 @@ export function OverviewAssignPanel({
                 <Button
                   label="Check for new runs"
                   variant="secondary"
-                  size="sm"
                   onClick={onRefreshRuns}
                 />
               </InlineRow>

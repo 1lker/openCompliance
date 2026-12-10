@@ -226,7 +226,6 @@ export function OverviewRemediationSection({
                         <Button
                           label={verifyingThis ? "Hide proof picker" : "Verify with passing run"}
                           variant="secondary"
-                          size="sm"
                           isDisabled={busyAction !== undefined || reloading}
                           onClick={() => toggleVerifyTask(task.id)}
                         />
@@ -280,7 +279,6 @@ export function OverviewRemediationSection({
                 {ready.older && (
                   <Button
                     label="Latest remediations"
-                    size="sm"
                     isLoading={busyPage === "latest"}
                     isDisabled={busyPage !== undefined || reloading}
                     onClick={() => void changePage("latest")}
@@ -289,7 +287,6 @@ export function OverviewRemediationSection({
                 {ready.page.nextBefore && (
                   <Button
                     label="Older remediations"
-                    size="sm"
                     isLoading={busyPage === "older"}
                     isDisabled={busyPage !== undefined || reloading}
                     onClick={() => void changePage("older")}
