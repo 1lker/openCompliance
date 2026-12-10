@@ -2092,12 +2092,13 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     .await;
     assert_eq!(status, StatusCode::OK, "{w_doc}");
 
-    // Tombstone originals: redacted+tombstoned (stays active+redacted), unredacted tombstoned
-    // (omitted.tombstoned), and withdrawn+tombstoned (withdrawn precedence -> omitted.withdrawn).
+    // Tombstone originals: redacted+tombstoned check (stays active+redacted), unredacted
+    // tombstoned records (omitted.tombstoned), and withdrawn+tombstoned records (withdrawn
+    // precedence -> omitted.withdrawn). The redacted document's original is tombstoned right
+    // after the verified ZIP pass below.
     tombstone_check(&pool, &workspace, "chk-redacted-tomb").await;
     tombstone_check(&pool, &workspace, "chk-unred-tomb").await;
     tombstone_check(&pool, &workspace, "chk-withdrawn").await;
-    tombstone_document_version(&pool, &workspace, &doc_red_tomb).await;
     tombstone_document_version(&pool, &workspace, &doc_unred_tomb).await;
     tombstone_document_version(&pool, &workspace, &doc_withdrawn).await;
 
@@ -2208,6 +2209,23 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     assert_eq!(op_preview["omitted"]["tombstoned"], 2);
     assert_eq!(op_preview["sections"]["auditTeam"], 2);
     assert_eq!(rev_preview["sections"]["auditTeam"], 1);
+
+    // Tombstone the redacted document's original and verify preview still matches exported
+    // handoff.json (redacted derivative stays active and is not counted as omitted.tombstoned).
+    tombstone_document_version(&f.pool, &f.workspace, &doc_red_tomb).await;
+    let (status, post_tomb_preview) = f.preview(&f.operator).await;
+    assert_eq!(status, StatusCode::OK, "{post_tomb_preview}");
+    let (status, post_tomb_zip, _) = f.export(&f.operator, "operator").await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, post_tomb_handoff_bytes) = files(&post_tomb_zip)
+        .into_iter()
+        .find(|(name, _)| name == HANDOFF_FILE)
+        .unwrap();
+    let post_tomb_handoff: Value = serde_json::from_slice(&post_tomb_handoff_bytes).unwrap();
+    assert_preview_matches_handoff(&post_tomb_preview, &post_tomb_handoff, 2);
+    assert_eq!(post_tomb_preview["sections"]["documentVersions"], 2);
+    assert_eq!(post_tomb_preview["redacted"], 3);
+    assert_eq!(post_tomb_preview["omitted"]["tombstoned"], 2);
 
     // 13. Restrict check_receipts + document_versions -> normal check + normal doc await redaction!
     let (status, restricted) = put_json(
