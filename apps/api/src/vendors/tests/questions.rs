@@ -234,6 +234,26 @@ async fn review_questions_match_vendor_tier_and_data_shared() {
     assert!(high_special_ids.contains(&"VRQ-AI-08"));
     assert_no_internal_names(&body);
 
+    // High-tier reviews still require a report or certificate; a questionnaire alone is refused.
+    let questionnaire = fx
+        .document_version("Completed security questionnaire 2026")
+        .await;
+    let (status, body) = fx
+        .review(
+            &high_special,
+            "high-questionnaire-only",
+            json!({
+                "questionnaire": questionnaire,
+                "report": null,
+                "certificate": null,
+            }),
+        )
+        .await;
+    assert_eq!(
+        (status, body["error"].clone()),
+        (StatusCode::BAD_REQUEST, json!("review_evidence_required"))
+    );
+
     // High vendor with personal data and neither system access nor service dependency drops the
     // special-category question and the 5 tierAnswers questions.
     let high_personal = fx
@@ -259,6 +279,38 @@ async fn review_questions_match_vendor_tier_and_data_shared() {
     assert!(high_personal_ids.contains(&"VRQ-LOG-08"));
     assert!(high_personal_ids.contains(&"VRQ-PRI-02"));
     assert!(high_personal_ids.contains(&"VRQ-PRI-09"));
+
+    // Ended tiered vendors keep review questions readable, while new reviews are refused.
+    let ended_low = fx
+        .changed(
+            &low,
+            "offboarding",
+            "offboard-low",
+            json!({
+                "endedOn": fx.today.to_string(),
+                "dataDisposition": "deleted",
+                "confirmation": "Data deleted.",
+            }),
+        )
+        .await;
+    assert_eq!(ended_low["status"], "ended");
+    let (status, body) = call(
+        &fx.app,
+        &questions_path(&ended_low),
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["tier"], "low");
+    assert_eq!(body["dataShared"], "none");
+    assert_eq!(question_ids(&body), low_ids);
+
+    let (status, body) = fx.review(&ended_low, "review-ended-low", json!({})).await;
+    assert_eq!(
+        (status, body["error"].clone()),
+        (StatusCode::CONFLICT, json!("vendor_ended"))
+    );
 }
 
 #[tokio::test]
