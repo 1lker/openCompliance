@@ -218,7 +218,11 @@ export function InnerNavLayout({
   );
 
   return (
-    <PageHostProvider sectionPicker={picker} fallbackMark={isCompact ? mark : undefined}>
+    <PageHostProvider
+      sectionPicker={picker}
+      fallbackMark={isCompact ? mark : undefined}
+      hasInnerNav={Boolean(panel)}
+    >
       <Layout
         height={isNarrow ? "auto" : "fill"}
         start={panel}

@@ -37,7 +37,7 @@ async function openMembers(page: Page, width: number) {
   await expect(page.getByRole("button", { name: "Actions for Olivia Operator" })).toBeVisible();
 }
 
-for (const width of [768, 1024, 1440]) {
+for (const width of [768, 1440]) {
   test(`at ${width} px the member table shows every column, Last sign-in and Actions included, with no scrolling area`, async ({ page }) => {
     await openMembers(page, width);
     const table = page.getByRole("table", { name: "Workspace members" });
@@ -58,3 +58,27 @@ for (const width of [768, 1024, 1440]) {
     expect(scrolling).toEqual([]);
   });
 }
+
+test("at 1024 px beside the Settings sidebar, the member table switches to its narrow columns with Actions in view and no scrolling area", async ({ page }) => {
+  const width = 1024;
+  await openMembers(page, width);
+  const table = page.getByRole("table", { name: "Workspace members" });
+  const headers = table.getByRole("columnheader");
+  await expect(headers).toHaveCount(2);
+  await expect(headers.nth(0)).toHaveText("Member");
+  await expect(headers.nth(1)).toHaveText("Actions");
+  for (const header of await headers.all()) {
+    const box = (await header.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+  }
+  await expect(page.getByRole("button", { name: "Actions for Olivia Operator" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Actions for Marcus Lee" })).toBeInViewport({ ratio: 1 });
+  const scrolling = await table.evaluate((element) => {
+    const found: string[] = [];
+    for (let node: Element | null = element; node && node !== document.body; node = node.parentElement) {
+      if (node.scrollWidth > node.clientWidth && getComputedStyle(node).overflowX !== "visible") found.push(node.tagName);
+    }
+    return found;
+  });
+  expect(scrolling).toEqual([]);
+});
