@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
@@ -6,7 +5,7 @@ import { useMemo } from "react";
 import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Region } from "../ui/layout";
+import { PageFailure, Region } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { NotCovered, Repository, RepositoryDecision, RepositoryReport, RepositoryScope } from "./repositories";
 import RepositoryDecisionDrawer from "./RepositoryDecisionDrawer";
@@ -130,8 +129,7 @@ export default function GitHubRepositories({
       >
         {state.kind === "loading" && <RegionSkeleton label="Loading repositories" />}
         {state.kind === "error" && (
-          <Banner status="error" role="alert" title="Could not load repositories"
-            endContent={<Button label="Retry" onClick={reload} />} />
+          <PageFailure kind="load" title="Could not load repositories" onRetry={reload} />
         )}
         {state.kind === "unavailable" && (
           <EmptyState isCompact headingLevel={3} title="GitHub connection required"

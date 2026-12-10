@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -19,6 +18,7 @@ import {
   DividerRows,
   IndentedRow,
   InlineRow,
+  PageFailure,
   Region,
   RowWithAction,
   TightStack,
@@ -265,8 +265,11 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
         <RegionSkeleton label="Loading evidence items" rows={3} />
       )}
       {list.status === "error" && (
-        <Banner status="error" role="alert" title="Could not load evidence items."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => list.load()} />} />
+        <PageFailure
+          kind="load"
+          title="Could not load evidence items."
+          onRetry={() => list.load()}
+        />
       )}
       {list.page && items.length === 0 && (
         <Text as="p" color="secondary">

@@ -1,7 +1,5 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -9,8 +7,10 @@ import type { WorkspaceAccess } from "../api";
 import { validateDraft } from "../members/validation";
 import { memberInSentence, memberLabel, memberOptionDescription } from "../people/personRecord";
 import { createRequestId } from "../shared/requestId";
+import { PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { EngagementReviewer, InvitedPerson } from "./types";
 import { useReviewerDirectory } from "./useReviewerDirectory";
 
@@ -33,7 +33,8 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
   onSubmit: (input: { requestId: string; lead: boolean; person: InvitedPerson }, displayName: string) => void;
   onClose: () => void;
 }) {
-  const directory = useReviewerDirectory(access, isOpen);
+  const [reloadKey, setReloadKey] = useState(0);
+  const directory = useReviewerDirectory(access, isOpen, reloadKey);
   const [mode, setMode] = useState<Mode>("member");
   const [memberId, setMemberId] = useState<string>();
   const [displayName, setDisplayName] = useState("");
@@ -113,9 +114,13 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
       isDirty={memberId !== undefined || displayName !== "" || contactEmail !== "" || oidcSubject !== "" || lead}
       isSubmitDisabled={directory.status !== "ready" || (mode === "member" && options.length === 0)}
       error={error || undefined} formRef={form}>
-      {directory.status === "loading" && <Spinner label="Loading reviewers" />}
+      {directory.status === "loading" && <RegionSkeleton label="Loading reviewers" rows={3} />}
       {directory.status === "error" && (
-        <Banner status="error" role="alert" title="Reviewers could not be loaded" description="Close this panel and try again." />
+        <PageFailure
+          kind="load"
+          title="Reviewers could not be loaded"
+          onRetry={() => setReloadKey((k) => k + 1)}
+        />
       )}
       {directory.status === "ready" && (
         <>

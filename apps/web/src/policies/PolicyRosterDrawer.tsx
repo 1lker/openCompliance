@@ -1,5 +1,4 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -13,7 +12,7 @@ import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { clearToasts, useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, ItemLines, RegisterTable } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, ItemLines, PageFailure, RegisterTable } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -321,11 +320,10 @@ export default function PolicyRosterDrawer({
           {status === "loading" && !roster && <PeekSkeleton label="Loading acknowledgement roster" />}
 
           {status === "error" && (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind="load"
               title={errorMessage || "Could not load acknowledgement roster."}
-              endContent={<Button label="Retry" variant="secondary" onClick={load} />}
+              onRetry={load}
             />
           )}
 

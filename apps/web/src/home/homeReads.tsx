@@ -1,5 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import {
   createContext,
   Fragment,
@@ -12,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { DateText } from "../ui/DateText";
+import { PageFailure } from "../ui/layout";
 
 /** The parts of Home that read on their own, in page order, with the name the page banner gives each. */
 const homeParts = {
@@ -97,26 +96,22 @@ export function HomeReadsBanner() {
   if (failed.length === 0) return null;
   const empty = failed.filter((part) => !reads[part]?.hasResult).map((part) => homeParts[part]);
   const earlier = failed.filter((part) => reads[part]?.hasResult).map((part) => homeParts[part]);
-  const retry = (
-    <Button label="Retry" variant="secondary" onClick={() => failed.forEach((part) => reads[part]?.retry())} />
-  );
+  const retry = () => failed.forEach((part) => reads[part]?.retry());
   if (empty.length > 0) {
     return (
-      <Banner
-        status="error"
-        role="alert"
+      <PageFailure
+        kind="load"
         title={`Could not load ${list(empty)}`}
         description={earlier.length > 0 ? `Showing earlier results for ${list(earlier)}.` : undefined}
-        endContent={retry}
+        onRetry={retry}
       />
     );
   }
   return (
-    <Banner
-      status="warning"
-      role="status"
+    <PageFailure
+      kind="refresh"
       title={`${capitalize(list(earlier))} could not be refreshed`}
-      endContent={retry}
+      onRetry={retry}
     />
   );
 }

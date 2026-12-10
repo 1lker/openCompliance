@@ -21,6 +21,7 @@ import {
   InlineFacts,
   InlineRow,
   Page,
+  PageFailure,
   Rows,
   TightStack,
 } from "../ui/layout";
@@ -93,16 +94,16 @@ function InternalAuditHistory({
   return (
     <Region title="Revision history" meta={`${revisionCount}`}>
       {revisions.status === "unavailable" ? (
-        <Banner status="warning" role="alert" title="Revision history is not available" />
+        <PageFailure kind="denied" title="Revision history is not available" />
       ) : (
         <ContentStack>
           {revisions.status === "error" && (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind={revisions.loaded ? "refresh" : "load"}
+              announcement="alert"
               title="Could not load revision history"
               description={revisions.loaded ? "Showing loaded revisions." : undefined}
-              endContent={<Button label="Retry" variant="secondary" onClick={revisions.retry} />}
+              onRetry={revisions.retry}
             />
           )}
           {(!revisions.loaded && revisions.busy) || (revisions.isDraining && revisions.revisions.length === 0) ? (
@@ -236,11 +237,10 @@ export default function InternalAuditRecord({
         <ContentStack>
           {crumbs}
           {detailQuery.isError ? (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind="load"
               title="Could not load internal audit"
-              endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
+              onRetry={() => void detailQuery.refetch()}
             />
           ) : (
             <PageSkeleton kind="record" label="Loading internal audit" />
@@ -262,13 +262,12 @@ export default function InternalAuditRecord({
       </InlineRow>
     ) : null,
     detailQuery.isError ? (
-      <Banner
+      <PageFailure
         key="refresh"
-        status="warning"
-        role="status"
+        kind="refresh"
         title="Internal audit could not be refreshed"
         description="Showing the last loaded revision."
-        endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
+        onRetry={() => void detailQuery.refetch()}
       />
     ) : null,
     audit.independenceConflictControlIds.length > 0 ? (

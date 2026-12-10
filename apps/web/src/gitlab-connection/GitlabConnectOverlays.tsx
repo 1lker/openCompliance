@@ -107,7 +107,7 @@ function GitlabConnectDrawerInner({
       ? "Reconnect GitLab"
       : "Connect GitLab";
 
-  const subtitle = "Verifies the read_api token from OPEN_COMPLIANCE_GITLAB_TOKEN_FILE on the server and discovers accessible projects. No token is entered in the browser.";
+  const subtitle = "Verifies the server-managed read_api token and discovers accessible projects. No token is entered in the browser.";
 
   function handleSubmit() {
     setSubmitted(true);
@@ -205,8 +205,8 @@ function GitlabConnectDrawerInner({
 }
 
 /**
- * Connects, reconnects, or verifies GitLab using the server's `OPEN_COMPLIANCE_GITLAB_TOKEN_FILE`
- * secret file. Never asks for or submits a raw access token in the browser.
+ * Connects, reconnects, or verifies GitLab using the server-managed read_api token file.
+ * Never asks for or submits a raw access token in the browser.
  */
 export function GitlabConnectDrawer({
   mode,

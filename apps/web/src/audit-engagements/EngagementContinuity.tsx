@@ -1,15 +1,14 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { reasonText } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
-import { ContentStack, DividerRows, InlineRow, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, InlineRow, PageFailure, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { Region } from "../ui/Region";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import type { CheckContinuity, ContinuityInterval, EngagementContinuity as Continuity } from "./continuityTransport";
@@ -124,13 +123,12 @@ export default function EngagementContinuity({ access, engagementId, periodState
             </DividerRows>
           </TightStack>
         )}
-        {load.status === "loading" && <Spinner label="Loading collection continuity" />}
+        {load.status === "loading" && <RegionSkeleton label="Loading collection continuity" rows={3} />}
         {load.status === "error" && (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Collection continuity could not be loaded"
-            endContent={<Button label="Retry" variant="secondary" onClick={retry} />}
+            onRetry={retry}
           />
         )}
         {load.status === "ready" && (load.continuity.checks.length === 0

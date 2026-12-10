@@ -9,7 +9,7 @@ import { CONNECTOR_SETUP_GUIDE_URL } from "../connector-coverage/display";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, ContentStack, InlineRow, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -221,8 +221,7 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
       >
         {state.kind === "loading" && <RegionSkeleton label="Loading repository settings tests" />}
         {state.kind === "error" && (
-          <Banner status="error" role="alert" title="Could not load the test results"
-            endContent={<Button label="Retry" onClick={reload} />} />
+          <PageFailure kind="load" title="Could not load the test results" onRetry={reload} />
         )}
         {state.kind === "unavailable" && (
           <EmptyState isCompact headingLevel={3} title="GitHub connection required"

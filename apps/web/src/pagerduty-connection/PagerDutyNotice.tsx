@@ -1,8 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import type { ReactNode } from "react";
-import { DateText } from "../ui/DateText";
-import { SettingCode } from "../ui/layout";
+import { PageFailure, SettingCode } from "../ui/layout";
 import type { PagerdutyAuthMode, PagerdutyConnection, PagerdutyRunFailure } from "./transport";
 
 export type RefreshFailure = {
@@ -72,14 +70,12 @@ export default function PagerDutyNotice({ connection, refreshFailure }: {
 }) {
   if (refreshFailure) {
     return (
-      <Banner
-        status="warning"
-        role="status"
+      <PageFailure
+        kind="refresh"
         title="PagerDuty data could not be refreshed"
-        description={refreshFailure.loadedAt
-          ? <>Showing results loaded at <DateText value={refreshFailure.loadedAt} withTime />.</>
-          : "Try again."}
-        endContent={<Button label="Retry" onClick={refreshFailure.retry} />}
+        loadedAt={refreshFailure.loadedAt ?? undefined}
+        description={refreshFailure.loadedAt ? undefined : "Try again."}
+        onRetry={refreshFailure.retry}
       />
     );
   }

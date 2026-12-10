@@ -20,7 +20,7 @@ import { TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
-import { Actions, ContentStack, FormRow, InlineRow, TightStack } from "../ui/layout";
+import { Actions, ContentStack, FormRow, InlineRow, PageFailure, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
 import type { TrayItem } from "../ui/pickers/RecordPicker";
@@ -175,11 +175,10 @@ function CreateEngagementIso27001Choices({
   return (
     <ContentStack id={id}>
       {soaVersions.status === "error" && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load approved ISO 27001 Statements of Applicability."
-          endContent={<Button type="button" label="Retry" variant="secondary" onClick={() => void soaVersions.load(soaCursor)} />}
+          onRetry={() => void soaVersions.load(soaCursor)}
         />
       )}
       <Selector
@@ -204,11 +203,10 @@ function CreateEngagementIso27001Choices({
         isDisabled={disabled || soaLoading || (soaOptions.length === 0 && !iso27001SoaVersionId)}
       />
       {snapshots.status === "error" && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load frozen risk assessment snapshots."
-          endContent={<Button type="button" label="Retry" variant="secondary" onClick={() => void snapshots.load(snapCursor)} />}
+          onRetry={() => void snapshots.load(snapCursor)}
         />
       )}
       <MultiSelector

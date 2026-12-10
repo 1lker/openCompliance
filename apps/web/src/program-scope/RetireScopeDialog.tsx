@@ -3,7 +3,6 @@ import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState } from "react";
@@ -11,8 +10,9 @@ import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
-import { ContentStack, Rows } from "../ui/layout";
+import { ContentStack, PageFailure, Rows } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { ScopeDay } from "./ScopeStatus";
 import { isScopeDay, type ScopeOpenWork, type ScopeRegisterEntry } from "./transport";
 
@@ -21,12 +21,13 @@ import { isScopeDay, type ScopeOpenWork, type ScopeRegisterEntry } from "./trans
  * lists open evidence requests read-only, and records the one required reason. It stays mounted while closed so
  * the dialog, not its header, places initial focus on Cancel when it opens.
  */
-export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error, confirm, close }: {
+export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error, onRetryOpenWork, confirm, close }: {
   isOpen: boolean;
   entry: ScopeRegisterEntry;
   openWork: ScopeOpenWork | "loading" | "error";
   busy: boolean;
   error: string;
+  onRetryOpenWork: () => void;
   confirm: (input: { retiredOn: string; reason: string }) => void;
   close: () => void;
 }) {
@@ -83,8 +84,22 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
       </FormLayout>
       <ContentStack as="section" aria-labelledby="retire-scope-open-work-heading">
         <Heading level={3} id="retire-scope-open-work-heading">Open evidence requests on assigned controls</Heading>
-        {openWork === "loading" && <Spinner label="Loading open evidence requests" />}
-        {openWork === "error" && <Text color="secondary">Open evidence requests are not available right now.</Text>}
+        {openWork === "loading" && <RegionSkeleton label="Loading open evidence requests" rows={2} />}
+        {openWork === "error" && (
+          <PageFailure
+            kind="load"
+            title="Could not load open evidence requests."
+            action={(
+              <Button
+                type="button"
+                label="Retry"
+                variant="secondary"
+                isDisabled={busy}
+                onClick={onRetryOpenWork}
+              />
+            )}
+          />
+        )}
         {typeof openWork === "object" && (openWork.total === 0
           ? <Text color="secondary">None. Nothing else needs closing.</Text>
           : (

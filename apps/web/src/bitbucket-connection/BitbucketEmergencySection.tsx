@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -14,7 +13,7 @@ import { SHORT_REASON_MAX } from "../shared/limits";
 import { MAX_WHOLE_NUMBER, valueText, type ParameterValue, type SettingChange, type TestSetting } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Actions, InlineRow, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, InlineRow, MachineText, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -221,12 +220,11 @@ export function BitbucketEmergencySettingsSection({
         title="Emergency-change settings"
         description="Emergency pull request title marker and retrospective approval window for merged pull request checks."
       >
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load emergency-change settings"
           description="The merged pull request rule settings could not be read. Try again."
-          endContent={<Button label="Retry" onClick={state.retry} />}
+          onRetry={state.retry}
         />
       </Region>
     );

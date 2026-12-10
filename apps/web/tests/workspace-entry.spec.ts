@@ -73,12 +73,13 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   }
   await page.keyboard.press("Enter");
 
-  await expect(heading("Overview")).toBeVisible();
+  await expect(heading("Home")).toBeVisible();
   await expect(signIn).toHaveCount(0);
-  const results = page.getByRole("region", { name: "Check results", exact: true });
-  await expect(results.getByRole("term").filter({ hasText: "Total checks" }).locator("+ dd")).toHaveText("3");
-  await expect(page.getByRole("region", { name: "Recent checks", exact: true })
-    .getByRole("link", { name: `${checkTitle} ${repository}`, exact: true })).toBeVisible();
+  const results = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results");
+  await expect(results.getByRole("term")).toHaveCount(0);
+  await expect(results.getByRole("link", { name: "Failed: 1 of 3 checks", exact: true })).toBeVisible();
+  await expect(results.getByRole("link", { name: "Insufficient evidence: 1 of 3 checks", exact: true })).toBeVisible();
+  await expect(results.getByRole("link", { name: "Passed: 1 of 3 checks", exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
   const navigation = async () => {
@@ -102,7 +103,7 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   }
   await expect(overviewNavigation.getByText(workspace, { exact: true })).toBeVisible();
   await expect(overviewNavigation.getByText("Operator", { exact: true })).toBeVisible();
-  await expect(overviewNavigation.getByRole("link", { name: "Overview", exact: true }))
+  await expect(overviewNavigation.getByRole("link", { name: "Home", exact: true }))
     .toHaveAttribute("aria-current", "page");
   await overviewNavigation.getByRole("link", { name: "Evidence", exact: true }).click();
   await expect(heading("Evidence")).toBeVisible();
@@ -116,8 +117,8 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   await (await navigation()).getByRole("link", { name: "Audit engagements", exact: true }).click();
   await expect(heading("Audit engagements")).toBeVisible();
   await expectNoHorizontalOverflow(page);
-  await (await navigation()).getByRole("link", { name: "Overview", exact: true }).click();
-  await expect(heading("Overview")).toBeVisible();
+  await (await navigation()).getByRole("link", { name: "Home", exact: true }).click();
+  await expect(heading("Home")).toBeVisible();
 
   await (await navigation()).getByRole("button", { name: /Operator/ }).click();
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();

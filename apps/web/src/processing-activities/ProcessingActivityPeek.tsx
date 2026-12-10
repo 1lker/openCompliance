@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -7,7 +6,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
-import { ContentStack, Facts, Rows } from "../ui/layout";
+import { ContentStack, Facts, PageFailure, Rows } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
@@ -138,25 +137,22 @@ export default function ProcessingActivityPeek({
       ) : !activity && isLoading ? (
         <PeekSkeleton label="Loading processing activity" />
       ) : !activity && isError ? (
-        <Banner
-          status="error"
-          role="alert"
-          collapsible={false}
+        <PageFailure
+          kind="load"
           title="Could not refresh processing activity."
-          endContent={<Button label="Retry" variant="secondary" onClick={refetch} />}
+          onRetry={refetch}
         />
       ) : activity ? (
         <>
           <ContentStack>
             <ActivityLifecycleText status={activity.status} />
             {isError && (
-              <Banner
-                status="error"
-                role="alert"
-                collapsible={false}
+              <PageFailure
+                kind="refresh"
+                announcement="alert"
                 title="Could not refresh processing activity."
                 description="Showing the last loaded summary."
-                endContent={<Button label="Retry" variant="secondary" onClick={refetch} />}
+                onRetry={refetch}
               />
             )}
             <Facts placement="peek">

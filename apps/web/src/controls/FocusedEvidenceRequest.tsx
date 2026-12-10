@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
@@ -20,7 +19,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { Actions, Facts, Page, PageHeaderMenu, Region, TightStack } from "../ui/layout";
+import { Actions, Facts, Page, PageFailure, PageHeaderMenu, Region, TightStack } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -456,10 +455,11 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   if (!focus || status === "unavailable") {
     return (
       <Page type="record" title="Controls" breadcrumbs={crumbs}>
-        <Banner
-          status="warning"
-          role="alert"
-          title={<Heading level={2}>Evidence request unavailable.</Heading>}
+        <PageFailure
+          kind="refresh"
+          announcement="alert"
+          headingLevel={2}
+          title="Evidence request unavailable."
           description="This evidence request could not be found in the current workspace."
         />
       </Page>
@@ -468,12 +468,12 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   if (status === "error") {
     return (
       <Page type="record" title="Controls" breadcrumbs={crumbs}>
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load the evidence request.</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load the evidence request."
           description="Try again."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => setAttempt((current) => current + 1)} />}
+          onRetry={() => setAttempt((current) => current + 1)}
         />
       </Page>
     );
@@ -537,16 +537,12 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
         <PageHeaderMenu label="More evidence request actions" isDisabled={Boolean(action) || busy} items={menuItems} />
       ) : undefined}
       notice={reviewLoadFailed && action?.kind === "review" ? (
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>{error}</Heading>}
-          endContent={(
-            <Actions>
-              <Button label="Retry" variant="secondary" onClick={() => loadReview(action.source, reviewNeedsRefresh)} />
-              <Button label="Cancel review" variant="ghost" onClick={close} />
-            </Actions>
-          )}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title={error}
+          onRetry={() => loadReview(action.source, reviewNeedsRefresh)}
+          action={<Button label="Cancel review" variant="ghost" onClick={close} />}
         />
       ) : undefined}
       facts={<RequestFacts control={control} request={request} />}

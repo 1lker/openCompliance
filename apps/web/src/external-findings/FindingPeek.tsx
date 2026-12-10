@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -6,7 +5,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
-import { Facts, InlineRow, TightStack } from "../ui/layout";
+import { Facts, InlineRow, PageFailure, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -126,12 +125,11 @@ export function FindingPeek({
           headingLevel={2}
         />
       ) : activeDetailState.kind === "error" ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load finding details"
           description="The finding and its report history could not be retrieved. Try again."
-          endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />}
+          onRetry={onRetry}
         />
       ) : details ? (
         <>

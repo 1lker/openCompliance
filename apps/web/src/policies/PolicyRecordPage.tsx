@@ -10,7 +10,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { viewForPath, workspaceHref } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, Page, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Page, PageFailure, Rows, TightStack } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
@@ -113,12 +113,12 @@ export default function PolicyRecordPage({
     const receipt = state.receipt;
     return (
       <Page type="record" title={title} breadcrumbs={crumbs}>
-        <Banner
-          status={receipt ? "warning" : "error"}
-          role="alert"
+        <PageFailure
+          kind={receipt ? "refresh" : "load"}
+          announcement="alert"
           title={receipt ? receipt.message : "Could not load the policy."}
           description={receipt ? "Could not load the current policy. Retry the read to continue." : undefined}
-          endContent={<Button label="Retry" variant="secondary" onClick={vm.retry} />}
+          onRetry={vm.retry}
         />
       </Page>
     );
