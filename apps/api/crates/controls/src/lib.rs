@@ -16,6 +16,7 @@ pub mod external_findings;
 pub mod framework_packs;
 pub mod prowler_imports;
 pub mod restore_drills;
+mod routes;
 pub mod test_catalog;
 pub mod vulnerabilities;
 
@@ -56,8 +57,11 @@ use open_compliance_onepassword::onepassword;
 use open_compliance_pagerduty::pagerduty_connector;
 use open_compliance_render::render_connector;
 use open_compliance_slack::slack_connector;
+use open_compliance_snyk::snyk;
 use open_compliance_supabase::supabase;
 use open_compliance_vercel::vercel;
+
+pub use routes::routes;
 
 #[cfg(test)]
 mod identity_evidence_tests;

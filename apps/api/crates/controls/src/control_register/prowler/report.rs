@@ -1,6 +1,6 @@
 use chrono::{DateTime, Datelike, Utc};
+use open_compliance_core::canonical_json::sha256_prefixed;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 use crate::prowler_imports::versions;
@@ -82,7 +82,7 @@ pub(super) fn source_digest(report: &str) -> Result<String, ReportError> {
     if report.is_empty() || report.len() > MAX_REPORT_BYTES {
         return Err(ReportError::Invalid);
     }
-    Ok(format!("sha256:{:x}", Sha256::digest(report.as_bytes())))
+    Ok(sha256_prefixed(report.as_bytes()))
 }
 
 pub(super) fn parse(report: &str, expected_account: &str) -> Result<Finding, ReportError> {

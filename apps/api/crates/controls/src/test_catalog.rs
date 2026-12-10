@@ -34,6 +34,7 @@ use crate::{
     netlify::rules as netlify,
     okta_connector, onepassword, pagerduty_connector, render_connector, rippling,
     slack_connector::rules as slack,
+    snyk,
     supabase::rules as supabase,
     test_settings::{Parameter, ParameterInput, RuleParameterInput, RuleParameters},
     vercel::rules as vercel,
@@ -623,7 +624,11 @@ pub const SHIPPED: &[CatalogRule] = &[
     bamboohr::CATALOG,
     deel::CATALOG,
     jira::CATALOG,
+    jira::ACCESS_CATALOG,
     linear::CATALOG,
+    linear::ACCESS_CATALOG,
+    snyk::rules::CATALOG[0],
+    snyk::rules::CATALOG[1],
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -675,7 +680,11 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::bamboohr::RULE,
         crate::deel::RULE,
         crate::jira::RULE,
+        crate::jira::RULE_V1,
+        crate::jira::ACCESS_RULE,
         crate::linear::RULE,
+        crate::linear::RULE_V1,
+        crate::linear::ACCESS_RULE,
     ])
     .chain(crate::microsoft_defender_endpoint::ALL_RULES)
     .chain(pagerduty_connector::RULES)
@@ -707,6 +716,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(bitbucket::RULES)
     .chain(gitlab::RULES)
     .chain(gitlab::V1_RULES)
+    .chain(snyk::rules::RULES)
 }
 
 /// The settings each rule judges with, by rule. A rule with none has no Settings section.
@@ -721,7 +731,9 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
             crate::datadog::PARAMETERS,
             crate::knowbe4::PARAMETERS,
             crate::jira::PARAMETERS,
+            crate::jira::ACCESS_PARAMETERS,
             crate::linear::PARAMETERS,
+            crate::linear::ACCESS_PARAMETERS,
             crate::okta_connector::log_streams::PARAMETERS,
             slack::LEAVERS_PARAMETERS,
         ])
@@ -747,6 +759,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(bitbucket::PARAMETERS)
         .chain(gitlab::PARAMETERS)
         .chain(pagerduty_connector::PARAMETERS)
+        .chain(snyk::rules::PARAMETERS)
         .chain(crate::onepassword::ALL_PARAMETERS)
         .chain(crate::crowdstrike_falcon::ALL_PARAMETERS)
 }
@@ -775,6 +788,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(pagerduty_connector::PARAMETER_INPUTS)
         .chain(crate::jira::PARAMETER_INPUTS)
         .chain(crate::linear::PARAMETER_INPUTS)
+        .chain(snyk::rules::PARAMETER_INPUTS)
         .chain(okta_connector::log_streams::PARAMETER_INPUTS)
         .chain(microsoft_defender_endpoint::alerts_triaged::PARAMETER_INPUTS)
         .chain(microsoft_defender_endpoint::asset_discovery::PARAMETER_INPUTS)
@@ -807,7 +821,11 @@ pub fn replay_judges() -> Vec<Judge> {
             crate::datadog::JUDGE,
             crate::knowbe4::JUDGE,
             crate::jira::JUDGE,
+            crate::jira::JUDGE_V1,
+            crate::jira::ACCESS_JUDGE,
             crate::linear::JUDGE,
+            crate::linear::JUDGE_V1,
+            crate::linear::ACCESS_JUDGE,
             crate::okta_connector::log_streams::JUDGE,
             slack::LEAVERS_JUDGE,
         ])
@@ -836,6 +854,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(bitbucket::JUDGES)
         .chain(gitlab::JUDGES)
         .chain(pagerduty_connector::JUDGES)
+        .chain(snyk::rules::JUDGES)
         .chain(crate::onepassword::JUDGES)
         .chain(crate::crowdstrike_falcon::JUDGES)
         .collect()

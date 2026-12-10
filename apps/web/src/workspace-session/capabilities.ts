@@ -57,6 +57,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   deel: { route: "GET /api/connectors/deel", requires: "workspace_administration:workspace" },
   jira: { route: "GET /api/connectors/jira", requires: "workspace_administration:workspace" },
   linear: { route: "GET /api/connectors/linear", requires: "workspace_administration:workspace" },
+  snyk: { route: "GET /api/connectors/snyk", requires: "workspace_administration:workspace" },
   connectors: { route: "GET /api/connectors/inventory", requires: "workspace_administration:workspace" },
   "connector-coverage": {
     route: "GET /api/connector-coverage", requires: "workspace_administration:workspace | program_management:workspace",

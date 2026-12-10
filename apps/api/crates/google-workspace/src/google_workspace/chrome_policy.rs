@@ -136,7 +136,7 @@ pub fn valid_extension_id(id: &str) -> bool {
 
 /// Extracts and normalizes a lowercase Chrome extension ID from raw values such as
 /// `<id>`, `<id>;<update_url>`, or `chrome:<id>`.
-pub fn normalize_extension_id(raw: &str) -> Option<String> {
+pub(crate) fn normalize_extension_id(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     let without_prefix = trimmed
         .strip_prefix("chrome:")
@@ -178,7 +178,7 @@ pub fn valid_policy_schema(schema: &str) -> bool {
 /// Chrome Policy API v1 `customers.policies:resolve` treats `*` strictly as a leaf wildcard and
 /// never matches sub-namespaces:
 /// <https://developers.google.com/chrome/policy/guides/view-policy-values>.
-pub fn schema_filters_for(extra_policy_schemas: &[String]) -> Vec<String> {
+pub(crate) fn schema_filters_for(extra_policy_schemas: &[String]) -> Vec<String> {
     let mut filters: Vec<String> = CHROME_POLICY_CORE_SCHEMA_FILTERS
         .iter()
         .map(|filter| (*filter).to_owned())

@@ -528,8 +528,12 @@ test("a link to the review opens it without a result, and a workspace with every
   await page.goto("/controls?starter=frameworks");
   await drawer.getByRole("button", { name: "Continue" }).click();
   await expect(drawer.getByRole("heading", { name: "Nothing left to add" })).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Continue" })).toBeDisabled();
-  await expect(drawer.getByRole("button", { name: "Back" })).toBeEnabled();
+  await expect(drawer.getByRole("button", { name: "Continue" })).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Select all", exact: true })).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Clear", exact: true })).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Choose frameworks" })).toBeEnabled();
+  await drawer.getByRole("button", { name: "Choose frameworks" }).click();
+  await expect(drawer.getByRole("group", { name: "Frameworks" })).toBeVisible();
 });
 
 const activationRoute = /\/api\/framework-packs\/shipped\/[^/]+\/[^/]+\/activation$/;

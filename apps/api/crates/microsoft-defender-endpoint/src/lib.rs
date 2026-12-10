@@ -4,6 +4,7 @@
 //! It uses `core`, `connectors` and `google-workspace` shared transport constants only.
 
 pub mod microsoft_defender_endpoint;
+mod routes;
 
 use open_compliance_connectors::{
     connector_contract, connector_inventory, device_roster, test_settings,
@@ -11,3 +12,5 @@ use open_compliance_connectors::{
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, valid_id,
 };
+
+pub use routes::routes;

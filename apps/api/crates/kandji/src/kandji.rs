@@ -34,7 +34,7 @@ pub use self::{
 };
 use crate::{
     access,
-    config::setting,
+    config::{invalid_setting, setting},
     connector_contract::{
         CoverageReason,
         health::{HealthChange, HealthState},
@@ -78,10 +78,6 @@ impl fmt::Debug for Config {
             .field("api_host", &self.api_host)
             .finish_non_exhaustive()
     }
-}
-
-fn invalid(key: &str, problem: &str) -> io::Error {
-    io::Error::other(format!("{key} {problem}"))
 }
 
 fn valid_subdomain_label(label: &str) -> bool {
@@ -179,12 +175,14 @@ impl Config {
         }
         let workspace = read(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
-            .ok_or_else(|| invalid(WORKSPACE, "must name the workspace that owns the connector"))?;
+            .ok_or_else(|| {
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
+            })?;
         let origin = read(API_URL)
             .as_deref()
             .and_then(api_origin)
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     API_URL,
                     "must be an official Kandji (Iru) tenant API origin (https://{subdomain}.api.{,eu.}{kandji.io,iru.com}) with no path or port",
                 )
@@ -194,7 +192,7 @@ impl Config {
             .filter(|file| !file.is_empty())
             .map(PathBuf::from)
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     API_TOKEN_FILE,
                     "must name the Kandji (Iru) API token file on the server",
                 )

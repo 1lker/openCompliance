@@ -555,6 +555,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("linear", () => import("./screens/LinearScreen")),
   });
+  const snykRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.snyk,
+    validateSearch: searchParams(),
+    ...screenOptions("snyk", () => import("./screens/SnykScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -814,6 +820,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       deelRoute,
       jiraRoute,
       linearRoute,
+      snykRoute,
       setupCheckRoute,
       migrationsRoute,
       connectorsRoute,

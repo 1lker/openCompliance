@@ -1,0 +1,1876 @@
+use super::*;
+
+#[test]
+fn compose_forwards_platform_connectors_settings_with_secret_overlays() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let read = |file: &str| {
+        std::fs::read_to_string(root.join(file)).unwrap_or_else(|error| panic!("{file}: {error}"))
+    };
+    let compose = read("compose.yaml");
+    for setting in [
+        "OPEN_COMPLIANCE_HEROKU_WORKSPACE",
+        "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE",
+        "OPEN_COMPLIANCE_RENDER_WORKSPACE",
+        "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
+        "OPEN_COMPLIANCE_RENDER_ORG_ID",
+        "OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE",
+        "OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE",
+        "OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE",
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE",
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID",
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID",
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE",
+    ] {
+        assert!(
+            compose
+                .lines()
+                .any(|line| line.trim_start().starts_with(&format!("{setting}:"))),
+            "compose.yaml does not forward {setting}"
+        );
+    }
+    for (overlay, setting, secret_path) in [
+        (
+            "compose.heroku.yaml",
+            "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE",
+            "/run/secrets/heroku_api_token",
+        ),
+        (
+            "compose.render.yaml",
+            "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
+            "/run/secrets/render_api_token",
+        ),
+        (
+            "compose.digitalocean.yaml",
+            "OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE",
+            "/run/secrets/digitalocean_api_token",
+        ),
+        (
+            "compose.mongodb-atlas.yaml",
+            "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE",
+            "/run/secrets/mongodb_atlas_client_secret",
+        ),
+    ] {
+        let content = read(overlay);
+        assert!(
+            content.contains(&format!("{setting}: {secret_path}")),
+            "{overlay} does not point {setting} at {secret_path}"
+        );
+        assert!(
+            content.contains(&format!("${{{setting}:?")),
+            "{overlay} does not mount host file from {setting}"
+        );
+    }
+    let guide = read("docs/connector-setup.md");
+    for expected in [
+        "compose.heroku.yaml",
+        "compose.render.yaml",
+        "compose.digitalocean.yaml",
+        "compose.mongodb-atlas.yaml",
+    ] {
+        assert!(
+            guide.contains(expected),
+            "docs/connector-setup.md does not document {expected}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secret_redaction() {
+    use crate::server_secret::EncryptionSecret;
+    use std::sync::atomic::{AtomicU16, Ordering};
+
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo_policy =
+        crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let heroku_file = dir.path().join("heroku-token");
+    let render_file = dir.path().join("render-token");
+    let do_file = dir.path().join("do-token");
+    let atlas_file = dir.path().join("atlas-secret");
+
+    let heroku_secret = "heroku-probe-sentinel-never-print";
+    let render_secret = "rnd_probe-sentinel-never-print";
+    let do_secret = "dop_v1_probe-sentinel-never-print";
+    let atlas_secret = "atlas-probe-sentinel-never-print";
+
+    std::fs::write(&heroku_file, format!("{heroku_secret}\n")).unwrap();
+    std::fs::write(&render_file, format!("{render_secret}\n")).unwrap();
+    std::fs::write(&do_file, format!("{do_secret}\n")).unwrap();
+    std::fs::write(&atlas_file, format!("{atlas_secret}\n")).unwrap();
+
+    let enc = || Ok(Some(EncryptionSecret::from_bytes(&[7; 32])));
+    let no_enc = || Ok(None);
+
+    // Refusal classification on missing settings, demo mode, shared OIDC, and missing encryption secret.
+    let ws_only: &[(&str, &str)] = &[
+        ("OPEN_COMPLIANCE_HEROKU_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_RENDER_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE", "northwind"),
+    ];
+    let lookup_ws_only = |key: &str| {
+        ws_only
+            .iter()
+            .find_map(|(name, value)| (*name == key).then(|| (*value).to_owned()))
+    };
+    let h_demo = heroku::load_with(&demo_policy, true, &lookup_ws_only, enc);
+    assert_probe(
+        &heroku::probes(&h_demo, Scope::Installation, false).await[0],
+        ProbeId::HerokuConnection,
+        Status::Failed,
+        "public_demo",
+    );
+    let r_noidc = render::load_with(&policy, false, &lookup_ws_only, enc);
+    assert_probe(
+        &render::probes(&r_noidc, Scope::Installation, false).await[0],
+        ProbeId::RenderConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+    let d_missing = digitalocean::load_with(&policy, true, &lookup_ws_only, enc);
+    assert_probe(
+        &digitalocean::probes(&d_missing, Scope::Installation, false).await[0],
+        ProbeId::DigitaloceanConnection,
+        Status::Failed,
+        "token_file_missing",
+    );
+    let a_missing = mongodb_atlas::load_with(&policy, true, &lookup_ws_only, enc);
+    assert_probe(
+        &mongodb_atlas::probes(&a_missing, Scope::Installation, false).await[0],
+        ProbeId::MongodbAtlasConnection,
+        Status::Failed,
+        "client_secret_file_missing",
+    );
+    let heroku_file_str = heroku_file.to_str().unwrap().to_owned();
+    let lookup_heroku_no_enc = |key: &str| match key {
+        "OPEN_COMPLIANCE_HEROKU_WORKSPACE" => Some("northwind".to_owned()),
+        "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE" => Some(heroku_file_str.clone()),
+        _ => None,
+    };
+    let h_no_enc = heroku::load_with(&policy, true, &lookup_heroku_no_enc, no_enc);
+    assert_probe(
+        &heroku::probes(&h_no_enc, Scope::Installation, false).await[0],
+        ProbeId::HerokuConnection,
+        Status::Failed,
+        "encryption_secret_missing",
+    );
+
+    // Live probes against local mock servers: healthy (200), refused (401), unreachable (503),
+    // unreadable file, workspace isolation, and secret non-leakage.
+    let status_code = Arc::new(AtomicU16::new(200));
+    let sc = status_code.clone();
+    let server = serve(Router::new().fallback(move |req: axum::extract::Request| {
+        let code = StatusCode::from_u16(sc.load(Ordering::SeqCst)).unwrap();
+        async move {
+            if code != StatusCode::OK {
+                return code.into_response();
+            }
+            match req.uri().path() {
+                "/account" => Json(json!({
+                    "id": "acc-probe-1",
+                    "email": "ops@example.test",
+                    "name": "Probe Org"
+                }))
+                .into_response(),
+                "/apps" => Json(json!([])).into_response(),
+                "/v1/owners" => Json(json!([{
+                    "cursor": "c1",
+                    "owner": { "id": "tea-probe-1", "name": "Probe Team", "type": "team" }
+                }]))
+                .into_response(),
+                "/v2/account" => Json(json!({
+                    "account": {
+                        "uuid": "acc-probe-1",
+                        "email": "ops@example.test",
+                        "status": "active",
+                        "team": { "uuid": "team-probe-1", "name": "Probe Team" }
+                    }
+                }))
+                .into_response(),
+                "/api/oauth/token" => Json(json!({
+                    "access_token": "bearer-probe-token",
+                    "token_type": "Bearer",
+                    "expires_in": 3600
+                }))
+                .into_response(),
+                "/api/atlas/v2/orgs/507f1f77bcf86cd799439011" => Json(json!({
+                    "id": "507f1f77bcf86cd799439011",
+                    "name": "Probe Atlas Org"
+                }))
+                .into_response(),
+                _ => StatusCode::NOT_FOUND.into_response(),
+            }
+        }
+    }))
+    .await;
+    let origin = Url::parse(&format!("http://{}", server.address)).unwrap();
+
+    let h_cfg = ConnectorSetup::Ready(crate::heroku_connector::Config::fixture(
+        "northwind",
+        origin.clone(),
+        heroku_file.clone(),
+    ));
+    let r_cfg = ConnectorSetup::Ready(crate::render_connector::Config::fixture(
+        "northwind",
+        origin.clone(),
+        render_file.clone(),
+        None,
+        None,
+    ));
+    let d_cfg = ConnectorSetup::Ready(crate::digitalocean_connector::Config::fixture(
+        "northwind",
+        origin.clone(),
+        do_file.clone(),
+    ));
+    let a_cfg = ConnectorSetup::Ready(crate::mongodb_atlas_connector::Config::fixture(
+        "northwind",
+        origin.clone(),
+        Some("507f1f77bcf86cd799439011"),
+        Some("sa-probe-client"),
+        atlas_file.clone(),
+    ));
+    let a_file_only_cfg = ConnectorSetup::Ready(crate::mongodb_atlas_connector::Config::fixture(
+        "northwind",
+        origin,
+        None,
+        None,
+        atlas_file.clone(),
+    ));
+
+    let sink = Sink::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(sink.clone())
+        .with_max_level(tracing::Level::TRACE)
+        .finish();
+    let serialized = async {
+        let mut collected = Vec::new();
+
+        // Paused restored installation -> Skipped(collection_paused) without calling upstream
+        assert_probe(
+            &heroku::probes(&h_cfg, Scope::Workspace("northwind"), true).await[0],
+            ProbeId::HerokuConnection,
+            Status::Skipped,
+            "collection_paused",
+        );
+        assert_probe(
+            &render::probes(&r_cfg, Scope::Workspace("northwind"), true).await[0],
+            ProbeId::RenderConnection,
+            Status::Skipped,
+            "collection_paused",
+        );
+        assert_probe(
+            &digitalocean::probes(&d_cfg, Scope::Workspace("northwind"), true).await[0],
+            ProbeId::DigitaloceanConnection,
+            Status::Skipped,
+            "collection_paused",
+        );
+        assert_probe(
+            &mongodb_atlas::probes(&a_cfg, Scope::Workspace("northwind"), true).await[0],
+            ProbeId::MongodbAtlasConnection,
+            Status::Skipped,
+            "collection_paused",
+        );
+
+        // 200 -> Verified (and Configured for Atlas without env client_id)
+        status_code.store(200, Ordering::SeqCst);
+        let hp = heroku::probes(&h_cfg, Scope::Workspace("northwind"), false).await;
+        assert_probe(&hp[0], ProbeId::HerokuConnection, Status::Ok, "verified");
+        let rp = render::probes(&r_cfg, Scope::Workspace("northwind"), false).await;
+        assert_probe(&rp[0], ProbeId::RenderConnection, Status::Ok, "verified");
+        let dp = digitalocean::probes(&d_cfg, Scope::Workspace("northwind"), false).await;
+        assert_probe(
+            &dp[0],
+            ProbeId::DigitaloceanConnection,
+            Status::Ok,
+            "verified",
+        );
+        let ap = mongodb_atlas::probes(&a_cfg, Scope::Workspace("northwind"), false).await;
+        assert_probe(
+            &ap[0],
+            ProbeId::MongodbAtlasConnection,
+            Status::Ok,
+            "verified",
+        );
+        let ap_conf =
+            mongodb_atlas::probes(&a_file_only_cfg, Scope::Workspace("northwind"), false).await;
+        assert_probe(
+            &ap_conf[0],
+            ProbeId::MongodbAtlasConnection,
+            Status::Ok,
+            "configured",
+        );
+        collected.extend(hp);
+        collected.extend(rp);
+        collected.extend(dp);
+        collected.extend(ap);
+        collected.extend(ap_conf);
+
+        // Other workspace -> Skipped
+        assert_probe(
+            &heroku::probes(&h_cfg, Scope::Workspace("other"), false).await[0],
+            ProbeId::HerokuConnection,
+            Status::Skipped,
+            "not_enabled",
+        );
+        assert_probe(
+            &render::probes(&r_cfg, Scope::Workspace("other"), false).await[0],
+            ProbeId::RenderConnection,
+            Status::Skipped,
+            "not_enabled",
+        );
+        assert_probe(
+            &digitalocean::probes(&d_cfg, Scope::Workspace("other"), false).await[0],
+            ProbeId::DigitaloceanConnection,
+            Status::Skipped,
+            "not_enabled",
+        );
+        assert_probe(
+            &mongodb_atlas::probes(&a_cfg, Scope::Workspace("other"), false).await[0],
+            ProbeId::MongodbAtlasConnection,
+            Status::Skipped,
+            "not_enabled",
+        );
+
+        // 401 -> credential_refused
+        status_code.store(401, Ordering::SeqCst);
+        for (probe, id) in [
+            (
+                heroku::probes(&h_cfg, Scope::Installation, false)
+                    .await
+                    .remove(0),
+                ProbeId::HerokuConnection,
+            ),
+            (
+                render::probes(&r_cfg, Scope::Installation, false)
+                    .await
+                    .remove(0),
+                ProbeId::RenderConnection,
+            ),
+            (
+                digitalocean::probes(&d_cfg, Scope::Installation, false)
+                    .await
+                    .remove(0),
+                ProbeId::DigitaloceanConnection,
+            ),
+            (
+                mongodb_atlas::probes(&a_cfg, Scope::Installation, false)
+                    .await
+                    .remove(0),
+                ProbeId::MongodbAtlasConnection,
+            ),
+        ] {
+            assert_probe(&probe, id, Status::Failed, "credential_refused");
+            collected.push(probe);
+        }
+
+        // 503 -> *_unreachable
+        status_code.store(503, Ordering::SeqCst);
+        assert_probe(
+            &heroku::probes(&h_cfg, Scope::Installation, false).await[0],
+            ProbeId::HerokuConnection,
+            Status::Failed,
+            "heroku_unreachable",
+        );
+        assert_probe(
+            &render::probes(&r_cfg, Scope::Installation, false).await[0],
+            ProbeId::RenderConnection,
+            Status::Failed,
+            "render_unreachable",
+        );
+        assert_probe(
+            &digitalocean::probes(&d_cfg, Scope::Installation, false).await[0],
+            ProbeId::DigitaloceanConnection,
+            Status::Failed,
+            "digitalocean_unreachable",
+        );
+        assert_probe(
+            &mongodb_atlas::probes(&a_cfg, Scope::Installation, false).await[0],
+            ProbeId::MongodbAtlasConnection,
+            Status::Failed,
+            "mongodb_atlas_unreachable",
+        );
+
+        // Missing file after startup -> token_unreadable / client_secret_unreadable
+        std::fs::remove_file(&heroku_file).unwrap();
+        std::fs::remove_file(&render_file).unwrap();
+        std::fs::remove_file(&do_file).unwrap();
+        std::fs::remove_file(&atlas_file).unwrap();
+        assert_probe(
+            &heroku::probes(&h_cfg, Scope::Installation, false).await[0],
+            ProbeId::HerokuConnection,
+            Status::Failed,
+            "token_unreadable",
+        );
+        assert_probe(
+            &render::probes(&r_cfg, Scope::Installation, false).await[0],
+            ProbeId::RenderConnection,
+            Status::Failed,
+            "token_unreadable",
+        );
+        assert_probe(
+            &digitalocean::probes(&d_cfg, Scope::Installation, false).await[0],
+            ProbeId::DigitaloceanConnection,
+            Status::Failed,
+            "token_unreadable",
+        );
+        assert_probe(
+            &mongodb_atlas::probes(&a_cfg, Scope::Installation, false).await[0],
+            ProbeId::MongodbAtlasConnection,
+            Status::Failed,
+            "client_secret_unreadable",
+        );
+
+        serde_json::to_string(&Report::new(collected)).unwrap()
+    }
+    .with_subscriber(subscriber)
+    .await;
+
+    let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
+    for secret in [heroku_secret, render_secret, do_secret, atlas_secret] {
+        assert!(!serialized.contains(secret), "probe output leaked a secret");
+        assert!(!logs.contains(secret), "probe logs leaked a secret");
+    }
+}
+
+#[tokio::test]
+async fn heroku_probe_live_refuses_identity_only_token_lacking_read_scope() {
+    let dir = tempfile::tempdir().unwrap();
+    let heroku_file = dir.path().join("heroku-token");
+    std::fs::write(&heroku_file, "heroku-identity-only-token\n").unwrap();
+
+    let server = serve(
+        Router::new().fallback(|req: axum::extract::Request| async move {
+            match req.uri().path() {
+                "/account" => Json(json!({
+                    "id": "acc-probe-1",
+                    "email": "ops@example.test",
+                    "name": "Probe Org"
+                }))
+                .into_response(),
+                "/apps" => (
+                    StatusCode::FORBIDDEN,
+                    Json(json!({
+                        "id": "forbidden",
+                        "message": "The OAuth token does not have the required scope."
+                    })),
+                )
+                    .into_response(),
+                _ => StatusCode::NOT_FOUND.into_response(),
+            }
+        }),
+    )
+    .await;
+    let origin = Url::parse(&format!("http://{}", server.address)).unwrap();
+
+    let cfg = ConnectorSetup::Ready(crate::heroku_connector::Config::fixture(
+        "northwind",
+        origin,
+        heroku_file,
+    ));
+    let probes = heroku::probes(&cfg, Scope::Workspace("northwind"), false).await;
+    assert_probe(
+        &probes[0],
+        ProbeId::HerokuConnection,
+        Status::Failed,
+        "credential_refused",
+    );
+}
+
+#[tokio::test]
+async fn code_host_connectors_validate_secret_files_managed_identity_and_workspace_scope() {
+    let policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let pat_file = dir.path().join("ado-pat");
+    let bb_file = dir.path().join("bb-token");
+    let gl_file = dir.path().join("gl-token");
+    std::fs::write(&pat_file, "ado-pat-sentinel-123\n").unwrap();
+    std::fs::write(&bb_file, "bb-token-sentinel-456\n").unwrap();
+    std::fs::write(&gl_file, "glpat-sentinel-789\n").unwrap();
+    let enc = || {
+        Ok(Some(
+            open_compliance_core::server_secret::EncryptionSecret::from_bytes(&[7u8; 32]),
+        ))
+    };
+    let no_enc = || Ok(None);
+
+    // Azure DevOps secretless managed identity works without OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE.
+    let ado_mi = azure_devops::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY", "true"),
+        ]),
+        no_enc,
+    );
+    let mi_probes = azure_devops::probes(&ado_mi, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &mi_probes[0],
+        ProbeId::AzureDevopsConnection,
+        Status::Ok,
+        "managed_identity_configured",
+    );
+    let other_mi = azure_devops::probes(&ado_mi, Scope::Workspace("other")).await;
+    assert_probe(
+        &other_mi[0],
+        ProbeId::AzureDevopsConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // File-based Azure DevOps PAT requires OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE.
+    let ado_no_enc = azure_devops::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE",
+                pat_file.to_str().unwrap(),
+            ),
+        ]),
+        no_enc,
+    );
+    let ado_no_enc_probes = azure_devops::probes(&ado_no_enc, Scope::Installation).await;
+    assert_probe(
+        &ado_no_enc_probes[0],
+        ProbeId::AzureDevopsConnection,
+        Status::Failed,
+        "encryption_secret_missing",
+    );
+
+    // Valid PAT + encryption secret -> ok.
+    let ado_pat = azure_devops::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE",
+                pat_file.to_str().unwrap(),
+            ),
+        ]),
+        enc,
+    );
+    let ado_pat_probes = azure_devops::probes(&ado_pat, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ado_pat_probes[0],
+        ProbeId::AzureDevopsConnection,
+        Status::Ok,
+        "pat_configured",
+    );
+
+    // Bitbucket & GitLab valid token files + encryption secret -> ok, and hidden from other workspaces.
+    let bb = bitbucket::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_BITBUCKET_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE",
+                bb_file.to_str().unwrap(),
+            ),
+        ]),
+        enc,
+    );
+    assert_probe(
+        &bitbucket::probes(&bb, Scope::Workspace("northwind")).await[0],
+        ProbeId::BitbucketConnection,
+        Status::Ok,
+        "configured",
+    );
+    assert_probe(
+        &bitbucket::probes(&bb, Scope::Workspace("other")).await[0],
+        ProbeId::BitbucketConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let gl = gitlab::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_GITLAB_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE",
+                gl_file.to_str().unwrap(),
+            ),
+        ]),
+        enc,
+    );
+    assert_probe(
+        &gitlab::probes(&gl, Scope::Workspace("northwind")).await[0],
+        ProbeId::GitlabConnection,
+        Status::Ok,
+        "configured",
+    );
+    assert_probe(
+        &gitlab::probes(&gl, Scope::Workspace("other")).await[0],
+        ProbeId::GitlabConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // Removing the token file after startup makes live probes report unreadable.
+    std::fs::remove_file(&bb_file).unwrap();
+    std::fs::remove_file(&gl_file).unwrap();
+    assert_probe(
+        &bitbucket::probes(&bb, Scope::Installation).await[0],
+        ProbeId::BitbucketConnection,
+        Status::Failed,
+        "token_unreadable",
+    );
+    assert_probe(
+        &gitlab::probes(&gl, Scope::Installation).await[0],
+        ProbeId::GitlabConnection,
+        Status::Failed,
+        "token_unreadable",
+    );
+}
+
+#[tokio::test]
+async fn datadog_probe_reports_configured_missing_setting_unreadable_and_workspace_scope() {
+    let policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let api_file = dir.path().join("datadog-api-key");
+    let app_file = dir.path().join("datadog-app-key");
+    let api_sentinel = "datadog-probe-api-sentinel-111";
+    let app_sentinel = "datadog-probe-app-sentinel-222";
+
+    let disabled = datadog::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &datadog::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::DatadogConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let full = [
+        ("OPEN_COMPLIANCE_DATADOG_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_DATADOG_SITE", "datadoghq.eu"),
+        (
+            "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE",
+            api_file.to_str().unwrap(),
+        ),
+        (
+            "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE",
+            app_file.to_str().unwrap(),
+        ),
+    ];
+
+    let public_demo = datadog::load_with(&demo, true, lookup(&full));
+    assert_probe(
+        &datadog::probes(&public_demo, Scope::Installation).await[0],
+        ProbeId::DatadogConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = datadog::load_with(&policy, false, lookup(&full));
+    assert_probe(
+        &datadog::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::DatadogConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    let bad_site = datadog::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_DATADOG_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_DATADOG_SITE", "https://evil.example"),
+            (
+                "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE",
+                api_file.to_str().unwrap(),
+            ),
+            (
+                "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE",
+                app_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &datadog::probes(&bad_site, Scope::Installation).await[0],
+        ProbeId::DatadogConnection,
+        Status::Failed,
+        "site_missing",
+    );
+    // Another workspace sees byte-identical not_enabled even when misconfigured.
+    assert_probe(
+        &datadog::probes(&bad_site, Scope::Workspace("other")).await[0],
+        ProbeId::DatadogConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let configured = datadog::load_with(&policy, true, lookup(&full));
+    assert_probe(
+        &datadog::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::DatadogConnection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+    std::fs::write(&api_file, format!("{api_sentinel}\n")).unwrap();
+    assert_probe(
+        &datadog::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::DatadogConnection,
+        Status::Failed,
+        "app_key_unreadable",
+    );
+    std::fs::write(&app_file, format!("{app_sentinel}\n")).unwrap();
+    let ready = datadog::probes(&configured, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ready[0],
+        ProbeId::DatadogConnection,
+        Status::Ok,
+        "configured",
+    );
+    let serialized = serde_json::to_string(&ready).unwrap();
+    assert!(!serialized.contains(api_sentinel));
+    assert!(!serialized.contains(app_sentinel));
+    assert_probe(
+        &datadog::probes(&configured, Scope::Workspace("other")).await[0],
+        ProbeId::DatadogConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+async fn knowbe4_probe_reports_configured_missing_setting_unreadable_and_workspace_scope() {
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo_policy =
+        crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let key_path = directory.path().join("knowbe4-api-key");
+    let key_file = key_path.to_str().unwrap();
+
+    // Disabled -> skipped not_enabled.
+    let disabled = knowbe4::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &knowbe4::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // Public demo and missing shared OIDC fail with clear codes.
+    let public_demo = knowbe4::load_with(
+        &demo_policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &knowbe4::probes(&public_demo, Scope::Installation).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = knowbe4::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &knowbe4::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    for (settings, expected_code) in [
+        (
+            vec![(
+                "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
+                "https://us.api.knowbe4.com",
+            )],
+            "workspace_missing",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_KNOWBE4_BASE_URL", "https://evil.example"),
+                ("OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE", key_file),
+            ],
+            "base_url_missing",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
+                    "https://us.api.knowbe4.com",
+                ),
+            ],
+            "api_key_file_missing",
+        ),
+    ] {
+        let setup = knowbe4::load_with(&policy, true, lookup(&settings));
+        assert_probe(
+            &knowbe4::probes(&setup, Scope::Installation).await[0],
+            ProbeId::Knowbe4Connection,
+            Status::Failed,
+            expected_code,
+        );
+    }
+
+    // Invalid configuration bound to another workspace reads as not_enabled.
+    let other_invalid = knowbe4::load_with(
+        &policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &knowbe4::probes(&other_invalid, Scope::Workspace("other")).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let configured = knowbe4::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
+                "https://eu.api.knowbe4.com",
+            ),
+            ("OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE", key_file),
+        ]),
+    );
+
+    // Missing, blank, and multiline API key files fail closed as api_key_unreadable.
+    assert_probe(
+        &knowbe4::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+    std::fs::write(&key_path, "  \n").unwrap();
+    assert_probe(
+        &knowbe4::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+    std::fs::write(&key_path, "line1\nline2").unwrap();
+    assert_probe(
+        &knowbe4::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+
+    // Readable API key passes for owning workspace and reads as not_enabled for another workspace.
+    let sentinel = "kb4-probe-sentinel-secret-must-not-leak";
+    std::fs::write(&key_path, format!("{sentinel}\n")).unwrap();
+    let sink = Sink::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(sink.clone())
+        .with_max_level(tracing::Level::TRACE)
+        .finish();
+    let ready = knowbe4::probes(&configured, Scope::Workspace("northwind"))
+        .with_subscriber(subscriber)
+        .await;
+    assert_probe(
+        &ready[0],
+        ProbeId::Knowbe4Connection,
+        Status::Ok,
+        "configured",
+    );
+    assert!(
+        ready[0]
+            .hint
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE")
+    );
+    let serialized = serde_json::to_string(&Report::new(ready)).unwrap();
+    let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
+    assert!(!serialized.contains(sentinel));
+    assert!(!logs.contains(sentinel));
+
+    assert_probe(
+        &knowbe4::probes(&configured, Scope::Workspace("other")).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn knowbe4_workspace_probe_checks_existence_and_scope() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let existing = crate::access::random_token().unwrap();
+    let missing = crate::access::random_token().unwrap();
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+        .bind(&existing)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let directory = tempfile::tempdir().unwrap();
+    let key_file = directory.path().join("knowbe4-key");
+    std::fs::write(&key_file, "knowbe4-workspace-probe-secret\n").unwrap();
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+
+    let target = |workspace: &str| Target {
+        origin: "http://127.0.0.1:3000".to_owned(),
+        public_demo: false,
+        oidc: Setup::Disabled,
+        github: Setup::Disabled,
+        google: Setup::Disabled,
+        google_cloud: Setup::Disabled,
+        aws: Ok(None),
+        prowler_workspace: Setup::Disabled,
+        azure: Setup::Disabled,
+        entra: ConnectorSetup::Disabled,
+        okta: ConnectorSetup::Disabled,
+        rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
+        supabase: ConnectorSetup::Disabled,
+        vercel: ConnectorSetup::Disabled,
+        cloudflare: ConnectorSetup::Disabled,
+        netlify: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
+        intune: ConnectorSetup::Disabled,
+        jamf_pro: ConnectorSetup::Disabled,
+        kandji: ConnectorSetup::Disabled,
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
+        crowdstrike_falcon: ConnectorSetup::Disabled,
+        microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
+        knowbe4: knowbe4::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", workspace),
+                (
+                    "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
+                    "https://us.api.knowbe4.com",
+                ),
+                (
+                    "OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE",
+                    key_file.to_str().unwrap(),
+                ),
+            ]),
+        ),
+        onepassword: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
+        bamboohr: ConnectorSetup::Disabled,
+        deel: ConnectorSetup::Disabled,
+        jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
+        snyk: ConnectorSetup::Disabled,
+        evidence_directory: None,
+        thresholds: Thresholds::from_environment(),
+    };
+
+    let present =
+        database::connector_workspaces(Some(&pool), &target(&existing), Scope::Installation).await;
+    assert_eq!(present.len(), 1);
+    assert_probe(
+        &present[0],
+        ProbeId::Knowbe4Workspace,
+        Status::Ok,
+        "workspace_exists",
+    );
+
+    let absent =
+        database::connector_workspaces(Some(&pool), &target(&missing), Scope::Installation).await;
+    assert_eq!(absent.len(), 1);
+    assert_probe(
+        &absent[0],
+        ProbeId::Knowbe4Workspace,
+        Status::Failed,
+        "workspace_missing",
+    );
+
+    let other_scope =
+        database::connector_workspaces(Some(&pool), &target(&existing), Scope::Workspace(&missing))
+            .await;
+    assert!(other_scope.is_empty());
+
+    let no_db = database::connector_workspaces(None, &target(&existing), Scope::Installation).await;
+    assert_eq!(no_db.len(), 1);
+    assert_probe(
+        &no_db[0],
+        ProbeId::Knowbe4Workspace,
+        Status::Skipped,
+        "database_unavailable",
+    );
+}
+
+#[tokio::test]
+async fn onepassword_probe_reports_configured_missing_setting_unreadable_and_workspace_scope() {
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo_policy =
+        crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let secret_path = directory.path().join("onepassword-secret");
+    let secret_file = secret_path.to_str().unwrap();
+
+    let disabled = onepassword::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &onepassword::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let demo = onepassword::load_with(
+        &demo_policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &onepassword::probes(&demo, Scope::Installation).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = onepassword::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &onepassword::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    for (settings, expected_code) in [
+        (
+            vec![(
+                "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                "https://api.1password.com",
+            )],
+            "workspace_missing",
+        ),
+        (
+            vec![("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind")],
+            "base_url_missing",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                    "https://api.1password.com",
+                ),
+            ],
+            "account_id_missing",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                    "https://api.1password.com",
+                ),
+                (
+                    "OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID",
+                    "WX52YXL2MVEPBK43P3R4XMWKXI",
+                ),
+            ],
+            "client_id_missing",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                    "https://api.1password.com",
+                ),
+                (
+                    "OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID",
+                    "WX52YXL2MVEPBK43P3R4XMWKXI",
+                ),
+                ("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID", "op-client-id"),
+            ],
+            "client_secret_file_missing",
+        ),
+    ] {
+        let setup = onepassword::load_with(&policy, true, lookup(&settings));
+        assert_probe(
+            &onepassword::probes(&setup, Scope::Installation).await[0],
+            ProbeId::OnepasswordConnection,
+            Status::Failed,
+            expected_code,
+        );
+    }
+
+    let other_invalid = onepassword::load_with(
+        &policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &onepassword::probes(&other_invalid, Scope::Workspace("other")).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let configured = onepassword::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                "https://api.1password.com",
+            ),
+            (
+                "OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID",
+                "WX52YXL2MVEPBK43P3R4XMWKXI",
+            ),
+            ("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID", "op-client-id"),
+            (
+                "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE",
+                secret_file,
+            ),
+        ]),
+    );
+
+    assert_probe(
+        &onepassword::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+    std::fs::write(&secret_path, "  \n").unwrap();
+    assert_probe(
+        &onepassword::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+    std::fs::write(&secret_path, "line1\nline2").unwrap();
+    assert_probe(
+        &onepassword::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+
+    let secret_sentinel = "onepassword-live-probe-secret-sentinel";
+    std::fs::write(&secret_path, format!("{secret_sentinel}\n")).unwrap();
+    let ready = onepassword::probes(&configured, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ready[0],
+        ProbeId::OnepasswordConnection,
+        Status::Ok,
+        "configured",
+    );
+    assert!(
+        ready[0]
+            .hint
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE")
+    );
+    assert!(
+        !serde_json::to_string(&ready)
+            .unwrap()
+            .contains(secret_sentinel)
+    );
+    assert_probe(
+        &onepassword::probes(&configured, Scope::Workspace("other")).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+async fn pagerduty_probe_reports_modes_invalid_settings_workspace_scope_and_no_secret_leaks() {
+    let policy = AccessPolicy::new("https://compliance.northwind.example", false, false).unwrap();
+    let demo_policy = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+
+    let disabled = pagerduty::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &pagerduty::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let demo = pagerduty::load_with(
+        &demo_policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &pagerduty::probes(&demo, Scope::Installation).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = pagerduty::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &pagerduty::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    let both_modes = pagerduty::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN", "northwind"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE", "/run/secrets/key"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID", "pd-client"),
+            (
+                "OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE",
+                "/run/secrets/secret",
+            ),
+        ]),
+    );
+    assert_probe(
+        &pagerduty::probes(&both_modes, Scope::Installation).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Failed,
+        "multiple_auth_modes",
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let key_file = dir.path().join("pagerduty-api-key");
+    let secret_value = "sentinel-pagerduty-api-key-never-print";
+    let key_setup = pagerduty::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE",
+                key_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &pagerduty::probes(&key_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+    std::fs::write(&key_file, format!("{secret_value}\n")).unwrap();
+    let ready = pagerduty::probes(&key_setup, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ready[0],
+        ProbeId::PagerdutyConnection,
+        Status::Ok,
+        "api_key_configured",
+    );
+    let rendered = serde_json::to_string(&ready).unwrap();
+    assert!(!rendered.contains(secret_value));
+    assert!(!rendered.contains(key_file.to_str().unwrap()));
+
+    // Another workspace sees PagerDuty as not_enabled.
+    assert_probe(
+        &pagerduty::probes(&key_setup, Scope::Workspace("other")).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // OAuth mode readable check.
+    let oauth_file = dir.path().join("pagerduty-oauth-secret");
+    std::fs::write(&oauth_file, "sentinel-oauth-secret-never-print\n").unwrap();
+    let oauth_setup = pagerduty::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_REGION", "eu"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN", "northwind-eu"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID", "pd-client-eu"),
+            (
+                "OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE",
+                oauth_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &pagerduty::probes(&oauth_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Ok,
+        "oauth_configured",
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn pagerduty_workspace_probe_reports_existence_cross_workspace_and_no_db() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let existing = crate::access::random_token().unwrap();
+    let missing = crate::access::random_token().unwrap();
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+        .bind(&existing)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let directory = tempfile::tempdir().unwrap();
+    let key_file = directory.path().join("pagerduty-api-key");
+    std::fs::write(&key_file, "pagerduty-workspace-probe-secret\n").unwrap();
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+
+    let target = |workspace: &str| Target {
+        origin: "http://127.0.0.1:3000".to_owned(),
+        public_demo: false,
+        oidc: Setup::Disabled,
+        github: Setup::Disabled,
+        google: Setup::Disabled,
+        google_cloud: Setup::Disabled,
+        aws: Ok(None),
+        prowler_workspace: Setup::Disabled,
+        azure: Setup::Disabled,
+        entra: ConnectorSetup::Disabled,
+        okta: ConnectorSetup::Disabled,
+        rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
+        supabase: ConnectorSetup::Disabled,
+        vercel: ConnectorSetup::Disabled,
+        cloudflare: ConnectorSetup::Disabled,
+        netlify: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
+        intune: ConnectorSetup::Disabled,
+        jamf_pro: ConnectorSetup::Disabled,
+        kandji: ConnectorSetup::Disabled,
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
+        crowdstrike_falcon: ConnectorSetup::Disabled,
+        microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
+        knowbe4: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
+        pagerduty: pagerduty::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", workspace),
+                (
+                    "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE",
+                    key_file.to_str().unwrap(),
+                ),
+            ]),
+        ),
+        bamboohr: ConnectorSetup::Disabled,
+        deel: ConnectorSetup::Disabled,
+        jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
+        snyk: ConnectorSetup::Disabled,
+        evidence_directory: None,
+        thresholds: Thresholds::from_environment(),
+    };
+
+    let present =
+        database::connector_workspaces(Some(&pool), &target(&existing), Scope::Installation).await;
+    assert_eq!(present.len(), 1);
+    assert_probe(
+        &present[0],
+        ProbeId::PagerdutyWorkspace,
+        Status::Ok,
+        "workspace_exists",
+    );
+
+    let own_scope = database::connector_workspaces(
+        Some(&pool),
+        &target(&existing),
+        Scope::Workspace(&existing),
+    )
+    .await;
+    assert_eq!(own_scope.len(), 1);
+    assert_probe(
+        &own_scope[0],
+        ProbeId::PagerdutyWorkspace,
+        Status::Ok,
+        "workspace_exists",
+    );
+
+    let absent =
+        database::connector_workspaces(Some(&pool), &target(&missing), Scope::Installation).await;
+    assert_eq!(absent.len(), 1);
+    assert_probe(
+        &absent[0],
+        ProbeId::PagerdutyWorkspace,
+        Status::Failed,
+        "workspace_missing",
+    );
+
+    let other_scope =
+        database::connector_workspaces(Some(&pool), &target(&existing), Scope::Workspace(&missing))
+            .await;
+    assert!(other_scope.is_empty());
+
+    let no_db = database::connector_workspaces(None, &target(&existing), Scope::Installation).await;
+    assert_eq!(no_db.len(), 1);
+    assert_probe(
+        &no_db[0],
+        ProbeId::PagerdutyWorkspace,
+        Status::Skipped,
+        "database_unavailable",
+    );
+}
+
+#[tokio::test]
+async fn jira_probe_reports_configured_missing_setting_unreadable_and_workspace_scope() {
+    let policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let mut approval = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    approval.approval_example = true;
+
+    let disabled = jira::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &jira::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::JiraConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let cloud_id = crate::jira::test_support::CLOUD_ID;
+    let demo_setup = jira::load_with(
+        &demo,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_JIRA_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &jira::probes(&demo_setup, Scope::Installation).await[0],
+        ProbeId::JiraConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let approval_setup = jira::load_with(
+        &approval,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_JIRA_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &jira::probes(&approval_setup, Scope::Installation).await[0],
+        ProbeId::JiraConnection,
+        Status::Failed,
+        "approval_example",
+    );
+
+    let no_oidc = jira::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_JIRA_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &jira::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::JiraConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let token_path = dir.path().join("jira-token");
+    let entries = [
+        ("OPEN_COMPLIANCE_JIRA_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_JIRA_CLOUD_ID", cloud_id),
+        (
+            "OPEN_COMPLIANCE_JIRA_TOKEN_FILE",
+            token_path.to_str().unwrap(),
+        ),
+    ];
+    let setup = jira::load_with(&policy, true, lookup(&entries));
+    assert_probe(
+        &jira::probes(&setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::JiraConnection,
+        Status::Failed,
+        "token_unreadable",
+    );
+
+    std::fs::write(&token_path, "valid-jira-token-123\n").unwrap();
+    assert_probe(
+        &jira::probes(&setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::JiraConnection,
+        Status::Ok,
+        "configured",
+    );
+    assert_probe(
+        &jira::probes(&setup, Scope::Workspace("other")).await[0],
+        ProbeId::JiraConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+async fn linear_probe_reports_configured_personal_api_key_unreadable_and_workspace_scope() {
+    let policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let mut approval = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    approval.approval_example = true;
+
+    let disabled = linear::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &linear::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::LinearConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let demo_setup = linear::load_with(
+        &demo,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &linear::probes(&demo_setup, Scope::Installation).await[0],
+        ProbeId::LinearConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let approval_setup = linear::load_with(
+        &approval,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &linear::probes(&approval_setup, Scope::Installation).await[0],
+        ProbeId::LinearConnection,
+        Status::Failed,
+        "approval_example",
+    );
+
+    let no_oidc = linear::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &linear::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::LinearConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let token_path = dir.path().join("linear-token");
+    let entries = [
+        ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
+        (
+            "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
+            token_path.to_str().unwrap(),
+        ),
+    ];
+    let setup = linear::load_with(&policy, true, lookup(&entries));
+    assert_probe(
+        &linear::probes(&setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::LinearConnection,
+        Status::Failed,
+        "token_unreadable",
+    );
+
+    std::fs::write(&token_path, "lin_api_rejected_rw_key\n").unwrap();
+    assert_probe(
+        &linear::probes(&setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::LinearConnection,
+        Status::Failed,
+        "personal_api_key_rejected",
+    );
+
+    std::fs::write(&token_path, "valid-linear-oauth-token-123\n").unwrap();
+    assert_probe(
+        &linear::probes(&setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::LinearConnection,
+        Status::Ok,
+        "configured",
+    );
+    assert_probe(
+        &linear::probes(&setup, Scope::Workspace("other")).await[0],
+        ProbeId::LinearConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // OAuth client_credentials mode: mutual exclusivity, missing halves, unreadable secret,
+    // configured probe without leaking secrets, and workspace scope isolation.
+    let secret_path = dir.path().join("linear-oauth-client-secret");
+    let both_modes = linear::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
+            (
+                "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
+                token_path.to_str().unwrap(),
+            ),
+            ("OPEN_COMPLIANCE_LINEAR_CLIENT_ID", "linear-client-1"),
+            (
+                "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
+                secret_path.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &linear::probes(&both_modes, Scope::Workspace("northwind")).await[0],
+        ProbeId::LinearConnection,
+        Status::Failed,
+        "multiple_auth_modes",
+    );
+
+    let creds_missing = linear::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
+        ]),
+    );
+    assert_probe(
+        &linear::probes(&creds_missing, Scope::Workspace("northwind")).await[0],
+        ProbeId::LinearConnection,
+        Status::Failed,
+        "credentials_missing",
+    );
+
+    let missing_client_id = linear::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
+            (
+                "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
+                secret_path.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &linear::probes(&missing_client_id, Scope::Workspace("northwind")).await[0],
+        ProbeId::LinearConnection,
+        Status::Failed,
+        "client_id_missing",
+    );
+
+    let missing_secret_file = linear::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_CLIENT_ID", "linear-client-1"),
+        ]),
+    );
+    assert_probe(
+        &linear::probes(&missing_secret_file, Scope::Workspace("northwind")).await[0],
+        ProbeId::LinearConnection,
+        Status::Failed,
+        "client_secret_file_missing",
+    );
+
+    let oauth_setup = linear::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_CLIENT_ID", "linear-client-1"),
+            (
+                "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
+                secret_path.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &linear::probes(&oauth_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::LinearConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+
+    let oauth_secret = "linear-live-probe-oauth-secret-sentinel";
+    std::fs::write(&secret_path, format!("{oauth_secret}\n")).unwrap();
+    let oauth_probe = &linear::probes(&oauth_setup, Scope::Workspace("northwind")).await[0];
+    assert_probe(
+        oauth_probe,
+        ProbeId::LinearConnection,
+        Status::Ok,
+        "oauth_configured",
+    );
+    assert!(
+        !serde_json::to_string(oauth_probe)
+            .unwrap()
+            .contains(oauth_secret)
+    );
+    assert_probe(
+        &linear::probes(&oauth_setup, Scope::Workspace("other")).await[0],
+        ProbeId::LinearConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+async fn snyk_probe_reports_configured_unreadable_refusals_and_workspace_scope() {
+    let policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let mut approval = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    approval.approval_example = true;
+
+    let disabled = snyk::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &snyk::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::SnykConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let demo_setup = snyk::load_with(
+        &demo,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_SNYK_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &snyk::probes(&demo_setup, Scope::Installation).await[0],
+        ProbeId::SnykConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    for shared_oidc in [true, false] {
+        let approval_setup = snyk::load_with(
+            &approval,
+            shared_oidc,
+            lookup(&[("OPEN_COMPLIANCE_SNYK_WORKSPACE", "northwind")]),
+        );
+        assert_probe(
+            &snyk::probes(&approval_setup, Scope::Installation).await[0],
+            ProbeId::SnykConnection,
+            Status::Failed,
+            "approval_example",
+        );
+    }
+
+    let no_oidc = snyk::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_SNYK_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &snyk::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::SnykConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let token_path = dir.path().join("snyk-token");
+    let bad_region = snyk::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_SNYK_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_SNYK_REGION", "SNYK-XX-99"),
+            (
+                "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE",
+                token_path.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &snyk::probes(&bad_region, Scope::Workspace("northwind")).await[0],
+        ProbeId::SnykConnection,
+        Status::Failed,
+        "region_invalid",
+    );
+    assert_probe(
+        &snyk::probes(&bad_region, Scope::Workspace("other")).await[0],
+        ProbeId::SnykConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let bad_org = snyk::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_SNYK_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_SNYK_REGION", "SNYK-US-01"),
+            (
+                "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE",
+                token_path.to_str().unwrap(),
+            ),
+            ("OPEN_COMPLIANCE_SNYK_ORG_ID", "not-a-uuid"),
+        ]),
+    );
+    assert_probe(
+        &snyk::probes(&bad_org, Scope::Workspace("northwind")).await[0],
+        ProbeId::SnykConnection,
+        Status::Failed,
+        "org_id_invalid",
+    );
+
+    let entries = [
+        ("OPEN_COMPLIANCE_SNYK_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_SNYK_REGION", "snyk-eu-01"),
+        (
+            "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE",
+            token_path.to_str().unwrap(),
+        ),
+        (
+            "OPEN_COMPLIANCE_SNYK_ORG_ID",
+            crate::snyk::test_support::ORG_NORTHWIND_ID,
+        ),
+    ];
+    let setup = snyk::load_with(&policy, true, lookup(&entries));
+    assert_probe(
+        &snyk::probes(&setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::SnykConnection,
+        Status::Failed,
+        "api_token_unreadable",
+    );
+
+    std::fs::write(&token_path, "valid-snyk-service-account-token\n").unwrap();
+    let ok_probe = snyk::probes(&setup, Scope::Workspace("northwind"))
+        .await
+        .remove(0);
+    assert_probe(&ok_probe, ProbeId::SnykConnection, Status::Ok, "configured");
+    assert!(
+        !serde_json::to_string(&ok_probe)
+            .unwrap()
+            .contains("valid-snyk-service-account-token")
+    );
+    assert_probe(
+        &snyk::probes(&setup, Scope::Workspace("other")).await[0],
+        ProbeId::SnykConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}

@@ -1,8 +1,8 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
+import { Heading } from "@astryxdesign/core/Heading";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -10,6 +10,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   type ReactNode,
@@ -17,8 +18,8 @@ import {
   type SyntheticEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { Actions } from "../layout/Actions";
 import "../ui.css";
+import { useFocusableScrollRegion } from "../useFocusableScrollRegion";
 import {
   getOverlayPortalContainer,
   OverlayPresenceReset,
@@ -26,6 +27,7 @@ import {
   useRetainedWhileOpen,
   type OverlayPresenceRegistry,
 } from "./OverlayPresence";
+import { OverlayFooterActions } from "./OverlayFooterActions";
 import { useDialogExitTransition } from "./useDialogExitTransition";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 
@@ -211,23 +213,25 @@ export function FormDialog({
     <LayoutFooter hasDivider>
       <VStack gap={2}>
         {retained.disabledReason && <Text type="supporting" role="status">{retained.disabledReason}</Text>}
-        <Actions align="end">
-          {hasCustomFooter ? retained.footer : (
-            <>
+        {hasCustomFooter ? (
+          <OverlayFooterActions>{retained.footer}</OverlayFooterActions>
+        ) : (
+          <OverlayFooterActions
+            cancelAction={
               <Button label={retained.cancelLabel} variant="ghost" isDisabled={isSubmitting || isClosing} onClick={() => close(false)} />
-              {retained.secondaryActions}
-              {retained.hasSubmit && retained.submitLabel && (
-                <Button
-                  type="submit"
-                  label={retained.submitLabel}
-                  variant={retained.submitVariant}
-                  isLoading={isSubmitting}
-                  isDisabled={blocked || isClosing}
-                />
-              )}
-            </>
-          )}
-        </Actions>
+            }
+            secondaryActions={retained.secondaryActions}
+            primaryAction={retained.hasSubmit && retained.submitLabel ? (
+              <Button
+                type="submit"
+                label={retained.submitLabel}
+                variant={retained.submitVariant}
+                isLoading={isSubmitting}
+                isDisabled={blocked || isClosing}
+              />
+            ) : undefined}
+          />
+        )}
       </VStack>
     </LayoutFooter>
   );
@@ -263,6 +267,8 @@ export function FormDialog({
   );
 }
 
+const ALERT_DIALOG_WIDTH = 400;
+
 export type ConfirmDialogProps = {
   isOpen?: boolean;
   onClose: () => void;
@@ -273,7 +279,7 @@ export type ConfirmDialogProps = {
   actionVariant?: "primary" | "destructive";
   cancelLabel?: string;
   isBusy?: boolean;
-  /** Optional error message prepended to the description when a confirm action fails. */
+  /** Optional error message displayed in an error Banner above the actions when a confirm action fails. */
   error?: string;
   /** Fallback element to receive focus when closing if the opener is gone or came from a transient menu. */
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
@@ -281,8 +287,9 @@ export type ConfirmDialogProps = {
 };
 
 /**
- * Confirmation dialog wrapping Astryx `AlertDialog` (LAYOUT-SPEC §2 and §3, DESIGN 1.8).
- * Destructive and hard-to-undo actions confirm through this wrapper only.
+ * Confirmation dialog built on Astryx `Dialog` (`role="alertdialog"`, `purpose="form"`, width 400;
+ * LAYOUT-SPEC §2 and §3, DESIGN 1.8 & Pattern 11). Destructive and hard-to-undo actions confirm
+ * through this wrapper only, keeping the dialog open with an error `Banner` above the actions on failure.
  */
 export function ConfirmDialog({
   isOpen = true,
@@ -297,6 +304,8 @@ export function ConfirmDialog({
   returnFocusFallbackRef,
   onConfirm,
 }: ConfirmDialogProps) {
+  const titleId = useId();
+  const descriptionId = useId();
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const { renderedOpen, isClosing, setDialogNode } = useManagedDialog(
     effectiveOpen,
@@ -310,19 +319,57 @@ export function ConfirmDialog({
     renderedOpen,
   );
 
+  const cancelButton = (
+    <Button
+      label={retained.cancelLabel}
+      variant="ghost"
+      isDisabled={isBusy || isClosing}
+      data-autofocus=""
+      onClick={() => { if (!isBusy && !isClosing) onClose(); }}
+    />
+  );
+  const actionButton = (
+    <Button
+      label={retained.actionLabel}
+      variant={retained.actionVariant ?? "destructive"}
+      isLoading={isBusy}
+      isDisabled={isClosing}
+      onClick={() => { if (!isBusy && !isClosing) onConfirm(); }}
+    />
+  );
+
   const alertNode = (
-    <AlertDialog
+    <Dialog
       ref={setDialogNode}
       isOpen={effectiveOpen}
       onOpenChange={(open) => { if (!open && !isBusy && !isClosing) onClose(); }}
-      title={retained.title}
-      description={retained.error ? `${retained.error} ${retained.description}` : retained.description}
-      actionLabel={retained.actionLabel}
-      actionVariant={retained.actionVariant}
-      cancelLabel={retained.cancelLabel}
-      isActionLoading={isBusy}
-      onAction={() => { if (!isClosing) onConfirm(); }}
-    />
+      width={ALERT_DIALOG_WIDTH}
+      purpose="form"
+      role="alertdialog"
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
+    >
+      {renderedOpen ? (
+        <OverlayPresenceReset>
+          <Layout
+            content={(
+              <LayoutContent>
+                <VStack gap={3}>
+                  <Heading level={2} id={titleId}>{retained.title}</Heading>
+                  <Text id={descriptionId} color="secondary">{retained.description}</Text>
+                  {retained.error && <Banner status="error" role="alert" title={retained.error} />}
+                </VStack>
+              </LayoutContent>
+            )}
+            footer={(
+              <LayoutFooter>
+                <OverlayFooterActions cancelAction={cancelButton} primaryAction={actionButton} />
+              </LayoutFooter>
+            )}
+          />
+        </OverlayPresenceReset>
+      ) : null}
+    </Dialog>
   );
 
   const portalTarget = getOverlayPortalContainer();
@@ -450,6 +497,7 @@ export function InfoDialog({
     presence,
     returnFocusFallbackRef,
   );
+  const { setScrollEl, setBodyEl } = useFocusableScrollRegion(effectiveOpen);
 
   const retained = useRetainedWhileOpen(
     effectiveOpen,
@@ -473,15 +521,15 @@ export function InfoDialog({
               />
             )}
             content={(
-              <LayoutContent>
-                <VStack gap={4}>{retained.children}</VStack>
+              <LayoutContent ref={setScrollEl} className="oc-scroll-region">
+                <VStack ref={setBodyEl} gap={4}>{retained.children}</VStack>
               </LayoutContent>
             )}
             footer={(
               <LayoutFooter hasDivider>
-                <Actions align="end">
+                <OverlayFooterActions>
                   {retained.footer ?? <Button label={retained.closeLabel} variant="secondary" isDisabled={isClosing} onClick={() => close(false)} />}
-                </Actions>
+                </OverlayFooterActions>
               </LayoutFooter>
             )}
           />

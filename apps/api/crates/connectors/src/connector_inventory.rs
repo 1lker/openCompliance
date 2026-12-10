@@ -145,6 +145,54 @@ pub async fn connected_since(
     Ok(connected_fence(connection, workspace, provider).await? == ConnectedFence::Connected(fence))
 }
 
+/// Acquires a transaction-scoped advisory lock for `(workspace, provider)` so a first-ever
+/// disconnect (before any `connector_inventory` row exists to lock `FOR SHARE` / `FOR UPDATE`)
+/// serializes cleanly with in-flight connector run commits and claims.
+///
+/// Callers must acquire this lock before locking `connector_inventory`, connector schedule rows,
+/// or run/finding tables so lock order stays strictly acyclic.
+pub async fn lock_provider(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended(
+             jsonb_build_array('connector-disconnect'::text, $1::text, $2::text)::text,
+             0
+         ))",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// Serializes with a concurrent first-ever disconnect via [`lock_provider`], then checks whether
+/// `provider` is connected for `workspace` and captures its `updated_at` change fence.
+pub async fn lock_connected_fence(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<ConnectedFence, sqlx::Error> {
+    lock_provider(&mut *connection, workspace, provider).await?;
+    connected_fence(connection, workspace, provider).await
+}
+
+/// Serializes with a concurrent first-ever disconnect via [`lock_provider`], then verifies that
+/// `provider` is still connected for `workspace` and its inventory row's `updated_at` still
+/// equals `fence` captured at claim time.
+pub async fn lock_connected_since(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    fence: Option<DateTime<Utc>>,
+) -> Result<bool, sqlx::Error> {
+    lock_provider(&mut *connection, workspace, provider).await?;
+    connected_since(connection, workspace, provider, fence).await
+}
+
 async fn disconnected(
     connection: &mut PgConnection,
     workspace: &str,

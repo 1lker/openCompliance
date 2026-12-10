@@ -367,10 +367,14 @@ test("a refusal after an entry is retired on its first day says it was in scope 
   // operator then retires it on its first day, and the refusal is what the register answers once that has happened.
   let retiredOn: string | null = null;
   const periods = () => [{ inScopeFrom: firstDay, retiredOn }];
+  const reads: string[] = [];
   const offered: boolean[] = [];
   await page.route("**/api/program/scope*", (route) => {
     const url = new URL(route.request().url());
-    const listed = holdsADay(periods(), url.searchParams.get("periodFrom")!, url.searchParams.get("periodUntil")!);
+    reads.push(url.search);
+    const from = url.searchParams.get("periodFrom");
+    const until = url.searchParams.get("periodUntil");
+    const listed = from !== null && until !== null ? holdsADay(periods(), from, until) : retiredOn === null;
     const current = { ...entry, retiredOn, status: retiredOn === null ? "active" : "retired" };
     return route.fulfill({ json: { access, nextBefore: null, entries: listed ? [current] : [] } });
   });
@@ -408,6 +412,7 @@ test("a refusal after an entry is retired on its first day says it was in scope 
   await expect(scopeSection).not.toContainText(/Never in scope/);
   await expect(scopeSection).not.toContainText(/9 Feb 2026/);
   expect(offered).toEqual([false]);
+  expect(reads).toContain(`?${new URLSearchParams({ periodFrom: "2026-01-01", periodUntil: "2026-07-01" })}`);
 });
 
 test("the picker describes a re-entered entry by its latest period without calling the entry never in scope", async ({ page }) => {
@@ -415,16 +420,17 @@ test("the picker describes a re-entered entry by its latest period without calli
   await mockOperatorWorld(page, world);
   const access = { workspaceId: "northwind", memberId: "ilker-yoru", role: "operator" };
   // The register lists the latest period (re-entered 1 Jun 2026 and retired the same day); an earlier period held all of 2025.
-  const entry = { ...scopeRegisterEntry({ id: "24", name: "Billing service", description: "Invoicing", inScopeFrom: "2026-06-01" }), status: "retired", retiredOn: "2026-06-01" };
+  const entry = { ...scopeRegisterEntry({ id: "24", name: "Billing service", description: "Invoicing", inScopeFrom: "2026-06-01" }), status: "retired", retiredOn: "2026-06-01" as string | null };
   const periods = [{ inScopeFrom: "2025-01-01", retiredOn: "2026-01-01" }, { inScopeFrom: "2026-06-01", retiredOn: "2026-06-01" }];
   const reads: string[] = [];
-  // An entry is offered when one of its periods held a day of the audit period.
+  // An entry is offered when one of its periods held a day of the audit period, or when active on an undated read.
   await page.route("**/api/program/scope*", (route) => {
     const url = new URL(route.request().url());
     reads.push(url.search);
-    const from = url.searchParams.get("periodFrom")!;
-    const until = url.searchParams.get("periodUntil")!;
-    return route.fulfill({ json: { access, nextBefore: null, entries: holdsADay(periods, from, until) ? [entry] : [] } });
+    const from = url.searchParams.get("periodFrom");
+    const until = url.searchParams.get("periodUntil");
+    const listed = from !== null && until !== null ? holdsADay(periods, from, until) : entry.retiredOn === null;
+    return route.fulfill({ json: { access, nextBefore: null, entries: listed ? [entry] : [] } });
   });
   await page.goto("/?view=engagements");
 

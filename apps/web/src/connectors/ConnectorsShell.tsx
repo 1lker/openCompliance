@@ -68,6 +68,7 @@ const PROVIDER_VIEW = {
   deel: "deel",
   jira: "jira",
   linear: "linear",
+  snyk: "snyk",
 } as const satisfies Record<ConnectorProvider, WorkspaceView>;
 
 export type ConnectorProviderView = (typeof PROVIDER_VIEW)[ConnectorProvider];
@@ -120,7 +121,7 @@ export function firstAllowedConnectorsAreaHref(access: WorkspaceAccess | undefin
 }
 
 /**
- * Area host for Connectors, Connector coverage, Prowler scans, and all 35 individual connector screens.
+ * Area host for Connectors, Connector coverage, Prowler scans, and all 36 individual connector screens.
  * - Full operator mode (non-demo, allowed to read `connectors`): renders the Connectors inner sidebar
  *   ("All connectors" + connected connectors in `providerDisplay` order, always including the active
  *   connector page during setup) and supplies area tabs & Evidence-down breadcrumbs via `PageHostProvider`.

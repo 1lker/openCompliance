@@ -28,7 +28,7 @@ pub enum ViewerScope<'a> {
     Participant(&'a str),
 }
 
-pub fn viewer_scope(member: &Member) -> ViewerScope<'_> {
+pub(crate) fn viewer_scope(member: &Member) -> ViewerScope<'_> {
     if member.reach(Capability::ProgramManagement).is_some() {
         ViewerScope::Workspace
     } else if let Some(reviewer) = member.reviewer_scope() {
@@ -40,7 +40,7 @@ pub fn viewer_scope(member: &Member) -> ViewerScope<'_> {
 
 /// SQL predicate matching whether change record `c` is sampled in an open audit engagement
 /// assigned to the reviewer bound at `param` (mirrors `audit_engagement::team_open!`).
-pub fn reviewer_sampled_sql(param: &str) -> String {
+pub(crate) fn reviewer_sampled_sql(param: &str) -> String {
     format!(
         "EXISTS (
             SELECT 1
@@ -66,7 +66,7 @@ pub fn reviewer_sampled_sql(param: &str) -> String {
 /// reviewer bound at `reviewer_param`: the exact `(document_id, document_version)` is actively
 /// selected (not withdrawn) in an open audit engagement that both has that reviewer on its active
 /// team and has sampled the change record, and (when restricted) has an active redacted derivative.
-pub fn reviewer_document_visible_sql(ev_alias: &str, reviewer_param: &str) -> String {
+pub(crate) fn reviewer_document_visible_sql(ev_alias: &str, reviewer_param: &str) -> String {
     format!(
         "EXISTS (
             SELECT 1
@@ -185,7 +185,7 @@ const CHANGE_SELECT_SUFFIX: &str = " AS evidence_document_count,
 
 /// Builds the change-record `SELECT ... FROM ...` clause with `evidence_document_count` filtered to
 /// the caller's visibility scope (`reviewer_param` is used only for `ViewerScope::Reviewer`).
-pub fn change_select_sql(scope: ViewerScope<'_>, reviewer_param: &str) -> String {
+pub(crate) fn change_select_sql(scope: ViewerScope<'_>, reviewer_param: &str) -> String {
     let count_sql = match scope {
         ViewerScope::Workspace => "(SELECT count(*) FROM change_record_evidence_documents ev
              WHERE (ev.workspace_id, ev.change_id) = (c.workspace_id, c.id))"
@@ -250,7 +250,7 @@ pub struct LockedChangeForEdit {
     pub checklist_steps: Vec<bool>,
 }
 
-pub async fn fetch_change(
+pub(crate) async fn fetch_change(
     connection: &mut PgConnection,
     workspace_id: &str,
     change_id: i64,
@@ -264,7 +264,7 @@ pub async fn fetch_change(
         .map_err(database_unavailable)
 }
 
-pub async fn fetch_change_for_member(
+pub(crate) async fn fetch_change_for_member(
     connection: &mut PgConnection,
     member: &Member,
     change_id: i64,
@@ -308,7 +308,7 @@ pub async fn fetch_change_for_member(
     Ok(record)
 }
 
-pub async fn lock_change_workspace(
+pub(crate) async fn lock_change_workspace(
     connection: &mut PgConnection,
     workspace_id: &str,
     change_id: i64,
@@ -327,7 +327,7 @@ pub async fn lock_change_workspace(
     .ok_or_else(not_found)
 }
 
-pub async fn lock_change_for_member(
+pub(crate) async fn lock_change_for_member(
     connection: &mut PgConnection,
     member: &Member,
     change_id: i64,
@@ -361,7 +361,7 @@ pub async fn lock_change_for_member(
     row.ok_or_else(not_found)
 }
 
-pub async fn lock_change_for_edit(
+pub(crate) async fn lock_change_for_edit(
     connection: &mut PgConnection,
     member: &Member,
     change_id: i64,
@@ -400,7 +400,7 @@ pub async fn lock_change_for_edit(
     row.ok_or_else(not_found)
 }
 
-pub async fn fetch_evidence_documents(
+pub(crate) async fn fetch_evidence_documents(
     connection: &mut PgConnection,
     member: &Member,
     change_id: i64,
@@ -491,7 +491,7 @@ pub async fn fetch_evidence_documents(
     Ok(docs)
 }
 
-pub async fn fetch_history_page(
+pub(crate) async fn fetch_history_page(
     connection: &mut PgConnection,
     workspace_id: &str,
     change_id: i64,
@@ -533,7 +533,7 @@ pub async fn fetch_history_page(
     Ok((events, next_before))
 }
 
-pub async fn read_workspace_settings(
+pub(crate) async fn read_workspace_settings(
     connection: &mut PgConnection,
     workspace_id: &str,
     viewer_role: access::Role,
@@ -561,7 +561,7 @@ pub async fn read_workspace_settings(
     Ok(settings)
 }
 
-pub async fn read_emergency_window_hours(
+pub(crate) async fn read_emergency_window_hours(
     connection: &mut PgConnection,
     workspace_id: &str,
 ) -> Result<Option<i32>, AppError> {
@@ -574,7 +574,7 @@ pub async fn read_emergency_window_hours(
     .map_err(database_unavailable)
 }
 
-pub async fn require_system_in_workspace(
+pub(crate) async fn require_system_in_workspace(
     connection: &mut PgConnection,
     workspace_id: &str,
     system_scope_entry_id: Option<i64>,
@@ -602,7 +602,7 @@ pub async fn require_system_in_workspace(
 /// Resolves each evidence document ID to its latest version in the workspace, locking the target
 /// versions `FOR SHARE`, refusing tombstoned versions with `409 evidence_tombstoned`, and refusing
 /// any missing or cross-workspace document with `422 unknown_evidence_document`.
-pub async fn resolve_evidence_documents(
+pub(crate) async fn resolve_evidence_documents(
     connection: &mut PgConnection,
     workspace_id: &str,
     document_ids: &[i64],
@@ -651,7 +651,7 @@ pub async fn resolve_evidence_documents(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub async fn append_history(
+pub(crate) async fn append_history(
     connection: &mut PgConnection,
     workspace_id: &str,
     change_id: i64,
@@ -687,7 +687,7 @@ pub async fn append_history(
 /// Checks whether `(workspace, change, actor, request_id)` was already recorded on this change.
 /// Returns `Ok(true)` if the exact same request digest was already applied, `Err(409 request_id_reused)`
 /// if the same request ID was sent with a different payload/action, or `Ok(false)` if new.
-pub async fn check_transition_replay(
+pub(crate) async fn check_transition_replay(
     connection: &mut PgConnection,
     workspace_id: &str,
     change_id: i64,
@@ -729,7 +729,7 @@ pub async fn record_activity(
     Ok(())
 }
 
-pub async fn record_api_token_activity(
+pub(crate) async fn record_api_token_activity(
     connection: &mut PgConnection,
     workspace_id: &str,
     creator_member_id: &str,
@@ -748,18 +748,18 @@ pub async fn record_api_token_activity(
     Ok(())
 }
 
-pub fn parse_path_change_id(raw: &str) -> Result<i64, AppError> {
+pub(crate) fn parse_path_change_id(raw: &str) -> Result<i64, AppError> {
     parse_positive_id(raw).ok_or_else(not_found)
 }
 
-pub fn parse_cursor_id(raw: &str) -> Result<i64, AppError> {
+pub(crate) fn parse_cursor_id(raw: &str) -> Result<i64, AppError> {
     positive_id(raw)
 }
 
-pub fn self_approval_refused() -> AppError {
+pub(crate) fn self_approval_refused() -> AppError {
     forbidden(ErrorCode::SelfApprovalNotAllowed)
 }
 
-pub fn self_rejection_refused() -> AppError {
+pub(crate) fn self_rejection_refused() -> AppError {
     forbidden(ErrorCode::SelfRejectionNotAllowed)
 }

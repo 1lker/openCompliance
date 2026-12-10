@@ -8,6 +8,10 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_connectors::vulnerability_primitives::{
+    closure_timeliness, compute_checked_due_date, format_human_date,
+};
+use open_compliance_core::canonical_json::sha256_hex;
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 
@@ -26,9 +30,9 @@ use super::{
         PreviewVulnerabilityImport, SeverityScale, VulnerabilityImportApplySummary,
         VulnerabilityImportMissingItem, VulnerabilityImportPreview, VulnerabilityImportPreviewRow,
         VulnerabilityImportPreviewSummary, VulnerabilityImportResult, VulnerabilityImportSource,
-        VulnerabilityPolicy, VulnerabilitySeverity, compute_due_date, format_human_date,
-        normalize_cvss_score, normalize_cvss_vector, normalize_description, normalize_external_key,
-        normalize_references, normalize_scanner_name, normalize_title, valid_day,
+        VulnerabilityPolicy, VulnerabilitySeverity, normalize_cvss_score, normalize_cvss_vector,
+        normalize_description, normalize_external_key, normalize_references,
+        normalize_scanner_name, normalize_title, valid_day,
     },
 };
 use crate::{
@@ -175,16 +179,6 @@ pub(crate) fn parse_csv(input: &str) -> Result<Vec<Vec<String>>, ErrorCode> {
     // Drop completely empty trailing/blank lines.
     rows.retain(|cells| !cells.iter().all(|cell| cell.trim().is_empty()));
     Ok(rows)
-}
-
-fn sha256_hex(data: &[u8]) -> String {
-    let digest: [u8; 32] = Sha256::digest(data).into();
-    let mut hex = String::with_capacity(64);
-    for byte in digest {
-        use std::fmt::Write as _;
-        let _ = write!(hex, "{byte:02x}");
-    }
-    hex
 }
 
 fn derive_external_key(
@@ -741,7 +735,8 @@ async fn build_import_plan(
                 planned_rows.push(PlannedRow::Unchanged);
             }
         } else {
-            let due_date = compute_due_date(found_at, policy_days)?;
+            let due_date = compute_checked_due_date(found_at, policy_days)
+                .ok_or_else(|| invalid_code(ErrorCode::InvalidDueDate))?;
             let severity_scale = explicit_severity_scale.unwrap_or(policy.default_severity_scale);
             checked_inc(&mut new_count)?;
             preview_rows.push(VulnerabilityImportPreviewRow {
@@ -1159,12 +1154,9 @@ pub async fn apply(
             if locked.status != "open" && locked.status != "in_progress" {
                 continue;
             }
-            let closed_timeliness = if locked.ever_closed_late || today > locked.due_date {
-                "late"
-            } else {
-                "on_time"
-            };
-            let ever_closed_late = locked.ever_closed_late || closed_timeliness == "late";
+            let (timeliness, ever_closed_late) =
+                closure_timeliness(locked.ever_closed_late, today, locked.due_date);
+            let closed_timeliness = timeliness.as_str();
             let note = format!(
                 "Not reported in complete scan '{}' (import #{batch_id}).",
                 plan.scanner_name

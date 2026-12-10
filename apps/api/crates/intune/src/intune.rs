@@ -36,7 +36,7 @@ use self::{
 };
 use crate::{
     access,
-    config::setting,
+    config::{invalid_setting, setting},
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
@@ -101,10 +101,6 @@ impl fmt::Debug for Config {
     }
 }
 
-fn invalid(key: &str, problem: &str) -> io::Error {
-    io::Error::other(format!("{key} {problem}"))
-}
-
 impl Config {
     pub fn workspace(&self) -> &str {
         &self.workspace
@@ -153,16 +149,18 @@ impl Config {
         }
         let workspace = read(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
-            .ok_or_else(|| invalid(WORKSPACE, "must name the workspace that owns the connector"))?;
+            .ok_or_else(|| {
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
+            })?;
         let tenant_id = read(TENANT_ID)
             .map(|tenant| tenant.trim().to_ascii_lowercase())
             .filter(|tenant| valid_guid(tenant))
-            .ok_or_else(|| invalid(TENANT_ID, "must be the tenant ID, a GUID"))?;
+            .ok_or_else(|| invalid_setting(TENANT_ID, "must be the tenant ID, a GUID"))?;
         let client_id = read(CLIENT_ID)
             .map(|client| client.trim().to_ascii_lowercase())
             .filter(|client| valid_guid(client))
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     CLIENT_ID,
                     "must be the application (client) ID of the app registration, a GUID",
                 )
@@ -171,11 +169,11 @@ impl Config {
             let trimmed = value.trim();
             (!trimmed.is_empty())
                 .then(|| PathBuf::from(trimmed))
-                .ok_or_else(|| invalid(key, "must name a file on the server"))
+                .ok_or_else(|| invalid_setting(key, "must name a file on the server"))
         };
         let credentials = match (read(CLIENT_SECRET_FILE), read(CLIENT_CERTIFICATE_FILE)) {
             (Some(_), Some(_)) => {
-                return Err(invalid(
+                return Err(invalid_setting(
                     CLIENT_SECRET_FILE,
                     "and OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE are both set; set only one",
                 ));
@@ -189,7 +187,7 @@ impl Config {
                 file: file(CLIENT_CERTIFICATE_FILE, certificate)?,
             },
             (None, None) => {
-                return Err(invalid(
+                return Err(invalid_setting(
                     CLIENT_SECRET_FILE,
                     "or OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE must name the app's credential file",
                 ));

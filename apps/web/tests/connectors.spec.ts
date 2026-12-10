@@ -938,6 +938,7 @@ test("a link straight to each connector page still opens it", async ({ page }) =
     ["/deel", "Deel"],
     ["/jira", "Jira Cloud"],
     ["/linear", "Linear"],
+    ["/snyk", "Snyk"],
   ];
   for (const [path, title] of pages) {
     await page.goto(path, { waitUntil: "domcontentloaded" });
@@ -1356,7 +1357,7 @@ test("Heroku, Render, DigitalOcean and MongoDB Atlas are listed from the invento
   await expectAccessible(page);
 });
 
-test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password, PagerDuty, BambooHR, Deel, Jira Cloud and Linear are listed from the inventory with links, targets, secret references and disconnect/reconnect actions", async ({ page }) => {
+test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password, PagerDuty, BambooHR, Deel, Jira Cloud, Linear and Snyk are listed from the inventory with links, targets, secret references and disconnect/reconnect actions", async ({ page }) => {
   let datadogOwnReads = 0;
   await page.route(/\/api\/connectors\/datadog$/, (route) => {
     datadogOwnReads += 1;
@@ -1416,7 +1417,13 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Pa
     resources: ["northwind-eng"],
     secretReference: { source: "file", reference: "/run/secrets/linear_token" },
   };
-  await openInventory(page, [github, falcon, defender, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear]);
+  const snyk: Connector = {
+    ...intune,
+    provider: "snyk",
+    resources: ["SNYK-US-01:11111111-2222-4333-8444-555555555501"],
+    secretReference: { source: "setting", reference: "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE" },
+  };
+  await openInventory(page, [github, falcon, defender, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk]);
 
   const cases = [
     { label: "CrowdStrike Falcon", href: "/crowdstrike-falcon", resourceText: "1 tenant", secretFile: "…/crowdstrike_falcon_client_secret" },
@@ -1429,6 +1436,7 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Pa
     { label: "Deel", href: "/deel", resourceText: "Organization", secretFile: "…/deel_token" },
     { label: "Jira Cloud", href: "/jira", resourceText: "1 site", secretFile: "…/jira_token" },
     { label: "Linear", href: "/linear", resourceText: "1 workspace", secretFile: "…/linear_token" },
+    { label: "Snyk", href: "/snyk", resourceText: "1 organization", secretFile: "Setting OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE" },
   ] as const;
 
   for (const item of cases) {
@@ -1447,11 +1455,15 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Pa
   expect(datadogOwnReads).toBe(0);
 
   const posted: string[] = [];
-  const byProvider: Record<string, Connector> = { crowdstrike_falcon: falcon, pagerduty };
-  await page.route(/\/api\/connectors\/inventory\/(crowdstrike_falcon|pagerduty)\/(disconnect|reconnect)$/, (route) => {
+  const byProvider: Record<string, Connector> = { crowdstrike_falcon: falcon, pagerduty, snyk };
+  await page.route(/\/api\/connectors\/inventory\/(crowdstrike_falcon|pagerduty|snyk)\/(disconnect|reconnect)$/, (route) => {
     const path = new URL(route.request().url()).pathname;
     posted.push(path);
-    const providerKey = path.includes("/pagerduty/") ? "pagerduty" : "crowdstrike_falcon";
+    const providerKey = path.includes("/pagerduty/")
+      ? "pagerduty"
+      : path.includes("/snyk/")
+        ? "snyk"
+        : "crowdstrike_falcon";
     const base = byProvider[providerKey]!;
     const updated: Connector = path.endsWith("/disconnect")
       ? {
@@ -1464,6 +1476,7 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Pa
   for (const target of [
     { label: "CrowdStrike Falcon", provider: "crowdstrike_falcon" },
     { label: "PagerDuty", provider: "pagerduty" },
+    { label: "Snyk", provider: "snyk" },
   ] as const) {
     await openMenu(page, target.label);
     await page.getByRole("menuitem", { name: "Disconnect" }).click();
@@ -1482,6 +1495,8 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Pa
     "/api/connectors/inventory/crowdstrike_falcon/reconnect",
     "/api/connectors/inventory/pagerduty/disconnect",
     "/api/connectors/inventory/pagerduty/reconnect",
+    "/api/connectors/inventory/snyk/disconnect",
+    "/api/connectors/inventory/snyk/reconnect",
   ]);
   await expect(statusOf(page, "CrowdStrike Falcon")).toHaveAttribute("data-status-form", "on");
   expect(datadogOwnReads).toBe(0);

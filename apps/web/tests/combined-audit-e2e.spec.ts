@@ -267,9 +267,11 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     // 7. Operator exports handoff and revokes engagement -> Auditor loses access (`404`)
     await opPage.getByRole("button", { name: "Export handoff", exact: true }).click();
     const exportPanel = opPage.getByRole("dialog", { name: "Export handoff package", exact: true });
+    const exportButton = exportPanel.getByRole("button", { name: "Export package", exact: true });
+    await expect(exportButton).toBeEnabled();
     const [download] = await Promise.all([
       opPage.waitForEvent("download"),
-      exportPanel.getByRole("button", { name: "Export package", exact: true }).click(),
+      exportButton.click(),
     ]);
     expect(download.suggestedFilename()).toBe("open-compliance-audit-handoff.zip");
     // The package stores its files uncompressed, so the engagement ID is readable in its bytes.

@@ -9,7 +9,6 @@ use axum::{
     http::{Method, Request, StatusCode, header},
 };
 use serde_json::{Value, json};
-use sha2::{Digest as _, Sha256};
 use sqlx::{PgPool, migrate::Migrator, postgres::PgPoolOptions};
 use tower::ServiceExt;
 
@@ -468,6 +467,9 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/linear"),
         (Method::POST, "/api/connectors/linear/runs"),
         (Method::POST, "/api/connectors/linear/schedule"),
+        (Method::GET, "/api/connectors/snyk"),
+        (Method::POST, "/api/connectors/snyk/runs"),
+        (Method::POST, "/api/connectors/snyk/schedule"),
         (Method::GET, "/api/members"),
         (Method::POST, "/api/members"),
         (Method::GET, "/api/audit-engagements"),
@@ -955,6 +957,7 @@ const BAMBOOHR: &str = "/api/connectors/bamboohr";
 const DEEL: &str = "/api/connectors/deel";
 const JIRA: &str = "/api/connectors/jira";
 const LINEAR: &str = "/api/connectors/linear";
+const SNYK: &str = "/api/connectors/snyk";
 const REVIEWS: &str = "/api/controls/1/reviews";
 const POLICIES: &str = "/api/program/policies";
 const POLICY_REVIEW: &str = "/api/program/policies/1/revisions/1/review";
@@ -983,7 +986,7 @@ const API_TOKENS: &str = "/api/api-tokens";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 160] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 163] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1216,6 +1219,10 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 160] = [
     (Preset::Administrator, "GET", LINEAR, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", LINEAR, Pinned::Refused),
     (Preset::Contributor, "GET", LINEAR, Pinned::Refused),
+    // And Snyk.
+    (Preset::Administrator, "GET", SNYK, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", SNYK, Pinned::Refused),
+    (Preset::Contributor, "GET", SNYK, Pinned::Refused),
     // A control's reviews are read with the control: by whoever reads controls.
     (Preset::Administrator, "GET", REVIEWS, Pinned::Refused),
     (Preset::ControlOwner, "GET", REVIEWS, Pinned::Admitted),
@@ -1754,7 +1761,7 @@ async fn a_contributor_reads_their_task_uploads_its_fix_document_and_records_the
 
     // The fix document is uploaded to the task and named in the fix.
     let bytes = b"%PDF-1.7 synthetic branch protection settings export";
-    let sha256 = format!("sha256:{:x}", Sha256::digest(bytes));
+    let sha256 = open_compliance_core::canonical_json::sha256_prefixed(bytes);
     let upload = |task: &str, request: &str| {
         format!(
             "/api/remediations/{task}/documents?workspaceId={workspace}&memberId=cara\

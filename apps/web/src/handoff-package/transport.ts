@@ -1,12 +1,21 @@
 import type { WorkspaceAccess } from "../api";
+import { isMember, isRestrictedExportClass } from "../audit-engagements/helpers";
 import { fetchJson, parseErrorResponse } from "../audit-engagements/transport";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
 import { isPersonOf } from "../people/personRecord";
-import { isRecord, isTimestamp } from "../shared/decoders";
+import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
 
 export type HandoffExport = components["schemas"]["HandoffExport"];
 export type HandoffExports = Pick<components["schemas"]["HandoffExports"], "signingConfigured" | "signingFingerprint" | "exports" | "nextAfter">;
+export type HandoffPreviewSections = components["schemas"]["HandoffPreviewSections"];
+export type HandoffPreviewOmitted = components["schemas"]["HandoffPreviewOmitted"];
+export type HandoffPreviewBlocking = components["schemas"]["HandoffPreviewBlocking"];
+export type HandoffPreviewResponse = components["schemas"]["HandoffPreview"];
+export type HandoffPreview = Pick<
+  HandoffPreviewResponse,
+  "restrictedExportClasses" | "sections" | "redacted" | "omitted" | "blocking"
+>;
 export type SigningKey = components["schemas"]["SigningKey"];
 export type SigningKeys = Pick<components["schemas"]["SigningKeys"], "configured" | "keys" | "nextAfter">;
 export type EngagementStateAtExport = "completed" | "revoked" | "open";
@@ -33,6 +42,109 @@ function isKey(value: unknown): value is SigningKey {
 }
 
 const exportsPath = (engagementId: string) => `/api/audit-engagements/${encodeURIComponent(engagementId)}/exports`;
+const exportPreviewPath = (engagementId: string) => `/api/audit-engagements/${encodeURIComponent(engagementId)}/export-preview`;
+
+function decodePreviewSections(value: unknown): HandoffPreviewSections | null {
+  if (!isRecord(value)) return null;
+  if (
+    !isNonNegativeSafeInteger(value.checks)
+    || !isNonNegativeSafeInteger(value.reports)
+    || !isNonNegativeSafeInteger(value.documentVersions)
+    || !isNonNegativeSafeInteger(value.manualEvidence)
+    || !isNonNegativeSafeInteger(value.prowlerEvidence)
+    || !isNonNegativeSafeInteger(value.policies)
+    || !isNonNegativeSafeInteger(value.policyRosters)
+    || !isNonNegativeSafeInteger(value.risks)
+    || !isNonNegativeSafeInteger(value.riskSnapshots)
+    || !isNonNegativeSafeInteger(value.iso27001Soa)
+    || !isNonNegativeSafeInteger(value.applicabilityStatement)
+    || !isNonNegativeSafeInteger(value.githubWindowSample)
+    || !isNonNegativeSafeInteger(value.githubRepositories)
+    || !isNonNegativeSafeInteger(value.internalAudits)
+    || !isNonNegativeSafeInteger(value.managementReviews)
+    || !isNonNegativeSafeInteger(value.nonconformities)
+    || !isNonNegativeSafeInteger(value.scopeEntries)
+    || !isNonNegativeSafeInteger(value.feedback)
+    || !isNonNegativeSafeInteger(value.auditTeam)
+  ) {
+    return null;
+  }
+  return {
+    checks: value.checks,
+    reports: value.reports,
+    documentVersions: value.documentVersions,
+    manualEvidence: value.manualEvidence,
+    prowlerEvidence: value.prowlerEvidence,
+    policies: value.policies,
+    policyRosters: value.policyRosters,
+    risks: value.risks,
+    riskSnapshots: value.riskSnapshots,
+    iso27001Soa: value.iso27001Soa,
+    applicabilityStatement: value.applicabilityStatement,
+    githubWindowSample: value.githubWindowSample,
+    githubRepositories: value.githubRepositories,
+    internalAudits: value.internalAudits,
+    managementReviews: value.managementReviews,
+    nonconformities: value.nonconformities,
+    scopeEntries: value.scopeEntries,
+    feedback: value.feedback,
+    auditTeam: value.auditTeam,
+  };
+}
+
+function decodePreviewOmitted(value: unknown): HandoffPreviewOmitted | null {
+  if (
+    !isRecord(value)
+    || !isNonNegativeSafeInteger(value.withdrawn)
+    || !isNonNegativeSafeInteger(value.tombstoned)
+  ) {
+    return null;
+  }
+  return {
+    withdrawn: value.withdrawn,
+    tombstoned: value.tombstoned,
+  };
+}
+
+function decodePreviewBlocking(value: unknown): HandoffPreviewBlocking | null {
+  if (!isRecord(value) || !isNonNegativeSafeInteger(value.awaitingRedaction)) {
+    return null;
+  }
+  return { awaitingRedaction: value.awaitingRedaction };
+}
+
+/** Read-only preview of what `POST /api/audit-engagements/{id}/export` includes, omits, or blocks on. */
+export async function loadHandoffPreview(
+  engagementId: string,
+  signal: AbortSignal,
+): Promise<HandoffPreviewResponse> {
+  const payload = await fetchJson(exportPreviewPath(engagementId), { method: "GET", signal });
+  if (!isRecord(payload) || !isMember(payload.access)) {
+    throw new Error("Invalid export preview");
+  }
+  const sections = decodePreviewSections(payload.sections);
+  const omitted = decodePreviewOmitted(payload.omitted);
+  const blocking = decodePreviewBlocking(payload.blocking);
+  const restrictedExportClasses = payload.restrictedExportClasses;
+  if (
+    !sections
+    || !omitted
+    || !blocking
+    || !isNonNegativeSafeInteger(payload.redacted)
+    || !Array.isArray(restrictedExportClasses)
+    || !restrictedExportClasses.every(isRestrictedExportClass)
+  ) {
+    throw new Error("Invalid export preview");
+  }
+  return {
+    access: payload.access,
+    restrictedExportClasses,
+    sections,
+    redacted: payload.redacted,
+    omitted,
+    blocking,
+  };
+}
 
 /** One page of the packages exported for an engagement, newest first, and the key that signs the next one; `after` is the previous page's `nextAfter`. */
 export async function loadHandoffExports(engagementId: string, signal: AbortSignal, after?: string): Promise<HandoffExports> {

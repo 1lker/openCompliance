@@ -322,6 +322,11 @@ const operatorViews: ViewCase[] = [
     actions: ["Run again", "Linear connection actions"],
     mock: (page) => page.route(connections.linear.path, (route) => route.fulfill({ json: connections.linear.connected })),
   },
+  {
+    name: "Snyk, connected", path: viewPaths.snyk, title: "Snyk",
+    actions: ["Run again", "Snyk connection actions"],
+    mock: (page) => page.route(connections.snyk.path, (route) => route.fulfill({ json: connections.snyk.connected })),
+  },
   { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor" },
   {
     name: "Changes",

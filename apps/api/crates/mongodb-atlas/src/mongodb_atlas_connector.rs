@@ -32,7 +32,7 @@ use self::{
 };
 use crate::{
     access,
-    config::{Lookup, setting},
+    config::{Lookup, invalid_setting, setting},
     connector_contract::{
         CheckResult, CoverageReason, LiveProbeOutcome, Provider,
         health::{self, HealthChange, HealthState},
@@ -183,17 +183,16 @@ impl Config {
         }
         let workspace = lookup(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
-            .ok_or_else(|| {
-                io::Error::other(format!("{WORKSPACE} must name a private workspace"))
-            })?;
+            .ok_or_else(|| invalid_setting(WORKSPACE, "must name a private workspace"))?;
         let org_id = match lookup(ORG_ID) {
             None => None,
             Some(value) => {
                 let trimmed = value.trim().to_owned();
                 if !valid_atlas_id(&trimmed) {
-                    return Err(io::Error::other(format!(
-                        "{ORG_ID} is not a valid Atlas organization ID"
-                    )));
+                    return Err(invalid_setting(
+                        ORG_ID,
+                        "is not a valid Atlas organization ID",
+                    ));
                 }
                 Some(trimmed)
             }
@@ -203,9 +202,7 @@ impl Config {
             Some(value) => {
                 let trimmed = value.trim().to_owned();
                 if !valid_client_id(&trimmed) {
-                    return Err(io::Error::other(format!(
-                        "{CLIENT_ID} is not a valid client ID"
-                    )));
+                    return Err(invalid_setting(CLIENT_ID, "is not a valid client ID"));
                 }
                 Some(trimmed)
             }
@@ -215,32 +212,36 @@ impl Config {
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
             .ok_or_else(|| {
-                io::Error::other(format!(
-                    "{CLIENT_SECRET_FILE} is required when the MongoDB Atlas connector is enabled"
-                ))
+                invalid_setting(
+                    CLIENT_SECRET_FILE,
+                    "is required when the MongoDB Atlas connector is enabled",
+                )
             })?;
         let raw_secret =
             secret_reference::read_path_blocking(&secret_file).map_err(|error| match error {
                 ReferenceError::Unreadable => {
-                    io::Error::other(format!("{CLIENT_SECRET_FILE} could not be read"))
+                    invalid_setting(CLIENT_SECRET_FILE, "could not be read")
                 }
-                ReferenceError::Refused => io::Error::other(format!(
-                    "{CLIENT_SECRET_FILE} must name a regular file within the size limit"
-                )),
+                ReferenceError::Refused => invalid_setting(
+                    CLIENT_SECRET_FILE,
+                    "must name a regular file within the size limit",
+                ),
             })?;
         let parsed = ClientSecret::parse(&raw_secret);
         let mut raw_bytes = raw_secret.into_bytes();
         raw_bytes.fill(0);
         if parsed.is_none() {
-            return Err(io::Error::other(format!(
-                "{CLIENT_SECRET_FILE} does not hold a valid credential"
-            )));
+            return Err(invalid_setting(
+                CLIENT_SECRET_FILE,
+                "does not hold a valid credential",
+            ));
         }
         drop(parsed);
 
         let Some(encryption_secret) = secret()? else {
-            return Err(io::Error::other(
-                "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE is required to seal the MongoDB Atlas client secret",
+            return Err(invalid_setting(
+                "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+                "is required to seal the MongoDB Atlas client secret",
             ));
         };
         let atlas = MongodbAtlas::production()

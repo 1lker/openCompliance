@@ -8,7 +8,8 @@
 
 use std::{collections::BTreeSet, fmt, time::Duration};
 
-use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
+use open_compliance_connectors::http::retry_after_header;
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tokio::time::Instant;
@@ -717,31 +718,6 @@ fn parse_asn1_time(tag: u8, bytes: &[u8]) -> Option<DateTime<Utc>> {
     }
 }
 
-/// Parses an RFC 9110 `Retry-After` header value (delay-seconds or HTTP-date).
-pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let value = value.trim();
-    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return value.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
-fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
-    if year > now.year() + 50 {
-        year -= 100;
-    }
-    at.with_year(year).map(|dt| dt.and_utc())
-}
-
 // ============================================================================
 // Raw Heroku Platform API v3 deserialization shapes (never exposed publicly)
 // Schema: https://api.heroku.com/schema
@@ -1132,9 +1108,6 @@ struct RawAllowedAddonServiceRef {
 
 #[derive(Deserialize)]
 struct RawAllowedAddonService {
-    #[serde(default)]
-    #[allow(dead_code)]
-    id: Option<String>,
     addon_service: RawAllowedAddonServiceRef,
 }
 
@@ -1510,21 +1483,16 @@ impl Heroku {
                     if retries >= MAX_RATE_LIMIT_RETRIES {
                         return Err(FetchError::Source(SourceError::RateLimited));
                     }
-                    let wait = response
-                        .headers()
-                        .get(header::RETRY_AFTER)
-                        .and_then(|value| value.to_str().ok())
-                        .and_then(|value| retry_after(value, Utc::now()))
-                        .map_or_else(
-                            || self.backoff_unit * 2u32.pow(retries),
-                            |named| {
-                                if named.is_zero() {
-                                    self.backoff_unit * 2u32.pow(retries)
-                                } else {
-                                    named
-                                }
-                            },
-                        );
+                    let wait = retry_after_header(response.headers(), Utc::now()).map_or_else(
+                        || self.backoff_unit * 2u32.pow(retries),
+                        |named| {
+                            if named.is_zero() {
+                                self.backoff_unit * 2u32.pow(retries)
+                            } else {
+                                named
+                            }
+                        },
+                    );
                     if wait >= deadline.saturating_duration_since(Instant::now()) {
                         return Err(FetchError::Source(SourceError::RateLimited));
                     }

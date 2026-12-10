@@ -1305,8 +1305,9 @@ async fn packs_without_policies_add_no_row_and_shared_rows_ignore_activation_ord
         assert!(page["notAdopted"].as_array().unwrap().is_empty(), "{page}");
     }
 
-    // The guide lists five policies on starter controls ISO/IEC 27001 lists too; each row reads
-    // the same whichever pack the workspace activated first.
+    // The guide lists four policies on starter controls ISO/IEC 27001 lists too (acceptable-use,
+    // access-control-rules, backup-policy, incident-response); each row reads the same whichever
+    // pack the workspace activated first.
     let iso_first = setup().await;
     iso_first.set_active(ISO, true).await;
     iso_first.set_active(GUIDE, true).await;

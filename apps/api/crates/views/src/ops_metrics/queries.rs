@@ -38,7 +38,7 @@ pub struct NotificationAndAlertCounts {
 }
 
 /// Every connector provider in deterministic catalog order.
-pub const ALL_PROVIDERS: [Provider; 35] = [
+pub const ALL_PROVIDERS: [Provider; 36] = [
     Provider::Github,
     Provider::GoogleWorkspace,
     Provider::GoogleCloud,
@@ -74,6 +74,7 @@ pub const ALL_PROVIDERS: [Provider; 35] = [
     Provider::Deel,
     Provider::Jira,
     Provider::Linear,
+    Provider::Snyk,
 ];
 
 fn clamp_non_negative(value: f64) -> f64 {
@@ -90,7 +91,7 @@ fn non_negative_u64(value: i64) -> u64 {
 
 /// Reads scheduler lag, last complete collection timestamp, failed run count, and due schedule
 /// count for every connector provider in a single database round-trip.
-pub async fn connector_snapshots(
+pub(crate) async fn connector_snapshots(
     connection: &mut PgConnection,
 ) -> Result<Vec<ConnectorSnapshot>, sqlx::Error> {
     let rows: Vec<ConnectorRow> = sqlx::query_as(
@@ -1033,6 +1034,31 @@ pub async fn connector_snapshots(
                     AND inv.provider = 'linear'
                     AND inv.disconnected_at IS NOT NULL
               )
+        ),
+        snyk_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM snyk_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND NOT r.complete
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM snyk_runs done
+                           WHERE done.workspace_id = s.workspace_id AND done.complete),
+                          0
+                      )) AS failed_since
+            FROM snyk_check_schedules s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'snyk'
+                    AND inv.disconnected_at IS NOT NULL
+              )
         )
         SELECT 'github'::text AS provider,
                COALESCE((
@@ -1906,6 +1932,33 @@ pub async fn connector_snapshots(
                (SELECT count(*)
                 FROM linear_sched
                 WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+
+        SELECT 'snyk'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM snyk_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at)
+                   FROM snyk_runs
+                   WHERE workspace_id <> $1 AND complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*)
+                FROM snyk_runs
+                WHERE workspace_id <> $1 AND NOT complete),
+               (SELECT count(*)
+                FROM snyk_sched
+                WHERE next_due_at <= statement_timestamp()
                   AND (lease_until IS NULL OR lease_until <= statement_timestamp()))",
     )
     .bind(DEMO_WORKSPACE)
@@ -1943,7 +1996,7 @@ pub async fn connector_snapshots(
 }
 
 /// Reads permanent notification failures per channel plus due notification and collection-alert queues.
-pub async fn notification_and_alert_counts(
+pub(crate) async fn notification_and_alert_counts(
     connection: &mut PgConnection,
 ) -> Result<NotificationAndAlertCounts, sqlx::Error> {
     sqlx::query_as(

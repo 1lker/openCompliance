@@ -361,7 +361,7 @@ test("the operator withdraws the reviewer's access to a selected version after c
   await expect(section.getByRole("link")).toHaveCount(0);
 });
 
-test("the create form selects a pinned version inside the period and sends it as a document selection", { tag: "@matrix" }, async ({ page }) => {
+test("the create form selects a pinned version inside the period and sends it as a document selection", async ({ page }) => {
   await mockSession(page, operator);
   await mockPeriodPreview(page, { "41": { date: pin.evidenceOn, kind: "evidence_dated" }, "44": { date: "2026-10-02", kind: "evidence_dated" } });
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({
@@ -491,7 +491,7 @@ test("the pin drawer searches documents and reaches older documents and versions
   expect(writes).toEqual([expect.objectContaining({ documentId: "3", version: 1, evidenceOn: "2026-03-31" })]);
 });
 
-test("the create form reaches controls and pinned documents beyond the first page", { tag: "@matrix" }, async ({ page }) => {
+test("the create form reaches controls and pinned documents beyond the first page", async ({ page }) => {
   await mockSession(page, operator);
   await mockPeriodPreview(page, { "41": { date: pin.evidenceOn, kind: "evidence_dated" }, "46": { date: "2026-08-14", kind: "evidence_dated" }, "47": { date: "2026-09-01", kind: "evidence_dated" } });
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({
@@ -970,7 +970,7 @@ test("adding evidence to an engagement that is gone closes the drawer and reads 
   await expect(page.getByRole("region", { name: /^Selected evidence/ })).toHaveCount(0);
 });
 
-test("Add evidence uses the unified record picker with type filter, held-item protection, refusal markers and token tray", { tag: "@matrix" }, async ({ page }) => {
+test("Add evidence uses the unified record picker with type filter, held-item protection, refusal markers and token tray", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
   const heldPolicy = { policyId: changePolicy.id, revision: 2, title: changePolicy.title, effectiveFrom: "2026-03-01" };
   const heldRisk = {
     id: "19",

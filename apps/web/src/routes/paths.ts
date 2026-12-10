@@ -61,6 +61,7 @@ export const viewPaths = {
   deel: "/deel",
   jira: "/jira",
   linear: "/linear",
+  snyk: "/snyk",
   "setup-check": "/settings/workspace",
   migrations: "/settings/import",
   connectors: "/connectors",

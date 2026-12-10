@@ -5,8 +5,8 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, header},
 };
+use open_compliance_core::canonical_json::{sha256_hex, sha256_prefixed as sha256_header_digest};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
@@ -1453,17 +1453,6 @@ async fn activity_filters_and_exports_custom_rule_by_slug() {
     }
 }
 
-fn sha256_header_digest(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
-    let mut out = String::with_capacity(7 + 64);
-    out.push_str("sha256:");
-    for byte in digest {
-        use std::fmt::Write as _;
-        let _ = write!(out, "{byte:02x}");
-    }
-    out
-}
-
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn activity_splits_governance_record_types_without_cross_table_id_collision() {
@@ -2058,12 +2047,7 @@ async fn activity_classifies_api_token_status_read_as_viewed_event() {
     let app = crate::app(state, Path::new("unused"));
     let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
 
-    let digest = Sha256::digest(workspace.as_bytes());
-    let mut public_id = String::with_capacity(16);
-    for byte in &digest[..8] {
-        use std::fmt::Write as _;
-        let _ = write!(public_id, "{byte:02x}");
-    }
+    let public_id = sha256_hex(workspace.as_bytes())[..16].to_owned();
     let token_id: i64 = sqlx::query_scalar(
         "INSERT INTO api_tokens
             (workspace_id, public_id, secret_digest, name, scopes, created_by_member_id,

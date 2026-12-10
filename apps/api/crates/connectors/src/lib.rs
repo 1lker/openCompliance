@@ -9,9 +9,15 @@ pub mod connector_contract;
 pub mod connector_inventory;
 pub mod device_roster;
 pub mod hr_roster;
+pub mod http;
+pub mod http_support;
 pub mod lifecycle_catalog;
+pub mod repository_scope;
 pub mod secret_file;
 pub mod test_settings;
+pub mod ticketing_approval;
+pub mod vulnerability_feed;
+pub mod vulnerability_primitives;
 
 use open_compliance_core::{
     AppError, AppState, ErrorCode, access, config, errors, people, valid_id,

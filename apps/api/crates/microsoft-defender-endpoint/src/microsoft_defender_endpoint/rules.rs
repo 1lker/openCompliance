@@ -18,6 +18,7 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        format_when,
         portable::{self, Judge, Judged},
     },
     device_roster::{
@@ -53,14 +54,14 @@ pub(crate) const GRAPH_SOURCE: &str = "Microsoft Graph Security API";
 /// Microsoft's documented inactivity window: devices that stopped reporting for more than 7 days
 /// are marked inactive on Defender's device health tile.
 pub const DEFAULT_MAX_DAYS_SINCE_LAST_SEEN: u16 = 7;
-pub const DEFAULT_MAX_DAYS_SOURCE: &str =
+pub(crate) const DEFAULT_MAX_DAYS_SOURCE: &str =
     "Microsoft Defender for Endpoint: Check the device health";
 pub const DEFAULT_MAX_DAYS_URL: &str =
     "https://learn.microsoft.com/en-us/defender-endpoint/check-sensor-status";
 
 /// Research parameter names reported in observations and `missing_parameters`.
-pub const MAX_DAYS_PARAMETER_NAME: &str = "maxDaysSinceLastSeen";
-pub const EXCLUDED_DEVICE_NAMES_PARAMETER_NAME: &str = "excludedDeviceNames";
+pub(crate) const MAX_DAYS_PARAMETER_NAME: &str = "maxDaysSinceLastSeen";
+pub(crate) const EXCLUDED_DEVICE_NAMES_PARAMETER_NAME: &str = "excludedDeviceNames";
 
 pub const RULE: RuleIdentity = RuleIdentity {
     id: "microsoft-defender-endpoint-sensor-coverage",
@@ -1437,12 +1438,7 @@ pub(crate) fn rebuilt_coverage_parts(state: CoverageState, reasons: &[CoverageRe
     if state == CoverageState::Complete {
         return Coverage::complete();
     }
-    let observed_any = state == CoverageState::Partial;
-    reasons
-        .iter()
-        .fold(Coverage::complete(), |coverage, reason| {
-            coverage.and(observed_any, *reason)
-        })
+    crate::connector_contract::rebuilt_coverage(state, reasons)
 }
 
 fn rebuilt_coverage(assessment: &Assessment) -> Coverage {
@@ -1546,10 +1542,7 @@ fn blocking_setting_keys(missing_parameters: &[String]) -> Vec<&'static str> {
 }
 
 pub(crate) fn when(value: Option<DateTime<Utc>>) -> String {
-    value.map_or_else(
-        || "never".to_owned(),
-        |timestamp| timestamp.format("%-d %b %Y, %H:%M UTC").to_string(),
-    )
+    format_when(value, "never")
 }
 
 fn summary_detail(inputs: &Inputs, assessment: &Assessment) -> String {
@@ -1651,7 +1644,7 @@ fn computer_observation(computer: &ComputerResult, observed_at: DateTime<Utc>) -
             computer.matched_machine_id.as_deref().unwrap_or("none"),
             computer.onboarding_status.as_deref().unwrap_or("unknown"),
             computer.health_status.as_deref().unwrap_or("unknown"),
-            when(computer.last_seen),
+            format_when(computer.last_seen, "never"),
             computer.reason,
         ),
         source: SOURCE.to_owned(),

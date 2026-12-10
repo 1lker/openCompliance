@@ -7,6 +7,7 @@ import { chooseAuditType, routeContinuity } from "./support/engagementAssurance"
 import {
   checkCandidate, chooseEvidenceTypes, reportCandidate, routeEvidenceCandidates, showTrayItems, trayCount,
 } from "./support/engagementPicker";
+import { makeHandoffPreview, routeHandoffPreview } from "./support/handoffPreview";
 import { chooseSectionPicker } from "./support/sectionPicker";
 import { notifications } from "./support/toast";
 
@@ -298,6 +299,11 @@ test("operator creates engagement with period checks, stable requestId retry, im
       nextAfter: null,
     },
   }));
+  await routeHandoffPreview(
+    page,
+    "eng-new",
+    makeHandoffPreview(operatorAccess, { sections: { checks: 1, reports: 1, auditTeam: 1 } }),
+  );
   await page.route("**/api/audit-engagements/eng-new/export", (route) => {
     expect(route.request().postDataJSON()).toEqual(scope);
     exported.unshift({
@@ -379,9 +385,11 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await page.keyboard.press("Enter");
   const panel = page.getByRole("dialog", { name: "Export handoff package" });
   await expect(panel.getByRole("heading", { name: "No package exported yet" })).toBeVisible();
+  const exportButton = panel.getByRole("button", { name: "Export package" });
+  await expect(exportButton).toBeEnabled();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    panel.getByRole("button", { name: "Export package" }).click(),
+    exportButton.click(),
   ]);
   expect(download.suggestedFilename()).toBe("open-compliance-audit-handoff.zip");
   await expect(page.getByLabel("Notifications").getByText("Package exported")).toBeVisible();

@@ -26,7 +26,7 @@ use self::{
 };
 use crate::{
     access,
-    config::setting,
+    config::{invalid_setting, setting},
     connector_contract::{
         CoverageReason, CoverageState, Provider,
         health::{self, HealthChange, HealthState},
@@ -77,10 +77,6 @@ impl fmt::Debug for Config {
     }
 }
 
-fn invalid(key: &str, problem: &str) -> io::Error {
-    io::Error::other(format!("{key} {problem}"))
-}
-
 impl Config {
     pub fn workspace(&self) -> &str {
         &self.workspace
@@ -122,12 +118,14 @@ impl Config {
         }
         let workspace = read(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
-            .ok_or_else(|| invalid(WORKSPACE, "must name the workspace that owns the connector"))?;
+            .ok_or_else(|| {
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
+            })?;
         let account_slug = read(ACCOUNT_SLUG)
             .map(|slug| slug.trim().to_owned())
             .filter(|slug| valid_account_slug(slug))
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     ACCOUNT_SLUG,
                     "must be a non-empty Netlify account slug (ASCII letters, digits, '-' or '_', at most 128 characters)",
                 )
@@ -136,7 +134,9 @@ impl Config {
             .map(|file| file.trim().to_owned())
             .filter(|file| !file.is_empty())
             .map(PathBuf::from)
-            .ok_or_else(|| invalid(TOKEN_FILE, "must name the API token file on the server"))?;
+            .ok_or_else(|| {
+                invalid_setting(TOKEN_FILE, "must name the API token file on the server")
+            })?;
         let origin = Url::parse(client::API_ORIGIN).map_err(io::Error::other)?;
         let netlify =
             Netlify::new(origin).map_err(|_| io::Error::other("no HTTPS client for Netlify"))?;

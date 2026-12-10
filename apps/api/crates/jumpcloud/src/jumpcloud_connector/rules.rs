@@ -41,7 +41,9 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        format_when,
         portable::{self, Judge, Judged},
+        rebuilt_coverage,
     },
     device_roster,
     hr_roster::{MatchKey, Person, Recorded, Roster, Status},
@@ -3890,22 +3892,6 @@ fn judge_disk_encryption(judged: &Judged<'_>) -> Option<ContractOutcome> {
     parsed.outcome(&parameters, judged.finished_at)
 }
 
-fn rebuilt_coverage(state: CoverageState, reasons: &[CoverageReason]) -> Coverage {
-    let observed_any = state == CoverageState::Partial;
-    reasons
-        .iter()
-        .fold(Coverage::complete(), |coverage, reason| {
-            coverage.and(observed_any, *reason)
-        })
-}
-
-fn when_utc(value: Option<DateTime<Utc>>) -> String {
-    value.map_or_else(
-        || "never".to_owned(),
-        |value| value.format("%-d %b %Y, %H:%M UTC").to_string(),
-    )
-}
-
 fn disk_encryption_observation(
     device: &DiskEncryptionDeviceResult,
     observed_at: DateTime<Utc>,
@@ -3927,7 +3913,7 @@ fn disk_encryption_observation(
         opt_bool(device.active),
         opt_bool(device.fde_active),
         opt_bool(device.key_present),
-        when_utc(device.last_contact),
+        format_when(device.last_contact, "never"),
         device.collection_time.as_deref().unwrap_or("absent"),
         device.reason,
     );

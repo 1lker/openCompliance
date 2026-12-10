@@ -14,7 +14,7 @@ use sqlx::{FromRow, PgConnection, Postgres, Transaction, types::Json as DbJson};
 
 use crate::{
     AppError, AppState, ErrorCode,
-    access::Member,
+    access::{self, Member},
     errors::{self, conflict, not_found},
     evidence_documents::{self, Classification, settings::DocumentLimits},
     framework_packs::{Origin, packs},
@@ -359,9 +359,7 @@ pub(crate) async fn execute_import(
     request_id: &str,
 ) -> Result<(StatusCode, MigrationReportResponse), AppError> {
     // Serialize concurrent migrations in the same workspace without blocking unrelated writers.
-    sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR NO KEY UPDATE")
-        .bind(&member.workspace_id)
-        .execute(&mut *tx)
+    access::lock_workspace(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?;
 

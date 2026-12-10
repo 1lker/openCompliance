@@ -3,9 +3,12 @@
 //! It depends only on `open-compliance-core` and `open-compliance-connectors`.
 
 pub mod mongodb_atlas_connector;
+mod routes;
 
 use open_compliance_connectors::{connector_contract, connector_inventory, hr_roster};
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, oidc_provider, people,
     server_secret, valid_id,
 };
+
+pub use routes::routes;

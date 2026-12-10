@@ -15,10 +15,8 @@ import type {
 } from "../src/prowler-scans/prowlerRecordTransport";
 import type { TrustCenterDocument, TrustCenterOverview } from "../src/trust-center/types";
 import { listSearchWithoutPeek, normalizedSearchKey } from "../src/workspace-session/peekHistory";
-import { routeChecks } from "./support/checkRoutes";
 import { mockConnectorCoverage } from "./support/connectorCoverage";
 import { person } from "./support/people";
-import { memberPage } from "./support/personPicker";
 import { mockTestCatalog } from "./support/testCatalog";
 
 type Vendor = components["schemas"]["Vendor"];
@@ -43,7 +41,6 @@ const operator: WorkspaceAccess = {
 
 const priya = person("priya-shah", "Priya Shah");
 const omar = person("omar-haddad", "Omar Haddad");
-const lena = person("lena-fischer", "Lena Fischer");
 const digestA = `sha256:${"a".repeat(64)}`;
 const digestB = `sha256:${"b".repeat(64)}`;
 
@@ -51,37 +48,6 @@ async function mockSession(page: Page) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/example/roster", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
-  await page.route("**/api/workspace/members*", (route) =>
-    route.fulfill({
-      json: memberPage(operator, [
-        [priya.id, priya.displayName],
-        [omar.id, omar.displayName],
-        [lena.id, lena.displayName],
-      ]),
-    }));
-  await page.route(/\/api\/overview(?:\?|$)/, (route) =>
-    route.fulfill({
-      json: {
-        access: operator,
-        total: 0,
-        passed: 0,
-        failed: 0,
-        insufficientEvidence: 0,
-        tenantCount: 0,
-        repositoryCount: 0,
-        latestCheckedAt: null,
-        recentChecks: [],
-      },
-    }));
-  await page.route("**/api/remediations*", (route) => route.fulfill({ json: { tasks: [] } }));
-  await page.route("**/api/my-work*", (route) =>
-    route.fulfill({ json: { access: operator, groups: [], total: 0 } }));
-  await page.route("**/api/workspace/setup-checklist*", (route) =>
-    route.fulfill({ json: { access: operator, items: [] } }));
-  await page.route("**/api/workspace/readiness/**", (route) =>
-    route.fulfill({ json: { access: operator, requests: [], total: 0, nextBefore: null } }));
-  await page.route("**/api/connectors/github/**", (route) =>
-    route.fulfill({ status: 404, json: { error: "not_found" } }));
 }
 
 async function markMounted(locator: Locator, token: string) {
@@ -150,61 +116,6 @@ async function mockControls(page: Page, controls: Control[] = [control1, control
       json: { access: operator, controls: filtered, nextBefore: null, hasMore: false, owners: [omar, priya] },
     });
   });
-  await page.route("**/api/controls/*/revisions*", (route) => {
-    const id = /\/api\/controls\/([^/]+)\/revisions/.exec(route.request().url())?.[1];
-    const match = controls.find((item) => item.id === id) ?? control1;
-    return route.fulfill({ json: { access: operator, revisions: [match], nextBefore: null } });
-  });
-  await page.route("**/api/controls/*/evidence-items/library-changes*", (route) =>
-    route.fulfill({ json: { access: operator, version: 1, changes: [] } }));
-  await page.route("**/api/controls/*/evidence-items*", (route) =>
-    route.fulfill({ json: { access: operator, items: [], nextAfter: null } }));
-  await page.route("**/api/controls/*/evidence-links*", (route) =>
-    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
-  await page.route("**/api/controls/*/evidence-requests*", (route) =>
-    route.fulfill({ json: { access: operator, requests: [], nextBefore: null } }));
-  await page.route("**/api/controls/*/manual-evidence*", (route) =>
-    route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }));
-  await page.route("**/api/controls/*/document-pins*", (route) =>
-    route.fulfill({ json: { access: operator, pins: [], nextBefore: null } }));
-  await page.route("**/api/controls/*/prowler-evidence*", (route) =>
-    route.fulfill({ json: { access: operator, evidence: [], configuredAccountId: null, nextBefore: null } }));
-  await page.route("**/api/controls/*/prowler-findings*", (route) => {
-    const controlId = /\/api\/controls\/([^/]+)\/prowler-findings/.exec(route.request().url())?.[1] ?? "12";
-    return route.fulfill({
-      json: {
-        access: operator,
-        controlId,
-        catalogRuleIds: [],
-        summary: {
-          passingCount: 0,
-          failingCount: 0,
-          exceptedCount: 0,
-          insufficientEvidenceCount: 0,
-          notAssessedCount: 0,
-          hasPassingEvidence: false,
-        },
-        scopeAssessments: [],
-        findings: [],
-        nextAfter: null,
-      },
-    });
-  });
-  await page.route("**/api/controls/*/framework-references*", (route) =>
-    route.fulfill({ json: { access: operator, references: [], nextBefore: null } }));
-  await page.route("**/api/controls/*/policies*", (route) =>
-    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
-  await page.route("**/api/controls/*/scope-links*", (route) =>
-    route.fulfill({ json: { access: operator, assignments: [], nextBefore: null } }));
-  await page.route("**/api/controls/*/reviews*", (route) =>
-    route.fulfill({
-      json: {
-        access: operator,
-        reviews: [],
-        nextBefore: null,
-        schedule: { intervalMonths: 12, dueOn: "2027-02-01", state: null, revision: 2, intervalMonthsMax: 95_676 },
-      },
-    }));
 }
 
 const scopeEntry1: ScopeRegisterEntry = {
@@ -511,8 +422,6 @@ const change2: ChangeRecord = {
 
 async function mockChanges(page: Page) {
   const changes = [change1, change2];
-  await page.route(/\/api\/changes\/systems(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, systems: [], nextAfter: null } }));
   await page.route(/\/api\/changes(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, changes, total: changes.length, nextAfter: null, settings: changeSettings } }));
   await page.route(/\/api\/changes\/(\d+)(?:\?|$)/, (route) => {
@@ -645,8 +554,6 @@ const vendor2: Vendor = {
 
 async function mockVendors(page: Page) {
   const vendors = [vendor1, vendor2];
-  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, packs: [] } }));
   await page.route(/\/api\/vendors(?:\?|$)/, (route) => {
     const pageData: VendorPage = {
       access: operator,
@@ -997,8 +904,6 @@ test.describe("IAN-450 shared record peek contract", () => {
     let holdFirstList = true;
 
     const changes = [change1, change2];
-    await page.route(/\/api\/changes\/systems(?:\?|$)/, (route) =>
-      route.fulfill({ json: { access: operator, systems: [], nextAfter: null } }));
     await page.route(/\/api\/changes(?:\?|$)/, async (route) => {
       if (holdFirstList) {
         holdFirstList = false;
@@ -1056,9 +961,7 @@ test.describe("IAN-468 peek history unwind", () => {
   test("deep-links, cross-page arrivals, full-record Back returns, and rapid double-Escape handle history safely", async ({ page, context }) => {
     await mockSession(page);
     await mockControls(page);
-    await mockConnectorCoverage(page);
     await mockTestCatalog(page);
-    await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
 
     const testsTable = page.getByRole("table", { name: "Tests", exact: true });
     const firstLink = testsTable.getByRole("link", { name: "Change approval", exact: true });
@@ -1192,7 +1095,6 @@ test.describe("IAN-468 peek history unwind", () => {
   test("normalizes reordered, default, multi-value, and cursor-implied params and keeps filters changed while a peek is open", async ({ page }) => {
     await mockSession(page);
     await mockConnectorCoverage(page);
-    await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
     await mockControls(page, [control1, { ...control2, ownerMemberId: priya.id, owner: priya }]);
     await mockVendors(page);
     await mockTestCatalog(page);

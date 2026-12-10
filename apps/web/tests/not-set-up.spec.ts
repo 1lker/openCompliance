@@ -340,7 +340,8 @@ const notSetUpConnectors: ReadonlyArray<{
         { scope: "read:servicedesk-request", purpose: "Read Jira Service Management approval records, decisions, approvers, and completion timestamps.", granted: null },
         { scope: "read:jira-user", purpose: "Read requester and approver account identities on issues, changelogs, and approval records to verify separation of duties.", granted: null },
       ],
-      parameters: { projectKeys: null, issueTypes: null, approvedStatuses: null, implementedStatuses: null, lookbackDays: null },
+      parameters: { projectKeys: null, issueTypes: null, approvedStatuses: null, implementedStatuses: null, lookbackDays: null, emergencyLabel: null, retrospectiveApprovalDays: null },
+      accessRequestParameters: { projectKeys: null, issueTypes: null, approvedStatuses: null, grantedStatuses: null, lookbackDays: null },
       latestRun: null,
     },
   },
@@ -350,11 +351,33 @@ const notSetUpConnectors: ReadonlyArray<{
     apiPath: "**/api/connectors/linear",
     payload: {
       access: operator, configured: false, organization: null,
+      authMode: null, credentialSource: null,
       health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
       scopes: [
         { scope: "read", purpose: "Read-only GraphQL access to workspace identity, accessible teams, issues in configured teams, workflow state transitions, and pull-request attachments.", granted: null },
       ],
-      parameters: { teamKeys: null, ticketLabels: null, approvedStates: null, implementedStates: null, lookbackDays: null },
+      parameters: { teamKeys: null, ticketLabels: null, approvedStates: null, implementedStates: null, lookbackDays: null, emergencyLabel: null, retrospectiveApprovalDays: null },
+      accessRequestParameters: { teamKeys: null, ticketLabels: null, approvedStates: null, grantedStates: null, lookbackDays: null },
+      latestRun: null,
+    },
+  },
+  {
+    name: "Snyk",
+    path: viewPaths.snyk,
+    apiPath: "**/api/connectors/snyk",
+    payload: {
+      access: operator, configured: false, region: null, orgId: null, scopeId: null, credentialSource: null,
+      health: "not_configured", healthReason: null, healthCoverageReason: null, disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      permissions: [
+        { permission: "View Organization (org.read)", purpose: "List accessible Snyk organizations or read the configured pinned organization.", granted: null },
+        { permission: "View Projects (org.project.read)", purpose: "List imported repository targets and active project scan timestamps.", granted: null },
+        { permission: "View Project history (org.project.snapshot.read)", purpose: "List open project vulnerability findings and Snyk ignore records.", granted: null },
+      ],
+      parameters: {
+        scanWindowDays: null, slaScanWindowDays: null, criticalDays: null, highDays: null,
+        inScopeRepositories: [], slaInScopeRepositories: [],
+      },
       latestRun: null,
     },
   },
@@ -469,6 +492,9 @@ for (const connector of notSetUpConnectors) {
     await expect(group).toHaveAttribute("aria-labelledby", headingId!);
     await expect(group.getByRole("heading")).toHaveCount(0);
     await expect(group.getByText(connector.name, { exact: true })).toHaveCount(0);
+    if (connector.name === "Snyk") {
+      await expect(page.getByRole("region", { name: "Access" })).toHaveCount(0);
+    }
   });
 }
 

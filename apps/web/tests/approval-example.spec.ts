@@ -128,7 +128,7 @@ test("enters every example role from the browser and records each switch", { tag
 
   await page.goto("/");
   await page.getByRole("region", { name: "Example workspace" })
-    .getByRole("button", { name: /· Reviewer/ }).click();
+    .getByRole("button", { name: /\bReviewer\b/ }).click();
   await openRoleList("Audits", /\/audits\/engagements$/);
   await expect(page.getByText("Example change approval review (synthetic)").first()).toBeVisible();
 

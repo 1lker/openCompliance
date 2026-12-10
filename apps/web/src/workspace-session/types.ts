@@ -71,6 +71,7 @@ export type WorkspaceView =
   | "deel"
   | "jira"
   | "linear"
+  | "snyk"
   | "setup-check"
   | "migrations"
   | "connectors"

@@ -4,6 +4,7 @@ import type { CollectionWindow } from "../src/audit-engagements/githubWindowTran
 import { exceptionReasons, type CheckException } from "../src/check-exceptions/transport";
 import { releasedTeam } from "./support/auditTeam";
 import { routeContinuity } from "./support/engagementAssurance";
+import { makeHandoffPreview, routeHandoffPreview } from "./support/handoffPreview";
 import { person } from "./support/people";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
@@ -677,6 +678,7 @@ test("EngagementPeek preserves the Package exported toast when closing the expor
   await page.route("**/api/audit-engagements/eng-1/exports", (route) => route.fulfill({
     json: { access: operator, signingConfigured: true, signingFingerprint: null, exports: [], nextAfter: null },
   }));
+  await routeHandoffPreview(page, "eng-1", makeHandoffPreview(operator, { sections: { checks: 1 } }));
   await page.route("**/api/audit-engagements/eng-1/export", (route) => route.fulfill({
     status: 200,
     contentType: "application/zip",
@@ -691,9 +693,11 @@ test("EngagementPeek preserves the Package exported toast when closing the expor
   const exportDrawer = page.getByRole("dialog", { name: "Export handoff package" });
   await expect(exportDrawer).toBeVisible();
 
+  const exportButton = exportDrawer.getByRole("button", { name: "Export package", exact: true });
+  await expect(exportButton).toBeEnabled();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    exportDrawer.getByRole("button", { name: "Export package", exact: true }).click(),
+    exportButton.click(),
   ]);
   expect(download.suggestedFilename()).toBe("open-compliance-audit-handoff.zip");
 

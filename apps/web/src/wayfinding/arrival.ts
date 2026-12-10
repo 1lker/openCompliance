@@ -110,6 +110,7 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   deel: "connectors",
   jira: "connectors",
   linear: "connectors",
+  snyk: "connectors",
   controls: "controls",
   frameworks: "frameworks",
   "iso27001-isms": "frameworks",

@@ -19,7 +19,7 @@ use sqlx::PgPool;
 
 use crate::{
     access::{DEMO_WORKSPACE, WORKSPACE as EXAMPLE_WORKSPACE},
-    config::{Lookup, setting},
+    config::{Lookup, invalid_setting, setting},
 };
 
 /// Setting naming the maximum failed sign-in attempts allowed from one source IP within a
@@ -96,14 +96,16 @@ impl IpNetwork {
     pub fn parse(raw: &str) -> Result<Self, io::Error> {
         let trimmed = raw.trim();
         if trimmed.is_empty() {
-            return Err(io::Error::other(format!(
-                "{TRUSTED_PROXY_IPS_SETTING} contains an empty entry"
-            )));
+            return Err(invalid_setting(
+                TRUSTED_PROXY_IPS_SETTING,
+                "contains an empty entry",
+            ));
         }
         let invalid = || {
-            io::Error::other(format!(
-                "{TRUSTED_PROXY_IPS_SETTING} must contain valid IP addresses or CIDR ranges"
-            ))
+            invalid_setting(
+                TRUSTED_PROXY_IPS_SETTING,
+                "must contain valid IP addresses or CIDR ranges",
+            )
         };
         if let Some((ip_part, prefix_part)) = trimmed.split_once('/') {
             if prefix_part.contains('/') {
@@ -217,9 +219,7 @@ pub fn configure_from(lookup: Lookup<'_>) -> io::Result<Settings> {
                 .parse::<i32>()
                 .ok()
                 .filter(|number| *number > 0)
-                .ok_or_else(|| {
-                    io::Error::other(format!("{key} must be a whole number greater than zero"))
-                })
+                .ok_or_else(|| invalid_setting(key, "must be a whole number greater than zero"))
         })
     };
     let source_max_attempts = u32::try_from(positive_i32(

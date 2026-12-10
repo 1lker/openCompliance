@@ -33,7 +33,7 @@ use self::{
 };
 use crate::{
     access,
-    config::setting,
+    config::{invalid_setting, setting},
     connector_contract::{
         CheckResult, CoverageReason, CoverageState, LiveProbeOutcome, Provider,
         health::{self, HealthChange, HealthState},
@@ -118,10 +118,6 @@ impl fmt::Debug for Config {
             .field("workspace", &self.workspace)
             .finish_non_exhaustive()
     }
-}
-
-fn invalid_setting(key: &str, problem: &str) -> io::Error {
-    io::Error::other(format!("{key} {problem}"))
 }
 
 impl Config {

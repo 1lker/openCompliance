@@ -19,7 +19,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, Days, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 
 use super::{
     evaluate::{Account, Evaluation, Gap, Source, unread},
@@ -715,7 +714,7 @@ impl ParsedSettings {
 fn links_and_services_digest(parsed: &ParsedSettings) -> String {
     let payload =
         serde_json::to_vec(&(&parsed.links, &parsed.service_accounts)).unwrap_or_default();
-    format!("{:x}", Sha256::digest(payload))
+    open_compliance_core::canonical_json::sha256_hex(&payload)
 }
 
 fn apply_roster(

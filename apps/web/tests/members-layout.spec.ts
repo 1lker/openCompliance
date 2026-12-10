@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { selectElementText } from "./support/selection";
 
 type Row = components["schemas"]["MemberRow"];
 
@@ -25,16 +26,29 @@ const otherFormer: Row = {
   ...former, memberId: "nina", displayName: "Nina Okafor", deactivatedAt: "2026-11-27T16:45:00Z",
   lastSignedInAt: "2026-11-26T08:20:00Z",
 };
-async function openMembers(page: Page, width: number) {
-  await page.setViewportSize({ width, height: 900 });
+const duplicateOne: Row = {
+  ...owner, memberId: "mem_sam_alpha", displayName: "Sam Patel", contactEmail: "sam.patel@example.test",
+  role: "reviewer", lastSignedInAt: "2026-12-01T11:00:00Z",
+};
+const duplicateTwo: Row = {
+  ...owner, memberId: "mem_sam_compliance_ops", displayName: "Sam Patel",
+  contactEmail: "sam.patel.compliance.operations@example.test", role: "tester", lastSignedInAt: null,
+};
+
+async function routeMembers(page: Page, members: Row[]) {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/members(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, signInMethod: "accessCode", members: [owner, reviewer, tester, former, otherFormer], nextAfter: null },
+    json: { access: operator, signInMethod: "accessCode", members, nextAfter: null },
   }));
   await page.goto("/?view=members");
   await expect(page.getByRole("table", { name: "Workspace members" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Actions for Olivia Operator" })).toBeVisible();
+}
+
+async function openMembers(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 900 });
+  await routeMembers(page, [owner, reviewer, tester, former, otherFormer]);
 }
 
 for (const width of [768, 1440]) {
@@ -82,3 +96,66 @@ test("at 1024 px beside the Settings sidebar, the member table switches to its n
   });
   expect(scrolling).toEqual([]);
 });
+
+test(
+  "selecting a member supporting line, cell or row never includes a hidden separator, including wrapped duplicate-name rows",
+  { tag: ["@narrow", "@tablet", "@webkit"] },
+  async ({ page }) => {
+    await routeMembers(page, [owner, reviewer, duplicateOne, duplicateTwo]);
+    const table = page.getByRole("table", { name: "Workspace members" });
+    const width = page.viewportSize()!.width;
+
+    // Single-fact supporting line: Olivia Operator (olivia@example.test).
+    const oliviaRow = table.getByRole("row").filter({ hasText: "Olivia Operator" });
+    const oliviaLine = oliviaRow.locator(".oc-facts-line");
+    const oliviaFact = oliviaLine.locator(".oc-fact");
+    await expect(oliviaFact).toHaveCount(1);
+    expect((await oliviaFact.textContent())?.trim()).toBe("olivia@example.test");
+    expect((await selectElementText(oliviaLine)).trim()).toBe("olivia@example.test");
+    expect(await oliviaLine.ariaSnapshot()).not.toContain("·");
+
+    // Non-self member: Marcus Lee (marcus@example.test) — supporting line, full cell and full row.
+    const marcusRow = table.getByRole("row").filter({ hasText: "Marcus Lee" });
+    const marcusCell = marcusRow.getByRole("cell").first();
+    const marcusLine = marcusRow.locator(".oc-facts-line");
+    expect((await selectElementText(marcusLine)).trim()).toBe("marcus@example.test");
+    expect(await marcusLine.ariaSnapshot()).not.toContain("·");
+    if (width >= 640) {
+      const cellSelection = await selectElementText(marcusCell);
+      expect(cellSelection).toContain("Marcus Lee");
+      expect(cellSelection).toContain("marcus@example.test");
+      expect(cellSelection).not.toContain("·");
+
+      const rowSelection = await selectElementText(marcusRow);
+      expect(rowSelection).toContain("marcus@example.test");
+      expect(rowSelection).not.toContain("·");
+    }
+
+    // Duplicate-name member whose email and ID share a supporting line (and stack on two lines when narrow).
+    const samRow = table.getByRole("row").filter({ hasText: duplicateTwo.memberId });
+    const samCell = samRow.getByRole("cell").first();
+    const samLine = samRow.locator(".oc-facts-line");
+    const samFacts = samLine.locator(".oc-fact");
+    await expect(samFacts).toHaveCount(2);
+    expect((await samFacts.nth(0).textContent())?.trim()).toBe(duplicateTwo.contactEmail);
+    expect((await samFacts.nth(1).textContent())?.trim()).toBe(duplicateTwo.memberId);
+
+    const samSelection = await selectElementText(samLine);
+    expect(samSelection).toContain(duplicateTwo.contactEmail!);
+    expect(samSelection).toContain(duplicateTwo.memberId);
+    expect(samSelection).not.toContain("·");
+    expect(await samLine.ariaSnapshot()).not.toContain("·");
+
+    if (width < 1024) {
+      const emailBox = (await samFacts.nth(0).boundingBox())!;
+      const idBox = (await samFacts.nth(1).boundingBox())!;
+      expect(idBox.y).toBeGreaterThan(emailBox.y);
+    }
+    if (width >= 640) {
+      const samCellSelection = await selectElementText(samCell);
+      expect(samCellSelection).toContain(duplicateTwo.contactEmail!);
+      expect(samCellSelection).toContain(duplicateTwo.memberId);
+      expect(samCellSelection).not.toContain("·");
+    }
+  },
+);

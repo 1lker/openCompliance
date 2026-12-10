@@ -26,7 +26,7 @@ export const INVENTORY_PROVIDERS = [
   "intune", "jamf_pro", "kandji",
   "azure_devops", "bitbucket", "gitlab",
   "crowdstrike_falcon", "microsoft_defender_endpoint", "datadog", "knowbe4", "onepassword", "pagerduty",
-  "bamboohr", "deel", "jira", "linear",
+  "bamboohr", "deel", "jira", "linear", "snyk",
 ] as const satisfies readonly ConnectorProvider[];
 export type InventoryProvider = (typeof INVENTORY_PROVIDERS)[number];
 
@@ -57,7 +57,7 @@ const healthStates: readonly ConnectorHealth[] = ["unchecked", "healthy", "degra
 const secretProblems: readonly SecretProblem[] = ["unreadable", "refused", "invalid_key"];
 const healthReasons: readonly HealthReason[] = [
   "missing_permission", "pagination_gap", "rate_limit", "source_unavailable",
-  "out_of_licence", "unconfirmed_roster", "setting_not_set",
+  "out_of_licence", "unconfirmed_roster", "setting_not_set", "overlapping_settings",
 ];
 
 function isCollectionState(value: unknown): value is ConnectorCollectionState {
