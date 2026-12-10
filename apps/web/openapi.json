@@ -127792,7 +127792,7 @@
       },
       "SnykFindingSummary": {
         "type": "object",
-        "description": "One open, unignored critical or high Snyk finding on an active project of an in-scope\nrepository.",
+        "description": "One open critical or high Snyk security finding on an active project of an in-scope repository\nwithout an active Open Compliance disposition (`accepted` or `false_positive`).",
         "required": [
           "id",
           "orgId",
@@ -127806,7 +127806,9 @@
           "deadlineDays",
           "overdue",
           "fixAvailable",
-          "problemIds"
+          "problemIds",
+          "ignoredInSnyk",
+          "ignoreId"
         ],
         "properties": {
           "ageDays": {
@@ -127831,6 +127833,16 @@
           },
           "id": {
             "type": "string"
+          },
+          "ignoreId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ignoredInSnyk": {
+            "type": "boolean",
+            "description": "Whether Snyk marks this finding as ignored (informational context only; still counts toward\nSLA until accepted or marked false positive in Open Compliance)."
           },
           "key": {
             "type": "string"
@@ -127864,7 +127876,7 @@
       },
       "SnykIgnoredIssue": {
         "type": "object",
-        "description": "One ignored open Snyk issue on an active project of an in-scope repository, preserved for\nauditor triage transparency without breaching SLA or auto-closing as fixed.",
+        "description": "One Snyk-ignored open issue on an active project of an in-scope repository that is outside\nactive critical/high SLA counting (either excluded by an active Open Compliance disposition or\nlower severity). Strictly disjoint from [`SlaAssessment::open_findings`].",
         "required": [
           "id",
           "orgId",
@@ -127872,6 +127884,7 @@
           "title",
           "severity",
           "ignoreId",
+          "disposition",
           "repository",
           "projectName",
           "createdAt",
@@ -127881,6 +127894,17 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "disposition": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SnykVulnerabilityDisposition",
+                "description": "Active Open Compliance disposition excluding this issue from SLA, or `null` for lower\nseverity informational Snyk ignores."
+              }
+            ]
           },
           "id": {
             "type": "string"
@@ -128158,6 +128182,7 @@
           "activeProjects",
           "inactiveProjects",
           "lastScannedAt",
+          "staleProjects",
           "openCritical",
           "openHigh",
           "openMedium",
@@ -128233,6 +128258,13 @@
               "string",
               "null"
             ]
+          },
+          "staleProjects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of active projects whose latest scan timestamp is missing or exceeds\n`scan_window_days`."
           },
           "standing": {
             "$ref": "#/components/schemas/SnykRepositoryStanding"
@@ -128577,6 +128609,14 @@
             "type": "string"
           }
         }
+      },
+      "SnykVulnerabilityDisposition": {
+        "type": "string",
+        "description": "Active Open Compliance dual-control disposition taking a finding out of\n`snyk.critical-high-within-sla@1`.",
+        "enum": [
+          "accepted",
+          "false_positive"
+        ]
       },
       "SoaLinkedControl": {
         "type": "object",

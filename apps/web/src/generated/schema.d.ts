@@ -27631,8 +27631,8 @@ export interface components {
             scopeId: string | null;
         };
         /**
-         * @description One open, unignored critical or high Snyk finding on an active project of an in-scope
-         *     repository.
+         * @description One open critical or high Snyk security finding on an active project of an in-scope repository
+         *     without an active Open Compliance disposition (`accepted` or `false_positive`).
          */
         SnykFindingSummary: {
             /** Format: int32 */
@@ -27643,6 +27643,12 @@ export interface components {
             deadlineDays: number | null;
             fixAvailable: boolean;
             id: string;
+            ignoreId: string | null;
+            /**
+             * @description Whether Snyk marks this finding as ignored (informational context only; still counts toward
+             *     SLA until accepted or marked false positive in Open Compliance).
+             */
+            ignoredInSnyk: boolean;
             key: string;
             orgId: string;
             overdue: boolean;
@@ -27653,12 +27659,14 @@ export interface components {
             title: string;
         };
         /**
-         * @description One ignored open Snyk issue on an active project of an in-scope repository, preserved for
-         *     auditor triage transparency without breaching SLA or auto-closing as fixed.
+         * @description One Snyk-ignored open issue on an active project of an in-scope repository that is outside
+         *     active critical/high SLA counting (either excluded by an active Open Compliance disposition or
+         *     lower severity). Strictly disjoint from [`SlaAssessment::open_findings`].
          */
         SnykIgnoredIssue: {
             /** Format: date-time */
             createdAt: string;
+            disposition: null | components["schemas"]["SnykVulnerabilityDisposition"];
             id: string;
             ignoreId: string | null;
             key: string;
@@ -27763,6 +27771,11 @@ export interface components {
             outcome: components["schemas"]["SnykOutcome"];
             reason: string;
             scmProvider: string | null;
+            /**
+             * @description Names of active projects whose latest scan timestamp is missing or exceeds
+             *     `scan_window_days`.
+             */
+            staleProjects: string[];
             standing: components["schemas"]["SnykRepositoryStanding"];
             targetIds: string[];
             webUrl: string | null;
@@ -27863,6 +27876,12 @@ export interface components {
             ruleId: string;
             title: string;
         };
+        /**
+         * @description Active Open Compliance dual-control disposition taking a finding out of
+         *     `snyk.critical-high-within-sla@1`.
+         * @enum {string}
+         */
+        SnykVulnerabilityDisposition: "accepted" | "false_positive";
         SoaLinkedControl: {
             controlId: string;
             /** Format: int32 */
