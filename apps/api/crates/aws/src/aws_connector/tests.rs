@@ -2,7 +2,7 @@
 //! insufficient evidence for every test, plus paging and permission-denied cases.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -16,29 +16,41 @@ use super::{
     identity_center_settings::IdentityCenterSettings,
     rules::{self},
     source::{
-        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
-        BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError,
-        ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
-        DbInstance, DbResource, Domain, Ec2Instance, FileSystem, FunctionUrl,
+        AccountSummary, AlarmMetricRef, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest,
+        Authorization, BackupJob, BackupPlan, BackupSelection, BackupVaultDetails,
+        BlockPublicAccess, CallError, CloudWatchMetricAlarm, ConfigRecorder, ConfigState,
+        ConsolePasswords, CredentialReport, CredentialRow, DaxCluster, DbInstance, DbResource,
+        Domain, Ec2Instance, FileSystem, FunctionUrl, GuardDutyAdditionalConfig,
+        GuardDutyCoverageResource, GuardDutyDetector, GuardDutyDetectorFeature, GuardDutyFinding,
         IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup,
         IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceDetails,
         IdentityCenterInstanceRegion, IdentityCenterInstanceStatus, IdentityCenterManagedPolicy,
         IdentityCenterPermissionSet, IdentityCenterPrincipalType, IdentityCenterUser,
         IdentityCenterUserStatus, InlinePolicy, InspectorAccountStatus, InspectorConfiguration,
-        InspectorCoveredResource, InspectorFinding, LogEventsPage, LogGroup, ManagedInstance,
-        ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy, PolicyRead,
-        PolicyResource, Principal, ProtectedResource, PublicAccessBlock, RecorderLastStatus,
-        RecoveryPoint, RedshiftCluster, ReplicationGroup, RestoreJob, S3Bucket, S3ObjectLockRead,
-        SecurityGroupRule, SecurityHubControlStatus, SecurityHubRuntimeFinding, Snapshots, Source,
-        SsmAssociation, SsmComplianceItem, StandardStatus, Trail, TrailStatus, UserCredentials,
-        Volume, Workgroup,
+        InspectorCoveredResource, InspectorFinding, LogEventsPage, LogGroup, LogMetricFilter,
+        LogSubscriptionFilter, ManagedInstance, ManagedPolicy, ManagementEvents,
+        MetricTransformation, NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource,
+        Principal, ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint,
+        RedshiftCluster, ReplicationGroup, RestoreJob, S3Bucket, S3BucketPolicyRead,
+        S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead, S3BucketVersioning,
+        S3BucketVersioningRead, S3ObjectLock, S3ObjectLockRead, SecurityAlternateContact,
+        SecurityGroupRule, SecurityHubControlStatus, SecurityHubRuntimeFinding,
+        SecurityHubThreatFinding, Snapshots, Source, SsmAssociation, SsmComplianceItem,
+        StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
     },
 };
 
+mod account_security_contact;
+mod cloudtrail_log_protection;
+mod cloudwatch_log_group_protection;
+mod cloudwatch_server_logs;
 mod essential_eight;
 mod essential_eight_backup_r2;
+mod guardduty_runtime;
 mod identity_center;
+mod inspector_hybrid;
 mod resources;
+mod security_findings_triage;
 mod storage;
 use crate::{
     connector_contract::{
@@ -91,7 +103,6 @@ struct Fake {
     summary: Answer<AccountSummary>,
     policy: Answer<Option<PasswordPolicy>>,
     detectors: HashMap<(String, Option<String>), Answer<Page<String>>>,
-    detector_enabled: HashMap<String, Answer<bool>>,
     ebs: HashMap<String, Answer<bool>>,
     analyzers: HashMap<(String, Option<String>), Answer<Page<Analyzer>>>,
     config: HashMap<String, Answer<ConfigState>>,
@@ -180,6 +191,25 @@ struct Fake {
     security_hub_runtime_controls: HashMap<String, Answer<Vec<SecurityHubControlStatus>>>,
     security_hub_runtime_findings:
         HashMap<(String, Option<String>), Answer<Page<SecurityHubRuntimeFinding>>>,
+    security_alternate_contact: Answer<Option<SecurityAlternateContact>>,
+    s3_bucket_versioning: HashMap<String, Answer<S3BucketVersioningRead>>,
+    s3_bucket_public_access_block: HashMap<String, Answer<S3BucketPublicAccessBlockRead>>,
+    s3_bucket_policy_status: HashMap<String, Answer<S3BucketPolicyStatusRead>>,
+    s3_bucket_policy: HashMap<String, Answer<S3BucketPolicyRead>>,
+    log_metric_filters: HashMap<(String, String, Option<String>), Answer<Page<LogMetricFilter>>>,
+    log_subscription_filters:
+        HashMap<(String, String, Option<String>), Answer<Page<LogSubscriptionFilter>>>,
+    cloudwatch_metric_alarms:
+        HashMap<(String, Option<String>), Answer<Page<CloudWatchMetricAlarm>>>,
+    guardduty_detector: HashMap<(String, String), Answer<GuardDutyDetector>>,
+    guardduty_coverage:
+        HashMap<(String, String, Option<String>), Answer<Page<GuardDutyCoverageResource>>>,
+    guardduty_finding_ids: HashMap<(String, String, Option<String>), Answer<Page<String>>>,
+    guardduty_findings: HashMap<(String, String), Answer<Vec<GuardDutyFinding>>>,
+    guardduty_get_findings_batches: Arc<Mutex<Vec<usize>>>,
+    security_hub_threat_findings:
+        HashMap<(String, Option<String>), Answer<Page<SecurityHubThreatFinding>>>,
+    security_hub_threat_products_queried: Arc<Mutex<Vec<Vec<String>>>>,
     sso_instances: HashMap<(String, Option<String>), Answer<Page<IdentityCenterInstance>>>,
     sso_describe_instance: HashMap<(String, String), Answer<IdentityCenterInstanceDetails>>,
     sso_permission_sets: HashMap<(String, String, Option<String>), Answer<Page<String>>>,
@@ -194,6 +224,7 @@ struct Fake {
     identity_store_groups:
         HashMap<(String, String, Option<String>), Answer<Page<IdentityCenterGroup>>>,
     identity_store_group_memberships: IdentityStoreMembershipAnswers,
+    call_counts: Arc<Mutex<BTreeMap<String, usize>>>,
 }
 
 fn regions() -> Vec<String> {
@@ -204,6 +235,10 @@ fn page<T>(items: Vec<T>) -> Answer<Page<T>> {
     Ok(Page { items, next: None })
 }
 
+const CLOUDTRAIL_BUCKET: &str = "northwind-cloudtrail-logs";
+const CLOUDTRAIL_LOG_GROUP: &str = "/aws/cloudtrail/audit";
+const SERVER_LOG_GROUP: &str = "/aws/ec2/server-events";
+
 fn multi_region_trail() -> Trail {
     Trail {
         arn: MULTI.to_owned(),
@@ -211,6 +246,11 @@ fn multi_region_trail() -> Trail {
         home_region: US.to_owned(),
         multi_region: true,
         organization: true,
+        log_file_validation_enabled: Some(true),
+        s3_bucket_name: Some(CLOUDTRAIL_BUCKET.to_owned()),
+        cloudwatch_logs_log_group_arn: Some(format!(
+            "arn:aws:logs:{US}:{ACCOUNT}:log-group:{CLOUDTRAIL_LOG_GROUP}:*"
+        )),
     }
 }
 
@@ -487,7 +527,6 @@ fn healthy() -> Fake {
             max_age_days: Some(90),
         })),
         detectors: HashMap::new(),
-        detector_enabled: HashMap::new(),
         ebs: HashMap::new(),
         analyzers: HashMap::new(),
         config: HashMap::new(),
@@ -553,6 +592,49 @@ fn healthy() -> Fake {
         s3_object_lock: HashMap::new(),
         security_hub_runtime_controls: HashMap::new(),
         security_hub_runtime_findings: HashMap::new(),
+        security_alternate_contact: Ok(Some(SecurityAlternateContact {
+            contact_type: Some("SECURITY".to_owned()),
+            email_address: Some("security@example.com".to_owned()),
+            title: Some("Security Operations".to_owned()),
+            name_present: true,
+            phone_number_present: true,
+        })),
+        s3_bucket_versioning: HashMap::from([(
+            CLOUDTRAIL_BUCKET.to_owned(),
+            Ok(S3BucketVersioningRead::Configured(S3BucketVersioning {
+                status: Some("Enabled".to_owned()),
+                mfa_delete: None,
+            })),
+        )]),
+        s3_bucket_public_access_block: HashMap::from([(
+            CLOUDTRAIL_BUCKET.to_owned(),
+            Ok(S3BucketPublicAccessBlockRead::Configured(
+                PublicAccessBlock {
+                    block_public_acls: true,
+                    ignore_public_acls: true,
+                    block_public_policy: true,
+                    restrict_public_buckets: true,
+                },
+            )),
+        )]),
+        s3_bucket_policy_status: HashMap::from([(
+            CLOUDTRAIL_BUCKET.to_owned(),
+            Ok(S3BucketPolicyStatusRead::Status { is_public: false }),
+        )]),
+        s3_bucket_policy: HashMap::from([(
+            CLOUDTRAIL_BUCKET.to_owned(),
+            Ok(S3BucketPolicyRead::NoPolicy),
+        )]),
+        log_metric_filters: HashMap::new(),
+        log_subscription_filters: HashMap::new(),
+        cloudwatch_metric_alarms: HashMap::new(),
+        guardduty_detector: HashMap::new(),
+        guardduty_coverage: HashMap::new(),
+        guardduty_finding_ids: HashMap::new(),
+        guardduty_findings: HashMap::new(),
+        guardduty_get_findings_batches: Arc::new(Mutex::new(Vec::new())),
+        security_hub_threat_findings: HashMap::new(),
+        security_hub_threat_products_queried: Arc::new(Mutex::new(Vec::new())),
         sso_instances: HashMap::new(),
         sso_describe_instance: HashMap::new(),
         sso_permission_sets: HashMap::new(),
@@ -565,9 +647,19 @@ fn healthy() -> Fake {
         identity_store_users: HashMap::new(),
         identity_store_groups: HashMap::new(),
         identity_store_group_memberships: HashMap::new(),
+        call_counts: Arc::new(Mutex::new(BTreeMap::new())),
     };
     essential_eight::healthy_account(&mut fake);
     identity_center::healthy_account(&mut fake);
+    fake.s3_object_lock.insert(
+        CLOUDTRAIL_BUCKET.to_owned(),
+        Ok(S3ObjectLockRead::Configured(S3ObjectLock {
+            enabled: Some("Enabled".to_owned()),
+            mode: Some("COMPLIANCE".to_owned()),
+            days: Some(365),
+            years: None,
+        })),
+    );
     for region in regions() {
         healthy_rds(&mut fake, &region);
         fake.trails
@@ -575,7 +667,88 @@ fn healthy() -> Fake {
         let detector = format!("detector-{region}");
         fake.detectors
             .insert((region.clone(), None), page(vec![detector.clone()]));
-        fake.detector_enabled.insert(detector, Ok(true));
+        fake.guardduty_detector.insert(
+            (region.clone(), detector.clone()),
+            Ok(GuardDutyDetector {
+                id: detector.clone(),
+                status: Some("ENABLED".to_owned()),
+                features: vec![
+                    GuardDutyDetectorFeature {
+                        name: "FLOW_LOGS".to_owned(),
+                        status: Some("ENABLED".to_owned()),
+                        additional_configuration: Vec::new(),
+                    },
+                    GuardDutyDetectorFeature {
+                        name: "DNS_LOGS".to_owned(),
+                        status: Some("ENABLED".to_owned()),
+                        additional_configuration: Vec::new(),
+                    },
+                    GuardDutyDetectorFeature {
+                        name: "RUNTIME_MONITORING".to_owned(),
+                        status: Some("ENABLED".to_owned()),
+                        additional_configuration: vec![
+                            GuardDutyAdditionalConfig {
+                                name: "EC2_AGENT_MANAGEMENT".to_owned(),
+                                status: Some("ENABLED".to_owned()),
+                            },
+                            GuardDutyAdditionalConfig {
+                                name: "EKS_ADDON_MANAGEMENT".to_owned(),
+                                status: Some("ENABLED".to_owned()),
+                            },
+                            GuardDutyAdditionalConfig {
+                                name: "ECS_FARGATE_AGENT_MANAGEMENT".to_owned(),
+                                status: Some("ENABLED".to_owned()),
+                            },
+                        ],
+                    },
+                ],
+            }),
+        );
+        fake.guardduty_coverage.insert(
+            (region.clone(), detector.clone(), None),
+            page(vec![
+                GuardDutyCoverageResource {
+                    resource_id: "i-0lnx123456789abcd".to_owned(),
+                    resource_type: Some("EC2".to_owned()),
+                    ecs_is_fargate: false,
+                    coverage_status: Some("HEALTHY".to_owned()),
+                    agent_version: Some("1.9.0".to_owned()),
+                    issue: None,
+                    updated_at: Some(fake.now_utc - chrono::Duration::hours(1)),
+                },
+                GuardDutyCoverageResource {
+                    resource_id: "i-0win123456789abcd".to_owned(),
+                    resource_type: Some("EC2".to_owned()),
+                    ecs_is_fargate: false,
+                    coverage_status: Some("HEALTHY".to_owned()),
+                    agent_version: Some("1.9.0".to_owned()),
+                    issue: None,
+                    updated_at: Some(fake.now_utc - chrono::Duration::hours(1)),
+                },
+            ]),
+        );
+        fake.guardduty_finding_ids
+            .insert((region.clone(), detector.clone(), None), page(Vec::new()));
+        fake.guardduty_findings
+            .insert((region.clone(), detector), Ok(Vec::new()));
+        fake.security_hub_threat_findings
+            .insert((region.clone(), None), page(Vec::new()));
+        fake.log_subscription_filters.insert(
+            (region.clone(), SERVER_LOG_GROUP.to_owned(), None),
+            page(vec![LogSubscriptionFilter {
+                filter_name: "siem-forward".to_owned(),
+                log_group_name: SERVER_LOG_GROUP.to_owned(),
+                destination_arn: format!(
+                    "arn:aws:firehose:{region}:{ACCOUNT}:deliverystream/central-siem"
+                ),
+            }]),
+        );
+        fake.log_metric_filters.insert(
+            (region.clone(), SERVER_LOG_GROUP.to_owned(), None),
+            page(Vec::new()),
+        );
+        fake.cloudwatch_metric_alarms
+            .insert((region.clone(), None), page(Vec::new()));
         fake.ebs.insert(region.clone(), Ok(true));
         fake.analyzers.insert(
             (region.clone(), None),
@@ -627,6 +800,28 @@ impl Fake {
     fn read_rds(&self, call: String) {
         self.rds_reads.lock().unwrap().push(call);
     }
+
+    fn record_call(&self, name: &str) {
+        *self
+            .call_counts
+            .lock()
+            .unwrap()
+            .entry(name.to_owned())
+            .or_insert(0) += 1;
+    }
+
+    fn call_count(&self, name: &str) -> usize {
+        self.call_counts
+            .lock()
+            .unwrap()
+            .get(name)
+            .copied()
+            .unwrap_or(0)
+    }
+
+    fn reset_call_counts(&self) {
+        self.call_counts.lock().unwrap().clear();
+    }
 }
 
 impl Source for Fake {
@@ -634,9 +829,11 @@ impl Source for Fake {
         self.public_access
     }
     async fn trails(&self, region: &str) -> Answer<Vec<Trail>> {
+        self.record_call("trails");
         get(&self.trails, &region.to_owned())
     }
     async fn trail_status(&self, _: &str, arn: &str) -> Answer<TrailStatus> {
+        self.record_call("trail_status");
         get(&self.status, &arn.to_owned())
     }
     async fn management_events(&self, _: &str, arn: &str) -> Answer<ManagementEvents> {
@@ -664,10 +861,8 @@ impl Source for Fake {
         region: &str,
         token: Option<String>,
     ) -> Answer<Page<String>> {
+        self.record_call("guardduty_detectors");
         get(&self.detectors, &(region.to_owned(), token))
-    }
-    async fn guardduty_detector_enabled(&self, _: &str, detector: &str) -> Answer<bool> {
-        get(&self.detector_enabled, &detector.to_owned())
     }
     async fn ebs_encryption_by_default(&self, region: &str) -> Answer<bool> {
         get(&self.ebs, &region.to_owned())
@@ -679,6 +874,7 @@ impl Source for Fake {
         get(&self.config, &region.to_owned())
     }
     async fn security_hub(&self, region: &str) -> Answer<bool> {
+        self.record_call("security_hub");
         get(&self.hub, &region.to_owned())
     }
     async fn enabled_standards(
@@ -1015,6 +1211,7 @@ impl Source for Fake {
         region: &str,
         token: Option<String>,
     ) -> Answer<Page<SsmAssociation>> {
+        self.record_call("ssm_associations");
         get(&self.ssm_associations, &(region.to_owned(), token))
     }
     async fn describe_ssm_association(
@@ -1031,6 +1228,7 @@ impl Source for Fake {
         get(&self.ssm_parameters, &(region.to_owned(), name.to_owned()))
     }
     async fn log_groups(&self, region: &str, token: Option<String>) -> Answer<Page<LogGroup>> {
+        self.record_call("log_groups");
         get(&self.log_groups, &(region.to_owned(), token))
     }
     async fn has_log_events(
@@ -1051,6 +1249,7 @@ impl Source for Fake {
         )
     }
     async fn s3_buckets(&self, token: Option<String>) -> Answer<Page<S3Bucket>> {
+        self.record_call("s3_buckets");
         get(&self.s3_buckets, &token)
     }
     async fn s3_object_lock(
@@ -1075,6 +1274,148 @@ impl Source for Fake {
             &self.security_hub_runtime_findings,
             &(region.to_owned(), token),
         )
+    }
+    async fn security_alternate_contact(&self) -> Answer<Option<SecurityAlternateContact>> {
+        self.security_alternate_contact.clone()
+    }
+    async fn s3_bucket_versioning(
+        &self,
+        bucket: &str,
+        _bucket_region: Option<&str>,
+    ) -> Answer<S3BucketVersioningRead> {
+        get(&self.s3_bucket_versioning, &bucket.to_owned())
+    }
+    async fn s3_bucket_public_access_block(
+        &self,
+        bucket: &str,
+        _bucket_region: Option<&str>,
+    ) -> Answer<S3BucketPublicAccessBlockRead> {
+        get(&self.s3_bucket_public_access_block, &bucket.to_owned())
+    }
+    async fn s3_bucket_policy_status(
+        &self,
+        bucket: &str,
+        _bucket_region: Option<&str>,
+    ) -> Answer<S3BucketPolicyStatusRead> {
+        get(&self.s3_bucket_policy_status, &bucket.to_owned())
+    }
+    async fn s3_bucket_policy(
+        &self,
+        bucket: &str,
+        _bucket_region: Option<&str>,
+    ) -> Answer<S3BucketPolicyRead> {
+        get(&self.s3_bucket_policy, &bucket.to_owned())
+    }
+    async fn log_metric_filters(
+        &self,
+        region: &str,
+        log_group: &str,
+        token: Option<String>,
+    ) -> Answer<Page<LogMetricFilter>> {
+        get(
+            &self.log_metric_filters,
+            &(region.to_owned(), log_group.to_owned(), token),
+        )
+    }
+    async fn log_subscription_filters(
+        &self,
+        region: &str,
+        log_group: &str,
+        token: Option<String>,
+    ) -> Answer<Page<LogSubscriptionFilter>> {
+        get(
+            &self.log_subscription_filters,
+            &(region.to_owned(), log_group.to_owned(), token),
+        )
+    }
+    async fn cloudwatch_metric_alarms(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<CloudWatchMetricAlarm>> {
+        get(&self.cloudwatch_metric_alarms, &(region.to_owned(), token))
+    }
+    async fn guardduty_detector(&self, region: &str, detector: &str) -> Answer<GuardDutyDetector> {
+        self.record_call("guardduty_detector");
+        get(
+            &self.guardduty_detector,
+            &(region.to_owned(), detector.to_owned()),
+        )
+    }
+    async fn guardduty_coverage(
+        &self,
+        region: &str,
+        detector: &str,
+        token: Option<String>,
+    ) -> Answer<Page<GuardDutyCoverageResource>> {
+        get(
+            &self.guardduty_coverage,
+            &(region.to_owned(), detector.to_owned(), token),
+        )
+    }
+    async fn guardduty_finding_ids(
+        &self,
+        region: &str,
+        detector: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        get(
+            &self.guardduty_finding_ids,
+            &(region.to_owned(), detector.to_owned(), token),
+        )
+    }
+    async fn guardduty_findings(
+        &self,
+        region: &str,
+        detector: &str,
+        finding_ids: &[String],
+    ) -> Answer<Vec<GuardDutyFinding>> {
+        self.guardduty_get_findings_batches
+            .lock()
+            .unwrap()
+            .push(finding_ids.len());
+        let all = get(
+            &self.guardduty_findings,
+            &(region.to_owned(), detector.to_owned()),
+        )?;
+        Ok(all
+            .into_iter()
+            .filter(|f| finding_ids.iter().any(|id| id == &f.id))
+            .collect())
+    }
+    async fn security_hub_threat_findings(
+        &self,
+        region: &str,
+        products: &[String],
+        token: Option<String>,
+    ) -> Answer<Page<SecurityHubThreatFinding>> {
+        self.security_hub_threat_products_queried
+            .lock()
+            .unwrap()
+            .push(products.to_vec());
+        let mut page = get(
+            &self.security_hub_threat_findings,
+            &(region.to_owned(), token),
+        )?;
+        let allowed: BTreeSet<&str> = products
+            .iter()
+            .map(String::as_str)
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .collect();
+        page.items.retain(|finding| {
+            let trimmed = finding
+                .product_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|p| !p.is_empty());
+            if allowed.is_empty() {
+                !matches!(trimmed, Some("Security Hub" | "Security Hub CSPM"))
+            } else {
+                trimmed.is_some_and(|p| allowed.contains(p))
+            }
+        });
+        Ok(page)
     }
     async fn sso_instances(
         &self,
@@ -1310,6 +1651,68 @@ async fn outcome(fake: &Fake, rule: RuleIdentity) -> Outcome {
     settled(fake, rule).await.0
 }
 
+/// Runs `collect::run_all` across `regions` with `settings` and returns the raw
+/// [`collect::Evaluation`] and `finished_at` timestamp for `rule`.
+async fn eval_rule_in(
+    fake: &Fake,
+    regions: &[String],
+    settings: &EssentialEightSettings,
+    rule: RuleIdentity,
+) -> (collect::Evaluation, DateTime<Utc>) {
+    let (evaluations, finished_at) = collect::run_all(
+        fake,
+        regions,
+        &PasswordStandard::default(),
+        settings,
+        &identity_center::healthy_settings(),
+        &identity_center::healthy_roster(),
+        fake.now_utc,
+        lease(),
+    )
+    .await;
+    let eval = evaluations
+        .into_iter()
+        .find(|(identity, _)| identity.id == rule.id)
+        .unwrap_or_else(|| panic!("{} evaluation must be emitted by collect::run_all", rule.id))
+        .1;
+    (eval, finished_at)
+}
+
+/// Runs `collect::run_all` across the default test Regions (`EU`, `US`) with `settings` and
+/// returns the raw [`collect::Evaluation`] and `finished_at` timestamp for `rule`.
+async fn eval_rule(
+    fake: &Fake,
+    settings: &EssentialEightSettings,
+    rule: RuleIdentity,
+) -> (collect::Evaluation, DateTime<Utc>) {
+    eval_rule_in(fake, &regions(), settings, rule).await
+}
+
+/// Builds an untrimmed contract result for `eval` across `regions` and replays its portable
+/// receipt offline, returning the replayed [`Outcome`] or any verification error.
+fn replay_eval_in(
+    fake: &Fake,
+    regions: &[String],
+    rule: RuleIdentity,
+    eval: collect::Evaluation,
+    finished_at: DateTime<Utc>,
+) -> std::io::Result<Outcome> {
+    let check = collect::result(ACCOUNT, regions, rule, eval, fake.now_utc, finished_at);
+    replayed(serde_json::to_value(&check).unwrap(), rule.check_prefix)
+        .map(|verified| verified.outcome)
+}
+
+/// Builds an untrimmed contract result for `eval` across the default test Regions (`EU`, `US`)
+/// and replays its portable receipt offline.
+fn replay_eval(
+    fake: &Fake,
+    rule: RuleIdentity,
+    eval: collect::Evaluation,
+    finished_at: DateTime<Utc>,
+) -> std::io::Result<Outcome> {
+    replay_eval_in(fake, &regions(), rule, eval, finished_at)
+}
+
 #[tokio::test]
 async fn every_test_passes_on_a_healthy_account() {
     let fake = healthy();
@@ -1395,6 +1798,9 @@ async fn a_regional_trail_covers_only_its_region_and_cloudtrail_needs_a_multi_re
         home_region: EU.to_owned(),
         multi_region: false,
         organization: false,
+        log_file_validation_enabled: Some(true),
+        s3_bucket_name: Some(CLOUDTRAIL_BUCKET.to_owned()),
+        cloudwatch_logs_log_group_arn: None,
     };
     fake.trails.insert(EU.to_owned(), Ok(vec![regional]));
     fake.trails.insert(US.to_owned(), Ok(Vec::new()));
@@ -1566,8 +1972,14 @@ async fn guardduty_off_is_insufficient_never_failed_and_its_listing_is_paged() {
         )
     );
     let mut fake = healthy();
-    fake.detector_enabled
-        .insert(format!("detector-{US}"), Ok(false));
+    fake.guardduty_detector.insert(
+        (US.to_owned(), format!("detector-{US}")),
+        Ok(GuardDutyDetector {
+            id: format!("detector-{US}"),
+            status: Some("DISABLED".to_owned()),
+            features: Vec::new(),
+        }),
+    );
     fake.detectors.insert(
         (US.to_owned(), None),
         Ok(Page {
@@ -1579,8 +1991,14 @@ async fn guardduty_off_is_insufficient_never_failed_and_its_listing_is_paged() {
         (US.to_owned(), Some("page-2".to_owned())),
         page(vec!["detector-second".to_owned()]),
     );
-    fake.detector_enabled
-        .insert("detector-second".to_owned(), Ok(true));
+    fake.guardduty_detector.insert(
+        (US.to_owned(), "detector-second".to_owned()),
+        Ok(GuardDutyDetector {
+            id: "detector-second".to_owned(),
+            status: Some("ENABLED".to_owned()),
+            features: Vec::new(),
+        }),
+    );
     assert_eq!(outcome(&fake, rules::GUARDDUTY).await, Outcome::Passed);
     fake.detectors.insert(
         (US.to_owned(), Some("page-2".to_owned())),
@@ -4536,6 +4954,53 @@ fn failing() -> Fake {
     storage::failing_account(&mut fake);
     essential_eight::failing_account(&mut fake);
     identity_center::failing_account(&mut fake);
+    fake.security_alternate_contact = Ok(None);
+    fake.log_subscription_filters.insert(
+        (US.to_owned(), SERVER_LOG_GROUP.to_owned(), None),
+        page(Vec::new()),
+    );
+    let us_detector = format!("detector-{US}");
+    fake.guardduty_coverage.insert(
+        (US.to_owned(), us_detector.clone(), None),
+        page(vec![
+            GuardDutyCoverageResource {
+                resource_id: "i-0lnx123456789abcd".to_owned(),
+                resource_type: Some("EC2".to_owned()),
+                ecs_is_fargate: false,
+                coverage_status: Some("UNHEALTHY".to_owned()),
+                agent_version: Some("1.9.0".to_owned()),
+                issue: Some("AGENT_UNHEALTHY".to_owned()),
+                updated_at: Some(fake.now_utc - chrono::Duration::hours(1)),
+            },
+            GuardDutyCoverageResource {
+                resource_id: "i-0win123456789abcd".to_owned(),
+                resource_type: Some("EC2".to_owned()),
+                ecs_is_fargate: false,
+                coverage_status: Some("HEALTHY".to_owned()),
+                agent_version: Some("1.9.0".to_owned()),
+                issue: None,
+                updated_at: Some(fake.now_utc - chrono::Duration::hours(1)),
+            },
+        ]),
+    );
+    fake.guardduty_finding_ids.insert(
+        (US.to_owned(), us_detector.clone(), None),
+        page(vec!["gd-overdue-high-1".to_owned()]),
+    );
+    fake.guardduty_findings.insert(
+        (US.to_owned(), us_detector),
+        Ok(vec![GuardDutyFinding {
+            id: "gd-overdue-high-1".to_owned(),
+            finding_type: Some("UnauthorizedAccess:EC2/SSHBruteForce".to_owned()),
+            title: Some("SSH brute force".to_owned()),
+            severity: Some(8.0),
+            archived: Some(false),
+            resource_id: Some("i-0lnx123456789abcd".to_owned()),
+            created_at: Some(fake.now_utc - chrono::Duration::hours(48)),
+            updated_at: Some(fake.now_utc - chrono::Duration::hours(1)),
+            created_at_unparseable: false,
+        }]),
+    );
     fake
 }
 
@@ -4544,9 +5009,43 @@ fn denied() -> Fake {
     let mut fake = healthy();
     fake.report = Err(CallError::Denied);
     fake.authorization = HashMap::from([(None, Err(CallError::Denied))]);
+    fake.security_alternate_contact = Err(CallError::Denied);
+    fake.s3_bucket_versioning
+        .insert(CLOUDTRAIL_BUCKET.to_owned(), Err(CallError::Denied));
+    fake.s3_bucket_public_access_block
+        .insert(CLOUDTRAIL_BUCKET.to_owned(), Err(CallError::Denied));
+    fake.s3_bucket_policy_status
+        .insert(CLOUDTRAIL_BUCKET.to_owned(), Err(CallError::Denied));
+    fake.s3_bucket_policy
+        .insert(CLOUDTRAIL_BUCKET.to_owned(), Err(CallError::Denied));
     essential_eight::denied_account(&mut fake);
     identity_center::denied_account(&mut fake);
     for region in regions() {
+        let detector = format!("detector-{region}");
+        fake.log_subscription_filters.insert(
+            (region.clone(), SERVER_LOG_GROUP.to_owned(), None),
+            Err(CallError::Denied),
+        );
+        fake.log_metric_filters.insert(
+            (region.clone(), SERVER_LOG_GROUP.to_owned(), None),
+            Err(CallError::Denied),
+        );
+        fake.cloudwatch_metric_alarms
+            .insert((region.clone(), None), Err(CallError::Denied));
+        fake.guardduty_detector
+            .insert((region.clone(), detector.clone()), Err(CallError::Denied));
+        fake.guardduty_coverage.insert(
+            (region.clone(), detector.clone(), None),
+            Err(CallError::Denied),
+        );
+        fake.guardduty_finding_ids.insert(
+            (region.clone(), detector.clone(), None),
+            Err(CallError::Denied),
+        );
+        fake.guardduty_findings
+            .insert((region.clone(), detector), Err(CallError::Denied));
+        fake.security_hub_threat_findings
+            .insert((region.clone(), None), Err(CallError::Denied));
         fake.group_rules
             .insert((region.clone(), None), Err(CallError::Denied));
         fake.volumes
@@ -4745,9 +5244,6 @@ impl Source for Hanging {
         token: Option<String>,
     ) -> Answer<Page<String>> {
         self.0.guardduty_detectors(region, token).await
-    }
-    async fn guardduty_detector_enabled(&self, region: &str, detector: &str) -> Answer<bool> {
-        self.0.guardduty_detector_enabled(region, detector).await
     }
     async fn ebs_encryption_by_default(&self, region: &str) -> Answer<bool> {
         self.0.ebs_encryption_by_default(region).await
@@ -5076,6 +5572,103 @@ impl Source for Hanging {
         token: Option<String>,
     ) -> Answer<Page<SecurityHubRuntimeFinding>> {
         self.0.security_hub_runtime_findings(region, token).await
+    }
+    async fn security_alternate_contact(&self) -> Answer<Option<SecurityAlternateContact>> {
+        self.0.security_alternate_contact().await
+    }
+    async fn s3_bucket_versioning(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> Answer<S3BucketVersioningRead> {
+        self.0.s3_bucket_versioning(bucket, bucket_region).await
+    }
+    async fn s3_bucket_public_access_block(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> Answer<S3BucketPublicAccessBlockRead> {
+        self.0
+            .s3_bucket_public_access_block(bucket, bucket_region)
+            .await
+    }
+    async fn s3_bucket_policy_status(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> Answer<S3BucketPolicyStatusRead> {
+        self.0.s3_bucket_policy_status(bucket, bucket_region).await
+    }
+    async fn s3_bucket_policy(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> Answer<S3BucketPolicyRead> {
+        self.0.s3_bucket_policy(bucket, bucket_region).await
+    }
+    async fn log_metric_filters(
+        &self,
+        region: &str,
+        log_group: &str,
+        token: Option<String>,
+    ) -> Answer<Page<LogMetricFilter>> {
+        self.0.log_metric_filters(region, log_group, token).await
+    }
+    async fn log_subscription_filters(
+        &self,
+        region: &str,
+        log_group: &str,
+        token: Option<String>,
+    ) -> Answer<Page<LogSubscriptionFilter>> {
+        self.0
+            .log_subscription_filters(region, log_group, token)
+            .await
+    }
+    async fn cloudwatch_metric_alarms(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<CloudWatchMetricAlarm>> {
+        self.0.cloudwatch_metric_alarms(region, token).await
+    }
+    async fn guardduty_detector(&self, region: &str, detector: &str) -> Answer<GuardDutyDetector> {
+        self.0.guardduty_detector(region, detector).await
+    }
+    async fn guardduty_coverage(
+        &self,
+        region: &str,
+        detector: &str,
+        token: Option<String>,
+    ) -> Answer<Page<GuardDutyCoverageResource>> {
+        self.0.guardduty_coverage(region, detector, token).await
+    }
+    async fn guardduty_finding_ids(
+        &self,
+        region: &str,
+        detector: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        self.0.guardduty_finding_ids(region, detector, token).await
+    }
+    async fn guardduty_findings(
+        &self,
+        region: &str,
+        detector: &str,
+        finding_ids: &[String],
+    ) -> Answer<Vec<GuardDutyFinding>> {
+        self.0
+            .guardduty_findings(region, detector, finding_ids)
+            .await
+    }
+    async fn security_hub_threat_findings(
+        &self,
+        region: &str,
+        products: &[String],
+        token: Option<String>,
+    ) -> Answer<Page<SecurityHubThreatFinding>> {
+        self.0
+            .security_hub_threat_findings(region, products, token)
+            .await
     }
     async fn sso_instances(
         &self,
@@ -5558,6 +6151,7 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
     /// `backup:ListRestoreJobs`, which comes from the narrow inline policy).
     const SECURITY_AUDIT_ACTIONS: &[&str] = &[
         "access-analyzer:ListAnalyzers",
+        "account:GetAlternateContact",
         "backup:DescribeBackupVault",
         "backup:GetBackupPlan",
         "backup:GetBackupSelection",
@@ -5571,6 +6165,7 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         "cloudtrail:DescribeTrails",
         "cloudtrail:GetEventSelectors",
         "cloudtrail:GetTrailStatus",
+        "cloudwatch:DescribeAlarms",
         "config:DescribeConfigurationRecorderStatus",
         "config:DescribeConfigurationRecorders",
         "config:DescribeDeliveryChannels",
@@ -5592,7 +6187,10 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         "es:DescribeDomain",
         "es:ListDomainNames",
         "guardduty:GetDetector",
+        "guardduty:GetFindings",
+        "guardduty:ListCoverage",
         "guardduty:ListDetectors",
+        "guardduty:ListFindings",
         "iam:GenerateCredentialReport",
         "iam:GetAccountAuthorizationDetails",
         "iam:GetAccountPasswordPolicy",
@@ -5612,6 +6210,8 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         "lambda:ListFunctionUrlConfigs",
         "lambda:ListFunctions",
         "logs:DescribeLogGroups",
+        "logs:DescribeMetricFilters",
+        "logs:DescribeSubscriptionFilters",
         "rds:DescribeDBClusterSnapshotAttributes",
         "rds:DescribeDBClusterSnapshots",
         "rds:DescribeDBClusters",
@@ -5622,6 +6222,10 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         "redshift:DescribeClusters",
         "s3:GetAccountPublicAccessBlock",
         "s3:GetBucketObjectLockConfiguration",
+        "s3:GetBucketPolicy",
+        "s3:GetBucketPolicyStatus",
+        "s3:GetBucketPublicAccessBlock",
+        "s3:GetBucketVersioning",
         "s3:ListAllMyBuckets",
         "securityhub:BatchGetSecurityControls",
         "securityhub:DescribeHub",
@@ -7743,4 +8347,164 @@ async fn aws_verify_identity_center_targets_primary_region_handles_account_insta
             .iter()
             .any(|entry| entry.action == "sso:ListPermissionSets")
     );
+}
+
+/// Shared AWS API reads are hoisted once per run/Region/trail/detector across all 65 rules, and
+/// `logs:DescribeLogGroups` is skipped entirely when no log-group setting or CloudTrail-linked
+/// CloudWatch log group ARN requires it.
+#[tokio::test]
+async fn run_all_deduplicates_shared_aws_reads_and_skips_unused_log_groups() {
+    let selected = regions();
+    let region_count = selected.len();
+
+    // 1. Default empty settings with no CloudTrail CloudWatch Logs ARN -> zero DescribeLogGroups.
+    let mut unused_logs = healthy();
+    let mut trail_without_cw = multi_region_trail();
+    trail_without_cw.cloudwatch_logs_log_group_arn = None;
+    for region in &selected {
+        unused_logs
+            .trails
+            .insert(region.clone(), Ok(vec![trail_without_cw.clone()]));
+    }
+    let (default_evals, default_finished) = collect::run_all(
+        &unused_logs,
+        &selected,
+        &PasswordStandard::default(),
+        &EssentialEightSettings::defaults(),
+        &IdentityCenterSettings::defaults(),
+        &hr_roster::Latest::None,
+        unused_logs.now_utc,
+        lease(),
+    )
+    .await;
+    assert_eq!(default_evals.len(), rules::ALL.len());
+    assert_eq!(
+        unused_logs.call_count("log_groups"),
+        0,
+        "logs:DescribeLogGroups must be skipped when no setting or trail ARN needs log groups"
+    );
+    assert_eq!(unused_logs.call_count("trails"), region_count);
+    assert_eq!(unused_logs.call_count("trail_status"), 1);
+    assert_eq!(unused_logs.call_count("guardduty_detectors"), region_count);
+    assert_eq!(unused_logs.call_count("guardduty_detector"), region_count);
+    assert_eq!(unused_logs.call_count("security_hub"), region_count);
+    assert_eq!(unused_logs.call_count("s3_buckets"), 1);
+    assert_eq!(unused_logs.call_count("ssm_associations"), 0);
+
+    let cw_lg_eval = default_evals
+        .into_iter()
+        .find(|(rule, _)| rule.id == rules::CLOUDWATCH_LOG_GROUP_PROTECTION.id)
+        .unwrap()
+        .1;
+    assert_eq!(cw_lg_eval.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        replay_eval(
+            &unused_logs,
+            rules::CLOUDWATCH_LOG_GROUP_PROTECTION,
+            cw_lg_eval,
+            default_finished,
+        )
+        .unwrap(),
+        Outcome::InsufficientEvidence
+    );
+
+    // Zero active trails and unset S3 backup buckets -> zero s3:ListAllMyBuckets as well.
+    unused_logs.reset_call_counts();
+    for region in &selected {
+        unused_logs.trails.insert(region.clone(), Ok(Vec::new()));
+    }
+    collect::run_all(
+        &unused_logs,
+        &selected,
+        &PasswordStandard::default(),
+        &EssentialEightSettings::defaults(),
+        &IdentityCenterSettings::defaults(),
+        &hr_roster::Latest::None,
+        unused_logs.now_utc,
+        lease(),
+    )
+    .await;
+    assert_eq!(unused_logs.call_count("log_groups"), 0);
+    assert_eq!(unused_logs.call_count("s3_buckets"), 0);
+    assert_eq!(unused_logs.call_count("trail_status"), 0);
+
+    // 2. Full multi-Region run with every Essential Eight and security posture setting active:
+    // every shared API is read at most once per account / Region / unique trail / detector.
+    let full = healthy();
+    let full_settings = essential_eight::healthy_settings();
+    let (full_evals, _) = collect::run_all(
+        &full,
+        &selected,
+        &PasswordStandard::default(),
+        &full_settings,
+        &identity_center::healthy_settings(),
+        &identity_center::healthy_roster(),
+        full.now_utc,
+        lease(),
+    )
+    .await;
+    let emitted_ids: Vec<&str> = full_evals.iter().map(|(rule, _)| rule.id).collect();
+    let expected_ids: Vec<&str> = rules::ALL.iter().map(|rule| rule.id).collect();
+    assert_eq!(emitted_ids, expected_ids);
+    for (rule, eval) in &full_evals {
+        assert_eq!(eval.outcome, Outcome::Passed, "{}", rule.id);
+    }
+    assert_eq!(full.call_count("trails"), region_count);
+    assert_eq!(full.call_count("trail_status"), 1);
+    assert_eq!(full.call_count("guardduty_detectors"), region_count);
+    assert_eq!(full.call_count("guardduty_detector"), region_count);
+    assert_eq!(full.call_count("security_hub"), region_count);
+    assert_eq!(full.call_count("s3_buckets"), 1);
+    assert_eq!(full.call_count("log_groups"), region_count);
+    assert_eq!(full.call_count("ssm_associations"), region_count);
+
+    // Adding a second unique regional trail in EU increments trail_status to exactly 2 (never
+    // duplicating the multi-Region trail listed in both Regions).
+    let mut two_trails = healthy();
+    let regional_trail = Trail {
+        arn: REGIONAL.to_owned(),
+        name: "eu-only".to_owned(),
+        home_region: EU.to_owned(),
+        multi_region: false,
+        organization: false,
+        log_file_validation_enabled: Some(true),
+        s3_bucket_name: Some(CLOUDTRAIL_BUCKET.to_owned()),
+        cloudwatch_logs_log_group_arn: None,
+    };
+    two_trails.trails.insert(
+        EU.to_owned(),
+        Ok(vec![multi_region_trail(), regional_trail]),
+    );
+    two_trails.status.insert(REGIONAL.to_owned(), logging());
+    two_trails.events.insert(
+        REGIONAL.to_owned(),
+        Ok(ManagementEvents {
+            all_read_write: true,
+        }),
+    );
+    let (ct_eval, ct_finished) = eval_rule(
+        &two_trails,
+        &full_settings,
+        rules::CLOUDTRAIL_LOG_PROTECTION,
+    )
+    .await;
+    assert_eq!(ct_eval.outcome, Outcome::Passed);
+    assert_eq!(
+        replay_eval(
+            &two_trails,
+            rules::CLOUDTRAIL_LOG_PROTECTION,
+            ct_eval,
+            ct_finished,
+        )
+        .unwrap(),
+        Outcome::Passed
+    );
+    assert_eq!(two_trails.call_count("trails"), region_count);
+    assert_eq!(two_trails.call_count("trail_status"), 2);
+    assert_eq!(two_trails.call_count("guardduty_detectors"), region_count);
+    assert_eq!(two_trails.call_count("guardduty_detector"), region_count);
+    assert_eq!(two_trails.call_count("security_hub"), region_count);
+    assert_eq!(two_trails.call_count("s3_buckets"), 1);
+    assert_eq!(two_trails.call_count("log_groups"), region_count);
+    assert_eq!(two_trails.call_count("ssm_associations"), region_count);
 }
