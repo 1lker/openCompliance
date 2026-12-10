@@ -38,7 +38,7 @@ import {
   recordLinkFor,
   type ActivityRecordLink,
 } from "./recordLinks";
-import { oktaRosterDecisionLabels, reviewerEventKinds, type ActivityEvent } from "./transport";
+import { oktaRosterDecisionLabels, reviewerEventKinds, scopeFirstDayCorrected, type ActivityEvent } from "./transport";
 
 export type InlinePersonRenderer = (member: PersonRecord | string, relationship?: string) => ReactNode;
 
@@ -426,6 +426,79 @@ function DueDateChangeDetails({
   );
 }
 
+function ScopeFirstDayChangeDetails({
+  event,
+  empty,
+  compact,
+}: {
+  event: ActivityEvent;
+  empty: ReactNode;
+  compact: boolean;
+}) {
+  const hasDates = event.previousInScopeFrom !== null && event.inScopeFrom !== null;
+  const hasEntry = event.scopeEntryName !== null;
+  const missingEntryId = event.scopeEntryName === null ? event.scopeEntryId : null;
+  const entryLink = hasEntry && event.scopeEntryId ? recordLinkFor("scope_entry", event.scopeEntryId, event) : null;
+  if (!hasDates && !hasEntry && missingEntryId === null && event.scopeFirstDayReason === null) {
+    return <>{empty}</>;
+  }
+  const entryNode = hasEntry ? (
+    entryLink
+      ? <Link href={entryLink.href} hasUnderline><bdi>{event.scopeEntryName!}</bdi></Link>
+      : <bdi>{event.scopeEntryName!}</bdi>
+  ) : null;
+
+  if (compact) {
+    const preFacts: CompactFact[] = [];
+    if (entryNode) {
+      preFacts.push({ key: "entry", content: <>Scope entry: {entryNode}</> });
+    }
+    if (hasDates) {
+      preFacts.push({
+        key: "dates",
+        content: (
+          <>
+            In scope from <DateText value={event.previousInScopeFrom!} />, now{" "}
+            <DateText value={event.inScopeFrom!} />
+          </>
+        ),
+        supporting: true,
+      });
+    }
+    const postFacts: CompactFact[] = [];
+    if (event.scopeFirstDayReason !== null) {
+      postFacts.push({ key: "reason", content: <bdi>{event.scopeFirstDayReason}</bdi>, supporting: true });
+    }
+    if (missingEntryId === null) {
+      return <CompactFacts facts={[...preFacts, ...postFacts]} />;
+    }
+    return (
+      <InlineRow>
+        {preFacts.length > 0 && <CompactFacts facts={preFacts} />}
+        <ActivityId label="Scope entry" value={missingEntryId} missingRecord />
+        {postFacts.length > 0 && <CompactFacts facts={postFacts} />}
+      </InlineRow>
+    );
+  }
+  return (
+    <TightStack>
+      {entryNode && <WrittenText>Scope entry: {entryNode}</WrittenText>}
+      {missingEntryId !== null && (
+        <ActivityId label="Scope entry" value={missingEntryId} missingRecord />
+      )}
+      {hasDates && (
+        <WrittenText type="supporting" color="secondary">
+          In scope from <DateText value={event.previousInScopeFrom!} />, now{" "}
+          <DateText value={event.inScopeFrom!} />
+        </WrittenText>
+      )}
+      {event.scopeFirstDayReason !== null && (
+        <ActivityText label="Reason" value={event.scopeFirstDayReason} supporting />
+      )}
+    </TightStack>
+  );
+}
+
 /**
  * The record and supporting details an activity event concerns. Renders `empty` when an event applies
  * to the workspace as a whole and carries no narrower record or detail, so the wide table can show
@@ -448,6 +521,7 @@ export function ActivityRecordDetails({
   showExpandableDetails?: boolean;
 }) {
   if (event.kind === dueDateChanged) return <DueDateChangeDetails event={event} empty={empty} compact={compact} />;
+  if (event.kind === scopeFirstDayCorrected) return <ScopeFirstDayChangeDetails event={event} empty={empty} compact={compact} />;
 
   const named = namedTargets(event);
   const ids = idTargets(event);

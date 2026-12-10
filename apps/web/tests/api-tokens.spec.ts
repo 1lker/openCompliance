@@ -445,7 +445,7 @@ for (const [refusal, status, heading] of [
     await page.goto("/tokens");
     await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
     await expect(page.getByRole("table", { name: "API tokens" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Create API token", exact: true, disabled: false })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Create API token", exact: true })).toHaveCount(0);
   });
 }
 
@@ -497,7 +497,7 @@ for (const { kind, reply } of outOfScopeReplies) {
     await expect(unavailable).toBeVisible();
     await expect(recheck).toBeVisible();
     await expect(page.getByRole("table", { name: "API tokens" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Create API token", exact: true, disabled: false })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Create API token", exact: true })).toHaveCount(0);
 
     await page.clock.fastForward(300);
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));

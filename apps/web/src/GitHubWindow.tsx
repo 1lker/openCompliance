@@ -231,14 +231,14 @@ export default function GitHubWindow({
         {!backfill && <RepositorySelect selected={repositories} value={chosen} onChange={setChosen} isDisabled={busy} />}
         {startCheckpoint || backfill ? (
           <TightStack>
-            <Text type="label" weight="semibold">
+            <Text type="label">
               {startCheckpoint ? "From checkpoint (UTC, inclusive)" : "From run (UTC, inclusive)"}
             </Text>
             {start && <DateText value={start} withTime />}
             {startCheckpoint && (
               <Actions>
                 <Button label={backfill ? "Use run start" : "Choose a start date"}
-                  variant="ghost" size="sm" isDisabled={busy} onClick={() => setStartCheckpoint(undefined)} />
+                  variant="ghost" isDisabled={busy} onClick={() => setStartCheckpoint(undefined)} />
               </Actions>
             )}
           </TightStack>
@@ -282,7 +282,7 @@ export default function GitHubWindow({
         {result && (
           <ContentStack role="status">
             <TightStack>
-              <Text as="p" weight="semibold">
+              <Text type="label">
                 {conflict ? "Start the next window at the checkpoint."
                   : incomplete ? "Collection incomplete" : "Collection complete"}
               </Text>
@@ -301,7 +301,7 @@ export default function GitHubWindow({
               {explanation && <Text as="p" color="secondary">{explanation}</Text>}
               {result.checkpoint && (
                 <Actions>
-                  <Button label="Use checkpoint as start" variant="secondary" size="sm"
+                  <Button label="Use checkpoint as start" variant="secondary"
                     onClick={() => {
                       setStartCheckpoint(result.checkpoint ?? undefined);
                       untilField.current?.focus();

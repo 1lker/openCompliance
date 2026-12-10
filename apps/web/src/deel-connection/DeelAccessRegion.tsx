@@ -3,7 +3,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
-import { ContentStack, Facts, MachineText, Region, Rows, SettingCode, TightStack } from "../ui/layout";
+import { ContentStack, Facts, MachineText, Region, Rows, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { DeelScope } from "./transport";
 
@@ -60,10 +60,10 @@ export default function DeelAccessRegion({
       )}
       <ContentStack>
         <Text color="secondary">
-          Create a Deel Organization token with the Read-only preset (survives staff turnover and uses immutable scopes) and store it in the server file named by <SettingCode value="OPEN_COMPLIANCE_DEEL_TOKEN_FILE" />. No token is entered or stored in Open Compliance.
+          Create a Deel Organization token with the Read-only preset (survives staff turnover and uses immutable scopes) and have the server administrator store it in the Deel token file on the server. No token is entered or stored in Open Compliance.
         </Text>
         <Text color="secondary">
-          Customer Due Diligence (CDD) requirement: creating Deel API tokens requires a completed Customer Due Diligence (CDD) check for your organization and the <MachineText>developer_center.manage</MachineText> permission. If Deel returns HTTP 403 when creating a token, contact your Deel representative.
+          Customer Due Diligence (CDD) requirement: creating Deel API tokens requires a completed Customer Due Diligence (CDD) check for your organization and the <MachineText>developer_center.manage</MachineText> permission. If Deel refuses token creation, contact your Deel representative.
         </Text>
         <Text color="secondary">
           Privacy and expiry: enable Hide compensation data when generating the token, and do not enable Hide personally identifiable information (hiding work emails makes the roster incomplete). Organization tokens default to 90-day expiry — rotate the server token file before expiry. Connect one active HR source per workspace at a time — disconnect any unused HR connector on Connectors so downstream offboarding checks use only the active people roster.

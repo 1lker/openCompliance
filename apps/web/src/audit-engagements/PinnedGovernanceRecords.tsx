@@ -290,7 +290,7 @@ export default function PinnedGovernanceRecords({
 }) {
   const total = internalAudits.length + managementReviews.length + nonconformities.length;
   if (total === 0) return null;
-  const subheadingLevel = headingLevel === 2 ? 3 : 4;
+  const subheadingLevel: 3 | 4 = headingLevel === 2 ? 3 : 4;
 
   return (
     <Region
@@ -302,7 +302,7 @@ export default function PinnedGovernanceRecords({
       <ContentStack>
         {internalAudits.length > 0 && (
           <ContentStack>
-            <Heading level={subheadingLevel}>Internal audits ({internalAudits.length})</Heading>
+            <Heading level={3} accessibilityLevel={subheadingLevel}>Internal audits ({internalAudits.length})</Heading>
             <DividerRows aria-label="Selected internal audits">
               {internalAudits.map((audit) => (
                 <PinnedAudit key={audit.id} audit={audit} engagementId={engagementId} />
@@ -313,7 +313,7 @@ export default function PinnedGovernanceRecords({
 
         {managementReviews.length > 0 && (
           <ContentStack>
-            <Heading level={subheadingLevel}>Management reviews ({managementReviews.length})</Heading>
+            <Heading level={3} accessibilityLevel={subheadingLevel}>Management reviews ({managementReviews.length})</Heading>
             <DividerRows aria-label="Selected management reviews">
               {managementReviews.map((review) => (
                 <PinnedReview key={review.id} review={review} engagementId={engagementId} />
@@ -324,7 +324,7 @@ export default function PinnedGovernanceRecords({
 
         {nonconformities.length > 0 && (
           <ContentStack>
-            <Heading level={subheadingLevel}>Corrective actions ({nonconformities.length})</Heading>
+            <Heading level={3} accessibilityLevel={subheadingLevel}>Corrective actions ({nonconformities.length})</Heading>
             <DividerRows aria-label="Selected corrective actions">
               {nonconformities.map((nc) => (
                 <PinnedNonconformity key={nc.id} nc={nc} engagementId={engagementId} />

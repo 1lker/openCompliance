@@ -1470,3 +1470,105 @@ async fn the_schedule_lag_leaves_out_a_configured_repository_marked_out_of_scope
     test.server.abort();
     assert_eq!(after, Value::Null, "the lag no longer follows acme/api");
 }
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn correcting_scope_entry_first_day_updates_repository_selection_and_coverage() {
+    let test = harness(None).await;
+    test.verify().await;
+    let today: chrono::NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&test.pool)
+            .await
+            .unwrap();
+    let future_day = today + chrono::Days::new(30);
+    let past_day = today - chrono::Days::new(10);
+
+    // A scope entry starting in the future is pending and cannot be assigned to a repository yet.
+    let (status, created) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/program/scope",
+        Some(json!({
+            "workspaceId": test.workspace,
+            "memberId": "operator",
+            "requestId": "pending-system",
+            "kind": "system",
+            "name": "Billing API",
+            "description": "Billing service.",
+            "inScopeFrom": future_day,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let entry_id = created["entry"]["id"].as_str().unwrap().to_owned();
+    let first_period_id = created["entry"]["latestPeriodId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (status, refused) = test
+        .decide(json!([{"repositoryId": API.to_string(), "decision": "selected", "scopeEntryId": entry_id}]))
+        .await;
+    assert_eq!(
+        (status, refused["error"].as_str()),
+        (StatusCode::BAD_REQUEST, Some("invalid_scope_entry")),
+        "{refused}"
+    );
+
+    // Correcting the first in-scope day to the past makes the entry selectable and covered.
+    let first_day_path = format!("/api/program/scope/{entry_id}/first-day");
+    let (status, activated) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        &first_day_path,
+        Some(json!({
+            "workspaceId": test.workspace,
+            "memberId": "operator",
+            "requestId": "billing-started-earlier",
+            "periodId": first_period_id,
+            "expectedInScopeFrom": future_day,
+            "inScopeFrom": past_day,
+            "reason": "Billing API launched earlier than recorded.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{activated}");
+
+    let (status, selected) = test
+        .decide(json!([{"repositoryId": API.to_string(), "decision": "selected", "scopeEntryId": entry_id}]))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{selected}");
+    let report = test.repositories().await;
+    assert!(
+        !Harness::not_covered(&report).contains_key(&API.to_string()),
+        "{report}"
+    );
+
+    // Moving the first in-scope day forward into the future makes the repository not covered again.
+    let (status, deferred) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        &first_day_path,
+        Some(json!({
+            "workspaceId": test.workspace,
+            "memberId": "operator",
+            "requestId": "billing-deferred",
+            "periodId": first_period_id,
+            "expectedInScopeFrom": past_day,
+            "inScopeFrom": future_day,
+            "reason": "Launch moved back to next month.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{deferred}");
+    let report = test.repositories().await;
+    test.server.abort();
+    assert_eq!(
+        Harness::not_covered(&report)[&API.to_string()],
+        "scope_entry_retired"
+    );
+}

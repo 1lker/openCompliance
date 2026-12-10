@@ -29,6 +29,7 @@ import {
   reportFileDownloaded,
   reviewerEventKinds,
   riskAcceptanceEventLabels,
+  scopeFirstDayCorrected,
   statementExported,
   type ActivityEvent,
   type ApiTokenRefusal,
@@ -63,6 +64,7 @@ const labels = new Map<string, string>([
   ["policy_audience_group_updated", "Policy audience group updated"],
   [statementExported, "Statement exported"],
   [auditStatementRead, "Pinned statement viewed"],
+  [scopeFirstDayCorrected, "Scope entry first day corrected"],
   ["audit_github_window_sample_pinned", "Audit collection window pinned"],
   ["audit_check_read", "Pinned check viewed"],
   ["audit_engagement_created", "Audit engagement created"],
@@ -349,6 +351,7 @@ const targets = [
   ["Control", "controlId", true],
   ["Revision", "controlRevision", false],
   ["Statement", "applicabilityStatementId", true],
+  ["Scope entry", "scopeEntryId", true],
   ["Policy", "policyId", true],
   ["Revision", "policyRevision", false],
   ["Document", "documentId", true],
@@ -626,6 +629,13 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
       link: recordLinkFor("statement", event.applicabilityStatementId, event),
     });
   }
+  if (event.scopeEntryName !== null) {
+    named.push({
+      label: "Scope entry",
+      value: event.scopeEntryName,
+      link: recordLinkFor("scope_entry", event.scopeEntryId, event),
+    });
+  }
   if (event.customRuleTitle !== null) {
     named.push({
       label: "Custom rule",
@@ -822,6 +832,7 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
   if (event.policyTitle !== null) { named.add("policyId"); named.add("policyRevision"); }
   if (event.documentTitle !== null) { named.add("documentId"); named.add("documentVersion"); }
   if (event.statementTitle !== null) named.add("applicabilityStatementId");
+  if (event.scopeEntryName !== null) named.add("scopeEntryId");
   if (event.incidentTitle !== null) named.add("incidentId");
   if (event.vulnerabilityTitle !== null) named.add("vulnerabilityId");
   if (event.customRuleTitle !== null) named.add("customRuleId");
