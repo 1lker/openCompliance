@@ -35,7 +35,7 @@ mod ec2;
 mod essential_eight;
 mod essential_eight_backup;
 mod iam;
-mod identity_center;
+pub(super) mod identity_center;
 mod policy;
 mod public;
 mod rds;

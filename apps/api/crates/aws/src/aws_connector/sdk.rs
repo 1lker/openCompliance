@@ -280,7 +280,7 @@ impl Session {
         &self.home_region
     }
 
-    pub(super) fn identity_center_probe_cache(&self) -> &ProbeTargetCache {
+    fn identity_center_probe_cache(&self) -> &ProbeTargetCache {
         &self.identity_center_probe_targets
     }
 
