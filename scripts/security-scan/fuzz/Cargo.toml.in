@@ -1,0 +1,51 @@
+[package]
+name = "open-compliance-fuzz-public"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+members = ["."]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+open-compliance-controls = { path = "@SRC_DIR@/apps/api/crates/controls" }
+open-compliance-audit = { path = "@SRC_DIR@/apps/api/crates/audit" }
+
+[[bin]]
+name = "prowler_json"
+path = "fuzz_targets/prowler_json.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "uploaded_evidence"
+path = "fuzz_targets/uploaded_evidence.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "csv_redaction"
+path = "fuzz_targets/csv_redaction.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "csv_change_records_public"
+path = "fuzz_targets/csv_change_records_public.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "migration_archives"
+path = "fuzz_targets/migration_archives.rs"
+test = false
+doc = false
+bench = false
