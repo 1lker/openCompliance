@@ -175,18 +175,45 @@ export function ActivityExportDialog({
     || filters.q.trim() !== "",
   );
 
+  const downloadLabel = format === "csv" ? "Download CSV" : "Download JSON";
+
   return (
     <FormDialog
       isOpen={isOpen}
       title="Export activity"
       subtitle="Downloads every event matching your current filters, newest first."
       onClose={onClose}
-      onSubmit={() => { void handleExport(); }}
-      submitLabel={format === "csv" ? "Download CSV" : "Download JSON"}
-      cancelLabel={receipt ? "Close" : "Cancel"}
+      onSubmit={() => {
+        if (receipt) {
+          onClose();
+        } else {
+          void handleExport();
+        }
+      }}
+      submitLabel={downloadLabel}
+      cancelLabel="Cancel"
       isSubmitting={submitting}
       disabledReason={disabledReason}
       useFormLayout={false}
+      footer={receipt ? (
+        <>
+          <Button
+            type="button"
+            label={downloadLabel}
+            variant="secondary"
+            isLoading={submitting}
+            isDisabled={submitting || Boolean(disabledReason)}
+            onClick={() => { void handleExport(); }}
+          />
+          <Button
+            type="button"
+            label="Done"
+            variant="primary"
+            isDisabled={submitting}
+            onClick={onClose}
+          />
+        </>
+      ) : undefined}
     >
       {error && (
         <Banner
@@ -209,7 +236,7 @@ export function ActivityExportDialog({
 
       <Text color="secondary">
         Exports include recorded activity metadata only and never contain access codes, secrets, or
-        document files. The certification decision belongs to the independent auditor.
+        document files.
       </Text>
 
       <TightStack>
@@ -267,18 +294,14 @@ export function ActivityExportDialog({
                 <DateText value={receipt.exportedAt} withTime />
               </MetadataListItem>
               {receipt.contentDigest && (
-                <MetadataListItem label="SHA-256 digest">
-                  <Identifier value={receipt.contentDigest} label="export digest" />
+                <MetadataListItem label="SHA-256 fingerprint">
+                  <Identifier value={receipt.contentDigest} label="SHA-256 fingerprint" />
                 </MetadataListItem>
               )}
             </Facts>
             {receipt.contentDigest && (
               <Text type="supporting" color="secondary">
-                To verify this file offline, run{" "}
-                <MachineText as="span" type="supporting" color="secondary">sha256sum</MachineText>{" "}
-                or{" "}
-                <MachineText as="span" type="supporting" color="secondary">shasum -a 256</MachineText>{" "}
-                on the downloaded file and compare the output with the digest above.
+                Match this SHA-256 fingerprint to check the downloaded file has not changed.
               </Text>
             )}
           </PeekBlock>
