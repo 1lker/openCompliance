@@ -502,12 +502,14 @@ export default function LinearConnection({ access }: {
           capability="Linear"
           labelledBy={headingId}
           access={access}
-          consequence="Change and access approval checks cannot run until the server administrator connects a Linear workspace with a server-managed OAuth token file."
+          consequence="Change and access approval checks cannot run until the server administrator connects a Linear workspace with an OAuth 2.0 client credentials app or server-managed OAuth token file."
         />
         <LinearAccessRegion
           scopes={connection.scopes}
           configured={false}
-          description="Read-only Linear GraphQL scope using a server-managed OAuth 2.0 bearer token file. No credential is entered or stored in Open Compliance."
+          authMode={null}
+          credentialSource={null}
+          description="Read-only Linear GraphQL scope using either a server-managed OAuth 2.0 client credentials app (recommended for unattended schedules) or a server-managed OAuth bearer token file. No credential is entered or stored in Open Compliance."
         />
       </Page>
     );
@@ -658,7 +660,11 @@ export default function LinearConnection({ access }: {
       <LinearAccessRegion
         scopes={connection.scopes}
         configured
-        description="Read-only Linear OAuth scope used on each run. The server token file is read fresh for read-only GraphQL queries."
+        authMode={connection.authMode}
+        credentialSource={connection.credentialSource}
+        description={connection.authMode === "oauth_app"
+          ? "Read-only Linear OAuth scope used on each run. Each run exchanges the server OAuth client secret file for an in-memory app token to run read-only GraphQL queries."
+          : "Read-only Linear OAuth scope used on each run. The server token file is read fresh for read-only GraphQL queries."}
       />
     </Page>
   );

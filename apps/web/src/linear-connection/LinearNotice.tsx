@@ -7,6 +7,7 @@ import { DateText } from "../ui/DateText";
 import { SettingCode } from "../ui/layout";
 import {
   LINEAR_RULE_ID,
+  type LinearAuthMode,
   type LinearConnection,
   type LinearParameters,
   type LinearRunFailure,
@@ -22,6 +23,8 @@ export type DataFailure = {
 };
 
 const TOKEN_FILE_SETTING = "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE";
+const CLIENT_ID_SETTING = "OPEN_COMPLIANCE_LINEAR_CLIENT_ID";
+const CLIENT_SECRET_FILE_SETTING = "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE";
 const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 
 export const PARAMETER_LABELS: Record<string, string> = {
@@ -54,39 +57,78 @@ export function overlappingLinearStates(parameters: LinearParameters): string[] 
   return overlapping;
 }
 
-const FAILURES: Record<LinearRunFailure, { status: "error" | "warning"; title: string; description: ReactNode }> = {
-  token_unreadable: {
-    status: "error",
-    title: "The Linear token file could not be read",
-    description: (
-      <>
-        Nothing was read from Linear. Check that <SettingCode value={TOKEN_FILE_SETTING} /> names a readable regular
-        file on the server holding a read-only Linear OAuth 2.0 token (Personal API Keys starting with lin_api_ are not
-        accepted), then run again.
-      </>
-    ),
-  },
-  token_refused: {
-    status: "error",
-    title: "Linear refused the OAuth token",
-    description: (
-      <>
-        Nothing was read from Linear. The token may have expired, been revoked, or belong to a different Linear
-        workspace: replace the server token file at <SettingCode value={TOKEN_FILE_SETTING} /> and run again.
-      </>
-    ),
-  },
-  rate_limited: {
-    status: "warning",
-    title: "Linear rate-limited requests",
-    description: "The run stopped because Linear throttled GraphQL requests beyond the retry budget. Run again later.",
-  },
-  unavailable: {
-    status: "warning",
-    title: "Linear could not be reached",
-    description: "Nothing was read from the Linear GraphQL endpoint. Check network reachability and run again.",
-  },
-};
+function failureNotice(
+  failure: LinearRunFailure,
+  authMode: LinearAuthMode | null,
+): { status: "error" | "warning"; title: string; description: ReactNode } {
+  switch (failure) {
+    case "token_unreadable":
+      if (authMode === "oauth_app") {
+        return {
+          status: "error",
+          title: "The Linear OAuth client secret file could not be read",
+          description: (
+            <>
+              Nothing was read from Linear. Check that <SettingCode value={CLIENT_SECRET_FILE_SETTING} /> names a
+              readable regular file on the server holding the Linear OAuth app client secret, then run again.
+            </>
+          ),
+        };
+      }
+      return {
+        status: "error",
+        title: "The Linear token file could not be read",
+        description: (
+          <>
+            Nothing was read from Linear. Check that <SettingCode value={TOKEN_FILE_SETTING} /> names a readable regular
+            file on the server holding a read-only Linear OAuth 2.0 token (Personal API Keys starting with lin_api_ are
+            not accepted), then run again.
+          </>
+        ),
+      };
+    case "token_refused":
+      if (authMode === "oauth_app") {
+        return {
+          status: "error",
+          title: "Linear refused the OAuth app credentials",
+          description: (
+            <>
+              Nothing was read from Linear. Confirm client credentials are enabled on the Linear OAuth app,{" "}
+              <SettingCode value={CLIENT_ID_SETTING} /> matches the app, and{" "}
+              <SettingCode value={CLIENT_SECRET_FILE_SETTING} /> holds the current client secret for this Linear
+              organization, then run again.
+            </>
+          ),
+        };
+      }
+      return {
+        status: "error",
+        title: "Linear refused the OAuth token",
+        description: (
+          <>
+            Nothing was read from Linear. The token may have expired, been revoked, or belong to a different Linear
+            workspace: replace the server token file at <SettingCode value={TOKEN_FILE_SETTING} /> and run again.
+          </>
+        ),
+      };
+    case "rate_limited":
+      return {
+        status: "warning",
+        title: "Linear rate-limited requests",
+        description: authMode === "oauth_app"
+          ? "The run stopped because Linear throttled OAuth token or GraphQL requests beyond the retry budget. Run again later."
+          : "The run stopped because Linear throttled GraphQL requests beyond the retry budget. Run again later.",
+      };
+    case "unavailable":
+      return {
+        status: "warning",
+        title: "Linear could not be reached",
+        description: authMode === "oauth_app"
+          ? "Nothing was read from Linear's OAuth token or GraphQL endpoint. Check network reachability and run again."
+          : "Nothing was read from the Linear GraphQL endpoint. Check network reachability and run again.",
+      };
+  }
+}
 
 function missingParameterNames(names: readonly string[]): string {
   return listFormat.format(names.map((name) => PARAMETER_LABELS[name] ?? name));
@@ -178,7 +220,7 @@ export default function LinearNotice({ connection, dataFailure }: {
 
   const run = connection.latestRun;
   if (run?.failure) {
-    const failure = FAILURES[run.failure];
+    const failure = failureNotice(run.failure, connection.authMode);
     return (
       <Banner
         status={failure.status}
@@ -196,7 +238,9 @@ export default function LinearNotice({ connection, dataFailure }: {
         status="warning"
         role="alert"
         title="Linear refused required read access"
-        description={`Confirm the OAuth token carries ${listFormat.format(missingScopes)} (no write scope is needed) and that its user belongs to every configured private team, then run again.`}
+        description={connection.authMode === "oauth_app"
+          ? `Confirm the Linear OAuth app carries ${listFormat.format(missingScopes)} (no write scope is needed) and has been granted access to every configured private team on its app details page, then run again.`
+          : `Confirm the OAuth token carries ${listFormat.format(missingScopes)} (no write scope is needed) and that its user belongs to every configured private team, then run again.`}
       />
     );
   }
@@ -206,7 +250,12 @@ export default function LinearNotice({ connection, dataFailure }: {
       status="error"
       role="alert"
       title="Linear credentials were refused"
-      description={(
+      description={connection.authMode === "oauth_app" ? (
+        <>
+          Confirm <SettingCode value={CLIENT_ID_SETTING} /> and replace the client secret in{" "}
+          <SettingCode value={CLIENT_SECRET_FILE_SETTING} /> on the server, then run again.
+        </>
+      ) : (
         <>
           Replace the read-only OAuth token in <SettingCode value={TOKEN_FILE_SETTING} /> on the server, then run again.
         </>
@@ -245,7 +294,9 @@ export default function LinearNotice({ connection, dataFailure }: {
           status="warning"
           role="alert"
           title="Linear could not read one or more configured teams"
-          description="Confirm the OAuth token has the read scope and that its user is a member of every configured private team, then run again."
+          description={connection.authMode === "oauth_app"
+            ? "Confirm the Linear OAuth app has the read scope and has been granted access to every configured private team on its app details page, then run again."
+            : "Confirm the OAuth token has the read scope and that its user is a member of every configured private team, then run again."}
         />
       );
     }

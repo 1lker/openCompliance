@@ -11,6 +11,7 @@ import {
   isTimestamp,
 } from "../shared/decoders";
 
+export type LinearAuthMode = components["schemas"]["LinearAuthMode"];
 export type LinearConnection = components["schemas"]["LinearConnection"];
 export type LinearRun = NonNullable<LinearConnection["latestRun"]>;
 export type LinearSchedule = NonNullable<LinearConnection["schedule"]>;
@@ -28,6 +29,7 @@ export const LINEAR_PATH = "/api/connectors/linear";
 export const LINEAR_RULE_ID = "linear.change-and-access-approvals";
 
 const healthStates = new Set(["not_configured", "configured", "verified", "degraded", "revoked"]);
+const authModes = new Set(["token_file", "oauth_app"]);
 const outcomes = new Set(["passed", "failed", "insufficient_evidence"]);
 const failures = new Set(["token_unreadable", "token_refused", "rate_limited", "unavailable"]);
 const coverages = new Set(["complete", "partial", "unknown"]);
@@ -145,6 +147,8 @@ function decodeConnection(payload: unknown): LinearConnection {
     !isRecord(payload)
     || typeof payload.configured !== "boolean"
     || !isNullableString(payload.organization)
+    || (payload.authMode !== null && (typeof payload.authMode !== "string" || !authModes.has(payload.authMode)))
+    || !isNullableString(payload.credentialSource)
     || typeof payload.health !== "string" || !healthStates.has(payload.health)
     || typeof payload.disconnected !== "boolean"
     || !isSchedule(payload.schedule)

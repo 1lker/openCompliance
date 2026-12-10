@@ -348,6 +348,7 @@ const notSetUpConnectors: ReadonlyArray<{
     apiPath: "**/api/connectors/linear",
     payload: {
       access: operator, configured: false, organization: null,
+      authMode: null, credentialSource: null,
       health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
       scopes: [
         { scope: "read", purpose: "Read-only GraphQL access to workspace identity, accessible teams, issues in configured teams, workflow state transitions, and pull-request attachments.", granted: null },

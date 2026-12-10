@@ -768,6 +768,7 @@ export const connections = {
     path: "**/api/connectors/linear",
     notSetUp: {
       access: operator, configured: false, organization: null,
+      authMode: null, credentialSource: null,
       health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
       scopes: [
         { scope: "read", purpose: "Read-only GraphQL access to workspace identity, accessible teams, issues in configured teams, workflow state transitions, and pull-request attachments.", granted: null },
@@ -777,6 +778,7 @@ export const connections = {
     },
     connected: {
       access: operator, configured: true, organization: "northwind-eng",
+      authMode: "oauth_app", credentialSource: "OAuth 2.0 client secret file on the server",
       health: "verified", disconnected: false,
       schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-09T09:00:00Z", running: false,
       scopes: [

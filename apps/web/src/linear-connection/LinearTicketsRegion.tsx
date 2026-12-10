@@ -104,7 +104,9 @@ function emptyReason(connection: LinearConnection): string {
     return "Set Linear team keys, issue labels, approved workflow states, implemented workflow states, and the audit period on the test's Settings page, then run again.";
   }
   if (connection.scopes.some((scope) => scope.granted === false) || run.assessment.coverageReasons.includes("missing_permission")) {
-    return "Linear refused read access or hid a configured private team, so no issues were evaluated. Check token scope and team membership, then run again.";
+    return connection.authMode === "oauth_app"
+      ? "Linear refused read access or hid a configured private team, so no issues were evaluated. Check the OAuth app's read scope and private-team access on its app details page, then run again."
+      : "Linear refused read access or hid a configured private team, so no issues were evaluated. Check token scope and team membership, then run again.";
   }
   if (run.assessment.coverageReasons.includes("rate_limit")) {
     return "Linear rate-limited the issue listing before issues could be evaluated. Run again later.";
@@ -113,12 +115,16 @@ function emptyReason(connection: LinearConnection): string {
     return "The Linear issue listing ended early due to a pagination gap. Run again to verify the full sample.";
   }
   if (connection.health === "revoked") {
-    return "Linear refused the OAuth token. Replace the server token file and run again.";
+    return connection.authMode === "oauth_app"
+      ? "Linear refused the OAuth app credentials. Check the client ID and replace the server client secret file, then run again."
+      : "Linear refused the OAuth token. Replace the server token file and run again.";
   }
   if (run.assessment.coverage !== "complete") {
     return "The latest run did not read Linear issues in full. Run again or inspect the latest check for details.";
   }
-  return "No implemented issues matched the configured teams, labels, workflow states, and audit period in the latest run. Confirm private-team membership and test settings, then run again.";
+  return connection.authMode === "oauth_app"
+    ? "No implemented issues matched the configured teams, labels, workflow states, and audit period in the latest run. Confirm the OAuth app has private-team access and check test settings, then run again."
+    : "No implemented issues matched the configured teams, labels, workflow states, and audit period in the latest run. Confirm private-team membership and test settings, then run again.";
 }
 
 function TicketsTable({ tickets }: { tickets: readonly LinearTicketResult[] }) {

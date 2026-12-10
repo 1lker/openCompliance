@@ -78,7 +78,7 @@ function baseConnection(overrides: Partial<LinearConnection> = {}): LinearConnec
     configured: true,
     organization: ORGANIZATION,
     authMode: "token_file",
-    credentialSource: "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
+    credentialSource: "OAuth 2.0 bearer token file on the server",
     health: "configured",
     disconnected: false,
     schedule: null,
@@ -333,8 +333,125 @@ test("renders a passing run with approved issue evidence, linked PR, test links,
 
   const accessRegion = page.getByRole("region", { name: "Access" });
   await expect(accessRegion.locator("dl dt", { hasText: /^Organization$/ })).toHaveCount(0);
+  await expect(accessRegion.locator("dl")).toContainText("OAuth 2.0 bearer token file");
+  await expect(accessRegion.locator("dl")).toContainText("OAuth 2.0 bearer token file on the server");
+  await expect(accessRegion).not.toContainText(/OPEN_COMPLIANCE_LINEAR_/);
   await expect(accessRegion.locator('[data-status-form="on"]')).toHaveCount(1);
   await expectAccessible(page);
+});
+
+test("displays OAuth client credentials mode, routes oauth_app alerts to client secret settings, and fails closed on unknown authMode", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockCatalog(page);
+
+  let payload: unknown = passedConnection({
+    authMode: "oauth_app",
+    credentialSource: "OAuth 2.0 client secret file on the server",
+  });
+  await page.route(connectionPath, (route) => route.fulfill({ json: payload }));
+
+  await page.goto("/linear");
+  const accessRegion = page.getByRole("region", { name: "Access" });
+  await expect(accessRegion.locator("dl")).toContainText("OAuth 2.0 client credentials app");
+  await expect(accessRegion.locator("dl")).toContainText("OAuth 2.0 client secret file on the server");
+  await expect(accessRegion).not.toContainText(/OPEN_COMPLIANCE_LINEAR_/);
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await expect(page.locator('input[type="password"]')).toHaveCount(0);
+  await expectAccessible(page);
+
+  const oauthAppFailure = (failure: "token_unreadable" | "token_refused") => passedConnection({
+    authMode: "oauth_app",
+    credentialSource: "OAuth 2.0 client secret file on the server",
+    health: "revoked",
+    latestRun: {
+      ...passedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      failure,
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["source_unavailable"],
+        sampledTickets: 0,
+        approved: 0,
+        tickets: [],
+      },
+    },
+  });
+
+  // Unreadable OAuth client secret file directs operators to OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE.
+  payload = oauthAppFailure("token_unreadable");
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE");
+  await expect(page.getByRole("alert")).not.toContainText("OPEN_COMPLIANCE_LINEAR_TOKEN_FILE");
+
+  // Refused OAuth app credentials direct operators to client ID and client secret file settings.
+  payload = oauthAppFailure("token_refused");
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("OPEN_COMPLIANCE_LINEAR_CLIENT_ID");
+  await expect(page.getByRole("alert")).toContainText("OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE");
+  await expect(page.getByRole("alert")).not.toContainText("OPEN_COMPLIANCE_LINEAR_TOKEN_FILE");
+
+  // Revoked connection without a run failure still directs oauth_app deployments to client secret settings.
+  payload = passedConnection({
+    authMode: "oauth_app",
+    credentialSource: "OAuth 2.0 client secret file on the server",
+    health: "revoked",
+    latestRun: {
+      ...passedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "complete",
+        coverageReasons: [],
+        sampledTickets: 0,
+        approved: 0,
+        tickets: [],
+      },
+    },
+  });
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("OPEN_COMPLIANCE_LINEAR_CLIENT_ID");
+  await expect(page.getByRole("alert")).toContainText("OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE");
+  await expect(page.getByRole("alert")).not.toContainText("OPEN_COMPLIANCE_LINEAR_TOKEN_FILE");
+  const ticketsRegion = page.getByRole("region", { name: "Sampled tickets" });
+  await expect(ticketsRegion).toContainText(/client secret file/i);
+  await expect(ticketsRegion).not.toContainText(/server token file/i);
+
+  // Hidden private team in oauth_app mode explains granting private-team access on the OAuth app details page.
+  payload = passedConnection({
+    authMode: "oauth_app",
+    credentialSource: "OAuth 2.0 client secret file on the server",
+    health: "degraded",
+    scopes: grantedScopes,
+    latestRun: {
+      ...passedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["missing_permission"],
+        sampledTickets: 0,
+        approved: 0,
+        tickets: [],
+      },
+    },
+  });
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText(/app details page/i);
+
+  // Unknown authMode is rejected by decodeConnection and fails closed to the load error alert.
+  payload = {
+    ...passedConnection(),
+    authMode: "personal_api_key",
+  };
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText(/Could not load the Linear connection/i);
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
 });
 
 test("marks self-approved, unapproved, and approved-after-implementation issues as failed", async ({ page }) => {
