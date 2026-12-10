@@ -394,7 +394,7 @@ test("typed FilterBar text, focus, and DOM identity survive crossing 640 px", { 
   // Clear the search so both controls are visible, check both rows, and verify checked bulk selection
   // and FilterBar DOM identity survive SelectionToolbarSlot toggling activeSelectionToolbar across 640 px.
   await searchInput.fill("");
-  const controlsTable = page.getByRole("table", { name: "Controls", exact: true });
+  const controlsTable = page.getByRole("table", { name: "Control definitions", exact: true });
   const firstCheckbox = controlsTable.getByRole("checkbox", { name: control.title, exact: true });
   const secondCheckbox = controlsTable.getByRole("checkbox", { name: secondControl.title, exact: true });
   await expect(firstCheckbox).toBeVisible();
