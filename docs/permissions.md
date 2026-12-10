@@ -12,8 +12,8 @@ The API enforces the matrix below on every route, and the web app hides the acti
 | Capability | Covers |
 | --- | --- |
 | `workspace_administration` | Members, connectors and their setup, connector coverage, email domains, notifications, the setup check, workspace activity and handoff signing keys. |
-| `program_management` | Frameworks, program scope, controls (creating them and mapping them), risks, policies, the statement of applicability, vendors, audit engagements, evidence requests, remediation assignment, verifying the fix an assignee recorded on a remediation task (which closes it) and check drafts. Also reading the GitHub schedule and coverage, and Connector coverage; changing a connection, its schedule or its setup stays with `workspace_administration`. |
-| `contribution` | Reading and changing controls, adding evidence to them, documents, and the evidence requests and remediation tasks assigned to the member. |
+| `program_management` | Frameworks, program scope, controls (creating them and mapping them), risks, policies, the statement of applicability, vendors, audit engagements, the evidence register, reassigning evidence requests and scheduled period requests, remediation assignment, verifying the fix an assignee recorded on a remediation task (which closes it) and check drafts. Also reading the GitHub schedule and coverage, and Connector coverage; changing a connection, its schedule or its setup stays with `workspace_administration`. |
+| `contribution` | Reading and changing controls, adding evidence to them, requesting evidence and reviewing submissions on them, documents, and the evidence requests and remediation tasks assigned to the member. |
 | `approval` | Publishing a policy revision, recording its review, approving a vendor, deciding a check exception, and deciding a risk acceptance. Also opens read-only access to Policies, Vendors, checks with exception proposals, and risks with acceptance proposals so an approval-only member reaches and decides each item in their approval queue without editing. An external reviewer never decides an exception or a risk acceptance: they read it in the engagement and record their own disposition. |
 | `test_settings` | Changing the settings a test judges with, such as a remediation time or the accounts a test leaves out, on the test's page. Holders also read the test catalogue and each test's page. Every internal member who reads a test sees its settings; an external reviewer sees only the values recorded on each result shared with them. |
 | `privacy` | Reading restricted identifying requester details on data subject requests, logging and managing data subject requests, configuring retention rules, and running retention anonymisation. Other admitted internal operators see counts, status and pseudonymous requester references only; external reviewers see only selected, pseudonymised rows in their open audit engagements. |
@@ -24,7 +24,7 @@ The API enforces the matrix below on every route, and the web app hides the acti
 | Reach | Means |
 | --- | --- |
 | `workspace` | Every record of the workspace. |
-| `own_controls` | Reads every control and the test catalogue. Changes a control, and adds evidence to it, only when the member owns it. Also the work assigned to the member. |
+| `own_controls` | Reads every control and the test catalogue. Changes a control, adds evidence to it, requests evidence for it, and reviews submissions on it only when the member owns it. Also the work assigned to the member. |
 | `assigned_work` | Only the evidence requests and remediation tasks assigned to the member, and their own work list. A remediation task shows its assignee the result and observations of the check it names, and takes their fix document; recording the fix leaves the task open until program management verifies it. While the task is open, the assignee also opens the full view of the check it names (the check, its review and its exceptions), and no other check. |
 
 ## Matrix
@@ -64,7 +64,7 @@ Values are joined with ` | ` when a route admits more than one. A route is regis
 - A record of another workspace answers exactly like a missing record: **404** with the same body.
 - A record outside a narrow reach answers the same way: another member's task or evidence request, and, for an `assigned_work` member, a check no open task of theirs names.
 - A request without a current session gets **401**.
-- A control owner who changes a control another member owns gets **403** `role_not_allowed`.
+- A control owner who changes, requests evidence for, or reviews a submission on a control another member owns gets **403** `role_not_allowed`.
 
 ## Upgrades
 

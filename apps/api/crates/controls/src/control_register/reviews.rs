@@ -43,6 +43,29 @@ pub fn review_due_on(workspace: &str, control: &str, definition: &str) -> String
     )
 }
 
+/// SQL predicate: whether `control`'s review due date in `workspace` can be moved by revising
+/// `definition.nextReviewOn`. True only when the control has no effective review interval
+/// (matching `program_control_review_due_on`: latest revision's `definition.reviewIntervalMonths`
+/// when present, else `program_controls.review_interval_months`) and no prior review decided
+/// the next review date (`sets_next_review`).
+pub fn review_due_date_movable(workspace: &str, control: &str, definition: &str) -> String {
+    format!(
+        "(EXISTS (
+            SELECT 1 FROM program_controls pc
+            WHERE (pc.workspace_id, pc.id) = ({workspace}, {control})
+              AND (CASE
+                      WHEN {definition} ? 'reviewIntervalMonths'
+                          THEN ({definition}->>'reviewIntervalMonths')::integer
+                      ELSE pc.review_interval_months
+                  END) IS NULL
+         ) AND NOT EXISTS (
+            SELECT 1 FROM program_control_reviews r
+            WHERE (r.workspace_id, r.control_id) = ({workspace}, {control})
+              AND r.sets_next_review
+         ))"
+    )
+}
+
 /// What a review found.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]

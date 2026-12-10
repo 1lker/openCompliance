@@ -9,6 +9,8 @@ pub(super) const SOURCE: Source = Source {
     asks: ADMINISTER,
     grouped: false,
     items,
+    everyone_items: Some(items),
+    no_owner_items: None,
 };
 
 /// The name each provider's connection page carries.
@@ -65,7 +67,9 @@ fn items() -> String {
                 NULL::text AS evidence_revision_digest,
                 CASE latest.provider {names} ELSE latest.provider END AS title,
                 NULL::text AS detail,NULL::date AS due_on,
-                (latest.recorded_at AT TIME ZONE 'UTC')::date AS waiting_since
+                (latest.recorded_at AT TIME ZONE 'UTC')::date AS waiting_since,
+                NULL::text AS owner_member_id,NULL::boolean AS owner_active,
+                FALSE AS can_move_due_date
          FROM (
              SELECT DISTINCT ON (provider) provider,state,recorded_at
              FROM connector_health_events
