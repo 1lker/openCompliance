@@ -210,7 +210,7 @@ export function DecisionRemediation({
           {active && <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix="Due" />}
         </InlineRow>
         {manages && open && (
-          <MoreMenu ref={menu} label="More actions for the remediation item" alignment="end" size="sm" items={[
+          <MoreMenu ref={menu} label="More actions for the remediation item" alignment="end" items={[
             { id: "assign", label: "Change owner", onClick: () => { savingRef.current = false; setDrawer("assign"); } },
             { id: "close", label: "Close item", onClick: () => { savingRef.current = false; setDrawer("close"); } },
           ]} />

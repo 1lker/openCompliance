@@ -14,7 +14,7 @@ import { DateText } from "../ui/DateText";
 import { clearToasts, useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
-import { Actions, Facts, InlineFacts, InlineRow, ItemLines, MachineText, RegisterTable, Rows, TightStack } from "../ui/layout";
+import { Actions, Facts, InlineFacts, InlineRow, ItemLines, MachineText, PageFailure, RegisterTable, Rows, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -408,17 +408,10 @@ export default function PolicyRosterInspectDrawer({
       )}
 
       {load.status === "error" && load.key === requestKey && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title={load.message}
-          endContent={
-            <Button
-              label="Retry"
-              variant="secondary"
-              onClick={() => setAttempt((value) => value + 1)}
-            />
-          }
+          onRetry={() => setAttempt((value) => value + 1)}
         />
       )}
 

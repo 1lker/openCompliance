@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -12,7 +11,6 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useIsCompact } from "../ui/breakpoints";
-import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
@@ -24,6 +22,7 @@ import {
   ItemLines,
   MachineText,
   Page,
+  PageFailure,
   PageHeaderMenu,
   Region,
   RegisterTable,
@@ -573,11 +572,10 @@ export default function IncidentsRegister({
               description="It may not exist, or it may not be shared with you."
             />
           ) : detailQuery.isError ? (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind="load"
               title="Could not load incident."
-              endContent={<Button label="Retry" variant="secondary" onClick={detailQuery.retry} />}
+              onRetry={detailQuery.retry}
             />
           ) : (
             <PeekSkeleton label="Loading incident" />
@@ -685,17 +683,22 @@ export default function IncidentsRegister({
           </FilterBar>
 
           {list.isError && (
-            <Banner
-              status={page ? "warning" : "error"}
-              role="alert"
-              title={page ? "Incidents could not be refreshed." : "Incidents could not be loaded."}
-              description={page
-                ? (list.loadedAt
-                  ? <>Showing results loaded at <DateText value={new Date(list.loadedAt).toISOString()} withTime />.</>
-                  : "Showing the last loaded list.")
-                : undefined}
-              endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
-            />
+            page ? (
+              <PageFailure
+                kind="refresh"
+                announcement="alert"
+                title="Incidents could not be refreshed."
+                description={list.loadedAt ? undefined : "Showing the last loaded list."}
+                loadedAt={list.loadedAt || undefined}
+                onRetry={list.retry}
+              />
+            ) : (
+              <PageFailure
+                kind="load"
+                title="Incidents could not be loaded."
+                onRetry={list.retry}
+              />
+            )
           )}
 
           {!page && list.isLoading ? (

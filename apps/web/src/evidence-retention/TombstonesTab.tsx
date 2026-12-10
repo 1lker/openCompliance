@@ -1,7 +1,5 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -17,6 +15,7 @@ import {
   FilterBar,
   InlineFacts,
   ItemLines,
+  PageFailure,
   Region,
   RegisterTable,
   TightStack,
@@ -267,12 +266,12 @@ export function TombstonesTab({
 
   if (unavailable) {
     return (
-      <Banner
-        status="warning"
-        role="alert"
-        title={<Heading level={2}>Tombstones unavailable</Heading>}
+      <PageFailure
+        kind="denied"
+        headingLevel={2}
+        title="Tombstones unavailable"
         description="Could not confirm access to tombstones in this workspace."
-        endContent={onAccessChange
+        action={onAccessChange
           ? <Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />
           : undefined}
       />
@@ -311,12 +310,13 @@ export function TombstonesTab({
       </FilterBar>
 
       {tombstonesQuery.isError && (
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load tombstones</Heading>}
+        <PageFailure
+          kind={tombstones.length > 0 ? "refresh" : "load"}
+          announcement="alert"
+          headingLevel={2}
+          title="Could not load tombstones"
           description={tombstones.length > 0 ? "Showing the last loaded tombstones." : "Try loading tombstones again."}
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void tombstonesQuery.refetch()} />}
+          onRetry={() => void tombstonesQuery.refetch()}
         />
       )}
 

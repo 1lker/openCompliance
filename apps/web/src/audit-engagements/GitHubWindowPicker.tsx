@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -14,7 +13,8 @@ import { sameMemberScope } from "../shared/access";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { isRecord } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
-import { Actions, ContentStack, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, PageFailure, Rows, TightStack } from "../ui/layout";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import GitHubWindowFacts from "./GitHubWindowFacts";
 import { listCollectionWindows, loadWindowCandidates, windowFits, type CollectionWindow, type SampleCheck, type WindowCandidate, type WindowSample } from "./githubWindowTransport";
@@ -134,9 +134,14 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
         </Heading>
         <GitHubWindowFacts window={window} sampled={samples.length} />
         {!withinPeriod && <Banner status="warning" title="The complete window must fit within the engagement’s UTC dates." />}
-        {loading && <Spinner label="Loading collection window" />}
-        {error && <Banner status="error" role="alert" title={error}
-          endContent={<Button type="button" label="Retry" variant="secondary" onClick={() => setAttempt((value) => value + 1)} />} />}
+        {loading && <RegionSkeleton label="Loading collection window" rows={3} />}
+        {error && (
+          <PageFailure
+            kind="load"
+            title={error}
+            onRetry={() => setAttempt((value) => value + 1)}
+          />
+        )}
         {candidates && window.populationCount > 0 && !options.length && (
           <Text as="p" color="secondary">None of the window’s checks were selected in this engagement.</Text>
         )}

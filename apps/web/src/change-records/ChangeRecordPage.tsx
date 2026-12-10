@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -24,6 +23,7 @@ import {
   ItemLines,
   MachineText,
   Page,
+  PageFailure,
   Region,
   RegisterTable,
   Rows,
@@ -377,12 +377,11 @@ export default function ChangeRecordPage({
   if (!detail) {
     return (
       <Page type="record" breadcrumbs={breadcrumbs} title="Change record">
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load this change record."
           description="Try reading the change record again."
-          endContent={<Button label="Retry" variant="secondary" onClick={retry} />}
+          onRetry={retry}
         />
       </Page>
     );
@@ -506,12 +505,12 @@ export default function ChangeRecordPage({
         />
       ) : undefined}
       notice={error ? (
-        <Banner
-          status="warning"
-          role="status"
+        <PageFailure
+          kind="refresh"
           title="Could not refresh this change record."
-          description={loadedAt ? <>Showing results loaded at <DateText value={loadedAt} withTime />.</> : "Showing the last loaded record."}
-          endContent={<Button label="Retry" variant="secondary" onClick={retry} />}
+          description={loadedAt ? undefined : "Showing the last loaded record."}
+          loadedAt={loadedAt || undefined}
+          onRetry={retry}
         />
       ) : undefined}
       tabs={(

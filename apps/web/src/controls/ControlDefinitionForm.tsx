@@ -1,5 +1,4 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -18,6 +17,7 @@ import { versionLabel } from "../test-catalog/display";
 import { readCatalog } from "../test-catalog/transport";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, type FieldProblem } from "../ui/feedback";
+import { PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type { EvidenceInterval } from "./evidencePeriodsTransport";
@@ -86,8 +86,11 @@ function AutomatedRuleField({ access, value, onChange, onAccessChange, isDisable
   })));
   if (catalog.status === "error" && !catalog.data) {
     return (
-      <Banner status="error" role="alert" title="Could not load the tests this release runs."
-        endContent={<Button type="button" label="Retry" variant="secondary" onClick={() => void catalog.load()} />} />
+      <PageFailure
+        kind="load"
+        title="Could not load the tests this release runs."
+        onRetry={() => void catalog.load()}
+      />
     );
   }
   return (

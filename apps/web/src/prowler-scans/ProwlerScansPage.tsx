@@ -1,7 +1,5 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
@@ -23,6 +21,7 @@ import {
   ItemLines,
   MachineText,
   Page,
+  PageFailure,
   Region,
   RegisterTable,
 } from "../ui/layout";
@@ -262,12 +261,12 @@ export function ProwlerScansPage({
   if (scans.status === "unauthorized" || settingsHook.status === "unauthorized") {
     return (
       <Page type="register">
-        <Banner
-          status="warning"
-          role="alert"
-          title={<Heading level={2}>Prowler scans unavailable</Heading>}
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          title="Prowler scans unavailable"
           description="Could not confirm workspace access for Prowler scans."
-          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       </Page>
     );
@@ -276,12 +275,13 @@ export function ProwlerScansPage({
   if (scans.status === "not_found" && settingsHook.status === "not_found") {
     return (
       <Page type="register">
-        <Banner
-          status="warning"
-          role="alert"
-          title={<Heading level={2}>Prowler scans not found</Heading>}
+        <PageFailure
+          kind="refresh"
+          headingLevel={2}
+          announcement="alert"
+          title="Prowler scans not found"
           description="The Prowler scan register could not be found for this workspace."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => { scans.retry(); settingsHook.retry(); }} />}
+          onRetry={() => { scans.retry(); settingsHook.retry(); }}
         />
       </Page>
     );
@@ -328,12 +328,13 @@ export function ProwlerScansPage({
             ? "Workspace Prowler import settings could not be found."
             : prowlerRegisterErrorMessage(settingsHook.failure, "Try loading workspace Prowler import settings again.");
     notice = (
-      <Banner
-        status={hasError ? "error" : "warning"}
-        role="alert"
-        title={<Heading level={2}>{titleText}</Heading>}
+      <PageFailure
+        kind={hasError ? "load" : "refresh"}
+        headingLevel={2}
+        announcement="alert"
+        title={titleText}
         description={descriptionText}
-        endContent={<Button label="Retry" variant="secondary" onClick={retryFailed} />}
+        onRetry={retryFailed}
       />
     );
   } else if (refreshFailedParts.length > 0) {
@@ -353,12 +354,13 @@ export function ProwlerScansPage({
           </>
         ) : "Showing the last loaded import settings.";
     notice = (
-      <Banner
-        status="warning"
-        role="alert"
-        title={<Heading level={2}>Could not refresh {joinParts(refreshFailedParts)}</Heading>}
+      <PageFailure
+        kind="refresh"
+        headingLevel={2}
+        announcement="alert"
+        title={`Could not refresh ${joinParts(refreshFailedParts)}`}
         description={description}
-        endContent={<Button label="Retry" variant="secondary" onClick={retryFailed} />}
+        onRetry={retryFailed}
       />
     );
   }

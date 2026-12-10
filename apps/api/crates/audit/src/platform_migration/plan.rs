@@ -351,22 +351,6 @@ pub(crate) struct WorkspaceSnapshot {
     pub(crate) active_custom_packs: Vec<(PackKey, String)>,
 }
 
-async fn load_workspace_snapshot(
-    connection: &mut PgConnection,
-    member: &Member,
-    archive: &ParsedArchive,
-    options: &MigrationOptions,
-) -> Result<WorkspaceSnapshot, AppError> {
-    load_workspace_snapshot_for(
-        connection,
-        member,
-        &archive.archive_digest,
-        &archive.source_workspace_id,
-        options,
-    )
-    .await
-}
-
 pub(crate) async fn load_workspace_snapshot_for(
     connection: &mut PgConnection,
     member: &Member,
@@ -642,15 +626,14 @@ enum ResolvedRequirement {
     DanglingFramework,
 }
 
-/// Builds a complete dry-run migration plan from a parsed CISO Assistant archive.
-pub(crate) async fn build_plan(
-    connection: &mut PgConnection,
+/// Pure dry-run CISO Assistant planner operating against a preloaded [`WorkspaceSnapshot`].
+pub(crate) fn plan_with_snapshot(
+    snapshot: WorkspaceSnapshot,
     member: &Member,
     limits: &DocumentLimits,
     archive: &ParsedArchive,
     options: &MigrationOptions,
 ) -> Result<MigrationPlan, AppError> {
-    let snapshot = load_workspace_snapshot(connection, member, archive, options).await?;
     let window = options
         .observation_period
         .and_then(MigrationObservationPeriod::into_window);

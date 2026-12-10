@@ -1,5 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -15,6 +13,7 @@ import { type ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { listScopeEntries, scopeKinds, type ScopeEntry } from "../program-scope/transport";
 import { DateField } from "../ui/DateField";
+import { PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -539,12 +538,12 @@ function DsrFormDrawerBody({
       )}
 
       {scope.error && (
-        <Banner
-          status="warning"
-          role="status"
+        <PageFailure
+          kind="load"
+          announcement="status"
           title="Could not load program scope"
           description={scope.error}
-          endContent={<Button type="button" label="Retry" variant="secondary" onClick={scope.retry} />}
+          onRetry={scope.retry}
         />
       )}
 

@@ -12,7 +12,7 @@ import { evidenceHref } from "../overview-workflow/workflowState";
 import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, Region, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
@@ -142,8 +142,11 @@ function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessErr
         })}
       </Rows>
       {more.failed && (
-        <Banner status="error" role="alert" title="Could not load earlier exceptions."
-          endContent={<Button label="Retry" variant="secondary" onClick={more.load} />} />
+        <PageFailure
+          kind="load"
+          title="Could not load earlier exceptions."
+          onRetry={more.load}
+        />
       )}
       {more.hasMore && !more.failed && (
         <Actions stretchBelow="narrow"><Button label="Show earlier exceptions" variant="secondary" isLoading={more.loading} onClick={more.load} /></Actions>
@@ -303,13 +306,22 @@ export default function ExceptionGovernance({
       {proposal && <ExceptionStateText state={proposal.state} proposedAt={proposal.proposedAt} expiresAt={proposal.expiresAt} />}
       {vm.status === "loading" && <RegionSkeleton label="Loading exception governance" rows={2} />}
       {vm.status === "error" && (
-        <Banner status="error" role="alert" title="Could not load exception governance"
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void vm.reload()} />} />
+        <PageFailure
+          kind="load"
+          title="Could not load exception governance"
+          onRetry={() => void vm.reload()}
+        />
       )}
       {vm.status === "unavailable" && (
-        <Banner status="warning" role="alert" title="Exception access unavailable"
-          endContent={<Button label="Retry" variant="secondary"
-            isDisabled={vm.rechecking} onClick={() => void vm.reload()} />} />
+        <PageFailure
+          kind="refresh"
+          announcement="alert"
+          title="Exception access unavailable"
+          action={(
+            <Button label="Retry" variant="secondary"
+              isDisabled={vm.rechecking} onClick={() => void vm.reload()} />
+          )}
+        />
       )}
       {vm.conflict && (
         <Banner status="warning" role="alert"

@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -6,7 +5,7 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineRow, Rows } from "../ui/layout";
+import { ContentStack, Facts, InlineRow, PageFailure, Rows } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
@@ -159,12 +158,12 @@ export default function IncidentPeek({
         {!notFound && record && <IncidentStateText state={record.state} />}
 
         {isError && (
-          <Banner
-            status={record ? "warning" : "error"}
-            role="alert"
+          <PageFailure
+            kind={record ? "refresh" : "load"}
+            announcement="alert"
             title={record ? "Could not refresh incident details." : "Could not load incident."}
             description={record ? "Showing the last loaded summary." : undefined}
-            endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />}
+            onRetry={onRetry}
           />
         )}
 

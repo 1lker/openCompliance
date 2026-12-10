@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
@@ -13,7 +12,7 @@ import { observationDetail } from "../evidence/observationDetail";
 import { observationIdentifierItems } from "../evidence/observationIdentifiers";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineFacts, InlineRow, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, InlineRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DispositionText } from "../ui/status/DispositionText";
@@ -130,18 +129,11 @@ export function HistoricalSnapshotPanel({
         )}
 
         {snapshot.kind === "error" && (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Could not load historical evidence snapshot"
             description={snapshot.message}
-            endContent={
-              <Button
-                label="Retry"
-                variant="secondary"
-                onClick={() => onRetry(snapshot.digest)}
-              />
-            }
+            onRetry={() => onRetry(snapshot.digest)}
           />
         )}
 

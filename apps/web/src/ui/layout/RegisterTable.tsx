@@ -54,6 +54,34 @@ function getRowId<T extends Record<string, unknown>>(
 }
 
 /**
+ * Aligns unmatched `narrowColumns` keys onto the wide `columns` keys so Astryx `Table`
+ * updates existing cells in place across the 640 px breakpoint instead of remounting them
+ * and losing focus or open row controls.
+ */
+function alignNarrowColumnKeys<T extends Record<string, unknown>>(
+  columns: readonly TableColumn<T>[],
+  narrowColumns: TableColumn<T>[],
+): TableColumn<T>[] {
+  if (columns.length === 0 || narrowColumns.length === 0) return narrowColumns;
+  const wideKeys = new Set(columns.map((column) => column.key));
+  const usedNarrowKeys = new Set(narrowColumns.map((column) => column.key));
+  const availableWideKeys = [...wideKeys].filter((key) => !usedNarrowKeys.has(key));
+  let nextWideIndex = 0;
+  let changed = false;
+
+  const aligned = narrowColumns.map((column) => {
+    if (wideKeys.has(column.key) || !column.renderCell) return column;
+    const targetKey = availableWideKeys[nextWideIndex];
+    if (targetKey === undefined) return column;
+    nextWideIndex += 1;
+    changed = true;
+    return { ...column, key: targetKey };
+  });
+
+  return changed ? aligned : narrowColumns;
+}
+
+/**
  * Shared register and log table (LAYOUT-SPEC §1, §2, §3 and §5, DESIGN 5.1).
  * Owns `dividers="rows"`, `hasHover`, `density` (by `kind`), and in-row control size via `SizeProvider`.
  * Bleeds to `LayoutContent padding={6}` and returns it to the first and last cells so text sits on the content line.
@@ -81,7 +109,10 @@ export function RegisterTable<T extends Record<string, unknown>>({
   onRecentlySavedEnd,
 }: RegisterTableProps<T>) {
   const narrow = useIsNarrow();
-  const activeColumns = narrow && narrowColumns ? narrowColumns : columns;
+  const activeColumns = useMemo(
+    () => (narrow && narrowColumns ? alignNarrowColumnKeys(columns, narrowColumns) : columns),
+    [narrow, narrowColumns, columns],
+  );
   const density = kind === "log" ? "compact" : "balanced";
   const controlSize = kind === "log" ? "sm" : null;
   const selectionWidth = kind === "log" ? 52 : 56;

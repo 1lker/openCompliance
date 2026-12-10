@@ -1,6 +1,4 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -15,6 +13,7 @@ import {
   Facts,
   MachineText,
   Page,
+  PageFailure,
   PageHeaderMenu,
   Region,
 } from "../ui/layout";
@@ -308,10 +307,11 @@ export default function AzureDevOpsConnection({ access }: {
   if (load.kind === "unauthorized") {
     return (
       <Page type="connection" mark={AZURE_DEVOPS_MARK} actions={null}>
-        <Banner
-          status="warning"
-          role="status"
-          title={<Heading level={2}>Workspace administration required</Heading>}
+        <PageFailure
+          kind="denied"
+          announcement="status"
+          headingLevel={2}
+          title="Workspace administration required"
           description="Only an administrator can view or manage the Azure DevOps connection."
         />
       </Page>
@@ -323,16 +323,16 @@ export default function AzureDevOpsConnection({ access }: {
   if (load.kind === "error") {
     return (
       <Page type="connection" mark={AZURE_DEVOPS_MARK} actions={null}>
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load the Azure DevOps connection</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load the Azure DevOps connection"
           description={
             load.status === 404
               ? "Azure DevOps is unavailable in this workspace."
               : "The connection and the latest result could not be read. Try again."
           }
-          endContent={load.status === 404 ? undefined : <Button label="Retry" onClick={refreshConnection} />}
+          onRetry={load.status === 404 ? undefined : refreshConnection}
         />
       </Page>
     );

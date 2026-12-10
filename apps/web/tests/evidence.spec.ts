@@ -155,12 +155,14 @@ test("shows real check totals and links directly to recent evidence", { tag: "@m
   await expect(publicNavigation(page).getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
   await closePublicNavigation(page);
   expect(checksRequests).toBe(0);
-  const metrics = page.getByRole("region", { name: "Check results", exact: true }).getByRole("term");
-  await expect(metrics).toHaveCount(4);
-  const totals = await metrics.evaluateAll((terms) => Object.fromEntries(terms.map((term) => [
-    term.textContent?.trim(), term.nextElementSibling?.textContent?.trim(),
-  ])));
-  expect(totals).toEqual({ "Total checks": "6", Failed: "2", "Insufficient evidence": "3", Passed: "1" });
+  const checkResults = page.getByRole("region", { name: "Check results", exact: true });
+  await expect(checkResults.getByRole("term")).toHaveCount(0);
+  const failedLink = checkResults.getByRole("link", { name: "Failed: 2 of 6 checks", exact: true });
+  const insufficientLink = checkResults.getByRole("link", { name: "Insufficient evidence: 3 of 6 checks", exact: true });
+  const passedLink = checkResults.getByRole("link", { name: "Passed: 1 of 6 checks", exact: true });
+  await expect(failedLink).toHaveAttribute("href", `${evidencePath}?result=failed`);
+  await expect(insufficientLink).toHaveAttribute("href", `${evidencePath}?result=insufficient_evidence`);
+  await expect(passedLink).toHaveAttribute("href", `${evidencePath}?result=passed`);
 
   const recentChecks = page.getByRole("region", { name: "Recent checks", exact: true });
   await expect(recentChecks.getByRole("listitem")).toHaveCount(5);
@@ -175,6 +177,19 @@ test("shows real check totals and links directly to recent evidence", { tag: "@m
   const details = page.getByRole("article", { name: incompleteCheck.title, exact: true });
   await expect(details).toBeVisible();
   await expect(details).toContainText(incompleteCheck.observations[0].source);
+
+  await page.goto("/");
+  await page.getByRole("region", { name: "Check results", exact: true })
+    .getByRole("link", { name: "Failed: 2 of 6 checks", exact: true })
+    .click();
+  await expect(page).toHaveURL((url) => url.pathname === evidencePath
+    && url.searchParams.get("result") === "failed");
+  const filteredChecks = page.getByRole("table", { name: "Checks", exact: true });
+  await expect(filteredChecks).toBeVisible();
+  await expect(filteredChecks).toContainText(failedCheck.title);
+  await expect(filteredChecks).toContainText("Service change approval");
+  await expect(filteredChecks).not.toContainText(approvedCheck.title);
+  await expect(filteredChecks).not.toContainText(incompleteCheck.title);
 
   await page.goto("/?view=evidence&check=missing");
   await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();

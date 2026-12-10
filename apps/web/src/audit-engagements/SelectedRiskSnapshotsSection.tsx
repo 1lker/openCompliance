@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -17,7 +16,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, DividerRows, Facts, InlineFacts, ItemLines, MachineText, Region, RowWithAction, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, Facts, InlineFacts, ItemLines, MachineText, PageFailure, Region, RowWithAction, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -164,11 +163,10 @@ function SelectRiskSnapshotDrawer({
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
       {snapshots.status === "error" && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load frozen risk assessment snapshots."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void snapshots.load(cursor)} />}
+          onRetry={() => void snapshots.load(cursor)}
         />
       )}
       <Selector
@@ -319,11 +317,10 @@ function RiskSnapshotInspectorDrawer({
       {snapshotQuery.isPending && !snapshot ? (
         <PeekSkeleton label="Loading frozen risk assessment snapshot" />
       ) : snapshotQuery.isError && !snapshot ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load the frozen risk assessment snapshot."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void snapshotQuery.refetch()} />}
+          onRetry={() => void snapshotQuery.refetch()}
         />
       ) : snapshot ? (
         <>

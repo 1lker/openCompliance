@@ -1,7 +1,5 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listProwlerScanImports } from "../controls/prowlerEvidenceTransport";
@@ -9,8 +7,9 @@ import { sameMemberScope } from "../shared/access";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
-import { ContentStack, InlineRow, Rows } from "../ui/layout";
+import { ContentStack, InlineRow, PageFailure, Rows } from "../ui/layout";
 import { Region } from "../ui/Region";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
@@ -209,20 +208,12 @@ export default function PinnedProwlerEvidence({
                   )}
                   description={
                     state.kind === "loading" ? (
-                      <Spinner label={`Loading pinned Prowler finding ${selection.title}`} />
+                      <RegionSkeleton label={`Loading pinned Prowler finding ${selection.title}`} rows={1} />
                     ) : state.kind === "error" ? (
-                      <Banner
-                        status="error"
-                        role="alert"
+                      <PageFailure
+                        kind="load"
                         title={state.message}
-                        endContent={
-                          <Button
-                            type="button"
-                            label="Retry"
-                            variant="secondary"
-                            onClick={() => retryCheck(selection)}
-                          />
-                        }
+                        onRetry={() => retryCheck(selection)}
                       />
                     ) : parsedCheck ? (
                       <PinnedProwlerCheckMetadata
@@ -230,9 +221,8 @@ export default function PinnedProwlerEvidence({
                         scanId={resolvedScanId}
                       />
                     ) : (
-                      <Banner
-                        status="error"
-                        role="alert"
+                      <PageFailure
+                        kind="load"
                         title="Could not decode pinned Prowler finding details."
                       />
                     )

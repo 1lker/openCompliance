@@ -10,7 +10,7 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { isProgramRecordId } from "../program-scope/transport";
 import { findRemediationForCheck } from "../remediation/transport";
 import { isAuthError, type ApiError } from "../shared/apiError";
-import { Facts, TightStack } from "../ui/layout";
+import { Facts, PageFailure, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -103,9 +103,14 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
             isDisabled={busy} onClick={() => void load(state.before)} />} />
       )}
       {state.kind === "error" && (
-        <Banner status="error" role="alert" title="Could not find the verified retest"
-          endContent={<Button type="button" label="Retry" variant="secondary"
-            isDisabled={busy} onClick={() => void load(state.before)} />} />
+        <PageFailure
+          kind="load"
+          title="Could not find the verified retest"
+          action={(
+            <Button type="button" label="Retry" variant="secondary"
+              isDisabled={busy} onClick={() => void load(state.before)} />
+          )}
+        />
       )}
       {state.kind === "ready" && (
         <Facts placement="peek">

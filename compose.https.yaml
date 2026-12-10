@@ -5,7 +5,7 @@ services:
       APP_ORIGIN: "https://${OPEN_COMPLIANCE_HTTPS_AUTHORITY:?Set the HTTPS host and any non-default port}"
 
   proxy:
-    image: nginx:1.30.7@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3
+    image: nginx:1.30.9-alpine-slim@sha256:42e4bf30f03dc544d9e7d5e3c09bb8eb7dea1e72f6892c9f828474c8d8e2ec84
     depends_on:
       app:
         condition: service_started

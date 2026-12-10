@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -6,7 +5,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError } from "../api";
 import { listDocuments, loadDocument, type DocumentVersion, type EvidenceDocument } from "../evidence-documents/transport";
 import { formatDate } from "../ui/format";
-import { Actions, ContentStack } from "../ui/layout";
+import { Actions, ContentStack, PageFailure } from "../ui/layout";
 
 /** One exact document version chosen for a vendor review. */
 export interface DocumentVersionChoice {
@@ -240,21 +239,14 @@ export function VendorDocumentPickerFields({ picker, containerRef }: {
   return (
     <ContentStack containerRef={containerRef} tabIndex={-1}>
       {picker.loadError && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title={picker.loadError.message}
-          endContent={(
-            <Button
-              label="Retry"
-              variant="secondary"
-              isLoading={picker.loadingDocuments || picker.loadingVersions}
-              onClick={() => {
-                containerRef.current?.focus();
-                picker.retry();
-              }}
-            />
-          )}
+          isRetrying={picker.loadingDocuments || picker.loadingVersions}
+          onRetry={() => {
+            containerRef.current?.focus();
+            picker.retry();
+          }}
         />
       )}
       <TextInput

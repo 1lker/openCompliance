@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -10,7 +9,7 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineRow, MachineText } from "../ui/layout";
+import { ContentStack, Facts, InlineRow, MachineText, PageFailure } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
@@ -161,13 +160,15 @@ export function ProwlerFindingVerificationDrawer({
         || verification.state.kind === "error"
         || verification.state.kind === "denied"
         || verification.state.kind === "unauthorized") && (
-        <Banner
-          status={
-            verification.state.kind === "conflict" || verification.state.kind === "denied"
-              ? "warning"
-              : "error"
+        <PageFailure
+          kind={
+            verification.state.kind === "denied"
+              ? "denied"
+              : verification.state.kind === "conflict"
+                ? "refresh"
+                : "load"
           }
-          role="alert"
+          announcement="alert"
           title={
             verification.state.kind === "not_found"
               ? "Verification receipt not found"
@@ -184,15 +185,11 @@ export function ProwlerFindingVerificationDrawer({
                 ? "Your session expired. Sign in again to inspect this verification receipt."
                 : verification.state.message
           }
-          endContent={
-            verification.state.kind === "error" || verification.state.kind === "conflict" ? (
-              <Button
-                label="Retry"
-                variant="secondary"
-                isDisabled={verification.isFetching}
-                onClick={verification.retry}
-              />
-            ) : undefined
+          isRetrying={verification.isFetching}
+          onRetry={
+            verification.state.kind === "error" || verification.state.kind === "conflict"
+              ? verification.retry
+              : undefined
           }
         />
       )}

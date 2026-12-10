@@ -1,5 +1,14 @@
 .git
-.env
+.env*
+**/.env*
+*.pem
+**/*.pem
+*.key
+**/*.key
+*.crt
+**/*.crt
+*.p12
+**/*.p12
 target
 **/node_modules
 **/dist

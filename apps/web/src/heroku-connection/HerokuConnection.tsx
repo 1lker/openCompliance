@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -18,6 +17,7 @@ import {
   Facts,
   MachineText,
   Page,
+  PageFailure,
   PageHeaderMenu,
   Region,
   Rows,
@@ -66,12 +66,11 @@ function PageNotice({
 }) {
   if (refreshFailure) {
     return (
-      <Banner
-        status="warning"
-        role="status"
+      <PageFailure
+        kind="refresh"
         title="Heroku data could not be refreshed"
-        description={<>Showing results loaded at <DateText value={refreshFailure.loadedAt} withTime />.</>}
-        endContent={<Button label="Retry" onClick={refreshFailure.retry} />}
+        loadedAt={refreshFailure.loadedAt}
+        onRetry={refreshFailure.retry}
       />
     );
   }
@@ -134,14 +133,14 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
     const unavailable = vm.load.error instanceof ApiError && vm.load.error.status === 404;
     return (
       <Page type="connection" mark={HEROKU_MARK} actions={null}>
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>{unavailable ? "Heroku is not available" : "Could not load the Heroku connection"}</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title={unavailable ? "Heroku is not available" : "Could not load the Heroku connection"}
           description={unavailable
             ? "The Heroku connector is only available in a private workspace with shared sign-in."
             : "The connection and the latest results could not be read. Try again."}
-          endContent={<Button label="Retry" onClick={vm.refresh} />}
+          onRetry={vm.refresh}
         />
       </Page>
     );

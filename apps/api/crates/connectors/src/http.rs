@@ -1,4 +1,4 @@
-//! Shared RFC 9110 HTTP response header helpers used across connector clients.
+//! Shared RFC 9110 HTTP header helpers used across connectors.
 
 use std::time::Duration;
 
@@ -56,6 +56,149 @@ pub fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
     let date = parsed.to_naive_date().ok()?;
     let time = parsed.to_naive_time().ok()?;
     Some(date.and_time(time).and_utc())
+}
+
+/// Splits `input` on ASCII `delimiter`, ignoring delimiters inside RFC 9110 quoted strings.
+fn split_unquoted(input: &str, delimiter: u8) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let bytes = input.as_bytes();
+    let mut start = 0;
+    let mut in_quotes = false;
+    let mut escaped = false;
+    for (index, &byte) in bytes.iter().enumerate() {
+        if in_quotes {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                in_quotes = false;
+            }
+        } else if byte == b'"' {
+            in_quotes = true;
+        } else if byte == delimiter {
+            parts.push(&input[start..index]);
+            start = index + 1;
+        }
+    }
+    parts.push(&input[start..]);
+    parts
+}
+
+/// Parses an RFC 9110 §12.4.2 quality value (`0`..=`1` with up to 3 decimal digits) into a
+/// milli-weight in `0..=1000`.
+fn parse_qvalue(raw: &str) -> Option<u16> {
+    let bytes = raw.as_bytes();
+    match bytes {
+        [b'0'] => Some(0),
+        [b'1'] => Some(1000),
+        [b'0', b'.', frac @ ..] if frac.len() <= 3 && frac.iter().all(u8::is_ascii_digit) => {
+            let mut weight = 0u16;
+            let mut scale = 100u16;
+            for &digit in frac {
+                weight += u16::from(digit - b'0') * scale;
+                scale /= 10;
+            }
+            Some(weight)
+        }
+        [b'1', b'.', frac @ ..] if frac.len() <= 3 && frac.iter().all(|&b| b == b'0') => Some(1000),
+        _ => None,
+    }
+}
+
+/// Parses one comma-delimited entry of an HTTP `Accept` header into `(media_type, weight)`.
+/// Returns `None` for empty entries or entries with a malformed `q` parameter.
+fn parse_media_range(raw: &str) -> Option<(&str, u16)> {
+    let segments = split_unquoted(raw, b';');
+    let media_type = segments.first()?.trim();
+    if media_type.is_empty() {
+        return None;
+    }
+    let mut weight = 1000u16;
+    let mut saw_q = false;
+    for parameter in &segments[1..] {
+        let parameter = parameter.trim();
+        if parameter.is_empty() {
+            continue;
+        }
+        let Some((name, value)) = parameter.split_once('=') else {
+            continue;
+        };
+        if name.trim().eq_ignore_ascii_case("q") {
+            if saw_q {
+                return None;
+            }
+            weight = parse_qvalue(value.trim())?;
+            saw_q = true;
+        }
+    }
+    Some((media_type, weight))
+}
+
+fn record_max(slot: &mut Option<u16>, weight: u16) {
+    *slot = Some(slot.map_or(weight, |current| current.max(weight)));
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct MediaRangeMatch {
+    exact: Option<u16>,
+    type_wildcard: Option<u16>,
+    any_wildcard: Option<u16>,
+}
+
+impl MediaRangeMatch {
+    fn record(&mut self, media_type: &str, weight: u16, target_type: &str, target_subtype: &str) {
+        let Some((range_type, range_subtype)) = media_type.split_once('/') else {
+            return;
+        };
+        if range_type.eq_ignore_ascii_case(target_type)
+            && range_subtype.eq_ignore_ascii_case(target_subtype)
+        {
+            record_max(&mut self.exact, weight);
+        } else if range_type.eq_ignore_ascii_case(target_type) && range_subtype == "*" {
+            record_max(&mut self.type_wildcard, weight);
+        } else if range_type == "*" && range_subtype == "*" {
+            record_max(&mut self.any_wildcard, weight);
+        }
+    }
+
+    /// Resolves RFC 9110 §12.5.1 specificity precedence (`type/subtype` > `type/*` > `*/*`),
+    /// so a more specific range overrides wildcards even when its quality value is `0`.
+    fn weight(self) -> Option<u16> {
+        self.exact.or(self.type_wildcard).or(self.any_wildcard)
+    }
+}
+
+fn accept_match(headers: &HeaderMap, target_type: &str, target_subtype: &str) -> MediaRangeMatch {
+    let mut matched = MediaRangeMatch::default();
+    for value in headers.get_all(header::ACCEPT) {
+        let Ok(accept) = value.to_str() else {
+            continue;
+        };
+        for item in split_unquoted(accept, b',') {
+            let Some((media_type, weight)) = parse_media_range(item) else {
+                continue;
+            };
+            matched.record(media_type, weight, target_type, target_subtype);
+        }
+    }
+    matched
+}
+
+/// Whether the request's `Accept` headers ask for a browser HTML page (`text/html`) rather than a
+/// JSON API response (`application/json`).
+///
+/// Resolves both `text/html` and `application/json` under RFC 9110 §12.5.1 media-range specificity
+/// precedence (`type/subtype` > `type/*` > `*/*`, with more specific ranges overriding wildcards
+/// including `q=0`), while requiring an explicit `text/html` range so bare wildcards such as `*/*`
+/// or `text/*` alone keep JSON.
+pub fn accepts_html_page(headers: &HeaderMap) -> bool {
+    let html = accept_match(headers, "text", "html");
+    let json = accept_match(headers, "application", "json");
+    html.exact.is_some()
+        && html
+            .weight()
+            .is_some_and(|weight| weight > 0 && weight >= json.weight().unwrap_or(0))
 }
 
 #[cfg(test)]
@@ -181,5 +324,144 @@ mod tests {
         multi_garbage_first.append(header::RETRY_AFTER, HeaderValue::from_static("not-a-date"));
         multi_garbage_first.append(header::RETRY_AFTER, HeaderValue::from_static("99"));
         assert_eq!(retry_after_header(&multi_garbage_first, now), None);
+    }
+
+    fn accept_headers(accepts: &[&str]) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        for value in accepts {
+            headers.append(header::ACCEPT, HeaderValue::from_str(value).unwrap());
+        }
+        headers
+    }
+
+    #[test]
+    fn accept_match_follows_rfc9110_specificity_precedence_for_html_and_json() {
+        for (accepts, target_type, target_subtype, expected) in [
+            (&["*/*;q=0.8"][..], "text", "html", Some(800)),
+            (&["*/*;q=0.8"], "application", "json", Some(800)),
+            (&["*/*;q=0.8, text/*;q=0.5"], "text", "html", Some(500)),
+            (&["*/*;q=0.8, text/*;q=0"], "text", "html", Some(0)),
+            (
+                &["*/*;q=0.8, text/*;q=0, text/html;q=0.4"],
+                "text",
+                "html",
+                Some(400),
+            ),
+            (&["text/*, text/html;q=0"], "text", "html", Some(0)),
+            (&["*/*, text/html;q=0"], "text", "html", Some(0)),
+            (
+                &["*/*;q=0.8, application/*;q=0.5"],
+                "application",
+                "json",
+                Some(500),
+            ),
+            (
+                &["*/*;q=0.8, application/*;q=0"],
+                "application",
+                "json",
+                Some(0),
+            ),
+            (
+                &["*/*;q=0.8, application/*;q=0, application/json;q=0.4"],
+                "application",
+                "json",
+                Some(400),
+            ),
+            (
+                &["application/*, application/json;q=0"],
+                "application",
+                "json",
+                Some(0),
+            ),
+            (
+                &["*/*, application/json;q=0"],
+                "application",
+                "json",
+                Some(0),
+            ),
+            (&["text/*"], "application", "json", None),
+            (&["application/*"], "text", "html", None),
+        ] {
+            assert_eq!(
+                accept_match(&accept_headers(accepts), target_type, target_subtype).weight(),
+                expected,
+                "unexpected RFC 9110 weight for {target_type}/{target_subtype} on {accepts:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn accepts_html_page_accepts_html_media_ranges_across_case_precedence_and_multiple_headers() {
+        for accepts in [
+            &["text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"][..],
+            &["text/html"],
+            &["Text/HTML"],
+            &["TEXT/html; charset=utf-8; Q=0.8"],
+            &["text/html; level=1; q=0.5"],
+            &["text/html;q=0.001"],
+            &["text/html, */*"],
+            &["text/html;q=0.5, */*;q=0.5"],
+            &["text/html;q=0.5, application/*;q=0.5"],
+            &["application/xml", "text/html;q=0.9"],
+            &["application/json;q=0.5", "text/html;q=0.8"],
+            &["application/json;q=0", "text/html;q=0.1"],
+            &["text/html;q=0.5, application/json;q=0.5"],
+            &["application/json", "Text/HTML"],
+            &["*/*, application/json;q=0, text/html;q=0.1"],
+            &["application/*, application/json;q=0, text/html;q=0.5"],
+            &["*/*, application/*;q=0, text/html;q=0.1"],
+            &["*/*;q=0.9, application/*;q=0.2, text/html;q=0.5"],
+            &["application/*;q=0.9, application/json;q=0.2, text/html;q=0.5"],
+            &["text/*;q=0, text/html;q=0.5"],
+            &["*/*;q=0, text/html;q=0.5"],
+            &["text/html;q=0.5; note=\"a, */*\""],
+        ] {
+            assert!(
+                accepts_html_page(&accept_headers(accepts)),
+                "expected accepts_html_page=true for {accepts:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn accepts_html_page_rejects_zero_weight_non_html_and_json_preferred_accept_headers() {
+        for accepts in [
+            &[][..],
+            &["application/json"],
+            &["*/*"],
+            &["text/*"],
+            &["*/*, application/json;q=0"],
+            &["application/xhtml+xml"],
+            &["text/html;q=0"],
+            &["text/html;q=0.0"],
+            &["text/html;q=0.000"],
+            &["text/html; Q=0"],
+            &["text/html;q=0, */*"],
+            &["text/html;q=0, text/*"],
+            &["application/json, text/html;q=0"],
+            &["application/json, text/html;q=0.1"],
+            &["application/json", "text/html;q=0"],
+            &["application/json", "text/html;q=0.1"],
+            &["*/*, text/html;q=0.1"],
+            &["application/*, text/html;q=0.5"],
+            &["text/html;q=0.5, */*;q=0.8"],
+            &["*/*", "text/html;q=0.1"],
+            &["APPLICATION/*;Q=0.8, text/html;q=0.5"],
+            &["application/*;q=0, application/json;q=0.8, text/html;q=0.5"],
+            &["*/*;q=0, application/*;q=0.8, text/html;q=0.5"],
+            &["text/html;q=0.5, text/*;q=0.9, application/json;q=0.7"],
+            &["text/html-sandboxed"],
+            &["application/vnd.text/html"],
+            &["text/plain; note=\"a, text/html\""],
+            &["text/html;q=invalid"],
+            &["text/html;q=1.5"],
+            &["text/html;q=0.0001"],
+            &["text/html;q=0.5;q=0.8"],
+        ] {
+            assert!(
+                !accepts_html_page(&accept_headers(accepts)),
+                "expected accepts_html_page=false for {accepts:?}"
+            );
+        }
     }
 }
