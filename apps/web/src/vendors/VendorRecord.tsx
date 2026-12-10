@@ -7,7 +7,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { documentSearch } from "../evidence-documents/route";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
@@ -16,6 +16,7 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import {
+  Actions,
   ContentStack,
   Facts,
   InlineRow,
@@ -32,6 +33,7 @@ import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
 import { isHttpsLink, vendorMark } from "./catalog";
 import { FindingRemediation } from "./FindingRemediation";
+import { canReadReviewQuestions } from "./questionnaireRules";
 import { buildVendorSearch, type VendorRoute, type VendorTab } from "./route";
 import {
   dataSharedLabels,
@@ -45,9 +47,10 @@ import {
   type VendorReview,
 } from "./transport";
 import type { Loaded } from "./useVendors";
-import type { VendorTask } from "./VendorDrawers";
+import { ReviewDrawer, TierDrawer, type VendorTask } from "./VendorDrawers";
 import { CertificateText, ReviewDue, VendorOwner, VendorStatusText } from "./VendorFacts";
 import { History } from "./VendorHistory";
+import { VendorQuestionnaireDrawer, type QuestionnaireReviewHandoff } from "./VendorQuestionnaireDrawer";
 
 export function primaryTask(vendor: Vendor): VendorTask | null {
   if (vendor.status === "ended") return null;
@@ -77,19 +80,36 @@ export interface VendorRecordProps {
   onAccessChange: (error?: ApiError) => void;
 }
 
+type QuestionnaireOverlay =
+  | { kind: "questionnaire" }
+  | { kind: "review"; handoff: QuestionnaireReviewHandoff }
+  | { kind: "tier" };
+
+function todayUtc() {
+  return new Date().toISOString().slice(0, 10);
+}
+
 export function VendorRecord({
   route, state, access, overlays, onTask, onRetry, onSaved, onBack, onTab, onAccessChange,
 }: VendorRecordProps) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const questionnaireTriggerRef = useRef<HTMLButtonElement>(null);
   const tabBase = useId();
+  const [localOverlay, setLocalOverlay] = useState<QuestionnaireOverlay | null>(null);
   const operator = access.role === "operator";
   const detail = state.data;
   const vendorId = detail?.vendor.id;
   useRecordTitle(detail?.vendor.name);
+  useEffect(() => { setLocalOverlay(null); }, [vendorId]);
+  useEffect(() => { if (overlays) setLocalOverlay(null); }, [overlays]);
   // A link to a remediation item brings that item into view; the heading takes focus otherwise.
   const itemShown = !!route.item && !!detail?.reviews.some((review) =>
     review.findings.some((finding) => finding.remediation?.id === route.item));
   useEffect(() => { if (vendorId && !itemShown) heading.current?.focus(); }, [vendorId, itemShown]);
+  const runTask = (task: VendorTask) => {
+    setLocalOverlay(null);
+    onTask(task);
+  };
   const backHref = hrefForViewSearch(buildVendorSearch({ ...route, vendorId: null }));
   const crumbs = (
     <Breadcrumbs label="Vendor navigation">
@@ -131,13 +151,77 @@ export function VendorRecord({
   const vendor = detail.vendor;
   const mark = vendorMark(vendor.catalogVendorId) ?? undefined;
   const primary = operator ? primaryTask(vendor) : null;
+  const canOpenQuestionnaire = canReadReviewQuestions(access) && vendor.tier !== null;
   const menu = operator && vendor.status !== "ended" ? [
-    { label: "Edit details", onClick: () => onTask("edit") },
-    ...(primary !== "tier" ? [{ label: "Answer tier questions", onClick: () => onTask("tier") }] : []),
-    ...(primary !== "review" && vendor.tier ? [{ label: "Record review", onClick: () => onTask("review") }] : []),
+    { label: "Edit details", onClick: () => runTask("edit") },
+    ...(primary !== "tier" ? [{ label: "Answer tier questions", onClick: () => runTask("tier") }] : []),
+    ...(primary !== "review" && vendor.tier ? [{ label: "Record review", onClick: () => runTask("review") }] : []),
     { type: "divider" as const },
-    { label: "Offboard", variant: "destructive" as const, onClick: () => onTask("offboard") },
+    { label: "Offboard", variant: "destructive" as const, onClick: () => runTask("offboard") },
   ] : [];
+  const questionnaireButton = canOpenQuestionnaire ? (
+    <Button
+      ref={questionnaireTriggerRef}
+      label="Review questionnaire"
+      variant="secondary"
+      onClick={(event) => {
+        // WebKit does not focus a clicked button, and the drawer returns focus to what had it.
+        event.currentTarget.focus();
+        setLocalOverlay({ kind: "questionnaire" });
+      }}
+    />
+  ) : null;
+  const questionnaireFallbackRef = canOpenQuestionnaire ? questionnaireTriggerRef : heading;
+  const headerMenu = menu.length > 0 ? <PageHeaderMenu label={`More actions for ${vendor.name}`} items={menu} /> : null;
+  const secondaryActions = questionnaireButton && headerMenu ? (
+    <Actions>
+      {questionnaireButton}
+      {headerMenu}
+    </Actions>
+  ) : (questionnaireButton ?? headerMenu ?? undefined);
+  const questionnaireOverlay = !overlays && localOverlay ? (
+    localOverlay.kind === "questionnaire" ? (
+      <VendorQuestionnaireDrawer
+        access={access}
+        vendor={vendor}
+        todayUtc={todayUtc()}
+        onClose={() => setLocalOverlay(null)}
+        onContinueToReview={(handoff) => setLocalOverlay({ kind: "review", handoff })}
+        onAnswerTier={() => setLocalOverlay({ kind: "tier" })}
+        onAccessChange={onAccessChange}
+      />
+    ) : localOverlay.kind === "tier" ? (
+      <TierDrawer
+        access={access}
+        vendor={vendor}
+        tiering={detail.tiering}
+        returnFocusFallbackRef={questionnaireFallbackRef}
+        onClose={() => setLocalOverlay(null)}
+        onSaved={(message) => {
+          setLocalOverlay(null);
+          onSaved(message);
+        }}
+        onAccessChange={onAccessChange}
+      />
+    ) : (
+      <ReviewDrawer
+        access={access}
+        vendor={vendor}
+        rule={detail.tiering.tiers.find((rule) => rule.id === vendor.tier)}
+        today={todayUtc()}
+        initialQuestionnaire={localOverlay.handoff.questionnaire}
+        initialFindings={localOverlay.handoff.findings}
+        returnFocusFallbackRef={questionnaireFallbackRef}
+        onClose={() => setLocalOverlay(null)}
+        onSaved={(message) => {
+          setLocalOverlay(null);
+          if (route.tab !== "reviews") onTab("reviews");
+          onSaved(message);
+        }}
+        onAccessChange={onAccessChange}
+      />
+    )
+  ) : null;
   const tabId = (tab: VendorTab) => `${tabBase}-tab-${tab}`;
   const panelId = (tab: VendorTab) => `${tabBase}-panel-${tab}`;
 
@@ -178,16 +262,16 @@ export function VendorRecord({
       mark={mark}
       description={vendor.service}
       headingRef={heading}
-      primaryAction={primary ? <Button label={primaryLabels[primary] ?? ""} variant="primary" onClick={() => onTask(primary)} /> : undefined}
-      secondaryActions={menu.length > 0 ? <PageHeaderMenu label={`More actions for ${vendor.name}`} items={menu} /> : undefined}
+      primaryAction={primary ? <Button label={primaryLabels[primary] ?? ""} variant="primary" onClick={() => runTask(primary)} /> : undefined}
+      secondaryActions={secondaryActions}
       tabs={tabs}
       facts={summaryFacts}
       notice={notice}
-      overlays={overlays}
+      overlays={overlays ?? questionnaireOverlay}
     >
       <TabPanel id={panelId(route.tab)} aria-labelledby={tabId(route.tab)}>
         {route.tab === "reviews" && (
-          <Reviews detail={detail} access={access} item={route.item} onRecord={() => onTask(vendor.tier ? "review" : "tier")}
+          <Reviews detail={detail} access={access} item={route.item} onRecord={() => runTask(vendor.tier ? "review" : "tier")}
             onSaved={onSaved} onAccessChange={onAccessChange} />
         )}
         {route.tab === "details" && <Details vendor={vendor} tiering={detail.tiering} />}
