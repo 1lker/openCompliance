@@ -206,7 +206,9 @@ async fn statement_export_is_complete_byte_stable_private_and_audited() {
     assert_eq!(headers[header::CONTENT_TYPE], "application/json");
     assert_eq!(
         headers[header::CONTENT_DISPOSITION],
-        format!("attachment; filename=applicability-statement-{id}.json")
+        format!(
+            "attachment; filename=\"applicability-statement-{id}.json\"; filename*=UTF-8''applicability-statement-{id}.json"
+        )
     );
     let snapshot: Value = serde_json::from_slice(&exported).unwrap();
     let mut detail_url = detail;

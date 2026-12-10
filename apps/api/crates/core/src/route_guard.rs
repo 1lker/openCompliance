@@ -808,6 +808,7 @@ impl ApiRoutes {
     /// The application: the declared routes under `/api`, and the web app's files on every
     /// other path.
     pub fn into_app(self, state: AppState, web_dist: &Path) -> Router {
+        let security_headers = crate::security_headers::Policy::for_state(&state);
         let default_throttle = crate::signin_throttle::SignInThrottle::default();
         let api = self
             .router
@@ -841,6 +842,10 @@ impl ApiRoutes {
             .fallback_service(
                 ServeDir::new(web_dist).fallback(ServeFile::new(web_dist.join("index.html"))),
             )
+            .layer(middleware::from_fn(move |request: Request, next: Next| {
+                let security_headers = security_headers.clone();
+                async move { security_headers.apply(next.run(request).await) }
+            }))
             .layer(middleware::from_fn(crate::request_id::middleware))
     }
 }
