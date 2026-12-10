@@ -983,7 +983,7 @@ test("preserves drawer input across 500, 400 and 409 failures, clears errors on 
 
   // ConfirmDialog removal shows inline errors on 500 and 409, and 409 refetches fresh server state cleanly.
   await dismissToasts(page);
-  await openRowActions(rosterTable(page), "Priya Shah");
+  await openRowActions(rosterTable(page), "priya.shah@northwind.example");
   await page.getByRole("menuitem", { name: "Remove from roster", exact: true }).click();
   const confirmDialog = page.getByRole("alertdialog", { name: /Priya Shah/ });
   await expect(confirmDialog).toBeVisible();
@@ -1017,7 +1017,7 @@ test("preserves drawer input across 500, 400 and 409 failures, clears errors on 
 
   await confirmDialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  await expect(rowWith(rosterTable(page), "Priya Shah")).toHaveCount(0);
+  await expect(rowWith(rosterTable(page), "priya.shah@northwind.example")).toHaveCount(0);
   await expect(rowWith(rosterTable(page), "Chloe Martin")).toBeVisible();
 
   // 403 on a roster mutation goes through the session refusal path and withdraws the screen.

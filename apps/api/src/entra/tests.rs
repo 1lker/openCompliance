@@ -3959,11 +3959,10 @@ mod roster_tests {
         assert!(!partial_logs.contains(PRIYA), "{partial_logs}");
         assert!(!partial_logs.contains(partial_bad), "{partial_logs}");
         assert!(!partial_logs.contains(secret_path), "{partial_logs}");
-        let partial_decisions =
-            roster::read(&mut *pool.acquire().await.unwrap(), &partial_workspace)
-                .await
-                .unwrap();
-        assert_eq!(partial_decisions.expected(), vec![PRIYA.to_owned()]);
+        let decisions = roster::read(&mut pool.acquire().await.unwrap(), &partial_workspace)
+            .await
+            .unwrap();
+        assert_eq!(decisions.expected(), vec![PRIYA.to_owned()]);
 
         // Standalone OPEN_COMPLIANCE_ENTRA_ACCOUNTS (Entra otherwise disabled) logs one warning
         // and does no DB work; when unset it logs nothing.
@@ -4541,7 +4540,7 @@ mod roster_tests {
             })),
         );
 
-        let decisions = roster::read(&mut *pool.acquire().await.unwrap(), &workspace)
+        let decisions = roster::read(&mut pool.acquire().await.unwrap(), &workspace)
             .await
             .unwrap();
         let now = Utc::now();
@@ -4583,7 +4582,7 @@ mod roster_tests {
             .await;
             assert_eq!(status, StatusCode::OK);
         }
-        let clean_decisions = roster::read(&mut *pool.acquire().await.unwrap(), &workspace)
+        let clean_decisions = roster::read(&mut pool.acquire().await.unwrap(), &workspace)
             .await
             .unwrap();
         let clean_evaluated =
