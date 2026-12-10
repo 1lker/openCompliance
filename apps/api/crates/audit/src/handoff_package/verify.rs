@@ -221,13 +221,20 @@ pub fn verify(file: &mut (impl Read + Seek), expected_fingerprint: Option<&str>)
         expected_fingerprint,
         &mut report,
     );
-    check_files(file, &manifest, &by_name, &mut report);
+    let verified_files = check_files(file, &manifest, &by_name, &mut report);
     check_sections(&manifest, &mut report);
     let redaction_included = manifest
         .sections
         .iter()
         .any(|section| section.name == "redaction" && section.status == SectionStatus::Included);
-    check_redactions(file, &manifest, &by_name, redaction_included, &mut report);
+    check_redactions(
+        file,
+        &manifest,
+        &by_name,
+        &verified_files,
+        redaction_included,
+        &mut report,
+    );
     report.verified.insert(
         0,
         format!(
@@ -318,13 +325,14 @@ fn check_signature(
     }
 }
 
-fn check_files(
+fn check_files<'a>(
     file: &mut (impl Read + Seek),
-    manifest: &Manifest,
+    manifest: &'a Manifest,
     by_name: &BTreeMap<&str, &zip::Entry>,
     report: &mut Report,
-) {
+) -> BTreeSet<&'a str> {
     let mut listed = BTreeSet::new();
+    let mut verified = BTreeSet::new();
     for item in &manifest.files {
         let path = item.path.as_str();
         if !valid_path(path) || path == MANIFEST_FILE || path == SIGNATURE_FILE {
@@ -351,9 +359,12 @@ fn check_files(
                     "{path}: changed; its size or SHA-256 does not match the manifest"
                 ));
             }
-            Ok(_) => report
-                .verified
-                .push(format!("{path} ({} bytes, sha256:{digest})", item.size)),
+            Ok(_) => {
+                verified.insert(path);
+                report
+                    .verified
+                    .push(format!("{path} ({} bytes, sha256:{digest})", item.size));
+            }
         }
     }
     for name in by_name.keys() {
@@ -363,6 +374,7 @@ fn check_files(
             ));
         }
     }
+    verified
 }
 
 fn check_sections(manifest: &Manifest, report: &mut Report) {
@@ -447,6 +459,7 @@ fn check_redactions(
     file: &mut (impl Read + Seek),
     manifest: &Manifest,
     by_name: &BTreeMap<&str, &zip::Entry>,
+    verified_files: &BTreeSet<&str>,
     redaction_included: bool,
     report: &mut Report,
 ) {
@@ -490,15 +503,6 @@ fn check_redactions(
     let restricts_documents = restricts_class(&handoff, "document_versions");
     let restricts_checks = restricts_class(&handoff, "check_receipts");
 
-    for (doc_idx, doc) in doc_versions.iter().enumerate() {
-        if (is_withdrawn(doc) || is_tombstoned(doc))
-            && doc.get("file").is_some_and(|value| !value.is_null())
-        {
-            report.problem(format!(
-                "redaction: documentVersions[{doc_idx}] is withdrawn or tombstoned and must not carry a file payload"
-            ));
-        }
-    }
     for (check_idx, check) in checks.iter().enumerate() {
         if (is_withdrawn(check) || is_tombstoned(check))
             && check.get("evidence").is_some_and(|value| !value.is_null())
@@ -508,6 +512,9 @@ fn check_redactions(
             ));
         }
     }
+
+    let mut matched_doc_indices = BTreeSet::new();
+    let mut verified_redaction_count = 0usize;
 
     if !redaction_included {
         if let Some(redactions_value) = handoff.get("redactions")
@@ -542,112 +549,126 @@ fn check_redactions(
                 ));
             }
         }
-        return;
-    }
+    } else {
+        match handoff.get("redactions").and_then(Value::as_array) {
+            None => {
+                report.problem(
+                    "redaction: manifest marks redaction included, but handoff.json has no redactions array",
+                );
+            }
+            Some(entries) if entries.is_empty() => {
+                report.problem(
+                    "redaction: manifest marks redaction included, but handoff.json lists no redacted derivatives",
+                );
+            }
+            Some(entries) => {
+                let manifest_files: BTreeMap<&str, &str> = manifest
+                    .files
+                    .iter()
+                    .map(|item| (item.path.as_str(), item.sha256.as_str()))
+                    .collect();
+                let documents_prefix = format!("{DOCUMENTS_FOLDER}/");
+                let mut seen_keys = BTreeSet::new();
+                let mut matched_check_indices = BTreeSet::new();
 
-    let Some(entries) = handoff.get("redactions").and_then(Value::as_array) else {
-        report.problem(
-            "redaction: manifest marks redaction included, but handoff.json has no redactions array",
-        );
-        return;
-    };
-    if entries.is_empty() {
-        report.problem(
-            "redaction: manifest marks redaction included, but handoff.json lists no redacted derivatives",
-        );
-        return;
-    }
+                for (idx, item) in entries.iter().enumerate() {
+                    let target_kind = item
+                        .get("targetKind")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    let record_id = item
+                        .get("recordId")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    let original_digest = item
+                        .get("originalDigest")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    let redacted_digest = item
+                        .get("redactedDigest")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    let Some(expected_fields) = non_empty_redacted_fields(item).filter(|_| {
+                        !record_id.trim().is_empty()
+                            && valid_sha256_prefixed(original_digest)
+                            && valid_sha256_prefixed(redacted_digest)
+                            && redacted_digest != original_digest
+                    }) else {
+                        report.problem(format!(
+                            "redaction: entry #{idx} has invalid or unchanged digests or missing redactedFields"
+                        ));
+                        continue;
+                    };
 
-    let manifest_files: BTreeMap<&str, &str> = manifest
-        .files
-        .iter()
-        .map(|item| (item.path.as_str(), item.sha256.as_str()))
-        .collect();
-    let documents_prefix = format!("{DOCUMENTS_FOLDER}/");
-    let mut seen_keys = BTreeSet::new();
-    let mut matched_doc_indices = BTreeSet::new();
-    let mut matched_check_indices = BTreeSet::new();
+                    if !seen_keys.insert((target_kind, record_id, original_digest)) {
+                        report.problem(format!(
+                            "redaction: duplicate ledger entry for {target_kind} {record_id} ({original_digest})"
+                        ));
+                        continue;
+                    }
 
-    for (idx, item) in entries.iter().enumerate() {
-        let target_kind = item
-            .get("targetKind")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        let record_id = item
-            .get("recordId")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        let original_digest = item
-            .get("originalDigest")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        let redacted_digest = item
-            .get("redactedDigest")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        let Some(expected_fields) = non_empty_redacted_fields(item).filter(|_| {
-            !record_id.trim().is_empty()
-                && valid_sha256_prefixed(original_digest)
-                && valid_sha256_prefixed(redacted_digest)
-                && redacted_digest != original_digest
-        }) else {
-            report.problem(format!(
-                "redaction: entry #{idx} has invalid or unchanged digests or missing redactedFields"
-            ));
-            continue;
-        };
+                    match target_kind {
+                        "document_version" => verify_document_redaction(
+                            item,
+                            record_id,
+                            original_digest,
+                            redacted_digest,
+                            &expected_fields,
+                            &documents_prefix,
+                            &manifest_files,
+                            verified_files,
+                            doc_versions,
+                            &mut matched_doc_indices,
+                            report,
+                        ),
+                        "check_receipt" => verify_check_redaction(
+                            record_id,
+                            original_digest,
+                            redacted_digest,
+                            &expected_fields,
+                            checks,
+                            &mut matched_check_indices,
+                            report,
+                        ),
+                        other => {
+                            report.problem(format!(
+                                "redaction: entry #{idx} names unknown targetKind \"{other}\""
+                            ));
+                        }
+                    }
+                }
 
-        if !seen_keys.insert((target_kind, record_id, original_digest)) {
-            report.problem(format!(
-                "redaction: duplicate ledger entry for {target_kind} {record_id} ({original_digest})"
-            ));
-            continue;
-        }
-
-        match target_kind {
-            "document_version" => verify_document_redaction(
-                item,
-                record_id,
-                original_digest,
-                redacted_digest,
-                &expected_fields,
-                &documents_prefix,
-                &manifest_files,
-                doc_versions,
-                &mut matched_doc_indices,
-                report,
-            ),
-            "check_receipt" => verify_check_redaction(
-                record_id,
-                original_digest,
-                redacted_digest,
-                &expected_fields,
-                checks,
-                &mut matched_check_indices,
-                report,
-            ),
-            other => {
-                report.problem(format!(
-                    "redaction: entry #{idx} names unknown targetKind \"{other}\""
-                ));
+                verify_redacted_reverse_links(
+                    doc_versions,
+                    checks,
+                    &matched_doc_indices,
+                    &matched_check_indices,
+                    restricts_documents,
+                    restricts_checks,
+                    report,
+                );
+                verified_redaction_count = entries.len();
             }
         }
     }
 
-    verify_redacted_reverse_links(
-        doc_versions,
-        checks,
-        &matched_doc_indices,
-        &matched_check_indices,
-        restricts_documents,
-        restricts_checks,
-        report,
-    );
+    for (doc_idx, doc) in doc_versions.iter().enumerate() {
+        if doc.get("file").is_some_and(|value| !value.is_null())
+            && (is_withdrawn(doc)
+                || (is_tombstoned(doc) && !matched_doc_indices.contains(&doc_idx)))
+        {
+            report.problem(format!(
+                "redaction: documentVersions[{doc_idx}] is withdrawn or tombstoned and must not carry a file payload"
+            ));
+        }
+    }
 
-    if report.problems.len() == problems_before {
+    if redaction_included
+        && verified_redaction_count > 0
+        && report.problems.len() == problems_before
+    {
         report.verified.push(format!(
-            "redaction: {} redacted derivative(s) verified with original digest links",
-            entries.len()
+            "redaction: {verified_redaction_count} redacted derivative(s) verified with original digest links"
         ));
     }
 }
@@ -661,6 +682,7 @@ fn verify_document_redaction(
     expected_fields: &[&str],
     documents_prefix: &str,
     manifest_files: &BTreeMap<&str, &str>,
+    verified_files: &BTreeSet<&str>,
     doc_versions: &[Value],
     matched_doc_indices: &mut BTreeSet<usize>,
     report: &mut Report,
@@ -690,6 +712,12 @@ fn verify_document_redaction(
             return;
         }
     }
+    if !verified_files.contains(path) {
+        report.problem(format!(
+            "{path}: redacted document file did not pass archive integrity verification"
+        ));
+        return;
+    }
 
     let matching_docs: Vec<(usize, &Value)> = doc_versions
         .iter()
@@ -718,18 +746,43 @@ fn verify_document_redaction(
         ));
         return;
     }
+    let summary_ok = match doc.get("redaction") {
+        None | Some(Value::Null) => true,
+        Some(summary) => {
+            summary.get("originalDigest").and_then(Value::as_str) == Some(original_digest)
+                && summary.get("redactedDigest").and_then(Value::as_str) == Some(redacted_digest)
+                && non_empty_redacted_fields(summary).as_deref() == Some(expected_fields)
+        }
+    };
     let valid_doc = doc.get("file").and_then(Value::as_str) == Some(path)
         && document_record_id(doc).as_deref() == Some(record_id)
         && doc.get("redacted").and_then(Value::as_bool) == Some(true)
         && doc.get("digest").and_then(Value::as_str) == Some(redacted_digest)
         && doc.get("originalDigest").and_then(Value::as_str) == Some(original_digest)
         && doc.get("redactedDigest").and_then(Value::as_str) == Some(redacted_digest)
-        && non_empty_redacted_fields(doc).as_deref() == Some(expected_fields);
+        && non_empty_redacted_fields(doc).as_deref() == Some(expected_fields)
+        && summary_ok;
     if !valid_doc {
         report.problem(format!(
             "{path}: documentVersions metadata does not match redacted derivative digest link"
         ));
         return;
+    }
+    if let Some((doc_id, version)) = doc
+        .get("documentId")
+        .and_then(Value::as_str)
+        .zip(doc.get("version").and_then(Value::as_i64))
+    {
+        let version_prefix = format!("{documents_prefix}{doc_id}/v{version}/");
+        if manifest_files
+            .keys()
+            .any(|other| *other != path && other.starts_with(&version_prefix))
+        {
+            report.problem(format!(
+                "{path}: archive holds another file under {version_prefix} alongside redacted document_version {record_id}"
+            ));
+            return;
+        }
     }
     if !matched_doc_indices.insert(doc_idx) {
         report.problem(format!(
