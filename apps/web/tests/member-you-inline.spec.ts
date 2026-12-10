@@ -247,7 +247,7 @@ test(
     }));
 
     await page.goto("/activity");
-    const table = page.getByRole("table", { name: "Workspace activity" });
+    const table = page.getByRole("table", { name: "Activity events", exact: true });
     await expect(table).toBeVisible();
     const rows = table.getByRole("row");
 
@@ -358,7 +358,7 @@ test(
 
     // Stacked MemberPerson on Controls register with operator={false} (no person object).
     await page.goto("/controls");
-    const row = page.getByRole("table", { name: "Controls" }).getByRole("row").filter({ hasText: control.title });
+    const row = page.getByRole("table", { name: "Control definitions", exact: true }).getByRole("row").filter({ hasText: control.title });
     const ownerCell = row.locator(".oc-person-text").filter({ hasText: "Unknown member" });
     await expect(ownerCell).toBeVisible();
     await expect(ownerCell.locator(".oc-fact")).toHaveCount(1);
