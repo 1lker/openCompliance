@@ -1240,9 +1240,17 @@ async fn reviewer_signed_in_recognizes_role_switch_and_active_session_but_not_un
 
     let mut signed_in_code = None;
     for (member_id, display_name, email) in [
-        ("unvisited", "Unvisited Reviewer", "unvisited@halden.example"),
+        (
+            "unvisited",
+            "Unvisited Reviewer",
+            "unvisited@halden.example",
+        ),
         ("session-only", "Session Reviewer", "session@halden.example"),
-        ("role-switched", "Preview Reviewer", "preview@halden.example"),
+        (
+            "role-switched",
+            "Preview Reviewer",
+            "preview@halden.example",
+        ),
         ("signed-in", "Code Reviewer", "code@halden.example"),
     ] {
         let (status, invited) = team
@@ -1259,8 +1267,7 @@ async fn reviewer_signed_in_recognizes_role_switch_and_active_session_but_not_un
             .await;
         assert_eq!(status, StatusCode::OK, "{member_id}: {invited}");
         assert_eq!(
-            invited["reviewer"]["signedIn"],
-            false,
+            invited["reviewer"]["signedIn"], false,
             "{member_id} right after invite: {invited}"
         );
         if member_id == "signed-in" {

@@ -8897,12 +8897,16 @@ export interface components {
         };
         /** @description Evidence to add to an engagement. Items it already holds are left as they are. */
         AddEngagementEvidence: components["schemas"]["EngagementActor"] & {
+            /** @description Optional saved applicability statement, counted as one selection. */
+            applicabilityStatementId?: string | null;
             /** @description Document versions pinned to controls, dated inside the engagement's period. */
             documentVersionSelections?: components["schemas"]["DocumentVersionSelection"][];
             /** @description Internal audits pinned at their current revision. */
             internalAuditIds?: string[];
             /** @description Management reviews pinned at their current revision. */
             managementReviewIds?: string[];
+            /** @description Manual metadata selections dated inside the engagement's period. */
+            manualEvidenceSelections?: components["schemas"]["ManualEvidenceSelection"][];
             /** @description Nonconformities and corrective actions pinned at their current revision. */
             nonconformityIds?: string[];
             /** @description Policies with a published revision in force in the engagement's period or on its as-of date. */
@@ -8912,10 +8916,17 @@ export interface components {
             /** @description Published policy revisions frozen immediately at selection. */
             policyVersionSelections?: components["schemas"]["PolicyVersionSelection"][];
             /**
+             * @description Retained Prowler results, selected by exact control revision and dated inside the
+             *     engagement's period.
+             */
+            prowlerEvidenceSelections?: components["schemas"]["ProwlerEvidenceSelection"][];
+            /**
              * @description Risks of the register, each pinned at its current revision; the audit team reads them with
              *     their acceptance.
              */
             riskIds?: string[];
+            /** @description Selected check revisions and external reports, dated inside the engagement's period. */
+            selections?: components["schemas"]["AuditSelection"][];
         };
         AddEvidenceItem: components["schemas"]["WriteBinding"] & components["schemas"]["EvidenceItemDefinition"];
         AddMember: {
@@ -31053,7 +31064,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The engagement is unavailable in this scope */
+            /** @description The engagement or selected applicability statement is unavailable in this scope */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -31062,7 +31073,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), the engagement is completed or revoked, or it would hold more than 50 records */
+            /** @description An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), an item was tombstoned under retention (evidence_tombstoned), the engagement is completed or revoked, or it would hold more than 50 records */
             409: {
                 headers: {
                     [name: string]: unknown;

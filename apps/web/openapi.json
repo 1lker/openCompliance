@@ -2146,7 +2146,7 @@
             }
           },
           "404": {
-            "description": "The engagement is unavailable in this scope",
+            "description": "The engagement or selected applicability statement is unavailable in this scope",
             "content": {
               "application/json": {
                 "schema": {
@@ -2156,7 +2156,7 @@
             }
           },
           "409": {
-            "description": "An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), the engagement is completed or revoked, or it would hold more than 50 records",
+            "description": "An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), an item was tombstoned under retention (evidence_tombstoned), the engagement is completed or revoked, or it would hold more than 50 records",
             "content": {
               "application/json": {
                 "schema": {
@@ -59268,6 +59268,13 @@
           {
             "type": "object",
             "properties": {
+              "applicabilityStatementId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Optional saved applicability statement, counted as one selection."
+              },
               "documentVersionSelections": {
                 "type": "array",
                 "items": {
@@ -59288,6 +59295,13 @@
                   "type": "string"
                 },
                 "description": "Management reviews pinned at their current revision."
+              },
+              "manualEvidenceSelections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ManualEvidenceSelection"
+                },
+                "description": "Manual metadata selections dated inside the engagement's period."
               },
               "nonconformityIds": {
                 "type": "array",
@@ -59317,12 +59331,26 @@
                 },
                 "description": "Published policy revisions frozen immediately at selection."
               },
+              "prowlerEvidenceSelections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ProwlerEvidenceSelection"
+                },
+                "description": "Retained Prowler results, selected by exact control revision and dated inside the\nengagement's period."
+              },
               "riskIds": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
                 "description": "Risks of the register, each pinned at its current revision; the audit team reads them with\ntheir acceptance."
+              },
+              "selections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AuditSelection"
+                },
+                "description": "Selected check revisions and external reports, dated inside the engagement's period."
               }
             }
           }

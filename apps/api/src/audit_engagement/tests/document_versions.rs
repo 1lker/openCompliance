@@ -1507,20 +1507,17 @@ async fn adding_evidence_supports_checks_reports_manual_prowler_and_applicabilit
         let (status, refused) = call(&f.app, &path, &f.operator, Some(body)).await;
         assert_eq!(status, StatusCode::CONFLICT, "{label}: {refused}");
         assert_eq!(
-            refused["error"],
-            "selection_unavailable",
+            refused["error"], "selection_unavailable",
             "{label}: {refused}"
         );
         let refused_items = refused["refused"].as_array().unwrap();
         assert_eq!(refused_items.len(), 1, "{label}: {refused}");
         assert_eq!(
-            refused_items[0]["status"],
-            "outside_period",
+            refused_items[0]["status"], "outside_period",
             "{label}: {refused}"
         );
         assert_eq!(
-            refused_items[0]["record"],
-            expected_record,
+            refused_items[0]["record"], expected_record,
             "{label}: {refused}"
         );
     }
