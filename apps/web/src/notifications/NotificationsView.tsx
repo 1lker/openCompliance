@@ -1,7 +1,5 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Pagination } from "@astryxdesign/core/Pagination";
@@ -19,6 +17,7 @@ import {
   InlineFacts,
   ItemLines,
   Page,
+  PageFailure,
   Region,
   RegisterTable,
   Rows,
@@ -348,6 +347,7 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
           consequence="Daily digests, collection alerts and test messages cannot be sent until email or a webhook is set up."
           access={access}
           headingLevel={3}
+          inSetupCheck={false}
         />
       </SettingsGroup>
     );
@@ -369,6 +369,7 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
           capability={channelLabels[channel]}
           consequence={channelNotSetUpConsequence[channel]}
           access={access}
+          inSetupCheck={false}
         />
       ))}
     </SettingsGroup>
@@ -394,11 +395,10 @@ export default function NotificationsView({ controller }: { controller: Notifica
   if (state.kind === "unavailable") {
     return (
       <Page type="settings">
-        <Banner
-          status="warning"
-          role="alert"
-          title={<Heading level={2}>Notifications unavailable</Heading>}
-          description="Only operators of a private workspace can see notifications."
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          title="Notifications unavailable"
         />
       </Page>
     );
@@ -408,12 +408,12 @@ export default function NotificationsView({ controller }: { controller: Notifica
     return state.kind === "error"
       ? (
         <Page type="settings">
-          <Banner
-            status="error"
-            role="alert"
-            title={<Heading level={2}>Could not load notifications</Heading>}
+          <PageFailure
+            kind="load"
+            headingLevel={2}
+            title="Could not load notifications"
             description="The notification settings and delivery log could not be read. Try again."
-            endContent={<Button label="Retry" variant="secondary" onClick={refresh} />}
+            onRetry={refresh}
           />
         </Page>
       )
@@ -422,12 +422,11 @@ export default function NotificationsView({ controller }: { controller: Notifica
   const anyChannelSetUp = deliveryChannels.some((channel) => isChannelSetUp(channel, shown.channels, shown.settings));
   const showDeliveryLog = anyChannelSetUp || shown.deliveries.length > 0 || status !== null || after !== null;
   const notice = state.kind === "error" ? (
-    <Banner
-      status="warning"
-      role="status"
+    <PageFailure
+      kind="refresh"
       title="Notifications could not be refreshed"
-      description={<>Showing the log loaded at <DateText value={shown.loadedAt} withTime />.</>}
-      endContent={<Button label="Retry" variant="secondary" onClick={refresh} />}
+      loadedAt={shown.loadedAt}
+      onRetry={refresh}
     />
   ) : undefined;
   return (

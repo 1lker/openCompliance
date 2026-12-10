@@ -27,7 +27,7 @@ const TITLE = "Decide repository";
 
 const guidance: Record<NotCovered["change"], string | null> = {
   undecided: null,
-  no_scope_entry: "It was selected when this deployment upgraded and still needs a Program scope entry.",
+  no_scope_entry: "It was selected when this server upgraded and still needs a Program scope entry.",
   scope_entry_retired: "Its Program scope entry is no longer in scope. Map it to an entry in scope, or mark it out of scope.",
   no_longer_accessible: "GitHub no longer lists this repository, so it can only be marked out of scope until it is listed again.",
   renamed: "It was selected under another name. Select it again to confirm the current name.",
@@ -57,7 +57,7 @@ function RepositoryDetails({ repository }: { repository: Repository }) {
         <MetadataListItem label="Current decision">
           {decidedBy ? (
             <>By <bdi>{personInSentence(decidedBy)}</bdi>{decidedAt && <>, <DateText value={decidedAt} /></>}</>
-          ) : "Selected when this deployment upgraded"}
+          ) : "Selected when this server upgraded"}
         </MetadataListItem>
       )}
       {lastWindow && (
