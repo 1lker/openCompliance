@@ -87,27 +87,26 @@ export function FormDialog({
     </VStack>
   );
 
-  const footerSlot = footer !== undefined ? (
-    footer ? (
-      <LayoutFooter hasDivider>
-        <Actions align="end">{footer}</Actions>
-      </LayoutFooter>
-    ) : undefined
-  ) : (
+  const hasCustomFooter = footer !== undefined;
+  const footerSlot = hasCustomFooter && !footer ? undefined : (
     <LayoutFooter hasDivider>
       <VStack gap={2}>
         {disabledReason && <Text type="supporting" role="status">{disabledReason}</Text>}
         <Actions align="end">
-          <Button label={cancelLabel} variant="ghost" isDisabled={isSubmitting} onClick={() => close(false)} />
-          {secondaryActions}
-          {onSubmit && submitLabel && (
-            <Button
-              type="submit"
-              label={submitLabel}
-              variant={submitVariant}
-              isLoading={isSubmitting}
-              isDisabled={blocked}
-            />
+          {hasCustomFooter ? footer : (
+            <>
+              <Button label={cancelLabel} variant="ghost" isDisabled={isSubmitting} onClick={() => close(false)} />
+              {secondaryActions}
+              {onSubmit && submitLabel && (
+                <Button
+                  type="submit"
+                  label={submitLabel}
+                  variant={submitVariant}
+                  isLoading={isSubmitting}
+                  isDisabled={blocked}
+                />
+              )}
+            </>
           )}
         </Actions>
       </VStack>
