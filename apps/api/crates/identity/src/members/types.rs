@@ -179,8 +179,12 @@ impl OperatorRequest {
 pub struct AddMember {
     pub workspace_id: String,
     pub member_id: String,
+    /// Optional member identifier (`^[a-z0-9_-]+$`, up to 64 bytes). Left out, the server
+    /// derives one from the contact email's local part (or display name) and adds a numeric
+    /// suffix when that identifier is already in use in the workspace.
+    #[serde(default)]
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
-    pub new_member_id: String,
+    pub new_member_id: Option<String>,
     #[schema(min_length = 1, max_length = 160)]
     pub display_name: String,
     #[schema(max_length = 254)]
@@ -199,7 +203,14 @@ pub struct AddMember {
 }
 
 pub struct ValidAdd {
-    pub member: NewMember,
+    pub workspace_id: String,
+    /// Explicit member ID when supplied by the caller; `None` when the server generates one.
+    pub new_member_id: Option<String>,
+    pub display_name: String,
+    pub contact_email: Option<String>,
+    pub role: Role,
+    /// Empty: the presets an internal member gets when none are named.
+    pub presets: Vec<Preset>,
     pub oidc_subject: Option<String>,
     pub request_id: String,
 }
@@ -222,7 +233,7 @@ impl AddMember {
             request_id: self.request_id,
         }
         .check(actor)?;
-        if !valid_id(&self.new_member_id) {
+        if self.new_member_id.as_deref().is_some_and(|id| !valid_id(id)) {
             return Err(errors::invalid());
         }
         let display_name = validation::single_line_text(&self.display_name, limits::TITLE_MAX)
@@ -240,14 +251,12 @@ impl AddMember {
         }
         let presets = valid_presets(self.role, self.presets)?;
         Ok(ValidAdd {
-            member: NewMember {
-                workspace_id: actor.workspace_id.clone(),
-                member_id: self.new_member_id,
-                display_name,
-                contact_email,
-                role: self.role,
-                presets,
-            },
+            workspace_id: actor.workspace_id.clone(),
+            new_member_id: self.new_member_id,
+            display_name,
+            contact_email,
+            role: self.role,
+            presets,
             oidc_subject: self.oidc_subject,
             request_id,
         })
@@ -295,4 +304,134 @@ pub fn valid_subject(subject: &str) -> bool {
     !subject.is_empty()
         && subject.len() <= OIDC_SUBJECT_MAX_BYTES
         && subject.bytes().all(|byte| byte.is_ascii_graphic())
+}
+
+/// Deterministic base ID when neither the contact email's local part nor the display name yields
+/// any ASCII alphanumeric character (for example, an emoji-only display name).
+pub(crate) const FALLBACK_MEMBER_ID: &str = "member";
+
+/// Derives a base member ID matching `^[a-z0-9_-]+$` within `limits::ID_MAX` bytes from the
+/// contact email's local part when given and usable, else from the display name, and finally
+/// [`FALLBACK_MEMBER_ID`].
+pub(crate) fn base_member_id(contact_email: Option<&str>, display_name: &str) -> String {
+    if let Some(local) = contact_email.and_then(|email| email.split_once('@').map(|(l, _)| l))
+        && let Some(slug) = slug_from(local)
+    {
+        return slug;
+    }
+    slug_from(display_name).unwrap_or_else(|| FALLBACK_MEMBER_ID.to_owned())
+}
+
+/// Appends `-{suffix}` to `base`, truncating `base` if needed so the result stays within
+/// `limits::ID_MAX` bytes and passes [`valid_id`].
+pub(crate) fn suffixed_member_id(base: &str, suffix: u64) -> String {
+    let tag = format!("-{suffix}");
+    let max_base = limits::ID_MAX - tag.len();
+    let prefix = truncate_id_prefix(base, max_base);
+    format!("{prefix}{tag}")
+}
+
+/// Shortest prefix shared by `base` and every [`suffixed_member_id`] derived from it for any
+/// `u64` suffix, used to query conflicting member IDs in one pass.
+pub(crate) fn member_id_search_prefix(base: &str) -> String {
+    let max_tag_len = 1 + u64::MAX.to_string().len();
+    truncate_id_prefix(base, limits::ID_MAX - max_tag_len)
+}
+
+fn slug_from(raw: &str) -> Option<String> {
+    let mut slug = String::new();
+    let mut pending_hyphen = false;
+    for ch in raw.chars() {
+        if ch.is_ascii_alphanumeric() {
+            if pending_hyphen && !slug.is_empty() && !slug.ends_with('_') {
+                slug.push('-');
+            }
+            slug.push(ch.to_ascii_lowercase());
+            pending_hyphen = false;
+        } else if ch == '_' {
+            if !slug.is_empty() && !slug.ends_with('_') && !slug.ends_with('-') {
+                slug.push('_');
+            }
+            pending_hyphen = false;
+        } else {
+            pending_hyphen = true;
+        }
+    }
+    let trimmed = slug.trim_matches(|c| c == '-' || c == '_');
+    if trimmed.is_empty() {
+        return None;
+    }
+    Some(truncate_id_prefix(trimmed, limits::ID_MAX))
+}
+
+fn truncate_id_prefix(base: &str, max_len: usize) -> String {
+    let cut = if base.len() <= max_len {
+        base
+    } else {
+        &base[..max_len]
+    };
+    let trimmed = cut.trim_end_matches(|c| c == '-' || c == '_');
+    if trimmed.is_empty() {
+        cut.to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base_member_id_prefers_email_local_part_then_display_name_then_fallback() {
+        assert_eq!(
+            base_member_id(Some("Ada.Lovelace+ops@example.com"), "Something Else"),
+            "ada-lovelace-ops"
+        );
+        assert_eq!(
+            base_member_id(Some("ada_lovelace@example.com"), "Ada Lovelace"),
+            "ada_lovelace"
+        );
+        assert_eq!(
+            base_member_id(Some("+++@example.com"), "Ada Lovelace"),
+            "ada-lovelace"
+        );
+        assert_eq!(base_member_id(None, "Paula Participant"), "paula-participant");
+        assert_eq!(base_member_id(None, "  --O'Brien, Mary--  "), "o-brien-mary");
+        assert_eq!(base_member_id(None, "🚀🎉"), FALLBACK_MEMBER_ID);
+        assert_eq!(base_member_id(None, "山田太郎"), FALLBACK_MEMBER_ID);
+        assert_eq!(base_member_id(None, "___---"), FALLBACK_MEMBER_ID);
+    }
+
+    #[test]
+    fn base_and_suffixed_member_ids_respect_id_max_and_search_prefix() {
+        let long_name = format!("{}-{}", "a".repeat(63), "extra");
+        let base = base_member_id(None, &long_name);
+        assert!(valid_id(&base));
+        assert_eq!(base.len(), 63);
+
+        let full_len_base = base_member_id(None, &"a".repeat(100));
+        assert_eq!(full_len_base.len(), limits::ID_MAX);
+        assert!(valid_id(&full_len_base));
+
+        let search_prefix = member_id_search_prefix(&full_len_base);
+        assert!(full_len_base.starts_with(&search_prefix));
+        for suffix in [2u64, 9, 10, 99, 100, u64::MAX] {
+            let candidate = suffixed_member_id(&full_len_base, suffix);
+            assert!(valid_id(&candidate), "{candidate}");
+            assert!(candidate.len() <= limits::ID_MAX);
+            assert!(candidate.ends_with(&format!("-{suffix}")));
+            assert!(candidate.starts_with(&search_prefix));
+        }
+
+        let boundary_base = format!("{}-{}", "a".repeat(42), "b".repeat(21));
+        assert_eq!(boundary_base.len(), limits::ID_MAX);
+        let boundary_prefix = member_id_search_prefix(&boundary_base);
+        assert!(boundary_base.starts_with(&boundary_prefix));
+        for suffix in [2u64, 10, 1000, u64::MAX] {
+            let candidate = suffixed_member_id(&boundary_base, suffix);
+            assert!(valid_id(&candidate), "{candidate}");
+            assert!(candidate.starts_with(&boundary_prefix));
+        }
+    }
 }

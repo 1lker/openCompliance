@@ -20,7 +20,7 @@ use crate::{
     members::{
         replay::{self, Request},
         store,
-        types::{AddMember, OneTimeCode, SignInSetup, ValidAdd},
+        types::{AddMember, NewMember, OneTimeCode, SignInSetup},
     },
     valid_id,
 };
@@ -437,14 +437,10 @@ pub async fn invite(
             contact_email,
             oidc_subject,
         } => {
-            let ValidAdd {
-                member: person,
-                oidc_subject,
-                request_id,
-            } = AddMember {
+            let valid = AddMember {
                 workspace_id: input.workspace_id,
                 member_id: input.member_id,
-                new_member_id,
+                new_member_id: Some(new_member_id),
                 display_name,
                 contact_email,
                 role: Role::Reviewer,
@@ -453,6 +449,16 @@ pub async fn invite(
                 request_id: input.request_id,
             }
             .validate(&member)?;
+            let person = NewMember {
+                workspace_id: valid.workspace_id,
+                member_id: valid.new_member_id.expect("explicit member ID validated"),
+                display_name: valid.display_name,
+                contact_email: valid.contact_email,
+                role: valid.role,
+                presets: valid.presets,
+            };
+            let oidc_subject = valid.oidc_subject;
+            let request_id = valid.request_id;
             let sign_in = match (&state.access.oidc, oidc_subject.as_deref()) {
                 (None, None) => SignInSetup::AccessCode,
                 (Some(policy), Some(subject)) => SignInSetup::Identity {
@@ -463,6 +469,7 @@ pub async fn invite(
             };
             let request = Request::Add {
                 member_id: &person.member_id,
+                generated_member_id: false,
                 display_name: &person.display_name,
                 contact_email: person.contact_email.as_deref(),
                 role: person.role,

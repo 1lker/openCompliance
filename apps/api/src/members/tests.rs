@@ -1024,3 +1024,292 @@ async fn signing_in_over_an_expired_session_records_that_it_ended() {
         1
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn adding_a_member_without_an_id_derives_valid_ids_resolves_clashes_and_replays() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+
+    // 1. Omitting newMemberId derives the ID from the contact email's local part.
+    let (status, first_ada) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "displayName": "Ada Lovelace",
+            "contactEmail": "Ada.Lovelace+ops@example.test",
+            "role": "participant",
+            "requestId": fresh_request_id(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{first_ada}");
+    assert_eq!(first_ada["member"]["memberId"], "ada-lovelace-ops");
+
+    // 2. A second add with the same email local part gets the next free numeric suffix.
+    let (status, second_ada) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "displayName": "Ada Two",
+            "contactEmail": "Ada.Lovelace+ops@example.test",
+            "role": "tester",
+            "requestId": fresh_request_id(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{second_ada}");
+    assert_eq!(second_ada["member"]["memberId"], "ada-lovelace-ops-2");
+
+    // 3. Without a contact email, the ID derives from the display name, and concurrent adds
+    //    with the same display name never collide.
+    let (status, first_maya) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "displayName": "Maya Patel",
+            "role": "operator",
+            "requestId": fresh_request_id(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{first_maya}");
+    assert_eq!(first_maya["member"]["memberId"], "maya-patel");
+
+    let (r1, r2) = tokio::join!(
+        call(
+            &app,
+            "POST",
+            "/api/members",
+            &operator,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "owner",
+                "displayName": "Maya Patel",
+                "role": "tester",
+                "requestId": fresh_request_id(),
+            })),
+        ),
+        call(
+            &app,
+            "POST",
+            "/api/members",
+            &operator,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "owner",
+                "displayName": "Maya Patel",
+                "role": "tester",
+                "requestId": fresh_request_id(),
+            })),
+        ),
+    );
+    assert_eq!(r1.0, StatusCode::OK, "{}", r1.1);
+    assert_eq!(r2.0, StatusCode::OK, "{}", r2.1);
+    let mut concurrent_ids = vec![
+        r1.1["member"]["memberId"].as_str().unwrap().to_owned(),
+        r2.1["member"]["memberId"].as_str().unwrap().to_owned(),
+    ];
+    concurrent_ids.sort();
+    assert_eq!(concurrent_ids, vec!["maya-patel-2", "maya-patel-3"]);
+
+    // 4. Deactivating maya-patel keeps its historical profile ID reserved against generated IDs.
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/api/members/maya-patel/deactivate",
+        &operator,
+        Some(binding(&workspace, "owner")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, fourth_maya) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "displayName": "Maya Patel",
+            "role": "participant",
+            "requestId": fresh_request_id(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{fourth_maya}");
+    assert_eq!(fourth_maya["member"]["memberId"], "maya-patel-4");
+
+    // 5. Emoji-only display names still get deterministic valid IDs, and over-long names stay
+    //    within the 64-byte identifier limit including suffixes.
+    let (status, emoji_one) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "displayName": "🚀🎉",
+            "role": "participant",
+            "requestId": fresh_request_id(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{emoji_one}");
+    let emoji_id_one = emoji_one["member"]["memberId"].as_str().unwrap();
+    assert!(crate::valid_id(emoji_id_one), "{emoji_id_one}");
+    assert_eq!(emoji_id_one, "member");
+
+    let (status, emoji_two) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "displayName": "✨",
+            "role": "participant",
+            "requestId": fresh_request_id(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{emoji_two}");
+    assert_eq!(emoji_two["member"]["memberId"], "member-2");
+
+    let long_name = "a".repeat(80);
+    let (status, long_one) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "displayName": long_name,
+            "role": "participant",
+            "requestId": fresh_request_id(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{long_one}");
+    let long_id_one = long_one["member"]["memberId"].as_str().unwrap();
+    assert!(crate::valid_id(long_id_one), "{long_id_one}");
+    assert_eq!(long_id_one.len(), crate::limits::ID_MAX);
+
+    let (status, long_two) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "displayName": long_name,
+            "role": "participant",
+            "requestId": fresh_request_id(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{long_two}");
+    let long_id_two = long_two["member"]["memberId"].as_str().unwrap();
+    assert!(crate::valid_id(long_id_two), "{long_id_two}");
+    assert!(long_id_two.ends_with("-2"), "{long_id_two}");
+
+    // 6. Explicit newMemberId is still honoured, invalid empty strings are refused, and clashes
+    //    on explicit IDs still return 409 member_exists.
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "newMemberId": "",
+            "displayName": "Empty ID",
+            "role": "participant",
+            "requestId": fresh_request_id(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, explicit) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(add_body(&workspace, "owner", "custom_id-1", "reviewer")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{explicit}");
+    assert_eq!(explicit["member"]["memberId"], "custom_id-1");
+
+    let clash = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(add_body(&workspace, "owner", "custom_id-1", "tester")),
+    )
+    .await;
+    assert_eq!(clash, (StatusCode::CONFLICT, json!({ "error": "member_exists" })));
+
+    // 7. Replaying a generated-ID add with the same requestId returns the same member ID;
+    //    changing the payload or supplying an explicit ID with that requestId returns 409.
+    let replay_req_id = fresh_request_id();
+    let replay_body = json!({
+        "workspaceId": workspace,
+        "memberId": "owner",
+        "displayName": "Replay Person",
+        "contactEmail": "replay@example.test",
+        "role": "participant",
+        "requestId": replay_req_id,
+    });
+    let (status, initial) = call(&app, "POST", "/api/members", &operator, Some(replay_body.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{initial}");
+    assert_eq!(initial["member"]["memberId"], "replay");
+
+    let (status, replayed) = call(&app, "POST", "/api/members", &operator, Some(replay_body)).await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["member"]["memberId"], "replay");
+    assert_ne!(replayed["accessCode"]["code"], initial["accessCode"]["code"]);
+    assert_eq!(event_count(&pool, &workspace, "replay", "member_added").await, 1);
+
+    let mismatched = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "newMemberId": "replay",
+            "displayName": "Replay Person",
+            "contactEmail": "replay@example.test",
+            "role": "participant",
+            "requestId": replay_req_id,
+        })),
+    )
+    .await;
+    assert_eq!(
+        mismatched,
+        (StatusCode::CONFLICT, json!({ "error": "request_id_reused" }))
+    );
+}
