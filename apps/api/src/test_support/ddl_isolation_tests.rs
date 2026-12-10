@@ -1540,6 +1540,7 @@ fn scan_unisolated_shared_db_ddl_tokens(rel: &str, tokens: &[(usize, Tok)]) -> V
     let mut violations = Vec::new();
     let mut brace_depth = 0usize;
     let mut paren_depth = 0usize;
+    let mut bracket_depth = 0usize;
     let mut scratch_frames: Vec<ScratchFrame> = Vec::new();
     let mut fn_stack: Vec<FnScope> = Vec::new();
     let mut module_const_ddls: Vec<ConstDdl> = Vec::new();
@@ -1745,8 +1746,14 @@ fn scan_unisolated_shared_db_ddl_tokens(rel: &str, tokens: &[(usize, Tok)]) -> V
                     scratch_frames.pop();
                 }
             }
+            Tok::Punct('[') => {
+                bracket_depth += 1;
+            }
+            Tok::Punct(']') => {
+                bracket_depth = bracket_depth.saturating_sub(1);
+            }
             Tok::Punct('{') => {
-                if pending_fn {
+                if pending_fn && paren_depth == 0 && bracket_depth == 0 {
                     fn_stack.push(FnScope {
                         open_depth: brace_depth,
                         has_scratch_pool_param: pending_sig_scratch_pool,
@@ -1763,16 +1770,18 @@ fn scan_unisolated_shared_db_ddl_tokens(rel: &str, tokens: &[(usize, Tok)]) -> V
                     pending_sig_scratch_pool = false;
                     pending_sig_raw_pool = false;
                     pending_sig_sql = false;
-                } else if fn_stack.is_empty() {
+                } else if fn_stack.is_empty() && paren_depth == 0 && bracket_depth == 0 {
                     pending_attr_shared_db = false;
                 }
                 brace_depth += 1;
             }
             Tok::Punct(';') => {
-                pending_fn = false;
-                if fn_stack.is_empty() {
-                    active_const = None;
-                    pending_attr_shared_db = false;
+                if paren_depth == 0 && bracket_depth == 0 {
+                    pending_fn = false;
+                    if fn_stack.is_empty() && brace_depth == 0 {
+                        active_const = None;
+                        pending_attr_shared_db = false;
+                    }
                 }
             }
             Tok::Punct('}') => {
