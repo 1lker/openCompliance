@@ -438,8 +438,15 @@ impl TestHarness {
         )))
         .layer(Extension(crate::linear::Config::fixture(
             &workspace,
-            synthetic_origin,
+            synthetic_origin.clone(),
             crate::linear::test_support::ORGANIZATION,
+            secret_path.clone(),
+        )))
+        .layer(Extension(crate::snyk::Config::with_origin_for_test(
+            &workspace,
+            crate::snyk::Region::Us01,
+            Some(crate::snyk::test_support::ORG_NORTHWIND_ID),
+            synthetic_origin,
             secret_path,
         )));
 

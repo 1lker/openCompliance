@@ -37,6 +37,7 @@ define_openapi! {
         audit_engagement::feedback::list,
         audit_engagement::feedback::thread,
         audit_engagement::feedback::record,
+        audit_engagement::handoff::preview,
         audit_engagement::handoff::export,
         audit_engagement::document_versions::download,
         audit_engagement::document_versions::withdraw,

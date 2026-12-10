@@ -44,6 +44,7 @@ open-compliance-onepassword.workspace = true
 open-compliance-pagerduty.workspace = true
 open-compliance-jira.workspace = true
 open-compliance-linear.workspace = true
+open-compliance-snyk.workspace = true
 open-compliance-google-cloud.workspace = true
 open-compliance-email-domain.workspace = true
 open-compliance-slack.workspace = true

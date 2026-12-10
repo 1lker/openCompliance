@@ -26,6 +26,7 @@ pub(super) struct AsyncConnectorChecks {
     pub(super) deel: OptionalConfiguration,
     pub(super) jira: OptionalConfiguration,
     pub(super) linear: OptionalConfiguration,
+    pub(super) snyk: OptionalConfiguration,
 }
 
 impl AsyncConnectorChecks {
@@ -52,6 +53,7 @@ impl AsyncConnectorChecks {
             deel: state,
             jira: state,
             linear: state,
+            snyk: state,
         }
     }
 }
@@ -107,6 +109,7 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     mut deel,
                     jira,
                     linear,
+                    snyk,
                 ) = tokio::join!(
                     OptionalConfiguration::entra(crate::entra::Config::load(&runtime.policy, oidc)),
                     OptionalConfiguration::okta(crate::okta_connector::Config::load(
@@ -179,6 +182,7 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                         &runtime.policy,
                         oidc,
                     )),
+                    OptionalConfiguration::snyk(crate::snyk::Config::load(&runtime.policy, oidc)),
                 );
                 if conflicting_hr.contains(&crate::connector_contract::Provider::Rippling) {
                     rippling = OptionalConfiguration::Invalid;
@@ -211,6 +215,7 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     deel,
                     jira,
                     linear,
+                    snyk,
                 }
             }
             Err(_) => AsyncConnectorChecks::all(OptionalConfiguration::NotChecked),

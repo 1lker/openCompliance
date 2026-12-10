@@ -3,6 +3,7 @@
 use std::{error::Error, sync::Arc};
 
 use axum::{Extension, Router};
+use open_compliance_connectors::repository_scope::ScmDeploymentScope;
 use tokio::task::JoinHandle;
 
 use crate::{
@@ -14,7 +15,7 @@ use crate::{
     jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
     mongodb_atlas_connector, netlify, notifications, okta_connector, onepassword, ops_metrics,
     pagerduty_connector, platform_migration, render_connector, rippling, signin_throttle,
-    slack_connector, supabase, vercel,
+    slack_connector, snyk, supabase, vercel,
 };
 
 pub(super) struct StartupExtensions {
@@ -224,12 +225,34 @@ pub(super) async fn start_and_layer(
     let linear_schedule = linear
         .clone()
         .map(|config| tokio::spawn(linear::schedule(state.pool.clone(), config)));
+    let scm_scope = Arc::new(ScmDeploymentScope {
+        github: github_routes::connection(state).map(|connection| {
+            (
+                connection.workspace().to_owned(),
+                connection.installation_id(),
+            )
+        }),
+        azure_devops_workspace: azure_devops
+            .as_deref()
+            .map(|config| config.workspace().to_owned()),
+        bitbucket_workspace: bitbucket
+            .as_deref()
+            .map(|config| config.workspace().to_owned()),
+        gitlab_workspace: gitlab
+            .as_deref()
+            .map(|config| config.workspace().to_owned()),
+    });
+    let snyk = snyk::Config::load(&state.access, state.oidc.is_some())?;
+    let snyk_schedule = snyk.clone().map(|config| {
+        let active_scm = scm_scope.for_workspace(config.workspace());
+        tokio::spawn(snyk::schedule(state.pool.clone(), config, active_scm))
+    });
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
         .map(|config| tokio::spawn(notifications::worker::run(state.clone(), config)));
 
-    router = router.layer(Extension(dns));
+    router = router.layer(Extension(dns)).layer(Extension(scm_scope));
     if let Some(public_metrics) = startup.metrics_settings.public_metrics() {
         router = router.layer(Extension(public_metrics));
     }
@@ -364,6 +387,9 @@ pub(super) async fn start_and_layer(
     if let Some(config) = linear {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = snyk {
+        router = router.layer(Extension(config));
+    }
 
     let handles = [
         scheduler,
@@ -405,6 +431,7 @@ pub(super) async fn start_and_layer(
         deel_schedule,
         jira_schedule,
         linear_schedule,
+        snyk_schedule,
     ]
     .into_iter()
     .flatten()
