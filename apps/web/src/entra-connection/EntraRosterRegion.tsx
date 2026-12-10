@@ -14,6 +14,7 @@ import { DateText } from "../ui/DateText";
 import { InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, personName } from "../ui/Person";
 import { StatusMark } from "../ui/status/StatusMark";
 import { truncateMiddle } from "../ui/truncate";
@@ -655,14 +656,14 @@ function RosterTable({
 }
 
 function AddAccountDrawer({
-  isOpen,
+  isOpen = true,
   candidates,
   busy,
   error,
   onSave,
   onClose,
 }: {
-  isOpen: boolean;
+  isOpen?: boolean;
   candidates: readonly AccountTarget[];
   busy: boolean;
   error: string;
@@ -867,8 +868,6 @@ export function useEntraRosterPanel(
   }
 
   const empty = rosterRows.length === 0 && differenceRows.length === 0;
-  const excludedEntry = excluding ? rosterById.get(excluding.objectId) : undefined;
-  const excludingRolesText = excluding ? formatEntraRoles(excluding.roles) : "";
 
   const region = (
     <Region
@@ -934,61 +933,73 @@ export function useEntraRosterPanel(
 
   const overlays = (
     <>
-      <AddAccountDrawer
-        key={addOpen ? "add-open" : "add-closed"}
-        isOpen={addOpen}
-        candidates={candidates}
-        busy={busy}
-        error={addOpen ? addError : ""}
-        onSave={(objectId, reason) => void submitAdd(objectId, reason)}
-        onClose={() => {
-          setAddOpen(false);
-          setAddError("");
-        }}
-      />
-      <TimedExcludeDrawer
-        key={excluding?.objectId ?? "exclude-closed"}
-        isOpen={excluding !== null}
-        editing={excludedEntry?.decision === "excluded"}
-        initialReason={excludedEntry?.decision === "excluded" ? (excludedEntry.reason ?? "") : ""}
-        initialExpiresOn={excludedEntry?.decision === "excluded" ? (excludedEntry.expiresOn ?? "") : ""}
-        busy={busy}
-        error={excluding ? excludeError : ""}
-        subject={excluding && (
-          <EntraAccountIdentity
-            objectId={excluding.objectId}
-            displayName={excluding.displayName}
-            userPrincipalName={excluding.userPrincipalName}
-            supporting={excludingRolesText ? (
-              <Text type="supporting" color="secondary"><bdi>{excludingRolesText}</bdi></Text>
-            ) : undefined}
-          />
-        )}
-        onSave={(reason, expiresOn) => void submitExclude(reason, expiresOn)}
-        onClose={() => {
-          setExcluding(null);
-          setExcludeError("");
-        }}
-      />
-      {removing && (
-        <ConfirmDialog
-          title={removing.action === "end_exclusion"
-            ? `End exclusion for ${entraAccountLabel(removing.target)}?`
-            : `Remove ${entraAccountLabel(removing.target)} from the roster?`}
-          description={removing.action === "end_exclusion"
-            ? "The exclusion ends now and its recorded reason and expiry are no longer active. If this account still holds a directory role, it will appear as a difference on the next run. Earlier decision history stays."
-            : "This account will not be evaluated on the next run. If it still holds a directory role, it will appear as a difference. Earlier runs and decision history stay."}
-          actionLabel={removing.action === "end_exclusion" ? "End exclusion" : "Remove from roster"}
-          actionVariant="destructive"
-          isBusy={busy}
-          error={removeError || undefined}
-          onConfirm={() => void confirmRemove()}
+      <OverlayPresence value={addOpen}>
+        <AddAccountDrawer
+          isOpen
+          candidates={candidates}
+          busy={busy}
+          error={addError}
+          onSave={(objectId, reason) => void submitAdd(objectId, reason)}
           onClose={() => {
-            setRemoving(null);
-            setRemoveError("");
+            setAddOpen(false);
+            setAddError("");
           }}
         />
-      )}
+      </OverlayPresence>
+      <OverlayPresence value={excluding}>
+        {(activeTarget) => {
+          const current = rosterById.get(activeTarget.objectId);
+          const rolesText = formatEntraRoles(activeTarget.roles);
+          return (
+            <TimedExcludeDrawer
+              key={activeTarget.objectId}
+              isOpen
+              editing={current?.decision === "excluded"}
+              initialReason={current?.decision === "excluded" ? (current.reason ?? "") : ""}
+              initialExpiresOn={current?.decision === "excluded" ? (current.expiresOn ?? "") : ""}
+              busy={busy}
+              error={excludeError}
+              subject={(
+                <EntraAccountIdentity
+                  objectId={activeTarget.objectId}
+                  displayName={activeTarget.displayName}
+                  userPrincipalName={activeTarget.userPrincipalName}
+                  supporting={rolesText ? (
+                    <Text type="supporting" color="secondary"><bdi>{rolesText}</bdi></Text>
+                  ) : undefined}
+                />
+              )}
+              onSave={(reason, expiresOn) => void submitExclude(reason, expiresOn)}
+              onClose={() => {
+                setExcluding(null);
+                setExcludeError("");
+              }}
+            />
+          );
+        }}
+      </OverlayPresence>
+      <OverlayPresence value={removing}>
+        {(activeRemoval) => (
+          <ConfirmDialog
+            isOpen
+            title={activeRemoval.action === "end_exclusion"
+              ? `End exclusion for ${entraAccountLabel(activeRemoval.target)}?`
+              : `Remove ${entraAccountLabel(activeRemoval.target)} from the roster?`}
+            description={activeRemoval.action === "end_exclusion"
+              ? "The exclusion ends now and its recorded reason and expiry are no longer active. If this account still holds a directory role, it will appear as a difference on the next run. Earlier decision history stays."
+              : "This account will not be evaluated on the next run. If it still holds a directory role, it will appear as a difference. Earlier runs and decision history stay."}
+            actionLabel={activeRemoval.action === "end_exclusion" ? "End exclusion" : "Remove from roster"}
+            actionVariant="destructive"
+            isBusy={busy}
+            error={removeError || undefined}
+            onConfirm={() => void confirmRemove()}
+            onClose={() => {
+              setRemoving(null);
+              setRemoveError("");
+            }}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 

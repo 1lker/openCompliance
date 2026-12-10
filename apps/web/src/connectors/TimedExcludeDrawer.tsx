@@ -14,7 +14,7 @@ export function todayUtc(): string {
 }
 
 export type TimedExcludeDrawerProps = {
-  isOpen: boolean;
+  isOpen?: boolean;
   /** True when updating an existing exclusion; changes the title and submit button label. */
   editing: boolean;
   initialReason?: string;
@@ -34,7 +34,7 @@ export type TimedExcludeDrawerProps = {
  * records a required reason and an inclusive UTC expiry date (`>= today`).
  */
 export function TimedExcludeDrawer({
-  isOpen,
+  isOpen = true,
   editing,
   initialReason = "",
   initialExpiresOn = "",

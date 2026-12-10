@@ -349,6 +349,8 @@ test("confirms an unexpected discovered role holder, keeps Tests above Administr
   const { posts, serve } = await openEntra(page, makeConnection());
 
   // Pattern 18 section order: Tests precedes Administrator roster in DOM order.
+  await expect(section(page, "Tests")).toBeVisible();
+  await expect(rosterRegion(page)).toBeVisible();
   const testsPrecedesRoster = await page.getByRole("main").evaluate((root) => {
     const headings = Array.from(root.querySelectorAll("h2"));
     const testsSection = headings.find((heading) => heading.textContent?.trim() === "Tests")?.closest("section");
