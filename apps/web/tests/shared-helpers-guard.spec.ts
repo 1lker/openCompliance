@@ -705,7 +705,6 @@ test.describe("shared web helpers structural and contract guards", () => {
       ["RecordDpia", "dpoAdvice", "maxLength", sharedLimits.LONG_CONTENT_MAX],
       ["RecordDpia", "measures", "maxLength", sharedLimits.LONG_CONTENT_MAX],
       ["RecordDpia", "necessityAndProportionality", "maxLength", sharedLimits.LONG_CONTENT_MAX],
-      ["CreateApplicabilityStatement", "entries", "maxItems", sharedLimits.STATEMENT_ENTRIES_MAX],
       ["PeriodPreviewRequest", "records", "maxItems", sharedLimits.SELECTION_LIST_MAX],
       ["AttachGitHubWindowSample", "samples", "maxItems", sharedLimits.SELECTION_LIST_MAX],
       ["CreateProgramRisk", "scopeEntryIds", "maxItems", sharedLimits.LINKED_ITEMS_MAX],

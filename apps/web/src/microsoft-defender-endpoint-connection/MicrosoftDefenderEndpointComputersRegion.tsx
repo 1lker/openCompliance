@@ -281,7 +281,7 @@ export default function MicrosoftDefenderEndpointComputersRegion({
               ? `The latest device roster from ${run.assessment.rosterSource} is incomplete, so no computers were evaluated.`
               : "No device roster is recorded for this workspace yet, so no computers were evaluated."
             : isNoMachinesInRetention(connection)
-              ? "Microsoft Defender for Endpoint returned no machines in the tenant's retention period (HTTP 404)."
+              ? "Microsoft Defender for Endpoint returned no machines in the tenant's retention period."
               : "The latest run did not read Microsoft Defender for Endpoint in full, so no computers were evaluated."}
         </Text>
       ) : inScopeComputers.length === 0 ? (

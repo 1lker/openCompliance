@@ -160,7 +160,6 @@ pub(super) async fn selected_receipt_links(
         (status = 400, description = "Invalid page cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Engagement or selected statement unavailable in this scope", body = ApiError),
-        (status = 422, description = "The selected statement exceeds 250 entries", body = ApiError),
         (status = 500, description = "The selected statement could not be read", body = ApiError)
     )
 )]
