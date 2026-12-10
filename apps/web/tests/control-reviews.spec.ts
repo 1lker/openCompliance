@@ -690,6 +690,34 @@ for (const { name, reply, ends } of unloadable) {
   });
 }
 
+for (const { name, reply, ends } of unloadable.slice(0, 2)) {
+  test(`a refused reload after saving a review interval (${name}) closes the dialog and reaches the no-access state`, async ({ page }) => {
+    let reloads = false;
+    await mockControl(page, () => reviewsPage([earlier], overdue));
+    await page.unroute("**/api/controls/12/revisions*");
+    await page.route("**/api/controls/12/revisions*", (route) => {
+      if (!reloads) return route.fulfill({ json: { access: operator, revisions: [control], nextBefore: null } });
+      return route.fulfill(reply);
+    });
+    await page.route("**/api/controls/12/review-interval", (route) => {
+      reloads = true;
+      return route.fulfill({
+        json: { access: operator, schedule: { ...overdue, intervalMonths: 6, dueOn: "2026-05-20", revision: 3 } },
+      });
+    });
+
+    await openControl(page);
+    const reviews = page.getByRole("region", { name: "Reviews", exact: true });
+    const dialog = await openIntervalDialog(page, reviews);
+    await dialog.getByRole("spinbutton", { name: /Review every/ }).fill("6");
+    await dialog.getByRole("button", { name: "Save interval" }).click();
+
+    await expect(ends(page)).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    await expect(notifications(page).getByText("Review interval saved.")).toHaveCount(0);
+  });
+}
+
 test("a review's remediation item holds its place while it loads, and says when it cannot refresh", async ({ page }) => {
   let release = () => {};
   const held = new Promise<void>((resolve) => { release = () => resolve(); });

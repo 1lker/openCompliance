@@ -2,24 +2,29 @@
 //! Manager, or a read-only Azure Resource Graph query (`Microsoft.ResourceGraph/resources/read`)
 //! scoped to one subscription.
 
-use std::{collections::HashSet, future::Future};
+use std::{
+    collections::HashSet,
+    future::Future,
+    sync::{Mutex, PoisonError},
+    time::Duration,
+};
 
-use reqwest::StatusCode;
+use chrono::{
+    DateTime, Datelike, NaiveDateTime, Utc,
+    format::{Parsed, StrftimeItems},
+};
+use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
+use reqwest::{StatusCode, header};
 use serde_json::{Value, json};
+use tokio::time::Instant;
 
-use crate::connector_contract::CoverageReason;
+use crate::connector_contract::{CoverageReason, schedule::LEASE_SECONDS};
 
 pub const RESOURCE_MANAGER: &str = "https://management.azure.com";
 /// Microsoft Graph v1.0 in the public cloud.
 pub const GRAPH: &str = "https://graph.microsoft.com/v1.0";
 /// Azure Resource Graph REST API version (audited IAN-387 research, 6 December 2026).
 pub const RESOURCE_GRAPH_API: &str = "2024-04-01";
-
-pub fn resource_graph_url() -> String {
-    format!(
-        "{RESOURCE_MANAGER}/providers/Microsoft.ResourceGraph/resources?api-version={RESOURCE_GRAPH_API}"
-    )
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceError {
@@ -89,6 +94,10 @@ pub trait Fetch: Sync {
         let _ = url;
         async { Err(SourceError::Unavailable) }
     }
+
+    /// Extends the client's per-lease request deadline after a lease renewal. Recorded test
+    /// fixtures have no wall-clock deadline and inherit this no-op default.
+    fn renew_deadline(&self) {}
 }
 
 /// Documented Azure ARM / OAuth token error codes (credential problem, never missing permission).
@@ -209,8 +218,8 @@ const GRAPH_PERMISSION_DENIED_CODES: &[&str] = &[
 ];
 
 /// Classifies a Microsoft Graph v1.0 error response by HTTP status and documented error code.
-/// Expired or invalid tokens are never classified as missing permissions, and unknown 404 codes
-/// stay `Unavailable` rather than masquerading as `NotFound`.
+/// Expired or invalid tokens are never classified as missing permissions, and unknown 403 or 404
+/// codes stay `Unavailable` rather than masquerading as `PermissionDenied` or `NotFound`.
 pub(crate) fn classify_graph(status: StatusCode, body: &Value) -> SourceError {
     let code = error_code(body);
     if code.is_some_and(|code| matches_any(code, GRAPH_CREDENTIAL_ERROR_CODES)) {
@@ -221,7 +230,13 @@ pub(crate) fn classify_graph(status: StatusCode, body: &Value) -> SourceError {
     }
     match status {
         StatusCode::UNAUTHORIZED => SourceError::CredentialExpired,
-        StatusCode::FORBIDDEN => SourceError::PermissionDenied,
+        StatusCode::FORBIDDEN => match code {
+            None => SourceError::PermissionDenied,
+            Some(code) if matches_any(code, GRAPH_PERMISSION_DENIED_CODES) => {
+                SourceError::PermissionDenied
+            }
+            Some(_) => SourceError::Unavailable,
+        },
         StatusCode::TOO_MANY_REQUESTS => SourceError::RateLimited,
         StatusCode::NOT_FOUND => match code {
             None => SourceError::NotFound,
@@ -235,14 +250,105 @@ pub(crate) fn classify_graph(status: StatusCode, body: &Value) -> SourceError {
     }
 }
 
+/// Parses an HTTP `Retry-After` header value: delay-seconds or an RFC 9110 HTTP-date
+/// (IMF-fixdate, ANSI C `asctime()`, or obsolete RFC 850 with a 50-year sliding window).
+/// Delay-seconds that overflow `u64` saturate to `Duration::MAX` so deadline checks refuse
+/// them immediately rather than falling back to short backoff. A date at or before `now`
+/// returns `Duration::ZERO`.
+///
+/// References:
+/// - RFC 9110 §10.2.3: <https://www.rfc-editor.org/rfc/rfc9110#section-10.2.3>
+/// - Azure Resource Manager throttling: <https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/request-limits-and-throttling>
+/// - Microsoft Graph throttling: <https://learn.microsoft.com/en-us/graph/throttling>
+pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
+    let value = value.trim();
+    if value.is_empty() {
+        return None;
+    }
+    if value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Some(
+            value
+                .parse::<u64>()
+                .map_or(Duration::MAX, Duration::from_secs),
+        );
+    }
+    let at = http_date(value, now)?;
+    Some((at - now).to_std().unwrap_or(Duration::ZERO))
+}
+
+fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
+        return Some(at.and_utc());
+    }
+    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
+        return Some(at.and_utc());
+    }
+    let items = StrftimeItems::new("%A, %d-%b-%y %H:%M:%S GMT");
+    let mut parsed = Parsed::new();
+    chrono::format::parse(&mut parsed, value, items).ok()?;
+    let yy = parsed.year_mod_100?;
+    let mut year = now
+        .year()
+        .checked_sub(now.year().rem_euclid(100))?
+        .checked_add(yy)?;
+    if year > now.year().saturating_add(50) {
+        year = year.checked_sub(100)?;
+    } else if year < now.year().saturating_sub(49) {
+        year = year.checked_add(100)?;
+    }
+    parsed.year = Some(year);
+    parsed.year_div_100 = None;
+    parsed.year_mod_100 = None;
+    let date = parsed.to_naive_date().ok()?;
+    let time = parsed.to_naive_time().ok()?;
+    Some(date.and_time(time).and_utc())
+}
+
+/// Validates that `url` targets `prod_origin` (enforcing exact host isolation in production),
+/// or rewrites `{prod_origin}/` to `{override_origin}/` (and accepts loopback `{override_origin}/`
+/// pagination links) when a test origin override is configured.
+fn resolve_url(
+    url: &str,
+    prod_origin: &str,
+    override_origin: Option<&str>,
+) -> Result<String, SourceError> {
+    let prod_prefix = format!("{prod_origin}/");
+    match override_origin {
+        None => url
+            .starts_with(&prod_prefix)
+            .then(|| url.to_owned())
+            .ok_or(SourceError::Unavailable),
+        Some("") => Err(SourceError::Unavailable),
+        Some(origin) => {
+            if let Some(rest) = url.strip_prefix(&prod_prefix) {
+                Ok(format!("{origin}/{rest}"))
+            } else if url.starts_with(&format!("{origin}/")) {
+                Ok(url.to_owned())
+            } else {
+                Err(SourceError::Unavailable)
+            }
+        }
+    }
+}
+
 /// Azure Resource Manager with a short-lived bearer token, plus an optional Microsoft Graph token.
 pub struct Arm {
     client: reqwest::Client,
     token: String,
     graph_token: Result<String, super::auth::AuthError>,
+    deadline: Mutex<Instant>,
+    arm_origin: Option<String>,
+    graph_origin: Option<String>,
+    backoff_unit: Duration,
+    fixed_now: Option<DateTime<Utc>>,
 }
 
 impl Arm {
+    /// One lease's run deadline from now, matching the schedule's `LEASE_SECONDS` budget.
+    fn run_deadline() -> Instant {
+        Instant::now() + Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
+    }
+
     pub fn new(client: reqwest::Client, token: String) -> Self {
         Self::with_graph(client, token, Err(super::auth::AuthError::Refused))
     }
@@ -256,6 +362,141 @@ impl Arm {
             client,
             token,
             graph_token,
+            deadline: Mutex::new(Self::run_deadline()),
+            arm_origin: None,
+            graph_origin: None,
+            backoff_unit: BACKOFF_UNIT,
+            fixed_now: None,
+        }
+    }
+
+    /// Sets the deadline that caps retries and HTTP waits on this client.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_deadline(self, deadline: Instant) -> Self {
+        *self.deadline.lock().unwrap_or_else(PoisonError::into_inner) = deadline;
+        self
+    }
+
+    /// Rewrites `RESOURCE_MANAGER/` requests to a loopback origin in tests.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_arm_origin(mut self, origin: &str) -> Self {
+        self.arm_origin = Some(origin.trim_end_matches('/').to_owned());
+        self
+    }
+
+    /// Rewrites `GRAPH/` requests to a loopback origin in tests.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_graph_origin(mut self, origin: &str) -> Self {
+        self.graph_origin = Some(origin.trim_end_matches('/').to_owned());
+        self
+    }
+
+    /// Overrides the exponential backoff base unit for synthetic HTTP tests.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_backoff_unit(mut self, unit: Duration) -> Self {
+        self.backoff_unit = unit;
+        self
+    }
+
+    /// Fixes the wall-clock timestamp used to evaluate HTTP-date `Retry-After` headers in tests.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_now(mut self, now: DateTime<Utc>) -> Self {
+        self.fixed_now = Some(now);
+        self
+    }
+
+    fn now(&self) -> DateTime<Utc> {
+        self.fixed_now.unwrap_or_else(Utc::now)
+    }
+
+    fn arm_base(&self) -> &str {
+        self.arm_origin.as_deref().unwrap_or(RESOURCE_MANAGER)
+    }
+
+    fn deadline(&self) -> Instant {
+        *self.deadline.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Executes one read-only HTTP request, retrying HTTP `429 Too Many Requests` honouring
+    /// `Retry-After` (or bounded exponential backoff when `Retry-After` is absent, invalid,
+    /// zero, or in the past) within the client's run deadline and `BACKOFF_DOUBLINGS` retry
+    /// bound.
+    async fn send_with_retry(
+        &self,
+        mut build_request: impl FnMut() -> reqwest::RequestBuilder,
+        classify_error: fn(StatusCode, &Value) -> SourceError,
+    ) -> Result<Value, SourceError> {
+        let mut rate_limited = false;
+        let mut retries = 0u32;
+        let deadline = self.deadline();
+        loop {
+            if Instant::now() >= deadline {
+                return Err(if rate_limited {
+                    SourceError::RateLimited
+                } else {
+                    SourceError::Unavailable
+                });
+            }
+            let response = match tokio::time::timeout_at(deadline, build_request().send()).await {
+                Ok(Ok(response)) => response,
+                Ok(Err(_)) => return Err(SourceError::Unavailable),
+                Err(_) => {
+                    return Err(if rate_limited {
+                        SourceError::RateLimited
+                    } else {
+                        SourceError::Unavailable
+                    });
+                }
+            };
+            let status = response.status();
+            if status == StatusCode::TOO_MANY_REQUESTS {
+                rate_limited = true;
+                if retries > BACKOFF_DOUBLINGS {
+                    return Err(SourceError::RateLimited);
+                }
+                let wait = response
+                    .headers()
+                    .get(header::RETRY_AFTER)
+                    .and_then(|value| value.to_str().ok())
+                    .and_then(|value| retry_after(value, self.now()))
+                    .filter(|wait| !wait.is_zero())
+                    .unwrap_or_else(|| self.backoff_unit.saturating_mul(2u32.pow(retries)));
+                drop(response);
+                match Instant::now().checked_add(wait) {
+                    Some(resume) if resume < deadline => {}
+                    _ => return Err(SourceError::RateLimited),
+                }
+                tokio::time::sleep(wait).await;
+                retries += 1;
+                continue;
+            }
+            let bytes = match tokio::time::timeout_at(deadline, response.bytes()).await {
+                Ok(Ok(bytes)) => bytes,
+                Ok(Err(_)) => return Err(SourceError::Unavailable),
+                Err(_) => {
+                    return Err(if rate_limited {
+                        SourceError::RateLimited
+                    } else {
+                        SourceError::Unavailable
+                    });
+                }
+            };
+            let body: Value = if bytes.iter().all(u8::is_ascii_whitespace) {
+                Value::Null
+            } else {
+                match serde_json::from_slice(&bytes) {
+                    Ok(body) => body,
+                    Err(_) => return Err(SourceError::Unavailable),
+                }
+            };
+            if !status.is_success() {
+                return Err(classify_error(status, &body));
+            }
+            return if body.is_object() {
+                Ok(body)
+            } else {
+                Err(SourceError::Unavailable)
+            };
         }
     }
 }
@@ -263,26 +504,12 @@ impl Arm {
 impl Fetch for Arm {
     async fn get(&self, url: String) -> Result<Value, SourceError> {
         // A next link names its own host; only Resource Manager receives the token.
-        if !url.starts_with(&format!("{RESOURCE_MANAGER}/")) {
-            return Err(SourceError::Unavailable);
-        }
-        let response = self
-            .client
-            .get(&url)
-            .bearer_auth(&self.token)
-            .send()
-            .await
-            .map_err(|_| SourceError::Unavailable)?;
-        let status = response.status();
-        let body = response.json::<Value>().await.unwrap_or(Value::Null);
-        if !status.is_success() {
-            return Err(classify(status, &body));
-        }
-        if body.is_object() {
-            Ok(body)
-        } else {
-            Err(SourceError::Unavailable)
-        }
+        let resolved = resolve_url(&url, RESOURCE_MANAGER, self.arm_origin.as_deref())?;
+        self.send_with_retry(
+            || self.client.get(&resolved).bearer_auth(&self.token),
+            classify,
+        )
+        .await
     }
 
     async fn post_resource_graph(&self, body: Value) -> Result<Value, SourceError> {
@@ -295,54 +522,36 @@ impl Fetch for Arm {
         if !valid_subscriptions || !valid_query {
             return Err(SourceError::Unavailable);
         }
-        let response = self
-            .client
-            .post(resource_graph_url())
-            .bearer_auth(&self.token)
-            .json(&body)
-            .send()
-            .await
-            .map_err(|_| SourceError::Unavailable)?;
-        let status = response.status();
-        let reply = response.json::<Value>().await.unwrap_or(Value::Null);
-        if !status.is_success() {
-            return Err(classify(status, &reply));
-        }
-        if reply.is_object() {
-            Ok(reply)
-        } else {
-            Err(SourceError::Unavailable)
-        }
+        let url = format!(
+            "{}/providers/Microsoft.ResourceGraph/resources?api-version={RESOURCE_GRAPH_API}",
+            self.arm_base()
+        );
+        self.send_with_retry(
+            || self.client.post(&url).bearer_auth(&self.token).json(&body),
+            classify,
+        )
+        .await
     }
 
     async fn get_graph(&self, url: String) -> Result<Value, SourceError> {
-        // Only Microsoft Graph receives the Graph token.
-        if !url.starts_with(&format!("{GRAPH}/")) {
-            return Err(SourceError::Unavailable);
-        }
+        // Only Microsoft Graph receives the Graph token; enforce host isolation strictly before
+        // inspecting the token error or run deadline.
+        let resolved = resolve_url(&url, GRAPH, self.graph_origin.as_deref())?;
         let token = match &self.graph_token {
             Ok(token) => token,
             Err(super::auth::AuthError::Unavailable) => return Err(SourceError::Unavailable),
             Err(super::auth::AuthError::Unreadable) => return Err(SourceError::CredentialExpired),
             Err(super::auth::AuthError::Refused) => return Err(SourceError::PermissionDenied),
         };
-        let response = self
-            .client
-            .get(&url)
-            .bearer_auth(token)
-            .send()
-            .await
-            .map_err(|_| SourceError::Unavailable)?;
-        let status = response.status();
-        let body = response.json::<Value>().await.unwrap_or(Value::Null);
-        if !status.is_success() {
-            return Err(classify_graph(status, &body));
-        }
-        if body.is_object() {
-            Ok(body)
-        } else {
-            Err(SourceError::Unavailable)
-        }
+        self.send_with_retry(
+            || self.client.get(&resolved).bearer_auth(token),
+            classify_graph,
+        )
+        .await
+    }
+
+    fn renew_deadline(&self) {
+        *self.deadline.lock().unwrap_or_else(PoisonError::into_inner) = Self::run_deadline();
     }
 }
 
@@ -445,3 +654,6 @@ pub async fn query_resource_graph(
     }
     listing
 }
+
+#[cfg(test)]
+mod rate_limit_tests;
