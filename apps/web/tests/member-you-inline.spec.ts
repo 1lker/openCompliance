@@ -3,6 +3,16 @@ import type { WorkspaceAccess } from "../src/api";
 import type { EvidenceRequest } from "../src/controls/evidenceRequestTransport";
 import type { Control } from "../src/controls/transport";
 import type { Finding, FindingDetails } from "../src/external-findings/transport";
+import type { components } from "../src/generated/schema";
+import {
+  digest as auditDigest,
+  mina as auditMina,
+  mockOperatorWorld,
+  northwindWorld,
+  operator as auditOperator,
+  priya as auditPriya,
+  reviewerRecord,
+} from "./support/auditTeamMocks";
 import { person } from "./support/people";
 import { selectElementText } from "./support/selection";
 
@@ -717,6 +727,258 @@ test(
     expect(statusMetrics.scrollWidth).toBeLessThanOrEqual(statusMetrics.clientWidth + 1);
     expect(statusMetrics.textOverflow).not.toBe("ellipsis");
     await expectAriaReadsFactsOnce(assigneePerson, [alexandra.displayName, "Assignee", "No longer an operator"]);
+    await expectNoHorizontalOverflow();
+  },
+);
+
+/**
+ * Verifies that an inline `Person` with secondary metadata keeps both the person's full name and
+ * every character of its secondary text visible, unclipped, untruncated, and inside its host
+ * container without horizontal overflow.
+ */
+async function expectPersonAndSecondaryUnclipped(
+  personEl: Locator,
+  hostContainer: Locator,
+  name: string,
+  expectedParts: readonly string[],
+) {
+  await expect(personEl).toBeVisible();
+  await expect(personEl).toContainText(name);
+  for (const part of expectedParts) {
+    await expect(personEl).toContainText(part);
+  }
+
+  const hostBox = (await hostContainer.boundingBox())!;
+  expect(hostBox).not.toBeNull();
+  const audit = await personEl.evaluate(
+    (root, { hostLeft, hostRight, expectedName }) => {
+      const textRoot = root.querySelector(".oc-person-text") ?? root;
+      const rootRect = root.getBoundingClientRect();
+      const walker = document.createTreeWalker(textRoot, NodeFilter.SHOW_TEXT);
+      const issues: string[] = [];
+      let nameVisibleWidth = 0;
+
+      for (let current = walker.nextNode(); current; current = walker.nextNode()) {
+        const node = current as Text;
+        const text = (node.nodeValue ?? "").trim();
+        if (!text) continue;
+
+        const parent = node.parentElement;
+        if (!parent) continue;
+
+        let clipLeft = hostLeft;
+        let clipRight = hostRight;
+        let clipTop = -Infinity;
+        let clipBottom = Infinity;
+        for (let el: HTMLElement | null = parent; el; el = el.parentElement) {
+          const style = getComputedStyle(el);
+          const box = el.getBoundingClientRect();
+          if (style.overflowX !== "visible") {
+            clipLeft = Math.max(clipLeft, box.left);
+            clipRight = Math.min(clipRight, box.right);
+          }
+          if (style.overflowY !== "visible") {
+            clipTop = Math.max(clipTop, box.top);
+            clipBottom = Math.min(clipBottom, box.bottom);
+          }
+          if (el === root) break;
+        }
+
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const rects = Array.from(range.getClientRects()).filter((rect) => rect.width > 0 && rect.height > 0);
+        if (rects.length === 0) {
+          issues.push(`text "${text}" has no visible line rects`);
+          continue;
+        }
+
+        for (const rect of rects) {
+          if (rect.left < clipLeft - 1 || rect.right > clipRight + 1) {
+            issues.push(
+              `text "${text}" is clipped horizontally (rect=${rect.left.toFixed(1)}..${rect.right.toFixed(1)}, clip=${clipLeft.toFixed(1)}..${clipRight.toFixed(1)})`,
+            );
+          }
+          if (rect.top < clipTop - 1 || rect.bottom > clipBottom + 1) {
+            issues.push(
+              `text "${text}" is clipped vertically (rect=${rect.top.toFixed(1)}..${rect.bottom.toFixed(1)}, clip=${clipTop.toFixed(1)}..${clipBottom.toFixed(1)})`,
+            );
+          }
+          if (rect.right > hostRight + 1 || rect.left < hostLeft - 1) {
+            issues.push(
+              `text "${text}" overflows host container (rect=${rect.left.toFixed(1)}..${rect.right.toFixed(1)}, host=${hostLeft.toFixed(1)}..${hostRight.toFixed(1)})`,
+            );
+          }
+          if (text.includes(expectedName)) {
+            nameVisibleWidth += Math.max(0, Math.min(rect.right, clipRight) - Math.max(rect.left, clipLeft));
+          }
+        }
+
+        if (parent.scrollWidth > parent.clientWidth + 1) {
+          issues.push(
+            `element for "${text}" overflows horizontally (scrollWidth=${parent.scrollWidth}, clientWidth=${parent.clientWidth})`,
+          );
+        }
+        if (text.includes(expectedName) && getComputedStyle(parent).textOverflow === "ellipsis") {
+          issues.push(`name "${expectedName}" should not ellipsize when paired with wrapping secondary text`);
+        }
+      }
+
+      if (rootRect.right > hostRight + 1 || rootRect.left < hostLeft - 1) {
+        issues.push(
+          `person container overflows host (person=${rootRect.left.toFixed(1)}..${rootRect.right.toFixed(1)}, host=${hostLeft.toFixed(1)}..${hostRight.toFixed(1)})`,
+        );
+      }
+      if (root.scrollWidth > root.clientWidth + 1) {
+        issues.push(`person element has internal overflow (scrollWidth=${root.scrollWidth}, clientWidth=${root.clientWidth})`);
+      }
+
+      return { issues, nameVisibleWidth };
+    },
+    { hostLeft: hostBox.x, hostRight: hostBox.x + hostBox.width, expectedName: name },
+  );
+
+  expect(audit.nameVisibleWidth, `expected visible width for "${name}"`).toBeGreaterThan(0);
+  expect(audit.issues, `unexpected clipping or overflow for "${name}"`).toEqual([]);
+}
+
+test(
+  "inline Person with long secondary text wraps under the name without crushing the name or clipping secondary text",
+  { tag: ["@narrow", "@tablet", "@webkit"] },
+  async ({ page }) => {
+    const expectNoHorizontalOverflow = async () => {
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+    };
+
+    // 1. Periodic FocusedEvidenceRequest (5-column Facts strip at 1440 px) with timestamp secondary text.
+    await mockBaseWorkspace(page);
+    const periodicControl: Control = {
+      id: "17",
+      title: "Rotate deployment approval keys",
+      objective: "Record quarterly deployment key rotation.",
+      scope: "Production deployment repositories",
+      ownerMemberId: priya.id,
+      owner: priya,
+      ownerActive: true,
+      applicability: "applicable",
+      applicabilityRationale: null,
+      nextReviewOn: "2027-03-01",
+      createdByMemberId: operator.memberId,
+      createdAt: "2026-10-01T08:00:00Z",
+      revision: 1,
+      revisedByMemberId: operator.memberId,
+      revisedBy: priya,
+      revisedAt: "2026-10-01T08:00:00Z",
+    };
+    const periodicRequest: EvidenceRequest = {
+      id: "25",
+      controlId: periodicControl.id,
+      controlRevision: periodicControl.revision,
+      controlTitle: periodicControl.title,
+      prompt: "Upload the signed Q4 deployment key rotation log.",
+      assigneeMemberId: daniel.id,
+      assignee: daniel,
+      assigneeActive: true,
+      dueOn: "2026-12-20",
+      requestedAt: "2026-12-10T22:35:00Z",
+      requestedByMemberId: priya.id,
+      requestedBy: priya,
+      status: "open",
+      overdue: false,
+      period: {
+        start: "2026-10-01",
+        end: "2026-12-31",
+        reassignedFromMemberId: null,
+      },
+      submission: null,
+    };
+
+    await page.route("**/api/controls/17/revisions", (route) =>
+      route.fulfill({ json: { access: operator, revisions: [periodicControl], nextBefore: null } }),
+    );
+    await page.route("**/api/controls/17/evidence-requests/25", (route) =>
+      route.fulfill({ json: { access: operator, request: periodicRequest } }),
+    );
+
+    await page.goto("/controls?control=17&request=25");
+    const requestRegion = page.getByRole("region", { name: "Evidence request", exact: true });
+    await expect(requestRegion).toBeVisible();
+    const facts = requestRegion.locator("dl").first();
+    await expect(facts.getByRole("term")).toHaveText(["Status", "Control", "Assignee", "Requested", "Period"]);
+    const requestedFact = facts.getByRole("definition").nth(3);
+    const requestedPerson = requestedFact.locator(".oc-person");
+    await expectPersonAndSecondaryUnclipped(
+      requestedPerson,
+      requestedFact,
+      priya.displayName,
+      ["10 Dec 2026,", "22:35 UTC"],
+    );
+    await expectNoHorizontalOverflow();
+
+    // 2. Audit engagement Feedback ledger author and Audit team rows (multi-part secondary lines, tight at 360 px).
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route("**/api/example/roster", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+    await page.route("**/api/nonconformities*", (route) =>
+      route.fulfill({ json: { access: auditOperator, nonconformities: [], total: 0, nextBefore: null } }),
+    );
+
+    const world = northwindWorld();
+    world.reviewers["eng-1"] = [
+      reviewerRecord(auditPriya.memberId, "Priya Shah", { lead: true, signedIn: false }),
+      reviewerRecord(auditMina.memberId, "Mina Kaya", {
+        removedAt: "2026-10-20T11:00:00Z",
+        removedByDisplayName: "Alexandra Konstantinopoulou",
+      }),
+    ];
+    await mockOperatorWorld(page, world);
+    const feedbackEntry: components["schemas"]["AuditFeedbackEvent"] = {
+      id: "91",
+      kind: "disposition",
+      selection: { kind: "check", checkId: "check-1", evidenceRevisionDigest: auditDigest },
+      followUpId: null,
+      disposition: "exception_noted",
+      message: "Production change ticket lacked a second reviewer sign-off.",
+      authorMemberId: auditPriya.memberId,
+      author: person(auditPriya.memberId, "Priya Shah"),
+      authorDisplayName: "Priya Shah",
+      authorRole: "reviewer",
+      recordedAt: "2026-12-10T22:35:00Z",
+    };
+    await page.route("**/api/audit-engagements/eng-1/feedback*", (route) =>
+      route.fulfill({ json: { access: auditOperator, entries: [feedbackEntry], nextBefore: null } }),
+    );
+
+    await page.goto("/?view=engagements&engagement=eng-1");
+
+    const teamRegion = page.getByRole("region", { name: "Audit team" });
+    await expect(teamRegion).toBeVisible();
+    const invitedTeamRow = teamRegion.getByRole("listitem").filter({ hasText: "Priya Shah" });
+    await expectPersonAndSecondaryUnclipped(
+      invitedTeamRow.locator(".oc-person"),
+      invitedTeamRow,
+      "Priya Shah",
+      ["Lead · Invited, not signed in yet"],
+    );
+    const removedTeamRow = teamRegion.getByRole("listitem").filter({ hasText: "Mina Kaya" });
+    await expectPersonAndSecondaryUnclipped(
+      removedTeamRow.locator(".oc-person"),
+      removedTeamRow,
+      "Mina Kaya",
+      ["Removed on", "20 Oct 2026", "by Alexandra Konstantinopoulou"],
+    );
+
+    const feedbackRegion = page.getByRole("region", { name: "Feedback ledger" });
+    await expect(feedbackRegion).toBeVisible();
+    const feedbackRow = feedbackRegion.getByRole("listitem").first();
+    await expectPersonAndSecondaryUnclipped(
+      feedbackRow.locator(".oc-person"),
+      feedbackRow,
+      "Priya Shah",
+      ["External reviewer", "10 Dec 2026,", "22:35 UTC", "Production change approval"],
+    );
     await expectNoHorizontalOverflow();
   },
 );
