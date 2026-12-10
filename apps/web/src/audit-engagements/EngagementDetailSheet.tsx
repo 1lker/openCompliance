@@ -242,6 +242,7 @@ export function EngagementDetailSheet({
     mode: Exclude<FeedbackDrawerKind, null>;
   } | null>(null);
   const addEvidenceButton = useRef<HTMLButtonElement>(null);
+  const actionsMenuRef = useRef<HTMLButtonElement>(null);
   const pinnedHeadingRef = useRef<HTMLHeadingElement>(null);
   const [exporting, setExporting] = useState(false);
   const [inlineFeedbackCloseSignal, setInlineFeedbackCloseSignal] = useState(0);
@@ -747,7 +748,7 @@ export function EngagementDetailSheet({
         />
       )}
       {menuItems.length > 0 && (
-        <PageHeaderMenu label="More engagement actions" items={menuItems} />
+        <PageHeaderMenu ref={actionsMenuRef} label="More engagement actions" items={menuItems} />
       )}
     </>
   ) : undefined;
@@ -854,7 +855,7 @@ export function EngagementDetailSheet({
         open={revokeOpen ? "revoke" : dialog}
         engagement={engagement}
         reviewers={detail.reviewers}
-        headingRef={headingRef}
+        menuTriggerRef={actionsMenuRef}
         busy={team.busy || revokeBusy}
         error={revokeOpen ? revokeError : team.error}
         onClose={() => { setDialog(undefined); setRevokeOpen(false); team.clearError(); clearRevokeError(); }}
@@ -870,6 +871,7 @@ export function EngagementDetailSheet({
           void confirmRevoke().then((revokedNow) => {
             if (!revokedNow) return;
             toast.done("Engagement access revoked");
+            scheduleDrawerFocus(() => headingRef.current);
           });
         }}
       />

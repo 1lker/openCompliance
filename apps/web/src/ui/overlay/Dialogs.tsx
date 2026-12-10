@@ -1,15 +1,17 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
+import { Heading } from "@astryxdesign/core/Heading";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
+import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   type ReactNode,
@@ -17,6 +19,7 @@ import {
   type SyntheticEvent,
 } from "react";
 import { createPortal } from "react-dom";
+import { useIsNarrow } from "../breakpoints";
 import { Actions } from "../layout/Actions";
 import "../ui.css";
 import {
@@ -263,6 +266,8 @@ export function FormDialog({
   );
 }
 
+const ALERT_DIALOG_WIDTH = 400;
+
 export type ConfirmDialogProps = {
   isOpen?: boolean;
   onClose: () => void;
@@ -273,7 +278,7 @@ export type ConfirmDialogProps = {
   actionVariant?: "primary" | "destructive";
   cancelLabel?: string;
   isBusy?: boolean;
-  /** Optional error message prepended to the description when a confirm action fails. */
+  /** Optional error message displayed in an error Banner above the actions when a confirm action fails. */
   error?: string;
   /** Fallback element to receive focus when closing if the opener is gone or came from a transient menu. */
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
@@ -281,8 +286,9 @@ export type ConfirmDialogProps = {
 };
 
 /**
- * Confirmation dialog wrapping Astryx `AlertDialog` (LAYOUT-SPEC §2 and §3, DESIGN 1.8).
- * Destructive and hard-to-undo actions confirm through this wrapper only.
+ * Confirmation dialog built on Astryx `Dialog` (`role="alertdialog"`, `purpose="form"`, width 400;
+ * LAYOUT-SPEC §2 and §3, DESIGN 1.8 & Pattern 11). Destructive and hard-to-undo actions confirm
+ * through this wrapper only, keeping the dialog open with an error `Banner` above the actions on failure.
  */
 export function ConfirmDialog({
   isOpen = true,
@@ -297,6 +303,9 @@ export function ConfirmDialog({
   returnFocusFallbackRef,
   onConfirm,
 }: ConfirmDialogProps) {
+  const titleId = useId();
+  const descriptionId = useId();
+  const isNarrow = useIsNarrow();
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const { renderedOpen, isClosing, setDialogNode } = useManagedDialog(
     effectiveOpen,
@@ -310,19 +319,68 @@ export function ConfirmDialog({
     renderedOpen,
   );
 
+  const cancelButton = (
+    <Button
+      key="cancel"
+      label={retained.cancelLabel}
+      variant="ghost"
+      width={isNarrow ? "100%" : undefined}
+      isDisabled={isBusy || isClosing}
+      data-autofocus=""
+      onClick={() => { if (!isBusy && !isClosing) onClose(); }}
+    />
+  );
+  const actionButton = (
+    <Button
+      key="action"
+      label={retained.actionLabel}
+      variant={retained.actionVariant ?? "destructive"}
+      width={isNarrow ? "100%" : undefined}
+      isLoading={isBusy}
+      isDisabled={isClosing}
+      onClick={() => { if (!isBusy && !isClosing) onConfirm(); }}
+    />
+  );
+
   const alertNode = (
-    <AlertDialog
+    <Dialog
       ref={setDialogNode}
       isOpen={effectiveOpen}
       onOpenChange={(open) => { if (!open && !isBusy && !isClosing) onClose(); }}
-      title={retained.title}
-      description={retained.error ? `${retained.error} ${retained.description}` : retained.description}
-      actionLabel={retained.actionLabel}
-      actionVariant={retained.actionVariant}
-      cancelLabel={retained.cancelLabel}
-      isActionLoading={isBusy}
-      onAction={() => { if (!isClosing) onConfirm(); }}
-    />
+      width={ALERT_DIALOG_WIDTH}
+      purpose="form"
+      role="alertdialog"
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
+    >
+      {renderedOpen ? (
+        <OverlayPresenceReset>
+          <Layout
+            content={(
+              <LayoutContent>
+                <VStack gap={3}>
+                  <Heading level={2} id={titleId}>{retained.title}</Heading>
+                  <Text id={descriptionId} color="secondary">{retained.description}</Text>
+                  {retained.error && <Banner status="error" role="alert" title={retained.error} />}
+                </VStack>
+              </LayoutContent>
+            )}
+            footer={(
+              <LayoutFooter>
+                <Stack
+                  direction={isNarrow ? "vertical" : "horizontal"}
+                  gap={2}
+                  hAlign={isNarrow ? "stretch" : "end"}
+                  wrap={isNarrow ? "nowrap" : "wrap"}
+                >
+                  {isNarrow ? [actionButton, cancelButton] : [cancelButton, actionButton]}
+                </Stack>
+              </LayoutFooter>
+            )}
+          />
+        </OverlayPresenceReset>
+      ) : null}
+    </Dialog>
   );
 
   const portalTarget = getOverlayPortalContainer();
