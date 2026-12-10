@@ -122,8 +122,8 @@ test("pins an earlier revision and authors its notes while bulk-adding 93 contro
   for (const total of [30, 60, 90, 93]) {
     await drawer.getByRole("checkbox", { name: new RegExp(`^Select all ${total} shown$`) }).check();
     await expect(
-      drawer.getByLabel("Selected items", { exact: true }).getByRole("status").filter({ hasText: /\d+ of 250 selected$/ }),
-    ).toContainText(`${total} of 250 selected`);
+      drawer.getByLabel("Selected items", { exact: true }).getByRole("status").filter({ hasText: /^\d+ selected$/ }),
+    ).toContainText(`${total} selected`);
     if (total < 93) {
       await drawer.getByRole("button", { name: "Load more controls", exact: true }).click();
     }
@@ -309,4 +309,79 @@ test("clears statement details on an unreadable older success and blocks restric
     await expect(page.getByRole("link", { name: "Statement of Applicability", exact: true })).toHaveCount(0);
   }
   expect(reads).toBe(operatorReads);
+});
+
+test("selects, saves, and reads a statement covering more than 250 controls", async ({ page }) => {
+  await sessions(page);
+  const largeCatalogue: Control[] = Array.from({ length: 255 }, (_, index) => ({
+    ...current,
+    id: String(255 - index),
+    title: `Large control ${255 - index}`,
+    scope: `Scope ${255 - index}`,
+    revision: 1,
+  }));
+  const writes: Create[] = [];
+  let saved: Header | undefined;
+  let savedEntries: Entry[] = [];
+  await page.route(statementsPath, (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { access: operator, statements: saved ? [saved] : [], nextBefore: null } });
+    }
+    const input: Create = route.request().postDataJSON();
+    writes.push(input);
+    saved = { ...header, id: "49", title: input.title, entryCount: input.entries.length };
+    savedEntries = [...input.entries].reverse().map((authored) => {
+      const control = largeCatalogue.find(({ id }) => id === authored.controlId)!;
+      return entry(control, authored);
+    });
+    return route.fulfill({ status: 201, json: { access: operator, statement: saved } });
+  });
+  await page.route(controlsPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    const after = before === null ? largeCatalogue : largeCatalogue.filter(({ id }) => Number(id) < Number(before));
+    const controls = after.slice(0, 30);
+    return route.fulfill({
+      json: { access: operator, controls, nextBefore: after.length > 30 ? controls.at(-1)?.id ?? null : null },
+    });
+  });
+  await page.route(/\/api\/program\/applicability-statements\/49(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    const after = before === null ? savedEntries : savedEntries.filter(({ controlId }) => Number(controlId) < Number(before));
+    const entries = after.slice(0, 30);
+    return route.fulfill({
+      json: { access: operator, statement: saved, entries, nextBefore: after.length > 30 ? entries.at(-1)?.controlId ?? null : null },
+    });
+  });
+
+  await page.goto("/applicability-statements");
+  await page.getByRole("button", { name: "New statement", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "New statement", exact: true });
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Full 255-control statement");
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+
+  await expect(drawer.getByRole("checkbox", { name: /^Select all 30 shown$/ })).toBeVisible();
+  for (const loaded of [60, 90, 120, 150, 180, 210, 240, 255]) {
+    await drawer.getByRole("button", { name: "Load more controls", exact: true }).click();
+    await expect(drawer.getByRole("checkbox", { name: new RegExp(`^Select all ${loaded} shown$`) })).toBeVisible();
+  }
+  await drawer.getByRole("checkbox", { name: /^Select all 255 shown$/ }).check();
+  await expect(
+    drawer.getByLabel("Selected items", { exact: true }).getByRole("status").filter({ hasText: /^\d+ selected$/ }),
+  ).toContainText("255 selected");
+
+  await drawer.getByRole("button", { name: "Save statement", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  expect(writes).toHaveLength(1);
+  expect(writes[0]?.entries).toHaveLength(255);
+
+  await expect(page).toHaveURL("/applicability-statements?statement=49");
+  await expect(page.getByRole("heading", { name: "Full 255-control statement", level: 1 })).toBeVisible();
+  await expect(page.getByRole("main")).toContainText("255 controls");
+  await expect(page.getByRole("main")).toContainText("Showing 1–30 of 255 controls");
+
+  await page.getByRole("navigation", { name: "Statement navigation" })
+    .getByRole("link", { name: "Statement of Applicability" }).click();
+  const listTable = page.getByRole("table", { name: "Applicability statements" });
+  await expect(listTable).toContainText("Full 255-control statement");
+  await expect(listTable).toContainText("255 controls");
 });

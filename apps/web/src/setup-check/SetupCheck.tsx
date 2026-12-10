@@ -1,12 +1,10 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { DateText } from "../ui/DateText";
-import { SettingCode, Facts, InlineRow, Page, Region, Rows, TightStack } from "../ui/layout";
+import { SettingCode, Facts, InlineRow, Page, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -321,6 +319,7 @@ function Results({ result }: { result: SetupCheckResult }) {
 }
 
 export function SetupCheckAction({ state, onRerun }: { state: SetupCheckState; onRerun: () => void }) {
+  if (state.kind === "unavailable") return null;
   return <Button label="Run again" variant="primary" isLoading={state.kind === "loading"} onClick={onRerun} />;
 }
 
@@ -335,11 +334,11 @@ export default function SetupCheck({
 }) {
   if (state.kind === "unavailable") {
     return (
-      <Page type="settings">
-        <EmptyState
-          title="Setup check unavailable"
-          description="Only operators of a private workspace can run the setup check."
+      <Page type="settings" actions={null}>
+        <PageFailure
+          kind="denied"
           headingLevel={2}
+          title="Setup check unavailable"
         />
         {children}
       </Page>
@@ -350,11 +349,11 @@ export default function SetupCheck({
     return (
       <Page type="settings" isBusy={state.kind === "loading"}>
         {state.kind === "error" ? (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
+            headingLevel={2}
             title="Could not run the setup check"
-            endContent={<Button label="Retry" onClick={onRerun} />}
+            onRetry={onRerun}
           />
         ) : (
           <WorkspacePending view="setup-check" />
@@ -364,12 +363,11 @@ export default function SetupCheck({
     );
   }
   const notice = state.kind === "error" ? (
-    <Banner
-      status="warning"
-      role="status"
+    <PageFailure
+      kind="refresh"
       title="The setup check could not be refreshed"
-      description={<>Showing the result from <DateText value={shown.checkedAt} withTime />.</>}
-      endContent={<Button label="Retry" onClick={onRerun} />}
+      loadedAt={shown.checkedAt}
+      onRetry={onRerun}
     />
   ) : undefined;
   const facts = (
