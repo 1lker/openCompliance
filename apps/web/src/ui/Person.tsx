@@ -6,6 +6,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type ReactNode } from "react";
 import "./icons";
 import "./ui.css";
+import { InlineFacts } from "./layout/InlineFacts";
 import { UNNAMED_PERSON_LABEL, personName } from "./personName";
 
 export { UNNAMED_PERSON_LABEL, personName };
@@ -69,15 +70,25 @@ export function Person({
   const name = personName(person);
   const supporting = [secondary, personStatus(person, operator), showId || !displayName ? person.id : null]
     .filter(Boolean);
-  const supportingText = supporting.map((part, index) => <Fragment key={index}>{index > 0 && " · "}{part}</Fragment>);
   if (inline) {
     return (
       <HStack gap={2} vAlign={size === "supporting" ? "center" : "start"} className="oc-person">
         <Avatar name={displayName || undefined} size="xsm" tooltip={false} aria-hidden />
-        <Text type={size} className="oc-person-text">
-          {name}
-          {supporting.length > 0 && <Text type="supporting" color="secondary">{" · "}{supportingText}</Text>}
-        </Text>
+        {supporting.length > 0 ? (
+          <Text type={size} className="oc-person-text oc-facts-line oc-person-inline">
+            {name}
+            {supporting.map((part, index) => (
+              <Fragment key={index}>
+                {" "}
+                <Text type="supporting" color="secondary" className="oc-fact">
+                  {part}
+                </Text>
+              </Fragment>
+            ))}
+          </Text>
+        ) : (
+          <Text type={size} className="oc-person-text">{name}</Text>
+        )}
       </HStack>
     );
   }
@@ -86,7 +97,7 @@ export function Person({
       <Avatar name={displayName || undefined} size="xsm" tooltip={false} aria-hidden />
       <VStack gap={0} className="oc-person-text">
         <Text type={size}>{name}</Text>
-        {supporting.length > 0 && <Text type="supporting" color="secondary">{supportingText}</Text>}
+        {supporting.length > 0 && <InlineFacts items={supporting} />}
       </VStack>
     </HStack>
   );
