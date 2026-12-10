@@ -35,9 +35,6 @@ use crate::{
     remediation_tasks::Severity,
 };
 
-/// Maximum entries allowed in a complete applicability statement (`applicability_statements::MAX_ENTRIES`).
-const MAX_APPLICABILITY_STATEMENT_ENTRIES: usize = 250;
-
 /// Maximum UTF-8 byte length of an `afterKey` cursor component.
 const MAX_CURSOR_KEY_LEN: usize = 512;
 
@@ -1334,7 +1331,7 @@ fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> Strin
                           WHERE (e.workspace_id, e.statement_id) = (s.workspace_id, s.id)
                       ) counts
                       WHERE s.workspace_id = $1
-                        AND counts.entry_count BETWEEN 1 AND {MAX_APPLICABILITY_STATEMENT_ENTRIES}
+                        AND counts.entry_count >= 1
                         {search_filter}
                         {cursor}
                       ORDER BY s.created_at DESC, s.id::text ASC

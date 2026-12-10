@@ -286,6 +286,25 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) isms_objective_title: Option<String>,
+    /// Program scope entry ID and current name when the event concerns a scope entry.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) scope_entry_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) scope_entry_name: Option<String>,
+    /// The first in-scope UTC day before a first-day correction.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) previous_in_scope_from: Option<NaiveDate>,
+    /// The corrected first in-scope UTC day.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) in_scope_from: Option<NaiveDate>,
+    /// The written reason recorded with a scope entry first-day correction.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) scope_first_day_reason: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -488,7 +507,12 @@ fn select_prefix() -> String {
                 resolved.iso27001_soa_title,
                 resolved.risk_snapshot_title,
                 resolved.risk_treatment_item_title,
-                resolved.isms_objective_title
+                resolved.isms_objective_title,
+                a.scope_entry_id::text AS scope_entry_id,
+                scope_entry.name AS scope_entry_name,
+                scope_correction.previous_in_scope_from,
+                scope_correction.in_scope_from,
+                scope_correction.reason AS scope_first_day_reason
          FROM access_events a
          LEFT JOIN checks check_record
            ON (check_record.workspace_id, check_record.id) = (a.workspace_id, a.check_id)
@@ -592,6 +616,11 @@ fn select_prefix() -> String {
            ON (incident.workspace_id, incident.id) = (a.workspace_id, a.incident_id)
          LEFT JOIN vulnerabilities vulnerability
            ON (vulnerability.workspace_id, vulnerability.id) = (a.workspace_id, a.vulnerability_id)
+         LEFT JOIN program_scope_current_entries scope_entry
+           ON (scope_entry.workspace_id, scope_entry.id) = (a.workspace_id, a.scope_entry_id)
+         LEFT JOIN program_scope_first_day_corrections scope_correction
+           ON (scope_correction.workspace_id, scope_correction.scope_entry_id, scope_correction.id)
+            = (a.workspace_id, a.scope_entry_id, a.scope_first_day_correction_id)
          LEFT JOIN LATERAL (
               SELECT
                 CASE WHEN a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read')
@@ -975,6 +1004,11 @@ mod tests {
             risk_snapshot_title: None,
             risk_treatment_item_title: None,
             isms_objective_title: None,
+            scope_entry_id: None,
+            scope_entry_name: None,
+            previous_in_scope_from: None,
+            in_scope_from: None,
+            scope_first_day_reason: None,
         }
     }
 

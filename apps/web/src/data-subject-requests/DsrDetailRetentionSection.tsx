@@ -28,6 +28,7 @@ import {
   InlineFacts,
   InlineRow,
   ItemLines,
+  PageFailure,
   Region,
   Rows,
   TightStack,
@@ -548,12 +549,11 @@ export function DsrDetailRetentionSection({
           <TightStack>
             <Heading level={3}>Audit timeline</Heading>
             {currentCursor !== null && eventsQuery.isError && (
-              <Banner
-                status="warning"
-                role="status"
-                title={<Heading level={4}>Could not load older audit events</Heading>}
+              <PageFailure
+                kind="refresh"
+                title="Could not load older audit events"
                 description="Try loading this page of events again."
-                endContent={<Button label="Retry" variant="secondary" onClick={() => void eventsQuery.refetch()} />}
+                onRetry={() => void eventsQuery.refetch()}
               />
             )}
             {events.length === 0 ? (

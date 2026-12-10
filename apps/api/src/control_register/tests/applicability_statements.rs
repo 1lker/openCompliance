@@ -79,7 +79,7 @@ async fn statements_retain_explicit_control_history_and_bounded_private_pages() 
         "INSERT INTO program_controls (workspace_id,title,objective,scope,owner_member_id,applicability,
              next_review_on,created_by_member_id,request_id)
          SELECT $1,'Fixture ' || n,'Check readiness','Synthetic scope','operator','applicable',
-                '2027-03-01','operator','statement-fixture-' || n FROM generate_series(1,249) n RETURNING id",
+                '2027-03-01','operator','statement-fixture-' || n FROM generate_series(1,259) n RETURNING id",
     )
     .bind(&workspace).fetch_all(&pool).await.unwrap();
     control_ids.sort_unstable();
@@ -119,10 +119,6 @@ async fn statements_retain_explicit_control_history_and_bounded_private_pages() 
     );
     for (entries, reason) in [
         (json!([]), "statement_entries_required"),
-        (
-            json!(vec![selected.clone(); 251]),
-            "statement_too_many_entries",
-        ),
         (
             json!([selected, {"controlId":control_id,"controlRevision":1}]),
             "duplicate_control",
@@ -266,9 +262,9 @@ async fn statements_retain_explicit_control_history_and_bounded_private_pages() 
     assert!(optional["entries"][0]["rationale"].is_null());
     assert!(optional["entries"][0]["implementationStatus"].is_null());
 
-    let mut maximum = small;
-    maximum["requestId"] = json!("maximum-controls");
-    maximum["entries"]
+    let mut large = small.clone();
+    large["requestId"] = json!("more-than-250-controls");
+    large["entries"]
         .as_array_mut()
         .unwrap()
         .extend(control_ids.iter().map(|id| {
@@ -276,9 +272,27 @@ async fn statements_retain_explicit_control_history_and_bounded_private_pages() 
                 "controlId":id.to_string(),"controlRevision":1,"rationale":"\u{10437}".repeat(1000)
             })
         }));
-    let (status, maximum_statement) = call(&app, STATEMENTS, Some(&operator), Some(maximum)).await;
-    assert_eq!(status, StatusCode::CREATED, "{maximum_statement}");
-    assert_eq!(maximum_statement["statement"]["entryCount"], 250);
+    let (status, large_statement) =
+        call(&app, STATEMENTS, Some(&operator), Some(large.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{large_statement}");
+    assert_eq!(large_statement["statement"]["entryCount"], 260);
+    assert_eq!(
+        call(&app, STATEMENTS, Some(&operator), Some(large)).await,
+        (StatusCode::OK, large_statement)
+    );
+
+    // Requests exceeding the 3 MiB body limit are refused without recording a statement.
+    let mut oversized = small;
+    oversized["requestId"] = json!("oversized-body");
+    oversized["entries"] = json!(vec![
+        json!({"controlId":control_id,"controlRevision":2,"rationale":"x".repeat(1000)});
+        3200
+    ]);
+    assert!(oversized.to_string().len() > crate::limits::BODY_LIMIT_3M);
+    assert_eq!(
+        call(&app, STATEMENTS, Some(&operator), Some(oversized)).await,
+        (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
+    );
 
     sqlx::query(
         "WITH fixtures AS (

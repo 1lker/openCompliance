@@ -68,9 +68,9 @@ export type TrayItem = {
   onRemove: () => void;
 };
 
-/** `3 of 50 selected`: the count against the documented limit. */
-export function selectionCountText(count: number, limit: number): string {
-  return `${count} of ${limit} selected`;
+/** `3 of 50 selected` against a documented limit, or `3 selected` when unbounded. */
+export function selectionCountText(count: number, limit?: number): string {
+  return limit === undefined ? `${count} selected` : `${count} of ${limit} selected`;
 }
 
 /** Why a record cannot be ticked once the limit is reached. */
@@ -125,7 +125,7 @@ export function RecordPicker({
   /** Rows whose choice is still being confirmed by the server. */
   pendingKeys?: ReadonlySet<string>;
   count: number;
-  limit: number;
+  limit?: number;
   onToggle: (record: PickerRecord, checked: boolean) => void;
   onToggleAll: (records: PickerRecord[], checked: boolean) => void;
   search: string;
@@ -147,7 +147,7 @@ export function RecordPicker({
   const isNarrow = useMediaQuery(NARROW_QUERY);
   useEffect(() => setDraft(search), [search]);
   const noun = label.toLowerCase();
-  const atLimit = count >= limit;
+  const atLimit = limit !== undefined && count >= limit;
   // A row the server is still confirming reads as ticked, so a tick never seems to be lost.
   const isChosen = (key: string) => selectedKeys.has(key) || (pendingKeys?.has(key) ?? false);
   const selectable = records.filter((record) => isChosen(record.key) || record.disabledReason === undefined);
@@ -166,7 +166,7 @@ export function RecordPicker({
   const shownSelected = chosenOnPage.length;
   const totalSelectable = shownSelected + addable.length;
   const allShown = totalSelectable > 0 && addable.length === 0;
-  const roomLeft = Math.max(limit - count, 0);
+  const roomLeft = limit === undefined ? Number.POSITIVE_INFINITY : Math.max(limit - count, 0);
   // The box adds the selectable unticked rows shown when they all fit; otherwise it clears the ticked ones.
   const canAddAll = addable.length > 0 && addable.length <= roomLeft;
   const narrowed = search.trim() !== "" || filters.some((filter) => filter.value.length > 0);
@@ -178,7 +178,7 @@ export function RecordPicker({
     const checked = isChosen(record.key);
     const visibleReason = !checked ? record.disabledReason : undefined;
     const rowDisabledReason = !checked
-      ? (record.disabledReason ?? (atLimit ? limitReason(limit) : undefined))
+      ? (record.disabledReason ?? (atLimit && limit !== undefined ? limitReason(limit) : undefined))
       : undefined;
     const metadata = [record.kind, record.reference].filter(Boolean).join(" · ");
     const description = [metadata, visibleReason].filter(Boolean).join(" · ") || undefined;
@@ -273,13 +273,13 @@ export function RecordPicker({
         !error && <Text as="p" color="secondary">{narrowed ? noMatchText : emptyText}</Text>
       ) : (
         <>
-          {limit > 1 && totalSelectable > 0 && (
+          {(limit === undefined || limit > 1) && totalSelectable > 0 && (
             <CheckboxInput
               className="oc-picker-checkbox"
               label={`Select all ${totalSelectable} shown`}
               value={allShown ? true : shownSelected > 0 ? "indeterminate" : false}
               isDisabled={isDisabled || (shownSelected === 0 && !canAddAll)}
-              disabledMessage={shownSelected === 0 && !canAddAll && addable.length > 0
+              disabledMessage={shownSelected === 0 && !canAddAll && addable.length > 0 && limit !== undefined
                 ? (roomLeft === 0 ? limitReason(limit) : roomReason(roomLeft, limit))
                 : undefined}
               onChange={() => {
@@ -300,7 +300,7 @@ export function RecordPicker({
           />
         </>
       )}
-      {atLimit && <Text as="p" type="supporting" color="secondary">{limitReason(limit)}</Text>}
+      {atLimit && limit !== undefined && <Text as="p" type="supporting" color="secondary">{limitReason(limit)}</Text>}
       {hasMore && !loading && (
         <Button
           label={`Load more ${noun}`}
@@ -330,7 +330,7 @@ export function SelectionTray({
 }: {
   items: readonly TrayItem[];
   count: number;
-  limit: number;
+  limit?: number;
   note?: string;
   isDisabled?: boolean;
 }) {
