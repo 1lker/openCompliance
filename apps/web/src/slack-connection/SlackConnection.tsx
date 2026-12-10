@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -24,6 +23,7 @@ import {
   InlineRow,
   MachineText,
   Page,
+  PageFailure,
   PageHeaderMenu,
   Region,
   RegisterTable,
@@ -329,23 +329,32 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
   if (connection === null) {
     return (
       <Page type="connection" mark={SLACK_MARK} actions={null}>
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load Slack</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load Slack"
           description="The connection could not be read. Try again."
-          endContent={<Button label="Retry" onClick={() => void read.refetch()} />}
+          onRetry={() => void read.refetch()}
         />
       </Page>
     );
   }
+  const refreshNotice = read.isError ? (
+    <PageFailure
+      kind="refresh"
+      title="Could not refresh Slack"
+      loadedAt={read.dataUpdatedAt > 0 ? read.dataUpdatedAt : undefined}
+      onRetry={() => void read.refetch()}
+    />
+  ) : undefined;
   if (!connection.configured) {
     return (
-      <Page type="connection" mark={SLACK_MARK} headingId={headingId} actions={null}>
+      <Page type="connection" mark={SLACK_MARK} headingId={headingId} actions={null} notice={refreshNotice}>
         <NotSetUp
           capability="Slack"
           labelledBy={headingId}
           access={access}
+          inSetupCheck={false}
           consequence="Slack tests cannot run until the server has a Slack app set up for this workspace."
         />
       </Page>
@@ -415,7 +424,7 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
     : connection.requiredScopes;
   const missingSet = new Set(connected?.missingScopes ?? []);
 
-  const notice = connected?.enterpriseScopeMissing && enterpriseOffered ? (
+  const notice = refreshNotice ?? (connected?.enterpriseScopeMissing && enterpriseOffered ? (
     <Banner
       status="warning"
       title="Reconnect through the Enterprise install"
@@ -436,7 +445,7 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
       title={`Slack did not grant ${connected.missingScopes.join(", ")}`}
       description="Tests that need missing scopes record insufficient evidence until Slack grants them."
     />
-  ) : undefined;
+  ) : undefined);
 
   const facts = connected ? (
     <Facts placement="page">
@@ -494,6 +503,7 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
           capability="Slack Enterprise install"
           access={access}
           headingLevel={2}
+          inSetupCheck={false}
           consequence="Two-factor and SSO state cannot be read yet, so the two-factor tests cannot fail on real facts."
         />
       )}

@@ -9,6 +9,8 @@ import {
 
 export type HistoryStatus = "loading" | "ready" | "error";
 
+type FailedOperation = "load" | "loadMore" | null;
+
 const refusals: Record<string, string> = {
   handoff_signing_not_configured: "Signing is not set up on this server, so no package can be exported.",
   handoff_signing_key_unreadable: "The signing key cannot be opened with this server's secret. An operator can rotate the key in Setup check.",
@@ -27,23 +29,40 @@ export function useHandoffExports({ access, engagementId, isOpen, onExported, on
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const [history, setHistory] = useState<HandoffExports>();
+  const [loadedAt, setLoadedAt] = useState<string | null>(null);
   const [status, setStatus] = useState<HistoryStatus>("loading");
+  const [retrying, setRetrying] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [missingRedactions, setMissingRedactions] = useState<readonly MissingRedaction[]>([]);
   const lifetime = useRef<AbortController | null>(null);
+  const historyRequest = useRef(0);
+  const failedOperation = useRef<FailedOperation>(null);
+  const inFlightHistory = useRef(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (asRetry = false) => {
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted) return;
-    setStatus("loading");
+    if (asRetry && inFlightHistory.current) return;
+    const requestId = ++historyRequest.current;
+    inFlightHistory.current = true;
+    if (asRetry) {
+      setRetrying(true);
+    } else {
+      setRetrying(false);
+      setLoadingMore(false);
+      setStatus("loading");
+    }
     try {
       const loaded = await loadHandoffExports(engagementId, withRequestTimeout(signal));
-      if (signal.aborted) return;
+      if (signal.aborted || historyRequest.current !== requestId) return;
+      failedOperation.current = null;
       setHistory(loaded);
+      setLoadedAt(new Date().toISOString());
       setStatus("ready");
     } catch (failure) {
-      if (signal.aborted) return;
+      if (signal.aborted || historyRequest.current !== requestId) return;
       if (isAuthError(failure)) {
         onAuthFailure(failure);
         return;
@@ -52,41 +71,93 @@ export function useHandoffExports({ access, engagementId, isOpen, onExported, on
         onMissing();
         return;
       }
+      failedOperation.current = "load";
       setStatus("error");
+    } finally {
+      if (historyRequest.current === requestId) {
+        inFlightHistory.current = false;
+        if (!signal.aborted) setRetrying(false);
+      }
     }
   }, [engagementId, onAuthFailure, onMissing]);
+
+  useEffect(() => {
+    historyRequest.current += 1;
+    inFlightHistory.current = false;
+    failedOperation.current = null;
+    setHistory(undefined);
+    setLoadedAt(null);
+    setStatus("loading");
+    setRetrying(false);
+    setLoadingMore(false);
+  }, [engagementId]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
     const controller = new AbortController();
     lifetime.current = controller;
+    inFlightHistory.current = false;
     setError("");
     setMissingRedactions([]);
+    setRetrying(false);
+    setLoadingMore(false);
     void load();
-    return () => controller.abort();
+    return () => {
+      historyRequest.current += 1;
+      inFlightHistory.current = false;
+      controller.abort();
+    };
   }, [isOpen, load]);
 
-  const [loadingMore, setLoadingMore] = useState(false);
-  const loadMore = useCallback(async () => {
+  const fetchMore = useCallback(async (asRetry = false) => {
     const signal = lifetime.current?.signal;
     const after = history?.nextAfter;
-    if (!signal || signal.aborted || !after) return;
-    setLoadingMore(true);
+    if (!signal || signal.aborted || !after || inFlightHistory.current) return;
+    const requestId = ++historyRequest.current;
+    inFlightHistory.current = true;
+    if (asRetry) {
+      setRetrying(true);
+    } else {
+      setLoadingMore(true);
+    }
     try {
       const page = await loadHandoffExports(engagementId, withRequestTimeout(signal), after);
-      if (signal.aborted) return;
+      if (signal.aborted || historyRequest.current !== requestId) return;
+      failedOperation.current = null;
       setHistory((current) => current && { ...page, exports: [...current.exports, ...page.exports] });
+      setLoadedAt(new Date().toISOString());
+      setStatus("ready");
     } catch (failure) {
-      if (signal.aborted) return;
+      if (signal.aborted || historyRequest.current !== requestId) return;
       if (isAuthError(failure)) {
         onAuthFailure(failure);
         return;
       }
+      if (isNotFoundError(failure)) {
+        onMissing();
+        return;
+      }
+      failedOperation.current = "loadMore";
       setStatus("error");
     } finally {
-      if (!signal.aborted) setLoadingMore(false);
+      if (historyRequest.current === requestId) {
+        inFlightHistory.current = false;
+        if (!signal.aborted) {
+          setRetrying(false);
+          setLoadingMore(false);
+        }
+      }
     }
-  }, [engagementId, history?.nextAfter, onAuthFailure]);
+  }, [engagementId, history?.nextAfter, onAuthFailure, onMissing]);
+
+  const loadMore = useCallback(() => fetchMore(false), [fetchMore]);
+
+  const retry = useCallback(() => {
+    if (failedOperation.current === "loadMore" && history?.nextAfter) {
+      return fetchMore(true);
+    }
+    return load(true);
+  }, [fetchMore, history?.nextAfter, load]);
 
   const exportPackage = useCallback(async () => {
     const signal = lifetime.current?.signal;
@@ -130,5 +201,17 @@ export function useHandoffExports({ access, engagementId, isOpen, onExported, on
     }
   }, [access, busy, engagementId, load, onAuthFailure, onExported, onMissing]);
 
-  return { history, status, busy, error, missingRedactions, loadingMore, retry: load, loadMore, exportPackage };
+  return {
+    history,
+    loadedAt,
+    status,
+    busy,
+    error,
+    missingRedactions,
+    loadingMore,
+    retrying,
+    retry,
+    loadMore,
+    exportPackage,
+  };
 }

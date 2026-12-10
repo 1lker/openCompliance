@@ -18,7 +18,7 @@ import { FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
 import { RecordPicker, SelectionTray, type PickerRecord, type TrayItem } from "../ui/pickers/RecordPicker";
 import { WrittenText } from "../ui/WrittenText";
 import {
-  applicabilityLabels, implementationLabels, isImplementation, statementLimit,
+  applicabilityLabels, implementationLabels, isImplementation,
   type DraftEntry, type StatementField,
 } from "./transport";
 
@@ -151,7 +151,6 @@ function SelectedControlEditor({
               type="button"
               label="Choose an earlier revision"
               variant="ghost"
-              size="sm"
               isDisabled={disabled}
               onClick={() => setShowOlder(true)}
             />
@@ -279,7 +278,6 @@ export default function StatementControlCatalog({
         records={records}
         selectedKeys={selectedKeys}
         count={selected.size}
-        limit={statementLimit}
         onToggle={(record, checked) => {
           if (checked) {
             const control = controlsById.get(record.key);
@@ -357,7 +355,7 @@ export default function StatementControlCatalog({
         </>
       )}
       <FormDrawerFooterContent>
-        <SelectionTray items={trayItems} count={selected.size} limit={statementLimit} isDisabled={disabled} />
+        <SelectionTray items={trayItems} count={selected.size} isDisabled={disabled} />
       </FormDrawerFooterContent>
     </>
   );
