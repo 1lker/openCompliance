@@ -468,10 +468,10 @@ test("names the requester, submitter and reviewer instead of showing member IDs"
   await page.route(requests, (route) => route.fulfill({ json: { access: requester, requests: [named], nextBefore: null } }));
   const panel = await openRequests(page);
   const row = panel.getByRole("listitem").filter({ hasText: open.prompt });
-  await expect(row.getByText(daniel.displayName).filter({ hasText: /Assignee/ })).toHaveCount(1);
-  await expect(row.getByText(priya.displayName).filter({ hasText: /Requested/ })).toHaveCount(1);
-  await expect(row.getByText(daniel.displayName).filter({ hasText: /Submitted/ })).toHaveCount(1);
-  await expect(row.getByText(priya.displayName).filter({ hasText: /Reviewed/ })).toHaveCount(1);
+  await expect(row.locator(".oc-person").filter({ hasText: daniel.displayName }).filter({ hasText: /Assignee/ })).toHaveCount(1);
+  await expect(row.locator(".oc-person").filter({ hasText: priya.displayName }).filter({ hasText: /Requested/ })).toHaveCount(1);
+  await expect(row.locator(".oc-person").filter({ hasText: daniel.displayName }).filter({ hasText: /Submitted/ })).toHaveCount(1);
+  await expect(row.locator(".oc-person").filter({ hasText: priya.displayName }).filter({ hasText: /Reviewed/ })).toHaveCount(1);
   for (const member of [requester.memberId, assignee.memberId]) {
     await expect(row.locator("code").filter({ hasText: member })).toHaveCount(0);
   }
@@ -762,8 +762,11 @@ test("the focused evidence request page opens under a breadcrumb with header act
   const region = page.getByRole("region", { name: "Evidence request", exact: true });
   const facts = region.locator("dl").first();
   await expect(facts.getByRole("term")).toHaveText(["Status", "Control", "Assignee", "Requested"]);
-  await expect(facts.getByText(priya.displayName)).toContainText("2 Dec 2026, 01:23 UTC");
-  await expect(facts.getByText(daniel.displayName, { exact: true })).toBeVisible();
+  const assigneeFact = facts.getByRole("definition").nth(2);
+  const requestedFact = facts.getByRole("definition").nth(3);
+  await expect(requestedFact).toContainText(priya.displayName);
+  await expect(requestedFact).toContainText("2 Dec 2026, 01:23 UTC");
+  await expect(assigneeFact.getByText(daniel.displayName, { exact: true })).toBeVisible();
 
   const history = region.getByRole("region", { name: "History", exact: true });
   await expect(history.getByRole("heading", { level: 2, name: "History", exact: true })).toBeVisible();
@@ -783,7 +786,7 @@ test("the focused evidence request page opens under a breadcrumb with header act
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ assigneeMemberId: requester.memberId, reason: "Moving back to the requester." });
   await expect(header.getByRole("button", { name: "Submit evidence", exact: true })).toHaveCount(0);
-  await expect(facts.getByText(priya.displayName, { exact: true })).toBeVisible();
+  await expect(assigneeFact.getByText(priya.displayName, { exact: true })).toBeVisible();
   await expect(history.getByRole("listitem")).toHaveCount(2);
   await expect(title).toBeFocused();
 });
@@ -815,10 +818,10 @@ test("the focused evidence request page retries a load failure and renders revie
   await expect(region.getByRole("heading", { level: 1, name: "Evidence request", exact: true })).toBeVisible();
   const submission = region.getByRole("region", { name: "Submission", exact: true });
   await expect(submission.getByRole("heading", { level: 2, name: "Submission", exact: true })).toBeVisible();
-  await expect(submission.getByText(daniel.displayName)).toContainText(/Submitted/);
+  await expect(submission.locator(".oc-person").filter({ hasText: daniel.displayName })).toContainText(/Submitted/);
   const review = region.getByRole("region", { name: "Internal review", exact: true });
   await expect(review.getByRole("heading", { level: 2, name: "Internal review", exact: true })).toBeVisible();
-  await expect(review.getByText(priya.displayName).filter({ hasText: /Reviewed/ })).toHaveCount(1);
+  await expect(review.locator(".oc-person").filter({ hasText: priya.displayName }).filter({ hasText: /Reviewed/ })).toHaveCount(1);
   const related = region.getByRole("region", { name: "Related requests", exact: true });
   await expect(related.getByRole("link", { name: "Open follow-up request", exact: true }))
     .toHaveAttribute("href", `/controls?control=${control.id}&request=${child.id}`);
