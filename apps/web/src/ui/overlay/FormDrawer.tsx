@@ -11,6 +11,7 @@ import {
   createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject, type SyntheticEvent,
 } from "react";
 import { createPortal } from "react-dom";
+import { UNSAVED_MANAGED_ATTR, useTrackUnsavedChanges } from "../../shared/unsavedChanges";
 import { clearToasts } from "../feedback";
 import { Actions } from "../layout/Actions";
 import "../ui.css";
@@ -18,7 +19,7 @@ import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
 
 /** Our own checks and messages run on submit, so the browser's native bubbles stay out of the way. VStack types no form attributes. */
-const noValidate: Record<string, unknown> = { noValidate: true };
+const noValidate: Record<string, unknown> = { noValidate: true, [UNSAVED_MANAGED_ATTR]: "true" };
 
 /** The footer's slot above the reason and the buttons, which a screen inside the drawer fills with `FormDrawerFooterContent`. */
 const FooterSlot = createContext<HTMLElement | null>(null);
@@ -81,6 +82,7 @@ export function FormDrawer({
   const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
   const blocked = Boolean(disabledReason) || isSubmitDisabled;
   useRestoreOverlayFocus(isOpen, returnFocusFallbackRef, dialogElRef);
+  useTrackUnsavedChanges(isOpen && isDirty, title);
   const setFormNode = useCallback((node: HTMLElement | null) => {
     if (formRef) formRef.current = node instanceof HTMLFormElement ? node : null;
     dialogElRef.current = node?.closest<HTMLDialogElement>("dialog") ?? null;

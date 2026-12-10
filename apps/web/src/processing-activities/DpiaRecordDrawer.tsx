@@ -153,12 +153,11 @@ export function DpiaRecordDrawer({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const toast = useActionToast();
-  const recordMutation = useCreateDpiaRecordMutation(access, onAccessChange);
+  const recordMutation = useCreateDpiaRecordMutation(access);
   const needsDetail = latestDpia === undefined;
   const detailQuery = useProcessingActivityDetailQuery(
     access,
     isOpen && needsDetail ? activity.id : null,
-    onAccessChange,
   );
 
   const detailReady = !needsDetail || detailQuery.detail !== undefined;

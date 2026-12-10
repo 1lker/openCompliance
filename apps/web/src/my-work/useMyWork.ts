@@ -64,24 +64,21 @@ export function useMyWork({
     refetchOnWindowFocus: false,
   });
 
-  const leave = useCallback((failure: unknown) => {
+  const withdraw = useCallback(() => {
     pages.current.forEach((controller) => controller.abort());
     pages.current.clear();
     setUnavailable(true);
     setMore({});
     void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
     queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-      onAccessChangeRef.current(failure);
-    }
   }, [queryClient]);
 
   const failure = query.error;
   useLayoutEffect(() => {
     if (failure && isUnavailable(failure)) {
-      leave(failure);
+      withdraw();
     }
-  }, [failure, leave]);
+  }, [failure, withdraw]);
 
   const withdrawn = unavailable || (query.isError && isUnavailable(query.error));
   const data = withdrawn ? undefined : query.data;
@@ -131,12 +128,16 @@ export function useMyWork({
         },
         (err: unknown) => {
           if (controller.signal.aborted) return;
-          if (isUnavailable(err)) leave(err);
-          else setMore((current) => ({ ...current, [key]: "error" }));
+          if (isUnavailable(err)) {
+            withdraw();
+            if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+              onAccessChangeRef.current(err);
+            }
+          } else setMore((current) => ({ ...current, [key]: "error" }));
         },
       )
       .finally(() => pages.current.delete(controller));
-  }, [access, leave, queryClient]);
+  }, [access, queryClient, withdraw]);
 
   useEffect(() => {
     const reload = () => {

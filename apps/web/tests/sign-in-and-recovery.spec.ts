@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { SlackConnection } from "../src/slack-connection/transport";
+import { formatRetryWait, parseRetryAfterSeconds } from "../src/workspace-session/signInError";
 
 const workspaceId = "approval-example";
 const operator = { workspaceId, memberId: "example-operator", role: "operator" } as const satisfies WorkspaceAccess;
@@ -115,11 +116,13 @@ test.describe("every protected route signs in the same way", () => {
     }
   });
 
-  test("an unknown address and an unknown view both settle on the one home address", async ({ page }) => {
+  test("an unknown address and an unknown view both show Page not found at their own address", async ({ page }) => {
     await routeWorkspace(page, operator);
     for (const path of ["/does-not-exist", "/?view=unknown-view"]) {
       await page.goto(path);
-      await expect(page).toHaveURL(/\/$/);
+      await expect(page.getByRole("heading", { level: 1, name: "Page not found", exact: true })).toBeVisible();
+      expect(`${new URL(page.url()).pathname}${new URL(page.url()).search}`).toBe(path);
+      await expect(page).toHaveTitle(/^Page not found · /);
     }
   });
 
@@ -346,5 +349,229 @@ test.describe("the desktop rail", { tag: "@webkit" }, () => {
 
     await page.reload();
     await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+  });
+});
+
+test.describe("throttled sign-in", () => {
+  for (const screen of [
+    { label: "workspace sign-in", path: "/", heading: "Sign in to Open Compliance", retryAfter: "900", expectedWait: /\b15 minutes\b/i },
+    { label: "evidence sign-in", path: "/evidence", heading: "Sign in to view evidence", retryAfter: "45", expectedWait: /\b45 seconds\b/i },
+  ] as const) {
+    test(`${screen.label} shows a 429 wait using Retry-After without the empty-code prompt and allows signing in once cleared`, async ({ page }) => {
+      const session = await routeWorkspace(page);
+      let throttled = true;
+      await page.route("**/api/overview", (route) => route.fulfill({
+        json: {
+          access: operator,
+          total: 0,
+          passed: 0,
+          failed: 0,
+          insufficientEvidence: 0,
+          repositoryCount: 0,
+          tenantCount: 0,
+          latestCheckedAt: null,
+          recentChecks: [],
+        },
+      }));
+      await page.route(/\/api\/check-summaries(?:\?|$)/, (route) => route.fulfill({
+        json: { access: operator, checks: [], nextCursor: null },
+      }));
+      await page.route("**/api/session", (route) => {
+        if (route.request().method() !== "POST") return route.fallback();
+        if (throttled) {
+          return route.fulfill({
+            status: 429,
+            headers: { "Retry-After": screen.retryAfter },
+            json: { error: "rate_limited" },
+          });
+        }
+        session.access = operator;
+        return route.fulfill({ status: 204 });
+      });
+
+      await page.goto(screen.path);
+      await expect(page.getByRole("heading", { level: 1, name: screen.heading })).toBeVisible();
+
+      const codeSection = page.getByRole("region", { name: "Sign in with a code" });
+      const codeInput = codeSection.getByLabel("Access code");
+      const signInButton = codeSection.getByRole("button", { name: "Sign in", exact: true });
+      await expect(signInButton).toHaveAttribute("aria-describedby", /.+/);
+      const rawBlockedId = (await signInButton.getAttribute("aria-describedby"))?.split(/\s+/)[0];
+      if (!rawBlockedId) throw new Error("Expected disabled Sign in button to reference its blocked reason");
+      const blockedId: string = rawBlockedId;
+      const blockedReason = codeSection.locator(`[id="${blockedId}"]`);
+      const waitNotice = codeSection.getByRole("status").filter({ hasText: /\S/ }).and(codeSection.locator(`:not([id="${blockedId}"])`));
+      await expect(blockedReason).toBeVisible();
+
+      await codeInput.fill("repeated-wrong-code");
+      await signInButton.click();
+
+      await expect(waitNotice).toBeVisible();
+      await expect(waitNotice).toContainText(screen.expectedWait);
+      await expect(waitNotice).not.toContainText(/could not sign in|invalid or expired/i);
+      await expect(waitNotice).not.toContainText(/NaN|\d{4}-\d{2}-\d{2}T/);
+      await expect(codeSection.getByRole("alert")).toHaveCount(0);
+      await expect(blockedReason).toHaveCount(0);
+      await expect(signInButton).not.toHaveAttribute("aria-describedby", /.+/);
+      await expect(codeInput).toHaveValue("");
+
+      throttled = false;
+      await codeInput.fill("valid-code-after-window");
+      await signInButton.click();
+      await expect(workspaceNavigation(page)).toBeVisible();
+      await expect(codeInput).toHaveCount(0);
+    });
+  }
+
+  test("handles HTTP-date, rounded durations, invalid or missing Retry-After fallbacks, and non-429 responses", async ({ page }) => {
+    await routeWorkspace(page);
+    type MockSignInResponse = { status: number; headers?: Record<string, string>; body: { error: string } };
+    const responses: Array<() => MockSignInResponse> = [
+      () => ({
+        status: 429,
+        headers: {
+          Date: "Wed, 09 Dec 2026 20:00:00 GMT",
+          "Retry-After": "Wed, 09 Dec 2026 20:12:00 GMT",
+        },
+        body: { error: "rate_limited" },
+      }),
+      () => ({
+        status: 429,
+        headers: { "Retry-After": new Date(Date.now() + 10 * 60_000 - 5_000).toUTCString() },
+        body: { error: "rate_limited" },
+      }),
+      () => ({
+        status: 429,
+        headers: { "Retry-After": "1795" },
+        body: { error: "rate_limited" },
+      }),
+      () => ({
+        status: 429,
+        headers: { "Retry-After": "5400" },
+        body: { error: "rate_limited" },
+      }),
+      () => ({ status: 429, body: { error: "rate_limited" } }),
+      () => ({ status: 429, headers: { "Retry-After": "0" }, body: { error: "rate_limited" } }),
+      () => ({ status: 429, headers: { "Retry-After": "-30" }, body: { error: "rate_limited" } }),
+      () => ({ status: 429, headers: { "Retry-After": "not-a-date" }, body: { error: "rate_limited" } }),
+      () => ({
+        status: 429,
+        headers: {
+          Date: "Wed, 09 Dec 2026 20:00:00 GMT",
+          "Retry-After": "Wed, 09 Dec 2026 19:55:00 GMT",
+        },
+        body: { error: "rate_limited" },
+      }),
+      () => ({ status: 401, body: { error: "unauthorized" } }),
+      () => ({ status: 500, body: { error: "access_unavailable" } }),
+    ];
+    let index = 0;
+    await page.route("**/api/session", (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const build = responses[index++];
+      if (!build) throw new Error(`Unexpected POST /api/session #${index}`);
+      const next = build();
+      return route.fulfill({ status: next.status, headers: next.headers, json: next.body });
+    });
+
+    await page.goto("/");
+    const codeSection = page.getByRole("region", { name: "Sign in with a code" });
+    const codeInput = codeSection.getByLabel("Access code");
+    const signInButton = codeSection.getByRole("button", { name: "Sign in", exact: true });
+    await expect(signInButton).toHaveAttribute("aria-describedby", /.+/);
+    const rawBlockedId = (await signInButton.getAttribute("aria-describedby"))?.split(/\s+/)[0];
+    if (!rawBlockedId) throw new Error("Expected disabled Sign in button to reference its blocked reason");
+    const blockedId: string = rawBlockedId;
+    const blockedReason = codeSection.locator(`[id="${blockedId}"]`);
+    const waitNotice = codeSection.getByRole("status").filter({ hasText: /\S/ }).and(codeSection.locator(`:not([id="${blockedId}"])`));
+    const alert = codeSection.getByRole("alert");
+
+    async function submitCode(attempt: string, expected: "throttled" | "error") {
+      const response = page.waitForResponse(
+        (res) => new URL(res.url()).pathname === "/api/session" && res.request().method() === "POST",
+      );
+      await codeInput.fill(attempt);
+      await signInButton.click();
+      await response;
+      await expect(codeInput).toHaveValue("");
+      if (expected === "throttled") {
+        await expect(waitNotice).toBeVisible();
+        await expect(alert).toHaveCount(0);
+        await expect(blockedReason).toHaveCount(0);
+        await expect(signInButton).not.toHaveAttribute("aria-describedby", /.+/);
+      } else {
+        await expect(alert).toBeVisible();
+        await expect(waitNotice).toHaveCount(0);
+        await expect(blockedReason).toBeVisible();
+        await expect(signInButton).toHaveAttribute("aria-describedby", blockedId);
+      }
+    }
+
+    // 1. HTTP-date paired with server Date header.
+    await submitCode("attempt-http-date-with-date", "throttled");
+    await expect(waitNotice).toContainText(/\b12 minutes\b/i);
+    await expect(waitNotice).not.toContainText(/NaN|\d{4}-\d{2}-\d{2}T/);
+
+    // 2. HTTP-date without a server Date header (computed against client clock).
+    await submitCode("attempt-http-date-client-clock", "throttled");
+    await expect(waitNotice).toContainText(/\b10 minutes\b/i);
+
+    // 3. Non-minute-aligned delta-seconds rounds up cleanly.
+    await submitCode("attempt-1795", "throttled");
+    await expect(waitNotice).toContainText(/\b30 minutes\b/i);
+    await expect(waitNotice).not.toContainText(/1795/);
+
+    // 4. Multi-unit duration (1 hour and 30 minutes).
+    await submitCode("attempt-5400", "throttled");
+    await expect(waitNotice).toContainText(/\b1 hour\b/i);
+    await expect(waitNotice).toContainText(/\b30 minutes\b/i);
+
+    // 5-9. Missing, zero, negative, malformed, and past Retry-After fall back without invented durations or NaN.
+    for (const label of ["missing", "zero", "negative", "invalid", "past-http-date"]) {
+      await submitCode(`attempt-${label}`, "throttled");
+      await expect(waitNotice).toContainText(/try again/i);
+      await expect(waitNotice).not.toContainText(/could not sign in|invalid or expired/i);
+      await expect(waitNotice).not.toContainText(/\b\d+\s+(second|minute|hour|day)/i);
+      await expect(waitNotice).not.toContainText(/NaN|-\d|\d{4}-\d{2}-\d{2}T/);
+    }
+
+    // 10. 401 stays distinct from throttling.
+    await submitCode("attempt-401", "error");
+    await expect(alert).toContainText(/invalid or expired/i);
+    await expect(alert).not.toContainText(/\b\d+\s+(second|minute|hour|day)|try again later/i);
+
+    // 11. 500 stays generic and distinct from throttling.
+    await submitCode("attempt-500", "error");
+    await expect(alert).toContainText(/could not sign in/i);
+    await expect(alert).not.toContainText(/\b\d+\s+(second|minute|hour|day)|try again later/i);
+
+    expect(index).toBe(responses.length);
+  });
+
+  test("parses and formats Retry-After boundary values without invalid or negative output", () => {
+    const now = Date.parse("2026-12-09T20:00:00Z");
+
+    expect(parseRetryAfterSeconds("1", now)).toBe(1);
+    expect(parseRetryAfterSeconds(" 60 ", now)).toBe(60);
+    expect(parseRetryAfterSeconds("900", now)).toBe(900);
+    expect(parseRetryAfterSeconds("Wed, 09 Dec 2026 20:05:00 GMT", now)).toBe(300);
+    expect(parseRetryAfterSeconds("Wed Dec  9 20:02:00 2026", now)).toBe(120);
+    expect(parseRetryAfterSeconds("Wed, 09 Dec 2026 20:15:00 GMT", now, "Wed, 09 Dec 2026 20:00:00 GMT")).toBe(900);
+
+    for (const invalid of [null, undefined, "", "   ", "0", "-5", "1.5", "60s", "abc 2030", "999999999999999999999", "Wed, 09 Dec 2026 19:59:59 GMT"]) {
+      expect(parseRetryAfterSeconds(invalid, now)).toBeNull();
+    }
+
+    expect(formatRetryWait(1)).toBe("1 second");
+    expect(formatRetryWait(59)).toBe("59 seconds");
+    expect(formatRetryWait(60)).toBe("1 minute");
+    expect(formatRetryWait(61)).toBe("2 minutes");
+    expect(formatRetryWait(3541)).toBe("1 hour");
+    expect(formatRetryWait(3660)).toBe("1 hour and 1 minute");
+    expect(formatRetryWait(86341)).toBe("1 day");
+    expect(formatRetryWait(90000)).toBe("1 day and 1 hour");
+    expect(formatRetryWait(0)).toBeNull();
+    expect(formatRetryWait(-10)).toBeNull();
+    expect(formatRetryWait(Number.NaN)).toBeNull();
   });
 });

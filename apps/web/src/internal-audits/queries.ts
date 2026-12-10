@@ -4,7 +4,6 @@ import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import type { ScopePage } from "../program-scope/transport";
 import { sessionScopeKey } from "../shared/access";
-import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import {
   readGovernanceCadence,
@@ -120,25 +119,15 @@ export function useGovernancePagedList<T extends { id: string }>({
   pageNumber,
   searchTerm,
   matches,
-  onAccessChange,
 }: {
   queryKey: QueryKey;
   readPage: (before: string | null, signal: AbortSignal) => Promise<GovernancePageResult<T>>;
   pageNumber: number;
   searchTerm: string;
   matches: (item: T, normalizedQuery: string) => boolean;
-  onAccessChange: (error?: ApiError) => void;
 }) {
   const keyHash = JSON.stringify(queryKey);
-  const onAccessChangeRef = useRef(onAccessChange);
-  onAccessChangeRef.current = onAccessChange;
   const [, setMetaVersion] = useState(0);
-
-  const handleAccessError = useCallback((failure: unknown) => {
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-      onAccessChangeRef.current(failure);
-    }
-  }, []);
 
   const read = useCallback(
     async (before: string | null, signal: AbortSignal): Promise<ScopePage<T>> => {
@@ -161,7 +150,7 @@ export function useGovernancePagedList<T extends { id: string }>({
     [keyHash, readPage],
   );
 
-  const records = usePagedRecordsQuery<T>(queryKey, read, handleAccessError);
+  const records = usePagedRecordsQuery<T>(queryKey, read);
   const loadedItems = records.page?.items ?? [];
   const nextBefore = records.page?.nextBefore ?? null;
   const meta = readCachedMeta(keyHash);
@@ -236,13 +225,11 @@ export function useGovernanceRevisionHistory<T extends { revision: number }>({
   readRevisions,
   totalCount,
   pageNumber,
-  onAccessChange,
 }: {
   queryKey: QueryKey;
   readRevisions: (before: string | null, signal: AbortSignal) => Promise<{ revisions: T[]; nextBefore: string | null }>;
   totalCount?: number;
   pageNumber: number;
-  onAccessChange: (error?: ApiError) => void;
 }) {
   const totalCountRef = useRef(totalCount);
   totalCountRef.current = totalCount;
@@ -261,7 +248,6 @@ export function useGovernanceRevisionHistory<T extends { revision: number }>({
     pageNumber,
     searchTerm: "",
     matches: matchAllRevisions,
-    onAccessChange,
   });
   return {
     ...list,
@@ -279,21 +265,13 @@ const emptySelectorPage = (): Promise<ScopePage<never>> => Promise.resolve({ ite
 export function useEveryGovernanceRecord<T extends { id: string }>(
   queryKey: QueryKey,
   list: (before: string | null, signal: AbortSignal) => Promise<ScopePage<T>>,
-  onAccessChange: (error?: ApiError) => void,
   enabled = true,
 ) {
-  const onAccessChangeRef = useRef(onAccessChange);
-  onAccessChangeRef.current = onAccessChange;
-  const handleAccessError = useCallback((failure: unknown) => {
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-      onAccessChangeRef.current(failure);
-    }
-  }, []);
   const read = useCallback(
     (before: string | null, signal: AbortSignal) => (enabled ? list(before, signal) : emptySelectorPage()),
     [enabled, list],
   );
-  const records = usePagedRecordsQuery<T>(enabled ? queryKey : DISABLED_SELECTOR_KEY, read, handleAccessError);
+  const records = usePagedRecordsQuery<T>(enabled ? queryKey : DISABLED_SELECTOR_KEY, read);
   const cursor = enabled ? (records.page?.nextBefore ?? null) : null;
   const { status, busy } = records;
   const loadRef = useRef(records.load);

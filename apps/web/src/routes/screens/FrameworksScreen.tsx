@@ -1,5 +1,10 @@
-import { useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import FrameworkPacks from "../../framework-packs/FrameworkPacks";
+import ImportPackDrawer from "../../framework-packs/ImportPackDrawer";
+import { packSearch } from "../../framework-packs/pack-display";
+import { ADD_STARTER_CONTROLS_BUTTON_ID, IMPORT_PACK_BUTTON_ID } from "../../framework-packs/PackImportAction";
+import { isScopeFailure } from "../../framework-packs/useFrameworkPacks";
+import { ApiError } from "../../shared/apiError";
 import StarterControlsDrawer from "../../starter-controls/StarterControlsDrawer";
 import { useStarterFlow } from "../../starter-controls/useStarterFlow";
 import { WorkspacePending } from "../../WorkspaceFeedback";
@@ -8,11 +13,68 @@ import OverviewFallback from "./OverviewFallback";
 
 export default function FrameworksScreen() {
   const { access, sessionKey, search, verifyingNavigation, overview, onNavigateSearch, onAccessChange } = useWorkspaceRoute();
-  const { starterRequest } = useShellActions();
+  const { packImportRequested, onPackImportHandled, starterRequested, onStarterHandled } = useShellActions();
   const isOperator = access?.role === "operator";
-  const starter = useStarterFlow({ isEnabled: isOperator, search, isVerifying: verifyingNavigation, request: starterRequest, onNavigateSearch });
+  const hasPack = new URLSearchParams(search).has("pack");
+  const [packImportOpen, setPackImportOpen] = useState(false);
+  const starterOpenedFromHeader = useRef(false);
+  const pendingFocus = useRef<"import" | "starter" | undefined>(undefined);
+  const handleStarterRequest = useCallback(() => {
+    onStarterHandled();
+    setPackImportOpen(false);
+    starterOpenedFromHeader.current = true;
+  }, [onStarterHandled]);
+  const starter = useStarterFlow({
+    isEnabled: isOperator,
+    search,
+    isVerifying: verifyingNavigation,
+    requested: starterRequested,
+    onRequestHandled: handleStarterRequest,
+    onNavigateSearch,
+  });
+  const { close: closeStarter } = starter;
   /** Counts the times the flow added controls, so the requirement view reads its counts again instead of showing what it had. */
   const [additions, setAdditions] = useState(0);
+
+  useEffect(() => {
+    if (!packImportRequested || verifyingNavigation) return;
+    onPackImportHandled();
+    if (isOperator && !hasPack) {
+      closeStarter();
+      starterOpenedFromHeader.current = false;
+      setPackImportOpen(true);
+    }
+  }, [packImportRequested, verifyingNavigation, onPackImportHandled, isOperator, hasPack, closeStarter]);
+
+  const prevSessionKey = useRef(sessionKey);
+  useEffect(() => {
+    if (prevSessionKey.current === sessionKey) return;
+    prevSessionKey.current = sessionKey;
+    setPackImportOpen(false);
+    closeStarter();
+    starterOpenedFromHeader.current = false;
+  }, [sessionKey, closeStarter]);
+
+  useEffect(() => {
+    if (hasPack) setPackImportOpen(false);
+  }, [hasPack]);
+
+  useLayoutEffect(() => {
+    if (pendingFocus.current === "import" && !packImportOpen) {
+      pendingFocus.current = undefined;
+      document.getElementById(IMPORT_PACK_BUTTON_ID)?.focus();
+    } else if (pendingFocus.current === "starter" && starter.openOn === undefined) {
+      pendingFocus.current = undefined;
+      document.getElementById(ADD_STARTER_CONTROLS_BUTTON_ID)?.focus();
+    }
+  }, [packImportOpen, starter.openOn]);
+
+  const onScopeFailure = useCallback((failure: unknown) => {
+    if (!isScopeFailure(failure)) return false;
+    onAccessChange(failure instanceof ApiError ? failure : undefined);
+    return true;
+  }, [onAccessChange]);
+
   if (!isOperator) return <OverviewFallback overview={overview} />;
   return verifyingNavigation ? (
     <WorkspacePending view="frameworks" />
@@ -20,9 +82,30 @@ export default function FrameworksScreen() {
     <>
       <FrameworkPacks key={sessionKey} access={access} search={search} additions={additions} onNavigateSearch={onNavigateSearch}
         onAccessChange={onAccessChange} onAddStarter={starter.open} />
-      <StarterControlsDrawer key={sessionKey} access={access} search={search} openOn={starter.openOn}
-        onClose={({ created }) => { starter.close(); if (created) setAdditions((count) => count + 1); }}
-        onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+      {packImportOpen && (
+        <ImportPackDrawer key={sessionKey} access={access} isOpen
+          onClose={() => {
+            pendingFocus.current = "import";
+            setPackImportOpen(false);
+          }}
+          onImported={(pack) => {
+            setPackImportOpen(false);
+            onNavigateSearch(packSearch(pack));
+          }}
+          onScopeFailure={onScopeFailure} />
+      )}
+      {starter.openOn !== undefined && (
+        <StarterControlsDrawer key={sessionKey} access={access} search={search} openOn={starter.openOn}
+          onClose={({ created }) => {
+            if (starterOpenedFromHeader.current) {
+              starterOpenedFromHeader.current = false;
+              pendingFocus.current = "starter";
+            }
+            starter.close();
+            if (created) setAdditions((count) => count + 1);
+          }}
+          onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+      )}
     </>
   );
 }

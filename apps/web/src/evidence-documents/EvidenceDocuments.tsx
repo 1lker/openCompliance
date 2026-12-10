@@ -26,8 +26,6 @@ import { classificationLabels, type Classification, type DocumentVersion, type E
 import { useDocumentUploadRequests, useReportDocumentStorage, useReportDocumentUnavailable } from "./uploadRequests";
 import { useEvidenceDocuments } from "./useEvidenceDocuments";
 
-const DOCUMENTS_DESCRIPTION = "Documents your team stored or referenced as evidence.";
-
 function DocumentTitleLink({ document, selectedId }: { document: EvidenceDocument; selectedId: string | null }) {
   return (
     <Link
@@ -208,6 +206,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         {value.documents.length === 0 ? (
           <EmptyState
             title="No documents match"
+            description="Change or clear the search and filters to see more documents."
             headingLevel={2}
             isCompact
             actions={<Button label="Clear filters" variant="secondary" onClick={() => vm.setFilters({ search: "", classification: null })} />}
@@ -277,7 +276,6 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   return (
     <Page
       type="register"
-      description={DOCUMENTS_DESCRIPTION}
       tabs={<EvidenceSections current="documents" hasDivider={false} />}
       notice={notice}
       overlays={overlays}

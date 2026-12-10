@@ -34,6 +34,11 @@ type NotSetUpProps = {
    * product guidance on what the server administrator does.
    */
   onSetupCheckAdvice?: string;
+  /**
+   * Shown to an operator instead of the Setup check sentence and link when this capability is not
+   * listed on Setup check, naming where the server administrator sets it up.
+   */
+  operatorAdvice?: string;
 } & (
   | {
     /** The capability as a person names it: `Document storage`, `Follow-up drafting`. */
@@ -63,20 +68,23 @@ export function NotSetUp({
   headingLevel,
   labelledBy,
   onSetupCheckAdvice,
+  operatorAdvice,
 }: NotSetUpProps) {
   const nameId = useId();
   const externalHeadingId = labelledBy || undefined;
   const isDemoWorkspace = access?.workspaceId === "demo";
   const canOpenSetupCheck = access !== undefined && !isRoleRestricted(access, "setup-check");
   const onSetupCheck = isOnSetupCheck();
-  const offerSetupCheck = canOpenSetupCheck && !onSetupCheck;
+  const offerSetupCheck = canOpenSetupCheck && !onSetupCheck && operatorAdvice === undefined;
   const advice = isDemoWorkspace
     ? DEMO_ADVICE
     : !canOpenSetupCheck
       ? MEMBER_ADVICE
-      : onSetupCheck
-        ? (onSetupCheckAdvice ?? OPERATOR_ON_SETUP_CHECK_ADVICE)
-        : OPERATOR_ADVICE;
+      : operatorAdvice !== undefined
+        ? operatorAdvice
+        : onSetupCheck
+          ? (onSetupCheckAdvice ?? OPERATOR_ON_SETUP_CHECK_ADVICE)
+          : OPERATOR_ADVICE;
   return (
     <VStack gap={2} role="group" aria-labelledby={externalHeadingId ?? nameId}>
       <HStack gap={2} vAlign="center" wrap="wrap">
