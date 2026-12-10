@@ -220,7 +220,7 @@ test.describe("statuses", () => {
     "lifecycle-stored_file-reference_only": "plain",
     "lifecycle-exception-pending": "progress",
     "lifecycle-exception-rejected": "plain",
-    "lifecycle-delivery-failed": "failure",
+    "lifecycle-datadog_archive-failing": "failure",
     "lifecycle-test-disabled": "plain",
     "time-0": "attention",
     "time-1": "plain",
