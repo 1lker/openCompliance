@@ -90,7 +90,7 @@ export function watchDialogClose(dialog: HTMLDialogElement, onClosed: () => void
 
   const cleanup = () => {
     dialog.removeEventListener("close", check);
-    dialog.removeEventListener("toggle", onToggle);
+    dialog.removeEventListener("toggle", check);
     attrObserver?.disconnect();
     parentObserver?.disconnect();
     attrObserver = null;
@@ -110,14 +110,6 @@ export function watchDialogClose(dialog: HTMLDialogElement, onClosed: () => void
     }
   };
 
-  const onToggle = (event: Event) => {
-    if ("newState" in event && (event as Event & { newState?: string }).newState === "closed") {
-      finish();
-    } else {
-      check();
-    }
-  };
-
   if (!isDialogElementOpen(dialog)) {
     queueMicrotask(finish);
     return () => {
@@ -126,7 +118,7 @@ export function watchDialogClose(dialog: HTMLDialogElement, onClosed: () => void
   }
 
   dialog.addEventListener("close", check);
-  dialog.addEventListener("toggle", onToggle);
+  dialog.addEventListener("toggle", check);
 
   if (typeof MutationObserver !== "undefined") {
     attrObserver = new MutationObserver(check);

@@ -5,6 +5,7 @@ import {
 } from "./support/auditTeamMocks";
 import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType } from "./support/engagementAssurance";
+import { notifications } from "./support/toast";
 import { viewPaths } from "../src/routes/paths";
 
 /** The fill of a button, which tells a primary action from a destructive one without reading its label. */
@@ -171,7 +172,7 @@ test("a reviewer with no display name reads Name not set in the team, its menu, 
   await option.click();
   await invite.getByRole("button", { name: "Invite reviewer" }).click();
   await expect(invite).toHaveCount(0);
-  await expect(page.getByText(`Name not set (${unassigned}) is on the audit team.`)).toBeVisible();
+  await expect(notifications(page).getByText(`Name not set (${unassigned}) is on the audit team.`)).toBeVisible();
 
   await page.goto("/?view=engagements");
   await page.getByRole("button", { name: "New engagement" }).click();

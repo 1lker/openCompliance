@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { parseCssDurationMs, prefersReducedMotion } from "./OverlayPresence";
+import { isDialogElementOpen, parseCssDurationMs, prefersReducedMotion } from "./OverlayPresence";
 
 export const DIALOG_CLOSING_ATTR = "data-oc-dialog-closing";
 const DIALOG_EXIT_ANIMATION = "oc-dialog-exit";
@@ -180,9 +180,17 @@ export function useDialogExitTransition(
         finish();
       }
     };
-    const handleClose = () => finish();
+    const handleClose = () => {
+      if (!isDialogElementOpen(dialog)) {
+        finish();
+      }
+    };
     const handleToggle = (event: Event) => {
-      if ("newState" in event && (event as Event & { newState?: string }).newState === "closed") {
+      if (
+        "newState" in event
+        && (event as Event & { newState?: string }).newState === "closed"
+        && !isDialogElementOpen(dialog)
+      ) {
         finish();
       }
     };
