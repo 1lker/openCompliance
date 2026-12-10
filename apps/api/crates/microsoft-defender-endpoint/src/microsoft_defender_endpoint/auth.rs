@@ -18,6 +18,7 @@ use base64::{
 };
 use chrono::{Duration as ChronoDuration, Utc};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
+use open_compliance_connectors::http::retry_after_header;
 use open_compliance_google_workspace::BACKOFF_DOUBLINGS;
 use reqwest::{StatusCode, header};
 use serde::{Deserialize, Serialize};
@@ -26,16 +27,14 @@ use tokio::time::Instant;
 use url::Url;
 use utoipa::ToSchema;
 
-use super::client::retry_after;
-
 /// The Microsoft Entra ID sign-in origin of the public cloud.
 pub const LOGIN_ORIGIN: &str = "https://login.microsoftonline.com";
 /// The OAuth 2.0 scope for WindowsDefenderATP application permissions
 /// (`Machine.Read.All`, `Vulnerability.Read.All`).
-pub const DEFENDER_SCOPE: &str = "https://api.securitycenter.microsoft.com/.default";
+pub(crate) const DEFENDER_SCOPE: &str = "https://api.securitycenter.microsoft.com/.default";
 /// The OAuth 2.0 scope for Microsoft Graph Security application permissions
 /// (`SecurityAlert.Read.All`, `SecurityIncident.Read.All`, optional `ThreatHunting.Read.All`).
-pub const GRAPH_SCOPE: &str = "https://graph.microsoft.com/.default";
+pub(crate) const GRAPH_SCOPE: &str = "https://graph.microsoft.com/.default";
 const ASSERTION_TYPE: &str = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 /// Lifetime of a signed client assertion: the ten minutes MSAL gives the assertions it signs.
 const ASSERTION_LIFETIME_MINUTES: i64 = 10;
@@ -342,12 +341,8 @@ async fn post_client_credentials(
             if retries > BACKOFF_DOUBLINGS {
                 return Err(AuthError::RateLimited);
             }
-            let named = response
-                .headers()
-                .get(header::RETRY_AFTER)
-                .and_then(|value| value.to_str().ok())
-                .and_then(|value| retry_after(value, Utc::now()))
-                .filter(|wait| !wait.is_zero());
+            let named =
+                retry_after_header(response.headers(), Utc::now()).filter(|wait| !wait.is_zero());
             let wait = named.unwrap_or_else(|| backoff_unit * 2u32.pow(retries));
             if wait >= deadline.saturating_duration_since(Instant::now()) {
                 return Err(AuthError::RateLimited);
@@ -374,7 +369,7 @@ async fn post_client_credentials(
 
 /// Acquires a fresh bearer token scoped to `scope` (for example [`DEFENDER_SCOPE`] or
 /// [`GRAPH_SCOPE`]).
-pub async fn acquire_token_for_scope(
+pub(crate) async fn acquire_token_for_scope(
     client: &reqwest::Client,
     login_origin: &Url,
     tenant_id: &str,

@@ -12,22 +12,20 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 pub(crate) use self::access_rules::TRACKED_WEAKENING_PAIRS;
-#[allow(unused_imports)]
+#[cfg(test)]
 pub(crate) use self::catalog::{
     BACKUP_PITR_AND_RETENTION, BACKUP_RESTORE_TESTED, CLOUD_BACKUPS_ENABLED,
     CLUSTER_HARDENING_PROCESS_ARGS, CLUSTER_TERMINATION_PROTECTION, CMK_ENCRYPTION_AT_REST,
-    CMK_PRIVATE_NETWORKING, COLLECTOR_VERSION, CONTROL_PLANE_EVENTS_NO_UNREMEDIATED_WEAKENING,
-    DATABASE_USERS_AUTH_METHOD, DATABASE_USERS_LEAST_PRIVILEGE,
-    DEFAULT_ABSOLUTE_SESSION_TIMEOUT_SECONDS, DEFAULT_MIN_ALLOWED_CIDR_PREFIX_LENGTH,
-    DEFAULT_MINIMUM_TLS_PROTOCOL, GROUP_BACKUP_MANAGER, GROUP_BACKUP_MANAGER_LABEL,
-    GROUP_READ_ONLY, INACTIVE_USERS_AND_STALE_INVITES, IP_ACCESS_LIST_NO_WILDCARD, LEAVERS_REMOVED,
-    ORG_API_ACCESS_LIST_REQUIRED, ORG_MEMBER, ORG_MFA_REQUIRED, ORG_OWNERS_BOUNDED, ORG_READ_ONLY,
-    ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS, ORG_USERS_ALLOWED_DOMAINS, PRIVATE_CONNECTIVITY,
-    PROJECT_AI_AND_DATA_EXPLORER_SETTINGS, RESOURCE_POLICY_COMPLIANCE, SCOPE_PURPOSES,
-    SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED, SERVICE_ACCOUNT_SECRET_HYGIENE, SOURCE,
+    CMK_PRIVATE_NETWORKING, CONTROL_PLANE_EVENTS_NO_UNREMEDIATED_WEAKENING,
+    DATABASE_USERS_AUTH_METHOD, DATABASE_USERS_LEAST_PRIVILEGE, INACTIVE_USERS_AND_STALE_INVITES,
+    IP_ACCESS_LIST_NO_WILDCARD, LEAVERS_REMOVED, ORG_API_ACCESS_LIST_REQUIRED, ORG_MFA_REQUIRED,
+    ORG_OWNERS_BOUNDED, ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS, ORG_USERS_ALLOWED_DOMAINS,
+    PRIVATE_CONNECTIVITY, PROJECT_AI_AND_DATA_EXPLORER_SETTINGS, RESOURCE_POLICY_COMPLIANCE,
+    SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED, SERVICE_ACCOUNT_SECRET_HYGIENE,
     SUPPORTED_MONGODB_VERSION, TLS_MIN_VERSION_AND_CIPHERS,
 };
 pub use self::catalog::{CATALOG, RULES, TARGET_DEFAULT, V1_RULES};
+pub(crate) use self::catalog::{COLLECTOR_VERSION, SCOPE_PURPOSES};
 use crate::{
     ErrorCode,
     connector_contract::{
@@ -1412,7 +1410,7 @@ impl Inputs {
     }
 }
 
-/// Standing of one terminated person evaluated by [`LEAVERS_REMOVED`].
+/// Standing of one terminated person evaluated by [`catalog::LEAVERS_REMOVED`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LeaverStanding {
     NoAccount,
@@ -2062,7 +2060,7 @@ impl Facts {
         };
         let label = non_empty(label.into(), "Observation");
         let detail = non_empty(detail.into(), "Observed during MongoDB Atlas collection.");
-        let source = non_empty(source.into(), SOURCE);
+        let source = non_empty(source.into(), catalog::SOURCE);
         self.items.push((
             kind,
             Observation {
@@ -2081,7 +2079,7 @@ impl Facts {
                 "summary",
                 "Summary",
                 "Evaluation completed with no additional observations.",
-                SOURCE,
+                catalog::SOURCE,
             );
         }
         self.items

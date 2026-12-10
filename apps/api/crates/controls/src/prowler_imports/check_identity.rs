@@ -4,7 +4,7 @@
 //! so the canonical check document and SHA-256 `check_id` (`prowler-<64-hex>`) match exactly.
 
 use chrono::{DateTime, Utc};
-use sha2::{Digest, Sha256};
+use open_compliance_core::canonical_json::sha256_hex;
 
 use super::{
     catalog,
@@ -24,17 +24,17 @@ use crate::{
 };
 
 /// Prefix for every Prowler-imported IAN-82 check identifier (`prowler-<64-hex>`).
-pub const PROWLER_CHECK_PREFIX: &str = "prowler";
+pub(crate) const PROWLER_CHECK_PREFIX: &str = "prowler";
 
 /// Maximum Unicode character length for unmapped `prowler.<check_id>` rule IDs so
 /// `rule_version = "{rule_id}@1"` never exceeds the 128-character schema limit.
-pub const MAX_UNMAPPED_RULE_ID_CHARS: usize = 126;
+pub(crate) const MAX_UNMAPPED_RULE_ID_CHARS: usize = 126;
 
 /// Maximum Unicode character length for `connector_check_records.target_id`.
-pub const MAX_TARGET_ID_CHARS: usize = 256;
+pub(crate) const MAX_TARGET_ID_CHARS: usize = 256;
 
 /// Maximum Unicode character length for `connector_check_records.target_name`.
-pub const MAX_TARGET_NAME_CHARS: usize = 256;
+pub(crate) const MAX_TARGET_NAME_CHARS: usize = 256;
 
 const RULE_ID_HASH_HEX_LEN: usize = 16;
 const TARGET_ID_HASH_HEX_LEN: usize = 32;
@@ -65,7 +65,7 @@ pub struct FindingIdentityInput<'a> {
 /// Mapped checks use their exact shipped AWS catalog rule ID and version; unmapped or custom
 /// checks use `prowler.<prowler_check_id>` bounded strictly to `<= 126` characters so
 /// `{rule_id}@1` is always `<= 128` characters.
-pub fn bounded_rule_identity(prowler_check_id: &str) -> (String, String) {
+pub(crate) fn bounded_rule_identity(prowler_check_id: &str) -> (String, String) {
     if let Some(entry) = catalog::find_check(prowler_check_id)
         && let (Some(rule_id), Some(rule_version)) =
             (entry.catalog_rule_id, entry.catalog_rule_version)
@@ -81,7 +81,7 @@ pub fn bounded_rule_identity(prowler_check_id: &str) -> (String, String) {
 /// Computes the stable, bounded IAN-82 target identifier (`<= 256` characters) for a Prowler
 /// check and resource. Remains stable across scans so approved IAN-101 exceptions automatically
 /// cover recurring failures, while staying disjoint from native AWS connector targets.
-pub fn bounded_target_id(
+pub(crate) fn bounded_target_id(
     account_id: &str,
     region: &str,
     prowler_check_id: &str,
@@ -92,7 +92,7 @@ pub fn bounded_target_id(
 }
 
 /// Computes the bounded display name (`<= 256` characters) for a Prowler finding target.
-pub fn bounded_target_name(
+pub(crate) fn bounded_target_name(
     account_id: &str,
     region: &str,
     service: &str,
@@ -103,7 +103,7 @@ pub fn bounded_target_name(
 }
 
 /// Builds the deterministic [`ImportedCheckResult`] for one Prowler finding.
-pub fn build_check_result(input: &FindingIdentityInput<'_>) -> ImportedCheckResult {
+pub(crate) fn build_check_result(input: &FindingIdentityInput<'_>) -> ImportedCheckResult {
     build_check_result_with_rule_override(input, None)
 }
 
@@ -252,7 +252,7 @@ pub fn check_id_for_finding(input: &FindingIdentityInput<'_>) -> Result<String, 
 
 /// Convenience wrapper building an [`ImportedCheckResult`] directly from a [`ParsedReport`]
 /// and one of its [`ParsedFinding`] entries.
-pub fn build_check_result_for_parsed(
+pub(crate) fn build_check_result_for_parsed(
     report: &ParsedReport,
     finding: &ParsedFinding,
 ) -> ImportedCheckResult {
@@ -335,7 +335,7 @@ fn bound_with_sha256(raw: &str, max_chars: usize, hash_hex_len: usize) -> String
     if raw.chars().count() <= max_chars {
         return raw.to_owned();
     }
-    let digest = format!("{:x}", Sha256::digest(raw.as_bytes()));
+    let digest = sha256_hex(raw.as_bytes());
     let suffix = &digest[..hash_hex_len];
     let prefix_len = max_chars - hash_hex_len - 1;
     let prefix: String = raw.chars().take(prefix_len).collect();

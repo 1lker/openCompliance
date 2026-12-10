@@ -4,6 +4,7 @@
 //! offline replay receipts, and scheduled collection. It uses `core` and `connectors` only.
 
 pub mod jumpcloud_connector;
+mod routes;
 
 use open_compliance_connectors::{
     connector_contract, connector_inventory, device_roster, hr_roster, test_settings,
@@ -12,3 +13,5 @@ use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, installation_identity,
     oidc_provider, people, server_secret, valid_id,
 };
+
+pub use routes::routes;

@@ -10,6 +10,7 @@ pub mod handoff_package;
 pub mod incidents;
 pub mod platform_migration;
 pub mod processing_activities;
+mod routes;
 pub mod trust_center;
 pub mod vendors;
 
@@ -26,3 +27,5 @@ use open_compliance_github::{github_repositories, github_routes, github_store};
 use open_compliance_github_client::{github_approval, github_source, github_transport};
 use open_compliance_identity::members;
 use open_compliance_remediation::remediation_tasks;
+
+pub use routes::routes;

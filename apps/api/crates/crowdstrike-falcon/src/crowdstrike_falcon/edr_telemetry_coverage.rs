@@ -19,13 +19,14 @@ use super::roster_join::{self, MatchCandidate, NormalizedComputer};
 use super::rule_support;
 use super::rules::{
     COLLECTOR_VERSION, HOSTS_SCOPE, Host, Inputs, MAX_CLOCK_SKEW, MatchedBy, Outcome, SOURCE,
-    SourceError, coverage_reason, latest_by_id, rebuilt_coverage, source_error_detail, when,
+    SourceError, coverage_reason, latest_by_id, rebuilt_coverage, source_error_detail,
 };
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        format_when,
         portable::{Judge, Judged},
     },
     device_roster::{self, Platform},
@@ -1203,7 +1204,7 @@ fn host_observation(host: &HostResult, observed_at: DateTime<Utc>) -> Observatio
             host.reduced_functionality_mode
                 .as_deref()
                 .unwrap_or("unknown"),
-            when(host.last_seen),
+            format_when(host.last_seen, "never"),
             host.status.as_deref().unwrap_or("unknown"),
             format_list(&host.groups),
             format_list(&host.tags),

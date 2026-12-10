@@ -17,9 +17,11 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        format_when,
         health::{HealthChange, HealthState},
         leavers::{normalize_email, source_name as hr_source_name},
         portable::{self, Judge, Judged},
+        rebuilt_coverage,
     },
     hr_roster,
     test_settings::{
@@ -29,7 +31,7 @@ use crate::{
 };
 
 /// Narrowest KnowBe4 permission required for training completion evidence (read-only Reporting API).
-pub const REPORTING_API_PERMISSION: &str = "KnowBe4 Reporting API (read-only)";
+pub(crate) const REPORTING_API_PERMISSION: &str = "KnowBe4 Reporting API (read-only)";
 /// Every permission the connector reads with; read-only only.
 pub const SCOPES: [&str; 1] = [REPORTING_API_PERMISSION];
 
@@ -39,9 +41,9 @@ pub const SOURCE: &str = "KnowBe4 Reporting API";
 pub const COLLECTOR_VERSION: &str = "knowbe4-collector@1";
 
 /// Research parameter names reported in `missing_parameters` and observations.
-pub const TRAINING_WINDOW_DAYS_PARAMETER: &str = "trainingWindowDays";
-pub const ONBOARDING_GRACE_DAYS_PARAMETER: &str = "onboardingGraceDays";
-pub const EXCLUDED_EMAILS_PARAMETER: &str = "excludedEmails";
+pub(crate) const TRAINING_WINDOW_DAYS_PARAMETER: &str = "trainingWindowDays";
+pub(crate) const ONBOARDING_GRACE_DAYS_PARAMETER: &str = "onboardingGraceDays";
+pub(crate) const EXCLUDED_EMAILS_PARAMETER: &str = "excludedEmails";
 
 pub const RULE: RuleIdentity = RuleIdentity {
     id: RULE_ID,
@@ -68,7 +70,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
 };
 
 /// Validates a work email address for [`EXCLUDED_EMAILS`].
-pub fn valid_work_email(value: &str) -> bool {
+pub(crate) fn valid_work_email(value: &str) -> bool {
     let trimmed = value.trim();
     if trimmed.len() < 3 || trimmed.len() > 254 {
         return false;
@@ -1743,23 +1745,6 @@ fn blocking_setting_keys(missing_parameters: &[String]) -> Vec<&'static str> {
         .collect()
 }
 
-fn rebuilt_coverage(assessment: &Assessment) -> Coverage {
-    let observed_any = assessment.coverage == CoverageState::Partial;
-    assessment
-        .coverage_reasons
-        .iter()
-        .fold(Coverage::complete(), |coverage, reason| {
-            coverage.and(observed_any, *reason)
-        })
-}
-
-fn when(value: Option<DateTime<Utc>>) -> String {
-    value.map_or_else(
-        || "none".to_owned(),
-        |value| value.format("%-d %b %Y, %H:%M UTC").to_string(),
-    )
-}
-
 fn day(value: Option<NaiveDate>) -> String {
     value.map_or_else(
         || "none".to_owned(),
@@ -1786,8 +1771,8 @@ fn person_observation(
         Some(rep) => format!(
             "enrolment {} (enrolled {}, started {})",
             rep.enrollment_id,
-            when(rep.enrollment_date),
-            when(rep.start_date),
+            format_when(rep.enrollment_date, "none"),
+            format_when(rep.start_date, "none"),
         ),
         None => "enrolment none".to_owned(),
     };
@@ -1800,7 +1785,7 @@ fn person_observation(
             person.campaign_name.as_deref().unwrap_or("none"),
             person.module_name.as_deref().unwrap_or("none"),
             person.enrollment_status.as_deref().unwrap_or("none"),
-            when(person.latest_completion_at),
+            format_when(person.latest_completion_at, "none"),
             person.enrollment_count,
             person.reason,
         ),
@@ -2117,7 +2102,7 @@ pub fn result(
                     started_at,
                     finished_at,
                 },
-                coverage: rebuilt_coverage(assessment),
+                coverage: rebuilt_coverage(assessment.coverage, &assessment.coverage_reasons),
             },
             assessment.outcome.contract(),
             observations,

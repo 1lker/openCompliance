@@ -33,7 +33,7 @@ use crate::{
 };
 
 /// Each Jamf Pro API role privilege the connector requires and why, as the setup document lists.
-pub const PRIVILEGE_PURPOSES: [(&str, &str); 1] = [(
+pub(crate) const PRIVILEGE_PURPOSES: [(&str, &str); 1] = [(
     rules::READ_COMPUTERS_PRIVILEGE,
     "Read managed Mac inventory (general management and report date, boot partition FileVault state, computer group memberships, serial number, assigned user email, and installed applications) via GET /api/v4/computers-inventory.",
 )];

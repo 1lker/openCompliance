@@ -18,13 +18,14 @@ use super::rule_support::{self, checked_inc};
 use super::rules::{
     ASSETS_SCOPE, COLLECTOR_VERSION, DiscoverHost, Inputs, MAX_CLOCK_SKEW, NETWORK_SCANNING_SCOPE,
     NetworkScan, NetworkScanRun, Outcome, SOURCE, SourceError, coverage_reason, latest_by_id,
-    rebuilt_coverage, source_error_detail, when,
+    rebuilt_coverage, source_error_detail,
 };
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        format_when,
         portable::{Judge, Judged},
     },
     test_settings::{
@@ -1109,8 +1110,8 @@ fn scan_observation(scan: &NetworkScanResult, observed_at: DateTime<Utc>) -> Obs
             scan.scan_type.as_deref().unwrap_or("unknown"),
             scan.frequency.as_deref().unwrap_or("unknown"),
             scan.latest_run_status.as_deref().unwrap_or("none"),
-            when(scan.latest_run_timestamp),
-            when(scan.latest_completed_at),
+            format_when(scan.latest_run_timestamp, "never"),
+            format_when(scan.latest_completed_at, "never"),
             scan.reason,
         ),
         source: format!("{SOURCE}, network scan {}", scan.id),
@@ -1159,7 +1160,7 @@ pub fn result(
             } else {
                 String::new()
             },
-            when(assessment.newest_last_seen_timestamp),
+            format_when(assessment.newest_last_seen_timestamp, "never"),
             assessment.fresh_hosts,
             assessment.fresh_sensor_discovered_hosts,
         );

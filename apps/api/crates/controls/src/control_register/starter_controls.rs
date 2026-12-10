@@ -1,8 +1,8 @@
 //! Starting a program from the starter control library or an imported control list.
 
 use chrono::{Months, NaiveDate};
+use open_compliance_core::canonical_json::sha256_hex;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
@@ -126,20 +126,14 @@ async fn require_owner(
 
 /// Serializes adoptions and imports within one workspace without blocking other writers.
 async fn lock_workspace(connection: &mut PgConnection, member: &Member) -> Result<(), AppError> {
-    sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR NO KEY UPDATE")
-        .bind(&member.workspace_id)
-        .execute(connection)
+    access::lock_workspace(connection, &member.workspace_id)
         .await
-        .map_err(errors::database_unavailable)?;
-    Ok(())
+        .map_err(errors::database_unavailable)
 }
 
 fn request_digest(value: &impl Serialize) -> String {
     let canonical = serde_json::to_vec(value).unwrap_or_default();
-    Sha256::digest(canonical)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    sha256_hex(&canonical)
 }
 
 /// Records a new control at revision 1 with its activity event. The control reviews itself every

@@ -13,7 +13,8 @@
 
 use std::{collections::BTreeSet, fmt, time::Duration};
 
-use chrono::{DateTime, Datelike, Duration as ChronoDuration, NaiveDateTime, Utc};
+use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use open_compliance_connectors::http::retry_after_header;
 use reqwest::{Client, Method, StatusCode, header, redirect::Policy};
 use serde::{
     Deserialize, Deserializer, Serialize,
@@ -199,36 +200,6 @@ impl From<SourceError> for Refusal {
             timed_out: false,
         }
     }
-}
-
-/// How long a `Retry-After` header asks to wait: delay-seconds, or an HTTP-date as RFC 9110
-/// defines it (IMF-fixdate, or the obsolete RFC 850 and asctime forms recipients must accept).
-/// A date already past yields `Duration::ZERO`. `None` when the header is absent or unreadable.
-/// Matches sibling `apps/api/crates/hr/src/rippling/client.rs::retry_after`.
-fn retry_after(headers: &header::HeaderMap, now: DateTime<Utc>) -> Option<Duration> {
-    let value = headers.get(header::RETRY_AFTER)?.to_str().ok()?.trim();
-    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return value.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
-fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    // RFC 850 names a two-digit year: one that would be more than 50 years in the future is
-    // the most recent past year with the same last two digits.
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
-    if year > now.year() + 50 {
-        year -= 100;
-    }
-    at.with_year(year).map(|at| at.and_utc())
 }
 
 /// Resolves a JumpCloud record's `_id` / `id` pair: accepts either field alone or both when
@@ -583,7 +554,7 @@ fn classify_status(status: StatusCode, headers: &header::HeaderMap) -> Refusal {
         StatusCode::NOT_FOUND => Refusal::from(SourceError::NotFound),
         StatusCode::TOO_MANY_REQUESTS => Refusal {
             error: SourceError::RateLimited,
-            retry_after: retry_after(headers, Utc::now()),
+            retry_after: retry_after_header(headers, Utc::now()),
             timed_out: false,
         },
         _ => Refusal::from(SourceError::Unavailable),

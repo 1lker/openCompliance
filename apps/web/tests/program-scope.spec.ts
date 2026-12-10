@@ -875,7 +875,7 @@ test("retire dialog exposes an open-requests heading and Cancel closes without r
   expect(retirePosts).toBe(0);
 });
 
-test("assigning a scope entry searches past the first page on the server and keeps the choice across filters", { tag: "@matrix" }, async ({ page }) => {
+test("assigning a scope entry searches past the first page on the server and keeps the choice across filters", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   await mockControlRecord(page);
   await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));

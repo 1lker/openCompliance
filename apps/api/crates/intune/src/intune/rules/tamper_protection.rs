@@ -21,15 +21,17 @@ use super::{
     INCLUDED_OWNER_TYPES_RESEARCH_NAME, MAX_DAYS_SINCE_LAST_SYNC,
     MAX_DAYS_SINCE_LAST_SYNC_RESEARCH_NAME, Outcome, SOURCE, checked_increment,
     defender::DefenderStanding, fit_check_result, is_within_window, missing_parameter_observation,
-    normalized_ids, protection_state_error_observation, rebuilt_coverage,
-    scoped_protection_state_errors, source_error_observation, when,
+    normalized_ids, protection_state_error_observation, scoped_protection_state_errors,
+    source_error_observation,
 };
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        format_when,
         portable::{Judge, Judged},
+        rebuilt_coverage,
     },
     intune::{
         collect::{ManagedDevice, Snapshot, SourceError, WindowsProtectionState},
@@ -335,7 +337,7 @@ fn evaluate_device(
             format!(
                 "Windows device '{label}' ({}) lastSyncDateTime ({}) is outside the {days}-day operator window.",
                 device.id,
-                when(Some(synced))
+                format_when(Some(synced), "never")
             ),
         );
     }
@@ -392,7 +394,7 @@ fn evaluate_device(
             format!(
                 "Windows device '{label}' ({}) windowsProtectionState lastReportedDateTime ({}) is outside the {days}-day operator window.",
                 device.id,
-                when(Some(reported))
+                format_when(Some(reported), "never")
             ),
         );
     }
@@ -829,8 +831,8 @@ fn device_observation(
             device.device_name.as_deref().unwrap_or("unknown"),
             device.serial_number.as_deref().unwrap_or("unknown"),
             device.os_version.as_deref().unwrap_or("unknown"),
-            when(device.last_sync_date_time),
-            when(device.last_reported_date_time),
+            format_when(device.last_sync_date_time, "never"),
+            format_when(device.last_reported_date_time, "never"),
             bool_str(device.tamper_protection_enabled),
             device.reason,
         ),

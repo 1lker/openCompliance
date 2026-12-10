@@ -1,0 +1,420 @@
+use std::collections::BTreeMap;
+
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
+use utoipa::ToSchema;
+
+use super::{ReviewState, reviews, tiering};
+use crate::{
+    AppError, ErrorCode,
+    access::Member,
+    errors::{self, conflict},
+    people::{NamesPeople, PersonRef},
+};
+
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, sqlx::Type, ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "vendor_data_shared", rename_all = "snake_case")]
+pub(crate) enum DataShared {
+    None,
+    Internal,
+    Personal,
+    SpecialCategory,
+}
+
+impl DataShared {
+    pub(super) fn personal(self) -> bool {
+        matches!(self, Self::Personal | Self::SpecialCategory)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "vendor_processing_role", rename_all = "snake_case")]
+pub(crate) enum ProcessingRole {
+    None,
+    Processor,
+    Subprocessor,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "vendor_status", rename_all = "snake_case")]
+pub(crate) enum VendorStatus {
+    Proposed,
+    Approved,
+    InUse,
+    Ended,
+}
+
+impl VendorStatus {
+    /// Approved or in use: the states with a review schedule and the data processing agreement
+    /// rule.
+    pub(super) fn scheduled(self) -> bool {
+        matches!(self, Self::Approved | Self::InUse)
+    }
+
+    pub(super) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Proposed => "proposed",
+            Self::Approved => "approved",
+            Self::InUse => "in_use",
+            Self::Ended => "ended",
+        }
+    }
+
+    pub(super) fn parse(value: &str) -> Option<Self> {
+        match value {
+            "proposed" => Some(Self::Proposed),
+            "approved" => Some(Self::Approved),
+            "in_use" => Some(Self::InUse),
+            "ended" => Some(Self::Ended),
+            _ => None,
+        }
+    }
+}
+
+/// Ordered from least to most critical.
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, sqlx::Type, ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "vendor_tier", rename_all = "snake_case")]
+pub enum Tier {
+    Low,
+    Medium,
+    High,
+}
+
+impl Tier {
+    pub(super) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+        }
+    }
+
+    pub(super) fn parse(value: &str) -> Option<Self> {
+        match value {
+            "low" => Some(Self::Low),
+            "medium" => Some(Self::Medium),
+            "high" => Some(Self::High),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "vendor_change", rename_all = "snake_case")]
+pub(crate) enum VendorChange {
+    Created,
+    Edited,
+    Tiered,
+    Approved,
+    InUse,
+    Reviewed,
+    Ended,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "vendor_data_disposition", rename_all = "snake_case")]
+pub(crate) enum DataDisposition {
+    Returned,
+    Deleted,
+}
+
+/// What a review can examine.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ExaminedKind {
+    Report,
+    Questionnaire,
+    Certificate,
+}
+
+/// The state of the certificate from the latest review that recorded one.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum CertificateState {
+    NoCertificate,
+    Valid,
+    Expiring,
+    Expired,
+}
+
+impl TryFrom<String> for CertificateState {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "no_certificate" => Ok(Self::NoCertificate),
+            "valid" => Ok(Self::Valid),
+            "expiring" => Ok(Self::Expiring),
+            "expired" => Ok(Self::Expired),
+            _ => Err("unknown certificate state"),
+        }
+    }
+}
+
+/// The stored columns of one vendor revision.
+#[derive(Clone, FromRow)]
+pub(super) struct Draft {
+    pub(super) name: String,
+    pub(super) service: String,
+    pub(super) owner_member_id: String,
+    pub(super) data_shared: DataShared,
+    pub(super) processing_role: ProcessingRole,
+    pub(super) country: String,
+    pub(super) contract_reference: Option<String>,
+    pub(super) contract_signed_on: Option<NaiveDate>,
+    pub(super) dpa_reference: Option<String>,
+    pub(super) dpa_signed_on: Option<NaiveDate>,
+    pub(super) status: VendorStatus,
+    pub(super) tier: Option<Tier>,
+    #[sqlx(json(nullable))]
+    pub(super) tier_answers: Option<BTreeMap<String, String>>,
+    pub(super) tier_assessed_on: Option<NaiveDate>,
+    pub(super) last_reviewed_on: Option<NaiveDate>,
+    pub(super) next_review_on: Option<NaiveDate>,
+    pub(super) approved_by_member_id: Option<String>,
+    pub(super) approved_on: Option<NaiveDate>,
+    pub(super) approval_conditions: Option<String>,
+    pub(super) dpa_exemption_reason: Option<String>,
+    pub(super) ended_on: Option<NaiveDate>,
+    pub(super) data_disposition: Option<DataDisposition>,
+    pub(super) disposition_confirmation: Option<String>,
+    pub(super) legal_entity: Option<String>,
+    pub(super) website: Option<String>,
+    pub(super) trust_page_url: Option<String>,
+    pub(super) security_page_url: Option<String>,
+    pub(super) dpa_url: Option<String>,
+    pub(super) subprocessors_url: Option<String>,
+}
+
+impl Draft {
+    /// Applies the documented tiering rule, the review schedule and the approval rule to the
+    /// revision about to be saved over `before` (None when creating). A change of data shared
+    /// that changes the tier is a new tier assessment on `today`.
+    ///
+    /// Review dates start at approval. Approval sets the next review to the tier's interval after
+    /// the later of the approval date and the last review; a later review moves it the same way;
+    /// a tier change after approval moves it to the interval after `today`; any other change
+    /// keeps it. A proposed or ended vendor has no next review.
+    pub(super) fn settle(
+        mut self,
+        before: Option<&Draft>,
+        today: NaiveDate,
+    ) -> Result<Self, AppError> {
+        let rule = tiering::rule()?;
+        if let Some(answers) = &self.tier_answers
+            && let Some(tier) = rule.tier(self.data_shared, answers)
+            && self.tier != Some(tier)
+        {
+            self.tier = Some(tier);
+            self.tier_assessed_on = Some(today);
+        }
+        self.next_review_on = match (self.status.scheduled(), self.tier) {
+            (true, Some(tier)) => match before.filter(|before| before.status.scheduled()) {
+                Some(before) if before.tier != self.tier => rule.next_review(tier, today),
+                Some(before) if before.last_reviewed_on == self.last_reviewed_on => {
+                    before.next_review_on
+                }
+                _ => self
+                    .approved_on
+                    .max(self.last_reviewed_on)
+                    .and_then(|from| rule.next_review(tier, from)),
+            },
+            _ => None,
+        };
+        if self.status.scheduled()
+            && self.data_shared.personal()
+            && self.dpa_reference.is_none()
+            && self.dpa_exemption_reason.is_none()
+        {
+            return Err(errors::invalid_code(ErrorCode::DpaReferenceRequired));
+        }
+        Ok(self)
+    }
+
+    pub(super) fn require_open(&self) -> Result<(), AppError> {
+        if self.status == VendorStatus::Ended {
+            return Err(conflict(ErrorCode::VendorEnded));
+        }
+        Ok(())
+    }
+}
+
+pub(super) const DRAFT_COLUMNS: &str =
+    "name,service,owner_member_id,data_shared,processing_role,country,
+    contract_reference,contract_signed_on,dpa_reference,dpa_signed_on,status,tier,tier_answers,
+    tier_assessed_on,last_reviewed_on,next_review_on,approved_by_member_id,approved_on,
+    approval_conditions,dpa_exemption_reason,ended_on,data_disposition,disposition_confirmation,
+    legal_entity,website,trust_page_url,security_page_url,dpa_url,subprocessors_url";
+
+#[derive(Deserialize, FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Vendor {
+    pub(super) id: String,
+    pub(super) revision: i32,
+    /// What the latest revision changed.
+    change: VendorChange,
+    name: String,
+    service: String,
+    owner_member_id: String,
+    /// The owner by display name.
+    #[sqlx(json)]
+    owner: PersonRef,
+    data_shared: DataShared,
+    processing_role: ProcessingRole,
+    country: String,
+    #[schema(required = true)]
+    contract_reference: Option<String>,
+    #[schema(required = true)]
+    contract_signed_on: Option<NaiveDate>,
+    #[schema(required = true)]
+    dpa_reference: Option<String>,
+    #[schema(required = true)]
+    dpa_signed_on: Option<NaiveDate>,
+    status: VendorStatus,
+    #[schema(required = true)]
+    tier: Option<Tier>,
+    /// Answers to the tier questions by question ID.
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    tier_answers: Option<BTreeMap<String, String>>,
+    #[schema(required = true)]
+    tier_assessed_on: Option<NaiveDate>,
+    #[schema(required = true)]
+    last_reviewed_on: Option<NaiveDate>,
+    #[schema(required = true)]
+    next_review_on: Option<NaiveDate>,
+    #[sqlx(try_from = "String")]
+    review_state: ReviewState,
+    #[schema(required = true)]
+    approved_by_member_id: Option<String>,
+    /// The approver by display name.
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    approved_by: Option<PersonRef>,
+    #[schema(required = true)]
+    approved_on: Option<NaiveDate>,
+    #[schema(required = true)]
+    approval_conditions: Option<String>,
+    /// Why a vendor receiving personal data was approved without a data processing agreement.
+    #[schema(required = true)]
+    dpa_exemption_reason: Option<String>,
+    #[schema(required = true)]
+    ended_on: Option<NaiveDate>,
+    #[schema(required = true)]
+    data_disposition: Option<DataDisposition>,
+    #[schema(required = true)]
+    disposition_confirmation: Option<String>,
+    /// The legal entity the organisation contracts with.
+    #[schema(required = true)]
+    legal_entity: Option<String>,
+    #[schema(required = true)]
+    website: Option<String>,
+    #[schema(required = true)]
+    trust_page_url: Option<String>,
+    #[schema(required = true)]
+    security_page_url: Option<String>,
+    /// Where the vendor publishes its data processing agreement.
+    #[schema(required = true)]
+    dpa_url: Option<String>,
+    #[schema(required = true)]
+    subprocessors_url: Option<String>,
+    /// The starter catalog vendor ID this record was created from, if any.
+    #[schema(required = true)]
+    catalog_vendor_id: Option<String>,
+    /// Certificate from the latest review that recorded one.
+    #[schema(required = true)]
+    certificate_name: Option<String>,
+    #[schema(required = true)]
+    certificate_expires_on: Option<NaiveDate>,
+    #[sqlx(try_from = "String")]
+    certificate_state: CertificateState,
+    revised_by_member_id: String,
+    /// The member who recorded this revision, by display name.
+    #[sqlx(json)]
+    revised_by: PersonRef,
+    revised_at: DateTime<Utc>,
+    created_by_member_id: String,
+    created_at: DateTime<Utc>,
+}
+
+impl NamesPeople for Vendor {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        let mut people = vec![&mut self.owner, &mut self.revised_by];
+        people.extend(self.approved_by.as_mut());
+        people
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct VendorResponse {
+    pub(super) access: Member,
+    pub(super) vendor: Vendor,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VendorPage {
+    pub(super) access: Member,
+    pub(super) tiering: tiering::Tiering,
+    pub(super) vendors: Vec<Vendor>,
+    /// Vendors matching the view, search and filters across all pages.
+    pub(super) total: i64,
+    #[schema(required = true)]
+    pub(super) next_before: Option<String>,
+    /// Every member who owns a vendor in this view, for the owner filter.
+    pub(super) owners: Vec<PersonRef>,
+}
+
+impl NamesPeople for VendorPage {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        self.vendors
+            .iter_mut()
+            .flat_map(NamesPeople::people)
+            .chain(self.owners.iter_mut())
+            .collect()
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VendorDetail {
+    pub(super) access: Member,
+    pub(super) tiering: tiering::Tiering,
+    pub(super) vendor: Vendor,
+    /// Up to 30 reviews, newest first.
+    pub(super) reviews: Vec<reviews::VendorReview>,
+    /// Up to 30 revisions, newest first.
+    pub(super) revisions: Vec<Vendor>,
+    /// Pass to `GET /api/vendors/{id}/revisions` for older revisions; null when there are none.
+    #[schema(required = true)]
+    pub(super) revisions_next_before: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VendorRevisionPage {
+    pub(super) access: Member,
+    pub(super) revisions: Vec<Vendor>,
+    #[schema(required = true)]
+    pub(super) next_before: Option<String>,
+}
+
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum VendorView {
+    #[default]
+    All,
+    /// Vendors marked as subprocessors that are in use.
+    Subprocessors,
+}

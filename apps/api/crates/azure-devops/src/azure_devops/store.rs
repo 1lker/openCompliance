@@ -574,7 +574,7 @@ pub struct NotCoveredRepository {
 }
 
 /// Computes the "not covered" list matching GitHub's repository coverage pattern.
-pub fn not_covered_repositories(repos: &[StoredRepository]) -> Vec<NotCoveredRepository> {
+pub(crate) fn not_covered_repositories(repos: &[StoredRepository]) -> Vec<NotCoveredRepository> {
     let mut out = Vec::new();
     for repo in repos {
         let mut reasons = Vec::new();
@@ -619,7 +619,7 @@ pub fn not_covered_repositories(repos: &[StoredRepository]) -> Vec<NotCoveredRep
 
 /// Builds the compact judged repository coverage snapshot and named observation details for
 /// `ado-in-scope-repositories-covered`.
-pub fn repo_coverage_judged(
+pub(crate) fn repo_coverage_judged(
     repos: &[StoredRepository],
     listing_complete: bool,
 ) -> (JudgedRepoCoverage, RepoCoverageDetails) {
@@ -953,7 +953,7 @@ pub(crate) async fn save_open_emergency_pr(
     Ok(())
 }
 
-pub async fn delete_open_emergency_pr(
+pub(crate) async fn delete_open_emergency_pr(
     conn: &mut PgConnection,
     workspace: &str,
     repository_id: &str,

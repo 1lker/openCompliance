@@ -7,12 +7,12 @@ use std::{
 };
 
 use chrono::{Datelike, NaiveDate};
+use open_compliance_core::canonical_json::sha256_hex;
 use serde::{
     Deserialize, Serialize,
     de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor},
 };
 use serde_json::{Map, Value};
-use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 /// The format version of a pack read from CSV, which holds only identifiers, titles and parents.
@@ -969,10 +969,7 @@ pub(crate) fn validate(
 /// regardless of formatting or source format.
 fn digest(file: &PackFile) -> String {
     let canonical = serde_json::to_vec(file).unwrap_or_default();
-    Sha256::digest(canonical)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    sha256_hex(&canonical)
 }
 
 pub(crate) fn text(value: &str, maximum: usize) -> Option<String> {

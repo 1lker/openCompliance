@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use chrono::NaiveDate;
+use open_compliance_core::canonical_json::sha256_hex;
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
@@ -224,7 +224,7 @@ pub(crate) fn compute_content_digest(
     };
     let bytes = serde_json::to_vec(&payload)
         .map_err(|_| AppError::internal(ErrorCode::ApplicabilityStatementUnavailable))?;
-    Ok(format!("{:x}", Sha256::digest(&bytes)))
+    Ok(sha256_hex(&bytes))
 }
 
 pub(crate) async fn record_event(

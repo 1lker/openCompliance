@@ -7,6 +7,7 @@
 use std::{collections::BTreeSet, fmt, path::Path, time::Duration};
 
 use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
+use open_compliance_connectors::http::retry_after_header;
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde_json::{Map, Value};
@@ -24,7 +25,7 @@ pub const API_VERSION: &str = "2026-01-01";
 pub const MAX_PAGES: usize = 1_000;
 /// Minimum spacing between consecutive page requests derived from Deel's published organization
 /// rate limit of 5 requests/second (`https://developer.deel.com/api/stable/rate-limits.md`).
-pub const REQUEST_SPACING: Duration = Duration::from_millis(200);
+pub(crate) const REQUEST_SPACING: Duration = Duration::from_millis(200);
 /// Largest IEEE 754 `f64` integer with exact integer representation (`2^53`).
 const MAX_EXACT_FLOAT_INT: f64 = 9_007_199_254_740_992.0;
 
@@ -663,11 +664,7 @@ impl Deel {
                     }
                     // Deel does not return rate-limit headers on 429; honor a valid non-zero
                     // Retry-After if present, otherwise wait exponential backoff.
-                    let wait = response
-                        .headers()
-                        .get(header::RETRY_AFTER)
-                        .and_then(|value| value.to_str().ok())
-                        .and_then(|raw| crate::rippling::client::retry_after(raw, Utc::now()))
+                    let wait = retry_after_header(response.headers(), Utc::now())
                         .filter(|delay| !delay.is_zero())
                         .unwrap_or_else(|| self.backoff_unit * 2u32.pow(retries));
                     if wait >= deadline.saturating_duration_since(Instant::now()) {

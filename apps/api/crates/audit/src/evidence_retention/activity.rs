@@ -10,24 +10,24 @@ use sqlx::PgConnection;
 
 use super::types::EvidenceRetentionClass;
 
-pub const EVENT_RETENTION_RULE_UPDATED: &str = "retention_rule_updated";
-pub const EVENT_RETENTION_RUN_COMPLETED: &str = "retention_run_completed";
-pub const EVENT_LEGAL_HOLD_PLACED: &str = "legal_hold_placed";
-pub const EVENT_LEGAL_HOLD_RELEASED: &str = "legal_hold_released";
-pub const EVENT_EVIDENCE_REDACTED: &str = "evidence_redacted";
-pub const EVENT_AUDIT_EXPORT_RESTRICTION_UPDATED: &str = "audit_export_restriction_updated";
-pub const EVENT_AUDIT_RECORD_WITHDRAWN: &str = "audit_record_withdrawn";
-pub const EVENT_AUDIT_RECORD_ACCESS_DENIED: &str = "audit_record_access_denied";
-pub const EVENT_DSR_ERASURE_EXECUTED: &str = "dsr_erasure_executed";
+pub(crate) const EVENT_RETENTION_RULE_UPDATED: &str = "retention_rule_updated";
+pub(crate) const EVENT_RETENTION_RUN_COMPLETED: &str = "retention_run_completed";
+pub(crate) const EVENT_LEGAL_HOLD_PLACED: &str = "legal_hold_placed";
+pub(crate) const EVENT_LEGAL_HOLD_RELEASED: &str = "legal_hold_released";
+pub(crate) const EVENT_EVIDENCE_REDACTED: &str = "evidence_redacted";
+pub(crate) const EVENT_AUDIT_EXPORT_RESTRICTION_UPDATED: &str = "audit_export_restriction_updated";
+pub(crate) const EVENT_AUDIT_RECORD_WITHDRAWN: &str = "audit_record_withdrawn";
+pub(crate) const EVENT_AUDIT_RECORD_ACCESS_DENIED: &str = "audit_record_access_denied";
+pub(crate) const EVENT_DSR_ERASURE_EXECUTED: &str = "dsr_erasure_executed";
 
-pub const TARGET_DOCUMENT_VERSION: &str = "document_version";
-pub const TARGET_CHECK_RECEIPT: &str = "check_receipt";
-pub const TARGET_EXTERNAL_REPORT: &str = "external_report";
-pub const TARGET_RETENTION_RULE: &str = "retention_rule";
-pub const TARGET_RETENTION_RUN: &str = "retention_run";
-pub const TARGET_LEGAL_HOLD: &str = "legal_hold";
-pub const TARGET_ENGAGEMENT: &str = "engagement";
-pub const TARGET_DSR_ERASURE: &str = "dsr_erasure";
+pub(crate) const TARGET_DOCUMENT_VERSION: &str = "document_version";
+pub(crate) const TARGET_CHECK_RECEIPT: &str = "check_receipt";
+pub(crate) const TARGET_EXTERNAL_REPORT: &str = "external_report";
+pub(crate) const TARGET_RETENTION_RULE: &str = "retention_rule";
+pub(crate) const TARGET_RETENTION_RUN: &str = "retention_run";
+pub(crate) const TARGET_LEGAL_HOLD: &str = "legal_hold";
+pub(crate) const TARGET_ENGAGEMENT: &str = "engagement";
+pub(crate) const TARGET_DSR_ERASURE: &str = "dsr_erasure";
 
 /// Input for recording one lifecycle Activity event atomically inside a mutating DB transaction.
 pub struct LifecycleEvent<'a> {
