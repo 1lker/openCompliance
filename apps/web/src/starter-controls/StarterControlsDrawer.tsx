@@ -4,7 +4,6 @@ import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList"
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { Heading } from "@astryxdesign/core/Heading";
-import { ListItem } from "@astryxdesign/core/List";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Step, Stepper } from "@astryxdesign/core/Stepper";
@@ -24,7 +23,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
-import { Actions, ContentStack, InlineRow, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, DividerRows, InlineRow, ItemLines, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -572,12 +571,18 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         <Banner status="error" role="alert"
           title={`${problems.length} ${problems.length === 1 ? "problem" : "problems"} found. Nothing was imported.`}
           collapsible={false}>
-          <Rows aria-label="Problems">
-            {problems.map((problem, index) => (
-              <ListItem key={index} label={listProblemText[problem.code]}
-                description={[problemPlace(problem), problem.identifier ?? ""].filter(Boolean).join(" · ")} />
-            ))}
-          </Rows>
+          <DividerRows kind="log" aria-label="Problems">
+            {problems.map((problem, index) => {
+              const place = [problemPlace(problem), problem.identifier ?? ""].filter(Boolean).join(" · ");
+              return (
+                <ItemLines
+                  key={index}
+                  lead={<Text>{listProblemText[problem.code]}</Text>}
+                  supporting={place || undefined}
+                />
+              );
+            })}
+          </DividerRows>
         </Banner>
       )}
     </ContentStack>
