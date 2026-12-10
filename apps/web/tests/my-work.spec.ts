@@ -53,6 +53,7 @@ const actions: Record<WorkKind, WorkAction> = {
   connector_attention: "open_connection",
   risk_acceptance_decision: "decide_risk_acceptance",
   risk_acceptance_review: "review_risk_acceptance",
+  risk_owner_acceptance: "accept_residual_risk",
   management_review: "open_management_review",
   internal_audit: "open_internal_audit",
   corrective_action: "open_corrective_action",
@@ -594,7 +595,7 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Pa
   await expect(rowLink(page, linearRow, "Linear", "Open connection")).toHaveAttribute("href", "/linear");
 });
 
-test("lists a risk acceptance waiting on an approver and one due for review, each opening the risk register", async ({ page }) => {
+test("lists risk acceptance decisions, owner residual acceptances, and acceptance reviews with direct risk links", async ({ page }) => {
   await routeSession(page, operator, async () => ({
     status: 200,
     json: {
@@ -603,20 +604,39 @@ test("lists a risk acceptance waiting on an approver and one due for review, eac
           kind: "risk_acceptance_review", id: "29", parentId: "5", revision: 2, title: "Legacy settlement batch cannot be signed",
           dueOn: "2026-11-30",
         })]),
-        waiting: group([item({
-          kind: "risk_acceptance_decision", id: "31", parentId: "6", revision: 4, title: "Shared cloud console logging gap",
-          waitingSince: "2026-12-01",
-        })]),
+        waiting: group([
+          item({
+            kind: "risk_acceptance_decision", id: "31", parentId: "6", revision: 4, title: "Shared cloud console logging gap",
+            waitingSince: "2026-12-01",
+          }),
+          item({
+            kind: "risk_owner_acceptance", id: "33", revision: 2, title: "Unencrypted backup archive",
+            waitingSince: "2026-12-01",
+          }),
+        ]),
       }),
-      asked: [...askedOf.operator, "risk_acceptance_decision", "risk_acceptance_review"],
+      asked: [...askedOf.operator, "risk_acceptance_decision", "risk_acceptance_review", "risk_owner_acceptance"],
     },
   }));
   await page.goto("/?view=my-work");
 
-  const decision = page.getByRole("region", { name: "Waiting for you" }).getByRole("row").filter({ hasText: "Shared cloud console" });
+  const waiting = page.getByRole("region", { name: "Waiting for you" });
+  const decision = waiting.getByRole("row").filter({ hasText: "Shared cloud console" });
   await expect(decision.getByText("Risk acceptance", { exact: true })).toBeVisible();
   await expect(decision.getByText("Waiting since 1 Dec 2026")).toBeVisible();
-  await expect(decision.getByRole("link", { name: "Decide", exact: true })).toHaveAttribute("href", "/risk-register");
+  await expect(decision.getByRole("link", { name: "Decide", exact: true })).toHaveAttribute(
+    "href",
+    "/risk-register?risk=31&tab=acceptance",
+  );
+
+  const ownerAcceptance = waiting.getByRole("row").filter({ hasText: "Unencrypted backup archive" });
+  await expect(ownerAcceptance.getByText("Residual risk acceptance", { exact: true })).toBeVisible();
+  await expect(ownerAcceptance.getByText("Waiting since 1 Dec 2026")).toBeVisible();
+  await expect(ownerAcceptance.getByRole("link", { name: "Accept residual risk", exact: true })).toHaveAttribute(
+    "href",
+    "/risk-register?risk=33&tab=acceptance",
+  );
+
   const review = page.getByRole("region", { name: "Overdue" }).getByRole("row").filter({ hasText: "Legacy settlement batch" });
   await expect(review.getByText("Risk acceptance review", { exact: true })).toBeVisible();
   await expect(review.getByText(/^Overdue · due 30 Nov 2026/)).toBeVisible();
