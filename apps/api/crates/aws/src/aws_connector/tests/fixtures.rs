@@ -7,11 +7,12 @@ use chrono::{DateTime, TimeZone, Utc};
 use sha2::{Digest, Sha256};
 
 use super::{
-    ACCOUNT, AlarmMetricRef, Authorization, CloudWatchMetricAlarm, Ec2Instance, Fake,
-    GuardDutyAdditionalConfig, GuardDutyCoverageResource, GuardDutyDetector,
-    GuardDutyDetectorFeature, GuardDutyFinding, InspectorCoveredResource, LogGroup,
-    LogMetricFilter, LogSubscriptionFilter, MetricTransformation, Outcome, RuleIdentity,
-    SecurityAlternateContact, SecurityHubThreatFinding, collect, inline, principal, regions, rules,
+    ACCOUNT, AlarmMetricRef, Authorization, ClassicLoadBalancer, CloudWatchMetricAlarm,
+    Ec2Instance, ElbTarget, ElbV2LoadBalancer, ElbV2TargetGroup, Fake, GuardDutyAdditionalConfig,
+    GuardDutyCoverageResource, GuardDutyDetector, GuardDutyDetectorFeature, GuardDutyFinding,
+    InspectorCoveredResource, LogGroup, LogMetricFilter, LogSubscriptionFilter,
+    MetricTransformation, Outcome, RuleIdentity, SecurityAlternateContact,
+    SecurityHubThreatFinding, collect, inline, page, principal, regions, rules,
 };
 use crate::connector_contract::{CheckResult, portable};
 
@@ -104,7 +105,88 @@ pub(super) fn ec2_instance(
         id: id.to_owned(),
         running,
         public_ip,
+        private_ips: Vec::new(),
         is_windows,
+    }
+}
+
+pub(super) fn running_ec2_with_private_ips(
+    id: &str,
+    private_ips: &[&str],
+    is_windows: bool,
+) -> Ec2Instance {
+    Ec2Instance {
+        id: id.to_owned(),
+        running: true,
+        public_ip: false,
+        private_ips: private_ips.iter().map(|ip| (*ip).to_owned()).collect(),
+        is_windows,
+    }
+}
+
+pub(super) fn elb_v2_lb(
+    region: &str,
+    name: &str,
+    scheme: Option<&str>,
+    lb_type: Option<&str>,
+) -> ElbV2LoadBalancer {
+    let kind_seg = match lb_type {
+        Some("network") => "net",
+        Some("gateway") => "gwy",
+        _ => "app",
+    };
+    ElbV2LoadBalancer {
+        arn: format!(
+            "arn:aws:elasticloadbalancing:{region}:{ACCOUNT}:loadbalancer/{kind_seg}/{name}/1234567890abcdef"
+        ),
+        name: name.to_owned(),
+        scheme: scheme.map(str::to_owned),
+        lb_type: lb_type.map(str::to_owned),
+    }
+}
+
+pub(super) fn elb_v2_tg(region: &str, name: &str, target_type: Option<&str>) -> ElbV2TargetGroup {
+    ElbV2TargetGroup {
+        arn: format!(
+            "arn:aws:elasticloadbalancing:{region}:{ACCOUNT}:targetgroup/{name}/fedcba0987654321"
+        ),
+        target_type: target_type.map(str::to_owned),
+    }
+}
+
+pub(super) fn wire_elb_v2_targets(
+    fake: &mut Fake,
+    region: &str,
+    lb: ElbV2LoadBalancer,
+    tg: ElbV2TargetGroup,
+    target_ids: &[&str],
+) {
+    let lb_arn = lb.arn.clone();
+    let tg_arn = tg.arn.clone();
+    fake.elb_v2_load_balancers
+        .insert((region.to_owned(), None), page(vec![lb]));
+    fake.elb_v2_target_groups
+        .insert((region.to_owned(), lb_arn, None), page(vec![tg]));
+    fake.elb_v2_target_health.insert(
+        (region.to_owned(), tg_arn),
+        Ok(target_ids
+            .iter()
+            .map(|id| ElbTarget {
+                id: (*id).to_owned(),
+            })
+            .collect()),
+    );
+}
+
+pub(super) fn classic_lb(
+    name: &str,
+    scheme: Option<&str>,
+    instance_ids: &[&str],
+) -> ClassicLoadBalancer {
+    ClassicLoadBalancer {
+        name: name.to_owned(),
+        scheme: scheme.map(str::to_owned),
+        instance_ids: instance_ids.iter().map(|id| (*id).to_owned()).collect(),
     }
 }
 

@@ -4,13 +4,15 @@
 use chrono::Duration as ChronoDuration;
 
 use super::{
-    ACCOUNT, CallError, CoverageReason, CoverageState, EU, GuardDutyAdditionalConfig,
+    ACCOUNT, CallError, CoverageReason, CoverageState, EU, ElbTarget, GuardDutyAdditionalConfig,
     GuardDutyDetector, GuardDutyDetectorFeature, Outcome, Page, RuleIdentity, US, collect, details,
     eval_rule, eval_rule_in,
     fixtures::{
-        LINUX_INSTANCE_ID, WIN_INSTANCE_ID, ec2_instance, gd_cluster_coverage, gd_ec2_coverage,
+        LINUX_INSTANCE_ID, WIN_INSTANCE_ID, classic_lb, ec2_instance, elb_v2_lb, elb_v2_tg,
+        gd_cluster_coverage, gd_ec2_coverage,
         guardduty_detector_with_configs as detector_with_runtime_configs,
         guardduty_detector_with_features as detector_with_features, recorded_check,
+        running_ec2_with_private_ips, wire_elb_v2_targets,
     },
     healthy, page, regions, replay_eval, replay_eval_in, replayed, rules, settled_with,
 };
@@ -506,6 +508,12 @@ async fn guardduty_runtime_scopes_features_to_active_workloads_and_checks_eks_ec
             ec2_instance(WIN_INSTANCE_ID, true, false, true),
         ]),
     );
+    multi
+        .elb_v2_load_balancers
+        .insert((active_region.to_owned(), None), page(Vec::new()));
+    multi
+        .classic_load_balancers
+        .insert((active_region.to_owned(), None), page(Vec::new()));
     multi.detectors.insert(
         (active_region.to_owned(), None),
         page(vec![active_det.clone()]),
@@ -925,5 +933,244 @@ async fn guardduty_runtime_failing_receipt_never_leaks_injected_secrets_or_token
             .unwrap()
             .outcome,
         Outcome::Failed
+    );
+}
+
+#[tokio::test]
+async fn guardduty_runtime_classifies_alb_nlb_classic_and_internal_load_balancer_targets() {
+    let defaults = EssentialEightSettings::defaults();
+
+    // 1. Internet-facing ALB target (instance) promotes private WIN_INSTANCE_ID to ISM-1906.
+    let mut alb = healthy();
+    wire_elb_v2_targets(
+        &mut alb,
+        US,
+        elb_v2_lb(US, "public-alb", Some("internet-facing"), Some("application")),
+        elb_v2_tg(US, "web-tg", Some("instance")),
+        &[WIN_INSTANCE_ID],
+    );
+    let (eval, finished_at) = eval_rule(&alb, &defaults, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    let text = details(&eval);
+    assert!(
+        text.contains(&format!("{WIN_INSTANCE_ID} (internet-facing (ISM-1906))"))
+            && text.contains("running EC2: 2 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"),
+        "ALB target must classify WIN_INSTANCE_ID as ISM-1906: {text}"
+    );
+    assert_eq!(
+        replay_eval(&alb, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+
+    // 2. Internet-facing NLB target (IP target matching ENI private IP) promotes private EC2.
+    let mut nlb_ip = healthy();
+    wire_elb_v2_targets(
+        &mut nlb_ip,
+        US,
+        elb_v2_lb(US, "edge-nlb", Some("internet-facing"), Some("network")),
+        elb_v2_tg(US, "edge-ip-tg", Some("ip")),
+        &["10.0.1.20"],
+    );
+    let (eval, finished_at) = eval_rule(&nlb_ip, &defaults, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert!(
+        details(&eval).contains(&format!("{WIN_INSTANCE_ID} (internet-facing (ISM-1906))")),
+        "NLB IP target must classify WIN_INSTANCE_ID as ISM-1906: {}",
+        details(&eval)
+    );
+    assert_eq!(
+        replay_eval(&nlb_ip, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+
+    // 3. Internet-facing NLB -> internal ALB (TargetType=alb) transitive target promotes EC2.
+    let mut nlb_alb = healthy();
+    let edge_nlb = elb_v2_lb(US, "edge-nlb", Some("internet-facing"), Some("network"));
+    let int_alb = elb_v2_lb(US, "int-alb", Some("internal"), Some("application"));
+    let nlb_tg = elb_v2_tg(US, "nlb-alb-tg", Some("alb"));
+    let alb_tg = elb_v2_tg(US, "alb-inst-tg", Some("instance"));
+    nlb_alb.elb_v2_load_balancers.insert(
+        (US.to_owned(), None),
+        page(vec![edge_nlb.clone(), int_alb.clone()]),
+    );
+    nlb_alb
+        .elb_v2_target_groups
+        .insert((US.to_owned(), edge_nlb.arn, None), page(vec![nlb_tg.clone()]));
+    nlb_alb.elb_v2_target_health.insert(
+        (US.to_owned(), nlb_tg.arn),
+        Ok(vec![ElbTarget {
+            id: int_alb.arn.clone(),
+        }]),
+    );
+    nlb_alb
+        .elb_v2_target_groups
+        .insert((US.to_owned(), int_alb.arn, None), page(vec![alb_tg.clone()]));
+    nlb_alb.elb_v2_target_health.insert(
+        (US.to_owned(), alb_tg.arn),
+        Ok(vec![ElbTarget {
+            id: WIN_INSTANCE_ID.to_owned(),
+        }]),
+    );
+    let (eval, _) = eval_rule(&nlb_alb, &defaults, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert!(
+        details(&eval).contains(&format!("{WIN_INSTANCE_ID} (internet-facing (ISM-1906))")),
+        "NLB -> internal ALB transitive target must classify WIN_INSTANCE_ID as ISM-1906: {}",
+        details(&eval)
+    );
+
+    // 4. Internet-facing Classic Load Balancer promotes private EC2 (and tags failure as ISM-1906).
+    let mut classic = healthy();
+    classic.classic_load_balancers.insert(
+        (US.to_owned(), None),
+        page(vec![classic_lb(
+            "public-classic",
+            Some("internet-facing"),
+            &[WIN_INSTANCE_ID],
+        )]),
+    );
+    let us_det = format!("detector-{US}");
+    classic.guardduty_coverage.insert(
+        (US.to_owned(), us_det, None),
+        page(vec![gd_ec2_coverage(
+            LINUX_INSTANCE_ID,
+            "HEALTHY",
+            Some("1.9.0"),
+            None,
+            Some(classic.now_utc - ChronoDuration::hours(1)),
+        )]),
+    );
+    let (eval, finished_at) = eval_rule(&classic, &defaults, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Failed);
+    let text = details(&eval);
+    assert!(
+        text.contains(WIN_INSTANCE_ID)
+            && text.contains("internet-facing (ISM-1906)")
+            && text.contains("absent from GuardDuty ListCoverage"),
+        "uncovered Classic-LB target must be reported under ISM-1906: {text}"
+    );
+    assert_eq!(
+        replay_eval(&classic, RULE, eval, finished_at).unwrap(),
+        Outcome::Failed
+    );
+
+    // 5. Internal ALB, NLB, and Classic LB keep private-IP EC2 classified as ISM-1907.
+    let mut internal_only = healthy();
+    internal_only.ec2_instances.insert(
+        (US.to_owned(), None),
+        page(vec![running_ec2_with_private_ips(
+            WIN_INSTANCE_ID,
+            &["10.0.1.20"],
+            true,
+        )]),
+    );
+    internal_only.elb_v2_load_balancers.insert(
+        (US.to_owned(), None),
+        page(vec![
+            elb_v2_lb(US, "int-alb", Some("internal"), Some("application")),
+            elb_v2_lb(US, "int-nlb", Some("internal"), Some("network")),
+        ]),
+    );
+    internal_only.classic_load_balancers.insert(
+        (US.to_owned(), None),
+        page(vec![classic_lb(
+            "int-classic",
+            Some("internal"),
+            &[WIN_INSTANCE_ID],
+        )]),
+    );
+    let (eval, finished_at) = eval_rule(&internal_only, &defaults, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    let text = details(&eval);
+    assert!(
+        text.contains(&format!("{WIN_INSTANCE_ID} (non-internet-facing (ISM-1907))"))
+            && text.contains("running EC2: 0 internet-facing (ISM-1906), 1 non-internet-facing (ISM-1907)"),
+        "internal load balancers must keep private EC2 as ISM-1907: {text}"
+    );
+    assert_eq!(
+        replay_eval(&internal_only, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+}
+
+#[tokio::test]
+async fn guardduty_runtime_elb_read_failure_yields_insufficient_evidence_never_pass() {
+    let defaults = EssentialEightSettings::defaults();
+
+    // 1. ELBv2 DescribeLoadBalancers denied -> InsufficientEvidence, never Pass.
+    let mut denied = healthy();
+    denied
+        .elb_v2_load_balancers
+        .insert((US.to_owned(), None), Err(CallError::Denied));
+    assert_eq!(
+        settled_with(&denied, RULE, &defaults).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
+    );
+    let (eval, finished_at) = eval_rule(&denied, &defaults, RULE).await;
+    assert_eq!(
+        replay_eval(&denied, RULE, eval, finished_at).unwrap(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 2. Classic DescribeLoadBalancers throttled -> InsufficientEvidence (RateLimit).
+    let mut throttled = healthy();
+    throttled
+        .classic_load_balancers
+        .insert((US.to_owned(), None), Err(CallError::Throttled));
+    assert_eq!(
+        settled_with(&throttled, RULE, &defaults).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::RateLimit]
+        )
+    );
+
+    // 3. DescribeTargetHealth unavailable on an internet-facing ALB -> InsufficientEvidence.
+    let mut health_err = healthy();
+    let alb = elb_v2_lb(US, "public-alb", Some("internet-facing"), Some("application"));
+    let tg = elb_v2_tg(US, "web-tg", Some("instance"));
+    health_err
+        .elb_v2_load_balancers
+        .insert((US.to_owned(), None), page(vec![alb.clone()]));
+    health_err
+        .elb_v2_target_groups
+        .insert((US.to_owned(), alb.arn, None), page(vec![tg.clone()]));
+    health_err
+        .elb_v2_target_health
+        .insert((US.to_owned(), tg.arn), Err(CallError::Unavailable));
+    assert_eq!(
+        settled_with(&health_err, RULE, &defaults).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+
+    // 4. Truncated ELB pagination (page 2 fails) -> InsufficientEvidence.
+    let mut truncated = healthy();
+    truncated.elb_v2_load_balancers.insert(
+        (US.to_owned(), None),
+        Ok(Page {
+            items: Vec::new(),
+            next: Some("page-2".to_owned()),
+        }),
+    );
+    truncated.elb_v2_load_balancers.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        Err(CallError::Throttled),
+    );
+    assert_eq!(
+        settled_with(&truncated, RULE, &defaults).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::RateLimit]
+        )
     );
 }

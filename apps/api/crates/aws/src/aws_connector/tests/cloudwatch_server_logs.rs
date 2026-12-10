@@ -3,11 +3,13 @@
 
 use super::{
     ACCOUNT, AlarmMetricRef, CallError, CloudWatchMetricAlarm, CoverageReason, CoverageState, EU,
-    EssentialEightSettings, Fake, LogGroup, LogMetricFilter, LogSubscriptionFilter,
+    ElbTarget, EssentialEightSettings, Fake, LogGroup, LogMetricFilter, LogSubscriptionFilter,
     MetricTransformation, Outcome, Page, RuleIdentity, SERVER_LOG_GROUP, SsmAssociation, US,
     collect, details, eval_rule,
     fixtures::{
-        ec2_instance, log_metric_filter, metric_alarm, protected_log_group, subscription_filter,
+        WIN_INSTANCE_ID, classic_lb, ec2_instance, elb_v2_lb, elb_v2_tg, log_metric_filter,
+        metric_alarm, protected_log_group, running_ec2_with_private_ips, subscription_filter,
+        wire_elb_v2_targets,
     },
     healthy, page, regions, replay_eval, replayed, rules, settled_with,
 };
@@ -1427,5 +1429,297 @@ async fn failing_server_logs_receipt_never_leaks_injected_secrets_or_tokens() {
             .unwrap()
             .outcome,
         Outcome::Failed
+    );
+}
+
+#[tokio::test]
+async fn load_balancer_targets_classify_private_ec2_exposure_for_alb_nlb_classic_and_internal() {
+    let settings = siem_settings();
+
+    // 1. Internet-facing ALB (instance target): private-IP WIN_INSTANCE_ID becomes internet-facing.
+    let mut alb_instance = server_logs_healthy();
+    wire_elb_v2_targets(
+        &mut alb_instance,
+        US,
+        elb_v2_lb(US, "public-alb", Some("internet-facing"), Some("application")),
+        elb_v2_tg(US, "web-inst-tg", Some("instance")),
+        &[WIN_INSTANCE_ID],
+    );
+    let (eval, finished_at) = eval_rule(&alb_instance, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    let text = details(&eval);
+    assert!(
+        text.contains("2 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"),
+        "ALB instance target must promote private EC2 to ISM-1906: {text}"
+    );
+    assert_eq!(
+        replay_eval(&alb_instance, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+
+    // 2. Internet-facing ALB (IP target): private IP 10.0.1.20 on WIN_INSTANCE_ID matches.
+    let mut alb_ip = server_logs_healthy();
+    wire_elb_v2_targets(
+        &mut alb_ip,
+        US,
+        elb_v2_lb(US, "public-ip-alb", Some("internet-facing"), Some("application")),
+        elb_v2_tg(US, "web-ip-tg", Some("ip")),
+        &["10.0.1.20"],
+    );
+    let (eval, finished_at) = eval_rule(&alb_ip, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert!(
+        details(&eval)
+            .contains("2 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"),
+        "ALB IP target must promote private EC2 to ISM-1906: {}",
+        details(&eval)
+    );
+    assert_eq!(
+        replay_eval(&alb_ip, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+
+    // 3. Internet-facing NLB (direct instance target AND transitive TargetType=alb -> internal ALB).
+    let mut nlb_direct = server_logs_healthy();
+    wire_elb_v2_targets(
+        &mut nlb_direct,
+        US,
+        elb_v2_lb(US, "edge-nlb", Some("internet-facing"), Some("network")),
+        elb_v2_tg(US, "nlb-inst-tg", Some("instance")),
+        &[WIN_INSTANCE_ID],
+    );
+    let (eval, finished_at) = eval_rule(&nlb_direct, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert!(
+        details(&eval)
+            .contains("2 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"),
+        "NLB instance target must promote private EC2 to ISM-1906: {}",
+        details(&eval)
+    );
+    assert_eq!(
+        replay_eval(&nlb_direct, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+
+    let mut nlb_to_alb = server_logs_healthy();
+    let edge_nlb = elb_v2_lb(US, "edge-nlb", Some("internet-facing"), Some("network"));
+    let internal_alb = elb_v2_lb(US, "backend-alb", Some("internal"), Some("application"));
+    let nlb_tg = elb_v2_tg(US, "nlb-alb-tg", Some("alb"));
+    let alb_tg = elb_v2_tg(US, "alb-ip-tg", Some("ip"));
+    nlb_to_alb.ec2_instances.insert(
+        (US.to_owned(), None),
+        page(vec![running_ec2_with_private_ips(
+            WIN_INSTANCE_ID,
+            &["10.9.0.5"],
+            true,
+        )]),
+    );
+    nlb_to_alb.elb_v2_load_balancers.insert(
+        (US.to_owned(), None),
+        page(vec![edge_nlb.clone(), internal_alb.clone()]),
+    );
+    nlb_to_alb
+        .elb_v2_target_groups
+        .insert((US.to_owned(), edge_nlb.arn, None), page(vec![nlb_tg.clone()]));
+    nlb_to_alb.elb_v2_target_health.insert(
+        (US.to_owned(), nlb_tg.arn),
+        Ok(vec![ElbTarget {
+            id: internal_alb.arn.clone(),
+        }]),
+    );
+    nlb_to_alb.elb_v2_target_groups.insert(
+        (US.to_owned(), internal_alb.arn, None),
+        page(vec![alb_tg.clone()]),
+    );
+    nlb_to_alb.elb_v2_target_health.insert(
+        (US.to_owned(), alb_tg.arn),
+        Ok(vec![ElbTarget {
+            id: "10.9.0.5".to_owned(),
+        }]),
+    );
+    let (eval, finished_at) = eval_rule(&nlb_to_alb, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert!(
+        details(&eval)
+            .contains("1 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"),
+        "NLB -> internal ALB transitive target must promote private EC2 to ISM-1906: {}",
+        details(&eval)
+    );
+    assert_eq!(
+        replay_eval(&nlb_to_alb, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+
+    // 4. Internet-facing Classic Load Balancer target.
+    let mut classic = server_logs_healthy();
+    classic.classic_load_balancers.insert(
+        (US.to_owned(), None),
+        page(vec![classic_lb(
+            "legacy-public-elb",
+            Some("internet-facing"),
+            &[WIN_INSTANCE_ID],
+        )]),
+    );
+    let (eval, finished_at) = eval_rule(&classic, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert!(
+        details(&eval)
+            .contains("2 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"),
+        "Classic internet-facing LB target must promote private EC2 to ISM-1906: {}",
+        details(&eval)
+    );
+    assert_eq!(
+        replay_eval(&classic, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+
+    // 5. Internal ALB, NLB, and Classic LB keep private EC2 classified as non-internet-facing.
+    let mut internal_only = server_logs_healthy();
+    internal_only.ec2_instances.insert(
+        (US.to_owned(), None),
+        page(vec![running_ec2_with_private_ips(
+            WIN_INSTANCE_ID,
+            &["10.0.1.20"],
+            true,
+        )]),
+    );
+    internal_only.elb_v2_load_balancers.insert(
+        (US.to_owned(), None),
+        page(vec![
+            elb_v2_lb(US, "int-alb", Some("internal"), Some("application")),
+            elb_v2_lb(US, "int-nlb", Some("internal"), Some("network")),
+        ]),
+    );
+    internal_only.classic_load_balancers.insert(
+        (US.to_owned(), None),
+        page(vec![classic_lb(
+            "int-classic",
+            Some("internal"),
+            &[WIN_INSTANCE_ID],
+        )]),
+    );
+    let (eval, finished_at) = eval_rule(&internal_only, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert!(
+        details(&eval)
+            .contains("0 internet-facing (ISM-1906), 1 non-internet-facing (ISM-1907)"),
+        "internal load balancers must keep private EC2 non-internet-facing (ISM-1907): {}",
+        details(&eval)
+    );
+    assert_eq!(
+        replay_eval(&internal_only, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+}
+
+#[tokio::test]
+async fn load_balancer_read_failures_yield_insufficient_evidence_never_pass_and_replay() {
+    let settings = siem_settings();
+
+    // 1. ELBv2 DescribeLoadBalancers denied -> InsufficientEvidence (never Passed).
+    let mut v2_denied = server_logs_healthy();
+    v2_denied
+        .elb_v2_load_balancers
+        .insert((US.to_owned(), None), Err(CallError::Denied));
+    assert_eq!(
+        settled_with(&v2_denied, RULE, &settings).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
+    );
+    let (eval, finished_at) = eval_rule(&v2_denied, &settings, RULE).await;
+    assert_eq!(
+        replay_eval(&v2_denied, RULE, eval, finished_at).unwrap(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 2. ELBv2 DescribeTargetGroups denied on an internet-facing ALB -> InsufficientEvidence
+    //    (and gap observation strips account ID from LB ARN).
+    let mut tg_denied = server_logs_healthy();
+    let pub_alb = elb_v2_lb(US, "public-alb", Some("internet-facing"), Some("application"));
+    tg_denied
+        .elb_v2_load_balancers
+        .insert((US.to_owned(), None), page(vec![pub_alb.clone()]));
+    tg_denied
+        .elb_v2_target_groups
+        .insert((US.to_owned(), pub_alb.arn, None), Err(CallError::Denied));
+    let (eval, finished_at) = eval_rule(&tg_denied, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
+    let text = details(&eval);
+    assert!(
+        text.contains("DescribeTargetGroups for app/public-alb/1234567890abcdef")
+            && !text.contains(":loadbalancer/"),
+        "ELB gap must name DescribeTargetGroups with short LB suffix and no raw ARN: {text}"
+    );
+    assert_eq!(
+        replay_eval(&tg_denied, RULE, eval, finished_at).unwrap(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 3. ELBv2 DescribeTargetHealth throttled -> InsufficientEvidence (RateLimit).
+    let mut health_throttled = server_logs_healthy();
+    let pub_nlb = elb_v2_lb(US, "edge-nlb", Some("internet-facing"), Some("network"));
+    let tg = elb_v2_tg(US, "edge-tg", Some("instance"));
+    health_throttled
+        .elb_v2_load_balancers
+        .insert((US.to_owned(), None), page(vec![pub_nlb.clone()]));
+    health_throttled
+        .elb_v2_target_groups
+        .insert((US.to_owned(), pub_nlb.arn, None), page(vec![tg.clone()]));
+    health_throttled
+        .elb_v2_target_health
+        .insert((US.to_owned(), tg.arn), Err(CallError::Throttled));
+    assert_eq!(
+        settled_with(&health_throttled, RULE, &settings).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::RateLimit]
+        )
+    );
+
+    // 4. Classic DescribeLoadBalancers denied -> InsufficientEvidence.
+    let mut classic_denied = server_logs_healthy();
+    classic_denied
+        .classic_load_balancers
+        .insert((US.to_owned(), None), Err(CallError::Denied));
+    assert_eq!(
+        settled_with(&classic_denied, RULE, &settings).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
+    );
+
+    // 5. Omitted or unrecognized Scheme fails closed as InsufficientEvidence (never Pass).
+    let mut unknown_scheme = server_logs_healthy();
+    unknown_scheme.elb_v2_load_balancers.insert(
+        (US.to_owned(), None),
+        page(vec![elb_v2_lb(US, "mystery-alb", None, Some("application"))]),
+    );
+    let (eval, finished_at) = eval_rule(&unknown_scheme, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        replay_eval(&unknown_scheme, RULE, eval, finished_at).unwrap(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 6. Confirmed State::None with running EC2 and ELB read failure in ALL active Regions
+    //    yields InsufficientEvidence and replays cleanly (satisfying consistent() invariants).
+    let none_settings = EssentialEightSettings::defaults().with_no_server_log_groups();
+    let mut state_none_elb_err = server_logs_healthy();
+    for region in regions() {
+        state_none_elb_err
+            .elb_v2_load_balancers
+            .insert((region, None), Err(CallError::Denied));
+    }
+    let (eval, finished_at) = eval_rule(&state_none_elb_err, &none_settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        replay_eval(&state_none_elb_err, RULE, eval, finished_at).unwrap(),
+        Outcome::InsufficientEvidence
     );
 }

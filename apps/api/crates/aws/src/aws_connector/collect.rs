@@ -3,8 +3,9 @@
 //! pass.
 
 use std::{
-    collections::{BTreeMap, HashSet, btree_map::Entry},
+    collections::{BTreeMap, BTreeSet, HashSet, VecDeque, btree_map::Entry},
     future::Future,
+    net::IpAddr,
     time::Duration,
 };
 
@@ -13,6 +14,7 @@ use tokio::time::Instant;
 
 use super::{
     PasswordStandard, REPORT_BACKOFF_BASE, REPORT_BACKOFF_MAX,
+    essential_eight_constants::normalize_token,
     essential_eight_settings::{
         CW_APP_CONTROL_PARAMETER, CW_SECURITY_LOG_GROUP_PREFIXES, CloudTrailLogProtectionInputs,
         CloudWatchLogGroupProtectionInputs, EssentialEightSettings, JudgedPayload,
@@ -57,34 +59,310 @@ mod storage;
 pub(crate) use essential_eight::cloudwatch_app_control_log_groups;
 use iam::Authorizations;
 
+pub(crate) const ELB_V2_LOAD_BALANCERS_CALL: &str = "Elastic Load Balancing DescribeLoadBalancers";
+const ELB_V2_TARGET_GROUPS_CALL: &str = "Elastic Load Balancing DescribeTargetGroups";
+const ELB_V2_TARGET_HEALTH_CALL: &str = "Elastic Load Balancing DescribeTargetHealth";
+const ELB_CLASSIC_LOAD_BALANCERS_CALL: &str =
+    "Elastic Load Balancing Classic DescribeLoadBalancers";
+
 /// Exposure classification for a running EC2 server (`ISM-1906` internet-facing vs `ISM-1907`
-/// non-internet-facing), derived from `ec2:DescribeInstances` `public_ip`.
+/// non-internet-facing), derived from `ec2:DescribeInstances` public IP and internet-facing
+/// ALB, NLB, and Classic Load Balancer targets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Ec2Exposure {
     InternetFacing,
     NonInternetFacing,
 }
 
-/// Classifies one EC2 instance's exposure from `DescribeInstances`.
-pub(crate) fn classify_ec2_exposure(instance: &Ec2Instance) -> Ec2Exposure {
-    if instance.public_ip {
-        Ec2Exposure::InternetFacing
-    } else {
-        Ec2Exposure::NonInternetFacing
+/// Resolved internet-facing load balancer targets in one AWS Region.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RegionalInternetFacingTargets {
+    /// Normalized EC2 instance IDs registered behind an internet-facing ALB, NLB, or Classic LB.
+    pub(crate) instance_ids: BTreeSet<String>,
+    /// Canonical IP addresses registered behind an internet-facing ALB or NLB (`TargetType=ip`).
+    pub(crate) ip_addresses: BTreeSet<String>,
+}
+
+/// Result of reading load-balancer exposure for one AWS Region.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct RegionElbExposure {
+    pub(crate) targets: RegionalInternetFacingTargets,
+    pub(crate) gaps: Vec<Gap>,
+    pub(crate) unproven: Vec<String>,
+    pub(crate) read_any: bool,
+}
+
+impl RegionElbExposure {
+    pub(crate) fn is_complete(&self) -> bool {
+        self.gaps.is_empty() && self.unproven.is_empty()
     }
 }
 
+pub(crate) type RegionalElbExposure = BTreeMap<String, RegionElbExposure>;
+
+fn normalize_ip_key(raw: &str) -> String {
+    let trimmed = raw.trim();
+    match trimmed.parse::<IpAddr>() {
+        Ok(addr) => addr.to_string(),
+        Err(_) => normalize_token(trimmed),
+    }
+}
+
+/// Strips the account-bearing prefix from an Elastic Load Balancing ARN so gap and unproven
+/// observations record only the short resource suffix.
+fn short_elb_label(arn: &str) -> String {
+    let trimmed = arn.trim();
+    if let Some((_, rest)) = trimmed.split_once(":loadbalancer/") {
+        return rest.to_owned();
+    }
+    if let Some((_, rest)) = trimmed.split_once(":targetgroup/") {
+        return rest.to_owned();
+    }
+    if trimmed.starts_with("arn:") {
+        let mut parts = trimmed.splitn(6, ':');
+        if let (Some(_), Some(_), Some(_), Some(_), Some(_), Some(resource)) = (
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+        ) {
+            return resource.to_owned();
+        }
+    }
+    trimmed.to_owned()
+}
+
+/// Classifies one EC2 instance's exposure from its `public_ip` and resolved internet-facing
+/// load balancer targets.
+pub(crate) fn classify_ec2_exposure(
+    instance: &Ec2Instance,
+    targets: &RegionalInternetFacingTargets,
+) -> Ec2Exposure {
+    if instance.public_ip {
+        return Ec2Exposure::InternetFacing;
+    }
+    let norm_id = normalize_token(&instance.id);
+    if !norm_id.is_empty() && targets.instance_ids.contains(&norm_id) {
+        return Ec2Exposure::InternetFacing;
+    }
+    if instance.private_ips.iter().any(|ip| {
+        let key = normalize_ip_key(ip);
+        !key.is_empty() && targets.ip_addresses.contains(&key)
+    }) {
+        return Ec2Exposure::InternetFacing;
+    }
+    Ec2Exposure::NonInternetFacing
+}
+
 /// Counts running `(internet_facing, non_internet_facing)` EC2 instances in one Region.
-pub(crate) fn count_running_ec2_by_exposure(instances: &[Ec2Instance]) -> (usize, usize) {
+pub(crate) fn count_running_ec2_by_exposure(
+    instances: &[Ec2Instance],
+    targets: &RegionalInternetFacingTargets,
+) -> (usize, usize) {
     let mut internet_facing = 0usize;
     let mut non_internet_facing = 0usize;
     for inst in instances.iter().filter(|i| i.running) {
-        match classify_ec2_exposure(inst) {
+        match classify_ec2_exposure(inst, targets) {
             Ec2Exposure::InternetFacing => internet_facing += 1,
             Ec2Exposure::NonInternetFacing => non_internet_facing += 1,
         }
     }
     (internet_facing, non_internet_facing)
+}
+
+/// Reads internet-facing ALB, NLB, and Classic Load Balancer targets once per Region with running
+/// EC2 instances for reuse across CloudWatch server logs and GuardDuty runtime checks.
+pub(crate) async fn read_elb_exposure<S: Source>(
+    source: &S,
+    ec2_by_region: &essential_eight::RegionalEc2,
+    deadline: Instant,
+) -> RegionalElbExposure {
+    let mut out = RegionalElbExposure::new();
+    for (region, ec2_res) in ec2_by_region {
+        let Ok(instances) = ec2_res else {
+            continue;
+        };
+        if !instances.iter().any(|i| i.running) {
+            continue;
+        }
+        let mut entry = RegionElbExposure::default();
+
+        match by(
+            deadline,
+            all_pages(|token| source.elb_v2_load_balancers(region, token)),
+        )
+        .await
+        {
+            Err(err) => entry.gaps.push(Gap::call(ELB_V2_LOAD_BALANCERS_CALL, err)),
+            Ok(lbs) => {
+                entry.read_any = true;
+                let mut queue: VecDeque<String> = VecDeque::new();
+                let mut visited_lbs: BTreeSet<String> = BTreeSet::new();
+                let mut visited_tgs: BTreeSet<String> = BTreeSet::new();
+
+                for lb in lbs {
+                    let lb_type = lb.lb_type.as_deref().map(normalize_token);
+                    let scheme = lb.scheme.as_deref().map(normalize_token);
+                    // Gateway Load Balancers are transparent bump-in-the-wire appliances and omit
+                    // Scheme in AWS responses.
+                    if lb_type.as_deref() == Some("gateway")
+                        && matches!(scheme.as_deref(), None | Some("") | Some("internal"))
+                    {
+                        continue;
+                    }
+                    match scheme.as_deref() {
+                        Some("internal") => {}
+                        Some("internet-facing") => match lb_type.as_deref() {
+                            Some("application") | Some("network") => {
+                                if visited_lbs.insert(lb.arn.clone()) {
+                                    queue.push_back(lb.arn);
+                                }
+                            }
+                            Some("gateway") => {}
+                            _ => entry.unproven.push(format!(
+                                "Elastic Load Balancing v2 load balancer {} reported unrecognized or omitted Type.",
+                                lb.name
+                            )),
+                        },
+                        _ => entry.unproven.push(format!(
+                            "Elastic Load Balancing v2 load balancer {} reported unrecognized or omitted Scheme.",
+                            lb.name
+                        )),
+                    }
+                }
+
+                while let Some(lb_arn) = queue.pop_front() {
+                    let lb_label = short_elb_label(&lb_arn);
+                    let tgs = match by(
+                        deadline,
+                        all_pages(|token| source.elb_v2_target_groups(region, &lb_arn, token)),
+                    )
+                    .await
+                    {
+                        Ok(tgs) => {
+                            entry.read_any = true;
+                            tgs
+                        }
+                        Err(err) => {
+                            entry
+                                .gaps
+                                .push(Gap::call_for(ELB_V2_TARGET_GROUPS_CALL, &lb_label, err));
+                            continue;
+                        }
+                    };
+
+                    for tg in tgs {
+                        if !visited_tgs.insert(tg.arn.clone()) {
+                            continue;
+                        }
+                        let tg_label = short_elb_label(&tg.arn);
+                        let target_type = tg.target_type.as_deref().map(normalize_token);
+                        match target_type.as_deref() {
+                            Some("lambda") => continue,
+                            Some("instance") | Some("ip") | Some("alb") => {}
+                            _ => {
+                                entry.unproven.push(format!(
+                                    "Elastic Load Balancing v2 target group {tg_label} reported unrecognized or omitted TargetType."
+                                ));
+                                continue;
+                            }
+                        }
+                        let targets = match by(deadline, source.elb_v2_target_health(region, &tg.arn))
+                            .await
+                        {
+                            Ok(targets) => {
+                                entry.read_any = true;
+                                targets
+                            }
+                            Err(err) => {
+                                entry.gaps.push(Gap::call_for(
+                                    ELB_V2_TARGET_HEALTH_CALL,
+                                    &tg_label,
+                                    err,
+                                ));
+                                continue;
+                            }
+                        };
+                        match target_type.as_deref() {
+                            Some("instance") => {
+                                for target in targets {
+                                    let norm = normalize_token(&target.id);
+                                    if norm.is_empty() {
+                                        entry.unproven.push(format!(
+                                            "Elastic Load Balancing v2 target group {tg_label} returned an empty instance target ID."
+                                        ));
+                                    } else {
+                                        entry.targets.instance_ids.insert(norm);
+                                    }
+                                }
+                            }
+                            Some("ip") => {
+                                for target in targets {
+                                    let norm = normalize_ip_key(&target.id);
+                                    if norm.is_empty() {
+                                        entry.unproven.push(format!(
+                                            "Elastic Load Balancing v2 target group {tg_label} returned an empty IP target."
+                                        ));
+                                    } else {
+                                        entry.targets.ip_addresses.insert(norm);
+                                    }
+                                }
+                            }
+                            Some("alb") => {
+                                for target in targets {
+                                    let alb_arn = target.id.trim();
+                                    if alb_arn.is_empty() {
+                                        entry.unproven.push(format!(
+                                            "Elastic Load Balancing v2 target group {tg_label} returned an empty ALB target ARN."
+                                        ));
+                                    } else if visited_lbs.insert(alb_arn.to_owned()) {
+                                        queue.push_back(alb_arn.to_owned());
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+
+        match by(
+            deadline,
+            all_pages(|token| source.classic_load_balancers(region, token)),
+        )
+        .await
+        {
+            Err(err) => entry
+                .gaps
+                .push(Gap::call(ELB_CLASSIC_LOAD_BALANCERS_CALL, err)),
+            Ok(classic_lbs) => {
+                entry.read_any = true;
+                for clb in classic_lbs {
+                    match clb.scheme.as_deref().map(normalize_token).as_deref() {
+                        Some("internal") => {}
+                        Some("internet-facing") => {
+                            for inst_id in clb.instance_ids {
+                                let norm = normalize_token(&inst_id);
+                                if !norm.is_empty() {
+                                    entry.targets.instance_ids.insert(norm);
+                                }
+                            }
+                        }
+                        _ => entry.unproven.push(format!(
+                            "Classic Load Balancer {} reported unrecognized or omitted Scheme.",
+                            clb.name
+                        )),
+                    }
+                }
+            }
+        }
+
+        out.insert(region.clone(), entry);
+    }
+    out
 }
 
 pub(crate) type RegionalTrails = Vec<(String, Result<Vec<Trail>, CallError>)>;
@@ -1516,10 +1794,12 @@ pub(crate) async fn run_all<S: Source>(
         deadline,
     )
     .await;
+    let elb_exposure = read_elb_exposure(source, &ec2_instances, deadline).await;
     let cw_server_log_forwarding_eval =
         cloudwatch_server_logs::cloudwatch_server_log_forwarding_and_alerts(
             source,
             &ec2_instances,
+            &elb_exposure,
             regional_log_groups.as_ref(),
             &mut ssm_associations_cache,
             &essential_eight.cw_server_log_forwarding,
@@ -1529,6 +1809,7 @@ pub(crate) async fn run_all<S: Source>(
     let guardduty_runtime_eval = guardduty_runtime::guardduty_runtime_and_server_coverage(
         source,
         &ec2_instances,
+        &elb_exposure,
         &regional_guardduty,
         deadline,
     )

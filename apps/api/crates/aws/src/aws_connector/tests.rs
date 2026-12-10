@@ -18,9 +18,10 @@ use super::{
     source::{
         AccountSummary, AlarmMetricRef, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest,
         Authorization, BackupJob, BackupPlan, BackupSelection, BackupVaultDetails,
-        BlockPublicAccess, CallError, CloudWatchMetricAlarm, ConfigRecorder, ConfigState,
-        ConsolePasswords, CredentialReport, CredentialRow, DaxCluster, DbInstance, DbResource,
-        Domain, Ec2Instance, FileSystem, FunctionUrl, GuardDutyAdditionalConfig,
+        BlockPublicAccess, CallError, ClassicLoadBalancer, CloudWatchMetricAlarm, ConfigRecorder,
+        ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster, DbInstance,
+        DbResource, Domain, Ec2Instance, ElbTarget, ElbV2LoadBalancer, ElbV2TargetGroup,
+        FileSystem, FunctionUrl, GuardDutyAdditionalConfig,
         GuardDutyCoverageResource, GuardDutyDetector, GuardDutyDetectorFeature, GuardDutyFinding,
         IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup,
         IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceDetails,
@@ -225,6 +226,11 @@ struct Fake {
     identity_store_groups:
         HashMap<(String, String, Option<String>), Answer<Page<IdentityCenterGroup>>>,
     identity_store_group_memberships: IdentityStoreMembershipAnswers,
+    elb_v2_load_balancers: HashMap<(String, Option<String>), Answer<Page<ElbV2LoadBalancer>>>,
+    elb_v2_target_groups:
+        HashMap<(String, String, Option<String>), Answer<Page<ElbV2TargetGroup>>>,
+    elb_v2_target_health: HashMap<(String, String), Answer<Vec<ElbTarget>>>,
+    classic_load_balancers: HashMap<(String, Option<String>), Answer<Page<ClassicLoadBalancer>>>,
     call_counts: Arc<Mutex<BTreeMap<String, usize>>>,
 }
 
@@ -648,6 +654,10 @@ fn healthy() -> Fake {
         identity_store_users: HashMap::new(),
         identity_store_groups: HashMap::new(),
         identity_store_group_memberships: HashMap::new(),
+        elb_v2_load_balancers: HashMap::new(),
+        elb_v2_target_groups: HashMap::new(),
+        elb_v2_target_health: HashMap::new(),
+        classic_load_balancers: HashMap::new(),
         call_counts: Arc::new(Mutex::new(BTreeMap::new())),
     };
     essential_eight::healthy_account(&mut fake);
@@ -1584,6 +1594,45 @@ impl Source for Fake {
                 token,
             ),
         )
+    }
+    async fn elb_v2_load_balancers(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<ElbV2LoadBalancer>> {
+        self.record_call("elb_v2_load_balancers");
+        get(&self.elb_v2_load_balancers, &(region.to_owned(), token))
+    }
+    async fn elb_v2_target_groups(
+        &self,
+        region: &str,
+        load_balancer_arn: &str,
+        token: Option<String>,
+    ) -> Answer<Page<ElbV2TargetGroup>> {
+        self.record_call("elb_v2_target_groups");
+        get(
+            &self.elb_v2_target_groups,
+            &(region.to_owned(), load_balancer_arn.to_owned(), token),
+        )
+    }
+    async fn elb_v2_target_health(
+        &self,
+        region: &str,
+        target_group_arn: &str,
+    ) -> Answer<Vec<ElbTarget>> {
+        self.record_call("elb_v2_target_health");
+        get(
+            &self.elb_v2_target_health,
+            &(region.to_owned(), target_group_arn.to_owned()),
+        )
+    }
+    async fn classic_load_balancers(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<ClassicLoadBalancer>> {
+        self.record_call("classic_load_balancers");
+        get(&self.classic_load_balancers, &(region.to_owned(), token))
     }
     fn account_id(&self) -> &str {
         ACCOUNT
@@ -5791,6 +5840,37 @@ impl Source for Hanging {
             .identity_store_group_memberships(region, identity_store_id, group_id, token)
             .await
     }
+    async fn elb_v2_load_balancers(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<ElbV2LoadBalancer>> {
+        self.0.elb_v2_load_balancers(region, token).await
+    }
+    async fn elb_v2_target_groups(
+        &self,
+        region: &str,
+        load_balancer_arn: &str,
+        token: Option<String>,
+    ) -> Answer<Page<ElbV2TargetGroup>> {
+        self.0
+            .elb_v2_target_groups(region, load_balancer_arn, token)
+            .await
+    }
+    async fn elb_v2_target_health(
+        &self,
+        region: &str,
+        target_group_arn: &str,
+    ) -> Answer<Vec<ElbTarget>> {
+        self.0.elb_v2_target_health(region, target_group_arn).await
+    }
+    async fn classic_load_balancers(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<ClassicLoadBalancer>> {
+        self.0.classic_load_balancers(region, token).await
+    }
     fn account_id(&self) -> &str {
         self.0.account_id()
     }
@@ -8458,6 +8538,8 @@ async fn run_all_deduplicates_shared_aws_reads_and_skips_unused_log_groups() {
     assert_eq!(full.call_count("s3_buckets"), 1);
     assert_eq!(full.call_count("log_groups"), region_count);
     assert_eq!(full.call_count("ssm_associations"), region_count);
+    assert_eq!(full.call_count("elb_v2_load_balancers"), region_count);
+    assert_eq!(full.call_count("classic_load_balancers"), region_count);
 
     // Adding a second unique regional trail in EU increments trail_status to exactly 2 (never
     // duplicating the multi-Region trail listed in both Regions).

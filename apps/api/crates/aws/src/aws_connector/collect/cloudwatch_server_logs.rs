@@ -10,9 +10,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use tokio::time::Instant;
 
 use super::{
-    Evaluation, Gap, RegionVerdict, RegionalLogGroups, RegionalSsmAssociationsCache, all_pages, by,
-    cached_ssm_associations, count_running_ec2_by_exposure, essential_eight::RegionalEc2, fact,
-    regional,
+    ELB_V2_LOAD_BALANCERS_CALL, Evaluation, Gap, RegionVerdict, RegionalElbExposure,
+    RegionalLogGroups, RegionalSsmAssociationsCache, all_pages, by, cached_ssm_associations,
+    count_running_ec2_by_exposure, essential_eight::RegionalEc2, fact, regional,
 };
 use crate::{
     aws_connector::{
@@ -39,7 +39,8 @@ const DESCRIBE_ALARMS_CALL: &str = "CloudWatch DescribeAlarms";
 const MANAGE_AGENT_DOC: &str = "amazoncloudwatch-manageagent";
 
 const RULE_LABEL: &str = "CloudWatch server log forwarding and alerts";
-const RULE_SOURCE: &str = "EC2 DescribeInstances, Systems Manager ListAssociations, CloudWatch Logs DescribeLogGroups, DescribeSubscriptionFilters, DescribeMetricFilters and CloudWatch DescribeAlarms";
+const RULE_SOURCE: &str = "EC2 DescribeInstances, Elastic Load Balancing DescribeLoadBalancers, DescribeTargetGroups, DescribeTargetHealth, Systems Manager ListAssociations, CloudWatch Logs DescribeLogGroups, DescribeSubscriptionFilters, DescribeMetricFilters and CloudWatch DescribeAlarms";
+const EXPOSURE_ONLY_SOURCE: &str = "EC2 DescribeInstances and Elastic Load Balancing DescribeLoadBalancers, DescribeTargetGroups, DescribeTargetHealth";
 
 #[derive(Default)]
 struct RegionAccumulator {
@@ -199,6 +200,7 @@ fn evaluate_unset_server_log_groups(
 
 fn evaluate_confirmed_no_server_log_groups(
     ec2_by_region: &RegionalEc2,
+    elb_exposure: &RegionalElbExposure,
     settings: &Settings,
     mut inputs: CloudWatchServerLogsInputs,
 ) -> Evaluation {
@@ -214,47 +216,76 @@ fn evaluate_confirmed_no_server_log_groups(
                 ));
             }
             Ok(instances) => {
-                let (internet_facing, non_internet_facing) =
-                    count_running_ec2_by_exposure(instances);
+                let running_total = instances.iter().filter(|i| i.running).count();
+                if running_total == 0 {
+                    verdicts.push((
+                        region.clone(),
+                        RegionVerdict::Pass(
+                            "0 running internet-facing EC2 servers (ISM-1906) and 0 running non-internet-facing EC2 servers (ISM-1907); server log groups confirmed none."
+                                .to_owned(),
+                        ),
+                    ));
+                    continue;
+                }
+
                 let mut acc = RegionAccumulator {
                     read_any: true,
                     ..RegionAccumulator::default()
                 };
-                inputs.running_internet_facing_ec2 = inputs
-                    .running_internet_facing_ec2
-                    .saturating_add(internet_facing);
-                inputs.running_non_internet_facing_ec2 = inputs
-                    .running_non_internet_facing_ec2
-                    .saturating_add(non_internet_facing);
-                acc.info.push(format!(
-                    "Running EC2 servers: {internet_facing} internet-facing (ISM-1906), {non_internet_facing} non-internet-facing (ISM-1907)."
-                ));
-                if internet_facing > 0 || non_internet_facing > 0 {
-                    acc.failures.push(format!(
-                        "Server log groups were confirmed none, but {internet_facing} internet-facing (ISM-1906) and {non_internet_facing} non-internet-facing (ISM-1907) running EC2 servers exist in this Region."
-                    ));
+                match elb_exposure.get(region.as_str()) {
+                    Some(exp) if exp.is_complete() => {
+                        let (internet_facing, non_internet_facing) =
+                            count_running_ec2_by_exposure(instances, &exp.targets);
+                        inputs.running_internet_facing_ec2 = inputs
+                            .running_internet_facing_ec2
+                            .saturating_add(internet_facing);
+                        inputs.running_non_internet_facing_ec2 = inputs
+                            .running_non_internet_facing_ec2
+                            .saturating_add(non_internet_facing);
+                        acc.info.push(format!(
+                            "Running EC2 servers: {internet_facing} internet-facing (ISM-1906), {non_internet_facing} non-internet-facing (ISM-1907)."
+                        ));
+                        acc.failures.push(format!(
+                            "Server log groups were confirmed none, but {internet_facing} internet-facing (ISM-1906) and {non_internet_facing} non-internet-facing (ISM-1907) running EC2 servers exist in this Region."
+                        ));
+                        inputs.failures = inputs.failures.saturating_add(acc.failures.len());
+                    }
+                    Some(exp) => {
+                        acc.read_any |= exp.read_any;
+                        acc.gaps.extend(exp.gaps.iter().cloned());
+                        acc.unproven.extend(exp.unproven.iter().cloned());
+                        acc.info.push(format!(
+                            "Running EC2 servers ({running_total}) exist in this Region, but load-balancer exposure could not be completely classified."
+                        ));
+                        inputs.unproven = inputs.unproven.saturating_add(acc.unproven.len());
+                        if !acc.gaps.is_empty() {
+                            inputs.regions_with_gaps = inputs.regions_with_gaps.saturating_add(1);
+                        }
+                    }
+                    None => {
+                        acc.gaps
+                            .push(Gap::call(ELB_V2_LOAD_BALANCERS_CALL, CallError::Unavailable));
+                        acc.info.push(format!(
+                            "Running EC2 servers ({running_total}) exist in this Region, but load-balancer exposure was not read."
+                        ));
+                        inputs.regions_with_gaps = inputs.regions_with_gaps.saturating_add(1);
+                    }
                 }
-                inputs.failures = inputs.failures.saturating_add(acc.failures.len());
-                let verdict = if acc.failures.is_empty() {
-                    RegionVerdict::Pass(
-                        "0 running internet-facing EC2 servers (ISM-1906) and 0 running non-internet-facing EC2 servers (ISM-1907); server log groups confirmed none."
-                            .to_owned(),
-                    )
-                } else {
+                verdicts.push((
+                    region.clone(),
                     RegionVerdict::Detailed {
                         failures: acc.failures,
                         unproven: acc.unproven,
                         read: acc.read_any,
                         gaps: acc.gaps,
                         info: acc.info,
-                    }
-                };
-                verdicts.push((region.clone(), verdict));
+                    },
+                ));
             }
         }
     }
 
-    let mut eval = regional(RULE_LABEL, EC2_INSTANCES_CALL, verdicts);
+    let mut eval = regional(RULE_LABEL, EXPOSURE_ONLY_SOURCE, verdicts);
     if inputs.region_count == 0 {
         eval.facts.push(fact(
             "cw-server-log-regions",
@@ -677,6 +708,7 @@ fn attach_missing_routing_target(
 pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
     source: &S,
     ec2_by_region: &RegionalEc2,
+    elb_exposure: &RegionalElbExposure,
     log_groups_by_region: Option<&RegionalLogGroups>,
     ssm_associations: &mut RegionalSsmAssociationsCache,
     settings: &Settings,
@@ -710,7 +742,12 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
             return evaluate_unset_server_log_groups(settings, inputs);
         }
         Some(State::None) => {
-            return evaluate_confirmed_no_server_log_groups(ec2_by_region, settings, inputs);
+            return evaluate_confirmed_no_server_log_groups(
+                ec2_by_region,
+                elb_exposure,
+                settings,
+                inputs,
+            );
         }
         Some(State::Operator { .. }) => {}
     }
@@ -741,18 +778,46 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
         let has_running_ec2 = match ec2_map.get(region).copied() {
             Some(Ok(instances)) => {
                 acc.read_any = true;
-                let (internet_facing, non_internet_facing) =
-                    count_running_ec2_by_exposure(instances);
-                inputs.running_internet_facing_ec2 = inputs
-                    .running_internet_facing_ec2
-                    .saturating_add(internet_facing);
-                inputs.running_non_internet_facing_ec2 = inputs
-                    .running_non_internet_facing_ec2
-                    .saturating_add(non_internet_facing);
-                acc.info.push(format!(
-                    "Running EC2 servers: {internet_facing} internet-facing (ISM-1906), {non_internet_facing} non-internet-facing (ISM-1907)."
-                ));
-                Some(internet_facing > 0 || non_internet_facing > 0)
+                let running_total = instances.iter().filter(|i| i.running).count();
+                if running_total == 0 {
+                    acc.info.push(
+                        "Running EC2 servers: 0 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)."
+                            .to_owned(),
+                    );
+                    Some(false)
+                } else {
+                    match elb_exposure.get(region) {
+                        Some(exp) if exp.is_complete() => {
+                            let (internet_facing, non_internet_facing) =
+                                count_running_ec2_by_exposure(instances, &exp.targets);
+                            inputs.running_internet_facing_ec2 = inputs
+                                .running_internet_facing_ec2
+                                .saturating_add(internet_facing);
+                            inputs.running_non_internet_facing_ec2 = inputs
+                                .running_non_internet_facing_ec2
+                                .saturating_add(non_internet_facing);
+                            acc.info.push(format!(
+                                "Running EC2 servers: {internet_facing} internet-facing (ISM-1906), {non_internet_facing} non-internet-facing (ISM-1907)."
+                            ));
+                        }
+                        Some(exp) => {
+                            acc.read_any |= exp.read_any;
+                            acc.gaps.extend(exp.gaps.iter().cloned());
+                            acc.unproven.extend(exp.unproven.iter().cloned());
+                            acc.info.push(format!(
+                                "Running EC2 servers ({running_total}) exist in this Region, but load-balancer exposure could not be completely classified."
+                            ));
+                        }
+                        None => {
+                            acc.gaps
+                                .push(Gap::call(ELB_V2_LOAD_BALANCERS_CALL, CallError::Unavailable));
+                            acc.info.push(format!(
+                                "Running EC2 servers ({running_total}) exist in this Region, but load-balancer exposure was not read."
+                            ));
+                        }
+                    }
+                    Some(true)
+                }
             }
             Some(Err(error)) => {
                 acc.gaps.push(Gap::call(EC2_INSTANCES_CALL, *error));

@@ -467,7 +467,50 @@ pub(crate) struct Ec2Instance {
     pub(crate) id: String,
     pub(crate) running: bool,
     pub(crate) public_ip: bool,
+    /// Private IPv4 and IPv6 addresses assigned to the instance or its ENIs, used to match
+    /// `TargetType=ip` ALB/NLB targets.
+    pub(crate) private_ips: Vec<String>,
     pub(crate) is_windows: bool,
+}
+
+/// One Elastic Load Balancing v2 load balancer (`elasticloadbalancing:DescribeLoadBalancers`,
+/// API version `2015-12-01`: Application, Network, or Gateway Load Balancer).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ElbV2LoadBalancer {
+    pub(crate) arn: String,
+    pub(crate) name: String,
+    /// `internet-facing` or `internal`.
+    pub(crate) scheme: Option<String>,
+    /// `application`, `network`, or `gateway`.
+    pub(crate) lb_type: Option<String>,
+}
+
+/// One Elastic Load Balancing v2 target group (`elasticloadbalancing:DescribeTargetGroups`,
+/// API version `2015-12-01`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ElbV2TargetGroup {
+    pub(crate) arn: String,
+    /// `instance`, `ip`, `lambda`, or `alb`.
+    pub(crate) target_type: Option<String>,
+}
+
+/// One registered target returned by `elasticloadbalancing:DescribeTargetHealth`
+/// (API version `2015-12-01`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ElbTarget {
+    /// Instance ID (`instance`), IP address (`ip`), ALB ARN (`alb`), or Lambda ARN (`lambda`).
+    pub(crate) id: String,
+}
+
+/// One Classic Load Balancer (`elasticloadbalancing:DescribeLoadBalancers`,
+/// API version `2012-06-01`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ClassicLoadBalancer {
+    pub(crate) name: String,
+    /// `internet-facing` or `internal`.
+    pub(crate) scheme: Option<String>,
+    /// Registered EC2 instance IDs.
+    pub(crate) instance_ids: Vec<String>,
 }
 
 /// Amazon Inspector v2 activation state for one account in one Region (`BatchGetAccountStatus`).
@@ -1599,6 +1642,35 @@ pub(crate) trait Source: Sync {
         group_id: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<IdentityCenterGroupMembership>, CallError>> + Send;
+    /// One page of ELBv2 load balancers in a Region (`elasticloadbalancing:DescribeLoadBalancers`,
+    /// API version `2015-12-01`).
+    fn elb_v2_load_balancers(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<ElbV2LoadBalancer>, CallError>> + Send;
+    /// One page of ELBv2 target groups attached to a load balancer
+    /// (`elasticloadbalancing:DescribeTargetGroups`, API version `2015-12-01`).
+    fn elb_v2_target_groups(
+        &self,
+        region: &str,
+        load_balancer_arn: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<ElbV2TargetGroup>, CallError>> + Send;
+    /// Registered targets of one ELBv2 target group (`elasticloadbalancing:DescribeTargetHealth`,
+    /// API version `2015-12-01`).
+    fn elb_v2_target_health(
+        &self,
+        region: &str,
+        target_group_arn: &str,
+    ) -> impl Future<Output = Result<Vec<ElbTarget>, CallError>> + Send;
+    /// One page of Classic Load Balancers in a Region
+    /// (`elasticloadbalancing:DescribeLoadBalancers`, API version `2012-06-01`).
+    fn classic_load_balancers(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<ClassicLoadBalancer>, CallError>> + Send;
     /// The connected AWS account ID, used when inspecting cross-account Backup CopyActions.
     fn account_id(&self) -> &str;
     /// Wall-clock UTC time used for SLA, scan-recency, and lock-expiry comparisons.
