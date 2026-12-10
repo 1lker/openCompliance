@@ -182,9 +182,6 @@ function TaskFinding({ href }: { href: string }) {
         <Heading level={3} id="remediation-task-finding-heading">External finding</Heading>
         <Button label="Open finding" variant="secondary" href={href} />
       </InlineRow>
-      <Text color="secondary">
-        Inspect the finding scope, tester reports, and remediation details.
-      </Text>
     </ContentStack>
   );
 }
@@ -212,7 +209,7 @@ function formatDsrRights(rights: readonly string[]): string {
     .join(", ");
 }
 
-/** Pseudonymised data subject request and affected system details, with a link to the request when permitted. */
+/** Pseudonymised data subject request rights, with a link to the request when permitted. */
 function TaskDataSubjectRequest({ dsr, href }: { dsr: DataSubjectRequestSource; href?: string }) {
   return (
     <ContentStack as="section" aria-labelledby="remediation-task-dsr-heading">
@@ -221,9 +218,7 @@ function TaskDataSubjectRequest({ dsr, href }: { dsr: DataSubjectRequestSource; 
         {href && <Button label="Open request" variant="secondary" href={href} />}
       </InlineRow>
       <Facts placement="stack">
-        <MetadataListItem label="Request">{dsr.requesterRef}</MetadataListItem>
         <MetadataListItem label="Rights">{formatDsrRights(dsr.requestTypes)}</MetadataListItem>
-        <MetadataListItem label="Affected system">{dsr.systemName}</MetadataListItem>
       </Facts>
     </ContentStack>
   );
@@ -255,6 +250,10 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
   const [sendBackError, setSendBackError] = useState("");
   const controller = useRef<AbortController | null>(null);
   const requestId = useRef<string | undefined>(undefined);
+  const onAccessErrorRef = useRef(onAccessError);
+  useEffect(() => {
+    onAccessErrorRef.current = onAccessError;
+  }, [onAccessError]);
 
   const resetFixForm = useCallback(() => {
     setFile(null);
@@ -278,10 +277,11 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
     }, (failure: unknown) => {
       if (current.signal.aborted) return;
       if (failure instanceof ApiError && failure.status === 404) setLoaded({ kind: "unavailable" });
-      else if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessError(failure);
-      else setLoaded({ kind: "error" });
+      else if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+        onAccessErrorRef.current(failure);
+      } else setLoaded({ kind: "error" });
     });
-  }, [taskId, onAccessError, resetFixForm]);
+  }, [taskId, resetFixForm]);
 
   useEffect(() => {
     load();
@@ -290,7 +290,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
 
   if (loaded.kind !== "ready") {
     return (
-      <FormDrawer title="Remediation task" onClose={onClose} isSubmitting={false} isDirty={false} cancelLabel="Close">
+      <FormDrawer title="Remediation task" size="wide" onClose={onClose} isSubmitting={false} isDirty={false} cancelLabel="Close">
         {loaded.kind === "loading" && (
           <RegionSkeleton label="Loading remediation task" rows={3} />
         )}
@@ -309,8 +309,11 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
 
   const { task } = loaded;
   const byFix = closesByFixDocument(task);
-  const isAssignee = task.owner?.id === access.memberId;
-  const takesFix = byFix && task.status === "open" && !task.fixDocument && isAssignee;
+  const open = task.status === "open";
+  const active = open || task.status === "fixed";
+  const operator = access.role === "operator";
+  const isAssignee = !task.unowned && task.owner?.id === access.memberId;
+  const takesFix = byFix && open && !task.fixDocument && isAssignee;
   const canReplace = byFix && task.status === "fixed" && isAssignee;
   const mayManageFix = byFix && task.status === "fixed" && reachesSection(access, "verifyRemediation");
   // Another member verifies a fix, unless no one else in the workspace holds program management.
@@ -342,7 +345,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
       onFixed(replacing ? "Fix replaced. It waits for verification." : "Fix recorded. It waits for verification.");
     }, (failure: unknown) => {
       if (current.signal.aborted) return;
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessError(failure);
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessErrorRef.current(failure);
       else if (failure instanceof ApiError && failure.status === 404) setLoaded({ kind: "unavailable" });
       else if (failure instanceof ApiError && failure.status === 409) {
         // Reloading aborts this submission, so clear busy before re-reading the task.
@@ -366,7 +369,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
       onFixed("Fix verified. The task is closed.");
     }, (failure: unknown) => {
       if (current.signal.aborted) return;
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessError(failure);
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessErrorRef.current(failure);
       else if (failure instanceof ApiError && failure.status === 404) setLoaded({ kind: "unavailable" });
       else if (failure instanceof ApiError && failure.status === 409) {
         setBusy(false);
@@ -406,7 +409,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
       setSendingBack(false);
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         setSendBackOpen(false);
-        onAccessError(failure);
+        onAccessErrorRef.current(failure);
       } else if (failure instanceof ApiError && failure.status === 404) {
         setSendBackOpen(false);
         setLoaded({ kind: "unavailable" });
@@ -437,6 +440,9 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
   const verified = task.status === "verified";
   const closed = verified || task.status === "closed_without_proof";
   const hint = showFixForm || verifies ? undefined : closureHint(task);
+  const showsAssignee = !fixFacts
+    && (task.sourceKind === "external_finding" || task.sourceKind === "vendor_finding" || task.sourceKind === "data_subject_request")
+    && (Boolean(task.owner) || (open && task.unowned));
 
   const secondaryActions = replacing ? (
     <Button label="Keep recorded fix" variant="secondary" isDisabled={busy} onClick={cancelReplace} />
@@ -471,6 +477,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
       <FormDrawer
         title={task.title}
         subtitle={drawerSubtitle(task)}
+        size="wide"
         onClose={onClose}
         isSubmitting={busy || sendingBack}
         isDirty={showFixForm && (file !== null || title !== "" || classification !== "internal")}
@@ -496,8 +503,13 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
             selfReported={task.checkDetail?.selfReported}
             access={access}
           />
-          {!fixFacts && (task.sourceKind === "external_finding" || task.sourceKind === "vendor_finding" || task.sourceKind === "data_subject_request") && task.owner && (
-            <MetadataListItem label="Assignee"><Person person={task.owner} /></MetadataListItem>
+          {showsAssignee && (
+            <MetadataListItem label="Assignee">
+              <Person
+                person={open && task.unowned ? null : task.owner}
+                operator={active && task.unowned && operator ? false : undefined}
+              />
+            </MetadataListItem>
           )}
           {task.dueOn && !closed && (
             <MetadataListItem label="Due">

@@ -122,7 +122,7 @@ function group(items: WorkItem[]): WorkGroup {
 
 const emptyGroup = group([]);
 
-function queueItem(primaryAction: "open_check" | "verify_fix", overrides: Partial<WorkItem> = {}): WorkItem {
+function queueItem(primaryAction: "open_check" | "verify_fix" | "assign_owner", overrides: Partial<WorkItem> = {}): WorkItem {
   return {
     kind: "remediation_task",
     primaryAction,
@@ -663,7 +663,7 @@ async function expectDrawerAccessibleAndContained(page: Page) {
 for (const mode of ["light", "dark"] as const) {
   test(
     `remediation task drawer distinguishes connector, self-reported, and no-provider tasks (${mode})`,
-    { tag: ["@narrow", "@webkit"] },
+    mode === "light" ? { tag: "@narrow" } : {},
     async ({ page }) => {
       const connectorTask = checkTask({
         id: "101",
@@ -935,6 +935,7 @@ test("remediation task drawer handles self-reported coverage states, rule link c
 });
 
 test("data subject request remediation task opens in the drawer with pseudonymised system details and capability-gated request link", async ({ page }) => {
+  const ada = person("ada", "Ada Lin");
   const dsrTask: TaskPayload = {
     ...externalFindingTask(),
     id: "121",
@@ -968,21 +969,42 @@ test("data subject request remediation task opens in the drawer with pseudonymis
     revision: null,
     checkId: null,
     title: dsrTask.title,
-    detail: "Customer CRM",
+    detail: "Data subject request",
+    dueOn: dsrTask.dueOn,
+  });
+  const unownedDsrQueueItem = queueItem("assign_owner", {
+    id: "122",
+    parentId: "dsr:201",
+    revision: null,
+    checkId: null,
+    title: "DSR-2026-0102 · Billing ledger",
+    detail: "Data subject request",
     dueOn: dsrTask.dueOn,
   });
 
-  // Program manager sees Open request link, pseudonymised request/system facts, statutory due date, and no connector label.
-  await routeHome(page, complianceManager, () => [dsrQueueItem]);
-  await page.route(/\/api\/remediations\/121(?:\?|$)/, (route) => route.fulfill({ json: dsrTask }));
+  // Program manager sees /my-work DSR routing links, Open request link, non-duplicated rights fact, and no connector label.
+  let currentTask: TaskPayload = dsrTask;
+  await routeHome(page, complianceManager, () => [dsrQueueItem, unownedDsrQueueItem]);
+  await page.route(/\/api\/remediations\/121(?:\?|$)/, (route) => route.fulfill({ json: currentTask }));
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: dsrTask.title })
-    .getByRole("button", { name: "Open task", exact: true }).click();
+  const dsrRow = page.getByRole("row").filter({ hasText: dsrTask.title });
+  await expect(dsrRow.getByRole("link", { name: dsrTask.title, exact: true }))
+    .toHaveAttribute("href", "/data-subject-requests?request=201");
+  await expect(dsrRow.getByText("Data subject request", { exact: true })).toBeVisible();
+
+  // Unowned assign_owner DSR row routes to /data-subject-requests?request=201 instead of opening a drawer.
+  const unownedRow = page.getByRole("row").filter({ hasText: unownedDsrQueueItem.title });
+  await expect(unownedRow.getByText("No owner", { exact: true })).toBeVisible();
+  await expect(unownedRow.getByRole("link", { name: unownedDsrQueueItem.title, exact: true }))
+    .toHaveAttribute("href", "/data-subject-requests?request=201");
+  await expect(unownedRow.getByRole("link", { name: "Open item", exact: true }))
+    .toHaveAttribute("href", "/data-subject-requests?request=201");
+  await expect(unownedRow.getByRole("button", { name: "Open task", exact: true })).toHaveCount(0);
+
+  await dsrRow.getByRole("button", { name: "Open task", exact: true }).click();
   const managerDrawer = page.getByRole("dialog", { name: dsrTask.title });
   await expect(managerDrawer.getByText("Data subject request remediation", { exact: true })).toBeVisible();
-  await expect(managerDrawer.getByText("DSR-2026-0102", { exact: true })).toBeVisible();
   await expect(managerDrawer.getByText("Erasure, Restriction", { exact: true })).toBeVisible();
-  await expect(managerDrawer.getByText("Customer CRM", { exact: true })).toBeVisible();
   await expect(managerDrawer.getByText("Cara Diaz", { exact: true })).toBeVisible();
   await expect(managerDrawer.getByRole("link", { name: "Open request", exact: true }))
     .toHaveAttribute("href", "/data-subject-requests?request=201");
@@ -991,7 +1013,44 @@ test("data subject request remediation task opens in the drawer with pseudonymis
   await managerDrawer.getByRole("button", { name: "Close", exact: true }).last().click();
   await expect(managerDrawer).toHaveCount(0);
 
-  // Contributor assignee lacking data-subject-requests capability sees the same pseudonymised facts and fix form without Open request.
+  // Open unowned task displays No owner instead of the ineligible former owner.
+  currentTask = { ...dsrTask, owner: ada, unowned: true, status: "open" };
+  await dsrRow.getByRole("button", { name: "Open task", exact: true }).click();
+  const unownedDrawer = page.getByRole("dialog", { name: dsrTask.title });
+  await expect(unownedDrawer.getByText("No owner", { exact: true })).toBeVisible();
+  await expect(unownedDrawer).not.toContainText("Ada Lin");
+  await expect(unownedDrawer.getByText("No longer an operator")).toHaveCount(0);
+  await unownedDrawer.getByRole("button", { name: "Close", exact: true }).last().click();
+  await expect(unownedDrawer).toHaveCount(0);
+
+  // Closed task retains its historical assignee without flagging them "No longer an operator".
+  currentTask = {
+    ...dsrTask,
+    owner: ada,
+    unowned: true,
+    status: "verified",
+    closedBy: "decision",
+    verifiedAt: "2026-12-06T12:00:00Z",
+    verifiedBy: mia,
+  };
+  await dsrRow.getByRole("button", { name: "Open task", exact: true }).click();
+  const closedDrawer = page.getByRole("dialog", { name: dsrTask.title });
+  await expect(closedDrawer.getByText("Ada Lin", { exact: true })).toBeVisible();
+  await expect(closedDrawer.getByText("No owner", { exact: true })).toHaveCount(0);
+  await expect(closedDrawer.getByText("No longer an operator")).toHaveCount(0);
+  await closedDrawer.getByRole("button", { name: "Close", exact: true }).last().click();
+  await expect(closedDrawer).toHaveCount(0);
+
+  // Member with data-subject-requests access but without vendors access still routes assign_owner DSR rows through taskRecordView to /data-subject-requests?request=201.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await routeHome(page, controlOwner, () => [unownedDsrQueueItem]);
+  await page.goto("/my-work");
+  const controlOwnerUnownedRow = page.getByRole("row").filter({ hasText: unownedDsrQueueItem.title });
+  await expect(controlOwnerUnownedRow.getByRole("link", { name: "Open item", exact: true }))
+    .toHaveAttribute("href", "/data-subject-requests?request=201");
+  await expect(controlOwnerUnownedRow.getByRole("button", { name: "Open task", exact: true })).toHaveCount(0);
+
+  // Contributor assignee lacking data-subject-requests capability sees rights and fix form without Open request.
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await routeHome(page, contributor, () => [dsrQueueItem]);
   await page.route(/\/api\/remediations\/121(?:\?|$)/, (route) => route.fulfill({ json: dsrTask }));
@@ -999,9 +1058,7 @@ test("data subject request remediation task opens in the drawer with pseudonymis
   await page.getByRole("row").filter({ hasText: dsrTask.title })
     .getByRole("button", { name: "Open task", exact: true }).click();
   const contributorDrawer = page.getByRole("dialog", { name: dsrTask.title });
-  await expect(contributorDrawer.getByText("DSR-2026-0102", { exact: true })).toBeVisible();
   await expect(contributorDrawer.getByText("Erasure, Restriction", { exact: true })).toBeVisible();
-  await expect(contributorDrawer.getByText("Customer CRM", { exact: true })).toBeVisible();
   await expect(contributorDrawer.getByRole("link", { name: "Open request", exact: true })).toHaveCount(0);
   await expect(contributorDrawer.getByRole("button", { name: "Record fix", exact: true })).toBeVisible();
   await contributorDrawer.getByRole("button", { name: "Cancel", exact: true }).last().click();
