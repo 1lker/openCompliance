@@ -282,7 +282,6 @@ test(
       applicabilityRationale: null,
       nextReviewOn: "2027-03-01",
       createdByMemberId: operator.memberId,
-      createdBy: priya,
       createdAt: "2026-12-02T01:23:45Z",
       revision: 1,
       revisedByMemberId: operator.memberId,

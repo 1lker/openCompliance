@@ -33,6 +33,52 @@ export function personStatus(person: PersonRecord | null | undefined, operator?:
   return null;
 }
 
+/** Supporting facts shown beside or under a person's name: one node or separate facts joined by decorative CSS. */
+export type PersonSecondary = ReactNode | readonly (ReactNode | false | null | undefined)[];
+
+function isPresentFact(
+  part: ReactNode | false | null | undefined,
+): part is Exclude<ReactNode, boolean | null | undefined> {
+  return part !== null && part !== undefined && typeof part !== "boolean" && part !== "";
+}
+
+function personSupporting(
+  secondary: PersonSecondary | undefined,
+  ...extra: (ReactNode | false | null | undefined)[]
+): ReactNode[] {
+  const fromSecondary: readonly (ReactNode | false | null | undefined)[] = Array.isArray(secondary)
+    ? secondary
+    : [secondary];
+  return [...fromSecondary, ...extra].filter(isPresentFact);
+}
+
+function InlinePersonText({
+  name,
+  supporting,
+  size,
+}: {
+  name: string;
+  supporting: readonly ReactNode[];
+  size: "body" | "supporting";
+}) {
+  if (supporting.length === 0) {
+    return <Text type={size} className="oc-person-text">{name}</Text>;
+  }
+  return (
+    <Text type={size} className="oc-person-text oc-facts-line oc-person-inline">
+      {name}
+      {supporting.map((part, index) => (
+        <Fragment key={index}>
+          {" "}
+          <Text type="supporting" color="secondary" className="oc-fact">
+            {part}
+          </Text>
+        </Fragment>
+      ))}
+    </Text>
+  );
+}
+
 /**
  * A person is always a name. The ID is secondary text, shown where people can
  * share a name (`showId`) or have none, and it never becomes the label. `null`
@@ -51,7 +97,7 @@ export function Person({
   size = "body",
 }: {
   person: PersonRecord | null;
-  secondary?: ReactNode;
+  secondary?: PersonSecondary;
   showId?: boolean;
   operator?: boolean;
   emptyLabel?: string;
@@ -68,27 +114,16 @@ export function Person({
   }
   const displayName = person.displayName.trim();
   const name = personName(person);
-  const supporting = [secondary, personStatus(person, operator), showId || !displayName ? person.id : null]
-    .filter(Boolean);
+  const supporting = personSupporting(
+    secondary,
+    personStatus(person, operator),
+    showId || !displayName ? person.id : null,
+  );
   if (inline) {
     return (
       <HStack gap={2} vAlign={size === "supporting" ? "center" : "start"} className="oc-person">
         <Avatar name={displayName || undefined} size="xsm" tooltip={false} aria-hidden />
-        {supporting.length > 0 ? (
-          <Text type={size} className="oc-person-text oc-facts-line oc-person-inline">
-            {name}
-            {supporting.map((part, index) => (
-              <Fragment key={index}>
-                {" "}
-                <Text type="supporting" color="secondary" className="oc-fact">
-                  {part}
-                </Text>
-              </Fragment>
-            ))}
-          </Text>
-        ) : (
-          <Text type={size} className="oc-person-text">{name}</Text>
-        )}
+        <InlinePersonText name={name} supporting={supporting} size={size} />
       </HStack>
     );
   }
@@ -100,5 +135,32 @@ export function Person({
         {supporting.length > 0 && <InlineFacts items={supporting} />}
       </VStack>
     </HStack>
+  );
+}
+
+/**
+ * A member this client has no name for: the record carries only the member ID. The ID is never
+ * the label, and "Name not set" would claim the name is missing when it may well be set.
+ */
+export function UnknownPerson({
+  secondary,
+  operator,
+  inline = false,
+  size = "body",
+}: {
+  secondary?: PersonSecondary;
+  operator?: boolean;
+  inline?: boolean;
+  size?: "body" | "supporting";
+}) {
+  const supporting = personSupporting(secondary, operator === false ? FORMER_OPERATOR_LABEL : null);
+  if (inline) {
+    return <InlinePersonText name={UNKNOWN_MEMBER_LABEL} supporting={supporting} size={size} />;
+  }
+  return (
+    <VStack gap={0} className="oc-person-text">
+      <Text type={size}>{UNKNOWN_MEMBER_LABEL}</Text>
+      {supporting.length > 0 && <InlineFacts items={supporting} />}
+    </VStack>
   );
 }
