@@ -71,6 +71,14 @@ pub(super) struct Directory {
     /// The status the Policy API answers with instead of its policies, such as 403 for an
     /// administrator who is not a super administrator.
     pub(super) policy_refusal: Option<StatusCode>,
+    /// System-defined security alert policies (`rule.system_defined_alerts`).
+    pub(super) system_alert_policies: Vec<Value>,
+    /// Status returned instead of system-defined security alert policies (falls back to
+    /// `policy_refusal` when `None`).
+    pub(super) system_alert_refusal: Option<StatusCode>,
+    /// When true, `rule.system_defined_alerts` returns a page with `nextPageToken` whose
+    /// continuation repeats the same token, simulating truncated pagination.
+    pub(super) system_alert_truncate_next_page: bool,
     /// Organizational units returned by `orgunits.list`.
     pub(super) org_units: Vec<Value>,
     /// Resolved Chrome policies returned by `customers.policies.resolve`, keyed by `orgUnitId`.
@@ -297,6 +305,41 @@ pub(super) fn policy(org_unit: &str, enforced_from: Option<&str>) -> Value {
     })
 }
 
+/// One `rule.system_defined_alerts` policy shaped as Cloud Identity Policy API returns it.
+pub(super) fn system_alert_policy(
+    name: &str,
+    display_name: &str,
+    state: &str,
+    alert_center_status: &str,
+    severity: Option<&str>,
+    recipients: Option<&[&str]>,
+) -> Value {
+    let mut config = json!({ "status": alert_center_status });
+    if let Some(sev) = severity {
+        config["severity"] = json!(sev);
+    }
+    let mut alert_center_action = json!({ "alertCenterConfig": config });
+    if let Some(list) = recipients {
+        alert_center_action["recipients"] = json!(list);
+    }
+    json!({
+        "name": format!("policies/{name}"),
+        "customer": format!("customers/{CUSTOMER}"),
+        "type": "SYSTEM",
+        "setting": {
+            "type": "settings/rule.system_defined_alerts",
+            "value": {
+                "display_name": display_name,
+                "description": format!("Alerts for {display_name}"),
+                "state": state,
+                "action": {
+                    "alertCenterAction": alert_center_action
+                }
+            }
+        }
+    })
+}
+
 /// The policies over pages of two, with an empty page that still carries a token before the last.
 async fn list_policies(
     State(directory): State<Shared>,
@@ -307,6 +350,56 @@ async fn list_policies(
         return StatusCode::UNAUTHORIZED.into_response();
     }
     let page = query.get("pageToken").cloned();
+    let filter = query.get("filter").map(String::as_str).unwrap_or_default();
+    assert!(
+        filter.contains(&format!("customers/{CUSTOMER}")),
+        "{filter}"
+    );
+    if filter.contains(r"rule\\.system_defined_alerts") {
+        directory.requests.push(format!(
+            "system-alerts:{}",
+            page.as_deref().unwrap_or("first")
+        ));
+        if let Some(refusal) = directory.system_alert_refusal.or(directory.policy_refusal) {
+            return if refusal == StatusCode::TOO_MANY_REQUESTS {
+                StatusCode::TOO_MANY_REQUESTS.into_response()
+            } else {
+                (
+                    refusal,
+                    Json(json!({"error": {"status": "PERMISSION_DENIED"}})),
+                )
+                    .into_response()
+            };
+        }
+        if directory.system_alert_truncate_next_page {
+            return Json(json!({
+                "policies": directory.system_alert_policies,
+                "nextPageToken": "truncated-page"
+            }))
+            .into_response();
+        }
+        let start: usize = match page.as_deref() {
+            None => 0,
+            Some("empty") => return Json(json!({"nextPageToken": "from-2"})).into_response(),
+            Some(token) => match token.strip_prefix("from-").and_then(|n| n.parse().ok()) {
+                Some(start) => start,
+                None => return StatusCode::BAD_REQUEST.into_response(),
+            },
+        };
+        let all = &directory.system_alert_policies;
+        let end = (start + 2).min(all.len());
+        let slice = &all[start.min(end)..end];
+        return if end < all.len() {
+            let next = if start == 0 {
+                "empty".to_owned()
+            } else {
+                format!("from-{end}")
+            };
+            Json(json!({"policies": slice, "nextPageToken": next})).into_response()
+        } else {
+            Json(json!({"policies": slice})).into_response()
+        };
+    }
     directory
         .requests
         .push(format!("policies:{}", page.as_deref().unwrap_or("first")));
@@ -317,10 +410,8 @@ async fn list_policies(
         )
             .into_response();
     }
-    let filter = query.get("filter").map(String::as_str).unwrap_or_default();
     assert!(
-        filter.contains(&format!("customers/{CUSTOMER}"))
-            && filter.contains(r"security\\.two_step_verification_enforcement"),
+        filter.contains(r"security\\.two_step_verification_enforcement"),
         "{filter}"
     );
     let start: usize = match page.as_deref() {
