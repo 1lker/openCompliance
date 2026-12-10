@@ -13,7 +13,8 @@ repo_root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 harness="$repo_root/scripts/test-first-engagement.sh"
 python3_bin=$(command -v python3)
 
-tmp_root=$(mktemp -d "${TMPDIR:-/tmp}/oc-fe-harness-test.XXXXXX")
+tmp_base=${TMPDIR:-/tmp}
+tmp_root=$(mktemp -d "${tmp_base%/}/oc-fe-harness-test.XXXXXX")
 cleanup_test() {
     /bin/rm -rf "$tmp_root"
 }
@@ -117,6 +118,13 @@ if api_mode == "ignore_term":
     httpd.serve_forever(poll_interval=0.05)
 elif api_mode == "zombie_leader":
     term_seen = threading.Event()
+
+    def on_term_zombie(signum, frame):
+        term_seen.set()
+
+    signal.signal(signal.SIGTERM, on_term_zombie)
+    signal.signal(signal.SIGINT, on_term_zombie)
+
     server_thread = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
     server_thread.start()
 
@@ -131,12 +139,6 @@ elif api_mode == "zombie_leader":
 
     finisher = threading.Thread(target=finish_after_leader_exit)
     finisher.start()
-
-    def on_term_zombie(signum, frame):
-        term_seen.set()
-
-    signal.signal(signal.SIGTERM, on_term_zombie)
-    signal.signal(signal.SIGINT, on_term_zombie)
 
     term_seen.wait()
     with open(os.path.join(state_dir, "api.stopped"), "w", encoding="utf-8") as fh:
@@ -218,6 +220,8 @@ state_dir="$case_dir"
 printf '%s\n' "\$@" > "\$state_dir/pw.args"
 printf 'OPEN_COMPLIANCE_FIRST_ENGAGEMENT_DATABASE_URL=%s\n' "\${OPEN_COMPLIANCE_FIRST_ENGAGEMENT_DATABASE_URL:-}" > "\$state_dir/pw.env"
 printf 'OPEN_COMPLIANCE_BASE_URL=%s\n' "\${OPEN_COMPLIANCE_BASE_URL:-}" >> "\$state_dir/pw.env"
+printf 'OPEN_COMPLIANCE_FIRST_ENGAGEMENT_E2E=%s\n' "\${OPEN_COMPLIANCE_FIRST_ENGAGEMENT_E2E:-}" >> "\$state_dir/pw.env"
+printf 'OPEN_COMPLIANCE_FIRST_ENGAGEMENT_API_BIN=%s\n' "\${OPEN_COMPLIANCE_FIRST_ENGAGEMENT_API_BIN:-}" >> "\$state_dir/pw.env"
 if [ "$pw_sleep" -gt 0 ]; then
     printf '%s\n' "\$\$" > "\$state_dir/pw.ready"
     trap 'printf "terminated\n" > "\$state_dir/pw.terminated"; exit 143' TERM INT HUP
@@ -245,7 +249,7 @@ run_harness_with_path() {
     case_dir=$2
     shift 2
     if [ -n "$path_override" ]; then
-        PATH="$path_override" run_harness "$case_dir" "$@"
+        ( PATH="$path_override" run_harness "$case_dir" "$@" )
     else
         run_harness "$case_dir" "$@"
     fi
@@ -263,14 +267,20 @@ assert_pw_env() {
     fi
     pw_db_url=$(sed -n 's/^OPEN_COMPLIANCE_FIRST_ENGAGEMENT_DATABASE_URL=//p' "$case_dir/pw.env")
     pw_base_url=$(sed -n 's/^OPEN_COMPLIANCE_BASE_URL=//p' "$case_dir/pw.env")
+    pw_e2e=$(sed -n 's/^OPEN_COMPLIANCE_FIRST_ENGAGEMENT_E2E=//p' "$case_dir/pw.env")
+    pw_api_bin=$(sed -n 's/^OPEN_COMPLIANCE_FIRST_ENGAGEMENT_API_BIN=//p' "$case_dir/pw.env")
     assert_eq "$pw_db_url" "$expected_db_url" "Playwright must receive scratch database URL"
     [ "$pw_db_url" != "$admin_url" ] || fail "Playwright must never receive admin database URL"
     assert_eq "$pw_base_url" "$expected_origin" "Playwright OPEN_COMPLIANCE_BASE_URL must match API origin"
+    assert_eq "$pw_e2e" "1" "Playwright must receive OPEN_COMPLIANCE_FIRST_ENGAGEMENT_E2E=1"
+    assert_eq "$pw_api_bin" "$case_dir/fake-api" "Playwright must receive OPEN_COMPLIANCE_FIRST_ENGAGEMENT_API_BIN"
 }
 
 superscript_two=$(printf '\302\262')
+non_utf8_byte=$(printf '\377')
 non_ascii_port_user_url=$(printf 'postgres://user:\302\262\302\263/postgres')
 non_ascii_port_host_url=$(printf 'postgres://u:my_secret_pw@127.0.0.1:\302\262\302\263/postgres')
+non_utf8_url=$(printf 'postgres://u:my_secret_pw@127.0.0.1:5432/postgres?application_name=\377')
 long_port_url="postgres://u:my_secret_pw@127.0.0.1:$("$python3_bin" -c 'print("9" * 4400)')/postgres"
 
 check_uri_matrix() {
@@ -357,6 +367,7 @@ check_uri_matrix() {
         "postgres://u:my_secret_pw@127.0.0.1:5432/postgres??dbname=postgres" \
         "$non_ascii_port_user_url" \
         "$non_ascii_port_host_url" \
+        "$non_utf8_url" \
         "$long_port_url"
     do
         set +e
@@ -367,16 +378,17 @@ check_uri_matrix() {
         assert_not_contains "$err" "my_secret_pw" "[$parser_label] error message must not echo database password"
         assert_not_contains "$err" "Traceback" "[$parser_label] invalid URL must not print a traceback"
         assert_not_contains "$err" "$superscript_two" "[$parser_label] error message must not echo non-ASCII port/password bytes"
+        assert_not_contains "$err" "$non_utf8_byte" "[$parser_label] error message must not echo raw non-UTF-8 bytes"
         [ ! -e "$c/psql.log" ] || fail "[$parser_label] invalid URL must not invoke psql: $bad_url"
     done
 }
 
 # 1. URL parsing with '/' in query string, SSL params, pathless/Unix-socket/IPv6/multi-host URIs,
-#    invalid rejections (including ?? and non-ASCII ports), and pw.env assertions (339-1, 339-3, 339-16, 339-17)
+#    invalid rejections (including ??, non-ASCII ports and non-UTF-8 bytes), and pw.env assertions
 check_uri_matrix "python3" ""
 echo "ok: python3 URI matrix, pw.env assertions, unique DB names and safe rejections"
 
-# 2. Prefix validation and 63-byte cap (339-6)
+# 2. Prefix validation and 63-byte cap
 c=$(make_case_dir invalid_prefixes)
 write_stubs "$c"
 long_47="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -406,13 +418,15 @@ case "$db_u" in
 esac
 echo "ok: prefix validation and 63-byte identifier limit"
 
-# 3. Port validation (339-14)
+# 3. Port validation
 c=$(make_case_dir invalid_ports)
 write_stubs "$c"
 for bad_port in "0" "80" "1023" "65536" "01024" "999999999999999999999" "abc"; do
     set +e
-    OPEN_COMPLIANCE_FIRST_ENGAGEMENT_PORT="$bad_port" \
-        run_harness "$c" "postgres://u:p@127.0.0.1:5432/postgres" >/dev/null 2>&1
+    (
+        OPEN_COMPLIANCE_FIRST_ENGAGEMENT_PORT="$bad_port" \
+            run_harness "$c" "postgres://u:p@127.0.0.1:5432/postgres"
+    ) >/dev/null 2>&1
     rc=$?
     set -e
     assert_eq "$rc" "64" "invalid port should exit 64: '$bad_port'"
@@ -423,22 +437,24 @@ free_port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)
 c=$(make_case_dir valid_port)
 write_stubs "$c"
 valid_port_admin="postgres://u:p@127.0.0.1:5432/postgres"
-OPEN_COMPLIANCE_FIRST_ENGAGEMENT_PORT="$free_port" \
-    run_harness "$c" "$valid_port_admin"
+(
+    OPEN_COMPLIANCE_FIRST_ENGAGEMENT_PORT="$free_port" \
+        run_harness "$c" "$valid_port_admin"
+)
 api_bind=$(sed -n 's/^APP_BIND=//p' "$c/api.env")
 assert_eq "$api_bind" "127.0.0.1:$free_port" "valid port override should bind requested loopback port"
 valid_port_db=$(sed -n '1p' "$c/psql.log" | sed -n 's/^CREATE DATABASE "\([a-z_][a-z0-9_]*\)"$/\1/p')
 assert_pw_env "$c" "postgres://u:p@127.0.0.1:5432/$valid_port_db" "$valid_port_admin" "http://127.0.0.1:$free_port"
 echo "ok: port validation (1024..65535) and Playwright origin"
 
-# 4. Environment isolation (339-2) and proxy/.curlrc bypass (339-7, 339-16)
+# 4. Environment isolation and proxy/.curlrc bypass (both $HOME/.curlrc and $XDG_CONFIG_HOME/curlrc)
 c=$(make_case_dir env_and_proxy)
 write_stubs "$c"
 poison_home="$c/poison_home"
 mkdir -p "$poison_home"
 printf '%s\n' '--proxy http://127.0.0.1:1' '--request POST' > "$poison_home/.curlrc"
 (
-    unset NO_PROXY no_proxy CURL_HOME
+    unset NO_PROXY no_proxy CURL_HOME XDG_CONFIG_HOME
     HOME="$poison_home" \
     OPEN_COMPLIANCE_OIDC_ISSUER="https://poison.invalid" \
     OPEN_COMPLIANCE_SMTP_HOST="127.0.0.1" \
@@ -480,9 +496,25 @@ api_home=$(sed -n 's/^HOME=//p' "$c/api.env")
 [ "$api_home" != "$poison_home" ] || fail "API HOME must be isolated from caller HOME"
 assert_contains "$(cat "$c/api.modes")" "secret=0o600" "secret file must be 0600"
 assert_contains "$(cat "$c/api.modes")" "evidence=0o700" "evidence dir must be 0700"
+
+c_xdg=$(make_case_dir env_and_proxy_xdg)
+write_stubs "$c_xdg"
+poison_xdg_home="$c_xdg/poison_home"
+poison_xdg="$c_xdg/poison_xdg"
+mkdir -p "$poison_xdg_home" "$poison_xdg"
+printf '%s\n' '--proxy http://127.0.0.1:1' '--request POST' > "$poison_xdg_home/.curlrc"
+printf '%s\n' '--proxy http://127.0.0.1:1' '--request POST' > "$poison_xdg/curlrc"
+printf '%s\n' '--proxy http://127.0.0.1:1' '--request POST' > "$poison_xdg/.curlrc"
+(
+    unset NO_PROXY no_proxy CURL_HOME XDG_CONFIG_HOME
+    HOME="$poison_xdg_home" \
+    XDG_CONFIG_HOME="$poison_xdg" \
+        run_harness "$c_xdg" "postgres://u:p@127.0.0.1:5432/postgres"
+)
+assert_not_contains "$(cat "$c_xdg/api.env")" "XDG_CONFIG_HOME=" "XDG_CONFIG_HOME leaked into API"
 echo "ok: clean API environment & proxy/.curlrc bypass"
 
-# Missing curl fails upfront (339-7)
+# Missing curl fails upfront
 c=$(make_case_dir missing_curl)
 write_stubs "$c"
 no_curl_bin="$c/no_curl_bin"
@@ -493,14 +525,14 @@ for tool in sh head od tr python3 node; do
     fi
 done
 set +e
-PATH="$no_curl_bin" run_harness "$c" "postgres://u:p@127.0.0.1:5432/postgres" >/dev/null 2>&1
+( PATH="$no_curl_bin" run_harness "$c" "postgres://u:p@127.0.0.1:5432/postgres" ) >/dev/null 2>&1
 rc=$?
 set -e
 assert_eq "$rc" "2" "missing curl should fail upfront with exit 2"
 [ ! -e "$c/psql.log" ] || fail "missing curl must fail before creating DB"
 echo "ok: upfront curl check"
 
-# 5. Cleanup only drops what this run created (339-3)
+# 5. Cleanup only drops what this run created
 c=$(make_case_dir create_fails)
 write_stubs "$c" 0 0 0 1
 set +e
@@ -512,7 +544,7 @@ assert_eq "$(wc -l < "$c/psql.log" | tr -d ' ')" "1" "failed CREATE must not run
 assert_not_contains "$(cat "$c/psql.log")" "DROP DATABASE" "cleanup must never drop a DB this run did not create"
 echo "ok: cleanup never drops a DB this run did not create"
 
-# 6. Stop & reap API before plain DROP DATABASE and preserve Playwright exit code (339-4, 339-5, 339-16)
+# 6. Stop & reap API before plain DROP DATABASE and preserve Playwright exit code
 c=$(make_case_dir stop_before_drop)
 write_stubs "$c" 0.2 7 0 0 normal
 set +e
@@ -526,7 +558,7 @@ recorded_tmp=$(sed -n 's/^tmp_dir=//p' "$c/api.modes")
 [ ! -e "$recorded_tmp" ] || fail "temporary directory was not removed: $recorded_tmp"
 echo "ok: API stopped and reaped before plain DROP DATABASE & exit code preserved"
 
-# 6b. Zombie-leader API must be waited on and reaped before DROP DATABASE (339-5, 339-16)
+# 6b. Zombie-leader API must be waited on and reaped before DROP DATABASE
 c=$(make_case_dir reap_zombie_leader)
 write_stubs "$c" 4.0 0 0 0 zombie_leader
 run_harness "$c" "postgres://u:p@127.0.0.1:5432/postgres"
@@ -535,7 +567,7 @@ run_harness "$c" "postgres://u:p@127.0.0.1:5432/postgres"
 assert_contains "$(cat "$c/psql.log")" "DROP DATABASE IF EXISTS" "DB was not dropped after reaping zombie-leader API"
 echo "ok: zombie-leader API waited and reaped before DROP DATABASE"
 
-# 6c. SIGTERM-ignoring API is killed with kill -9 and reaped before DROP DATABASE (339-5, 339-16)
+# 6c. SIGTERM-ignoring API is killed with kill -9 and reaped before DROP DATABASE
 c=$(make_case_dir ignore_term_kill9)
 write_stubs "$c" 0 0 0 0 ignore_term
 run_harness "$c" "postgres://u:p@127.0.0.1:5432/postgres"
@@ -546,7 +578,7 @@ recorded_tmp=$(sed -n 's/^tmp_dir=//p' "$c/api.modes")
 [ ! -e "$recorded_tmp" ] || fail "temporary directory was not removed after kill -9: $recorded_tmp"
 echo "ok: SIGTERM-ignoring API killed with kill -9 and reaped before DROP DATABASE"
 
-# 7. SIGTERM sent while Playwright runs reaches cleanup promptly and exits 143 (339-5)
+# 7. SIGTERM sent while Playwright runs reaches cleanup promptly and exits 143
 c=$(make_case_dir sigterm_during_pw)
 write_stubs "$c" 0.1 0 30 0
 PSQL="$c/fake-psql" \
@@ -576,7 +608,7 @@ recorded_tmp=$(sed -n 's/^tmp_dir=//p' "$c/api.modes")
 [ ! -e "$recorded_tmp" ] || fail "temp dir was not removed on SIGTERM"
 echo "ok: SIGTERM during Playwright interrupts wait and runs full cleanup (exit 143 in ${elapsed}s)"
 
-# 8. Failed rm -rf cannot skip DB drop and preserves original exit code (339-5)
+# 8. Failed rm -rf cannot skip DB drop and preserves original exit code
 c=$(make_case_dir rm_failure)
 write_stubs "$c" 0 9 0 0
 wrap_bin="$c/wrap_bin"
@@ -588,7 +620,7 @@ exit 1
 SH
 chmod 0755 "$wrap_bin/rm"
 set +e
-PATH="$wrap_bin:$PATH" run_harness "$c" "postgres://u:p@127.0.0.1:5432/postgres" 2>/dev/null
+( PATH="$wrap_bin:$PATH" run_harness "$c" "postgres://u:p@127.0.0.1:5432/postgres" ) 2>/dev/null
 rc=$?
 set -e
 assert_eq "$rc" "9" "failed rm -rf must preserve original exit code"
@@ -597,7 +629,7 @@ recorded_tmp=$(sed -n 's/^tmp_dir=//p' "$c/api.modes")
 [ -n "$recorded_tmp" ] && /bin/rm -rf "$recorded_tmp"
 echo "ok: failed rm -rf does not skip DB drop and preserves exit code"
 
-# 9. Relative PW_OUTPUT_DIR resolves against caller's working directory (339-13)
+# 9. Relative PW_OUTPUT_DIR resolves against caller's working directory
 c=$(make_case_dir rel_pw_output)
 write_stubs "$c"
 caller_dir="$c/caller_subdir"
@@ -611,7 +643,7 @@ assert_contains "$pw_args" "--output=$caller_dir/artifacts/e2e" \
     "relative PW_OUTPUT_DIR must resolve against caller working directory"
 echo "ok: relative PW_OUTPUT_DIR resolved against caller cwd"
 
-# 10. Node fallback for full URI/credential-leak matrix and ephemeral port allocation when python3 is absent (339-1, 339-16, 339-17)
+# 10. Node fallback for full URI/credential-leak matrix and ephemeral port allocation when python3 is absent
 if command -v node >/dev/null 2>&1; then
     no_py_bin="$tmp_root/no_py_bin"
     mkdir -p "$no_py_bin"

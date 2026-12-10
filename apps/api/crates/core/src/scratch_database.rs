@@ -77,7 +77,7 @@ impl ScratchDatabase {
         let db = Self::create_with_max_connections(admin_url, prefix, max_connections).await;
         let pool = db.pool.clone();
         let options = db.admin.clone().database(&db.name);
-        match catch_unwind(body(pool, options)).await {
+        match catch_unwind(async move { body(pool, options).await }).await {
             Ok(value) => {
                 db.close().await;
                 value
@@ -99,20 +99,47 @@ impl ScratchDatabase {
         prefix: &str,
         max_connections: u32,
     ) -> Self {
+        Self::create_with(admin_url, prefix, |options| async move {
+            PgPoolOptions::new()
+                .max_connections(max_connections)
+                .connect_with(options)
+                .await
+        })
+        .await
+        .unwrap()
+    }
+
+    async fn create_with<F, Fut>(
+        admin_url: &str,
+        prefix: &str,
+        connect_pool: F,
+    ) -> Result<Self, sqlx::Error>
+    where
+        F: FnOnce(PgConnectOptions) -> Fut,
+        Fut: Future<Output = Result<PgPool, sqlx::Error>>,
+    {
         let name = database_name(prefix);
-        let admin: PgConnectOptions = admin_url.parse().unwrap();
-        let mut connection = PgConnection::connect_with(&admin).await.unwrap();
+        let admin: PgConnectOptions = admin_url.parse()?;
+        let mut connection = PgConnection::connect_with(&admin).await?;
         sqlx::query(&format!("CREATE DATABASE {name}"))
             .execute(&mut connection)
-            .await
-            .unwrap();
-        connection.close().await.unwrap();
-        let pool = PgPoolOptions::new()
-            .max_connections(max_connections)
-            .connect_with(admin.clone().database(&name))
-            .await
-            .unwrap();
-        Self { admin, name, pool }
+            .await?;
+        if let Err(err) = connection.close().await {
+            let _ = drop_named_database(&admin, &name).await;
+            return Err(err);
+        }
+        let options = admin.clone().database(&name);
+        match catch_unwind(async move { connect_pool(options).await }).await {
+            Ok(Ok(pool)) => Ok(Self { admin, name, pool }),
+            Ok(Err(err)) => {
+                let _ = drop_named_database(&admin, &name).await;
+                Err(err)
+            }
+            Err(payload) => {
+                let _ = drop_named_database(&admin, &name).await;
+                std::panic::resume_unwind(payload);
+            }
+        }
     }
 
     async fn close(self) {
@@ -317,6 +344,87 @@ mod tests {
         assert!(
             !database_exists(&admin, &name).await,
             "scratch database {name} remained after all connections closed"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn create_drops_database_when_pool_connection_fails() {
+        let url = std::env::var(DATABASE).unwrap();
+        let admin: PgConnectOptions = url.parse().unwrap();
+        let created_name = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let recorded = created_name.clone();
+        let admin_for_check = admin.clone();
+
+        let prefix = "oc_scratch_pool_fail";
+        let result = ScratchDatabase::create_with(&url, prefix, move |options| async move {
+            let name = options
+                .get_database()
+                .expect("scratch pool options must name the created database")
+                .to_owned();
+            assert!(
+                database_exists(&admin_for_check, &name).await,
+                "scratch database {name} must exist before pool connection fails"
+            );
+            *recorded.lock().unwrap() = name.clone();
+            let missing = format!("{name}_missing");
+            PgPoolOptions::new()
+                .max_connections(1)
+                .connect_with(options.database(&missing))
+                .await
+        })
+        .await;
+
+        assert!(
+            result.is_err(),
+            "pool connection failure must return an error"
+        );
+        let created_name = created_name.lock().unwrap().clone();
+        assert!(
+            created_name.starts_with("oc_scratch_pool_fail_"),
+            "{created_name}"
+        );
+        assert!(
+            !database_exists(&admin, &created_name).await,
+            "scratch database {created_name} remained after pool connection failed"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn run_drops_database_when_body_panics_before_returning_future() {
+        let url = std::env::var(DATABASE).unwrap();
+        let admin: PgConnectOptions = url.parse().unwrap();
+        let panicked_name = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let recorded = panicked_name.clone();
+
+        let outcome = catch_unwind(ScratchDatabase::run(
+            &url,
+            "oc_scratch_sync_panic",
+            move |pool| -> std::future::Ready<()> {
+                let name = pool
+                    .connect_options()
+                    .get_database()
+                    .expect("scratch pool must name its database")
+                    .to_owned();
+                *recorded.lock().unwrap() = name;
+                panic!("simulated synchronous setup panic");
+            },
+        ))
+        .await;
+
+        assert!(
+            outcome.is_err(),
+            "synchronous panic before returning future must propagate"
+        );
+        let panicked_name = panicked_name.lock().unwrap().clone();
+        assert!(
+            panicked_name.starts_with("oc_scratch_sync_panic_"),
+            "{panicked_name}"
+        );
+        assert!(
+            !database_exists(&admin, &panicked_name).await,
+            "scratch database {panicked_name} remained after synchronous panic in body"
         );
     }
 }

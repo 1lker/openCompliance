@@ -58,7 +58,19 @@ async fn assert_check_constraint_returns_400(
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn input_constraint_violations_return_4xx_across_modules() {
-    let harness = TestHarness::new().await;
+    let url = test_database_url();
+    ScratchDatabase::run(&url, "oc_err_input_ddl", |pool| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let harness = TestHarness::from_pool(pool).await;
+        assert_input_constraint_violations_return_4xx(harness).await;
+    })
+    .await;
+}
+
+async fn assert_input_constraint_violations_return_4xx(harness: TestHarness) {
     let pool = &harness.pool;
     let app = &harness.app;
     let workspace = &harness.workspace;

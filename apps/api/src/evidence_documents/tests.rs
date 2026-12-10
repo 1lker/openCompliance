@@ -5,6 +5,7 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, header},
 };
+use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
@@ -637,10 +638,18 @@ async fn a_participant_is_refused_and_recorded_on_a_router_without_upload_limits
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_failed_version_write_removes_its_object_unless_a_version_names_it() {
-    let pool = crate::test_support::connect_and_migrate_env(
-        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
-    )
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    ScratchDatabase::run(&url, "oc_ev_docs_ddl", |pool| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        assert_failed_version_write_removes_object_unless_named(pool).await;
+    })
     .await;
+}
+
+async fn assert_failed_version_write_removes_object_unless_named(pool: PgPool) {
     let root = tempfile::tempdir().unwrap();
     fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();

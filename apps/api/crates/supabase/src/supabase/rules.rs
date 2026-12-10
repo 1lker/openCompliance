@@ -207,12 +207,13 @@ pub const SECURITY_ADVISOR_RLS_PROTECTED: RuleIdentity = rule(
     "supabase-security-advisor-rls-protected@2",
     "supabase-advisor-rls",
     &[ORGANIZATION_PROJECTS_READ, ADVISORS_READ],
-    "Row Level Security and Data API exposure checks have no ERROR findings",
+    "Row Level Security and Data API exposure checks have no ERROR or always-true policy findings",
     "Every active non-branch Supabase project has zero ERROR-level Security Advisor findings for Row Level Security or exposed Data API objects, and zero WARN-level rls_policy_always_true findings.",
 );
 
 pub const SECURITY_ADVISOR_RLS_PROTECTED_V1: RuleIdentity = RuleIdentity {
     version: "supabase-security-advisor-rls-protected@1",
+    title: "Row Level Security and Data API exposure checks have no ERROR findings",
     statement: "Every active non-branch Supabase project has zero ERROR-level Security Advisor findings for Row Level Security or exposed Data API objects.",
     ..SECURITY_ADVISOR_RLS_PROTECTED
 };

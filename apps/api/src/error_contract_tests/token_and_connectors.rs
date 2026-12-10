@@ -34,7 +34,19 @@ async fn send_token_upload(
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn evidence_upload_preserves_non_idempotency_409_conflicts() {
-    let harness = TestHarness::new().await;
+    let url = test_database_url();
+    ScratchDatabase::run(&url, "oc_err_upload_ddl", |pool| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let harness = TestHarness::from_pool(pool).await;
+        assert_evidence_upload_preserves_non_idempotency_409_conflicts(harness).await;
+    })
+    .await;
+}
+
+async fn assert_evidence_upload_preserves_non_idempotency_409_conflicts(harness: TestHarness) {
     let pool = &harness.pool;
     let app = &harness.app;
     let workspace = &harness.workspace;

@@ -63,7 +63,19 @@ async fn assert_constraint_returns_500_and_logs(
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn not_null_violation_returns_500_and_logs_error() {
-    let harness = TestHarness::new().await;
+    let url = test_database_url();
+    ScratchDatabase::run(&url, "oc_err_not_null_ddl", |pool| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let harness = TestHarness::from_pool(pool).await;
+        assert_not_null_violation_returns_500_and_logs_error(harness).await;
+    })
+    .await;
+}
+
+async fn assert_not_null_violation_returns_500_and_logs_error(harness: TestHarness) {
     let pool = &harness.pool;
     let workspace = &harness.workspace;
     let tag = &workspace[..12];
@@ -149,7 +161,19 @@ async fn not_null_violation_returns_500_and_logs_error() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn internal_write_and_read_constraint_failures_return_500_and_log() {
-    let harness = TestHarness::new().await;
+    let url = test_database_url();
+    ScratchDatabase::run(&url, "oc_err_internal_ddl", |pool| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let harness = TestHarness::from_pool(pool).await;
+        assert_internal_write_and_read_constraint_failures(harness).await;
+    })
+    .await;
+}
+
+async fn assert_internal_write_and_read_constraint_failures(harness: TestHarness) {
     let pool = &harness.pool;
     let app = &harness.app;
     let workspace = &harness.workspace;

@@ -156,12 +156,18 @@ sys.stdout.write(f"{scheme}://{netloc}/{db_name}{suffix}\n")
     elif command -v node >/dev/null 2>&1; then
         printf '%s' "$1" | DB_NAME="$2" node -e '
 const fs = require("node:fs");
-const raw = fs.readFileSync(0, "utf8");
 const dbName = process.env.DB_NAME;
 
 function fail(reason) {
   process.stderr.write(`Invalid admin-database-url: ${reason}\n`);
   process.exit(64);
+}
+
+let raw;
+try {
+  raw = new TextDecoder("utf-8", { fatal: true }).decode(fs.readFileSync(0));
+} catch {
+  fail("URL is not valid UTF-8");
 }
 
 if (!raw) fail("URL is empty");

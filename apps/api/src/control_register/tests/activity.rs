@@ -1,12 +1,22 @@
+use open_compliance_core::scratch_database::ScratchDatabase;
+
 use super::*;
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn records_only_first_committed_control_writes_in_workspace_activity() {
-    let pool = crate::test_support::connect_and_migrate_env(
-        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
-    )
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    ScratchDatabase::run(&url, "oc_ctrl_activity_ddl", |pool| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        assert_first_committed_control_writes_in_workspace_activity(pool).await;
+    })
     .await;
+}
+
+async fn assert_first_committed_control_writes_in_workspace_activity(pool: PgPool) {
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::app(

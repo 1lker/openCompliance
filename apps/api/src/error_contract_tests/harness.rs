@@ -103,9 +103,13 @@ fn fixture_dates_stay_valid_across_future_utc_dates() {
     }
 }
 
+pub(super) fn test_database_url() -> String {
+    std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
+        .expect("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL must be set")
+}
+
 async fn db_pool() -> PgPool {
-    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
-        .expect("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL must be set");
+    let url = test_database_url();
     let pool = PgPoolOptions::new()
         .max_connections(5)
         .connect(&url)
@@ -255,7 +259,10 @@ pub(super) struct TestHarness {
 
 impl TestHarness {
     pub(super) async fn new() -> Self {
-        let pool = db_pool().await;
+        Self::from_pool(db_pool().await).await
+    }
+
+    pub(super) async fn from_pool(pool: PgPool) -> Self {
         let dates = FixtureDates::from_pool(&pool).await;
         let store_dir = tempfile::tempdir().unwrap();
         let store = EvidenceStore::create(store_dir.path().join("evidence")).unwrap();
