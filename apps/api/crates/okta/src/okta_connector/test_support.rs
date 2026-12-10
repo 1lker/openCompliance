@@ -30,6 +30,9 @@ pub struct Page {
     pub next: Option<String>,
     /// Response headers as Okta, or a proxy in front of it, sends them.
     pub headers: Vec<(String, String)>,
+    /// When set, `FakeOkta` computes `x-rate-limit-reset` as
+    /// `Utc::now().timestamp() + offset_secs` at the moment the response is served.
+    pub rate_limit_reset_offset_secs: Option<i64>,
 }
 
 impl Page {
@@ -39,6 +42,7 @@ impl Page {
             body,
             next: None,
             headers: Vec::new(),
+            rate_limit_reset_offset_secs: None,
         }
     }
 
@@ -48,6 +52,7 @@ impl Page {
             body: json!({"errorCode": "E0000006", "errorSummary": "refused"}),
             next: None,
             headers: Vec::new(),
+            rate_limit_reset_offset_secs: None,
         }
     }
 
@@ -59,6 +64,14 @@ impl Page {
     /// A response header, sent exactly as given.
     pub fn header(mut self, name: &str, value: &str) -> Self {
         self.headers.push((name.to_owned(), value.to_owned()));
+        self
+    }
+
+    /// Sets `x-rate-limit-reset` dynamically when the response is served to
+    /// `Utc::now().timestamp() + offset_secs`, avoiding UTC second-boundary races across earlier
+    /// requests in the same test.
+    pub fn rate_limit_reset_in(mut self, offset_secs: i64) -> Self {
+        self.rate_limit_reset_offset_secs = Some(offset_secs);
         self
     }
 }
@@ -448,6 +461,13 @@ async fn handle(
         response.headers_mut().append(
             header::HeaderName::from_bytes(name.as_bytes()).unwrap(),
             value.parse().unwrap(),
+        );
+    }
+    if let Some(offset_secs) = page.rate_limit_reset_offset_secs {
+        let reset = chrono::Utc::now().timestamp().saturating_add(offset_secs);
+        response.headers_mut().append(
+            header::HeaderName::from_static("x-rate-limit-reset"),
+            reset.to_string().parse().unwrap(),
         );
     }
     if let Some(next) = page.next {

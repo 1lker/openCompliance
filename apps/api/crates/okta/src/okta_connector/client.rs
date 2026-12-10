@@ -23,6 +23,8 @@ const ASSERTION_TYPE: &str = "urn:ietf:params:oauth:client-assertion-type:jwt-be
 const ASSERTION_LIFETIME_SECONDS: i64 = 3600;
 /// The response header that tells when Okta's rate limit window resets, in Unix seconds.
 const RATE_LIMIT_RESET: &str = "x-rate-limit-reset";
+/// Maximum pages followed for one paginated Okta listing before failing closed as a pagination gap.
+const MAX_PAGES: usize = 500;
 
 /// The service app's private key. Its value never prints.
 pub struct PrivateKey(String);
@@ -102,6 +104,7 @@ pub(crate) struct ValuePage<T> {
 pub struct Okta {
     client: Client,
     origin: Url,
+    max_pages: usize,
 }
 
 impl fmt::Debug for Okta {
@@ -135,7 +138,17 @@ impl Okta {
             .user_agent("Open Compliance")
             .build()
             .map_err(|_| SourceError::Unavailable)?;
-        Ok(Self { client, origin })
+        Ok(Self {
+            client,
+            origin,
+            max_pages: MAX_PAGES,
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_max_pages(mut self, max_pages: usize) -> Self {
+        self.max_pages = max_pages;
+        self
     }
 
     pub fn origin(&self) -> &Url {
@@ -382,9 +395,11 @@ impl Okta {
         deadline: Instant,
     ) -> Result<Vec<T>, SourceError> {
         let mut url = self.url(path, query);
+        url.set_fragment(None);
         let mut seen = BTreeSet::from([url.to_string()]);
         let mut all = Vec::new();
         let mut first = true;
+        let mut pages: usize = 0;
         loop {
             let page = self.get(url.clone(), token, deadline).await;
             let (bytes, header_next) = match page {
@@ -399,16 +414,21 @@ impl Okta {
                 Err(_) => return Err(SourceError::PaginationGap),
             };
             first = false;
+            pages = pages.checked_add(1).ok_or(SourceError::PaginationGap)?;
             all.extend(items(&bytes).ok_or(SourceError::InvalidResponse)?);
             let next = match header_next? {
                 Some(next) => Some(next),
                 None => body_next(&bytes, &url)?,
             };
-            let Some(next) = next else {
+            let Some(mut next) = next else {
                 return Ok(all);
             };
+            next.set_fragment(None);
             if next.origin() != self.origin.origin() || !seen.insert(next.to_string()) {
                 return Err(SourceError::InvalidResponse);
+            }
+            if pages >= self.max_pages {
+                return Err(SourceError::PaginationGap);
             }
             url = next;
         }

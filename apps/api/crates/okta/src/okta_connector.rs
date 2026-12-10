@@ -49,6 +49,9 @@ pub const SETTINGS: [&str; 5] = [WORKSPACE, ORG_URL, CLIENT_ID, PRIVATE_KEY_FILE
 pub(crate) const MAX_ID_LENGTH: usize = 64;
 /// The Activity event of a run an operator started.
 pub(crate) const COLLECTED: &str = "okta_collected";
+/// Sub-budget for the optional `okta.log-streaming-enabled` listing, kept well below the 180s run
+/// lease so a stalled log-stream listing cannot expire the lease and supersede `okta.admin-mfa`.
+const LOG_STREAMS_BUDGET: Duration = Duration::from_secs(30);
 
 /// The Okta connection settings of this installation. The private key is read from its file
 /// when a run starts, so a rotated key needs no restart; it never prints.
@@ -179,6 +182,23 @@ impl Config {
             key_file,
             key_id: Some("northwind-key-1".to_owned()),
             okta: Okta::new(origin).unwrap(),
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fixture_with_max_pages(
+        workspace: &str,
+        origin: Url,
+        key_file: PathBuf,
+        max_pages: usize,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            workspace: workspace.to_owned(),
+            org: origin.host_str().unwrap_or_default().to_owned(),
+            client_id: "0oanorthwind0service".to_owned(),
+            key_file,
+            key_id: Some("northwind-key-1".to_owned()),
+            okta: Okta::new(origin).unwrap().with_max_pages(max_pages),
         })
     }
 }
@@ -385,25 +405,34 @@ pub async fn observe_with_settings(
         }
         (_, Some(Failure::Unavailable)) => (Vec::new(), Some(SourceError::Unavailable)),
         (Some(key), None | Some(Failure::NoScope)) => {
-            match config
-                .okta
-                .token_for_scope(
+            let log_streams_deadline =
+                deadline.min(tokio::time::Instant::now() + LOG_STREAMS_BUDGET);
+            match tokio::time::timeout_at(
+                log_streams_deadline,
+                config.okta.token_for_scope(
                     key,
                     &config.client_id,
                     config.key_id.as_deref(),
                     log_streams::SCOPE,
-                )
-                .await
+                ),
+            )
+            .await
             {
-                Ok(ls_token) => match config.okta.list_log_streams(&ls_token, deadline).await {
+                Ok(Ok(ls_token)) => match config
+                    .okta
+                    .list_log_streams(&ls_token, log_streams_deadline)
+                    .await
+                {
                     Ok(streams) => (streams, None),
                     Err(error) => (Vec::new(), Some(error)),
                 },
-                Err(TokenFailure::Scope) => (Vec::new(), Some(SourceError::ScopeDenied)),
-                Err(TokenFailure::Key | TokenFailure::Refused) => {
+                Ok(Err(TokenFailure::Scope)) => (Vec::new(), Some(SourceError::ScopeDenied)),
+                Ok(Err(TokenFailure::Key | TokenFailure::Refused)) => {
                     (Vec::new(), Some(SourceError::Authentication))
                 }
-                Err(TokenFailure::Unavailable) => (Vec::new(), Some(SourceError::Unavailable)),
+                Ok(Err(TokenFailure::Unavailable)) | Err(_) => {
+                    (Vec::new(), Some(SourceError::Unavailable))
+                }
             }
         }
     };

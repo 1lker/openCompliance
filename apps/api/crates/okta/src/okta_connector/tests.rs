@@ -2,12 +2,16 @@
 
 use std::{
     io::Write,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::Duration,
 };
 
-use axum::http::StatusCode;
+use axum::{Router, http::StatusCode, routing::get};
 use serde_json::{Value, json};
+use tokio::net::TcpListener;
 
 use super::{
     Config, Failure, deadline, log_streams, observe, observe_with_settings,
@@ -1335,7 +1339,7 @@ async fn log_streaming_follows_link_pagination_and_fails_closed_on_truncation_or
             "lstdup", "AWS 2", "ACTIVE"
         )])),
     );
-    let collected = observe(&config(&fake, key), &northwind_roster(), deadline()).await;
+    let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
     assert_eq!(
         collected.log_streams_check.outcome(),
         ContractOutcome::InsufficientEvidence
@@ -1344,11 +1348,164 @@ async fn log_streaming_follows_link_pagination_and_fails_closed_on_truncation_or
         collected.log_streams_check.collection().coverage.reasons(),
         &[CoverageReason::SourceUnavailable]
     );
+
+    // Cross-origin Link rel="next" (different port = different origin) must be refused before
+    // sending any request or leaking the Authorization Bearer token, and never pass.
+    let foreign_hits = Arc::new(AtomicUsize::new(0));
+    let foreign_counter = Arc::clone(&foreign_hits);
+    let foreign_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let foreign_addr = foreign_listener.local_addr().unwrap();
+    let foreign_app = Router::new().route(
+        "/api/v1/logStreams",
+        get(move || {
+            let counter = Arc::clone(&foreign_counter);
+            async move {
+                counter.fetch_add(1, Ordering::SeqCst);
+                axum::Json(json!([]))
+            }
+        }),
+    );
+    tokio::spawn(async move {
+        axum::serve(foreign_listener, foreign_app).await.unwrap();
+    });
+
+    let fake = FakeOkta::start().await;
+    fake.grant_scope(log_streams::SCOPE);
+    fake.set(
+        LOG_STREAMS_PAGE_1,
+        Page::ok(json!([aws_eventbridge_stream_json(
+            "lst1",
+            "Active AWS",
+            "ACTIVE"
+        )]))
+        .header(
+            "link",
+            &format!("<http://{foreign_addr}/api/v1/logStreams?after=2>; rel=\"next\""),
+        ),
+    );
+    let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+    assert_eq!(
+        collected.log_streams_check.outcome(),
+        ContractOutcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected.log_streams_check.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+    assert_eq!(
+        foreign_hits.load(Ordering::SeqCst),
+        0,
+        "cross-origin Link rel=next must never be requested"
+    );
+
+    // Multi-page cyclic Link rel="next" (page 1 -> page 2 -> page 1) fails closed without looping.
+    let fake = FakeOkta::start().await;
+    fake.grant_scope(log_streams::SCOPE);
+    fake.set(
+        LOG_STREAMS_PAGE_1,
+        Page::ok(json!([aws_eventbridge_stream_json(
+            "lst1",
+            "Active AWS",
+            "ACTIVE"
+        )]))
+        .then(LOG_STREAMS_PAGE_2),
+    );
+    fake.set(
+        LOG_STREAMS_PAGE_2,
+        Page::ok(json!([splunk_stream_json(
+            "lst2",
+            "Active Splunk",
+            "ACTIVE",
+            "secret-2"
+        )]))
+        .then(LOG_STREAMS_PAGE_1),
+    );
+    let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+    assert_eq!(
+        collected.log_streams_check.outcome(),
+        ContractOutcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected.log_streams_check.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+    assert_eq!(fake.hits(LOG_STREAMS_PAGE_1), 1);
+    assert_eq!(fake.hits(LOG_STREAMS_PAGE_2), 1);
+
+    // Fragment-varying Link rel="next" back to page 1 (#1) is treated as a cycle and refused.
+    let fake = FakeOkta::start().await;
+    fake.grant_scope(log_streams::SCOPE);
+    fake.set(
+        LOG_STREAMS_PAGE_1,
+        Page::ok(json!([aws_eventbridge_stream_json(
+            "lst1",
+            "Active AWS",
+            "ACTIVE"
+        )]))
+        .header(
+            "link",
+            &format!("<{}{LOG_STREAMS_PAGE_1}#1>; rel=\"next\"", fake.origin.as_str().trim_end_matches('/')),
+        ),
+    );
+    let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+    assert_eq!(
+        collected.log_streams_check.outcome(),
+        ContractOutcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected.log_streams_check.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+    assert_eq!(fake.hits(LOG_STREAMS_PAGE_1), 1);
+
+    // Explicit max_pages ceiling fails closed with PaginationGap on endless distinct cursors.
+    const LOG_STREAMS_PAGE_3: &str = "/api/v1/logStreams?limit=200&after=page3";
+    let fake = FakeOkta::start().await;
+    fake.grant_scope(log_streams::SCOPE);
+    fake.set(
+        LOG_STREAMS_PAGE_1,
+        Page::ok(json!([aws_eventbridge_stream_json(
+            "lst1",
+            "Active AWS 1",
+            "ACTIVE"
+        )]))
+        .then(LOG_STREAMS_PAGE_2),
+    );
+    fake.set(
+        LOG_STREAMS_PAGE_2,
+        Page::ok(json!([aws_eventbridge_stream_json(
+            "lst2",
+            "Active AWS 2",
+            "ACTIVE"
+        )]))
+        .then(LOG_STREAMS_PAGE_3),
+    );
+    fake.set(
+        LOG_STREAMS_PAGE_3,
+        Page::ok(json!([aws_eventbridge_stream_json(
+            "lst3",
+            "Active AWS 3",
+            "ACTIVE"
+        )])),
+    );
+    let capped = Config::fixture_with_max_pages("northwind", fake.origin.clone(), key, 2);
+    let collected = observe(&capped, &northwind_roster(), deadline()).await;
+    assert_eq!(
+        collected.log_streams_check.outcome(),
+        ContractOutcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected.log_streams_check.collection().coverage.reasons(),
+        &[CoverageReason::PaginationGap]
+    );
+    assert_eq!(fake.hits(LOG_STREAMS_PAGE_1), 1);
+    assert_eq!(fake.hits(LOG_STREAMS_PAGE_2), 1);
+    assert_eq!(fake.hits(LOG_STREAMS_PAGE_3), 0);
 }
 
 /// HTTP 429 honouring `X-Rate-Limit-Reset` retries when within deadline and succeeds; when the
-/// reset exceeds the deadline (or is invalid/past), it stops as `RateLimit` (`insufficient_evidence`)
-/// without affecting `okta.admin-mfa`.
+/// reset exceeds the deadline (or the optional log-streams budget), it stops as `RateLimit`
+/// (`insufficient_evidence`) without affecting `okta.admin-mfa`.
 #[tokio::test]
 async fn log_streaming_honours_rate_limit_reset_and_degrades_only_itself_beyond_budget() {
     let (_dir, key, _) = private_key();
@@ -1389,15 +1546,43 @@ async fn log_streaming_honours_rate_limit_reset_and_degrades_only_itself_beyond_
     );
     assert_eq!(fake.hits(LOG_STREAMS_PAGE_1), 1);
 
-    // 429 with reset at current UTC second (wait <= 1s within deadline), then 200 OK -> passes.
+    // 429 with reset beyond the optional 30s log-streams sub-budget (60s) but inside the 180s
+    // lease deadline stops immediately as RateLimit without stalling or superseding admin-mfa.
     let fake = FakeOkta::start().await;
     fake.grant_scope(log_streams::SCOPE);
-    let now_reset = chrono::Utc::now().timestamp();
+    fake.set(
+        &format!("/api/v1/users/{MARCUS}"),
+        Page::ok(json!({"id": MARCUS, "status": "SUSPENDED", "profile": {"login": "marcus.lee@northwind.example"}})),
+    );
+    fake.set(
+        &format!("/api/v1/users/{AIKO}/factors"),
+        Page::ok(json!([{"factorType": "webauthn", "status": "ACTIVE"}])),
+    );
+    fake.set(
+        LOG_STREAMS_PAGE_1,
+        Page::status(StatusCode::TOO_MANY_REQUESTS).rate_limit_reset_in(60),
+    );
+    let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(collected.health.state, HealthState::Verified);
+    assert_eq!(
+        collected.log_streams_check.outcome(),
+        ContractOutcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected.log_streams_check.collection().coverage.reasons(),
+        &[CoverageReason::RateLimit]
+    );
+    assert_eq!(fake.hits(LOG_STREAMS_PAGE_1), 1);
+
+    // 429 with reset computed dynamically when served (+1s margin, so wait is 1..2s regardless of
+    // UTC second boundaries crossed by prior admin-mfa calls), then 200 OK -> passes.
+    let fake = FakeOkta::start().await;
+    fake.grant_scope(log_streams::SCOPE);
     fake.queue(
         LOG_STREAMS_PAGE_1,
         vec![
-            Page::status(StatusCode::TOO_MANY_REQUESTS)
-                .header("x-rate-limit-reset", &now_reset.to_string()),
+            Page::status(StatusCode::TOO_MANY_REQUESTS).rate_limit_reset_in(1),
             Page::ok(json!([aws_eventbridge_stream_json(
                 "lstaws1",
                 "Recovered AWS Stream",
