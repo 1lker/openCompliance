@@ -24,6 +24,7 @@ fn items() -> String {
          FROM vulnerabilities v
          WHERE v.workspace_id = $1
            AND v.owner_member_id = $2
+           AND v.status IN ('open', 'in_progress', 'accepted')
            AND ({EFFECTIVE_STATUS_SQL}) IN ('open', 'in_progress')"
     )
 }

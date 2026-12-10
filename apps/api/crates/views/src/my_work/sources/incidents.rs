@@ -9,9 +9,11 @@ use crate::route_guard::MANAGE_PROGRAM;
 /// `not_required`). Mirrors `incidents::clock::compute_clock_state` and
 /// `incidents::store::compute_summary`: past the 72-hour UTC timestamp is `overdue`; when the
 /// workspace configures `incident_workspace_settings.breach_due_soon_hours` (1..=71), that exact
-/// hour window decides `due_soon` vs `upcoming`; otherwise `state_override` is `NULL` so the queue
-/// falls back to its standard due-soon day window (`$4`). Carries only the incident reference and
-/// title — never breach narratives, affected categories, or contact details.
+/// hour window decides `due_soon` vs `upcoming`; when `breach_due_soon_hours` is unset (`NULL`),
+/// `state_override` is `'upcoming'` (matching `Pending` in the Incidents register, so pre-deadline
+/// breaches stay out of `due_soon` and the daily digest until `breach_due_soon_hours` is
+/// configured or the 72-hour deadline passes). Carries only the incident reference and title —
+/// never breach narratives, affected categories, or contact details.
 pub(super) const BREACHES: Source = Source {
     kind: WorkKind::SecurityIncident,
     action: WorkAction::OpenIncident,
@@ -44,15 +46,12 @@ fn breaches() -> String {
                 CASE
                     WHEN statement_timestamp() > b.aware_at + interval '{deadline_hours} hours'
                         THEN 'overdue'
-                    WHEN s.breach_due_soon_hours BETWEEN 1 AND {max_due_soon_hours} THEN
-                        CASE
-                            WHEN statement_timestamp()
-                                 >= (b.aware_at + interval '{deadline_hours} hours')
-                                    - make_interval(hours => s.breach_due_soon_hours)
-                                THEN 'due_soon'
-                            ELSE 'upcoming'
-                        END
-                    ELSE NULL::text
+                    WHEN s.breach_due_soon_hours BETWEEN 1 AND {max_due_soon_hours}
+                         AND statement_timestamp()
+                             >= (b.aware_at + interval '{deadline_hours} hours')
+                                - make_interval(hours => s.breach_due_soon_hours)
+                        THEN 'due_soon'
+                    ELSE 'upcoming'
                 END AS state_override
          FROM incidents i
          JOIN incident_breach_assessments b

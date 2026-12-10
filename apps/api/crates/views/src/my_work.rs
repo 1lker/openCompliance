@@ -233,9 +233,12 @@ pub struct Source {
     /// setup step columns (`id`, `title`, `detail`, `parent_id`); `$16..$18` hold active shipped
     /// frameworks' required policy entries (`entry_id`, `policy_title`, `unconditional`).
     /// Columns, in any order: `id`, `parent_id`, `revision`, `check_id`, `evidence_revision_digest`,
-    /// `title`, `detail`, `due_on`, `waiting_since`. `due_on` is a deadline; `waiting_since` is the
-    /// day the member was asked, for work that has no deadline. A source sets at most one of the
-    /// two and returns `NULL::date` for the other. Items that are done or withdrawn are not returned.
+    /// `title`, `detail`, `due_on`, `waiting_since`, plus an optional `state_override` text column
+    /// for timestamp-clock sources (`change_record` and `security_incident`) whose UTC instant or
+    /// workspace hour window overrides date-based state classification. `due_on` is a deadline;
+    /// `waiting_since` is the day the member was asked, for work that has no deadline. A source sets
+    /// at most one of the two and returns `NULL::date` for the other. Items that are done or
+    /// withdrawn are not returned.
     pub items: fn() -> String,
 }
 
@@ -264,11 +267,10 @@ struct WorkItem {
     primary_action: WorkAction,
     /// Record ID, unique within its kind.
     id: String,
-    /// Control that holds an evidence request or whose review opened a remediation task; for a
-    /// vendor finding's remediation task, its vendor.
+    /// Control that holds an evidence request or whose review opened a remediation task; for a vendor finding's remediation task, its vendor; for an incident closing follow-up, its parent incident.
     #[schema(required = true)]
     parent_id: Option<String>,
-    /// Control revision the link opens.
+    /// Control or processing activity revision the link opens.
     #[schema(required = true)]
     revision: Option<i32>,
     #[schema(required = true)]
@@ -337,9 +339,9 @@ impl WorkGroup {
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkGroups {
-    /// Dated work whose date is before today in UTC, oldest first.
+    /// Dated work past its deadline in UTC (before today for date-based items, or past the UTC timestamp for sub-day clocks), oldest first.
     overdue: WorkGroup,
-    /// Dated work due within the configured window, soonest first. Empty when no window is configured.
+    /// Dated work due within the configured due-soon window (deployment days window, or workspace breach warning hours for personal data breaches), soonest first. Empty when neither window applies.
     due_soon: WorkGroup,
     /// Other dated work, soonest first.
     upcoming: WorkGroup,
