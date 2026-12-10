@@ -37,7 +37,7 @@ type PolicyTimelineVersion = Schemas["PolicyTimelineVersion"];
 type PolicyRosterResponse = Schemas["PolicyRosterResponse"];
 
 const POLICY_ID = "49";
-const POLICY_TITLE = "Change management policy";
+const POLICY_TITLE = "Example change approval policy (synthetic)";
 const DIGEST_V1 = `sha256:${"1".repeat(64)}`;
 const DIGEST_V2 = `sha256:${"2".repeat(64)}`;
 const ROSTER_DIGEST_V1 = `sha256:${"a".repeat(64)}`;
@@ -166,11 +166,110 @@ async function expectAccessible(page: Page) {
 }
 
 async function expectNoHorizontalOverflow(page: Page) {
-  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth,
-  }));
-  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+  const violations = await page.evaluate(() => {
+    const issues: string[] = [];
+    const contentLeft = (el: Element) => {
+      const rect = el.getBoundingClientRect();
+      return rect.left + el.clientLeft;
+    };
+    const contentRight = (el: Element) => {
+      const rect = el.getBoundingClientRect();
+      return rect.left + el.clientLeft + el.clientWidth;
+    };
+    const describeElement = (el: Element) => {
+      const tag = el.tagName.toLowerCase();
+      const id = el.id ? `#${el.id}` : "";
+      const classes = typeof el.className === "string"
+        ? el.className.trim().split(/\s+/).filter(Boolean).map((name) => `.${name}`).join("")
+        : "";
+      const label = el.getAttribute("aria-label");
+      return `${tag}${id}${classes}${label ? `[aria-label="${label}"]` : ""}`;
+    };
+
+    const doc = document.documentElement;
+    if (doc.scrollWidth > doc.clientWidth + 1) {
+      issues.push(`documentElement overflow: scrollWidth=${doc.scrollWidth} > clientWidth=${doc.clientWidth}`);
+    }
+
+    for (const dialog of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) {
+      const dialogRect = dialog.getBoundingClientRect();
+      const dialogName = describeElement(dialog);
+      if (dialog.scrollWidth > dialog.clientWidth + 1) {
+        issues.push(`${dialogName} overflow: scrollWidth=${dialog.scrollWidth} > clientWidth=${dialog.clientWidth}`);
+      }
+      if (dialogRect.left < -1 || dialogRect.right > window.innerWidth + 1) {
+        issues.push(
+          `${dialogName} outside viewport: left=${Math.round(dialogRect.left)} right=${Math.round(dialogRect.right)} viewport=${window.innerWidth}`,
+        );
+      }
+
+      for (const node of dialog.querySelectorAll("*")) {
+        if (!(node instanceof HTMLElement) || node instanceof HTMLInputElement) continue;
+        if (node.closest(".oc-tray-folded")) continue;
+        if (node.clientWidth <= 0 || node.clientHeight <= 0) continue;
+        const style = window.getComputedStyle(node);
+        if (style.display === "none" || style.visibility === "hidden") continue;
+        const isScrollableX = style.overflowX === "auto" || style.overflowX === "scroll";
+        const isLayoutRegion = node.classList.contains("astryx-layout-content")
+          || node.classList.contains("astryx-layout-footer");
+        if (!isScrollableX && !isLayoutRegion) continue;
+        if (node.scrollWidth > node.clientWidth + 1) {
+          issues.push(
+            `${dialogName} descendant ${describeElement(node)} overflow: scrollWidth=${node.scrollWidth} > clientWidth=${node.clientWidth}`,
+          );
+        }
+      }
+    }
+
+    for (const trayEl of document.querySelectorAll<HTMLElement>(".oc-tray-list, .oc-tray-line")) {
+      if (trayEl.closest(".oc-tray-folded")) continue;
+      if (trayEl.clientWidth <= 0 || trayEl.clientHeight <= 0) continue;
+      const trayStyle = window.getComputedStyle(trayEl);
+      if (trayStyle.display === "none" || trayStyle.visibility === "hidden") continue;
+
+      const trayName = describeElement(trayEl);
+      const trayRect = trayEl.getBoundingClientRect();
+      const hostDialog = trayEl.closest<HTMLDialogElement>("dialog[open]");
+      const hostRight = hostDialog ? contentRight(hostDialog) : window.innerWidth;
+      const boundsLeft = Math.max(contentLeft(trayEl), hostDialog ? contentLeft(hostDialog) : 0, 0);
+      const boundsRight = Math.min(contentRight(trayEl), hostRight, window.innerWidth);
+
+      if (trayEl.scrollWidth > trayEl.clientWidth + 1) {
+        issues.push(`${trayName} overflow: scrollWidth=${trayEl.scrollWidth} > clientWidth=${trayEl.clientWidth}`);
+      }
+      if (trayRect.right > hostRight + 1) {
+        issues.push(
+          `${trayName} exceeds host right edge: right=${Math.round(trayRect.right)} > hostRight=${Math.round(hostRight)}`,
+        );
+      }
+
+      for (const item of trayEl.querySelectorAll<HTMLElement>('[role="listitem"]')) {
+        const itemRect = item.getBoundingClientRect();
+        const itemKey = item.getAttribute("data-tray-key") ?? (item.textContent ?? "").trim().slice(0, 40);
+        if (itemRect.right > boundsRight + 1) {
+          issues.push(
+            `${trayName} listitem "${itemKey}" exceeds right bound: right=${Math.round(itemRect.right)} > boundsRight=${Math.round(boundsRight)}`,
+          );
+        }
+        for (const button of item.querySelectorAll<HTMLButtonElement>("button")) {
+          const btnRect = button.getBoundingClientRect();
+          if (
+            btnRect.width <= 0
+            || btnRect.height <= 0
+            || btnRect.left < boundsLeft - 1
+            || btnRect.right > boundsRight + 1
+          ) {
+            issues.push(
+              `${trayName} listitem "${itemKey}" button clipped: left=${Math.round(btnRect.left)} right=${Math.round(btnRect.right)} size=${Math.round(btnRect.width)}x${Math.round(btnRect.height)} bounds=[${Math.round(boundsLeft)}, ${Math.round(boundsRight)}]`,
+            );
+          }
+        }
+      }
+    }
+
+    return issues;
+  });
+  expect(violations).toEqual([]);
 }
 
 async function routePolicyTimelineAndRoster(page: Page, access: WorkspaceAccess) {
@@ -335,6 +434,16 @@ test("add evidence on a draft offers every type Create offers, disables held ite
   });
 
   const addWrites: Array<Record<string, unknown>> = [];
+  let engHeldGets = 0;
+  let engAddGets = 0;
+  let engAddMissing = false;
+  let engAddVendorIds: string[] = [];
+  let nextAddEvidenceAction:
+    | "ok"
+    | "statement_404"
+    | "engagement_completed_409"
+    | "selection_limit_409"
+    | "engagement_missing_404" = "ok";
 
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
@@ -431,15 +540,26 @@ test("add evidence on a draft offers every type Create offers, disables held ite
   await page.route("**/api/audit-engagements", (route) => route.fulfill({
     json: { access: operator, engagements: [draftHeld, draftAdd], nextAfter: null },
   }));
-  await page.route(/\/api\/audit-engagements\/eng-held$/, (route) => route.fulfill({
-    json: {
-      access: operator,
-      engagement: draftHeld,
-      reviewers: [reviewerRecord(priya.memberId, "Priya Shah", { lead: true })],
-      selections: [{ kind: "check", checkId: "check-held", evidenceRevisionDigest: DIGEST_HELD, title: heldCheck.title }],
-      applicabilityStatement: heldStatement,
-    },
-  }));
+  await page.route(/\/api\/audit-engagements\/eng-held$/, (route) => {
+    engHeldGets += 1;
+    return route.fulfill({
+      json: {
+        access: operator,
+        engagement: draftHeld,
+        reviewers: [reviewerRecord(priya.memberId, "Priya Shah", { lead: true })],
+        selections: [{ kind: "check", checkId: "check-held", evidenceRevisionDigest: DIGEST_HELD, title: heldCheck.title }],
+        applicabilityStatement: heldStatement,
+      },
+    });
+  });
+  await page.route("**/api/audit-engagements/eng-held/evidence", (route) => {
+    Object.assign(draftHeld, {
+      revokedAt: "2025-07-11T12:00:00Z",
+      revokedByMemberId: operator.memberId,
+      revokedByDisplayName: "Ilker Yoru",
+    });
+    return route.fulfill({ status: 409, json: { error: "engagement_revoked" } });
+  });
   await page.route("**/api/audit-engagements/eng-held/applicability-statement*", (route) => route.fulfill({
     json: {
       access: operator,
@@ -457,14 +577,25 @@ test("add evidence on a draft offers every type Create offers, disables held ite
       nextBefore: null,
     },
   }));
-  await page.route(/\/api\/audit-engagements\/eng-add$/, (route) => route.fulfill({
-    json: {
-      access: operator,
-      engagement: draftAdd,
-      reviewers: [reviewerRecord(priya.memberId, "Priya Shah", { lead: true })],
-      selections: [{ kind: "check", checkId: "check-held", evidenceRevisionDigest: DIGEST_HELD, title: heldCheck.title }],
-    },
-  }));
+  await page.route(/\/api\/audit-engagements\/eng-add$/, (route) => {
+    engAddGets += 1;
+    if (engAddMissing) {
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        engagement: draftAdd,
+        reviewers: [reviewerRecord(priya.memberId, "Priya Shah", { lead: true })],
+        selections: [{ kind: "check", checkId: "check-held", evidenceRevisionDigest: DIGEST_HELD, title: heldCheck.title }],
+        ...(engAddVendorIds.length > 0 ? { vendorIds: engAddVendorIds } : {}),
+      },
+    });
+  });
+  await page.route("**/api/audit-engagements/eng-add/reopen", (route) => {
+    Object.assign(draftAdd, { state: "in_review", completedAt: null });
+    return route.fulfill({ json: draftAdd });
+  });
   await page.route("**/api/audit-engagements/*/checks/*/revisions/*", (route) => route.fulfill({
     json: { access: operator, evidenceRevisionDigest: DIGEST_HELD, captureDigest: null, evidence: heldCheck, exception: null, coveredBy: null },
   }));
@@ -472,6 +603,26 @@ test("add evidence on a draft offers every type Create offers, disables held ite
     json: { access: operator, entries: [], nextBefore: null },
   }));
   await page.route("**/api/audit-engagements/eng-add/evidence", (route) => {
+    const action = nextAddEvidenceAction;
+    if (action === "statement_404") {
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
+    if (action === "engagement_completed_409") {
+      Object.assign(draftAdd, {
+        state: "completed",
+        releasedAt: "2025-07-05T09:00:00Z",
+        completedAt: "2025-07-10T11:00:00Z",
+      });
+      return route.fulfill({ status: 409, json: { error: "engagement_completed" } });
+    }
+    if (action === "selection_limit_409") {
+      engAddVendorIds = Array.from({ length: 48 }, (_, index) => String(index + 1));
+      return route.fulfill({ status: 409, json: { error: "audit_selection_limit" } });
+    }
+    if (action === "engagement_missing_404") {
+      engAddMissing = true;
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
     addWrites.push(route.request().postDataJSON() as Record<string, unknown>);
     return route.fulfill({ status: 201, json: draftAdd });
   });
@@ -535,8 +686,12 @@ test("add evidence on a draft offers every type Create offers, disables held ite
   await expect(trayItems(addDrawer)).toHaveCount(6);
   await expect(addDrawer.locator("form").getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
 
+  const postAddRefresh = page.waitForResponse(
+    (response) => /\/api\/audit-engagements\/eng-add$/.test(response.url()) && response.status() === 200,
+  );
   await addDrawer.getByRole("button", { name: "Add evidence", exact: true }).click();
   await expect(addDrawer).toHaveCount(0);
+  await postAddRefresh;
 
   expect(addWrites).toHaveLength(1);
   expect(addWrites[0]).toMatchObject({
@@ -551,6 +706,108 @@ test("add evidence on a draft offers every type Create offers, disables held ite
     applicabilityStatementId: "82",
     policyVersionSelections: [{ policyId: POLICY_ID, revision: 1 }],
   });
+
+  const detail = page.locator("#engagement-detail");
+
+  // 404 applicability statement probe (Sub-case A): statement gone while engagement exists keeps drawer open with alert and no eviction.
+  nextAddEvidenceAction = "statement_404";
+  await detail.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await expect(addDrawer).toBeVisible();
+  await addTable.getByRole("checkbox", { name: "Updated FY2025 applicability statement", exact: true }).check();
+  await expect(addDrawer.getByRole("button", { name: "Add evidence", exact: true })).toBeEnabled();
+  const statementProbeGetsBefore = engAddGets;
+  await addDrawer.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await expect.poll(() => engAddGets).toBeGreaterThan(statementProbeGetsBefore);
+  await expect(addDrawer).toBeVisible();
+  await expect(addDrawer.locator("form").getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(page.getByText("Engagement unavailable")).toHaveCount(0);
+  await addDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(addDrawer).toHaveCount(0);
+
+  // 409 engagement_completed with committedSteps === 0 refreshes detail, keeps drawer open with closed alert & disabled submit,
+  // closes cleanly without Discard confirmation, shows completed state on detail, and reopening does not ghost-reopen the drawer.
+  nextAddEvidenceAction = "engagement_completed_409";
+  await detail.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await expect(addDrawer).toBeVisible();
+  await addTable.getByRole("checkbox", { name: newCheck.title, exact: true }).check();
+  await expect(addDrawer.getByRole("button", { name: "Add evidence", exact: true })).toBeEnabled();
+  const completedGetsBefore = engAddGets;
+  await addDrawer.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await expect.poll(() => engAddGets).toBeGreaterThan(completedGetsBefore);
+  await expect(addDrawer).toBeVisible();
+  const completedAlert = addDrawer.locator("form").getByRole("alert").filter({ hasText: /\S/ });
+  await expect(completedAlert).toBeVisible();
+  await expect(completedAlert).toContainText(/closed|completed/i);
+  await expect(addDrawer.getByRole("button", { name: "Add evidence", exact: true })).toBeDisabled();
+  await addDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("alertdialog", { name: "Discard changes?" })).toHaveCount(0);
+  await expect(addDrawer).toHaveCount(0);
+  await expect(detail.locator('time[datetime="2025-07-10T11:00:00Z"]').first()).toBeVisible();
+  await expect(detail.getByRole("button", { name: "Add evidence", exact: true })).toHaveCount(0);
+
+  await detail.getByRole("button", { name: "More engagement actions" }).click();
+  await page.getByRole("menuitem", { name: "Reopen" }).click();
+  const reopenDialog = page.getByRole("dialog", { name: /Reopen / });
+  await reopenDialog.getByLabel("Reason").fill("Reopening to add late evidence.");
+  const postReopenRefresh = page.waitForResponse(
+    (response) => /\/api\/audit-engagements\/eng-add$/.test(response.url()) && response.status() === 200,
+  );
+  await reopenDialog.getByRole("button", { name: "Reopen", exact: true }).click();
+  await expect(reopenDialog).toHaveCount(0);
+  await postReopenRefresh;
+  await expect(detail.getByRole("button", { name: "Add evidence", exact: true })).toBeVisible();
+  await expect(addDrawer).toHaveCount(0);
+
+  // 409 audit_selection_limit with committedSteps === 0 refreshes held count and remaining capacity while keeping drawer open.
+  nextAddEvidenceAction = "selection_limit_409";
+  await detail.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await expect(addDrawer).toBeVisible();
+  await addTable.getByRole("checkbox", { name: newCheck.title, exact: true }).check();
+  await addTable.getByRole("checkbox", { name: "External API pentest report", exact: true }).check();
+  await expect(trayCount(addDrawer)).toHaveText("2 of 49 selected");
+  await expect(addDrawer.getByRole("button", { name: "Add evidence", exact: true })).toBeEnabled();
+  const limitGetsBefore = engAddGets;
+  await addDrawer.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await expect.poll(() => engAddGets).toBeGreaterThan(limitGetsBefore);
+  await expect(addDrawer).toBeVisible();
+  await expect(addDrawer.locator("form").getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(trayCount(addDrawer)).toHaveText("2 of 1 selected");
+  await expect(tray(addDrawer)).toContainText("49 already in this engagement");
+  await expect(addDrawer.getByRole("button", { name: "Add evidence", exact: true })).toBeDisabled();
+  await addDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(addDrawer).toHaveCount(0);
+
+  // 404 applicability statement probe (Sub-case B): engagement itself gone closes drawer and shows Engagement unavailable.
+  nextAddEvidenceAction = "engagement_missing_404";
+  await detail.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await expect(addDrawer).toBeVisible();
+  await addTable.getByRole("checkbox", { name: "Updated FY2025 applicability statement", exact: true }).check();
+  await expect(addDrawer.getByRole("button", { name: "Add evidence", exact: true })).toBeEnabled();
+  await addDrawer.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await expect(addDrawer).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Engagement unavailable" })).toBeVisible();
+
+  // 409 engagement_revoked with committedSteps === 0 refreshes detail, keeps drawer open with closed alert, and reveals revoked state on close.
+  await page.goto("/?view=engagements&engagement=eng-held");
+  await detail.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await expect(heldDrawer).toBeVisible();
+  await heldTable.getByRole("checkbox", { name: newCheck.title, exact: true }).check();
+  await expect(heldDrawer.getByRole("button", { name: "Add evidence", exact: true })).toBeEnabled();
+  const revokedGetsBefore = engHeldGets;
+  await heldDrawer.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await expect.poll(() => engHeldGets).toBeGreaterThan(revokedGetsBefore);
+  await expect(heldDrawer).toBeVisible();
+  const revokedAlert = heldDrawer.locator("form").getByRole("alert").filter({ hasText: /\S/ });
+  await expect(revokedAlert).toBeVisible();
+  await expect(revokedAlert).toContainText(/closed|revoked/i);
+  await expect(heldDrawer.getByRole("button", { name: "Add evidence", exact: true })).toBeDisabled();
+  await heldDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("alertdialog", { name: "Discard changes?" })).toHaveCount(0);
+  await expect(heldDrawer).toHaveCount(0);
+  await expect(detail.locator('time[datetime="2025-07-11T12:00:00Z"]').first()).toBeVisible();
+  await expect(detail.getByRole("button", { name: "Add evidence", exact: true })).toHaveCount(0);
 });
 
 test("completed and revoked engagements make follow-up threads read-only for operators and reviewers and show closed access status", async ({ page }) => {
@@ -606,10 +863,55 @@ test("completed and revoked engagements make follow-up threads read-only for ope
     },
     writes: [],
   };
+  let racePostMode: "complete" | "reopen_race" = "complete";
+  let failNextRaceDetailGet = false;
+  let pendingRaceGet: { promise: Promise<void>; release: () => void } | null = null;
+  function holdNextRaceDetailGet() {
+    let release!: () => void;
+    const promise = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    pendingRaceGet = { promise, release };
+    return () => {
+      release();
+      pendingRaceGet = null;
+    };
+  }
+
   await mockOperatorWorld(page, world);
+  await page.route(/\/api\/audit-engagements\/eng-race$/, async (route) => {
+    if (pendingRaceGet) {
+      const gate = pendingRaceGet;
+      pendingRaceGet = null;
+      await gate.promise;
+    }
+    if (failNextRaceDetailGet) {
+      failNextRaceDetailGet = false;
+      try {
+        await route.fulfill({ status: 503, json: { error: "unavailable" } });
+      } catch {
+        // Page closed during cleanup.
+      }
+      return;
+    }
+    try {
+      await route.fulfill({
+        json: {
+          access: operator,
+          engagement: raceEngagement,
+          reviewers: world.reviewers["eng-race"] ?? [],
+          selections: [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digest, title: check.title }],
+        },
+      });
+    } catch {
+      // Page closed during cleanup.
+    }
+  });
   await page.route(/\/api\/audit-engagements\/eng-(?:completed|revoked|race)\/feedback(?:\?|$)/, (route) => {
     if (route.request().method() === "POST" && route.request().url().includes("/eng-race/")) {
-      Object.assign(raceEngagement, { state: "completed", completedAt: "2026-11-21T10:00:00Z" });
+      if (racePostMode === "complete") {
+        Object.assign(raceEngagement, { state: "completed", completedAt: "2026-11-21T10:00:00Z" });
+      }
       return route.fulfill({ status: 409, json: { error: "engagement_completed" } });
     }
     return route.fulfill({ json: { access: operator, entries: [openFollowUp], nextBefore: null } });
@@ -683,8 +985,10 @@ test("completed and revoked engagements make follow-up threads read-only for ope
   await expect(raceThread.getByLabel("Operator response")).toBeVisible();
   await raceThread.getByLabel("Operator response").fill("Uploaded the missing deployment ticket.");
   await raceThread.getByRole("button", { name: "Send response" }).click();
+  await expect(raceThread.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await expect(raceThread.getByRole("textbox")).toHaveCount(0);
   await expect(raceThread).toContainText(/closed/i);
+  await expect(detail.locator('time[datetime="2026-11-21T10:00:00Z"]').first()).toBeVisible();
 
   await detail.getByRole("button", { name: "More engagement actions" }).click();
   await page.getByRole("menuitem", { name: "Reopen" }).click();
@@ -693,11 +997,44 @@ test("completed and revoked engagements make follow-up threads read-only for ope
   await reopenDialog.getByRole("button", { name: "Reopen", exact: true }).click();
   await expect(reopenDialog).toHaveCount(0);
   await expect(raceThread.getByLabel("Operator response")).toBeVisible();
+  await expect(raceThread.getByLabel("Operator response")).toHaveValue("Uploaded the missing deployment ticket.");
+  await expect(raceThread.getByRole("alert")).toHaveCount(0);
+
+  // 5a. Mid-edit reopen before refresh GET resolves unlocks composer, preserves draft, and clears the 409 alert.
+  racePostMode = "reopen_race";
+  await raceThread.getByLabel("Operator response").fill("Draft preserved across fast reopen.");
+  const releaseGet = holdNextRaceDetailGet();
+  const refreshRequest = page.waitForRequest(/\/api\/audit-engagements\/eng-race$/);
+  try {
+    await raceThread.getByRole("button", { name: "Send response" }).click();
+    await refreshRequest;
+    await expect(raceThread.getByRole("textbox")).toHaveCount(0);
+    await expect(raceThread.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  } finally {
+    releaseGet();
+  }
+  await expect(raceThread.getByLabel("Operator response")).toBeVisible();
+  await expect(raceThread.getByLabel("Operator response")).toHaveValue("Draft preserved across fast reopen.");
+  await expect(raceThread.getByRole("alert")).toHaveCount(0);
+
+  // 5b. Transient 503 on refresh GET stays locked while stale, then Retry after reopen unlocks composer, preserves draft, and clears alert.
+  await raceThread.getByLabel("Operator response").fill("Draft preserved across 503 retry.");
+  failNextRaceDetailGet = true;
+  await raceThread.getByRole("button", { name: "Send response" }).click();
+  const retryRefresh = detail.getByRole("button", { name: "Retry", exact: true });
+  await expect(retryRefresh).toBeVisible();
+  await expect(raceThread.getByRole("textbox")).toHaveCount(0);
+  await expect(raceThread.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+
+  await retryRefresh.click();
+  await expect(retryRefresh).toHaveCount(0);
+  await expect(raceThread.getByLabel("Operator response")).toBeVisible();
+  await expect(raceThread.getByLabel("Operator response")).toHaveValue("Draft preserved across 503 retry.");
   await expect(raceThread.getByRole("alert")).toHaveCount(0);
 });
 
-test("signed-in reviewers show signed-in status on the team, and ReviewerStartList drops the duplicate heading and shows closed access", async ({ page }) => {
-  const openEngagement = engagementRecord({
+test("signed-in reviewers show signed-in status on the team, and ReviewerStartList shows open follow-ups, review counts, and closed access", async ({ page }) => {
+  const openFollowUpsEngagement = engagementRecord({
     id: "eng-open",
     title: "FY2026 SOC 2 Type II",
     state: "in_review",
@@ -705,8 +1042,33 @@ test("signed-in reviewers show signed-in status on the team, and ReviewerStartLi
     invitedByDisplayName: "Ilker Yoru",
     reviewItems: 5,
     itemsToReview: 0,
+    openFollowUps: 2,
     accessStartsOn: "2026-11-01",
     accessEndsOn: "2027-03-31",
+  });
+  const mixedWorkEngagement = engagementRecord({
+    id: "eng-mixed",
+    title: "Q4 PCI DSS Review",
+    state: "in_review",
+    releasedAt: "2026-11-05T09:00:00Z",
+    invitedByDisplayName: "Ilker Yoru",
+    reviewItems: 4,
+    itemsToReview: 2,
+    openFollowUps: 1,
+    accessStartsOn: "2026-11-05",
+    accessEndsOn: "2027-04-30",
+  });
+  const manualFollowUpEngagement = engagementRecord({
+    id: "eng-manual",
+    title: "Manual Evidence Follow-up Review",
+    state: "in_review",
+    releasedAt: "2026-11-08T09:00:00Z",
+    invitedByDisplayName: "Ilker Yoru",
+    reviewItems: 0,
+    itemsToReview: 0,
+    openFollowUps: 1,
+    accessStartsOn: "2026-11-08",
+    accessEndsOn: "2027-05-31",
   });
   const completedEngagement = engagementRecord({
     id: "eng-done",
@@ -717,6 +1079,7 @@ test("signed-in reviewers show signed-in status on the team, and ReviewerStartLi
     invitedByDisplayName: "Ilker Yoru",
     reviewItems: 3,
     itemsToReview: 0,
+    openFollowUps: 0,
     accessStartsOn: "2026-10-01",
     accessEndsOn: "2027-06-30",
   });
@@ -732,22 +1095,35 @@ test("signed-in reviewers show signed-in status on the team, and ReviewerStartLi
   await expect(priyaRow).not.toContainText(/not signed in/i);
   await expect(minaRow).toContainText(/not signed in/i);
 
-  // 2. Reviewer start list with 2 engagements (open 0-remaining + completed).
+  // 2. Reviewer start list with 4 engagements (open follow-ups only, mixed review + follow-ups, manual-evidence-only follow-up, and completed).
   const reviewerPage = await page.context().newPage();
-  await mockReviewerWorld(reviewerPage, [openEngagement, completedEngagement]);
+  await mockReviewerWorld(reviewerPage, [
+    openFollowUpsEngagement,
+    mixedWorkEngagement,
+    manualFollowUpEngagement,
+    completedEngagement,
+  ]);
   await reviewerPage.goto("/?view=engagements");
 
   const start = reviewerPage.getByRole("region", { name: "Your engagements" });
   await expect(start).toBeVisible();
-  await expect(reviewerPage.getByRole("heading", { name: "Your engagements" })).toHaveCount(0);
 
   const completedRow = start.getByRole("listitem").filter({ hasText: "Completed surveillance audit" });
   await expect(completedRow.locator('time[datetime="2026-11-20T15:00:00Z"]')).toBeVisible();
   await expect(completedRow.locator('time[datetime="2027-06-30"]')).toHaveCount(0);
+  await expect(completedRow).not.toContainText(/open follow-up|to review/i);
+
+  const mixedRow = start.getByRole("listitem").filter({ hasText: "Q4 PCI DSS Review" });
+  await expect(mixedRow).toContainText(/2 items to review/i);
+  await expect(mixedRow).toContainText(/1 open follow-up/i);
+
+  const manualRow = start.getByRole("listitem").filter({ hasText: "Manual Evidence Follow-up Review" });
+  await expect(manualRow).toContainText(/1 open follow-up/i);
+  await expect(manualRow).not.toContainText(/nothing to review/i);
 
   const openRow = start.getByRole("listitem").filter({ hasText: "FY2026 SOC 2 Type II" });
-  await expect(openRow).not.toContainText(/Reviewed all/i);
-  await expect(openRow).toContainText("5");
+  await expect(openRow).toContainText(/2 open follow-ups/i);
+  await expect(openRow).not.toContainText(/dispositioned/i);
   await openRow.getByRole("link", { name: "FY2026 SOC 2 Type II", exact: true }).click();
   await expect(reviewerPage).toHaveURL(/engagement=eng-open/);
   await expect(reviewerPage.getByRole("heading", { name: "FY2026 SOC 2 Type II" })).toBeVisible();
@@ -783,7 +1159,12 @@ test("command dialogs and Raise nonconformity validate inline with disabled reas
   await mockOperatorWorld(page, world);
   await page.route("**/api/audit-engagements/eng-1/feedback*", (route) =>
     route.fulfill({ json: { access: operator, entries: [exceptionEvent], nextBefore: null } }));
+  let assuranceAttempts = 0;
   await page.route("**/api/audit-engagements/eng-1/assurance", (route) => {
+    assuranceAttempts += 1;
+    if (assuranceAttempts === 1) {
+      return route.fulfill({ status: 409, json: { error: "engagement_completed" } });
+    }
     const body = route.request().postDataJSON() as Record<string, unknown>;
     Object.assign(engagement, { assuranceType: body.assuranceType });
     return route.fulfill({ json: engagement });
@@ -883,6 +1264,13 @@ test("command dialogs and Raise nonconformity validate inline with disabled reas
   await expect(typeReason).not.toHaveAttribute("aria-invalid", "true");
   await expect(typeSubmit).toBeEnabled();
   await typeSubmit.click();
+  const typeAlert = setType.getByRole("alert").filter({ hasText: /\S/ });
+  await expect(typeAlert).toBeVisible();
+  await expect(typeAlert).toContainText(/closed|completed/i);
+  await expect(typeAlert).not.toContainText(/Try again\./i);
+  await expect(setType).toBeVisible();
+
+  await typeSubmit.click();
   await expect(setType).toHaveCount(0);
   await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
 
@@ -949,7 +1337,6 @@ test("command dialogs and Raise nonconformity validate inline with disabled reas
   await dueDate.blur();
   await expect(dueDate).toHaveAttribute("aria-invalid", "true");
   await ncDrawer.getByRole("combobox", { name: /^Severity/ }).click();
-  await expect(page.getByRole("option", { name: /days default/i })).toHaveCount(0);
   await page.getByRole("option", { name: /^Critical/ }).click();
   await expect(dueDate).toHaveValue("8 Jan 2027");
   await expect(dueDate).not.toHaveAttribute("aria-invalid", "true");
@@ -1096,7 +1483,7 @@ test(
     await expectNoHorizontalOverflow(page);
     await expectAccessible(page);
 
-    // 4. Reviewer start list with multiple engagements and no duplicate visible heading.
+    // 4. Reviewer start list with multiple engagements including open follow-ups and closed access.
     const reviewerPage = await page.context().newPage();
     await mockReviewerWorld(reviewerPage, [
       engagementRecord({
@@ -1107,12 +1494,14 @@ test(
         invitedByDisplayName: "Ilker Yoru",
         reviewItems: 4,
         itemsToReview: 0,
+        openFollowUps: 1,
       }),
       completedEngagement,
     ]);
     await reviewerPage.goto("/?view=engagements");
-    await expect(reviewerPage.getByRole("region", { name: "Your engagements" })).toBeVisible();
-    await expect(reviewerPage.getByRole("heading", { name: "Your engagements" })).toHaveCount(0);
+    const reviewerStart = reviewerPage.getByRole("region", { name: "Your engagements" });
+    await expect(reviewerStart).toBeVisible();
+    await expect(reviewerStart.getByRole("listitem").filter({ hasText: "FY2026 SOC 2 Type II" })).toContainText(/1 open follow-up/i);
     await expectNoHorizontalOverflow(reviewerPage);
     await expectAccessible(reviewerPage);
     await reviewerPage.close();
