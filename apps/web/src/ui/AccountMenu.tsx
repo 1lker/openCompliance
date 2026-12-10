@@ -1,21 +1,19 @@
 import { Avatar } from "@astryxdesign/core/Avatar";
 import {
   DropdownMenu,
-  DropdownMenuContext,
   DropdownMenuDivider,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSubMenu,
-  useDropdownMenuContext,
   type DropdownMenuButtonProps,
   type DropdownMenuSubMenuPresentation,
 } from "@astryxdesign/core/DropdownMenu";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Contrast, LogOut } from "lucide-react";
-import { useMemo, useState, type FocusEvent, type ReactNode, type SVGProps } from "react";
+import { useState, type FocusEvent, type ReactNode, type SVGProps } from "react";
 import { APPEARANCE_MENU_MAX_HEIGHT } from "./AppearanceAccentGrid";
+import { SubMenu } from "./overlay/SubMenu";
 import { Person, type PersonRecord } from "./Person";
 import "./account-menu.css";
 
@@ -100,20 +98,6 @@ const menuPlacements = {
 } as const;
 
 /**
- * Clears the long parent menu label ("Priya Shah · Operator · Example workspace") on drill-in
- * submenus so Astryx renders its short built-in "Back" row instead of truncating on mobile.
- */
-function ShortBackSubMenu({ children }: { children: ReactNode }) {
-  const menuCtx = useDropdownMenuContext();
-  const value = useMemo(
-    () => (menuCtx ? { ...menuCtx, menuLabel: undefined } : null),
-    [menuCtx],
-  );
-  if (!value) return children;
-  return <DropdownMenuContext value={value}>{children}</DropdownMenuContext>;
-}
-
-/**
  * One account menu for the rail dock, collapsed rail and top bar (DESIGN.md 5.1).
  * Opens from the signed-in person row and holds Switch role (example workspace only),
  * Appearance, About and Sign out.
@@ -188,7 +172,7 @@ export function AccountMenu({
       onFocus={scrollFocusedMenuItemIntoView}
     >
       {switchRole && (
-        <DropdownMenuSubMenu
+        <SubMenu
           icon="arrowsUpDown"
           label="Switch role"
           hasSpinner={switchRole.pending}
@@ -213,18 +197,16 @@ export function AccountMenu({
               ))}
             </DropdownMenuRadioGroup>
           </DropdownMenuGroup>
-        </DropdownMenuSubMenu>
+        </SubMenu>
       )}
-      <ShortBackSubMenu>
-        <DropdownMenuSubMenu
-          icon={AppearanceIcon}
-          label="Appearance"
-          presentation={submenuPresentation}
-          onOpenChange={setAppearanceOpen}
-        >
-          {appearanceContent}
-        </DropdownMenuSubMenu>
-      </ShortBackSubMenu>
+      <SubMenu
+        icon={AppearanceIcon}
+        label="Appearance"
+        presentation={submenuPresentation}
+        onOpenChange={setAppearanceOpen}
+      >
+        {appearanceContent}
+      </SubMenu>
       <DropdownMenuItem
         icon="info"
         label="About"

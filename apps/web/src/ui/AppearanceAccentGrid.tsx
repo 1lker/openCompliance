@@ -1,10 +1,10 @@
 import { DropdownMenuGroup, useDropdownMenuContext } from "@astryxdesign/core/DropdownMenu";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { Check } from "lucide-react";
 import { useId, useState } from "react";
 import { AccentSwatch } from "./layout";
-import "./appearance-menu.css";
+import "./ui.css";
 
 /**
  * Shared maximum height (px) for the Appearance menu so all modes and accents fit without
@@ -18,11 +18,13 @@ export type AppearanceAccentOption = {
   color: string;
 };
 
+type PointerFocusOptions = FocusOptions & { focusVisible?: boolean };
+
 /**
  * Compact 4x2 accent swatch grid inside the Appearance menu.
  * Keeps standard `role="menuitemradio"` items in DOM order so Astryx's menu keyboard navigation,
- * typeahead, press handling and screen-reader announcements work unchanged while fitting all
- * modes and all eight accents without clipping at every viewport size.
+ * typeahead, single-focus hover highlight, press handling and screen-reader announcements work
+ * unchanged while fitting all modes and all eight accents without clipping at every viewport size.
  */
 export function AppearanceAccentGrid({
   options,
@@ -57,7 +59,6 @@ export function AppearanceAccentGrid({
         role="group"
         aria-label="Accent"
         className="oc-appearance-swatch-grid"
-        onPointerLeave={() => setHighlighted(null)}
       >
         {options.map((option) => {
           const isChecked = option.value === value;
@@ -75,17 +76,19 @@ export function AppearanceAccentGrid({
               onFocus={() => setHighlighted(option.value)}
               onBlur={() => setHighlighted((current) => (current === option.value ? null : current))}
               onPointerMove={(event) => {
-                if (event.pointerType === "mouse") {
-                  event.currentTarget.focus({ preventScroll: true });
-                }
+                if (event.pointerType !== "mouse") return;
+                const target = event.currentTarget;
+                if (target === target.ownerDocument.activeElement) return;
+                const focusOptions: PointerFocusOptions = { preventScroll: true, focusVisible: false };
+                target.focus(focusOptions);
               }}
             >
               <span className="oc-appearance-swatch-dot" aria-hidden="true">
                 <AccentSwatch color={option.color} />
                 {isChecked && (
-                  <Check
-                    size={10}
-                    strokeWidth={2.75}
+                  <Icon
+                    icon="check"
+                    size="xsm"
                     className="oc-appearance-swatch-check"
                     aria-hidden="true"
                   />
