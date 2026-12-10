@@ -1,41 +1,20 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import { scanAccessibility } from "./support/accessibility";
+import {
+  activityEvent,
+  activityPath,
+  defaultMockMembers,
+  mockSession,
+  omar,
+  operator,
+  priya,
+} from "./support/activityMocks";
 import { person } from "./support/people";
 
-const activityPath = /\/api\/workspace\/activity(?:\?|$)/;
 const exportPath = /\/api\/workspace\/activity\/export(?:\?|$)/;
 const fillOf = (button: Locator) => button.evaluate((element) => getComputedStyle(element).backgroundColor);
-const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
-const priya = person(operator.memberId, "Priya Shah");
-const omar = person("omar-haddad", "Omar Haddad");
 const systemActor = person("system", "", false);
-
-function activityEvent(
-  id: string,
-  kind: string,
-  recordedAt: string,
-  member: ReturnType<typeof person>,
-  extra: Record<string, unknown> = {},
-) {
-  return {
-    id,
-    kind,
-    memberId: member.id,
-    member,
-    actor: null,
-    previousMember: null,
-    reviewer: null,
-    recordedAt,
-    checkId: null,
-    externalFindingId: null,
-    auditEngagementId: null,
-    auditItemId: null,
-    controlId: null,
-    controlRevision: null,
-    ...extra,
-  };
-}
 
 function deferred() {
   let resolve!: () => void;
@@ -45,74 +24,6 @@ function deferred() {
 
 function wait(ms: number) {
   return new Promise<void>((resolve) => { setTimeout(resolve, ms); });
-}
-
-type MockMemberRow = {
-  memberId: string;
-  displayName: string;
-  contactEmail: string;
-  role: string;
-  deactivatedAt: string | null;
-  identityLinked: boolean;
-  codeExpiresAt: string | null;
-  lastSignedInAt: string | null;
-  exampleRoster: boolean;
-};
-
-const defaultMockMembers: MockMemberRow[] = [
-  {
-    memberId: priya.id,
-    displayName: priya.displayName,
-    contactEmail: "priya@northwind.example",
-    role: "operator",
-    deactivatedAt: null,
-    identityLinked: false,
-    codeExpiresAt: null,
-    lastSignedInAt: "2026-12-07T08:00:00Z",
-    exampleRoster: false,
-  },
-  {
-    memberId: omar.id,
-    displayName: omar.displayName,
-    contactEmail: "omar@northwind.example",
-    role: "operator",
-    deactivatedAt: null,
-    identityLinked: false,
-    codeExpiresAt: null,
-    lastSignedInAt: "2026-12-07T07:00:00Z",
-    exampleRoster: false,
-  },
-];
-
-async function mockSession(
-  page: Page,
-  options: {
-    access?: WorkspaceAccess | (() => WorkspaceAccess | undefined);
-    members?: MockMemberRow[];
-    onSessionRequest?: () => void;
-  } = {},
-) {
-  const resolveAccess = () =>
-    typeof options.access === "function" ? options.access() : (options.access ?? operator);
-  await page.route("**/api/session", (route) => {
-    options.onSessionRequest?.();
-    const current = resolveAccess();
-    return current
-      ? route.fulfill({ json: current })
-      : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
-  });
-  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/members*", (route) => {
-    const current = resolveAccess() ?? operator;
-    return route.fulfill({
-      json: {
-        access: current,
-        signInMethod: "accessCode",
-        nextAfter: null,
-        members: options.members ?? defaultMockMembers,
-      },
-    });
-  });
 }
 
 test("filters activity by control, read mode, actor, event type and date range, keeping URL in sync", async ({ page }) => {
@@ -923,7 +834,12 @@ test("gates the record picker by session capability, rejects foreign workspace r
   });
 
   const unauthorizedRequests: string[] = [];
-  for (const forbidden of ["**/api/controls*", "**/api/vendors*", "**/api/program/policies*"]) {
+  for (const forbidden of [
+    "**/api/controls*",
+    "**/api/vendors*",
+    "**/api/program/policies*",
+    "**/api/program/scope*",
+  ]) {
     await page.route(forbidden, (route) => {
       unauthorizedRequests.push(route.request().url());
       return route.fulfill({ status: 403, json: { error: "capability_required" } });
@@ -984,8 +900,8 @@ test("gates the record picker by session capability, rejects foreign workspace r
   const recordTypeCombobox = page.getByRole("combobox", { name: /^Record type/ });
   const recordCombobox = page.getByRole("combobox", { name: /^Record(?! type)/ });
 
-  // Pure Administrator lacks control, vendor, and policy read capabilities: Record picker stays hidden and makes zero requests.
-  for (const restrictedType of ["Control", "Vendor", "Policy"]) {
+  // Pure Administrator lacks control, vendor, policy, and program scope read capabilities: Record picker stays hidden and makes zero requests.
+  for (const restrictedType of ["Control", "Vendor", "Policy", "Scope entry"]) {
     await recordTypeCombobox.click();
     await page.getByRole("option", { name: restrictedType, exact: true }).click();
     await expect(recordCombobox).toHaveCount(0);

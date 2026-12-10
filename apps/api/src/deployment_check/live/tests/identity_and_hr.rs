@@ -208,14 +208,14 @@ async fn entra_probe_reports_configured_missing_setting_unreadable_and_workspace
                 ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
                 ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
             ],
-            "accounts_missing",
-            "OPEN_COMPLIANCE_ENTRA_ACCOUNTS",
+            "client_id_missing",
+            "OPEN_COMPLIANCE_ENTRA_CLIENT_ID",
         ),
         (
             vec![
                 ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
                 ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
-                ("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", account),
+                ("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", "not-a-guid"),
             ],
             "client_id_missing",
             "OPEN_COMPLIANCE_ENTRA_CLIENT_ID",
@@ -224,7 +224,6 @@ async fn entra_probe_reports_configured_missing_setting_unreadable_and_workspace
             vec![
                 ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
                 ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
-                ("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", account),
                 ("OPEN_COMPLIANCE_ENTRA_CLIENT_ID", client),
             ],
             "credential_file_missing",
@@ -234,7 +233,6 @@ async fn entra_probe_reports_configured_missing_setting_unreadable_and_workspace
             vec![
                 ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
                 ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
-                ("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", account),
                 ("OPEN_COMPLIANCE_ENTRA_CLIENT_ID", client),
                 ("OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE", secret_file),
                 ("OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE", cert_file),
@@ -264,7 +262,6 @@ async fn entra_probe_reports_configured_missing_setting_unreadable_and_workspace
         lookup(&[
             ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
-            ("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", account),
             ("OPEN_COMPLIANCE_ENTRA_CLIENT_ID", client),
             ("OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE", secret_file),
         ]),
@@ -302,7 +299,6 @@ async fn entra_probe_reports_configured_missing_setting_unreadable_and_workspace
         lookup(&[
             ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
-            ("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", account),
             ("OPEN_COMPLIANCE_ENTRA_CLIENT_ID", client),
             ("OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE", cert_file),
         ]),
@@ -328,6 +324,153 @@ async fn entra_probe_reports_configured_missing_setting_unreadable_and_workspace
         Status::Ok,
         "client_certificate_configured",
     );
+
+    // Retired OPEN_COMPLIANCE_ENTRA_ACCOUNTS never fails readiness: valid or malformed values emit
+    // a Warning (ready == true) naming only the setting, never echoing the value.
+    for retired_value in [account, "not-a-guid-secret-token", " , "] {
+        let with_secret = entra::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
+                ("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", retired_value),
+                ("OPEN_COMPLIANCE_ENTRA_CLIENT_ID", client),
+                ("OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE", secret_file),
+            ]),
+        );
+        let probes = entra::probes(&with_secret, Scope::Workspace("northwind")).await;
+        assert_probe(
+            &probes[0],
+            ProbeId::EntraConnection,
+            Status::Warning,
+            "retired_accounts_setting",
+        );
+        let hint = probes[0].hint.unwrap();
+        assert!(hint.contains("OPEN_COMPLIANCE_ENTRA_ACCOUNTS"), "{hint}");
+        assert!(
+            hint.contains("OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE"),
+            "{hint}"
+        );
+        assert!(!hint.contains(retired_value), "{hint}");
+        assert!(Report::new(probes).ready);
+        assert_probe(
+            &entra::probes(&with_secret, Scope::Workspace("other")).await[0],
+            ProbeId::EntraConnection,
+            Status::Skipped,
+            "not_enabled",
+        );
+
+        let with_cert = entra::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
+                ("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", retired_value),
+                ("OPEN_COMPLIANCE_ENTRA_CLIENT_ID", client),
+                ("OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE", cert_file),
+            ]),
+        );
+        let cert_probes = entra::probes(&with_cert, Scope::Workspace("northwind")).await;
+        assert_probe(
+            &cert_probes[0],
+            ProbeId::EntraConnection,
+            Status::Warning,
+            "retired_accounts_setting",
+        );
+        let cert_hint = cert_probes[0].hint.unwrap();
+        assert!(
+            cert_hint.contains("OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE"),
+            "{cert_hint}"
+        );
+        assert!(Report::new(cert_probes).ready);
+    }
+
+    // Credential failures still take precedence over the retired accounts warning.
+    let missing_secret = directory.path().join("missing-entra-secret");
+    let unreadable_with_retired = entra::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
+            ("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", account),
+            ("OPEN_COMPLIANCE_ENTRA_CLIENT_ID", client),
+            (
+                "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE",
+                missing_secret.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &entra::probes(&unreadable_with_retired, Scope::Workspace("northwind")).await[0],
+        ProbeId::EntraConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+
+    // Empty "" counts as unset, both alongside active settings and standalone.
+    let empty_with_secret = entra::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
+            ("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", ""),
+            ("OPEN_COMPLIANCE_ENTRA_CLIENT_ID", client),
+            ("OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE", secret_file),
+        ]),
+    );
+    assert_probe(
+        &entra::probes(&empty_with_secret, Scope::Workspace("northwind")).await[0],
+        ProbeId::EntraConnection,
+        Status::Ok,
+        "client_secret_configured",
+    );
+    let empty_standalone = entra::load_with(
+        &policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", "")]),
+    );
+    assert_probe(
+        &entra::probes(&empty_standalone, Scope::Installation).await[0],
+        ProbeId::EntraConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // Standalone OPEN_COMPLIANCE_ENTRA_ACCOUNTS (valid or malformed, even in public demo or
+    // without OIDC): Installation warns without failing readiness; Workspace stays Skipped.
+    for (p, oidc, standalone_value) in [
+        (&policy, true, account),
+        (&policy, true, "not-a-guid-standalone-token"),
+        (&policy, false, "not-a-guid-no-oidc"),
+        (&demo, true, "not-a-guid-public-demo"),
+    ] {
+        let standalone = entra::load_with(
+            p,
+            oidc,
+            lookup(&[("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", standalone_value)]),
+        );
+        let install_probes = entra::probes(&standalone, Scope::Installation).await;
+        assert_probe(
+            &install_probes[0],
+            ProbeId::EntraConnection,
+            Status::Warning,
+            "retired_accounts_setting",
+        );
+        let hint = install_probes[0].hint.unwrap();
+        assert!(hint.contains("OPEN_COMPLIANCE_ENTRA_ACCOUNTS"), "{hint}");
+        assert!(!hint.contains(standalone_value), "{hint}");
+        assert!(Report::new(install_probes).ready);
+        assert_probe(
+            &entra::probes(&standalone, Scope::Workspace("northwind")).await[0],
+            ProbeId::EntraConnection,
+            Status::Skipped,
+            "not_enabled",
+        );
+    }
 }
 
 #[tokio::test]

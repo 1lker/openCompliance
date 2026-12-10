@@ -16,7 +16,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgPool, types::Json};
 use utoipa::ToSchema;
 
-use crate::people::{PersonRef, person_sql};
+use crate::{
+    admin_roster::{self, StateTable},
+    people::{PersonRef, person_sql},
+};
 
 /// The roster with the latest complete discovery, read under the workspace's roster lock.
 #[derive(Debug, Default)]
@@ -87,17 +90,7 @@ pub(crate) async fn lock(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "INSERT INTO google_roster_state (workspace_id) VALUES ($1) ON CONFLICT DO NOTHING",
-    )
-    .bind(workspace)
-    .execute(&mut *connection)
-    .await?;
-    sqlx::query("SELECT 1 FROM google_roster_state WHERE workspace_id = $1 FOR UPDATE")
-        .bind(workspace)
-        .execute(connection)
-        .await?;
-    Ok(())
+    admin_roster::lock_workspace(connection, StateTable::Google, workspace).await
 }
 
 pub(crate) async fn read(

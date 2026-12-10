@@ -11,14 +11,17 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::connector_contract::{
-    CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState, Observation,
-    Provider, RuleIdentity, Target,
-    catalog::{CatalogRule, RuleVersion},
-    identity_evidence::{
-        AccountObservation, AccountOutcome, AccountStanding, IdentityEvidence, IdentityReceipt,
+use crate::{
+    admin_roster,
+    connector_contract::{
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
+        Observation, Provider, RuleIdentity, Target,
+        catalog::{CatalogRule, RuleVersion},
+        identity_evidence::{
+            AccountObservation, AccountOutcome, AccountStanding, IdentityEvidence, IdentityReceipt,
+        },
+        rebuilt_coverage,
     },
-    rebuilt_coverage,
 };
 
 pub use crate::connector_contract::identity_evidence::{
@@ -291,7 +294,29 @@ pub struct Exclusion {
 
 impl Exclusion {
     pub fn in_force(&self, at: DateTime<Utc>) -> bool {
-        at.date_naive() <= self.expires_on
+        admin_roster::is_exclusion_in_force(self.expires_on, at)
+    }
+}
+
+impl admin_roster::ExclusionRecord for Exclusion {
+    fn account_id(&self) -> &str {
+        &self.user_id
+    }
+
+    fn reason(&self) -> &str {
+        &self.reason
+    }
+
+    fn expires_on(&self) -> NaiveDate {
+        self.expires_on
+    }
+
+    fn from_parts(account_id: String, reason: String, expires_on: NaiveDate) -> Self {
+        Self {
+            user_id: account_id,
+            reason,
+            expires_on,
+        }
     }
 }
 
@@ -576,28 +601,17 @@ pub fn assess(inputs: &Inputs) -> Assessment {
     {
         coverage = coverage.and(observed_any, coverage_reason(error));
     }
-    let mut differences = Vec::new();
-    if inputs.administrators.is_some() {
-        differences.extend(
-            found
-                .keys()
-                .filter(|id| !roster.contains(*id) && !exclusions.contains_key(*id))
-                .map(|id| Difference {
-                    user_id: (*id).to_owned(),
-                    kind: DifferenceKind::Unexpected,
-                }),
-        );
-        differences.extend(
-            roster
-                .iter()
-                .filter(|id| !found.contains_key(*id))
-                .map(|id| Difference {
-                    user_id: (*id).to_owned(),
-                    kind: DifferenceKind::Removed,
-                }),
-        );
-        differences.sort_by(|a, b| a.user_id.cmp(&b.user_id));
-    }
+    let differences = if inputs.administrators.is_some() {
+        let active_excluded: BTreeSet<&str> = exclusions.keys().copied().collect();
+        admin_roster::timed_differences(
+            roster.iter().copied(),
+            &active_excluded,
+            found.keys().copied(),
+            true,
+        )
+    } else {
+        Vec::new()
+    };
     if !differences.is_empty() {
         coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
     }
@@ -958,7 +972,7 @@ impl IdentityEvidence for Receipt {
             .collect();
         accounts.sort_by(|a, b| a.account_id.cmp(&b.account_id));
         let mut differences = self.assessment.differences.clone();
-        differences.sort_by(|a, b| a.user_id.cmp(&b.user_id));
+        admin_roster::sort_and_dedup_differences(&mut differences);
         IdentityReceipt {
             provider: Provider::Okta,
             target_id: self.inputs.org.clone(),

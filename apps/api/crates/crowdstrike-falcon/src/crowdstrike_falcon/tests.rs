@@ -3,8 +3,6 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::Write,
-    sync::{Arc, Mutex},
     time::Duration,
 };
 
@@ -24,10 +22,10 @@ use super::{
         SourceError, Standing, assess,
     },
     test_support::{
-        ACCESS_TOKEN, CLIENT_ID, CLIENT_SECRET, COVERED, EXCLUDED, FakeFalcon, HOSTS_FIRST_PAGE,
-        NO_SERIAL, PHONE, Page, STALE, UNMATCHED, complete_roster, host, hosts_page,
-        incomplete_roster, northwind_roster, roster_device, secret_file, secret_file_with,
-        settings_with, unset_settings,
+        ACCESS_TOKEN, CLIENT_ID, CLIENT_SECRET, COVERED, CapturedLogs, EXCLUDED, FakeFalcon,
+        HOSTS_FIRST_PAGE, NO_SERIAL, PHONE, Page, STALE, UNMATCHED, complete_roster, host,
+        hosts_page, incomplete_roster, northwind_roster, roster_device, secret_file,
+        secret_file_with, settings_with, unset_settings,
     },
 };
 use crate::{
@@ -2009,29 +2007,9 @@ fn fleet_of_400_computers_exports_within_64_kib_and_passes_verify_judged() {
     assert!(keys.contains(&"computers-not-listed"));
 }
 
-#[derive(Clone, Default)]
-struct Captured(Arc<Mutex<Vec<u8>>>);
-
-impl Write for Captured {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
 #[tokio::test]
 async fn no_client_secret_token_or_secret_path_reaches_logs_debug_receipt_or_record() {
-    let captured = Captured::default();
-    let writer = captured.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::TRACE)
-        .with_writer(move || writer.clone())
-        .finish();
-    let _guard = tracing::subscriber::set_default(subscriber);
+    let (captured, _guard) = CapturedLogs::start();
 
     let now = Utc::now();
     let fake = FakeFalcon::start().await;
@@ -2068,7 +2046,7 @@ async fn no_client_secret_token_or_secret_path_reaches_logs_debug_receipt_or_rec
     let config_debug = format!("{config:?}");
     let secret_debug = format!("{secret:?}");
     let token_debug = format!("{token:?}");
-    let logs = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
+    let logs = captured.text();
 
     let observed_secrets = fake.secrets();
     assert!(

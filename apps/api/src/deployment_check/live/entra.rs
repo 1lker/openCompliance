@@ -20,7 +20,7 @@ pub(crate) enum Issue {
     SignInRequired,
     Workspace,
     TenantId,
-    Accounts,
+    RetiredAccountsOnly,
     ClientId,
     BothCredentialFiles,
     CredentialFileMissing,
@@ -42,7 +42,16 @@ pub(crate) fn load_with(
         read(&format!("OPEN_COMPLIANCE_ENTRA_{key}"))
     });
     match result {
-        Ok(None) => ConnectorSetup::Disabled,
+        Ok(None) => {
+            if read(crate::entra::LEGACY_ACCOUNTS_SETTING).is_some_and(|raw| !raw.is_empty()) {
+                ConnectorSetup::Invalid {
+                    workspace: None,
+                    issue: Issue::RetiredAccountsOnly,
+                }
+            } else {
+                ConnectorSetup::Disabled
+            }
+        }
         Ok(Some(config)) => ConnectorSetup::Ready(config),
         Err(error) => ConnectorSetup::Invalid {
             workspace: configured_workspace("OPEN_COMPLIANCE_ENTRA_WORKSPACE", &read),
@@ -62,8 +71,6 @@ fn classify(policy: &AccessPolicy, shared_oidc: bool, message: &str) -> Issue {
         Issue::Workspace
     } else if message.starts_with("OPEN_COMPLIANCE_ENTRA_TENANT_ID ") {
         Issue::TenantId
-    } else if message.starts_with("OPEN_COMPLIANCE_ENTRA_ACCOUNTS ") {
-        Issue::Accounts
     } else if message.starts_with("OPEN_COMPLIANCE_ENTRA_CLIENT_ID ") {
         Issue::ClientId
     } else if message.contains("are both set") {
@@ -87,6 +94,17 @@ pub(super) async fn probes(
         ConnectorSetup::Ready(config) if scope.includes(&config.workspace) => {
             vec![check(config).await]
         }
+        ConnectorSetup::Invalid {
+            issue: Issue::RetiredAccountsOnly,
+            ..
+        } => match scope {
+            Scope::Installation => vec![refusal(Issue::RetiredAccountsOnly)],
+            Scope::Workspace(_) => vec![Probe::skipped(
+                ProbeId::EntraConnection,
+                "not_enabled",
+                "The Microsoft Entra ID connector is not enabled.",
+            )],
+        },
         ConnectorSetup::Invalid { workspace, issue }
             if workspace
                 .as_deref()
@@ -146,6 +164,18 @@ pub(super) async fn check_credentials(
 async fn check(config: &Config) -> Probe {
     let id = ProbeId::EntraConnection;
     match credential_check(config).await {
+        Ok(source) if config.legacy_accounts_set() => Probe::warning(
+            id,
+            "retired_accounts_setting",
+            match source {
+                CredentialSource::ClientSecret => {
+                    "Reads the client secret from OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE. OPEN_COMPLIANCE_ENTRA_ACCOUNTS is no longer read and can be removed."
+                }
+                CredentialSource::ClientCertificate => {
+                    "Reads the client certificate from OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE. OPEN_COMPLIANCE_ENTRA_ACCOUNTS is no longer read and can be removed."
+                }
+            },
+        ),
         Ok(CredentialSource::ClientSecret) => Probe::ok(id, "client_secret_configured")
             .with_hint("Reads the client secret from OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE."),
         Ok(CredentialSource::ClientCertificate) => Probe::ok(id, "client_certificate_configured")
@@ -195,10 +225,10 @@ pub(super) fn refusal(issue: Issue) -> Probe {
             "tenant_id_missing",
             "Set OPEN_COMPLIANCE_ENTRA_TENANT_ID to the Microsoft Entra ID directory (tenant) GUID.",
         ),
-        Issue::Accounts => Probe::failed(
+        Issue::RetiredAccountsOnly => Probe::warning(
             id,
-            "accounts_missing",
-            "Set OPEN_COMPLIANCE_ENTRA_ACCOUNTS to the comma-separated object IDs of the accounts to check.",
+            "retired_accounts_setting",
+            "OPEN_COMPLIANCE_ENTRA_ACCOUNTS is no longer read and can be removed.",
         ),
         Issue::ClientId => Probe::failed(
             id,

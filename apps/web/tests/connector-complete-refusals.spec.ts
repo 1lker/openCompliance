@@ -7,6 +7,37 @@ import { dismissToasts, expectOneToastOnly, notifications } from "./support/toas
 
 const workspaceId = "northwind";
 const operator: WorkspaceAccess = { workspaceId, memberId: "priya-shah", role: "operator" };
+const administratorOnly: WorkspaceAccess = {
+  workspaceId,
+  memberId: "ada-lovelace",
+  role: "operator",
+  presets: ["administrator"],
+  capabilities: [
+    { capability: "workspace_administration", reach: "workspace" },
+    { capability: "test_settings", reach: "workspace" },
+    { capability: "legal_hold", reach: "workspace" },
+  ],
+};
+const complianceManager: WorkspaceAccess = {
+  workspaceId,
+  memberId: "nina-cho",
+  role: "operator",
+  presets: ["compliance_manager"],
+  capabilities: [
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+    { capability: "test_settings", reach: "workspace" },
+    { capability: "privacy", reach: "workspace" },
+  ],
+};
+const contributor: WorkspaceAccess = {
+  workspaceId,
+  memberId: "sam-patel",
+  role: "operator",
+  presets: ["contributor"],
+  capabilities: [{ capability: "contribution", reach: "assigned_work" }],
+};
 const reviewer: WorkspaceAccess = { workspaceId, memberId: "marcus-lee", role: "reviewer" };
 const tester: WorkspaceAccess = { workspaceId, memberId: "elena-garcia", role: "tester" };
 const participant: WorkspaceAccess = { workspaceId, memberId: "tom-okafor", role: "participant" };
@@ -54,6 +85,17 @@ async function routeSession(
   await routeChecks(page, (route) => route.fulfill({ json: { access: current ?? operator, checks: [] } }));
   await page.route("**/api/policy-acknowledgements*", (route) =>
     route.fulfill({ json: { access: participant, assignments: [], nextBefore: null } }));
+  const emptyGroup = { total: 0, items: [], nextCursor: null };
+  await page.route("**/api/my-work*", (route) =>
+    route.fulfill({
+      json: {
+        access: current ?? operator,
+        asOf: "2026-12-10T12:00:00Z",
+        dueSoonDays: 7,
+        asked: ["evidence_request", "remediation_task"],
+        groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
+      },
+    }));
 }
 
 /** What an operator's connector screen reads, with the connector not connected yet. Returns the number of reads. */
@@ -142,20 +184,22 @@ for (const connection of connections) {
       ["reviewer", reviewer, { name: "Go to My work", href: "/my-work" }],
       ["tester", tester, { name: "Go to My work", href: "/my-work" }],
       ["participant", participant, { name: "Go to My work", href: "/my-work" }],
+      ["contributor", contributor, { name: "Go to My work", href: "/my-work" }],
+      ["compliance manager", complianceManager, { name: "Go to Home", href: "/" }],
     ] as const) {
-      test(`tells a ${role} that only an operator can connect it, and who to ask`, async ({ page }) => {
+      test(`tells a ${role} why ${connection.name} was not connected, cleans the address, and links to their start screen`, async ({ page }) => {
         await page.clock.install();
         await routeSession(page, access, { oidc: true });
         const reads = await routeConnectorScreen(page, access);
         await page.goto(returnedPath(connection, connection.roleNotAllowed));
         const main = page.getByRole("main");
         // The denied state is the page's one warning banner (DESIGN.md 4.5), not an "unavailable" empty state.
-        const denied = main.getByRole("alert").filter({ hasText: "was not connected" });
+        const denied = main.getByRole("alert").filter({ hasText: connection.name });
         await expect(denied).toHaveCount(1);
         await expect(denied.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
         await expect(denied).toContainText(connection.name);
         const text = await denied.innerText();
-        expect(text).toMatch(/ask an operator/i);
+        expect(text).not.toMatch(/\boperator\b/i);
         expectNoCodes(text, connection.roleNotAllowed, connection.param);
         const link = denied.getByRole("link", { name: back.name, exact: true });
         await expect(link).toHaveAttribute("href", back.href);
@@ -168,6 +212,41 @@ for (const connection of connections) {
         expect(reads()).toBe(0);
       });
     }
+
+    test("drops the refusal banner for an internal member without workspace administration after leaving the view", async ({ page }) => {
+      await routeSession(page, contributor, { oidc: true });
+      const reads = await routeConnectorScreen(page, contributor);
+      await page.goto(returnedPath(connection, connection.roleNotAllowed));
+      const main = page.getByRole("main");
+      const denied = main.getByRole("alert").filter({ hasText: connection.name });
+      await expect(denied).toHaveCount(1);
+      await expect(page).toHaveURL(connection.path);
+      await denied.getByRole("link", { name: "Go to My work", exact: true }).click();
+      await expect(page).toHaveURL("/my-work");
+      await expect(page.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
+      // Returning in-app without a refusal parameter shows the ordinary unavailable view, not the past refusal.
+      await page.goBack();
+      await expect(page).toHaveURL(connection.path);
+      await expect(main.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+      await expect(main.getByRole("alert")).not.toContainText(connection.name);
+      expect(reads()).toBe(0);
+    });
+
+    test("lets an administrator-only internal member reach the screen and reports the refusal as a toast", async ({ page }) => {
+      await routeSession(page, administratorOnly, { oidc: true });
+      const reads = await routeConnectorScreen(page, administratorOnly);
+      await page.goto(returnedPath(connection, connection.roleNotAllowed));
+      await expect(page).toHaveURL(connection.path);
+      await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: connection.connectAction, exact: true }).first()).toBeVisible();
+      await expectOneToastOnly(page);
+      const text = (await notifications(page).innerText()).trim();
+      expect(text).toContain(connection.name);
+      expect(text).not.toMatch(/\boperator\b/i);
+      expectNoCodes(text, connection.roleNotAllowed, connection.param);
+      await dismissToasts(page);
+      expect(reads()).toBeGreaterThan(0);
+    });
 
     test("heads a participant's page with the connector they were turned away from, and marks none of their own views", { tag: "@narrow" }, async ({ page }) => {
       await routeSession(page, participant, { oidc: true });

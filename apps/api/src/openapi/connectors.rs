@@ -68,6 +68,7 @@ define_openapi! {
         entra::routes::read,
         entra::routes::run_now,
         entra::routes::configure_schedule,
+        entra::routes::decide,
         okta_connector::routes::read,
         okta_connector::routes::run_now,
         okta_connector::routes::configure_schedule,

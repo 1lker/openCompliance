@@ -11,8 +11,10 @@ use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use super::rule_support::{self, checked_inc};
 use super::{
     Failure, alerts_triaged, discover_asset_discovery, edr_telemetry_coverage,
+    roster_join::{self, MatchCandidate, NormalizedComputer},
     sensor_uninstall_protection, spotlight_scanner_active,
 };
 use crate::{
@@ -22,7 +24,7 @@ use crate::{
         catalog::{CatalogRule, RuleVersion},
         format_when,
         health::{HealthChange, HealthState},
-        portable::{self, Judge, Judged},
+        portable::{Judge, Judged},
     },
     device_roster::{self, Platform},
     test_settings::{
@@ -628,16 +630,6 @@ impl SpotlightRecordStatus {
     }
 }
 
-fn checked_inc(counter: &mut u32) -> bool {
-    match counter.checked_add(1) {
-        Some(next) => {
-            *counter = next;
-            true
-        }
-        None => false,
-    }
-}
-
 /// Streaming `O(hosts)` accumulator folding Spotlight vulnerability pages into a compact
 /// [`SpotlightSummary`] with deduplication, conservative exposure merging, status classification,
 /// and clock-skew validation.
@@ -1191,20 +1183,6 @@ pub(crate) fn latest_by_id<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&T> {
     latest.into_values().collect()
 }
 
-struct NormalizedComputer<'a> {
-    device: &'a device_roster::Device,
-    norm_serial: Option<String>,
-    norm_hostname: Option<String>,
-}
-
-#[derive(Clone, Copy)]
-enum MatchCandidate<'a> {
-    Matched(&'a Host, MatchedBy),
-    Ambiguous(&'static str),
-    NoMatchKey,
-    Unmatched,
-}
-
 fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInputs) {
     let roster_source = inputs.roster.as_ref().map(|recorded| {
         if recorded.roster.complete {
@@ -1283,32 +1261,6 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
     };
 
     let hosts = latest_by_id(&inputs.hosts, |host| &host.device_id);
-    let mut host_serials: BTreeMap<&str, Option<String>> = BTreeMap::new();
-    let mut hosts_by_serial: BTreeMap<String, Vec<&Host>> = BTreeMap::new();
-    let mut hosts_by_hostname: BTreeMap<String, Vec<&Host>> = BTreeMap::new();
-    for host in &hosts {
-        let serial = host
-            .serial_number
-            .as_deref()
-            .and_then(device_roster::normalize_serial);
-        if let Some(serial_key) = &serial {
-            hosts_by_serial
-                .entry(serial_key.clone())
-                .or_default()
-                .push(*host);
-        }
-        host_serials.insert(host.device_id.as_str(), serial);
-        if let Some(hostname_key) = host
-            .hostname
-            .as_deref()
-            .and_then(device_roster::normalize_hostname)
-        {
-            hosts_by_hostname
-                .entry(hostname_key)
-                .or_default()
-                .push(*host);
-        }
-    }
 
     let excluded_set: BTreeSet<&str> = parameters
         .excluded_serial_numbers
@@ -1319,16 +1271,6 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         .collect();
 
     let roster_devices = latest_by_id(&recorded.roster.devices, |device| &device.id);
-    let mut roster_serials: BTreeSet<String> = BTreeSet::new();
-    for device in &roster_devices {
-        if let Some(serial) = device
-            .serial_number
-            .as_deref()
-            .and_then(device_roster::normalize_serial)
-        {
-            roster_serials.insert(serial);
-        }
-    }
 
     let mut judged = JudgedInputs {
         judged: true,
@@ -1337,7 +1279,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
     let mut computer_results: Vec<ComputerResult> = Vec::new();
     let mut candidates: Vec<NormalizedComputer<'_>> = Vec::new();
 
-    for device in roster_devices {
+    for &device in &roster_devices {
         if device.platform.is_non_computer() {
             computer_results.push(ComputerResult {
                 device_id: device.id.clone(),
@@ -1406,94 +1348,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         });
     }
 
-    // Reserve every Falcon host whose normalized serial matches ANY roster device (including
-    // excluded, ambiguous, Platform::Other and non-computer devices) so Pass 2 hostname fallback
-    // can never steal another roster device's host.
-    let mut serial_claimed_hosts: BTreeSet<&str> = BTreeSet::new();
-    for serial in &roster_serials {
-        if let Some(matched) = hosts_by_serial.get(serial) {
-            for host in matched {
-                serial_claimed_hosts.insert(host.device_id.as_str());
-            }
-        }
-    }
-
-    // Pass 1: primary exact serial-number matching.
-    let mut tentative: Vec<Option<MatchCandidate<'_>>> = vec![None; candidates.len()];
-    for (index, computer) in candidates.iter().enumerate() {
-        if let Some(serial) = &computer.norm_serial
-            && let Some(matched) = hosts_by_serial.get(serial)
-        {
-            if matched.len() == 1 {
-                tentative[index] = Some(MatchCandidate::Matched(matched[0], MatchedBy::Serial));
-            } else {
-                tentative[index] = Some(MatchCandidate::Ambiguous(
-                    "Multiple CrowdStrike Falcon hosts share this serial number.",
-                ));
-            }
-        }
-    }
-
-    // Pass 2: exact normalized hostname fallback for computers without a serial match.
-    for (index, computer) in candidates.iter().enumerate() {
-        if tentative[index].is_some() {
-            continue;
-        }
-        if let Some(hostname) = &computer.norm_hostname {
-            let matching_hosts: Vec<&Host> = hosts_by_hostname
-                .get(hostname)
-                .into_iter()
-                .flatten()
-                .copied()
-                .filter(|host| {
-                    if serial_claimed_hosts.contains(host.device_id.as_str()) {
-                        return false;
-                    }
-                    let host_serial = host_serials
-                        .get(host.device_id.as_str())
-                        .and_then(Option::as_deref);
-                    !matches!(
-                        (computer.norm_serial.as_deref(), host_serial),
-                        (Some(comp_serial), Some(falcon_serial)) if comp_serial != falcon_serial
-                    )
-                })
-                .collect();
-            tentative[index] = Some(match matching_hosts.as_slice() {
-                [host] => MatchCandidate::Matched(host, MatchedBy::Hostname),
-                [] => MatchCandidate::Unmatched,
-                _ => MatchCandidate::Ambiguous(
-                    "Multiple CrowdStrike Falcon hosts share this hostname.",
-                ),
-            });
-        } else if computer.norm_serial.is_none() {
-            tentative[index] = Some(MatchCandidate::NoMatchKey);
-        } else {
-            tentative[index] = Some(MatchCandidate::Unmatched);
-        }
-    }
-
-    // Pass 3: cross-computer collision detection (two roster computers resolving to the same host).
-    let mut host_match_counts: BTreeMap<&str, usize> = BTreeMap::new();
-    for entry in tentative.iter().flatten() {
-        if let MatchCandidate::Matched(host, _) = *entry {
-            *host_match_counts
-                .entry(host.device_id.as_str())
-                .or_default() += 1;
-        }
-    }
-    for slot in &mut tentative {
-        if let Some(MatchCandidate::Matched(host, _)) = *slot
-            && host_match_counts
-                .get(host.device_id.as_str())
-                .copied()
-                .unwrap_or(0)
-                > 1
-        {
-            *slot = Some(MatchCandidate::Ambiguous(
-                "Multiple managed computers matched the same CrowdStrike Falcon host.",
-            ));
-        }
-    }
+    let matches = roster_join::match_computers(&hosts, &roster_devices, &candidates);
 
     let window = parameters
         .max_days_since_last_seen
@@ -1501,8 +1356,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
     let mut matched_host_ids: BTreeSet<&str> = BTreeSet::new();
     let mut unmatched_computers: Vec<String> = Vec::new();
 
-    for (computer, resolved) in candidates.iter().zip(tentative) {
-        let resolved = resolved.unwrap_or(MatchCandidate::Unmatched);
+    for (computer, resolved) in candidates.iter().zip(matches) {
         let has_serial = computer.norm_serial.is_some();
         match resolved {
             MatchCandidate::Matched(host, matched_by) => {
@@ -2040,20 +1894,7 @@ pub fn result(
         .with_blocking_settings(blocking_settings.iter().copied())
     };
 
-    let whole = keeping(listed.len());
-    if listed.is_empty() || portable::fits(workspace, &whole) {
-        return whole;
-    }
-    let (mut fitting, mut over) = (0, listed.len());
-    while over - fitting > 1 {
-        let middle = fitting + (over - fitting) / 2;
-        if portable::fits(workspace, &keeping(middle)) {
-            fitting = middle;
-        } else {
-            over = middle;
-        }
-    }
-    keeping(fitting)
+    rule_support::fitting_result(workspace, listed.len(), keeping)
 }
 
 /// Resolved test settings for all five parameter-bearing CrowdStrike Falcon rules.

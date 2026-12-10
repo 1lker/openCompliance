@@ -91,4 +91,9 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::put(Members(ADMINISTER), entra::routes::configure_schedule)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
+        .route(
+            "/connectors/entra/roster/{objectId}",
+            route_guard::post(Members(ADMINISTER), entra::routes::decide)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
 }

@@ -93,6 +93,12 @@ pub(super) async fn start_and_layer(
         .clone()
         .map(|config| tokio::spawn(aws_connector::schedule(state.pool.clone(), config)));
     let entra = entra::Config::load(&state.access, state.oidc.is_some())?;
+    entra::roster::apply_legacy_accounts_at_startup(
+        &state.pool,
+        entra.as_deref(),
+        entra::legacy_accounts_setting_present(),
+    )
+    .await?;
     let entra_groups: Option<Arc<dyn azure::groups::GroupDirectory>> = entra
         .clone()
         .map(|config| Arc::new(azure_entra_groups::EntraGroupDirectory::new(config)) as _);

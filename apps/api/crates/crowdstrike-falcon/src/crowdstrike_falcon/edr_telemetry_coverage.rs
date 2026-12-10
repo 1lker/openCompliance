@@ -15,6 +15,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
+use super::roster_join::{self, MatchCandidate, NormalizedComputer};
+use super::rule_support;
 use super::rules::{
     COLLECTOR_VERSION, HOSTS_SCOPE, Host, Inputs, MAX_CLOCK_SKEW, MatchedBy, Outcome, SOURCE,
     SourceError, coverage_reason, latest_by_id, rebuilt_coverage, source_error_detail,
@@ -25,7 +27,7 @@ use crate::{
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         format_when,
-        portable::{self, Judge, Judged},
+        portable::{Judge, Judged},
     },
     device_roster::{self, Platform},
     test_settings::{
@@ -635,20 +637,6 @@ fn host_matches_internet_facing(
     group_match || tag_match
 }
 
-struct NormalizedComputer<'a> {
-    device: &'a device_roster::Device,
-    norm_serial: Option<String>,
-    norm_hostname: Option<String>,
-}
-
-#[derive(Clone, Copy)]
-enum MatchCandidate<'a> {
-    Matched(&'a Host, MatchedBy),
-    Ambiguous(&'static str),
-    NoMatchKey,
-    Unmatched,
-}
-
 struct RosterJoin<'a> {
     matched_by_host: BTreeMap<&'a str, (&'a device_roster::Device, MatchedBy)>,
     matched_computers: u32,
@@ -660,61 +648,12 @@ fn join_mdm_roster<'a>(
     recorded: &'a device_roster::Recorded,
     hosts: &[&'a Host],
 ) -> RosterJoin<'a> {
-    let mut host_serials: BTreeMap<&str, Option<String>> = BTreeMap::new();
-    let mut hosts_by_serial: BTreeMap<String, Vec<&'a Host>> = BTreeMap::new();
-    let mut hosts_by_hostname: BTreeMap<String, Vec<&'a Host>> = BTreeMap::new();
-    for &host in hosts {
-        let serial = host
-            .serial_number
-            .as_deref()
-            .and_then(device_roster::normalize_serial);
-        if let Some(serial_key) = &serial {
-            hosts_by_serial
-                .entry(serial_key.clone())
-                .or_default()
-                .push(host);
-        }
-        host_serials.insert(host.device_id.as_str(), serial);
-        if let Some(hostname_key) = host
-            .hostname
-            .as_deref()
-            .and_then(device_roster::normalize_hostname)
-        {
-            hosts_by_hostname
-                .entry(hostname_key)
-                .or_default()
-                .push(host);
-        }
-    }
-
     let roster_devices = latest_by_id(&recorded.roster.devices, |device| &device.id);
-    let mut roster_serials: BTreeSet<String> = BTreeSet::new();
-    for &device in &roster_devices {
-        if let Some(serial) = device
-            .serial_number
-            .as_deref()
-            .and_then(device_roster::normalize_serial)
-        {
-            roster_serials.insert(serial);
-        }
-    }
-
-    // Reserve every Falcon host whose normalized serial matches ANY roster device (including
-    // Platform::Other and non-computer devices) so hostname fallback never steals another
-    // roster device's host.
-    let mut serial_claimed_hosts: BTreeSet<&str> = BTreeSet::new();
-    for serial in &roster_serials {
-        if let Some(matched) = hosts_by_serial.get(serial) {
-            for host in matched {
-                serial_claimed_hosts.insert(host.device_id.as_str());
-            }
-        }
-    }
 
     let mut candidates: Vec<NormalizedComputer<'a>> = Vec::new();
     let mut undecided_devices: Vec<RosterDeviceResult> = Vec::new();
 
-    for device in roster_devices {
+    for &device in &roster_devices {
         if device.platform.is_non_computer() {
             continue;
         }
@@ -746,90 +685,15 @@ fn join_mdm_roster<'a>(
         });
     }
 
-    // Pass 1: primary exact normalized serial-number matching.
-    let mut tentative: Vec<Option<MatchCandidate<'a>>> = vec![None; candidates.len()];
-    for (index, computer) in candidates.iter().enumerate() {
-        if let Some(serial) = &computer.norm_serial
-            && let Some(matched) = hosts_by_serial.get(serial)
-        {
-            if matched.len() == 1 {
-                tentative[index] = Some(MatchCandidate::Matched(matched[0], MatchedBy::Serial));
-            } else {
-                tentative[index] = Some(MatchCandidate::Ambiguous(
-                    "Multiple CrowdStrike Falcon hosts share this serial number.",
-                ));
-            }
-        }
-    }
-
-    // Pass 2: exact normalized hostname fallback for computers without a serial match.
-    for (index, computer) in candidates.iter().enumerate() {
-        if tentative[index].is_some() {
-            continue;
-        }
-        if let Some(hostname) = &computer.norm_hostname {
-            let matching_hosts: Vec<&'a Host> = hosts_by_hostname
-                .get(hostname)
-                .into_iter()
-                .flatten()
-                .copied()
-                .filter(|host| {
-                    if serial_claimed_hosts.contains(host.device_id.as_str()) {
-                        return false;
-                    }
-                    let host_serial = host_serials
-                        .get(host.device_id.as_str())
-                        .and_then(Option::as_deref);
-                    !matches!(
-                        (computer.norm_serial.as_deref(), host_serial),
-                        (Some(comp_serial), Some(falcon_serial)) if comp_serial != falcon_serial
-                    )
-                })
-                .collect();
-            tentative[index] = Some(match matching_hosts.as_slice() {
-                [host] => MatchCandidate::Matched(host, MatchedBy::Hostname),
-                [] => MatchCandidate::Unmatched,
-                _ => MatchCandidate::Ambiguous(
-                    "Multiple CrowdStrike Falcon hosts share this hostname.",
-                ),
-            });
-        } else if computer.norm_serial.is_none() {
-            tentative[index] = Some(MatchCandidate::NoMatchKey);
-        } else {
-            tentative[index] = Some(MatchCandidate::Unmatched);
-        }
-    }
-
-    // Pass 3: cross-computer collision detection (two MDM computers resolving to one Falcon host).
-    let mut host_match_counts: BTreeMap<&str, usize> = BTreeMap::new();
-    for entry in tentative.iter().flatten() {
-        if let MatchCandidate::Matched(host, _) = *entry {
-            *host_match_counts
-                .entry(host.device_id.as_str())
-                .or_default() += 1;
-        }
-    }
-    for slot in &mut tentative {
-        if let Some(MatchCandidate::Matched(host, _)) = *slot
-            && host_match_counts
-                .get(host.device_id.as_str())
-                .copied()
-                .unwrap_or(0)
-                > 1
-        {
-            *slot = Some(MatchCandidate::Ambiguous(
-                "Multiple managed computers matched the same CrowdStrike Falcon host.",
-            ));
-        }
-    }
+    let matches = roster_join::match_computers(hosts, &roster_devices, &candidates);
 
     let mut matched_by_host: BTreeMap<&'a str, (&'a device_roster::Device, MatchedBy)> =
         BTreeMap::new();
     let mut matched_computers = 0u32;
     let mut unmatched_devices: Vec<RosterDeviceResult> = Vec::new();
 
-    for (computer, resolved) in candidates.iter().zip(tentative) {
-        match resolved.unwrap_or(MatchCandidate::Unmatched) {
+    for (computer, resolved) in candidates.iter().zip(matches) {
+        match resolved {
             MatchCandidate::Matched(host, matched_by) => {
                 matched_computers = matched_computers.saturating_add(1);
                 matched_by_host.insert(host.device_id.as_str(), (computer.device, matched_by));
@@ -1597,29 +1461,12 @@ pub fn result(
         .with_blocking_settings(blocking_settings.iter().copied())
     };
 
-    let whole = keeping(listed.len());
-    if listed.is_empty() || portable::fits(workspace, &whole) {
-        return whole;
-    }
-    let (mut fitting, mut over) = (0, listed.len());
-    while over - fitting > 1 {
-        let middle = fitting + (over - fitting) / 2;
-        if portable::fits(workspace, &keeping(middle)) {
-            fitting = middle;
-        } else {
-            over = middle;
-        }
-    }
-    keeping(fitting)
+    rule_support::fitting_result(workspace, listed.len(), keeping)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        io::Write,
-        sync::{Arc, Mutex},
-        time::Duration as StdDuration,
-    };
+    use std::{sync::Arc, time::Duration as StdDuration};
 
     use axum::http::StatusCode;
     use chrono::{Duration as ChronoDuration, TimeZone};
@@ -1641,6 +1488,7 @@ mod tests {
         device_roster::{Recorded, Roster},
         test_settings::{Setting, State as SettingState, Value as SettingValue},
     };
+    use crate::{connector_contract::portable, crowdstrike_falcon::test_support::CapturedLogs};
 
     const WORKSPACE: &str = "northwind";
     const FAST_BACKOFF: StdDuration = StdDuration::from_millis(1);
@@ -2910,29 +2758,9 @@ mod tests {
         assert_eq!(replay(&base, &bad_settings), None);
     }
 
-    #[derive(Clone, Default)]
-    struct Captured(Arc<Mutex<Vec<u8>>>);
-
-    impl Write for Captured {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
     #[tokio::test]
     async fn no_oauth_secret_or_bearer_token_appears_in_logs_receipts_or_checks() {
-        let captured = Captured::default();
-        let writer = captured.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::TRACE)
-            .with_writer(move || writer.clone())
-            .finish();
-        let _guard = tracing::subscriber::set_default(subscriber);
+        let (captured, _guard) = CapturedLogs::start();
 
         let now = Utc::now();
         let fake = FakeFalcon::start().await;
@@ -2962,7 +2790,7 @@ mod tests {
         let (config, collected) = run_fixture(&fake, None, settings).await;
         let (check, bundle, _) = verify_portable(&config, &collected);
 
-        let logs = String::from_utf8_lossy(&captured.0.lock().unwrap()).into_owned();
+        let logs = captured.text();
         let receipt_json = serde_json::to_string(&collected.receipt).unwrap();
         let check_json = serde_json::to_string(&check).unwrap();
         let bundle_json = serde_json::to_string(&bundle).unwrap();

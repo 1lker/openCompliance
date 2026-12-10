@@ -65,19 +65,17 @@ impl Fetch for Recorded {
 }
 
 pub(crate) fn config(accounts: &[&str]) -> Config {
-    Config {
-        workspace: "northwind".into(),
-        tenant_id: TENANT.into(),
-        accounts: {
-            let mut accounts: Vec<String> = accounts.iter().map(|id| (*id).to_owned()).collect();
-            accounts.sort();
-            accounts
-        },
-        credentials: Credentials::ClientSecret {
+    let mut accounts: Vec<String> = accounts.iter().map(|id| (*id).to_owned()).collect();
+    accounts.sort();
+    Config::fixture(
+        "northwind".into(),
+        TENANT.into(),
+        accounts,
+        Credentials::ClientSecret {
             client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".into(),
             file: "/nonexistent/open-compliance-entra-secret".into(),
         },
-    }
+    )
 }
 
 fn user(id: &str, name: &str, enabled: bool, kind: &str) -> Value {
@@ -187,6 +185,18 @@ pub(crate) fn tenant() -> Recorded {
     recorded
 }
 
+/// A tenant where Priya is the sole member role holder, so `config(&[PRIYA])` has a fully
+/// confirmed roster with zero differences and `CoverageState::Complete`.
+pub(crate) fn single_admin_tenant() -> Recorded {
+    let mut recorded = tenant();
+    recorded.set(
+        collect::active_url(),
+        Ok(json!({ "value": [assignment(PRIYA, "user", "Priya Shah", GLOBAL_ADMIN)] })),
+    );
+    recorded.set(collect::eligible_url(), Ok(json!({ "value": [] })));
+    recorded
+}
+
 async fn evaluated(
     fetch: &Recorded,
     accounts: &[&str],
@@ -263,7 +273,32 @@ async fn each_fixture_account_gets_its_stated_outcome() {
     );
     assert_eq!(check.outcome(), Outcome::Failed);
 
-    let (_, passing) = evaluated(&tenant(), &[PRIYA, INES]).await;
+    // Leaving Marcus and Lena outside the roster keeps coverage partial with unconfirmed_roster.
+    let (unconfirmed, partial) = evaluated(&tenant(), &[PRIYA, INES]).await;
+    assert_eq!(partial.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        partial.collection().coverage.state(),
+        crate::connector_contract::CoverageState::Partial
+    );
+    assert_eq!(
+        partial.collection().coverage.reasons(),
+        &[CoverageReason::UnconfirmedRoster]
+    );
+    assert_eq!(unconfirmed.differences.len(), 2);
+
+    // Once every member role holder is confirmed, guests and service principals do not block pass.
+    let mut clean = tenant();
+    clean.set(
+        collect::active_url(),
+        Ok(json!({ "value": [
+            assignment(PRIYA, "user", "Priya Shah", GLOBAL_ADMIN),
+            assignment(INES, "user", "Ines Duarte", GLOBAL_ADMIN),
+            assignment(GUEST, "user", "Sam Okafor", PRIVILEGED_ROLE_ADMIN),
+            assignment(AUTOMATION, "servicePrincipal", "Northwind deploy", GLOBAL_ADMIN)
+        ] })),
+    );
+    clean.set(collect::eligible_url(), Ok(json!({ "value": [] })));
+    let (_, passing) = evaluated(&clean, &[PRIYA, INES]).await;
     assert_eq!(passing.outcome(), Outcome::Passed);
 }
 
@@ -446,6 +481,11 @@ async fn missing_enforcement_data_never_produces_a_pass() {
     // Security defaults on enforce MFA for every account.
     let mut fetch = tenant();
     fetch.set(
+        collect::active_url(),
+        Ok(json!({ "value": [assignment(PRIYA, "user", "Priya Shah", GLOBAL_ADMIN)] })),
+    );
+    fetch.set(collect::eligible_url(), Ok(json!({ "value": [] })));
+    fetch.set(
         collect::security_defaults_url(),
         Ok(json!({ "isEnabled": true })),
     );
@@ -518,8 +558,9 @@ async fn the_credential_never_reaches_a_receipt() {
 }
 
 #[test]
-fn settings_need_a_workspace_tenant_accounts_and_one_credential_file() {
+fn settings_need_a_workspace_tenant_and_one_credential_file() {
     let policy = AccessPolicy::new("http://localhost:3000", false, false).unwrap();
+    let demo = AccessPolicy::new("http://localhost:3000", true, true).unwrap();
     let settings = |values: &[(&str, &str)]| {
         let values: HashMap<String, String> = values
             .iter()
@@ -540,22 +581,247 @@ fn settings_need_a_workspace_tenant_accounts_and_one_credential_file() {
     let loaded = Config::from_settings(&policy, true, settings(&full))
         .unwrap()
         .unwrap();
-    assert_eq!(loaded.accounts, vec![PRIYA.to_owned()]);
+    assert!(loaded.legacy_accounts_set());
+    assert_eq!(loaded.legacy_accounts(), Some(&[PRIYA.to_owned()][..]));
     assert!(
         Config::from_settings(&policy, true, settings(&[]))
             .unwrap()
             .is_none()
     );
     assert!(Config::from_settings(&policy, false, settings(&full)).is_err());
+    assert!(Config::from_settings(&demo, true, settings(&full)).is_err());
     let mut both = full.to_vec();
     both.push(("CLIENT_CERTIFICATE_FILE", "/run/secrets/entra.pem"));
     assert!(Config::from_settings(&policy, true, settings(&both)).is_err());
+
+    // OPEN_COMPLIANCE_ENTRA_ACCOUNTS is retired and optional; omitting it or passing "" starts
+    // cleanly with legacy_accounts_set == false.
     let no_accounts: Vec<_> = full
         .iter()
         .filter(|(key, _)| *key != "ACCOUNTS")
         .copied()
         .collect();
-    assert!(Config::from_settings(&policy, true, settings(&no_accounts)).is_err());
+    let without_accounts = Config::from_settings(&policy, true, settings(&no_accounts))
+        .unwrap()
+        .unwrap();
+    assert!(!without_accounts.legacy_accounts_set());
+    assert!(without_accounts.legacy_accounts().is_none());
+
+    let mut empty_accounts = no_accounts.clone();
+    empty_accounts.push(("ACCOUNTS", ""));
+    let with_empty = Config::from_settings(&policy, true, settings(&empty_accounts))
+        .unwrap()
+        .unwrap();
+    assert!(!with_empty.legacy_accounts_set());
+    assert!(with_empty.legacy_accounts().is_none());
+
+    // Malformed, whitespace/comma-only, or partial-valid OPEN_COMPLIANCE_ENTRA_ACCOUNTS never
+    // blocks startup when the active settings are valid.
+    for bad in [" , ", "not-a-guid"] {
+        let mut malformed = no_accounts.clone();
+        malformed.push(("ACCOUNTS", bad));
+        let parsed = Config::from_settings(&policy, true, settings(&malformed))
+            .unwrap_or_else(|err| panic!("retired setting {bad:?} must not fail startup: {err}"))
+            .unwrap();
+        assert!(parsed.legacy_accounts_set(), "{bad:?}");
+        assert!(parsed.legacy_accounts().is_none(), "{bad:?}");
+    }
+    let mut partial = no_accounts.clone();
+    let mixed = format!("{PRIYA}, not-a-guid, {}", MARCUS.to_ascii_uppercase());
+    partial.push(("ACCOUNTS", mixed.as_str()));
+    let parsed_partial = Config::from_settings(&policy, true, settings(&partial))
+        .unwrap()
+        .unwrap();
+    assert!(parsed_partial.legacy_accounts_set());
+    assert_eq!(
+        parsed_partial.legacy_accounts(),
+        Some(&[PRIYA.to_owned(), MARCUS.to_owned()][..])
+    );
+
+    // Setting OPEN_COMPLIANCE_ENTRA_ACCOUNTS alone (valid, malformed, or empty) keeps the
+    // connector disabled — even without OIDC or in public demo mode.
+    for standalone in [PRIYA, "not-a-guid", ""] {
+        assert!(
+            Config::from_settings(&policy, true, settings(&[("ACCOUNTS", standalone)]))
+                .unwrap()
+                .is_none(),
+            "{standalone:?}"
+        );
+        assert!(
+            Config::from_settings(&policy, false, settings(&[("ACCOUNTS", standalone)]))
+                .unwrap()
+                .is_none(),
+            "no-oidc {standalone:?}"
+        );
+        assert!(
+            Config::from_settings(&demo, true, settings(&[("ACCOUNTS", standalone)]))
+                .unwrap()
+                .is_none(),
+            "public-demo {standalone:?}"
+        );
+    }
+
+    // Missing required settings still fail on the actual required setting, never ACCOUNTS.
+    let err = Config::from_settings(
+        &policy,
+        true,
+        settings(&[("WORKSPACE", "northwind"), ("ACCOUNTS", "not-a-guid")]),
+    )
+    .err()
+    .unwrap();
+    assert!(
+        err.to_string().contains("OPEN_COMPLIANCE_ENTRA_TENANT_ID"),
+        "{err}"
+    );
+}
+
+#[tokio::test]
+async fn roster_differences_exclusions_and_expiry_control_coverage_without_connection_gap() {
+    use chrono::{NaiveDate, TimeZone, Utc};
+
+    use super::roster::{Decisions, RosterExclusion};
+    use crate::connector_contract::{
+        CoverageState,
+        identity_evidence::{Difference, DifferenceKind},
+    };
+
+    const NO_ROLE_MEMBER: &str = "0a1b2c3d-9999-4a5b-8c9d-0e1f2a3b4c09";
+
+    let mut fetch = tenant();
+    fetch.set(
+        collect::active_url(),
+        Ok(json!({ "value": [
+            assignment(PRIYA, "user", "Priya Shah", GLOBAL_ADMIN),
+            assignment(MARCUS, "user", "Marcus Lee", GLOBAL_ADMIN)
+        ] })),
+    );
+    fetch.set(collect::eligible_url(), Ok(json!({ "value": [] })));
+    fetch.set(
+        collect::user_url(NO_ROLE_MEMBER),
+        Ok(user(NO_ROLE_MEMBER, "Omar Patel", false, "Member")),
+    );
+    let cfg = config(&[]);
+    let at = Utc.with_ymd_and_hms(2026, 12, 10, 12, 0, 0).unwrap();
+    let expiry = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+
+    // 1. Unconfirmed member role holder (Marcus) keeps coverage partial without a connection gap.
+    let unconfirmed = Decisions::new(&[PRIYA], Vec::new());
+    let snap = collect::snapshot_core_with_roster(&fetch, &cfg, &unconfirmed).await;
+    let (check, evidence) = rules::result_with_roster(&snap, &cfg, &unconfirmed, at, at);
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(check.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        &[CoverageReason::UnconfirmedRoster]
+    );
+    assert!(
+        check
+            .collection()
+            .coverage
+            .reasons()
+            .iter()
+            .all(|reason| !reason.is_connection_gap())
+    );
+    assert_eq!(
+        evidence.differences,
+        vec![Difference {
+            user_id: MARCUS.to_owned(),
+            kind: DifferenceKind::Unexpected,
+        }]
+    );
+
+    // 2. Unexpired exclusion for Marcus clears the difference and achieves a complete pass.
+    let exclusion = RosterExclusion {
+        object_id: MARCUS.to_owned(),
+        reason: "Break-glass account".to_owned(),
+        expires_on: expiry,
+    };
+    let excluded = Decisions::new(&[PRIYA], vec![exclusion.clone()]);
+    let snap = collect::snapshot_core_with_roster(&fetch, &cfg, &excluded).await;
+    let (check, evidence) = rules::result_with_roster(&snap, &cfg, &excluded, at, at);
+    assert_eq!(check.outcome(), Outcome::Passed);
+    assert_eq!(check.collection().coverage.state(), CoverageState::Complete);
+    assert!(evidence.differences.is_empty());
+    let marcus = evidence
+        .other_holders
+        .iter()
+        .find(|holder| holder.object_id == MARCUS)
+        .unwrap();
+    assert_eq!(marcus.kind, HolderKind::Excluded);
+    assert_eq!(marcus.exclusion.as_ref(), Some(&exclusion));
+    assert_eq!(
+        marcus.user_principal_name.as_deref(),
+        Some("marcus.lee@northwind.example")
+    );
+    let marcus_obs = check
+        .observations()
+        .iter()
+        .find(|fact| fact.key == format!("holder:{MARCUS}"))
+        .unwrap();
+    assert_eq!(marcus_obs.label, "Excluded, not evaluated");
+    assert!(marcus_obs.detail.contains("2026-12-31"));
+    assert!(marcus_obs.detail.contains("Break-glass account"));
+
+    // 3. After the exclusion expires, Marcus reopens an Unexpected difference and partial coverage.
+    let after_expiry = Utc.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap();
+    let (check, evidence) =
+        rules::result_with_roster(&snap, &cfg, &excluded, after_expiry, after_expiry);
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(check.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        &[CoverageReason::UnconfirmedRoster]
+    );
+    assert_eq!(
+        evidence.differences,
+        vec![Difference {
+            user_id: MARCUS.to_owned(),
+            kind: DifferenceKind::Unexpected,
+        }]
+    );
+    let marcus = evidence
+        .other_holders
+        .iter()
+        .find(|holder| holder.object_id == MARCUS)
+        .unwrap();
+    assert_eq!(marcus.kind, HolderKind::NotSelected);
+    assert_eq!(marcus.exclusion, None);
+
+    // 4. An active exclusion is listed even when discovery is partial or the account holds no role.
+    let mut partial_discovery = tenant();
+    partial_discovery.refuse(collect::active_url());
+    partial_discovery.refuse(collect::eligible_url());
+    let snap = collect::snapshot_core_with_roster(&partial_discovery, &cfg, &excluded).await;
+    let (_, evidence) = rules::result_with_roster(&snap, &cfg, &excluded, at, at);
+    let marcus = evidence
+        .other_holders
+        .iter()
+        .find(|holder| holder.object_id == MARCUS)
+        .unwrap();
+    assert_eq!(marcus.kind, HolderKind::Excluded);
+    assert!(marcus.roles.is_empty());
+    assert_eq!(marcus.display_name.as_deref(), Some("Marcus Lee"));
+
+    // 5. A confirmed roster account that holds no role (even when disabled) raises Removed when
+    //    roles were read in full, and does not raise Removed when eligible roles were refused.
+    let with_removed = Decisions::new(&[PRIYA, NO_ROLE_MEMBER], vec![exclusion]);
+    let snap = collect::snapshot_core_with_roster(&fetch, &cfg, &with_removed).await;
+    let (check, evidence) = rules::result_with_roster(&snap, &cfg, &with_removed, at, at);
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(check.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(
+        evidence.differences,
+        vec![Difference {
+            user_id: NO_ROLE_MEMBER.to_owned(),
+            kind: DifferenceKind::Removed,
+        }]
+    );
+
+    let mut eligible_refused = fetch;
+    eligible_refused.refuse(collect::eligible_url());
+    let snap = collect::snapshot_core_with_roster(&eligible_refused, &cfg, &with_removed).await;
+    let (_, evidence) = rules::result_with_roster(&snap, &cfg, &with_removed, at, at);
+    assert!(evidence.differences.is_empty());
 }
 
 #[tokio::test]
@@ -851,6 +1117,236 @@ async fn selected_guests_and_service_principals_are_listed_apart_and_never_evalu
         .unwrap();
     assert_eq!(automation.kind, HolderKind::ServicePrincipal);
     assert_eq!(automation.roles[0].held, Held::Group);
+}
+
+#[tokio::test]
+async fn guests_and_service_principals_in_roster_raise_removed_difference_and_keep_coverage_partial()
+ {
+    use chrono::{NaiveDate, TimeZone, Utc};
+
+    use super::roster::{Decisions, RosterExclusion};
+    use crate::connector_contract::{
+        CoverageState,
+        identity_evidence::{Difference, DifferenceKind},
+    };
+
+    let mut clean = tenant();
+    clean.set(
+        collect::active_url(),
+        Ok(json!({ "value": [
+            assignment(PRIYA, "user", "Priya Shah", GLOBAL_ADMIN),
+            assignment(GUEST, "user", "Sam Okafor", PRIVILEGED_ROLE_ADMIN),
+            assignment(AUTOMATION, "servicePrincipal", "Northwind deploy", GLOBAL_ADMIN)
+        ] })),
+    );
+    clean.set(collect::eligible_url(), Ok(json!({ "value": [] })));
+
+    let cfg = config(&[]);
+    let at = Utc.with_ymd_and_hms(2026, 12, 10, 12, 0, 0).unwrap();
+
+    // 1. Role-holding Guest in expected roster: never in evidence.accounts, emits Removed,
+    //    keeps coverage Partial (UnconfirmedRoster) so the check never passes.
+    let guest_decisions = Decisions::new(&[PRIYA, GUEST], Vec::new());
+    let snap = collect::snapshot_core_with_roster(&clean, &cfg, &guest_decisions).await;
+    let (check, evidence) = rules::result_with_roster(&snap, &cfg, &guest_decisions, at, at);
+    assert_eq!(evidence.accounts.len(), 1);
+    assert_eq!(evidence.accounts[0].object_id, PRIYA);
+    assert_eq!(evidence.capability.total, 1);
+    assert_eq!(evidence.enforcement.total, 1);
+    assert_eq!(
+        evidence.differences,
+        vec![Difference {
+            user_id: GUEST.to_owned(),
+            kind: DifferenceKind::Removed,
+        }]
+    );
+    assert_eq!(check.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        &[CoverageReason::UnconfirmedRoster]
+    );
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+
+    // 2. Role-holding Service Principal in expected roster: same invariant, even when eligible
+    //    role listing is refused (roles_read == false).
+    let sp_decisions = Decisions::new(&[PRIYA, AUTOMATION], Vec::new());
+    let snap = collect::snapshot_core_with_roster(&clean, &cfg, &sp_decisions).await;
+    let (check, evidence) = rules::result_with_roster(&snap, &cfg, &sp_decisions, at, at);
+    assert_eq!(evidence.accounts.len(), 1);
+    assert_eq!(evidence.accounts[0].object_id, PRIYA);
+    assert_eq!(
+        evidence.differences,
+        vec![Difference {
+            user_id: AUTOMATION.to_owned(),
+            kind: DifferenceKind::Removed,
+        }]
+    );
+    assert_eq!(check.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        &[CoverageReason::UnconfirmedRoster]
+    );
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+
+    let mut partial_roles = tenant();
+    partial_roles.set(
+        collect::active_url(),
+        Ok(json!({ "value": [
+            assignment(PRIYA, "user", "Priya Shah", GLOBAL_ADMIN),
+            assignment(GUEST, "user", "Sam Okafor", PRIVILEGED_ROLE_ADMIN),
+            assignment(AUTOMATION, "servicePrincipal", "Northwind deploy", GLOBAL_ADMIN)
+        ] })),
+    );
+    partial_roles.refuse(collect::eligible_url());
+    for (id, decisions) in [(GUEST, &guest_decisions), (AUTOMATION, &sp_decisions)] {
+        let snap = collect::snapshot_core_with_roster(&partial_roles, &cfg, decisions).await;
+        let (_, evidence) = rules::result_with_roster(&snap, &cfg, decisions, at, at);
+        assert!(
+            evidence.differences.contains(&Difference {
+                user_id: id.to_owned(),
+                kind: DifferenceKind::Removed,
+            }),
+            "{id}: {:?}",
+            evidence.differences
+        );
+    }
+
+    // 3. No-role Guest in expected roster: still listed as Guest and raises Removed.
+    let mut no_role_guest = tenant();
+    no_role_guest.set(
+        collect::active_url(),
+        Ok(json!({ "value": [assignment(PRIYA, "user", "Priya Shah", GLOBAL_ADMIN)] })),
+    );
+    no_role_guest.set(collect::eligible_url(), Ok(json!({ "value": [] })));
+    let snap = collect::snapshot_core_with_roster(&no_role_guest, &cfg, &guest_decisions).await;
+    let (check, evidence) = rules::result_with_roster(&snap, &cfg, &guest_decisions, at, at);
+    assert!(evidence.accounts.iter().all(|a| a.object_id != GUEST));
+    let guest_holder = evidence
+        .other_holders
+        .iter()
+        .find(|holder| holder.object_id == GUEST)
+        .unwrap();
+    assert_eq!(guest_holder.kind, HolderKind::Guest);
+    assert!(guest_holder.roles.is_empty());
+    assert_eq!(
+        evidence.differences,
+        vec![Difference {
+            user_id: GUEST.to_owned(),
+            kind: DifferenceKind::Removed,
+        }]
+    );
+    assert_eq!(check.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+
+    // 4. Guest/SP in expected roster preserves Failed when a selected member fails MFA.
+    let mut with_failing = tenant();
+    with_failing.set(
+        collect::active_url(),
+        Ok(json!({ "value": [
+            assignment(PRIYA, "user", "Priya Shah", GLOBAL_ADMIN),
+            assignment(MARCUS, "user", "Marcus Lee", GLOBAL_ADMIN),
+            assignment(GUEST, "user", "Sam Okafor", PRIVILEGED_ROLE_ADMIN),
+            assignment(AUTOMATION, "servicePrincipal", "Northwind deploy", GLOBAL_ADMIN)
+        ] })),
+    );
+    with_failing.set(collect::eligible_url(), Ok(json!({ "value": [] })));
+    let failing_decisions = Decisions::new(&[PRIYA, MARCUS, GUEST, AUTOMATION], Vec::new());
+    let snap = collect::snapshot_core_with_roster(&with_failing, &cfg, &failing_decisions).await;
+    let (check, evidence) = rules::result_with_roster(&snap, &cfg, &failing_decisions, at, at);
+    assert_eq!(check.outcome(), Outcome::Failed);
+    assert_eq!(check.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(
+        evidence.differences,
+        vec![
+            Difference {
+                user_id: GUEST.to_owned(),
+                kind: DifferenceKind::Removed,
+            },
+            Difference {
+                user_id: AUTOMATION.to_owned(),
+                kind: DifferenceKind::Removed,
+            },
+        ]
+    );
+
+    // 5. Manually excluded Guest (with or without a role, active or expired) stays
+    //    HolderKind::Guest with exclusion: None, emits Removed, and keeps coverage Partial so it
+    //    never turns into HolderKind::Excluded or vanishes on expiry.
+    let guest_exclusion = RosterExclusion {
+        object_id: GUEST.to_owned(),
+        reason: "External consultant".to_owned(),
+        expires_on: NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+    };
+    let excluded_guest = Decisions::new(&[PRIYA], vec![guest_exclusion]);
+    let after_expiry = Utc.with_ymd_and_hms(2027, 1, 1, 12, 0, 0).unwrap();
+    for (fetch_case, eval_at) in [
+        (&clean, at),
+        (&no_role_guest, at),
+        (&no_role_guest, after_expiry),
+    ] {
+        let snap = collect::snapshot_core_with_roster(fetch_case, &cfg, &excluded_guest).await;
+        let (check, evidence) =
+            rules::result_with_roster(&snap, &cfg, &excluded_guest, eval_at, eval_at);
+        assert_eq!(evidence.accounts.len(), 1);
+        assert_eq!(evidence.accounts[0].object_id, PRIYA);
+        let holder = evidence
+            .other_holders
+            .iter()
+            .find(|holder| holder.object_id == GUEST)
+            .unwrap();
+        assert_eq!(holder.kind, HolderKind::Guest);
+        assert_eq!(holder.exclusion, None);
+        assert_eq!(
+            evidence.differences,
+            vec![Difference {
+                user_id: GUEST.to_owned(),
+                kind: DifferenceKind::Removed,
+            }]
+        );
+        assert_eq!(check.collection().coverage.state(), CoverageState::Partial);
+        assert_eq!(
+            check.collection().coverage.reasons(),
+            &[CoverageReason::UnconfirmedRoster]
+        );
+        assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+    }
+
+    // 6. Manually excluded role-holding Service Principal (active or expired) stays
+    //    HolderKind::ServicePrincipal with exclusion: None, emits Removed, and keeps coverage
+    //    Partial so it never reads as confirmed or cleanly excluded.
+    let sp_exclusion = RosterExclusion {
+        object_id: AUTOMATION.to_owned(),
+        reason: "Deployment automation".to_owned(),
+        expires_on: NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+    };
+    let excluded_sp = Decisions::new(&[PRIYA], vec![sp_exclusion]);
+    for eval_at in [at, after_expiry] {
+        let snap = collect::snapshot_core_with_roster(&clean, &cfg, &excluded_sp).await;
+        let (check, evidence) =
+            rules::result_with_roster(&snap, &cfg, &excluded_sp, eval_at, eval_at);
+        assert_eq!(evidence.accounts.len(), 1);
+        assert_eq!(evidence.accounts[0].object_id, PRIYA);
+        let holder = evidence
+            .other_holders
+            .iter()
+            .find(|holder| holder.object_id == AUTOMATION)
+            .unwrap();
+        assert_eq!(holder.kind, HolderKind::ServicePrincipal);
+        assert_eq!(holder.exclusion, None);
+        assert_eq!(
+            evidence.differences,
+            vec![Difference {
+                user_id: AUTOMATION.to_owned(),
+                kind: DifferenceKind::Removed,
+            }]
+        );
+        assert_eq!(check.collection().coverage.state(), CoverageState::Partial);
+        assert_eq!(
+            check.collection().coverage.reasons(),
+            &[CoverageReason::UnconfirmedRoster]
+        );
+        assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+    }
 }
 
 #[tokio::test]
