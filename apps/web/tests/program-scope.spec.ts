@@ -10,6 +10,7 @@ import { notifications } from "./support/toast";
 
 type Entry = ScopeRegisterEntry;
 type Create = components["schemas"]["CreateScopeEntry"];
+type CorrectFirstDay = components["schemas"]["CorrectScopeFirstDay"];
 type Attach = components["schemas"]["AttachScopeEntry"];
 type Assignment = components["schemas"]["ScopeAssignment"];
 const scopePath = /\/api\/program\/scope(?:\?|$)/;
@@ -978,4 +979,305 @@ test("assigning a scope entry searches past the first page on the server and kee
     expectedRevision: control.revision,
     scopeEntryId: target.id,
   }]);
+});
+
+test("corrects a scope entry's first in-scope day with a required reason, retries canonically, and keeps correction history", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page);
+  let singleEntry: Entry = { ...environment, inScopeFrom: "2026-12-01" };
+  let singlePeriod = {
+    id: "7", inScopeFrom: "2026-12-01", enteredAt: environment.createdAt,
+    enteredByMemberId: environment.createdByMemberId, enteredBy: environment.createdBy,
+    entryReason: null, retiredOn: null, retiredAt: null, retiredByMemberId: null, retiredBy: null, retirementReason: null,
+  };
+  let singleCorrections: Array<{
+    id: string; periodId: string; previousInScopeFrom: string; inScopeFrom: string; reason: string;
+    correctedAt: string; correctedByMemberId: string; correctedBy: ReturnType<typeof person>;
+  }> = [];
+
+  const multiEntry: Entry = {
+    ...system, id: "25", name: "Warehouse", description: "Regional warehouse.",
+    status: "active", latestPeriodId: "12", inScopeFrom: "2026-10-01", retiredOn: null,
+  };
+  const multiFirstPeriod = {
+    id: "5", inScopeFrom: "2026-06-01", enteredAt: "2026-06-01T09:00:00Z",
+    enteredByMemberId: environment.createdByMemberId, enteredBy: environment.createdBy,
+    entryReason: null, retiredOn: "2026-06-01", retiredAt: "2026-06-01T12:00:00Z",
+    retiredByMemberId: environment.createdByMemberId, retiredBy: environment.createdBy, retirementReason: "Paused.",
+  };
+  const multiSecondPeriod = {
+    id: "12", inScopeFrom: "2026-10-01", enteredAt: "2026-10-01T09:00:00Z",
+    enteredByMemberId: operator.memberId, enteredBy: person(operator.memberId, "Priya Shah"),
+    entryReason: "Reopened.", retiredOn: null, retiredAt: null, retiredByMemberId: null, retiredBy: null, retirementReason: null,
+  };
+
+  const singleWrites: CorrectFirstDay[] = [];
+  const multiWrites: CorrectFirstDay[] = [];
+  let multiDetailReads = 0;
+
+  await page.route(scopePath, (route) => route.fulfill({ json: {
+    access: operator, entries: [multiEntry, singleEntry], nextBefore: null,
+  } }));
+  await page.route("**/api/program/scope/22", (route) => route.fulfill({ json: {
+    access: operator, entry: singleEntry, periods: [singlePeriod],
+    firstPeriod: singlePeriod, firstDayCorrections: singleCorrections,
+  } }));
+  await page.route("**/api/program/scope/22/revisions", (route) => route.fulfill({ json: {
+    access: operator,
+    revisions: [{
+      revision: 1, name: singleEntry.name, description: singleEntry.description,
+      revisedAt: singleEntry.revisedAt, revisedByMemberId: singleEntry.revisedByMemberId, revisedBy: singleEntry.revisedBy,
+    }],
+    nextBefore: null,
+  } }));
+  await page.route("**/api/program/scope/22/first-day", (route) => {
+    const body: CorrectFirstDay = route.request().postDataJSON();
+    singleWrites.push(body);
+    if (singleWrites.length === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    const previous = singlePeriod.inScopeFrom;
+    singleEntry = { ...singleEntry, inScopeFrom: body.inScopeFrom };
+    singlePeriod = { ...singlePeriod, inScopeFrom: body.inScopeFrom };
+    singleCorrections = [{
+      id: "91", periodId: body.periodId, previousInScopeFrom: previous, inScopeFrom: body.inScopeFrom,
+      reason: body.reason, correctedAt: "2026-12-08T14:00:00Z",
+      correctedByMemberId: body.memberId, correctedBy: person(body.memberId, "Priya Shah"),
+    }, ...singleCorrections];
+    return route.fulfill({ status: 201, json: { access: operator, entry: singleEntry } });
+  });
+
+  await page.route("**/api/program/scope/25", (route) => {
+    multiDetailReads += 1;
+    return route.fulfill({ json: {
+      access: operator, entry: multiEntry, periods: [multiSecondPeriod, multiFirstPeriod],
+      firstPeriod: multiFirstPeriod, firstDayCorrections: [],
+    } });
+  });
+  await page.route("**/api/program/scope/25/revisions", (route) => route.fulfill({ json: {
+    access: operator,
+    revisions: [{
+      revision: 1, name: multiEntry.name, description: multiEntry.description,
+      revisedAt: multiEntry.revisedAt, revisedByMemberId: multiEntry.revisedByMemberId, revisedBy: multiEntry.revisedBy,
+    }],
+    nextBefore: null,
+  } }));
+  await page.route("**/api/program/scope/25/first-day", (route) => {
+    const body: CorrectFirstDay = route.request().postDataJSON();
+    multiWrites.push(body);
+    return route.fulfill({ status: 409, json: { error: "period_changed" } });
+  });
+
+  await page.goto("/program-scope?entry=22");
+  const peek = page.getByRole("dialog", { name: environment.name, exact: true });
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("heading", { name: "First-day corrections" })).toHaveCount(0);
+
+  // Open correction dialog from More actions.
+  await peek.getByRole("button", { name: `More actions for ${environment.name}` }).click();
+  await page.getByRole("menuitem", { name: "Correct first day in scope", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Correct first day in scope" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel(/First day in scope/)).toHaveValue("2026-12-01");
+  const dialogScan = await scanAccessibility(page, (axe) =>
+    axe.include("form.oc-dialog-form").withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(dialogScan.violations.map(({ id }) => id)).toEqual([]);
+
+  // Unchanged date and blank reason are caught inline before posting, moving focus to the first invalid field.
+  await dialog.getByRole("button", { name: "Save correction", exact: true }).click();
+  expect(singleWrites).toHaveLength(0);
+  await expect(dialog.getByLabel(/First day in scope/)).toHaveAttribute("aria-invalid", "true");
+  await expect(dialog.getByRole("textbox", { name: /^Reason/ })).toHaveAttribute("aria-invalid", "true");
+  await expect(dialog.getByLabel(/First day in scope/)).toBeFocused();
+
+  // Fixing the date while leaving reason blank moves focus to Reason on submit.
+  await dialog.getByLabel(/First day in scope/).fill("2025-01-01");
+  await dialog.getByRole("button", { name: "Save correction", exact: true }).click();
+  expect(singleWrites).toHaveLength(0);
+  await expect(dialog.getByRole("textbox", { name: /^Reason/ })).toBeFocused();
+
+  // Fill trimmed reason; retry after 503 preserves exact requestId.
+  const dialogAlert = (target: Locator) =>
+    target.locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ });
+  await dialog.getByRole("textbox", { name: /^Reason/ }).fill("  Recorded after FY25 audit period started.  ");
+  await dialog.getByRole("button", { name: "Save correction", exact: true }).click();
+  await expect(dialogAlert(dialog)).toBeVisible();
+  await dialog.getByRole("button", { name: "Save correction", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(notifications(page).filter({ hasText: /1 Jan 2025/ })).toBeVisible();
+  expect(singleWrites).toHaveLength(2);
+  expect(singleWrites[0]).toEqual({
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
+    periodId: "7",
+    expectedInScopeFrom: "2026-12-01",
+    inScopeFrom: "2025-01-01",
+    reason: "Recorded after FY25 audit period started.",
+  });
+  expect(singleWrites[1]).toEqual(singleWrites[0]);
+
+  // Peek updates in place and shows the First-day corrections history block with actor name and reason.
+  await expect(peek.locator('time[datetime="2025-01-01"]').first()).toBeVisible();
+  const correctionsList = peek.getByRole("list", { name: "First-day corrections", exact: true });
+  await expect(correctionsList).toBeVisible();
+  await expect(correctionsList.locator('time[datetime="2026-12-01"]')).toHaveCount(1);
+  await expect(correctionsList.locator('time[datetime="2025-01-01"]')).toHaveCount(1);
+  await expect(correctionsList).toContainText("Corrected by Priya Shah");
+  await expect(correctionsList).not.toContainText(operator.memberId);
+  await expect(correctionsList).toContainText("Recorded after FY25 audit period started.");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+  await peek.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(peek).toBeHidden();
+  const updatedRow = page.getByRole("table", { name: "Scope entries", exact: true })
+    .getByRole("row")
+    .filter({ hasText: environment.name });
+  await expect(updatedRow.locator('time[datetime="2025-01-01"]')).toBeVisible();
+
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+  // On a multi-period entry, the dialog targets firstPeriod (period 5, retired 2026-06-01), enforces
+  // the retirement upper bound inline, and surfaces a 409 period_changed conflict clearly.
+  await page.goto("/program-scope?entry=25");
+  const multiPeek = page.getByRole("dialog", { name: multiEntry.name, exact: true });
+  await expect(multiPeek).toBeVisible();
+  await multiPeek.getByRole("button", { name: `More actions for ${multiEntry.name}` }).click();
+  await page.getByRole("menuitem", { name: "Correct first day in scope", exact: true }).click();
+  const multiDialog = page.getByRole("dialog", { name: "Correct first day in scope" });
+  await expect(multiDialog.getByLabel(/First day in scope/)).toHaveValue("2026-06-01");
+  await multiDialog.getByLabel(/First day in scope/).fill("2026-06-02");
+  await multiDialog.getByRole("textbox", { name: /^Reason/ }).fill("Moved past retirement.");
+  await multiDialog.getByRole("button", { name: "Save correction", exact: true }).click();
+  expect(multiWrites).toHaveLength(0);
+  await expect(multiDialog.getByLabel(/First day in scope/)).toHaveAttribute("aria-invalid", "true");
+
+  await multiDialog.getByLabel(/First day in scope/).fill("2026-01-01");
+  await multiDialog.getByRole("textbox", { name: /^Reason/ }).fill("Operating since January.");
+  await multiDialog.getByRole("button", { name: "Save correction", exact: true }).click();
+  expect(multiWrites).toEqual([{
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
+    periodId: "5",
+    expectedInScopeFrom: "2026-06-01",
+    inScopeFrom: "2026-01-01",
+    reason: "Operating since January.",
+  }]);
+  await expect(dialogAlert(multiDialog)).toBeVisible();
+  // Closing after a 409 period_changed conflict refreshes the entry detail so reopening uses fresh period data.
+  const readsBeforeClose = multiDetailReads;
+  await multiDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(multiDialog).toBeHidden();
+  await expect.poll(() => multiDetailReads).toBeGreaterThan(readsBeforeClose);
+});
+
+test("resets the correction dialog state when Back or Forward changes the selected scope entry", async ({ page }) => {
+  await mockSession(page);
+  const firstEntry: Entry = { ...environment, inScopeFrom: "2026-12-01" };
+  const firstPeriod = {
+    id: "7", inScopeFrom: "2026-12-01", enteredAt: firstEntry.createdAt,
+    enteredByMemberId: firstEntry.createdByMemberId, enteredBy: firstEntry.createdBy,
+    entryReason: null, retiredOn: null, retiredAt: null, retiredByMemberId: null, retiredBy: null, retirementReason: null,
+  };
+  const secondEntry: Entry = {
+    ...system, id: "25", name: "Warehouse", description: "Regional warehouse.",
+    status: "active", latestPeriodId: "12", inScopeFrom: "2026-10-01", retiredOn: null,
+  };
+  const secondPeriod = {
+    id: "12", inScopeFrom: "2026-10-01", enteredAt: "2026-10-01T09:00:00Z",
+    enteredByMemberId: operator.memberId, enteredBy: person(operator.memberId, "Priya Shah"),
+    entryReason: null, retiredOn: null, retiredAt: null, retiredByMemberId: null, retiredBy: null, retirementReason: null,
+  };
+  let secondDetailReads = 0;
+
+  await page.route(scopePath, (route) => route.fulfill({ json: {
+    access: operator, entries: [secondEntry, firstEntry], nextBefore: null,
+  } }));
+  await page.route("**/api/program/scope/22", (route) => route.fulfill({ json: {
+    access: operator, entry: firstEntry, periods: [firstPeriod], firstPeriod, firstDayCorrections: [],
+  } }));
+  await page.route("**/api/program/scope/22/revisions", (route) => route.fulfill({ json: {
+    access: operator,
+    revisions: [{
+      revision: 1, name: firstEntry.name, description: firstEntry.description,
+      revisedAt: firstEntry.revisedAt, revisedByMemberId: firstEntry.revisedByMemberId, revisedBy: firstEntry.revisedBy,
+    }],
+    nextBefore: null,
+  } }));
+  await page.route("**/api/program/scope/22/first-day", (route) =>
+    route.fulfill({ status: 409, json: { error: "period_changed" } }));
+  await page.route("**/api/program/scope/25", (route) => {
+    secondDetailReads += 1;
+    return route.fulfill({ json: {
+      access: operator, entry: secondEntry, periods: [secondPeriod], firstPeriod: secondPeriod, firstDayCorrections: [],
+    } });
+  });
+  await page.route("**/api/program/scope/25/revisions", (route) => route.fulfill({ json: {
+    access: operator,
+    revisions: [{
+      revision: 1, name: secondEntry.name, description: secondEntry.description,
+      revisedAt: secondEntry.revisedAt, revisedByMemberId: secondEntry.revisedByMemberId, revisedBy: secondEntry.revisedBy,
+    }],
+    nextBefore: null,
+  } }));
+
+  const dialogAlert = (target: Locator) =>
+    target.locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ });
+  const dialog = page.getByRole("dialog", { name: "Correct first day in scope" });
+
+  await page.goto("/program-scope");
+  const table = page.getByRole("table", { name: "Scope entries" });
+  await table.getByRole("link", { name: firstEntry.name, exact: true }).click();
+  const firstPeek = page.getByRole("dialog", { name: firstEntry.name, exact: true });
+  await expect(firstPeek).toBeVisible();
+
+  // Open the correction dialog and populate error + stale-conflict state via a 409 response.
+  await firstPeek.getByRole("button", { name: `More actions for ${firstEntry.name}` }).click();
+  await page.getByRole("menuitem", { name: "Correct first day in scope", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel(/First day in scope/).fill("2025-01-01");
+  await dialog.getByRole("textbox", { name: /^Reason/ }).fill("Earlier start.");
+  await dialog.getByRole("button", { name: "Save correction", exact: true }).click();
+  await expect(dialogAlert(dialog)).toBeVisible();
+
+  // Leaving via Browser Back and returning via Browser Forward must not reopen the dialog or keep stale error state.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/program-scope$/);
+  await expect(firstPeek).toBeHidden();
+  await expect(dialog).toBeHidden();
+
+  await page.goForward();
+  await expect(page).toHaveURL(/\/program-scope\?entry=22$/);
+  await expect(firstPeek.getByRole("button", { name: `More actions for ${firstEntry.name}` })).toBeVisible();
+  await expect(dialog).toBeHidden();
+
+  // Reopen, trigger the 409 state again, leave via Browser Back, and open a different entry.
+  await firstPeek.getByRole("button", { name: `More actions for ${firstEntry.name}` }).click();
+  await page.getByRole("menuitem", { name: "Correct first day in scope", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialogAlert(dialog)).toHaveCount(0);
+  await dialog.getByLabel(/First day in scope/).fill("2025-01-01");
+  await dialog.getByRole("textbox", { name: /^Reason/ }).fill("Earlier start.");
+  await dialog.getByRole("button", { name: "Save correction", exact: true }).click();
+  await expect(dialogAlert(dialog)).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/program-scope$/);
+  await expect(firstPeek).toBeHidden();
+
+  await table.getByRole("link", { name: secondEntry.name, exact: true }).click();
+  await expect(page).toHaveURL(/\/program-scope\?entry=25$/);
+  const secondPeek = page.getByRole("dialog", { name: secondEntry.name, exact: true });
+  await expect(secondPeek.getByRole("button", { name: `More actions for ${secondEntry.name}` })).toBeVisible();
+  await expect(dialog).toBeHidden();
+
+  // Opening and cancelling the dialog on the new entry carries no error alert and does not trigger a stale-conflict reload.
+  const readsBeforeOpen = secondDetailReads;
+  await secondPeek.getByRole("button", { name: `More actions for ${secondEntry.name}` }).click();
+  await page.getByRole("menuitem", { name: "Correct first day in scope", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialogAlert(dialog)).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(secondDetailReads).toBe(readsBeforeOpen);
 });

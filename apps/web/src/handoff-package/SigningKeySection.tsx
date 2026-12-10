@@ -1,7 +1,5 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
@@ -10,7 +8,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Fingerprint } from "../ui/Fingerprint";
-import { ContentStack, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
@@ -81,30 +79,29 @@ export function SigningKeySection({ access, onAccessChange }: {
     }
   }
 
-  const retryButton = <Button label="Retry" variant="secondary" isLoading={isFetching && failure !== null} onClick={retry} />;
-
   const body = (
     <>
       {loading && (
         <RegionSkeleton label="Loading signing keys" rows={2} />
       )}
       {failure && !keys && (
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={3}>Signing keys could not be loaded</Heading>}
-          endContent={retryButton}
+        <PageFailure
+          kind="load"
+          headingLevel={3}
+          title="Signing keys could not be loaded"
+          isRetrying={isFetching}
+          onRetry={retry}
         />
       )}
       {failure && keys && (
-        <Banner
-          status="warning"
-          role="status"
-          title={<Heading level={3}>Signing keys could not be loaded</Heading>}
-          description={loadedAt
-            ? <>Showing the last loaded page from <DateText value={new Date(loadedAt).toISOString()} withTime />.</>
-            : "Showing the last loaded page."}
-          endContent={retryButton}
+        <PageFailure
+          kind="refresh"
+          headingLevel={3}
+          title="Signing keys could not be loaded"
+          description={loadedAt ? undefined : "Showing the last loaded page."}
+          loadedAt={loadedAt || undefined}
+          isRetrying={isFetching}
+          onRetry={retry}
         />
       )}
       {keys?.configured && keys.keys.length === 0 && page === 1 && (
@@ -167,6 +164,7 @@ export function SigningKeySection({ access, onAccessChange }: {
           consequence="Handoff packages cannot be exported until signing is set up."
           access={access}
           headingLevel={2}
+          inSetupCheck={false}
           onSetupCheckAdvice="The administrator of the server that runs Open Compliance gives the server a readable encryption secret file and restarts it."
         />
         {body}

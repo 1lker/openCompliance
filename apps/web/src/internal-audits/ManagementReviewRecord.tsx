@@ -718,7 +718,6 @@ export default function ManagementReviewRecord({
                           <Button
                             label="Mark completed"
                             variant="ghost"
-                            size="sm"
                             isLoading={completingActionId === action.id}
                             onClick={() => void handleCompleteAction(detail, action.id)}
                           />

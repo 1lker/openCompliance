@@ -3,6 +3,7 @@ import { clearAccessEnded, noteSessionRefusal } from "./access-ended/accessEnded
 import { providerDisplay } from "./connectors/providerDisplay";
 import { ApiError } from "./shared/apiError";
 import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "./shared/decoders";
+import { createSignInThrottledError } from "./workspace-session/signInError";
 
 export { ApiError, isNonNegativeSafeInteger, isRecord };
 
@@ -454,7 +455,12 @@ export async function changeSession(code?: string): Promise<void> {
     ? { method: "DELETE" }
     : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
   if (!response.ok) {
-    if (code !== undefined) await noteSessionRefusal(response);
+    if (code !== undefined) {
+      if (response.status === 429) {
+        throw createSignInThrottledError(response.headers.get("Retry-After"), response.headers.get("Date"));
+      }
+      await noteSessionRefusal(response);
+    }
     throw new ApiError(response.status);
   }
   if (code !== undefined) clearAccessEnded();
