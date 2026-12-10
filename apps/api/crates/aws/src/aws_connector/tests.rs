@@ -46,6 +46,7 @@ mod cloudwatch_log_group_protection;
 mod cloudwatch_server_logs;
 mod essential_eight;
 mod essential_eight_backup_r2;
+mod fixtures;
 mod guardduty_runtime;
 mod identity_center;
 mod inspector_hybrid;

@@ -3,10 +3,13 @@
 
 use super::{
     ACCOUNT, AlarmMetricRef, CallError, CloudWatchMetricAlarm, CoverageReason, CoverageState, EU,
-    Ec2Instance, EssentialEightSettings, Fake, LogGroup, LogMetricFilter, LogSubscriptionFilter,
+    EssentialEightSettings, Fake, LogGroup, LogMetricFilter, LogSubscriptionFilter,
     MetricTransformation, Outcome, Page, RuleIdentity, SERVER_LOG_GROUP, SsmAssociation, US,
-    collect, details, eval_rule, healthy, page, regions, replay_eval, replayed, rules,
-    settled_with,
+    collect, details, eval_rule,
+    fixtures::{
+        ec2_instance, log_metric_filter, metric_alarm, protected_log_group, subscription_filter,
+    },
+    healthy, page, regions, replay_eval, replayed, rules, settled_with,
 };
 use crate::{
     aws_connector::essential_eight_settings::{
@@ -37,17 +40,14 @@ fn alarm_topic_arn(region: &str) -> String {
 }
 
 fn server_log_group(region: &str, name: &str, retention_days: Option<i32>) -> LogGroup {
-    LogGroup {
-        name: name.to_owned(),
+    protected_log_group(
+        region,
+        name,
         retention_days,
-        arn: Some(format!(
-            "arn:aws:logs:{region}:{ACCOUNT}:log-group:{name}:*"
-        )),
-        deletion_protection_enabled: Some(true),
-        kms_key_id: Some(format!(
+        Some(format!(
             "arn:aws:kms:{region}:{ACCOUNT}:key/12345678-1234-1234-1234-1234567890ab"
         )),
-    }
+    )
 }
 
 /// Ensures `SERVER_LOG_GROUP` (with 90-day retention) is present in every Region of `fake`,
@@ -90,33 +90,29 @@ fn wire_metric_filter_and_alarm(fake: &mut Fake, actions_enabled: Option<bool>, 
         );
         fake.log_metric_filters.insert(
             (region.clone(), SERVER_LOG_GROUP.to_owned(), None),
-            page(vec![LogMetricFilter {
-                filter_name: FILTER_NAME.to_owned(),
-                log_group_name: SERVER_LOG_GROUP.to_owned(),
-                filter_pattern: Some(FILTER_PATTERN.to_owned()),
-                metric_transformations: vec![MetricTransformation {
-                    metric_name: METRIC_NAME.to_owned(),
-                    metric_namespace: METRIC_NAMESPACE.to_owned(),
-                    dimension_names: Vec::new(),
-                }],
-            }]),
+            page(vec![log_metric_filter(
+                FILTER_NAME,
+                SERVER_LOG_GROUP,
+                Some(FILTER_PATTERN),
+                METRIC_NAME,
+                METRIC_NAMESPACE,
+                &[],
+            )]),
         );
         fake.cloudwatch_metric_alarms.insert(
             (region.clone(), None),
-            page(vec![CloudWatchMetricAlarm {
-                alarm_name: ALARM_NAME.to_owned(),
+            page(vec![metric_alarm(
+                ALARM_NAME,
                 actions_enabled,
-                alarm_actions: if actions {
+                if actions {
                     vec![alarm_topic_arn(&region)]
                 } else {
                     Vec::new()
                 },
-                metrics: vec![AlarmMetricRef {
-                    metric_name: METRIC_NAME.to_owned(),
-                    namespace: METRIC_NAMESPACE.to_owned(),
-                    dimension_names: Vec::new(),
-                }],
-            }]),
+                METRIC_NAME,
+                METRIC_NAMESPACE,
+                &[],
+            )]),
         );
     }
 }
@@ -253,12 +249,7 @@ async fn alternate_shipper_and_zero_running_ec2_handle_ssm_manage_agent_correctl
     for region in regions() {
         fake.ec2_instances.insert(
             (region, None),
-            page(vec![Ec2Instance {
-                id: "i-0stopped000000001".to_owned(),
-                running: false,
-                public_ip: true,
-                is_windows: false,
-            }]),
+            page(vec![ec2_instance("i-0stopped000000001", false, true, false)]),
         );
     }
     assert_eq!(
@@ -340,13 +331,11 @@ async fn missing_log_group_missing_retention_or_unapproved_siem_fails() {
     let mut wrong_siem = server_logs_healthy();
     wrong_siem.log_subscription_filters.insert(
         (US.to_owned(), SERVER_LOG_GROUP.to_owned(), None),
-        page(vec![LogSubscriptionFilter {
-            filter_name: "other-stream".to_owned(),
-            log_group_name: SERVER_LOG_GROUP.to_owned(),
-            destination_arn: format!(
-                "arn:aws:firehose:{US}:{ACCOUNT}:deliverystream/unapproved-sink"
-            ),
-        }]),
+        page(vec![subscription_filter(
+            "other-stream",
+            SERVER_LOG_GROUP,
+            format!("arn:aws:firehose:{US}:{ACCOUNT}:deliverystream/unapproved-sink"),
+        )]),
     );
     assert_eq!(
         settled_with(&wrong_siem, RULE, &settings).await,
@@ -1309,12 +1298,12 @@ async fn failing_server_logs_receipt_never_leaks_injected_secrets_or_tokens() {
     // plus an HTTP/SDK call failure in EU whose raw error body/headers never reach receipts.
     fake.ec2_instances.insert(
         (US.to_owned(), None),
-        page(vec![Ec2Instance {
-            id: format!("i-0{SYNTHETIC_KEY_ID}"),
-            running: true,
-            public_ip: true,
-            is_windows: false,
-        }]),
+        page(vec![ec2_instance(
+            &format!("i-0{SYNTHETIC_KEY_ID}"),
+            true,
+            true,
+            false,
+        )]),
     );
     fake.ssm_associations.insert(
         (US.to_owned(), None),
