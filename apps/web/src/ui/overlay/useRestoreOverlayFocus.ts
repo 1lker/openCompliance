@@ -20,7 +20,7 @@ export function useRestoreOverlayFocus(
   const mountedRef = useRef(false);
   const wasOpenRef = useRef(false);
   const pendingRestoreRef = useRef(false);
-  const focusWasInsideOwnDialogRef = useRef(false);
+  const staleOpenerRef = useRef<HTMLElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const fallbackRefLatest = useRef(fallbackRef);
   fallbackRefLatest.current = fallbackRef;
@@ -30,9 +30,11 @@ export function useRestoreOverlayFocus(
   // Capture synchronously during render before child <Dialog>/<Drawer>/<AlertDialog> layout
   // effects move focus inside the overlay. Never mutate wasOpenRef during render; reject
   // elements inside a modal <dialog> or transient menu/listbox. If the overlay reopens while a
-  // previous close transition was still pending, replace the stale opener with the new trigger.
+  // previous close transition was still pending, remember the earlier opener that Astryx's
+  // internal trigger ref is still stuck on and replace openerRef with the new trigger.
   if (isOpen && !wasOpenRef.current && typeof document !== "undefined") {
     if (pendingRestoreRef.current) {
+      staleOpenerRef.current ??= openerRef.current;
       openerRef.current = null;
     }
     if (openerRef.current === null) {
@@ -52,10 +54,10 @@ export function useRestoreOverlayFocus(
     if (mountedRef.current && wasOpenRef.current) return;
     pendingRestoreRef.current = false;
     const opener = openerRef.current;
+    const staleOpener = staleOpenerRef.current;
     const ownDialog = ownDialogRefLatest.current?.current ?? null;
-    const focusWasInsideOwnDialog = focusWasInsideOwnDialogRef.current;
     openerRef.current = null;
-    focusWasInsideOwnDialogRef.current = false;
+    staleOpenerRef.current = null;
     if (typeof document === "undefined") return;
     // Never steal focus when another active modal dialog (e.g. FormDrawer's nested "Discard changes?"
     // AlertDialog or a chained modal dialog) is open.
@@ -72,10 +74,12 @@ export function useRestoreOverlayFocus(
       || active === document.documentElement
       || !active.isConnected
       || Boolean(ownDialog?.contains(active));
-    // When a kept-mounted drawer reopens mid-exit, Astryx's internal trigger ref still points at the
-    // earlier trigger and focuses it synchronously on close; override that stale trigger with our
-    // latest captured opener when focus was inside this dialog as it began closing.
-    if (!focusIsOrphaned && !(focusWasInsideOwnDialog && opener?.isConnected && active !== opener)) return;
+    // When a kept-mounted drawer reopens mid-exit, Astryx's internal trigger ref stays stuck on
+    // the earlier trigger (`staleOpener`) and focuses it synchronously on close; override only that
+    // exact stale trigger so programmatic caller focus (e.g. a section heading) is never stolen.
+    const focusIsStaleAstryxTrigger =
+      staleOpener !== null && active === staleOpener && staleOpener !== opener;
+    if (!focusIsOrphaned && !focusIsStaleAstryxTrigger) return;
     if (opener?.isConnected) {
       opener.focus({ preventScroll: true });
       return;
@@ -103,15 +107,11 @@ export function useRestoreOverlayFocus(
     wasOpenRef.current = isOpen;
     if (isOpen) {
       pendingRestoreRef.current = false;
-      focusWasInsideOwnDialogRef.current = false;
       return;
     }
     if (!wasOpen) return;
 
     const ownDialog = ownDialogRefLatest.current?.current ?? null;
-    focusWasInsideOwnDialogRef.current = Boolean(
-      ownDialog && typeof document !== "undefined" && ownDialog.contains(document.activeElement),
-    );
     if (ownDialog instanceof HTMLDialogElement && isDialogElementOpen(ownDialog)) {
       pendingRestoreRef.current = true;
       return watchDialogClose(ownDialog, () => {
