@@ -1041,7 +1041,12 @@ for (const [who, access] of withoutAdministration) {
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
     await expect(page.getByRole("table", { name: "Connectors" })).toHaveCount(0);
     const rail = await openNavigation(page);
-    await expect(rail.getByRole("link", { name: "Connectors", exact: true })).toHaveCount(0);
+    const connectorsLink = rail.getByRole("link", { name: "Connectors", exact: true });
+    if (who === "A compliance manager") {
+      await expect(connectorsLink).toHaveAttribute("href", "/connectors/coverage");
+    } else {
+      await expect(connectorsLink).toHaveCount(0);
+    }
     expect(reads).toEqual([]);
   });
 }

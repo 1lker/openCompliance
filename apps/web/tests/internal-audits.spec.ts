@@ -1981,6 +1981,9 @@ test("completing a management review invalidates the My work queue cache", async
   const initialReads = myWorkReads;
 
   await overdueRegion.getByRole("link", { name: currentReview.title }).click();
+  const reviewPeek = page.getByRole("dialog", { name: currentReview.title });
+  await expect(reviewPeek).toBeVisible();
+  await reviewPeek.getByRole("link", { name: "Open", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: currentReview.title })).toBeVisible();
   await page.getByRole("button", { name: "Mark complete" }).click();
   await expect(page.getByText("Completed", { exact: true }).first()).toBeVisible();

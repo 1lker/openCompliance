@@ -120,11 +120,10 @@ test(
       await expect(innerNav.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute("aria-current", "page");
     }
 
-    const breadcrumb = page.getByRole("navigation", { name: "Page location", exact: true })
-      .or(page.getByRole("navigation", { name: /GitHub/i }))
-      .first();
+    const breadcrumb = page.getByRole("navigation", { name: "Connector navigation", exact: true });
     await expect(breadcrumb).toContainText("Evidence");
     await expect(breadcrumb).toContainText("Connectors");
+    await expect(breadcrumb).toContainText("GitHub connection");
 
     // Return to All connectors via inner sidebar or section picker, then verify area tabs switch cleanly.
     if (width >= 1024) {

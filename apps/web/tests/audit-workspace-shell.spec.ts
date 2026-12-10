@@ -319,7 +319,7 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
     // Hold /api/session when switching to External findings tab -> shows pending skeleton
     holdSession = new Promise<void>((resolve) => { releaseSession = resolve; });
     try {
-      await page.getByRole("tab", { name: "External findings", exact: true }).click();
+      await page.getByRole("main").getByRole("link", { name: "External findings", exact: true }).click();
       await expect(page).toHaveURL("/audits/findings");
       await expect(page.getByRole("status").filter({ hasText: "Loading external findings" })).toBeVisible();
     } finally {
@@ -329,7 +329,7 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
     await expect(page.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
 
     // Return to Audit engagements, navigate to Evidence, expire session, and hit Back -> must show sign-in for engagements
-    await page.getByRole("tab", { name: "Audit engagements", exact: true }).click();
+    await page.getByRole("main").getByRole("link", { name: "Audit engagements", exact: true }).click();
     await expect(page).toHaveURL("/audits/engagements");
     await expect(page.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
 

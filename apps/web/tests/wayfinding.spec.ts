@@ -8,6 +8,7 @@ import { routeChecks } from "./support/checkRoutes";
 import { routeContinuity } from "./support/engagementAssurance";
 import { mockOperatorWorkspace, operator } from "./support/headerViews";
 import { person } from "./support/people";
+import { memberPage } from "./support/personPicker";
 import { mockReadiness } from "./support/readiness";
 
 type ActivityEvent = components["schemas"]["ActivityEvent"];
@@ -31,7 +32,6 @@ const reviewControl: Control = {
   evidenceCadence: "periodic_manual",
   createdAt: "2026-06-01T09:00:00Z",
   createdByMemberId: operator.memberId,
-  createdBy: priya,
   revision: 2,
   revisedAt: "2026-11-20T09:00:00Z",
   revisedByMemberId: operator.memberId,
@@ -238,31 +238,101 @@ test(
   },
 );
 
-test("area-down breadcrumbs name the area down to the current record across Controls, Connectors, Settings, and Audits", async ({ page }) => {
-  await mockOperatorWorkspace(page);
-  await routeContinuity(page, operator);
-
+async function mockControl16(page: Page) {
+  await page.route("**/api/workspace/members?*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[operator.memberId, "Priya Shah"]]) }),
+  );
   await page.route("**/api/controls/16/revisions*", (route) =>
     route.fulfill({ json: { access: operator, revisions: [reviewControl], nextBefore: null } }),
   );
+  await page.route("**/api/controls/16/evidence-periods*", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        asOf: "2026-12-03T09:15:00Z",
+        revision: reviewControl.revision,
+        evidenceCadence: "periodic_manual",
+        evidenceInterval: "quarterly",
+        periods: [],
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.route("**/api/controls/16/evidence-items/library-changes*", (route) =>
+    route.fulfill({ json: { access: operator, version: 1, changes: [] } }),
+  );
   await page.route("**/api/controls/16/evidence-items*", (route) =>
-    route.fulfill({ json: { access: operator, items: [], nextBefore: null } }),
-  );
-  await page.route("**/api/controls/16/evidence-requests*", (route) =>
-    route.fulfill({ json: { access: operator, requests: [], nextAfter: null } }),
-  );
-  await page.route("**/api/controls/16/linked-evidence*", (route) =>
-    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }),
-  );
-  await page.route("**/api/controls/16/mappings*", (route) =>
-    route.fulfill({ json: { access: operator, mappings: [] } }),
-  );
-  await page.route("**/api/controls/16/reviews*", (route) =>
-    route.fulfill({ json: { access: operator, reviews: [], nextBefore: null } }),
-  );
-  await page.route("**/api/controls/16/prowler-evidence*", (route) =>
     route.fulfill({ json: { access: operator, items: [], nextAfter: null } }),
   );
+  await page.route("**/api/controls/16/evidence-links*", (route) =>
+    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/16/evidence-requests*", (route) =>
+    route.fulfill({ json: { access: operator, requests: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/16/manual-evidence*", (route) =>
+    route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/16/document-pins*", (route) =>
+    route.fulfill({ json: { access: operator, pins: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/16/prowler-evidence*", (route) =>
+    route.fulfill({ json: { access: operator, evidence: [], configuredAccountId: null, nextBefore: null } }),
+  );
+  await page.route("**/api/controls/16/prowler-findings*", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        controlId: reviewControl.id,
+        catalogRuleIds: [],
+        summary: {
+          passingCount: 0,
+          failingCount: 0,
+          exceptedCount: 0,
+          insufficientEvidenceCount: 0,
+          notAssessedCount: 0,
+          hasPassingEvidence: false,
+        },
+        scopeAssessments: [],
+        findings: [],
+        nextAfter: null,
+      },
+    }),
+  );
+  await page.route("**/api/controls/16/reviews*", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        reviews: [],
+        nextBefore: null,
+        schedule: {
+          intervalMonths: 12,
+          dueOn: reviewControl.reviewDueOn ?? null,
+          state: null,
+          revision: reviewControl.revision,
+          intervalMonthsMax: 95_676,
+        },
+      },
+    }),
+  );
+  await page.route("**/api/controls/16/framework-references*", (route) =>
+    route.fulfill({ json: { access: operator, references: [], nextBefore: null } }),
+  );
+  await page.route("**/api/framework-packs/controls/16/requirements*", (route) =>
+    route.fulfill({ json: { access: operator, requirements: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/16/policies*", (route) =>
+    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/16/scope-links*", (route) =>
+    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }),
+  );
+}
+
+test("area-down breadcrumbs name the area down to the current record across Controls, Connectors, Settings, and Audits", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await routeContinuity(page, operator);
+  await mockControl16(page);
   await page.route("**/api/audit-engagements/eng-1", (route) =>
     route.fulfill({
       json: {
@@ -294,7 +364,7 @@ test("area-down breadcrumbs name the area down to the current record across Cont
   // Program / Controls / Periodic access review
   await page.goto("/controls/16");
   await expect(page.getByRole("heading", { level: 1, name: reviewControl.title, exact: true })).toBeVisible();
-  const controlCrumb = page.getByRole("navigation", { name: /Control navigation|Page location/i }).first();
+  const controlCrumb = page.getByRole("navigation", { name: "Control navigation", exact: true });
   await expect(controlCrumb).toContainText("Program");
   await expect(controlCrumb).toContainText("Controls");
   await expect(controlCrumb).toContainText(reviewControl.title);
@@ -302,7 +372,7 @@ test("area-down breadcrumbs name the area down to the current record across Cont
   // Evidence / Connectors / GitHub
   await page.goto("/github");
   await expect(page.getByRole("heading", { level: 1, name: /GitHub/ })).toBeVisible();
-  const githubCrumb = page.getByRole("navigation", { name: /GitHub|Page location/i }).first();
+  const githubCrumb = page.getByRole("navigation", { name: "Connector navigation", exact: true });
   await expect(githubCrumb).toContainText("Evidence");
   await expect(githubCrumb).toContainText("Connectors");
 
@@ -316,7 +386,7 @@ test("area-down breadcrumbs name the area down to the current record across Cont
   // Audits / Audit engagements / FY2026 SOC 2 Type II
   await page.goto("/audits/engagements?engagement=eng-1");
   await expect(page.getByRole("heading", { level: 1, name: "FY2026 SOC 2 Type II", exact: true })).toBeVisible();
-  const auditCrumb = page.getByRole("navigation", { name: /Audit engagement navigation|Page location/i }).first();
+  const auditCrumb = page.getByRole("navigation", { name: "Audit engagement navigation", exact: true });
   await expect(auditCrumb).toContainText("Audits");
   await expect(auditCrumb).toContainText("Audit engagements");
   await expect(auditCrumb).toContainText("FY2026 SOC 2 Type II");
@@ -333,29 +403,9 @@ test("Home Needs attention items open in place in record peeks and leave Home on
   await page.route(`**/api/checks/${failedCheck.id}`, (route) =>
     route.fulfill({ json: { access: operator, check: failedCheck } }),
   );
-  await page.route("**/api/controls/16/revisions*", (route) =>
-    route.fulfill({ json: { access: operator, revisions: [reviewControl], nextBefore: null } }),
-  );
-  await page.route("**/api/controls/16/evidence-items*", (route) =>
-    route.fulfill({ json: { access: operator, items: [], nextBefore: null } }),
-  );
-  await page.route("**/api/controls/16/evidence-requests*", (route) =>
-    route.fulfill({ json: { access: operator, requests: [], nextAfter: null } }),
-  );
-  await page.route("**/api/controls/16/linked-evidence*", (route) =>
-    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }),
-  );
-  await page.route("**/api/controls/16/mappings*", (route) =>
-    route.fulfill({ json: { access: operator, mappings: [] } }),
-  );
-  await page.route("**/api/controls/16/reviews*", (route) =>
-    route.fulfill({ json: { access: operator, reviews: [], nextBefore: null } }),
-  );
-  await page.route("**/api/controls/16/prowler-evidence*", (route) =>
-    route.fulfill({ json: { access: operator, items: [], nextAfter: null } }),
-  );
+  await mockControl16(page);
   await page.route("**/api/controls/21/manual-evidence*", (route) =>
-    route.fulfill({ json: { access: operator, items: [], nextBefore: null } }),
+    route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }),
   );
   await page.route("**/api/controls/21/evidence-requests/301", (route) =>
     route.fulfill({

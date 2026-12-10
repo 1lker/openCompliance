@@ -476,7 +476,7 @@ test("the operator's navigation lists the view", { tag: "@narrow" }, async ({ pa
   await mockSession(page);
   await mockConnectorCoverage(page);
   await page.goto("/connector-coverage");
-  await expect(page.getByRole("tab", { name: "Connector coverage", exact: true })).toHaveAttribute("href", "/connectors/coverage");
+  await expect(page.getByRole("main").getByRole("link", { name: "Connector coverage", exact: true })).toHaveAttribute("href", "/connectors/coverage");
   if ((page.viewportSize()?.width ?? 0) < 1024) await page.getByRole("button", { name: "Open navigation" }).click();
   await expect(page.getByRole("link", { name: "Connectors", exact: true }).first())
     .toHaveAttribute("href", "/connectors");

@@ -188,7 +188,7 @@ test("old /iso-27001 lands on inactive ISO page without ISMS sidebar, and activa
     isoActive = true;
     return route.fulfill({ json: { access: operator, pack: isoPack() } });
   });
-  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/gaps*", (route) =>
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements*", (route) =>
     route.fulfill({ json: makeGapView(isoPack()) }),
   );
   await mockIsoReadiness(page, () => isoActive);
@@ -235,7 +235,7 @@ test("active ISO/IEC 27001 inner sidebar switches to a top section picker below 
   await page.route("**/api/framework-packs", (route) =>
     route.fulfill({ json: { access: operator, packs: [isoPack] } }),
   );
-  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/gaps*", (route) =>
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements*", (route) =>
     route.fulfill({ json: makeGapView(isoPack) }),
   );
   await mockIsoReadiness(page, () => true);
@@ -266,7 +266,7 @@ test("active non-ISO framework hosts Requirements and Applicability in place wit
   await page.route("**/api/framework-packs", (route) =>
     route.fulfill({ json: { access: operator, packs: [soc2Pack, isoPack] } }),
   );
-  await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/gaps*", (route) =>
+  await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/requirements*", (route) =>
     route.fulfill({ json: makeGapView(soc2Pack) }),
   );
   await page.route(/\/api\/program\/applicability-statements(?:\?|$)/, (route) =>
