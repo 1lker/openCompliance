@@ -17,7 +17,12 @@ export type DsrEventKind = Schemas["DsrEventKind"];
 export type DsrSettings = Schemas["DsrSettings"];
 export type DsrCounts = Schemas["DsrQueueCounts"];
 export type DsrWorkflowSteps = Schemas["DsrWorkflowSteps"];
-export type DsrAffectedSystem = Schemas["DsrAffectedSystem"];
+export type DsrSystemRemediationTask = Omit<Schemas["FindingRemediation"], "owner"> & {
+  owner: PersonRecord | null;
+};
+export type DsrAffectedSystem = Omit<Schemas["DsrAffectedSystem"], "remediationTask"> & {
+  remediationTask?: DsrSystemRemediationTask | null;
+};
 export type DsrTimelinessSummary = Schemas["DsrTimelinessSummary"];
 export type DsrExportRow = Schemas["DsrExportRow"];
 export type DsrEvidenceClass = Schemas["EvidenceRetentionClass"];
@@ -68,6 +73,9 @@ export type DataSubjectRequestDetail = DataSubjectRequestSummary & Omit<
   | "activePause"
   | "pauses"
   | "events"
+  | "affectedSystems"
+  | "acceptedAt"
+  | "acceptedBy"
   | "closedBy"
   | "anonymisedBy"
   | "createdBy"
@@ -79,6 +87,9 @@ export type DataSubjectRequestDetail = DataSubjectRequestSummary & Omit<
   activePause: DsrClockPause | null;
   pauses: DsrClockPause[];
   events: DsrAuditEvent[];
+  affectedSystems: DsrAffectedSystem[];
+  acceptedAt?: string | null;
+  acceptedBy?: PersonRecord | null;
   closedBy: PersonRecord | null;
   anonymisedBy: PersonRecord | null;
   createdBy: PersonRecord | null;
@@ -140,6 +151,9 @@ export type ExtendDsrDeadlineInput = Omit<
   additionalMonths: 1 | 2;
 };
 export type UpdateDsrWorkflowInput = Omit<Schemas["UpdateDsrWorkflow"], "workspaceId" | "memberId">;
+export type DsrSystemAssignment = Schemas["DsrSystemAssignment"];
+export type AcceptDsrInput = Omit<Schemas["AcceptDataSubjectRequest"], "workspaceId" | "memberId" | "requestId">;
+export type ReassignDsrSystemTaskOwnerInput = Omit<Schemas["ReassignDsrSystemTaskOwner"], "workspaceId" | "memberId">;
 export type RecordDsrResponseInput = Omit<Schemas["RecordDsrResponse"], "workspaceId" | "memberId">;
 export type UpdateDsrSettingsInput = Omit<Schemas["UpdateDsrSettings"], "workspaceId" | "memberId">;
 export type ExportDsrInput = Omit<Schemas["ExportDsrRequest"], "workspaceId" | "memberId">;

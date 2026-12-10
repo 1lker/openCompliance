@@ -1,6 +1,6 @@
 import { personOf } from "../people/personRecord";
 import { isProgramRecordId } from "../program-scope/transport";
-import { decodeRiskAcceptance } from "../risk-register/acceptance";
+import { decodeRiskAcceptance, decodeRiskOwnerAcceptance } from "../risk-register/acceptance";
 import { riskLevels, treatmentStrategies } from "../risk-register/transport";
 import { isRecord, isTrimmedText, isValidId } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
@@ -37,15 +37,18 @@ function decodeSelectedRisk(value: unknown): SelectedRisk {
   const owner = personOf(value.owner, ownerMemberId);
   if (owner === undefined) throw invalid();
   let acceptance: SelectedRisk["acceptance"];
+  let ownerAcceptance: SelectedRisk["ownerAcceptance"];
   try {
     acceptance = decodeRiskAcceptance(value.acceptance, revision);
+    ownerAcceptance = decodeRiskOwnerAcceptance(value.ownerAcceptance, revision);
   } catch {
     throw invalid();
   }
   return {
     id, title: text(title, TITLE_MAX), riskStatement: text(riskStatement, TEXT_MAX), revision, ownerMemberId,
     ...(owner ? { owner } : {}),
-    likelihood: level(value.likelihood), impact: level(value.impact), treatment: treatment(value.treatment), acceptance,
+    likelihood: level(value.likelihood), impact: level(value.impact), treatment: treatment(value.treatment),
+    acceptance, ownerAcceptance,
   };
 }
 

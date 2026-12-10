@@ -135,7 +135,7 @@ export default function GitHubRepositories({
         )}
         {state.kind === "unavailable" && (
           <EmptyState isCompact headingLevel={3} title="GitHub connection required"
-            description="Configure a GitHub App installation in your deployment to list its repositories." />
+            description="Configure a GitHub App installation on this server to list its repositories." />
         )}
         {report && (
           <Listing report={report} onDecide={(repository) => onSelectRepository(repository.repositoryId)} />

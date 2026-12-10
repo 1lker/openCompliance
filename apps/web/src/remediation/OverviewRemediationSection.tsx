@@ -43,6 +43,7 @@ export function OverviewRemediationSection({
     activeVerifyTaskId,
     runs,
     runsError,
+    runsRetryMode,
     runsComplete,
     runsNextBefore,
     loadingRuns,
@@ -65,6 +66,13 @@ export function OverviewRemediationSection({
 
   const readFailed = state.kind === "error" || (state.kind === "ready" && refreshFailed);
   useHomeRead("remediations", { failed: readFailed, hasResult: Boolean(ready), retry: reload });
+  const proofPanelHandlesRunsError = activeVerifyTaskId !== null
+    && !showAssignForm
+    && !loadingRuns
+    && runsError !== null
+    && Boolean(ready?.page.tasks.some((task) => task.id === activeVerifyTaskId && task.proof == null));
+  const showFeedback = Boolean(feedback)
+    && !(feedback?.source === "runs" && proofPanelHandlesRunsError);
 
   if (state.kind === "unavailable") return null;
 
@@ -103,7 +111,7 @@ export function OverviewRemediationSection({
         <Text color="secondary">Not available</Text>
       )}
 
-      {feedback && (
+      {showFeedback && feedback && (
         <Banner
           status={feedback.status}
           role="alert"
@@ -143,6 +151,7 @@ export function OverviewRemediationSection({
             isCompact
             headingLevel={3}
             title="No GitHub remediation tasks yet"
+            description="Tracked fixes for failed checks appear here."
           />
         ) : (
           <ContentStack>
@@ -239,10 +248,14 @@ export function OverviewRemediationSection({
                           eligibleCandidates={proofCandidates}
                           runsComplete={runsComplete}
                           runsFetchError={runsError}
+                          announceRunsError={!showFeedback}
+                          suppressRunsError={showFeedback}
+                          reloading={reloading || busyAction === "assign"}
                           loadingOlderRuns={loadingOlderRuns}
                           refreshingRuns={loadingRuns}
                           busy={busyAction === "verify"}
                           linkFailureCheck
+                          showCoverageWindow
                           onAttachProof={(candidate) => void handleVerifyTask(task, candidate)}
                           onLoadOlderRuns={
                             runsNextBefore
@@ -250,6 +263,11 @@ export function OverviewRemediationSection({
                               : undefined
                           }
                           onRefreshRuns={() => void fetchScheduleRuns({ append: false })}
+                          onRetryRuns={
+                            runsRetryMode === "older" && runsNextBefore
+                              ? () => void fetchScheduleRuns({ startBefore: runsNextBefore, append: true })
+                              : () => void fetchScheduleRuns({ append: false })
+                          }
                         />
                       ))}
                   </ContentStack>

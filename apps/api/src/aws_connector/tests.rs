@@ -25,7 +25,7 @@ use crate::{
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const ORIGIN: &str = "http://localhost:3000";
 const ACCOUNT: &str = "111122223333";
-const RULES: usize = 56;
+const RULES: usize = 59;
 
 /// A run reaches no AWS endpoint only when the test process names no Region or profile, reads
 /// no AWS file and never asks instance metadata. `scripts/test-database.sh` runs it so.
@@ -708,4 +708,243 @@ async fn aws_run_now_resolves_postgres_test_settings_per_workspace_and_keeps_exp
         replayed_b.outcome,
         crate::connector_contract::Outcome::InsufficientEvidence
     );
+}
+
+/// Proves `aws_connector::collect_run` (`run_now`) resolves all three AWS IAM Identity Center
+/// settings from Postgres per workspace, isolates them across workspaces, and produces exported
+/// portable records whose offline replay stays valid after later Postgres setting mutations.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn aws_run_now_resolves_postgres_identity_center_settings_per_workspace_and_keeps_exported_replay_stable()
+ {
+    use open_compliance_connectors::test_settings::{self, Change, Value as SettingValue};
+
+    isolated_from_aws();
+    let pool = pool().await;
+    let state = app_state(&pool);
+    let ws_a = access::random_token().unwrap();
+    let ws_b = access::random_token().unwrap();
+    let op_a = session(&pool, &ws_a, "priya", Role::Operator).await;
+    let op_b = session(&pool, &ws_b, "sam", Role::Operator).await;
+    let config_a = config(&ws_a);
+    let config_b = config(&ws_b);
+
+    let mut tx = pool.begin().await.unwrap();
+    test_settings::change(
+        &mut tx,
+        &ws_a,
+        crate::aws_connector::identity_center_settings::PRIVILEGED_ACCESS_PARAMS.rule_id,
+        &crate::aws_connector::identity_center_settings::APPROVED_ADMIN_PRINCIPALS,
+        Change::Operator {
+            value: SettingValue::Names {
+                names: vec!["priya@northwind.example".to_owned()],
+            },
+        },
+        "priya",
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    test_settings::change(
+        &mut tx,
+        &ws_a,
+        crate::aws_connector::identity_center_settings::LEAVERS_PARAMS.rule_id,
+        &crate::aws_connector::identity_center_settings::LEAVER_GRACE_DAYS,
+        Change::Operator {
+            value: SettingValue::Days { days: 3 },
+        },
+        "priya",
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    test_settings::change(
+        &mut tx,
+        &ws_a,
+        crate::aws_connector::identity_center_settings::SESSION_DURATION_PARAMS.rule_id,
+        &crate::aws_connector::identity_center_settings::MAX_SESSION_DURATION_HOURS,
+        Change::Operator {
+            value: SettingValue::Label {
+                label: "4".to_owned(),
+            },
+        },
+        "priya",
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    for (ws, member, cfg, headers) in [
+        (&ws_a, "priya", &config_a, &op_a),
+        (&ws_b, "sam", &config_b, &op_b),
+    ] {
+        let (status, _) = started(&state, cfg, headers, ws, member).await.unwrap();
+        assert_eq!(status, StatusCode::ACCEPTED);
+        let mut runs = 0;
+        for _ in 0..1000 {
+            runs = count(
+                &pool,
+                "SELECT count(*) FROM aws_runs WHERE workspace_id = $1",
+                ws,
+            )
+            .await;
+            if runs > 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(runs, 1);
+    }
+
+    let export_rule = |ws: String, headers: HeaderMap, rule_id: &'static str| {
+        let state = state.clone();
+        let pool = pool.clone();
+        async move {
+            let check_id: String = sqlx::query_scalar(
+                "SELECT check_id FROM connector_check_records
+                 WHERE workspace_id = $1 AND provider = 'aws' AND rule_id = $2
+                 ORDER BY check_id LIMIT 1",
+            )
+            .bind(&ws)
+            .bind(rule_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            let payload: crate::checks::export::ExportRequest =
+                serde_json::from_value(json!({ "workspaceId": ws })).unwrap();
+            let exported = serving(
+                &state.access,
+                Method::POST,
+                "/checks/{id}/connector-record",
+                crate::connector_record::export(
+                    State(state.clone()),
+                    axum::extract::Path(check_id.clone()),
+                    headers,
+                    Ok(Json(payload)),
+                ),
+            )
+            .await
+            .map_err(|err| err.status())
+            .unwrap();
+            assert_eq!(exported.status(), StatusCode::OK);
+            let digest = exported.headers()["x-content-sha256"]
+                .to_str()
+                .unwrap()
+                .to_owned();
+            let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            (check_id, digest, bytes)
+        }
+    };
+
+    let cases = [
+        (
+            crate::aws_connector::identity_center_settings::PRIVILEGED_ACCESS_PARAMS.rule_id,
+            "priya@northwind.example",
+        ),
+        (
+            crate::aws_connector::identity_center_settings::LEAVERS_PARAMS.rule_id,
+            "\"days\":3",
+        ),
+        (
+            crate::aws_connector::identity_center_settings::SESSION_DURATION_PARAMS.rule_id,
+            "\"label\":\"4\"",
+        ),
+    ];
+
+    let mut exported_pairs = Vec::new();
+    for (rule_id, expected_marker) in cases {
+        let (check_a, digest_a, bytes_a) = export_rule(ws_a.clone(), op_a.clone(), rule_id).await;
+        let (check_b, digest_b, bytes_b) = export_rule(ws_b.clone(), op_b.clone(), rule_id).await;
+        let raw_a = String::from_utf8_lossy(&bytes_a);
+        let raw_b = String::from_utf8_lossy(&bytes_b);
+        assert!(
+            raw_a.contains(expected_marker),
+            "{rule_id}: workspace A exported check must carry its Postgres setting ({expected_marker})"
+        );
+        assert!(
+            !raw_b.contains(expected_marker),
+            "{rule_id}: workspace B exported check must not inherit workspace A's setting ({expected_marker})"
+        );
+        exported_pairs.push((
+            rule_id, check_a, digest_a, bytes_a, check_b, digest_b, bytes_b,
+        ));
+    }
+
+    // Mutate workspace A's settings in Postgres after the run and prove offline replay stays valid.
+    let mut tx = pool.begin().await.unwrap();
+    test_settings::change(
+        &mut tx,
+        &ws_a,
+        crate::aws_connector::identity_center_settings::PRIVILEGED_ACCESS_PARAMS.rule_id,
+        &crate::aws_connector::identity_center_settings::APPROVED_ADMIN_PRINCIPALS,
+        Change::Operator {
+            value: SettingValue::Names { names: Vec::new() },
+        },
+        "priya",
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    test_settings::change(
+        &mut tx,
+        &ws_a,
+        crate::aws_connector::identity_center_settings::LEAVERS_PARAMS.rule_id,
+        &crate::aws_connector::identity_center_settings::LEAVER_GRACE_DAYS,
+        Change::Operator {
+            value: SettingValue::Days { days: 0 },
+        },
+        "priya",
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    test_settings::change(
+        &mut tx,
+        &ws_a,
+        crate::aws_connector::identity_center_settings::SESSION_DURATION_PARAMS.rule_id,
+        &crate::aws_connector::identity_center_settings::MAX_SESSION_DURATION_HOURS,
+        Change::Operator {
+            value: SettingValue::Label {
+                label: "1".to_owned(),
+            },
+        },
+        "priya",
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    for (rule_id, check_a, digest_a, bytes_a, check_b, digest_b, bytes_b) in exported_pairs {
+        let replayed_a = crate::connector_contract::portable::verify_judged(
+            &bytes_a[..],
+            &digest_a,
+            crate::test_catalog::replayable_rules(),
+            &crate::test_catalog::replay_judges(),
+        )
+        .unwrap();
+        assert_eq!(replayed_a.check_id, check_a, "{rule_id}");
+        assert_eq!(
+            replayed_a.outcome,
+            crate::connector_contract::Outcome::InsufficientEvidence,
+            "{rule_id}"
+        );
+
+        let replayed_b = crate::connector_contract::portable::verify_judged(
+            &bytes_b[..],
+            &digest_b,
+            crate::test_catalog::replayable_rules(),
+            &crate::test_catalog::replay_judges(),
+        )
+        .unwrap();
+        assert_eq!(replayed_b.check_id, check_b, "{rule_id}");
+        assert_eq!(
+            replayed_b.outcome,
+            crate::connector_contract::Outcome::InsufficientEvidence,
+            "{rule_id}"
+        );
+    }
 }

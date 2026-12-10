@@ -3,7 +3,7 @@
 //! links. No test calls a real Okta org.
 
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeSet, HashMap, VecDeque},
     path::PathBuf,
     sync::{Arc, Mutex},
 };
@@ -30,6 +30,9 @@ pub struct Page {
     pub next: Option<String>,
     /// Response headers as Okta, or a proxy in front of it, sends them.
     pub headers: Vec<(String, String)>,
+    /// When set, `FakeOkta` computes `x-rate-limit-reset` as
+    /// `Utc::now().timestamp() + offset_secs` at the moment the response is served.
+    pub rate_limit_reset_offset_secs: Option<i64>,
 }
 
 impl Page {
@@ -39,6 +42,7 @@ impl Page {
             body,
             next: None,
             headers: Vec::new(),
+            rate_limit_reset_offset_secs: None,
         }
     }
 
@@ -48,6 +52,7 @@ impl Page {
             body: json!({"errorCode": "E0000006", "errorSummary": "refused"}),
             next: None,
             headers: Vec::new(),
+            rate_limit_reset_offset_secs: None,
         }
     }
 
@@ -61,6 +66,14 @@ impl Page {
         self.headers.push((name.to_owned(), value.to_owned()));
         self
     }
+
+    /// Sets `x-rate-limit-reset` dynamically when the response is served to
+    /// `Utc::now().timestamp() + offset_secs`, avoiding UTC second-boundary races across earlier
+    /// requests in the same test.
+    pub fn rate_limit_reset_in(mut self, offset_secs: i64) -> Self {
+        self.rate_limit_reset_offset_secs = Some(offset_secs);
+        self
+    }
 }
 
 #[derive(Default)]
@@ -70,6 +83,8 @@ struct Inner {
     /// The status every token request is answered with instead of a token.
     token_status: Option<StatusCode>,
     pages: HashMap<String, Page>,
+    /// Queued per-request responses popped before falling back to `pages` (for retry tests).
+    queued: HashMap<String, VecDeque<Page>>,
     /// How many times each path and query was requested.
     hits: HashMap<String, usize>,
     /// Every client assertion and access token the org saw, so tests can look for them.
@@ -110,6 +125,15 @@ impl FakeOkta {
             .insert(path.to_owned(), page);
     }
 
+    /// Serves `pages` in order on successive requests to `path`, then falls back to `set`.
+    pub fn queue(&self, path: &str, pages: Vec<Page>) {
+        self.inner
+            .lock()
+            .unwrap()
+            .queued
+            .insert(path.to_owned(), VecDeque::from(pages));
+    }
+
     /// Takes a page away: the org answers 404 for it.
     pub fn remove(&self, path: &str) {
         self.inner.lock().unwrap().pages.remove(path);
@@ -126,6 +150,10 @@ impl FakeOkta {
             ENGINE_PATH.to_owned(),
             Page::ok(json!({"id": "00onorthwind", "pipeline": "v1"})),
         );
+    }
+
+    pub fn grant_scope(&self, scope: &str) {
+        self.inner.lock().unwrap().granted.insert(scope.to_owned());
     }
 
     pub fn revoke_scope(&self, scope: &str) {
@@ -424,7 +452,8 @@ async fn handle(
         .map(|path| path.as_str().to_owned())
         .unwrap_or_default();
     *inner.hits.entry(key.clone()).or_default() += 1;
-    let Some(page) = inner.pages.get(&key).cloned() else {
+    let queued = inner.queued.get_mut(&key).and_then(VecDeque::pop_front);
+    let Some(page) = queued.or_else(|| inner.pages.get(&key).cloned()) else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let mut response = (page.status, axum::Json(page.body)).into_response();
@@ -432,6 +461,13 @@ async fn handle(
         response.headers_mut().append(
             header::HeaderName::from_bytes(name.as_bytes()).unwrap(),
             value.parse().unwrap(),
+        );
+    }
+    if let Some(offset_secs) = page.rate_limit_reset_offset_secs {
+        let reset = chrono::Utc::now().timestamp().saturating_add(offset_secs);
+        response.headers_mut().append(
+            header::HeaderName::from_static("x-rate-limit-reset"),
+            reset.to_string().parse().unwrap(),
         );
     }
     if let Some(next) = page.next {

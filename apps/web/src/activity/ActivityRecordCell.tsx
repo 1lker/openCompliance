@@ -30,8 +30,8 @@ import {
   withNumber,
   type NamedTarget,
 } from "./eventLabels";
-import { recordLinkFor } from "./recordLinks";
-import { oktaRosterDecisionLabels, reviewerEventKinds, type ActivityEvent } from "./transport";
+import { isChangeEventKind, isProcessingEventKind, recordLinkFor } from "./recordLinks";
+import { oktaRosterDecisionLabels, reviewerEventKinds, scopeFirstDayCorrected, type ActivityEvent } from "./transport";
 
 export type InlinePersonRenderer = (member: PersonRecord | string, relationship?: string) => ReactNode;
 
@@ -57,6 +57,18 @@ function numberedIdContent(
     ? <>{label}: <bdi>{value}</bdi></>
     : <>{label} <bdi>{value}</bdi></>;
   return missingRecord ? <>{base}{` · ${MISSING_RECORD_TEXT}`}</> : base;
+}
+
+function registerFallbackLink(event: ActivityEvent): { href: string; label: string } | null {
+  if (isChangeEventKind(event.kind)) {
+    const link = recordLinkFor("change", null, event);
+    return link ? { href: link.href, label: "Change records" } : null;
+  }
+  if (isProcessingEventKind(event.kind)) {
+    const link = recordLinkFor("processing", null, event);
+    return link ? { href: link.href, label: "Processing activities" } : null;
+  }
+  return null;
 }
 
 /** Inline phrasing flow for narrow (360 px) rows so multi-detail events stay within the third layer. */
@@ -400,6 +412,79 @@ function DueDateChangeDetails({
   );
 }
 
+function ScopeFirstDayChangeDetails({
+  event,
+  empty,
+  compact,
+}: {
+  event: ActivityEvent;
+  empty: ReactNode;
+  compact: boolean;
+}) {
+  const hasDates = event.previousInScopeFrom !== null && event.inScopeFrom !== null;
+  const hasEntry = event.scopeEntryName !== null;
+  const missingEntryId = event.scopeEntryName === null ? event.scopeEntryId : null;
+  const entryLink = hasEntry && event.scopeEntryId ? recordLinkFor("scope_entry", event.scopeEntryId, event) : null;
+  if (!hasDates && !hasEntry && missingEntryId === null && event.scopeFirstDayReason === null) {
+    return <>{empty}</>;
+  }
+  const entryNode = hasEntry ? (
+    entryLink
+      ? <Link href={entryLink.href} hasUnderline><bdi>{event.scopeEntryName!}</bdi></Link>
+      : <bdi>{event.scopeEntryName!}</bdi>
+  ) : null;
+
+  if (compact) {
+    const preFacts: CompactFact[] = [];
+    if (entryNode) {
+      preFacts.push({ key: "entry", content: <>Scope entry: {entryNode}</> });
+    }
+    if (hasDates) {
+      preFacts.push({
+        key: "dates",
+        content: (
+          <>
+            In scope from <DateText value={event.previousInScopeFrom!} />, now{" "}
+            <DateText value={event.inScopeFrom!} />
+          </>
+        ),
+        supporting: true,
+      });
+    }
+    const postFacts: CompactFact[] = [];
+    if (event.scopeFirstDayReason !== null) {
+      postFacts.push({ key: "reason", content: <bdi>{event.scopeFirstDayReason}</bdi>, supporting: true });
+    }
+    if (missingEntryId === null) {
+      return <CompactFacts facts={[...preFacts, ...postFacts]} />;
+    }
+    return (
+      <InlineRow>
+        {preFacts.length > 0 && <CompactFacts facts={preFacts} />}
+        <ActivityId label="Scope entry" value={missingEntryId} missingRecord />
+        {postFacts.length > 0 && <CompactFacts facts={postFacts} />}
+      </InlineRow>
+    );
+  }
+  return (
+    <TightStack>
+      {entryNode && <WrittenText>Scope entry: {entryNode}</WrittenText>}
+      {missingEntryId !== null && (
+        <ActivityId label="Scope entry" value={missingEntryId} missingRecord />
+      )}
+      {hasDates && (
+        <WrittenText type="supporting" color="secondary">
+          In scope from <DateText value={event.previousInScopeFrom!} />, now{" "}
+          <DateText value={event.inScopeFrom!} />
+        </WrittenText>
+      )}
+      {event.scopeFirstDayReason !== null && (
+        <ActivityText label="Reason" value={event.scopeFirstDayReason} supporting />
+      )}
+    </TightStack>
+  );
+}
+
 /**
  * The record and supporting details an activity event concerns. Renders `empty` when an event applies
  * to the workspace as a whole and carries no narrower record or detail, so the wide table can show
@@ -422,6 +507,7 @@ export function ActivityRecordDetails({
   showExpandableDetails?: boolean;
 }) {
   if (event.kind === dueDateChanged) return <DueDateChangeDetails event={event} empty={empty} compact={compact} />;
+  if (event.kind === scopeFirstDayCorrected) return <ScopeFirstDayChangeDetails event={event} empty={empty} compact={compact} />;
 
   const named = namedTargets(event);
   const ids = idTargets(event);
@@ -430,6 +516,7 @@ export function ActivityRecordDetails({
   const throttleText = signInThrottleSummary(event);
   const oidcText = oidcPolicySummary(event);
   const drillText = restoreDrillSummary(event);
+  const fallbackLink = named.length === 0 && ids.length === 0 ? registerFallbackLink(event) : null;
   const hasContent = named.length > 0
     || ids.length > 0
     || hasSetting
@@ -452,10 +539,25 @@ export function ActivityRecordDetails({
     || event.accessChangeReason !== null
     || event.retentionDueAt !== null;
 
-  if (!hasContent) return <>{empty}</>;
+  if (!hasContent) {
+    if (fallbackLink) {
+      return (
+        <WrittenText>
+          <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>
+        </WrittenText>
+      );
+    }
+    return <>{empty}</>;
+  }
 
   if (compact) {
     const primaryFacts: CompactFact[] = [];
+    if (fallbackLink) {
+      primaryFacts.push({
+        key: "register-fallback",
+        content: <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>,
+      });
+    }
     const setting = settingParts(event);
     if (setting) {
       const testLink = event.testRuleId ? recordLinkFor("test", event.testRuleId, event) : null;
@@ -696,6 +798,11 @@ export function ActivityRecordDetails({
       {throttleText !== null && <WrittenText><bdi>{throttleText}</bdi></WrittenText>}
       {oidcText !== null && <WrittenText color="secondary"><bdi>{oidcText}</bdi></WrittenText>}
       {drillText !== null && <WrittenText><bdi>{drillText}</bdi></WrittenText>}
+      {fallbackLink && (
+        <WrittenText>
+          <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>
+        </WrittenText>
+      )}
       {event.lifecycleEvent !== null ? (
         <LifecycleNamedTargets named={named} retentionDueAt={event.retentionDueAt} />
       ) : named.map((target, index) => (

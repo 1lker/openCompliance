@@ -11,7 +11,7 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use serde_json::{Value, json};
-use sqlx::{Connection, PgConnection, PgPool};
+use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::*;
@@ -677,12 +677,8 @@ async fn default_router_enforces_published_member_default_limit() {
 async fn throttled_sign_in_records_member_events_only_for_real_private_workspace_members() {
     let pool = test_pool().await;
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    let mut example_turn = PgConnection::connect(&url).await.unwrap();
-    sqlx::query("SELECT pg_advisory_lock(hashtext($1))")
-        .bind(access::WORKSPACE)
-        .execute(&mut example_turn)
-        .await
-        .unwrap();
+    let example_turn =
+        crate::test_support::acquire_serialized_test_turn(&url, access::WORKSPACE).await;
 
     sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")
         .bind(access::WORKSPACE)
@@ -1029,12 +1025,8 @@ async fn simultaneous_member_and_source_throttle_records_source_event_for_unknow
  {
     let pool = test_pool().await;
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    let mut example_turn = PgConnection::connect(&url).await.unwrap();
-    sqlx::query("SELECT pg_advisory_lock(hashtext($1))")
-        .bind(access::WORKSPACE)
-        .execute(&mut example_turn)
-        .await
-        .unwrap();
+    let example_turn =
+        crate::test_support::acquire_serialized_test_turn(&url, access::WORKSPACE).await;
 
     sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")
         .bind(access::WORKSPACE)

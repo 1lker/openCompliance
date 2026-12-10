@@ -19,7 +19,6 @@ export interface UseRemediationMutationsOptions {
   handleAuthError: (failure: ApiError, reqSignal: AbortSignal, isCurrent: () => boolean) => Promise<void>;
   setFeedback: (feedback: ActionFeedback | undefined) => void;
   assignErrorTitle: string;
-  assignTimeoutDescription: string;
   verifyErrorTitle: string;
   verifyFallbackDescription: string;
 }
@@ -33,7 +32,6 @@ export function useRemediationMutations({
   handleAuthError,
   setFeedback,
   assignErrorTitle,
-  assignTimeoutDescription,
   verifyErrorTitle,
   verifyFallbackDescription,
 }: UseRemediationMutationsOptions) {
@@ -95,6 +93,7 @@ export function useRemediationMutations({
       } else if (failure instanceof ApiError && (failure.status === 409 || failure.status === 400)) {
         setFeedback({
           status: "warning",
+          source: "assign",
           title: assignErrorTitle === "Could not save remediation ownership"
             ? "Remediation assignment rejected"
             : assignErrorTitle,
@@ -104,10 +103,11 @@ export function useRemediationMutations({
         const timedOut = failure instanceof RemediationTimeoutError;
         setFeedback({
           status: "error",
-          title: timedOut ? "Assignment request timed out" : assignErrorTitle,
+          source: "assign",
+          title: timedOut ? "Assignment request timed out." : assignErrorTitle,
           description: timedOut
-            ? assignTimeoutDescription
-            : describeRemediationError(failure, "The assignment could not be stored. Try again."),
+            ? undefined
+            : describeRemediationError(failure, "Could not save owner. Try again."),
         });
       }
     } finally {
@@ -120,7 +120,6 @@ export function useRemediationMutations({
     access.memberId,
     access.workspaceId,
     assignErrorTitle,
-    assignTimeoutDescription,
     handleAuthError,
     isGenCurrent,
     lifetime,
@@ -171,7 +170,8 @@ export function useRemediationMutations({
       } else if (failure instanceof ApiError && failure.status === 409) {
         setFeedback({
           status: "warning",
-          title: verifyErrorTitle === "Could not verify remediation" && verifyFallbackDescription.includes("recorded")
+          source: "verify",
+          title: verifyErrorTitle === "Could not verify remediation"
             ? "Verification proof rejected"
             : verifyErrorTitle,
           description: describeRemediationError(failure, verifyFallbackDescription),
@@ -180,9 +180,10 @@ export function useRemediationMutations({
         const timedOut = failure instanceof RemediationTimeoutError;
         setFeedback({
           status: "error",
-          title: timedOut ? "Verification request timed out" : verifyErrorTitle,
+          source: "verify",
+          title: timedOut ? "Verification request timed out." : verifyErrorTitle,
           description: timedOut
-            ? "Recording verification proof timed out. Refresh to inspect the current task state or try again."
+            ? undefined
             : describeRemediationError(failure, verifyFallbackDescription),
         });
       }

@@ -5,6 +5,7 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -25,25 +26,35 @@ import {
   ItemLines,
   Region,
   Rows,
+  RowWithAction,
   TightStack,
 } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { Person } from "../ui/Person";
+import { DueText } from "../ui/status/DueText";
+import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
+import { meets } from "../workspace-session/capabilities";
 import { dsrErrorMessage, updateDataSubjectRequestWorkflow } from "./api";
 import { DsrArt19Text, DsrSystemExecutionText } from "./DsrStatus";
 import {
   ART19_STATUS_LABELS,
+  canAcceptDsr,
   DSR_ART19_STATUSES,
   DSR_SYSTEM_EXECUTION_STATUSES,
   DSR_TEXT_MAX,
   isDsrClosed,
+  isIdentityVerifiedForAcceptance,
+  openSystemTaskCount,
+  requiresSystemTasks,
   SYSTEM_EXECUTION_LABELS,
   todayUtcDate,
 } from "./format";
 import type {
   DataSubjectRequestDetail,
+  DsrAffectedSystem,
   DsrArt19Status,
   DsrSystemExecutionStatus,
   DsrWorkflowSteps,
@@ -101,6 +112,7 @@ type SystemDraft = {
   executionStatus: DsrSystemExecutionStatus;
   completedOn: string;
   note: string;
+  hasTask: boolean;
 };
 
 type WorkflowDraft = {
@@ -125,6 +137,7 @@ function initialWorkflowDraft(request: DataSubjectRequestDetail): WorkflowDraft 
       executionStatus: system.executionStatus,
       completedOn: system.completedOn ?? "",
       note: system.note ?? "",
+      hasTask: system.remediationTask != null,
     })),
   };
 }
@@ -202,6 +215,13 @@ function UpdateWorkflowDrawer({
     const next = new AbortController();
     controller.current = next;
     try {
+      const changedSystems = systems.filter((system) => {
+        const prior = opened.systems.find((entry) => entry.scopeEntryId === system.scopeEntryId);
+        return !prior
+          || system.executionStatus !== prior.executionStatus
+          || system.completedOn !== prior.completedOn
+          || system.note.trim() !== prior.note.trim();
+      });
       const response = await updateDataSubjectRequestWorkflow(
         access,
         request.id,
@@ -213,8 +233,8 @@ function UpdateWorkflowDrawer({
             art19NotifiedOn: art19Status === "sent" && asIsoDate(art19NotifiedOn) ? art19NotifiedOn : null,
           } : {}),
           thirdPartyRightsRedacted: thirdPartyRedacted,
-          ...(systems.length > 0 ? {
-            systemUpdates: systems.map((system) => ({
+          ...(changedSystems.length > 0 ? {
+            systemUpdates: changedSystems.map((system) => ({
               scopeEntryId: system.scopeEntryId,
               executionStatus: system.executionStatus,
               completedOn: system.executionStatus === "completed"
@@ -331,13 +351,16 @@ function UpdateWorkflowDrawer({
                 <TightStack key={system.scopeEntryId}>
                   <Selector
                     label={system.name}
+                    description={system.hasTask
+                      ? "Status updates automatically when the linked remediation task closes."
+                      : undefined}
                     value={system.executionStatus}
                     options={DSR_SYSTEM_EXECUTION_STATUSES.map((value) => ({
                       value,
                       label: SYSTEM_EXECUTION_LABELS[value],
                     }))}
                     onChange={(value) => {
-                      if (value) {
+                      if (value && !system.hasTask) {
                         updateSystem(system.scopeEntryId, {
                           executionStatus: value as DsrSystemExecutionStatus,
                           completedOn: value === "completed"
@@ -346,7 +369,7 @@ function UpdateWorkflowDrawer({
                         });
                       }
                     }}
-                    isDisabled={busy}
+                    isDisabled={busy || system.hasTask}
                   />
                   <TextInput
                     label={`${system.name} execution note`}
@@ -369,6 +392,9 @@ export type DsrDetailWorkflowSectionProps = {
   access: WorkspaceAccess;
   request: DataSubjectRequestDetail;
   canManage: boolean;
+  onOpenTask: (taskId: string) => void;
+  onReassignSystemTask: (system: DsrAffectedSystem) => void;
+  onCloseSystemTask: (system: DsrAffectedSystem) => void;
   onSaved: (detail: DataSubjectRequestDetail, message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 };
@@ -381,12 +407,32 @@ export function DsrDetailWorkflowSection({
   access,
   request,
   canManage,
+  onOpenTask,
+  onReassignSystemTask,
+  onCloseSystemTask,
   onSaved,
   onAccessChange,
 }: DsrDetailWorkflowSectionProps) {
   const [editing, setEditing] = useState(false);
   const closed = isDsrClosed(request);
+  const isInternalMember = meets(access, "any_internal_member");
+  const canReadAllTasks = meets(access, "contribution:workspace");
+  const canReadAssignedTasks = meets(access, "contribution:assigned_work");
   const completedSteps = WORKFLOW_STEP_DEFS.filter((step) => request.steps[step.key]).length;
+  const linkedTaskCount = request.affectedSystems.filter((system) => system.remediationTask != null).length;
+  const openTasks = openSystemTaskCount(request);
+  const closedTasks = linkedTaskCount - openTasks;
+  const eligibleToAccept = canManage && canAcceptDsr(request);
+  const needsAcceptance = canManage && !closed && !request.acceptedAt && requiresSystemTasks(request.requestTypes);
+  const acceptanceHint = needsAcceptance && !eligibleToAccept
+    ? request.clockPaused
+      ? "Resume the identity-verification pause before accepting this request."
+      : !isIdentityVerifiedForAcceptance(request.identityVerificationStatus)
+        ? "Verify the requester's identity before accepting this request to open per-system remediation tasks."
+        : request.affectedSystems.length === 0
+          ? "Link affected systems via Edit request before accepting this request."
+          : null
+    : null;
 
   const actions = canManage && !closed ? (
     <Button label="Update workflow" variant="secondary" onClick={() => setEditing(true)} />
@@ -443,34 +489,139 @@ export function DsrDetailWorkflowSection({
 
         <TightStack>
           <Heading level={3}>Affected systems</Heading>
+          {request.acceptedAt && (
+            <InlineFacts>
+              <InlineFact>Accepted <DateText value={request.acceptedAt} /></InlineFact>
+              {request.acceptedBy && (
+                <InlineFact><Person person={request.acceptedBy} inline size="supporting" /></InlineFact>
+              )}
+              {linkedTaskCount > 0 && (
+                <InlineFact>
+                  {openTasks === 0
+                    ? `All ${linkedTaskCount} system ${linkedTaskCount === 1 ? "task" : "tasks"} closed`
+                    : `${closedTasks} of ${linkedTaskCount} system ${linkedTaskCount === 1 ? "task" : "tasks"} closed`}
+                </InlineFact>
+              )}
+            </InlineFacts>
+          )}
+          {acceptanceHint && <Text color="secondary">{acceptanceHint}</Text>}
           {request.affectedSystems.length === 0 ? (
             <Text color="secondary">
               No program scope systems linked yet. Link in-scope systems via Edit request to track execution.
             </Text>
           ) : (
             <Rows aria-label="Affected systems">
-              {request.affectedSystems.map((system) => (
-                <ListItem
-                  key={system.scopeEntryId}
-                  label={
-                    <InlineRow>
-                      <Text>{system.name}</Text>
-                      <DsrSystemExecutionText status={system.executionStatus} />
-                    </InlineRow>
-                  }
-                  description={(
-                    <ItemLines>
-                      <InlineFacts>
-                        <InlineFact>{scopeKindLabel(system.kind)}</InlineFact>
-                        {system.completedOn && (
-                          <InlineFact>Completed <DateText value={system.completedOn} /></InlineFact>
+              {request.affectedSystems.map((system) => {
+                const task = system.remediationTask ?? null;
+                if (!task) {
+                  return (
+                    <ListItem
+                      key={system.scopeEntryId}
+                      label={(
+                        <InlineRow>
+                          <Text>{system.name}</Text>
+                          <DsrSystemExecutionText status={system.executionStatus} />
+                        </InlineRow>
+                      )}
+                      description={(
+                        <ItemLines>
+                          <InlineFacts>
+                            <InlineFact>{scopeKindLabel(system.kind)}</InlineFact>
+                            {system.completedOn && (
+                              <InlineFact>Completed <DateText value={system.completedOn} /></InlineFact>
+                            )}
+                          </InlineFacts>
+                          {system.note && <WrittenText>{system.note}</WrittenText>}
+                        </ItemLines>
+                      )}
+                    />
+                  );
+                }
+
+                const taskOpen = task.status === "open";
+                const taskActive = task.status === "open" || task.status === "fixed";
+                const canOpenTask = canReadAllTasks || (canReadAssignedTasks && task.owner?.id === access.memberId);
+                const canManageOpenTask = canManage && !closed && taskOpen;
+                const closureNoteMatches = Boolean(
+                  task.closureNote && system.note && task.closureNote.trim() === system.note.trim(),
+                );
+
+                return (
+                  <ListItem
+                    key={system.scopeEntryId}
+                    label={(
+                      <RowWithAction
+                        summary={(
+                          <TightStack>
+                            <InlineRow>
+                              <Text>{system.name}</Text>
+                              <DsrSystemExecutionText status={system.executionStatus} />
+                            </InlineRow>
+                            <InlineFacts>
+                              <InlineFact>{scopeKindLabel(system.kind)}</InlineFact>
+                              <InlineFact>
+                                <RemediationStatusText
+                                  status={task.status}
+                                  closedByDecision={task.status === "verified" && Boolean(task.closureNote)}
+                                />
+                              </InlineFact>
+                              <InlineFact>
+                                <Person
+                                  person={taskOpen && task.unowned ? null : task.owner}
+                                  operator={taskActive && task.unowned && isInternalMember ? false : undefined}
+                                  inline
+                                  size="supporting"
+                                />
+                              </InlineFact>
+                              {task.dueOn && (
+                                <InlineFact>
+                                  <DueText
+                                    date={task.dueOn}
+                                    state={task.status === "verified" ? "none" : task.overdue ? "overdue" : "none"}
+                                    prefix={task.status === "verified" || !task.overdue ? "Due" : undefined}
+                                  />
+                                </InlineFact>
+                              )}
+                              {system.completedOn && (
+                                <InlineFact>Completed <DateText value={system.completedOn} /></InlineFact>
+                              )}
+                            </InlineFacts>
+                            {system.note && <WrittenText>{system.note}</WrittenText>}
+                            {task.closureNote && !closureNoteMatches && <WrittenText>{task.closureNote}</WrittenText>}
+                          </TightStack>
                         )}
-                      </InlineFacts>
-                      {system.note && <WrittenText>{system.note}</WrittenText>}
-                    </ItemLines>
-                  )}
-                />
-              ))}
+                        action={canOpenTask ? (
+                          <>
+                            <Button
+                              label={task.status === "fixed" ? "Review fix" : "Open task"}
+                              variant="secondary"
+                              onClick={() => onOpenTask(task.id)}
+                            />
+                            {canManageOpenTask && (
+                              <MoreMenu
+                                label={`More actions for ${system.name} task`}
+                                alignment="end"
+                                items={[
+                                  {
+                                    id: "reassign",
+                                    label: "Change assignee",
+                                    onClick: () => onReassignSystemTask(system),
+                                  },
+                                  {
+                                    id: "close",
+                                    label: "Close task with note",
+                                    onClick: () => onCloseSystemTask(system),
+                                  },
+                                ]}
+                              />
+                            )}
+                          </>
+                        ) : undefined}
+                      />
+                    )}
+                  />
+                );
+              })}
             </Rows>
           )}
         </TightStack>

@@ -8,6 +8,8 @@
 pub(crate) mod collect;
 pub(crate) mod essential_eight_constants;
 pub mod essential_eight_settings;
+pub(crate) mod identity_center_constants;
+pub mod identity_center_settings;
 pub mod routes;
 pub mod rules;
 pub mod sdk;
@@ -32,11 +34,12 @@ use crate::{
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store,
     },
-    connector_inventory,
+    connector_inventory, hr_roster,
     test_settings::{RuleParameterInput, RuleParameters},
 };
 use collect::Evaluation;
 use essential_eight_settings::EssentialEightSettings;
+use identity_center_settings::IdentityCenterSettings;
 use sdk::{Session, SessionError};
 use source::CallError;
 
@@ -491,6 +494,8 @@ pub(crate) fn run_health(
 async fn read(
     config: &Config,
     essential_eight: &EssentialEightSettings,
+    identity_center: &IdentityCenterSettings,
+    hr_roster: &hr_roster::Latest,
     started_at: DateTime<Utc>,
     deadline: tokio::time::Instant,
 ) -> (Reading, DateTime<Utc>) {
@@ -502,7 +507,7 @@ async fn read(
         Ok(session) => session,
         Err(error) => {
             let (failure, call_error, call) = session_failure(error);
-            let evaluations = collect::not_read(call_error, call, essential_eight);
+            let evaluations = collect::not_read(call_error, call, essential_eight, identity_center);
             let finished_at = Utc::now().max(started_at);
             return (
                 Reading {
@@ -523,7 +528,12 @@ async fn read(
         {
             Ok(regions) => regions,
             Err(error) => {
-                let evaluations = collect::not_read(error, "EC2 DescribeRegions", essential_eight);
+                let evaluations = collect::not_read(
+                    error,
+                    "EC2 DescribeRegions",
+                    essential_eight,
+                    identity_center,
+                );
                 let finished_at = Utc::now().max(started_at);
                 return (
                     Reading {
@@ -542,6 +552,8 @@ async fn read(
         &regions,
         &config.password,
         essential_eight,
+        identity_center,
+        hr_roster,
         started_at,
         deadline,
     )
@@ -669,9 +681,20 @@ pub(crate) async fn collect_run(
     }
     let essential_eight =
         EssentialEightSettings::resolve(&mut connection, &config.workspace).await?;
+    let identity_center =
+        IdentityCenterSettings::resolve(&mut connection, &config.workspace).await?;
+    let hr_roster = hr_roster::latest(&mut connection, &config.workspace).await?;
     drop(connection);
     let started_at = Utc::now();
-    let (reading, finished_at) = read(config, &essential_eight, started_at, deadline).await;
+    let (reading, finished_at) = read(
+        config,
+        &essential_eight,
+        &identity_center,
+        &hr_roster,
+        started_at,
+        deadline,
+    )
+    .await;
     Ok(Collected {
         started_at,
         finished_at,

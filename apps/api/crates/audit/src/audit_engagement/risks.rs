@@ -1,6 +1,7 @@
 //! Risks an operator selects for an engagement, each at the revision current when it was added. The
-//! audit team reads them with their acceptance, read-only: who proposed it, why, until when, and
-//! who approved or rejected it. The external auditor never decides an acceptance.
+//! audit team reads them with their independent acceptance (who proposed it, why, until when, and
+//! who approved or rejected it) and the risk owner's residual-risk acceptance (who accepted it and
+//! when), read-only. The external auditor never decides an acceptance.
 
 use serde::Serialize;
 use sqlx::{FromRow, PgConnection};
@@ -11,14 +12,14 @@ use crate::{
     AppError,
     control_register::program_risks::{
         RiskLevel, RiskTreatment,
-        acceptances::{ACCEPTANCE_SQL, RiskAcceptance},
+        acceptances::{ACCEPTANCE_SQL, OWNER_ACCEPTANCE_SQL, RiskAcceptance, RiskOwnerAcceptance},
     },
     errors,
     people::{NamesPeople, PersonRef, person_json},
 };
 
-/// A selected risk at its pinned revision, with the newest acceptance of that revision or an
-/// earlier one.
+/// A selected risk at its pinned revision, with the newest independent acceptance of that revision
+/// or an earlier one and the risk owner's residual-risk acceptance for that pinned revision.
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SelectedRisk {
@@ -40,6 +41,11 @@ pub struct SelectedRisk {
     #[schema(required = true)]
     #[sqlx(json(nullable))]
     acceptance: Option<RiskAcceptance>,
+    /// The risk owner's acceptance of this pinned revision's residual risk (ISO/IEC 27001:2022
+    /// 6.1.3 f); null until accepted by the risk owner.
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    owner_acceptance: Option<RiskOwnerAcceptance>,
 }
 
 impl NamesPeople for SelectedRisk {
@@ -47,6 +53,9 @@ impl NamesPeople for SelectedRisk {
         let mut people = vec![&mut self.owner];
         if let Some(acceptance) = &mut self.acceptance {
             people.extend(acceptance.people());
+        }
+        if let Some(owner_acceptance) = &mut self.owner_acceptance {
+            people.extend(owner_acceptance.people());
         }
         people
     }
@@ -106,7 +115,8 @@ pub(super) async fn selected(
                     jsonb_build_object('strategy', snapshot.treatment_strategy,
                                        'rationale', snapshot.treatment_rationale)
                 END AS treatment,
-                {ACCEPTANCE_SQL} AS acceptance
+                {ACCEPTANCE_SQL} AS acceptance,
+                {OWNER_ACCEPTANCE_SQL} AS owner_acceptance
          FROM audit_engagement_risks selected
          JOIN program_risks risk ON (risk.workspace_id, risk.id) = (selected.workspace_id, selected.risk_id)
          JOIN program_risk_snapshots snapshot
