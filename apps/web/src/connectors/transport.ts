@@ -114,35 +114,74 @@ function write(access: WorkspaceAccess, path: string, method: "POST" | "PUT", bo
 
 const actionPath = (provider: ConnectorProvider, action: string) => `${INVENTORY_PATH}/${provider}/${action}`;
 
+type InventoryScope = Pick<WorkspaceAccess, "workspaceId" | "memberId" | "role">;
 type InventoryListener = (items: Connector[]) => void;
+type InventoryNeededListener = () => void;
+type ConnectorUpdatedListener = (connector: Connector) => void;
 
-const inventoryListeners = new Map<string, Set<InventoryListener>>();
-
-function inventoryScopeKey(access: Pick<WorkspaceAccess, "workspaceId" | "memberId" | "role">): string {
+function inventoryScopeKey(access: InventoryScope): string {
   return `${access.workspaceId}:${access.memberId}:${access.role}`;
 }
+
+function createScopedRegistry<Args extends unknown[]>() {
+  const buckets = new Map<string, Set<(...args: Args) => void>>();
+  return {
+    subscribe(access: InventoryScope, listener: (...args: Args) => void): () => void {
+      const key = inventoryScopeKey(access);
+      let bucket = buckets.get(key);
+      if (!bucket) {
+        bucket = new Set();
+        buckets.set(key, bucket);
+      }
+      bucket.add(listener);
+      return () => {
+        const current = buckets.get(key);
+        if (!current) return;
+        current.delete(listener);
+        if (current.size === 0) buckets.delete(key);
+      };
+    },
+    notify(access: InventoryScope, ...args: Args): void {
+      const listeners = buckets.get(inventoryScopeKey(access));
+      if (!listeners) return;
+      for (const listener of [...listeners]) {
+        listener(...args);
+      }
+    },
+  };
+}
+
+const inventoryRegistry = createScopedRegistry<[Connector[]]>();
+const inventoryNeededRegistry = createScopedRegistry<[]>();
+const connectorUpdatedRegistry = createScopedRegistry<[Connector]>();
 
 /**
  * Subscribes to successful `loadInventory` reads for the same `(workspaceId, memberId, role)` scope
  * so shared chrome (e.g. `ConnectorsShell`) stays in sync without issuing duplicate network reads.
  */
-export function subscribeInventory(
-  access: Pick<WorkspaceAccess, "workspaceId" | "memberId" | "role">,
-  listener: InventoryListener,
-): () => void {
-  const key = inventoryScopeKey(access);
-  let bucket = inventoryListeners.get(key);
-  if (!bucket) {
-    bucket = new Set();
-    inventoryListeners.set(key, bucket);
-  }
-  bucket.add(listener);
-  return () => {
-    const current = inventoryListeners.get(key);
-    if (!current) return;
-    current.delete(listener);
-    if (current.size === 0) inventoryListeners.delete(key);
-  };
+export function subscribeInventory(access: InventoryScope, listener: InventoryListener): () => void {
+  return inventoryRegistry.subscribe(access, listener);
+}
+
+/**
+ * Subscribes to signals from screens that conditionally skip `loadInventory` (e.g. `/github` when
+ * GitHub is not yet configured) so `ConnectorsShell` can fall back to reading inventory itself.
+ */
+export function subscribeInventoryNeeded(access: InventoryScope, listener: InventoryNeededListener): () => void {
+  return inventoryNeededRegistry.subscribe(access, listener);
+}
+
+/** Signals that a screen which normally loads inventory skipped doing so for this scope. */
+export function notifyInventoryNotLoaded(access: InventoryScope): void {
+  inventoryNeededRegistry.notify(access);
+}
+
+/**
+ * Subscribes to single-connector state updates (such as `setConnected` disconnect/reconnect) for the
+ * same `(workspaceId, memberId, role)` scope so shared chrome reflects changes immediately.
+ */
+export function subscribeConnectorUpdated(access: InventoryScope, listener: ConnectorUpdatedListener): () => void {
+  return connectorUpdatedRegistry.subscribe(access, listener);
 }
 
 export async function loadInventory(access: WorkspaceAccess, signal: AbortSignal): Promise<Connector[]> {
@@ -151,12 +190,7 @@ export async function loadInventory(access: WorkspaceAccess, signal: AbortSignal
     throw new Error("Invalid connector inventory");
   }
   const items = payload.connectors;
-  const listeners = inventoryListeners.get(inventoryScopeKey(access));
-  if (listeners) {
-    for (const listener of [...listeners]) {
-      listener(items);
-    }
-  }
+  inventoryRegistry.notify(access, items);
   return items;
 }
 
@@ -173,7 +207,9 @@ export async function rotateSecretReference(access: WorkspaceAccess, provider: C
 }
 
 export async function setConnected(access: WorkspaceAccess, provider: ConnectorProvider, connected: boolean): Promise<Connector> {
-  return decodeConnector(await write(access, actionPath(provider, connected ? "reconnect" : "disconnect"), "POST"));
+  const connector = decodeConnector(await write(access, actionPath(provider, connected ? "reconnect" : "disconnect"), "POST"));
+  connectorUpdatedRegistry.notify(access, connector);
+  return connector;
 }
 
 /** GitHub repositories as `owner/name`, one per line or separated by commas. */

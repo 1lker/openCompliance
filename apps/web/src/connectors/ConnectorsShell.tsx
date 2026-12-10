@@ -19,7 +19,15 @@ import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 import { allowedConnectorTabs, ConnectorsTabs, type ConnectorTabView } from "./ConnectorsTabs";
 import { providerDisplay } from "./providerDisplay";
-import { isInventoryProvider, loadInventory, subscribeInventory, type Connector, type ConnectorProvider } from "./transport";
+import {
+  isInventoryProvider,
+  loadInventory,
+  subscribeConnectorUpdated,
+  subscribeInventory,
+  subscribeInventoryNeeded,
+  type Connector,
+  type ConnectorProvider,
+} from "./transport";
 
 export type { ConnectorTabView };
 
@@ -88,6 +96,14 @@ const CONNECTOR_AREA_TAB_ORDER: readonly ConnectorTabView[] = [
 const SHELL_STALE_TIME_MS = 60_000;
 const PROWLER_RECORD_PATH = /\/prowler-scans\/[^/]+/;
 
+function upsertConnector(items: readonly Connector[], updated: Connector): Connector[] {
+  const index = items.findIndex((item) => item.provider === updated.provider);
+  if (index < 0) return [...items, updated];
+  const next = [...items];
+  next[index] = updated;
+  return next;
+}
+
 export function isConnectorAreaView(view: WorkspaceView | undefined): view is ConnectorAreaView {
   return view !== undefined && (CONNECTOR_TAB_VIEWS.has(view) || VIEW_TO_PROVIDER.has(view));
 }
@@ -130,18 +146,48 @@ export default function ConnectorsShell({
     [scopeKey],
   );
   const [syncedInventory, setSyncedInventory] = useState<{ scope: string; items: Connector[] } | null>(null);
+  const [inventoryFallbackScope, setInventoryFallbackScope] = useState<string | null>(null);
 
-  // Sync live inventory reads from screens that fetch `/api/connectors/inventory` themselves
-  // (`/connectors`, `/github`, `/google-workspace`) so we never issue duplicate network requests.
-  // Keeping synced items in session-scoped React state ensures `useQuerySessionScope`'s
-  // `removeQueries({ type: "inactive" })` on initial session settle cannot wipe the disabled query.
+  // Sync live inventory reads and single-connector updates from screens that fetch or mutate
+  // `/api/connectors/inventory` themselves (`/connectors`, `/github`, `/google-workspace`) so we
+  // never issue duplicate network requests. Keeping synced items in session-scoped React state
+  // ensures `useQuerySessionScope`'s `removeQueries({ type: "inactive" })` cannot wipe them.
   useLayoutEffect(() => {
     if (!canReadConnectors || !access) return;
-    return subscribeInventory(access, (items) => {
+    const stopInventory = subscribeInventory(access, (items) => {
       setSyncedInventory({ scope: scopeString, items });
       queryClient.setQueryData<Connector[]>(inventoryQueryKey, items);
     });
+    const stopConnectorUpdate = subscribeConnectorUpdated(access, (updated) => {
+      setSyncedInventory((current) => {
+        const base =
+          current && current.scope === scopeString
+            ? current.items
+            : queryClient.getQueryData<Connector[]>(inventoryQueryKey);
+        if (!base) return current;
+        return { scope: scopeString, items: upsertConnector(base, updated) };
+      });
+      queryClient.setQueryData<Connector[]>(inventoryQueryKey, (current) =>
+        current ? upsertConnector(current, updated) : current,
+      );
+    });
+    return () => {
+      stopInventory();
+      stopConnectorUpdate();
+    };
   }, [access, canReadConnectors, inventoryQueryKey, queryClient, scopeString]);
+
+  // `/github` only reads `/api/connectors/inventory` when GitHub is configured; when it reports
+  // `configured: false`, fall back to `inventoryQuery` so other connected providers still appear.
+  useLayoutEffect(() => {
+    if (view !== "github" || !canReadConnectors || !access) {
+      setInventoryFallbackScope(null);
+      return;
+    }
+    return subscribeInventoryNeeded(access, () => {
+      setInventoryFallbackScope(scopeString);
+    });
+  }, [access, canReadConnectors, scopeString, view]);
 
   const inventoryQuery = useQuery<Connector[]>({
     queryKey: inventoryQueryKey,
@@ -153,7 +199,11 @@ export default function ConnectorsShell({
         return [];
       }
     },
-    enabled: canReadConnectors && view !== "connectors" && view !== "github" && view !== "google-workspace",
+    enabled:
+      canReadConnectors
+      && view !== "connectors"
+      && view !== "google-workspace"
+      && (view !== "github" || inventoryFallbackScope === scopeString),
     retry: false,
     staleTime: SHELL_STALE_TIME_MS,
     meta: { shellBackground: true },

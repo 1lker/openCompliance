@@ -241,7 +241,7 @@ export default function MemberTable({ members, method, selfId, isFetching = fals
         ? <CheckTimestamp value={member.lastSignedInAt} />
         : <Text color="secondary">Not yet</Text>,
     },
-    { ...actions, width: proportional(1, { minWidth: 0 }) },
+    actions,
   ];
   const narrowColumns: TableColumn<MemberRow>[] = [
     {

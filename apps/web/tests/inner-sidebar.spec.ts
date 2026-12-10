@@ -267,6 +267,24 @@ test("compliance manager on /connectors/coverage skips Connectors inner sidebar 
   expect(inventoryRequests).toBe(0);
 });
 
+test("cold-loading an unconfigured GitHub connector still lists other connected connectors in the inner sidebar", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await page.route(connections.github.path, (route) =>
+    route.fulfill({ json: connections.github.notSetUp }),
+  );
+  const reads = await routeInventory(page, operator, () => [connector("aws")]);
+
+  await page.goto("/github");
+  await expect(page.getByRole("heading", { level: 1, name: "GitHub connection", exact: true })).toBeVisible();
+
+  const innerNav = page.getByRole("navigation", { name: "Connectors navigation", exact: true });
+  await expect(innerNav).toBeVisible();
+  await expect(innerNav.getByRole("link", { name: "All connectors", exact: true })).toBeVisible();
+  await expect(innerNav.getByRole("link", { name: "AWS", exact: true })).toBeVisible();
+  await expect(innerNav.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute("aria-current", "page");
+  expect(reads()).toBe(1);
+});
+
 test(
   "Audit engagement renders inner sidebar on desktop and top section picker below 1024 px with ?section= history",
   { tag: ["@tablet", "@narrow"] },
