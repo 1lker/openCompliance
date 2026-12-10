@@ -90,21 +90,52 @@ export function FollowUpThreadPanel({
 
   const replyPending = useRef(false);
   const resolvePending = useRef(false);
-
-  useEffect(() => {
-    setReplyNote("");
-    setReplyError("");
-    setResolutionNote("");
-    setResolveError("");
-  }, [engagement.id, followUpId]);
-
-  useEffect(() => {
-    setCompletedLocally(false);
-  }, [engagement.id, engagement.state, engagement.completedAt, followUpId]);
+  const completedLocallyRef = useRef(false);
 
   const isRevoked = Boolean(engagement.revokedAt);
-  const isCompleted = Boolean(engagement.completedAt || engagement.state === "completed" || completedLocally);
+  const isCompletedOnServer = Boolean(engagement.completedAt || engagement.state === "completed");
+  const isCompleted = isCompletedOnServer || completedLocally;
   const isActiveEngagement = !isRevoked && !isCompleted;
+
+  const prevLifecycleRef = useRef({
+    engagementId: engagement.id,
+    followUpId,
+    isRevoked,
+    isCompletedOnServer,
+  });
+
+  useEffect(() => {
+    const prev = prevLifecycleRef.current;
+    prevLifecycleRef.current = {
+      engagementId: engagement.id,
+      followUpId,
+      isRevoked,
+      isCompletedOnServer,
+    };
+
+    if (prev.engagementId !== engagement.id || prev.followUpId !== followUpId) {
+      completedLocallyRef.current = false;
+      setCompletedLocally(false);
+      setReplyNote("");
+      setReplyError("");
+      setResolutionNote("");
+      setResolveError("");
+      return;
+    }
+
+    if (prev.isRevoked === isRevoked && prev.isCompletedOnServer === isCompletedOnServer) {
+      return;
+    }
+
+    const confirmedLocalCompletion =
+      !isRevoked && !prev.isCompletedOnServer && isCompletedOnServer && completedLocallyRef.current;
+    completedLocallyRef.current = false;
+    setCompletedLocally(false);
+    if (!confirmedLocalCompletion) {
+      setReplyError("");
+      setResolveError("");
+    }
+  }, [engagement.id, followUpId, isCompletedOnServer, isRevoked]);
 
   const replyKey = useMemo(
     () =>
@@ -180,6 +211,7 @@ export function FollowUpThreadPanel({
         refreshThread();
       } else if (failure instanceof EngagementApiError && failure.code === "engagement_completed") {
         replyToken.rotateRequestId();
+        completedLocallyRef.current = true;
         setCompletedLocally(true);
         setReplyError("This engagement is completed, so replies are closed.");
         onFeedbackCommitted();
@@ -252,6 +284,7 @@ export function FollowUpThreadPanel({
         refreshThread();
       } else if (failure instanceof EngagementApiError && failure.code === "engagement_completed") {
         resolveToken.rotateRequestId();
+        completedLocallyRef.current = true;
         setCompletedLocally(true);
         setResolveError("This engagement is completed, so replies are closed.");
         onFeedbackCommitted();

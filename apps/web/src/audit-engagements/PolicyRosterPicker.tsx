@@ -27,7 +27,7 @@ import {
   policyVersionRecord,
   policyVersionSelectionKey,
 } from "./helpers";
-import { isRosterOutsideWindow, versionOutsideWindowDate } from "./policyTrayItems";
+import { rosterOutsideWindowDate, versionOutsideWindowDate } from "./policyTrayItems";
 import { fetchPolicyRosterPreview, fetchPolicyTimeline } from "./transport";
 import type {
   PolicyRosterCounts,
@@ -92,6 +92,8 @@ export type SelectedPolicyRosterPin = {
   policyTitle: string;
   revision: number;
   asOfOn: string;
+  effectiveFrom?: string;
+  supersededOn?: string | null;
   roundId?: string | null;
   roundNumber?: number | null;
   counts: PolicyRosterCounts;
@@ -720,6 +722,8 @@ export default function PolicyRosterPicker({
                                 policyTitle: rosterPreview.policyTitle,
                                 revision: rosterPreview.revision,
                                 asOfOn: rosterPreview.asOfOn,
+                                effectiveFrom: rosterPreview.effectiveFrom,
+                                supersededOn: rosterPreview.supersededOn,
                                 roundId: rosterPreview.roundId,
                                 roundNumber: rosterPreview.roundNumber,
                                 counts: rosterPreview.counts,
@@ -798,7 +802,9 @@ export default function PolicyRosterPicker({
         <Rows aria-label="Selected policy acknowledgement rosters">
           {selectedRosters.map((item) => {
             const refusal = refusals?.get(periodKey(policyRosterRecord(item)));
-            const outsideWindow = !refusal && isRosterOutsideWindow(item, { asOfDate, periodFrom, periodUntil });
+            const outsideWindow = !refusal
+              ? rosterOutsideWindowDate(item, { asOfDate, periodFrom, periodUntil })
+              : null;
             return (
               <ListItem
                 key={policyRosterSelectionKey(item)}
@@ -825,9 +831,9 @@ export default function PolicyRosterPicker({
                       <PeriodAnswerText answer={refusal} failed={false} />
                     ) : outsideWindow ? (
                       <DueText
-                        date={item.asOfOn}
+                        date={outsideWindow.date}
                         state="outside_period"
-                        prefix="As of"
+                        prefix={outsideWindow.prefix}
                       />
                     ) : null}
                   </TightStack>

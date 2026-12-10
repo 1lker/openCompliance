@@ -32,6 +32,15 @@ const SEVERITY_OPTIONS = (Object.keys(SEVERITY_LABELS) as Severity[]).map((value
   label: SEVERITY_LABELS[value],
 }));
 
+function buildInitialValues(discoveredOn: string, selectionLabel: string, message: string | null | undefined) {
+  return {
+    title: `Exception noted: ${selectionLabel}`.slice(0, GOVERNANCE_TITLE_MAX),
+    description: message ?? "",
+    severity: "high" as Severity,
+    dueOn: defaultDueDateForSeverity(discoveredOn, "high"),
+  };
+}
+
 /**
  * Turns an auditor's "Exception noted" disposition on an audit engagement item into a linked
  * nonconformity and corrective action (IAN-99 Acceptance 4).
@@ -57,13 +66,7 @@ export default function ExceptionToNonconformityDrawer({
 }) {
   const recordedDate = entry.recordedAt.slice(0, 10);
   const discoveredOn = isValidIsoDate(recordedDate) ? recordedDate : todayUtcDate();
-  const initialRef = useRef({
-    title: `Exception noted: ${selectionLabel}`.slice(0, GOVERNANCE_TITLE_MAX),
-    description: entry.message ?? "",
-    severity: "high" as Severity,
-    dueOn: defaultDueDateForSeverity(discoveredOn, "high"),
-  });
-  const initial = initialRef.current;
+  const [initial, setInitial] = useState(() => buildInitialValues(discoveredOn, selectionLabel, entry.message));
 
   const [title, setTitle] = useState(initial.title);
   const [titleTouched, setTitleTouched] = useState(false);
@@ -76,6 +79,7 @@ export default function ExceptionToNonconformityDrawer({
   const [dueTouched, setDueTouched] = useState(false);
   const [dueDateRejected, setDueDateRejected] = useState(false);
   const [dueCustomized, setDueCustomized] = useState(false);
+  const [dueFieldEpoch, setDueFieldEpoch] = useState(0);
   const [dueReason, setDueReason] = useState("");
   const [dueReasonTouched, setDueReasonTouched] = useState(false);
   const [correction, setCorrection] = useState("");
@@ -84,8 +88,43 @@ export default function ExceptionToNonconformityDrawer({
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const drawerKey = `${engagementId}\0${entry.id}`;
+  const [lastDrawerKey, setLastDrawerKey] = useState(drawerKey);
+  if (drawerKey !== lastDrawerKey) {
+    const nextInitial = buildInitialValues(discoveredOn, selectionLabel, entry.message);
+    setLastDrawerKey(drawerKey);
+    setInitial(nextInitial);
+    setTitle(nextInitial.title);
+    setTitleTouched(false);
+    setDescription(nextInitial.description);
+    setDescriptionTouched(false);
+    setSeverity(nextInitial.severity);
+    setOwnerMemberId("");
+    setOwnerTouched(false);
+    setDueOn(nextInitial.dueOn);
+    setDueTouched(false);
+    setDueDateRejected(false);
+    setDueCustomized(false);
+    setDueFieldEpoch(dueFieldEpoch + 1);
+    setDueReason("");
+    setDueReasonTouched(false);
+    setCorrection("");
+    setRootCause("");
+    setCorrectiveAction("");
+    setSubmitted(false);
+    setBusy(false);
+    setError("");
+  }
   const requestIdRef = useRef(createRequestId("enc"));
   const controllerRef = useRef<AbortController | null>(null);
+  const prevDrawerKeyRef = useRef(drawerKey);
+  useEffect(() => {
+    if (prevDrawerKeyRef.current !== drawerKey) {
+      prevDrawerKeyRef.current = drawerKey;
+      controllerRef.current?.abort();
+      requestIdRef.current = createRequestId("enc");
+    }
+  }, [drawerKey]);
   useEffect(() => () => controllerRef.current?.abort(), []);
 
   const defaultDue = defaultDueDateForSeverity(discoveredOn, severity);
@@ -101,6 +140,8 @@ export default function ExceptionToNonconformityDrawer({
     if (!dueCustomized) {
       setDueOn(defaultDueDateForSeverity(discoveredOn, next));
       setDueDateRejected(false);
+      setDueTouched(false);
+      setDueFieldEpoch((epoch) => epoch + 1);
     }
     if (error) setError("");
   }
@@ -151,6 +192,7 @@ export default function ExceptionToNonconformityDrawer({
     || severity !== initial.severity
     || ownerMemberId !== ""
     || dueOn !== initial.dueOn
+    || dueDateRejected
     || dueReason !== ""
     || correction !== ""
     || rootCause !== ""
@@ -278,6 +320,7 @@ export default function ExceptionToNonconformityDrawer({
         isDisabled={busy}
       />
       <DateField
+        key={dueFieldEpoch}
         label="Due date"
         description="UTC."
         value={toDateValue(dueOn)}

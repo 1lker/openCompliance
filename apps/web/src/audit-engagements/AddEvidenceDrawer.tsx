@@ -12,6 +12,7 @@ import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import type { ScopePage } from "../program-scope/transport";
+import { sameMemberScope } from "../shared/access";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { formatDate } from "../ui/format";
@@ -56,6 +57,7 @@ import {
 } from "./iso27001Transport";
 import { assuranceChoiceKeys, invalidateIso27001ReadinessForEngagement } from "./queries";
 import { addEngagementEvidence } from "./teamTransport";
+import { getAuditEngagement } from "./transport";
 import {
   EngagementApiError,
   MAX_ENGAGEMENT_SELECTIONS,
@@ -541,9 +543,12 @@ export default function AddEvidenceDrawer({
     let anyAdded = false;
     let committedSteps = 0;
     let committedIso = false;
+    let failedStep: "evidence" | "iso_soa" | "risk_snapshot" = "evidence";
+    const sentStatement = Boolean(bundle.statement);
     const pendingSnapshots = selectedRiskSnapshots.map((item) => item.id);
     try {
       if (standardChosen > 0) {
+        failedStep = "evidence";
         const canonicalPolicyVersions = canonicalizePolicyVersionSelections(
           policyVersions.map(({ policyId, revision }) => ({ policyId, revision })),
         );
@@ -594,6 +599,7 @@ export default function AddEvidenceDrawer({
         setPolicyRosters([]);
       }
       if (selectedIsoSoa) {
+        failedStep = "iso_soa";
         await selectEngagementIso27001Soa(engagement.id, access, selectedIsoSoa.id, controller.signal);
         if (controller.signal.aborted) return;
         anyAdded = true;
@@ -602,6 +608,7 @@ export default function AddEvidenceDrawer({
         setSelectedIsoSoa(null);
       }
       for (const snapshotId of pendingSnapshots) {
+        failedStep = "risk_snapshot";
         await selectEngagementRiskSnapshot(engagement.id, access, snapshotId, controller.signal);
         if (controller.signal.aborted) return;
         anyAdded = true;
@@ -626,8 +633,50 @@ export default function AddEvidenceDrawer({
         return;
       }
       if (isNotFoundError(failure)) {
-        onEngagementMissing();
-        return;
+        if (failedStep === "evidence" && !sentStatement) {
+          onEngagementMissing();
+          return;
+        }
+        try {
+          const detail = await getAuditEngagement(engagement.id, withRequestTimeout(controller.signal));
+          if (controller.signal.aborted) return;
+          if (!sameMemberScope(detail.access, access)) {
+            onAuthFailure();
+            return;
+          }
+          const detailMessage = failedStep === "evidence"
+            ? "The selected applicability statement is no longer available in this workspace. Remove it and try again."
+            : failedStep === "iso_soa"
+              ? "The selected ISO 27001 Statement of Applicability is no longer available in this workspace. Remove it and try again."
+              : "A selected risk assessment snapshot is no longer available in this workspace. Remove it and try again.";
+          setError(
+            committedSteps > 0
+              ? `Earlier selections were added to the engagement before a later step failed. ${detailMessage}`
+              : detailMessage,
+          );
+          return;
+        } catch (probeError: unknown) {
+          if (controller.signal.aborted) return;
+          if (isAuthError(probeError) || probeError instanceof ControlScopeError) {
+            onAuthFailure(isAuthError(probeError) ? probeError : undefined);
+            return;
+          }
+          if (isNotFoundError(probeError)) {
+            onEngagementMissing();
+            return;
+          }
+          const detailMessage = failedStep === "evidence"
+            ? "The engagement or selected applicability statement could not be found. Try again."
+            : failedStep === "iso_soa"
+              ? "The engagement or selected ISO 27001 Statement of Applicability could not be found. Try again."
+              : "The engagement or a selected risk assessment snapshot could not be found. Try again.";
+          setError(
+            committedSteps > 0
+              ? `Earlier selections were added to the engagement before a later step failed. ${detailMessage}`
+              : detailMessage,
+          );
+          return;
+        }
       }
       if (
         failure instanceof EngagementApiError

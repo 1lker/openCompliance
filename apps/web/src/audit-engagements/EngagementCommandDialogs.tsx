@@ -16,8 +16,9 @@ export type EngagementDialog = "release" | "extend" | "reopen" | "complete" | "r
 /** The help under the reason of every engagement command that asks for one. */
 export const REASON_DESCRIPTION = "Recorded in the activity log with your name.";
 
-function ReasonDialog({ isOpen, title, description, submitLabel, busy, error, withEndDate, currentEnd, onSubmit, onClose }: {
+function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, busy, error, withEndDate, currentEnd, onSubmit, onClose }: {
   isOpen: boolean;
+  engagementId: string;
   title: string;
   description: string;
   submitLabel: string;
@@ -34,10 +35,13 @@ function ReasonDialog({ isOpen, title, description, submitLabel, busy, error, wi
   const [endDateRejected, setEndDateRejected] = useState(false);
   const [reasonTouched, setReasonTouched] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [wasOpen, setWasOpen] = useState(isOpen);
-  if (isOpen !== wasOpen) {
-    setWasOpen(isOpen);
-    if (isOpen) {
+  const openKey = isOpen ? engagementId : null;
+  const [lastOpenKey, setLastOpenKey] = useState(openKey);
+  const [openEpoch, setOpenEpoch] = useState(0);
+  if (openKey !== lastOpenKey) {
+    setLastOpenKey(openKey);
+    if (openKey !== null) {
+      setOpenEpoch(openEpoch + 1);
       setReason("");
       setEndsOn("");
       setEndTouched(false);
@@ -83,6 +87,7 @@ function ReasonDialog({ isOpen, title, description, submitLabel, busy, error, wi
       <Text as="p">{description}</Text>
       {withEndDate && (
         <DateField
+          key={openEpoch}
           label="New last day of access"
           isDisabled={busy}
           description={!currentEnd ? "UTC." : isOpenEnded(currentEnd) ? "UTC. Access now has no end date." : `UTC. Access now ends ${formatDate(currentEnd)}.`}
@@ -156,11 +161,11 @@ export function EngagementCommandDialogs({ open, engagement, busy, error, onClos
         isBusy={busy}
         onConfirm={onRelease}
       />
-      <ReasonDialog isOpen={open === "extend"} title="Extend access" submitLabel="Extend access" withEndDate
+      <ReasonDialog isOpen={open === "extend"} engagementId={engagement.id} title="Extend access" submitLabel="Extend access" withEndDate
         currentEnd={engagement.accessEndsOn}
         description={`The audit team keeps access to ${engagement.title} until the new date.`}
         busy={busy} error={error} onSubmit={onExtend} onClose={onClose} />
-      <ReasonDialog isOpen={open === "reopen"} title={`Reopen ${engagement.title}?`} submitLabel="Reopen" withEndDate={false}
+      <ReasonDialog isOpen={open === "reopen"} engagementId={engagement.id} title={`Reopen ${engagement.title}?`} submitLabel="Reopen" withEndDate={false}
         description="Selections and dispositions can change again. Extend access if the audit team needs it again."
         busy={busy} error={error} onSubmit={onReopen} onClose={onClose} />
       <ConfirmDialog

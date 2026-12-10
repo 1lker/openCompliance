@@ -157,7 +157,7 @@ function makeRosterPreview(revision: number, asOfOn: string, access: WorkspaceAc
 
 const tray = (scope: Locator) => scope.getByLabel("Selected items", { exact: true });
 const trayItems = (scope: Locator) => tray(scope).getByRole("listitem");
-const disabledStatus = (scope: Locator) => scope.getByRole("status").filter({ hasText: /\S/ });
+const disabledStatus = (scope: Locator) => scope.locator("form").getByRole("status").filter({ hasText: /\S/ });
 
 async function expectAccessible(page: Page) {
   const results = await scanAccessibility(page, (axe) =>
@@ -272,7 +272,7 @@ test("create engagement selection tray matches every chosen type, keeps policies
   await drawer.getByRole("button", { name: "Add dated roster", exact: true }).click();
 
   // The sticky tray is the single source of truth; no duplicate selected-policy lists render inline.
-  await expect(drawer.getByRole("list", { name: /Selected frozen policy versions|Selected acknowledgement rosters/i })).toHaveCount(0);
+  await expect(drawer.getByRole("list", { name: /Selected frozen policy versions|Selected policy acknowledgement rosters/i })).toHaveCount(0);
 
   // Collapse the policy browser back cleanly.
   await policyToggle.click();
@@ -345,7 +345,7 @@ test("add evidence on a draft offers every type Create offers, disables held ite
     "check-held": { date: "2025-05-10", kind: "checked" },
     "check-new": { date: "2025-05-15", kind: "checked" },
     "report-1": { date: "2025-05-12", kind: "assessed" },
-    "201": { date: "2025-05-11", kind: "recorded" },
+    "201": { date: "2025-05-11", kind: "evidence_dated" },
     "301": { date: "2025-05-14", kind: "observed" },
     [POLICY_ID]: { date: "2025-06-01", kind: "in_force" },
   });
@@ -481,7 +481,8 @@ test("add evidence on a draft offers every type Create offers, disables held ite
   await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const createDrawer = page.getByRole("dialog", { name: "Create audit engagement" });
   await createDrawer.getByRole("combobox", { name: "Type", exact: true }).click();
-  const createTypeOptions = await page.getByRole("option").allTextContents();
+  await expect(page.getByRole("option").first()).toBeVisible();
+  const createTypeOptions = (await page.getByRole("option").allTextContents()).map((text) => text.trim());
   await page.keyboard.press("Escape");
   await createDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(createDrawer).toHaveCount(0);
@@ -495,7 +496,8 @@ test("add evidence on a draft offers every type Create offers, disables held ite
   await expect(heldDrawer).toBeVisible();
 
   await heldDrawer.getByRole("combobox", { name: "Type", exact: true }).click();
-  const addTypeOptions = await page.getByRole("option").allTextContents();
+  await expect(page.getByRole("option").first()).toBeVisible();
+  const addTypeOptions = (await page.getByRole("option").allTextContents()).map((text) => text.trim());
   await page.keyboard.press("Escape");
   for (const label of createTypeOptions) {
     expect(addTypeOptions).toContain(label);
@@ -531,6 +533,7 @@ test("add evidence on a draft offers every type Create offers, disables held ite
   await expect(trayCount(addDrawer)).toHaveText("6 of 49 selected");
   await showTrayItems(addDrawer);
   await expect(trayItems(addDrawer)).toHaveCount(6);
+  await expect(addDrawer.locator("form").getByRole("alert")).toHaveCount(0);
 
   await addDrawer.getByRole("button", { name: "Add evidence", exact: true }).click();
   await expect(addDrawer).toHaveCount(0);
@@ -571,6 +574,15 @@ test("completed and revoked engagements make follow-up threads read-only for ope
     accessStartsOn: "2026-10-05",
     accessEndsOn: "2027-06-30",
   });
+  const raceEngagement = engagementRecord({
+    id: "eng-race",
+    title: "Concurrently Completed Audit",
+    state: "in_review",
+    releasedAt: "2026-10-05T09:00:00Z",
+    completedAt: null,
+    accessStartsOn: "2026-10-05",
+    accessEndsOn: "2027-03-31",
+  });
   const openFollowUp: Schemas["AuditFeedbackEvent"] = {
     id: "10",
     kind: "follow_up",
@@ -586,20 +598,30 @@ test("completed and revoked engagements make follow-up threads read-only for ope
   };
 
   const world = {
-    engagements: [completedEngagement, revokedEngagement],
+    engagements: [completedEngagement, revokedEngagement, raceEngagement],
     reviewers: {
       "eng-completed": [reviewerRecord(priya.memberId, "Priya Shah", { lead: true, signedIn: true })],
       "eng-revoked": [reviewerRecord(priya.memberId, "Priya Shah", { lead: true, signedIn: true })],
+      "eng-race": [reviewerRecord(priya.memberId, "Priya Shah", { lead: true, signedIn: true })],
     },
     writes: [],
   };
   await mockOperatorWorld(page, world);
-  await page.route(/\/api\/audit-engagements\/eng-(?:completed|revoked)\/feedback(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, entries: [openFollowUp], nextBefore: null } }));
-  await page.route(/\/api\/audit-engagements\/eng-(?:completed|revoked)\/feedback\/10(?:\?|$)/, (route) =>
+  await page.route(/\/api\/audit-engagements\/eng-(?:completed|revoked|race)\/feedback(?:\?|$)/, (route) => {
+    if (route.request().method() === "POST" && route.request().url().includes("/eng-race/")) {
+      Object.assign(raceEngagement, { state: "completed", completedAt: "2026-11-21T10:00:00Z" });
+      return route.fulfill({ status: 409, json: { error: "engagement_completed" } });
+    }
+    return route.fulfill({ json: { access: operator, entries: [openFollowUp], nextBefore: null } });
+  });
+  await page.route(/\/api\/audit-engagements\/eng-(?:completed|revoked|race)\/feedback\/10(?:\?|$)/, (route) =>
     route.fulfill({
       json: { access: operator, followUp: openFollowUp, resolved: false, entries: [], nextBefore: null },
     }));
+  await page.route("**/api/audit-engagements/eng-race/reopen", (route) => {
+    Object.assign(raceEngagement, { state: "in_review", completedAt: null });
+    return route.fulfill({ json: raceEngagement });
+  });
 
   // 1. Completed engagement as Operator: closed access in header + team section, and read-only follow-up thread.
   await page.goto("/?view=engagements&engagement=eng-completed&followUp=10");
@@ -654,6 +676,24 @@ test("completed and revoked engagements make follow-up threads read-only for ope
   await expect(reviewerThread.getByRole("button", { name: "Resolve follow-up" })).toHaveCount(0);
   await expect(reviewerThread).toContainText(/closed/i);
   await reviewerPage.close();
+
+  // 4. Concurrent 409 engagement_completed on reply refreshes to read-only, and reopening restores the active composer with no stale error banner.
+  await page.goto("/?view=engagements&engagement=eng-race&followUp=10");
+  const raceThread = detail.getByRole("region", { name: "Follow-up thread" });
+  await expect(raceThread.getByLabel("Operator response")).toBeVisible();
+  await raceThread.getByLabel("Operator response").fill("Uploaded the missing deployment ticket.");
+  await raceThread.getByRole("button", { name: "Send response" }).click();
+  await expect(raceThread.getByRole("textbox")).toHaveCount(0);
+  await expect(raceThread).toContainText(/closed/i);
+
+  await detail.getByRole("button", { name: "More engagement actions" }).click();
+  await page.getByRole("menuitem", { name: "Reopen" }).click();
+  const reopenDialog = page.getByRole("dialog", { name: /Reopen / });
+  await reopenDialog.getByLabel("Reason").fill("Reopening to allow follow-up resolution.");
+  await reopenDialog.getByRole("button", { name: "Reopen", exact: true }).click();
+  await expect(reopenDialog).toHaveCount(0);
+  await expect(raceThread.getByLabel("Operator response")).toBeVisible();
+  await expect(raceThread.getByRole("alert")).toHaveCount(0);
 });
 
 test("signed-in reviewers show signed-in status on the team, and ReviewerStartList drops the duplicate heading and shows closed access", async ({ page }) => {
@@ -788,6 +828,21 @@ test("command dialogs and Raise nonconformity validate inline with disabled reas
   await expect(extendDate).not.toHaveAttribute("aria-invalid", "true");
   await expect(extendReason).not.toHaveAttribute("aria-invalid", "true");
 
+  // Unparseable date text marks the field invalid inline and resets cleanly after cancel + reopen.
+  await extendDate.fill("not-a-date");
+  await extendDate.blur();
+  await expect(extendDate).toHaveAttribute("aria-invalid", "true");
+  await expect(extend.getByRole("button", { name: "Extend access" })).toBeDisabled();
+  await extend.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(extend).toHaveCount(0);
+
+  await detail.getByRole("button", { name: "More engagement actions" }).click();
+  await page.getByRole("menuitem", { name: "Extend access" }).click();
+  await expect(extend).toBeVisible();
+  await expect(extendDate).toHaveValue("");
+  await expect(extendDate).not.toHaveAttribute("aria-invalid", "true");
+  await expect(extendReason).not.toHaveAttribute("aria-invalid", "true");
+
   await extendDate.fill("2027-01-10");
   await expect(extendDate).toHaveAttribute("aria-invalid", "true");
   await expect(extend.getByRole("button", { name: "Extend access" })).toBeDisabled();
@@ -888,8 +943,18 @@ test("command dialogs and Raise nonconformity validate inline with disabled reas
   // Default date appears inside the Due date input only, never repeated in field descriptions.
   await expect(ncDrawer.getByText(/8 Jan 2027/)).toHaveCount(0);
 
+  // Invalid date text marks Due date invalid; switching between equal-default severities (High -> Critical)
+  // resets the field cleanly to the valid default date and clears aria-invalid.
+  await dueDate.fill("not-a-date");
+  await dueDate.blur();
+  await expect(dueDate).toHaveAttribute("aria-invalid", "true");
   await ncDrawer.getByRole("combobox", { name: /^Severity/ }).click();
   await expect(page.getByRole("option", { name: /days default/i })).toHaveCount(0);
+  await page.getByRole("option", { name: /^Critical/ }).click();
+  await expect(dueDate).toHaveValue("8 Jan 2027");
+  await expect(dueDate).not.toHaveAttribute("aria-invalid", "true");
+
+  await ncDrawer.getByRole("combobox", { name: /^Severity/ }).click();
   await page.getByRole("option", { name: /^Medium/ }).click();
   await expect(dueDate).toHaveValue("9 Mar 2027");
   await expect(ncDrawer.getByText(/9 Mar 2027/)).toHaveCount(0);

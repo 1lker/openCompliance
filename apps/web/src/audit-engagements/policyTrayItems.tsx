@@ -43,18 +43,42 @@ export function versionOutsideWindowDate(
   return null;
 }
 
-/** Whether a dated acknowledgement roster falls outside the engagement's current UTC dates. */
-export function isRosterOutsideWindow(
-  item: Pick<SelectedPolicyRosterPin, "asOfOn">,
+/** Returns the governing date that places a dated acknowledgement roster outside the engagement's dates, if any. */
+export function rosterOutsideWindowDate(
+  item: Pick<SelectedPolicyRosterPin, "asOfOn" | "effectiveFrom" | "supersededOn">,
   { asOfDate, periodFrom, periodUntil }: PolicyWindowDates,
-): boolean {
+): { date: string; prefix: string } | null {
   if (asOfDate && isValidIsoDate(asOfDate)) {
-    return item.asOfOn > asOfDate;
+    if (item.asOfOn > asOfDate) return { date: item.asOfOn, prefix: "As of" };
+    if (item.effectiveFrom && item.effectiveFrom > asOfDate) {
+      return { date: item.effectiveFrom, prefix: "In force from" };
+    }
+    if (item.supersededOn !== undefined && item.supersededOn !== null && item.supersededOn <= asOfDate) {
+      return { date: item.supersededOn, prefix: "Superseded" };
+    }
+    return null;
   }
   if (isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil) {
-    return item.asOfOn < periodFrom || item.asOfOn >= periodUntil;
+    if (item.asOfOn < periodFrom || item.asOfOn >= periodUntil) {
+      return { date: item.asOfOn, prefix: "As of" };
+    }
+    if (item.effectiveFrom && item.effectiveFrom >= periodUntil) {
+      return { date: item.effectiveFrom, prefix: "In force from" };
+    }
+    if (item.supersededOn !== undefined && item.supersededOn !== null && item.supersededOn <= periodFrom) {
+      return { date: item.supersededOn, prefix: "Superseded" };
+    }
+    return null;
   }
-  return false;
+  return null;
+}
+
+/** Whether a dated acknowledgement roster falls outside the engagement's current UTC dates. */
+export function isRosterOutsideWindow(
+  item: Pick<SelectedPolicyRosterPin, "asOfOn" | "effectiveFrom" | "supersededOn">,
+  window: PolicyWindowDates,
+): boolean {
+  return rosterOutsideWindowDate(item, window) !== null;
 }
 
 /**
@@ -102,7 +126,7 @@ export function buildPolicyRosterTrayItems({
 
   const rosterItems: TrayItem[] = policyRosters.map((item) => {
     const refusal = refusals?.get(periodKey(policyRosterRecord(item)));
-    const outsideWindow = !refusal && isRosterOutsideWindow(item, window);
+    const outsideWindow = !refusal ? rosterOutsideWindowDate(item, window) : null;
     return {
       key: `policy_roster:${policyRosterSelectionKey(item)}`,
       label: `${item.policyTitle} · v${item.revision} roster (${formatDate(item.asOfOn)})`,
@@ -114,9 +138,9 @@ export function buildPolicyRosterTrayItems({
         </InlineRow>
       ) : outsideWindow ? (
         <DueText
-          date={item.asOfOn}
+          date={outsideWindow.date}
           state="outside_period"
-          prefix="As of"
+          prefix={outsideWindow.prefix}
         />
       ) : undefined,
       isRefused: refusal !== undefined,
