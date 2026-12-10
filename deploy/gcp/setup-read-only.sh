@@ -105,7 +105,7 @@ operator=""
 workspace=""
 
 usage() {
-  sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,16s/^# \{0,1\}//p' "$0"
   exit 2
 }
 
@@ -123,6 +123,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+projects="${projects//[[:space:]]/}"
 if [ -n "$projects" ] && [ -n "$organization" ]; then
   echo "Choose --projects or --organization, not both." >&2; exit 2
 fi
@@ -132,13 +133,27 @@ fi
 if [ -z "$operator" ] || [ -z "$workspace" ]; then
   echo "--operator and --workspace are required." >&2; exit 2
 fi
-projects="${projects// /}"
-project_words="${projects//,/ }"
+project_list=()
+if [ -n "$projects" ]; then
+  case "$projects" in
+    ,*|*,|*,,*)
+      echo "Empty project ID in --projects: $projects" >&2
+      exit 2
+      ;;
+  esac
+  IFS=',' read -r -a project_list <<< "$projects"
+  for project in "${project_list[@]}"; do
+    if [ -z "$project" ]; then
+      echo "Empty project ID in --projects: $projects" >&2
+      exit 2
+    fi
+  done
+fi
 if [ -z "$host" ]; then
   if [ -n "$organization" ]; then
     echo "--host-project is required with --organization." >&2; exit 2
   fi
-  host="${projects%%,*}"
+  host="${project_list[0]}"
 fi
 case "$operator" in
   *:*) member="$operator" ;;
@@ -169,11 +184,13 @@ ensure_custom_role() {
 
 echo "Enabling base APIs the connector calls in $host"
 gcloud services enable "${APIS[@]}" --project "$host"
-for project in $project_words; do
-  [ "$project" = "$host" ] && continue
-  echo "Enabling base APIs the tests read in $project"
-  gcloud services enable "${PROJECT_APIS[@]}" --project "$project"
-done
+if [ "${#project_list[@]}" -gt 0 ]; then
+  for project in "${project_list[@]}"; do
+    [ "$project" = "$host" ] && continue
+    echo "Enabling base APIs the tests read in $project"
+    gcloud services enable "${PROJECT_APIS[@]}" --project "$project"
+  done
+fi
 
 if gcloud iam service-accounts describe "$account" --project "$host" >/dev/null 2>&1; then
   echo "Service account $account already exists"
@@ -193,7 +210,7 @@ if [ -n "$organization" ]; then
       --member "serviceAccount:$account" --role "$role" --condition None >/dev/null
   done
 else
-  for project in $project_words; do
+  for project in "${project_list[@]}"; do
     ensure_custom_role --project "$project"
     custom_role="projects/$project/roles/$CUSTOM_ROLE_ID"
     for role in "${PREDEFINED_ROLES[@]}" "$custom_role"; do
@@ -208,9 +225,16 @@ echo "Letting $member impersonate $account"
 gcloud iam service-accounts add-iam-policy-binding "$account" --project "$host" \
   --member "$member" --role "$TOKEN_ROLE" >/dev/null
 
-for project in ${project_words:-$host}; do
-  if ! gcloud services list --enabled --project "$project" \
-      --filter "config.name=compute.googleapis.com" --format "value(config.name)" | grep -q compute; then
+check_projects=()
+if [ "${#project_list[@]}" -gt 0 ]; then
+  check_projects=("${project_list[@]}")
+else
+  check_projects=("$host")
+fi
+for project in "${check_projects[@]}"; do
+  enabled_compute="$(gcloud services list --enabled --project "$project" \
+      --filter "config.name=compute.googleapis.com" --format "value(config.name)")"
+  if ! grep -q -- compute <<< "$enabled_compute"; then
     echo "Note: the Compute Engine API is off in $project, so the network, firewall and VM tests"
     echo "      will show insufficient evidence there. Enabling it creates the default network."
   fi

@@ -6,6 +6,8 @@ services:
       DATABASE_URL_FILE: /run/secrets/open_compliance_database_url
     secrets:
       - open_compliance_database_url
+    networks: !override
+      - frontend
   db:
     profiles:
       - bundled-database
