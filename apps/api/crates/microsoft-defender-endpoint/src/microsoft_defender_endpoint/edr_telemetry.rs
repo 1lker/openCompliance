@@ -1419,11 +1419,11 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
                     .unwrap_or(0)
                     > 1
             {
-                let machine_id_ref = (*machine).id.as_str();
-                let machine_id = machine.id.clone();
+                let matched = *machine;
+                let machine_id = matched.id.clone();
                 *slot = Some(Preliminary::Ambiguous {
                     machine_id: Some(machine_id.clone()),
-                    candidate_ids: vec![machine_id_ref],
+                    candidate_ids: vec![matched.id.as_str()],
                     reason: format!(
                         "Multiple roster devices matched the same Defender machine {}.",
                         sanitize_text(&machine_id)
