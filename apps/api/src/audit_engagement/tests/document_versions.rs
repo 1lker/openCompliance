@@ -1663,6 +1663,8 @@ async fn adding_evidence_supports_checks_reports_manual_prowler_and_applicabilit
             json!({"error": "audit_selection_limit"})
         )
     );
+    // Already-held items sent alongside a new item filter idempotently without double-counting
+    // toward the 50-record cap.
     let (status, at_50) = call(
         &f.app,
         &path,
@@ -1670,11 +1672,24 @@ async fn adding_evidence_supports_checks_reports_manual_prowler_and_applicabilit
         Some(json!({
             "workspaceId": f.workspace,
             "memberId": "operator",
-            "selections": [check_cap_1],
+            "selections": [check_in, check_cap_1],
+            "applicabilityStatementId": statement_id,
         })),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{at_50}");
+    let (status, detail_at_50) = call(&f.app, &detail_path, &f.operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail_at_50}");
+    let held_total = detail_at_50["selections"].as_array().unwrap().len()
+        + detail_at_50["manualEvidenceSelections"]
+            .as_array()
+            .unwrap()
+            .len()
+        + detail_at_50["prowlerEvidence"].as_array().unwrap().len()
+        + usize::from(detail_at_50["applicabilityStatement"].is_object())
+        + detail_at_50["documentVersions"].as_array().unwrap().len()
+        + detail_at_50["policies"].as_array().unwrap().len();
+    assert_eq!(held_total, crate::audit_engagement::MAX_SELECTIONS);
     assert_eq!(
         call(
             &f.app,

@@ -252,13 +252,19 @@ const REVIEWER_FIELDS: &str = "r.member_id, person.display_name, r.lead, r.invit
             SELECT 1 FROM access_events a
             WHERE a.workspace_id = r.workspace_id
               AND a.member_id = r.member_id
-              AND a.kind IN ('signed_in', 'example_role_switched')
+              AND a.kind = 'signed_in'
+        )
+        OR EXISTS (
+            SELECT 1 FROM access_events a
+            WHERE a.workspace_id = r.workspace_id
+              AND a.member_id = r.member_id
+              AND a.kind = 'example_role_switched'
         )
         OR EXISTS (
             SELECT 1 FROM sessions s
             WHERE s.workspace_id = r.workspace_id
               AND s.member_id = r.member_id
-              AND s.expires_at > now()
+              AND s.expires_at > statement_timestamp()
         )
     ) AS signed_in
     FROM audit_engagement_reviewers r
