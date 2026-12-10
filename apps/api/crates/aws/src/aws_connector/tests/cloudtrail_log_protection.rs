@@ -1107,8 +1107,7 @@ async fn cloudtrail_log_protection_honors_unconditional_iam_and_bucket_policy_de
 #[tokio::test]
 async fn cloudtrail_log_protection_large_iam_holder_set_fits_portable_export_and_replays() {
     let delete_policy_arn = format!("arn:aws:iam::{ACCOUNT}:policy/s3-delete-all");
-    let delete_policy_doc =
-        r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:DeleteObject","Resource":"*"}]}"#;
+    let delete_policy_doc = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:DeleteObject","Resource":"*"}]}"#;
 
     // (a) Unapproved witnesses present (~900 roles holding s3:DeleteObject on *):
     //     uncompacted receipt exceeds portable::MAX_BYTES; collect::recorded compacts iamHolders
@@ -1163,12 +1162,10 @@ async fn cloudtrail_log_protection_large_iam_holder_set_fits_portable_export_and
     assert_eq!(verified_fail.outcome, Outcome::Failed);
 
     let fail_record = serde_json::to_value(&recorded_fail).unwrap();
-    let JudgedPayload::Evaluated(fail_judged) =
-        serde_json::from_value::<JudgedPayload<CloudTrailLogProtectionInputs>>(
-            fail_record["judged"].clone(),
-        )
-        .unwrap()
-    else {
+    let JudgedPayload::Evaluated(fail_judged) = serde_json::from_value::<
+        JudgedPayload<CloudTrailLogProtectionInputs>,
+    >(fail_record["judged"].clone())
+    .unwrap() else {
         panic!("expected evaluated CloudTrailLogProtectionInputs");
     };
     assert!(fail_judged.omitted_iam_holders > 0);
@@ -1248,12 +1245,10 @@ async fn cloudtrail_log_protection_large_iam_holder_set_fits_portable_export_and
     assert_eq!(verified_pass.outcome, Outcome::InsufficientEvidence);
 
     let pass_record = serde_json::to_value(&recorded_pass).unwrap();
-    let JudgedPayload::Evaluated(pass_judged) =
-        serde_json::from_value::<JudgedPayload<CloudTrailLogProtectionInputs>>(
-            pass_record["judged"].clone(),
-        )
-        .unwrap()
-    else {
+    let JudgedPayload::Evaluated(pass_judged) = serde_json::from_value::<
+        JudgedPayload<CloudTrailLogProtectionInputs>,
+    >(pass_record["judged"].clone())
+    .unwrap() else {
         panic!("expected evaluated CloudTrailLogProtectionInputs");
     };
     assert!(pass_judged.omitted_iam_holders > 0);

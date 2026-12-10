@@ -133,8 +133,7 @@ fn parse_metric_filters_page(
                         .ok_or(CallError::Unavailable)?;
                     let metric_namespace = json_non_empty_str(transform.get("metricNamespace"))
                         .ok_or(CallError::Unavailable)?;
-                    let dimension_names =
-                        parse_json_dimension_names(transform.get("dimensions"))?;
+                    let dimension_names = parse_json_dimension_names(transform.get("dimensions"))?;
                     parsed.push(MetricTransformation {
                         metric_name,
                         metric_namespace,

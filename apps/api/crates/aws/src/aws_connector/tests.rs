@@ -8471,9 +8471,10 @@ async fn run_all_deduplicates_shared_aws_reads_and_skips_unused_log_groups() {
         s3_bucket_name: Some(CLOUDTRAIL_BUCKET.to_owned()),
         cloudwatch_logs_log_group_arn: None,
     };
-    two_trails
-        .trails
-        .insert(EU.to_owned(), Ok(vec![multi_region_trail(), regional_trail]));
+    two_trails.trails.insert(
+        EU.to_owned(),
+        Ok(vec![multi_region_trail(), regional_trail]),
+    );
     two_trails.status.insert(REGIONAL.to_owned(), logging());
     two_trails.events.insert(
         REGIONAL.to_owned(),

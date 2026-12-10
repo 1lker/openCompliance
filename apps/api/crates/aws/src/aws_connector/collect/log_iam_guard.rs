@@ -339,10 +339,8 @@ fn compile_resource_pattern(
                             tokens.push(PatToken::AnySeq);
                         }
                         _ => {
-                            let var_name = inner
-                                .split_once(',')
-                                .map_or(inner, |(name, _)| name)
-                                .trim();
+                            let var_name =
+                                inner.split_once(',').map_or(inner, |(name, _)| name).trim();
                             if var_name.eq_ignore_ascii_case("aws:principalaccount") {
                                 if let Some(account) =
                                     principal_account.filter(|acct| !acct.is_empty())
@@ -1469,22 +1467,17 @@ fn statement_s3_tamper_mask(
     } else {
         &not_resources
     };
-    let bucket_actions = if target_matches_resource_patterns(
-        bucket_arn,
-        res_list,
-        has_not_resource,
-        effect,
-        None,
-    ) {
-        action_indices_to_mask(&statement_matching_action_indices(
-            &actions,
-            &not_actions,
-            has_action,
-            S3_BUCKET_TAMPER_ACTIONS,
-        ))
-    } else {
-        0
-    };
+    let bucket_actions =
+        if target_matches_resource_patterns(bucket_arn, res_list, has_not_resource, effect, None) {
+            action_indices_to_mask(&statement_matching_action_indices(
+                &actions,
+                &not_actions,
+                has_action,
+                S3_BUCKET_TAMPER_ACTIONS,
+            ))
+        } else {
+            0
+        };
     let object_actions = if target_matches_resource_patterns(
         object_prefix,
         res_list,
@@ -1554,12 +1547,10 @@ pub(super) fn analyze_s3_bucket_policy_destructive_allows(
                                 analysis.unconditional_s3_denies.union(mask);
                         }
                         QualifiedBucketDeny::ScopedPrincipalArn(exempt_arns) => {
-                            analysis
-                                .conditional_principal_s3_denies
-                                .push(ScopedS3Deny {
-                                    exempt_arns,
-                                    denied: mask,
-                                });
+                            analysis.conditional_principal_s3_denies.push(ScopedS3Deny {
+                                exempt_arns,
+                                denied: mask,
+                            });
                         }
                         QualifiedBucketDeny::NotQualified => {}
                     }
@@ -1799,7 +1790,10 @@ mod tests {
             )],
         }];
         let lock_policy = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:PutBucketObjectLockConfiguration","Resource":"arn:aws:s3:::org-audit-bucket"}]}"#;
-        assert_eq!(iam_policy_grants_any(lock_policy, &scopes, ACCOUNT), Some(true));
+        assert_eq!(
+            iam_policy_grants_any(lock_policy, &scopes, ACCOUNT),
+            Some(true)
+        );
     }
 
     #[test]
@@ -1828,15 +1822,24 @@ mod tests {
 
         // Delete on unrelated bucket must not trigger.
         let unrelated = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:DeleteObject","Resource":"arn:aws:s3:::scratch-bucket/*"}]}"#;
-        assert_eq!(iam_policy_grants_any(unrelated, &scopes, ACCOUNT), Some(false));
+        assert_eq!(
+            iam_policy_grants_any(unrelated, &scopes, ACCOUNT),
+            Some(false)
+        );
 
         // Delete on CloudTrail bucket sub-prefix must trigger.
         let sub_prefix = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:DeleteObject*","Resource":"arn:aws:s3:::org-audit-bucket/AWSLogs/*"}]}"#;
-        assert_eq!(iam_policy_grants_any(sub_prefix, &scopes, ACCOUNT), Some(true));
+        assert_eq!(
+            iam_policy_grants_any(sub_prefix, &scopes, ACCOUNT),
+            Some(true)
+        );
 
         // NotAction excluding only s3:GetObject still grants cloudtrail:StopLogging.
         let not_action = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","NotAction":"s3:GetObject","Resource":"*"}]}"#;
-        assert_eq!(iam_policy_grants_any(not_action, &scopes, ACCOUNT), Some(true));
+        assert_eq!(
+            iam_policy_grants_any(not_action, &scopes, ACCOUNT),
+            Some(true)
+        );
 
         // NotResource excluding only a single file inside the bucket still allows deleting other objects.
         let partial_not_resource = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:DeleteObject","NotResource":"arn:aws:s3:::org-audit-bucket/keep.txt"}]}"#;
@@ -2250,9 +2253,8 @@ mod tests {
     fn s3_bucket_policy_unconditional_and_multi_scoped_denies_preserve_replay_soundness() {
         let admin_a = format!("arn:aws:iam::{ACCOUNT}:role/admin-a");
         let admin_b = format!("arn:aws:iam::{ACCOUNT}:user/admin-b");
-        let both_approved: BTreeSet<String> = [admin_a.clone(), admin_b.clone()]
-            .into_iter()
-            .collect();
+        let both_approved: BTreeSet<String> =
+            [admin_a.clone(), admin_b.clone()].into_iter().collect();
 
         // Unconditional Deny completely neutralizes a destructive Allow.
         let uncond_policy = r#"{

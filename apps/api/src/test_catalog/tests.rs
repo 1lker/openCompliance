@@ -2675,9 +2675,8 @@ async fn essential_eight_test_settings_routes_enforce_provider_bounds_roles_and_
     let participant = sign_in(&pool, &app, &workspace, "participant", Role::Participant).await;
     let other_operator = sign_in(&pool, &app, &other_workspace, "other", Role::Operator).await;
 
-    let too_many_securityhub_products: Vec<String> = (1..=21)
-        .map(|index| format!("Product{index:02}"))
-        .collect();
+    let too_many_securityhub_products: Vec<String> =
+        (1..=21).map(|index| format!("Product{index:02}")).collect();
 
     // Provider-documented out-of-range and invalid inputs across AWS, Google Cloud, and Azure
     // (including out-of-u16 JsonDataError values -1 and 70000) return HTTP 400 naming the
@@ -2909,9 +2908,8 @@ async fn essential_eight_test_settings_routes_enforce_provider_bounds_roles_and_
     assert!(body.get("parameter").is_none(), "{body}");
     assert!(body.get("detail").is_none(), "{body}");
 
-    let max_securityhub_products: Vec<String> = (1..=20)
-        .map(|index| format!("Product{index:02}"))
-        .collect();
+    let max_securityhub_products: Vec<String> =
+        (1..=20).map(|index| format!("Product{index:02}")).collect();
 
     // Boundary valid values succeed with HTTP 200 and normalize canonical forms.
     let accepted_cases: [(&str, &str, Value, Value); 22] = [

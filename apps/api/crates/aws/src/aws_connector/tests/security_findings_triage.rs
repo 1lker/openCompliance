@@ -1007,7 +1007,9 @@ async fn security_hub_omitted_record_state_and_workflow_status_do_not_silently_p
 async fn securityhub_threat_products_is_case_sensitive_capped_at_20_and_excludes_cspm_posture() {
     // 1. Exact case-sensitive product matching: ["guardduty"] does not match "GuardDuty", while
     //    ["GuardDuty"] matches and fails on an overdue GuardDuty finding in Security Hub.
-    const { assert!(!SECURITYHUB_THREAT_PRODUCTS.ignore_case); }
+    const {
+        assert!(!SECURITYHUB_THREAT_PRODUCTS.ignore_case);
+    }
     let mut fake = healthy();
     fake.security_hub_threat_findings.insert(
         (US.to_owned(), None),
@@ -1077,7 +1079,11 @@ async fn securityhub_threat_products_is_case_sensitive_capped_at_20_and_excludes
             .aws_account_id(ACCOUNT)
             .region(US)
             .product_name("Prowler")
-            .compliance(Compliance::builder().status(ComplianceStatus::Failed).build())
+            .compliance(
+                Compliance::builder()
+                    .status(ComplianceStatus::Failed)
+                    .build(),
+            )
             .severity(
                 Severity::builder()
                     .label(SeverityLabel::from("CRITICAL"))

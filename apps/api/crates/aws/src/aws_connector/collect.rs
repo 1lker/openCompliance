@@ -1341,8 +1341,7 @@ pub(crate) async fn run_all<S: Source>(
     let s3 = test_by(deadline, s3_public_access(source)).await;
     let regional_trails = read_trails(source, regions, deadline).await;
     let trail_statuses = read_trail_statuses(source, &regional_trails, deadline).await;
-    let trails =
-        cloudtrail_from_reads(source, &regional_trails, &trail_statuses, deadline).await;
+    let trails = cloudtrail_from_reads(source, &regional_trails, &trail_statuses, deadline).await;
     let regional_guardduty = read_guardduty_state(source, regions, deadline).await;
     let guardduty = guardduty_from_reads(&regional_guardduty);
     let ebs = test_by(deadline, ebs_encryption(source, regions)).await;
@@ -1836,8 +1835,9 @@ pub(crate) fn recorded(
         return trimmed;
     };
 
-    let compact_with =
-        |trimmed: CheckResult, total: usize, with_prefix: &dyn Fn(usize) -> Option<Evaluation>| {
+    let compact_with = |trimmed: CheckResult,
+                        total: usize,
+                        with_prefix: &dyn Fn(usize) -> Option<Evaluation>| {
         if total <= 1 {
             return trimmed;
         }
@@ -1865,8 +1865,7 @@ pub(crate) fn recorded(
         } else if fits_prefix(1, &empty_kept) {
             &empty_kept
         } else {
-            return with_prefix(1)
-                .map_or(trimmed, |candidate| fit_observations(&candidate, None));
+            return with_prefix(1).map_or(trimmed, |candidate| fit_observations(&candidate, None));
         };
         let (mut fitting, mut over) = (1usize, total);
         while over - fitting > 1 {

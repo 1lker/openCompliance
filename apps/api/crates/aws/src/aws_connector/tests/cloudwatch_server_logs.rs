@@ -1028,8 +1028,12 @@ async fn multi_region_active_ec2_passes_with_idle_zero_ec2_region_without_log_gr
     // Case 1: us-east-1 has running EC2 + compliant /aws/ec2/server-events log group + SIEM +
     // healthy ManageAgent; eu-west-1 has 0 running EC2 and NO log groups -> Passed + replay agrees.
     let mut idle_eu = server_logs_healthy();
-    idle_eu.ec2_instances.insert((EU.to_owned(), None), page(Vec::new()));
-    idle_eu.log_groups.insert((EU.to_owned(), None), page(Vec::new()));
+    idle_eu
+        .ec2_instances
+        .insert((EU.to_owned(), None), page(Vec::new()));
+    idle_eu
+        .log_groups
+        .insert((EU.to_owned(), None), page(Vec::new()));
     idle_eu
         .ssm_associations
         .insert((EU.to_owned(), None), page(Vec::new()));
@@ -1332,13 +1336,12 @@ async fn failing_server_logs_receipt_never_leaks_injected_secrets_or_tokens() {
         "arn:aws:logs:{US}:{ACCOUNT}:log-group:{SERVER_LOG_GROUP}:{SYNTHETIC_KEY_ID}"
     ));
     failing_group.kms_key_id = Some(format!("arn:aws:kms:{US}:{ACCOUNT}:key/{SYNTHETIC_SECRET}"));
-    let unrelated_group = server_log_group(
-        US,
-        &format!("/aws/unrelated/{SYNTHETIC_TOKEN}"),
-        Some(30),
+    let unrelated_group =
+        server_log_group(US, &format!("/aws/unrelated/{SYNTHETIC_TOKEN}"), Some(30));
+    fake.log_groups.insert(
+        (US.to_owned(), None),
+        page(vec![failing_group, unrelated_group]),
     );
-    fake.log_groups
-        .insert((US.to_owned(), None), page(vec![failing_group, unrelated_group]));
     fake.log_subscription_filters.insert(
         (US.to_owned(), SERVER_LOG_GROUP.to_owned(), None),
         page(Vec::new()),

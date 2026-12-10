@@ -1243,7 +1243,10 @@ mod tests {
             short_arn_id("arn:aws:lambda:us-east-1:111122223333:function:my-fn"),
             "my-fn"
         );
-        assert_eq!(short_arn_id("  i-0123456789abcdef0  "), "i-0123456789abcdef0");
+        assert_eq!(
+            short_arn_id("  i-0123456789abcdef0  "),
+            "i-0123456789abcdef0"
+        );
 
         assert!(is_retryable_http_error(&AwsHttpError {
             status: 429,
@@ -1646,7 +1649,10 @@ mod tests {
                 HeaderMap::new(),
             ),
         ] {
-            assert_eq!(extract_bucket_region_redirect(&err, &hdrs, "us-east-1"), None);
+            assert_eq!(
+                extract_bucket_region_redirect(&err, &hdrs, "us-east-1"),
+                None
+            );
             let mut attempts = 0usize;
             let mut sleeps = 0usize;
             let expected = err.clone();

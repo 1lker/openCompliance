@@ -716,8 +716,13 @@ async fn cloudwatch_log_group_protection_rejects_missing_min_finite_retention_ta
     let tampered_bytes = serde_json::to_vec(&tampered_bundle).unwrap();
     let tampered_sha = format!("sha256:{:x}", Sha256::digest(&tampered_bytes));
     assert!(
-        portable::verify_judged(&tampered_bytes[..], &tampered_sha, rules::ALL, &rules::JUDGES)
-            .is_err(),
+        portable::verify_judged(
+            &tampered_bytes[..],
+            &tampered_sha,
+            rules::ALL,
+            &rules::JUDGES
+        )
+        .is_err(),
         "portable::verify_judged must reject receipt with stripped minFiniteRetentionDays"
     );
 
@@ -867,8 +872,7 @@ async fn cloudwatch_log_group_protection_rejects_missing_min_finite_retention_ta
 #[tokio::test]
 async fn cloudwatch_log_group_protection_large_iam_holder_set_fits_portable_export_and_replays() {
     let delete_policy_arn = format!("arn:aws:iam::{ACCOUNT}:policy/cw-delete-logs");
-    let delete_policy_doc =
-        r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"logs:DeleteLogGroup","Resource":"*"}]}"#;
+    let delete_policy_doc = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"logs:DeleteLogGroup","Resource":"*"}]}"#;
 
     // (a) Unapproved witnesses (~900 roles holding logs:DeleteLogGroup on *):
     //     uncompacted receipt exceeds portable::MAX_BYTES; collect::recorded compacts iamHolders
@@ -922,12 +926,10 @@ async fn cloudwatch_log_group_protection_large_iam_holder_set_fits_portable_expo
     assert_eq!(verified_fail.outcome, Outcome::Failed);
 
     let fail_record = serde_json::to_value(&recorded_fail).unwrap();
-    let JudgedPayload::Evaluated(fail_judged) =
-        serde_json::from_value::<JudgedPayload<CloudWatchLogGroupProtectionInputs>>(
-            fail_record["judged"].clone(),
-        )
-        .unwrap()
-    else {
+    let JudgedPayload::Evaluated(fail_judged) = serde_json::from_value::<
+        JudgedPayload<CloudWatchLogGroupProtectionInputs>,
+    >(fail_record["judged"].clone())
+    .unwrap() else {
         panic!("expected evaluated CloudWatchLogGroupProtectionInputs");
     };
     assert!(fail_judged.omitted_iam_holders > 0);
@@ -1009,12 +1011,10 @@ async fn cloudwatch_log_group_protection_large_iam_holder_set_fits_portable_expo
     assert_eq!(verified_pass.outcome, Outcome::InsufficientEvidence);
 
     let pass_record = serde_json::to_value(&recorded_pass).unwrap();
-    let JudgedPayload::Evaluated(pass_judged) =
-        serde_json::from_value::<JudgedPayload<CloudWatchLogGroupProtectionInputs>>(
-            pass_record["judged"].clone(),
-        )
-        .unwrap()
-    else {
+    let JudgedPayload::Evaluated(pass_judged) = serde_json::from_value::<
+        JudgedPayload<CloudWatchLogGroupProtectionInputs>,
+    >(pass_record["judged"].clone())
+    .unwrap() else {
         panic!("expected evaluated CloudWatchLogGroupProtectionInputs");
     };
     assert!(pass_judged.omitted_iam_holders > 0);
@@ -1213,12 +1213,10 @@ async fn cloudwatch_log_group_protection_skipped_log_groups_with_describe_trails
     );
     verify_portable_bundle(&check);
     let record = serde_json::to_value(&check).unwrap();
-    let JudgedPayload::Evaluated(judged) =
-        serde_json::from_value::<JudgedPayload<CloudWatchLogGroupProtectionInputs>>(
-            record["judged"].clone(),
-        )
-        .unwrap()
-    else {
+    let JudgedPayload::Evaluated(judged) = serde_json::from_value::<
+        JudgedPayload<CloudWatchLogGroupProtectionInputs>,
+    >(record["judged"].clone())
+    .unwrap() else {
         panic!("expected evaluated CloudWatchLogGroupProtectionInputs");
     };
     assert_eq!(judged.region_count, 2);
@@ -1252,12 +1250,10 @@ async fn cloudwatch_log_group_protection_skipped_log_groups_with_describe_trails
     );
     verify_portable_bundle(&all_check);
     let all_record = serde_json::to_value(&all_check).unwrap();
-    let JudgedPayload::Evaluated(all_judged) =
-        serde_json::from_value::<JudgedPayload<CloudWatchLogGroupProtectionInputs>>(
-            all_record["judged"].clone(),
-        )
-        .unwrap()
-    else {
+    let JudgedPayload::Evaluated(all_judged) = serde_json::from_value::<
+        JudgedPayload<CloudWatchLogGroupProtectionInputs>,
+    >(all_record["judged"].clone())
+    .unwrap() else {
         panic!("expected evaluated CloudWatchLogGroupProtectionInputs");
     };
     assert_eq!(all_judged.region_count, 2);

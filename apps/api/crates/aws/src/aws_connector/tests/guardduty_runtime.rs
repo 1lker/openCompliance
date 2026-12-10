@@ -4,11 +4,10 @@
 use chrono::Duration as ChronoDuration;
 
 use super::{
-    ACCOUNT, CallError, CoverageReason, CoverageState, EU, Ec2Instance,
-    GuardDutyAdditionalConfig, GuardDutyCoverageResource, GuardDutyDetector,
-    GuardDutyDetectorFeature, Outcome, Page, RuleIdentity, US, collect, details, eval_rule,
-    eval_rule_in, healthy, page, regions, replay_eval, replay_eval_in, replayed, rules,
-    settled_with,
+    ACCOUNT, CallError, CoverageReason, CoverageState, EU, Ec2Instance, GuardDutyAdditionalConfig,
+    GuardDutyCoverageResource, GuardDutyDetector, GuardDutyDetectorFeature, Outcome, Page,
+    RuleIdentity, US, collect, details, eval_rule, eval_rule_in, healthy, page, regions,
+    replay_eval, replay_eval_in, replayed, rules, settled_with,
 };
 use crate::{
     aws_connector::essential_eight_settings::EssentialEightSettings, connector_contract::portable,
@@ -607,9 +606,10 @@ async fn guardduty_runtime_scopes_features_to_active_workloads_and_checks_eks_ec
             },
         ]),
     );
-    multi
-        .detectors
-        .insert((active_region.to_owned(), None), page(vec![active_det.clone()]));
+    multi.detectors.insert(
+        (active_region.to_owned(), None),
+        page(vec![active_det.clone()]),
+    );
     multi.guardduty_detector.insert(
         (active_region.to_owned(), active_det.clone()),
         Ok(detector_with_runtime_configs(
@@ -870,9 +870,10 @@ async fn guardduty_runtime_scopes_features_to_active_workloads_and_checks_eks_ec
     cov_denied
         .ec2_instances
         .insert((US.to_owned(), None), page(Vec::new()));
-    cov_denied
-        .guardduty_coverage
-        .insert((US.to_owned(), us_det.clone(), None), Err(CallError::Denied));
+    cov_denied.guardduty_coverage.insert(
+        (US.to_owned(), us_det.clone(), None),
+        Err(CallError::Denied),
+    );
     cov_denied.guardduty_detector.insert(
         (US.to_owned(), us_det),
         Ok(detector_with_runtime_configs(

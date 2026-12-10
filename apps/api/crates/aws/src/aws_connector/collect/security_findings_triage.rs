@@ -559,7 +559,11 @@ pub(crate) fn evaluate_security_findings_triage(
                 if !raw_state.eq_ignore_ascii_case("active") {
                     inputs.unrecognized_state_findings =
                         inputs.unrecognized_state_findings.saturating_add(1);
-                    let shown = if raw_state.is_empty() { "blank" } else { raw_state };
+                    let shown = if raw_state.is_empty() {
+                        "blank"
+                    } else {
+                        raw_state
+                    };
                     unproven.push(format!(
                         "Security Hub finding {} reported unrecognized RecordState ({shown}).",
                         finding.id
@@ -577,7 +581,11 @@ pub(crate) fn evaluate_security_findings_triage(
                 if !raw_status.eq_ignore_ascii_case("new") {
                     inputs.unrecognized_state_findings =
                         inputs.unrecognized_state_findings.saturating_add(1);
-                    let shown = if raw_status.is_empty() { "blank" } else { raw_status };
+                    let shown = if raw_status.is_empty() {
+                        "blank"
+                    } else {
+                        raw_status
+                    };
                     unproven.push(format!(
                         "Security Hub finding {} reported unrecognized Workflow.Status ({shown}).",
                         finding.id

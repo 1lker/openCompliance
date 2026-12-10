@@ -20,8 +20,7 @@ use super::{
     log_iam_guard::{
         BucketS3DenySummary, CLOUDTRAIL_TAMPER_ACTIONS, ProtectedResourceArn, ProtectedScope,
         S3_BUCKET_TAMPER_ACTIONS, S3_OBJECT_TAMPER_ACTIONS,
-        analyze_s3_bucket_policy_destructive_allows, aws_partition,
-        build_iam_log_admin_guard_fact,
+        analyze_s3_bucket_policy_destructive_allows, aws_partition, build_iam_log_admin_guard_fact,
     },
     policy::{global_exposure, statements as resource_statements},
     regional,

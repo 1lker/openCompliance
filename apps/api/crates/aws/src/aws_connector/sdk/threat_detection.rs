@@ -1440,7 +1440,11 @@ mod tests {
                     .aws_account_id("111122223333")
                     .region("us-east-1")
                     .product_name("Security Hub CSPM")
-                    .compliance(Compliance::builder().status(ComplianceStatus::Failed).build())
+                    .compliance(
+                        Compliance::builder()
+                            .status(ComplianceStatus::Failed)
+                            .build(),
+                    )
                     .build(),
             )
             .findings(
@@ -1620,7 +1624,10 @@ mod tests {
         exact_20.push("   ".to_owned());
         let ok_filters =
             build_security_hub_threat_filters("111122223333", "us-east-1", &exact_20).unwrap();
-        assert_eq!(ok_filters.product_name().len(), SECURITYHUB_MAX_PRODUCT_FILTERS);
+        assert_eq!(
+            ok_filters.product_name().len(),
+            SECURITYHUB_MAX_PRODUCT_FILTERS
+        );
 
         let too_many: Vec<String> = (1..=SECURITYHUB_MAX_PRODUCT_FILTERS + 1)
             .map(|i| format!("Product-{i}"))
