@@ -22,7 +22,9 @@ use queries::{
     Reader, at_revision, current, readable_vendor, reviewed_by, revision_page, selected_for,
     vendor_fields, vendor_joins, vendor_member, writer,
 };
-use requests::{ListFilters, due_soon_days, optional_catalog_vendor_id, request_digest, valid_date};
+use requests::{
+    ListFilters, due_soon_days, optional_catalog_vendor_id, request_digest, valid_date,
+};
 use reviewer_reads::ReviewerRead;
 use store::{Change, Revise, begin_revision, insert_revision, revise};
 use types::{DRAFT_COLUMNS, Draft};

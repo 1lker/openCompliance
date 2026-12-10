@@ -8,11 +8,9 @@ use sqlx::PgConnection;
 use super::{
     AuditEngagement, AuditEngagementDetail, AuditEngagementPage, AuditTarget, ENGAGEMENT_FIELDS,
     MAX_SELECTIONS, PAGE_SIZE, PEOPLE_SQL, ReviewSummary, SCOPE, applicability_statement,
-    assurance::assurance_sql,
-    document_versions, engagement_in_scope, event, github_window_sample, governance_records,
-    handoff, iso27001_soa, manual_evidence, named_selections,
-    period::PERIOD_STATE_SQL,
-    policies, policy_rosters, prowler, risk_snapshots, risks, team,
+    assurance::assurance_sql, document_versions, engagement_in_scope, event, github_window_sample,
+    governance_records, handoff, iso27001_soa, manual_evidence, named_selections,
+    period::PERIOD_STATE_SQL, policies, policy_rosters, prowler, risk_snapshots, risks, team,
 };
 use crate::{
     ApiError, AppError, AppState, access, errors,
