@@ -2557,6 +2557,39 @@ mod tests {
     }
 
     #[test]
+    fn snyk_rules_map_strictly_direct_vulnerability_management_requirements() {
+        let expected = codes(&[
+            ("aicpa-soc2-security", "CC7.1"),
+            ("iso-iec-27001", "A.8.8"),
+            ("eu-nis2", "CIR-6.10.1"),
+            ("eu-dora", "RTS-1774-ART-10"),
+            ("eu-dora", "RTS-1774-ART-34"),
+        ]);
+        for rule_id in [
+            "snyk.critical-high-within-sla",
+            "snyk.repositories-monitored",
+        ] {
+            assert!(
+                find(SHIPPED, rule_id).is_some(),
+                "{rule_id} missing from SHIPPED"
+            );
+            assert_eq!(direct_codes(rule_id), expected, "{rule_id}");
+            for omitted in [
+                ("eu-gdpr", "ART-32"),
+                ("uk-gdpr", "ART-32"),
+                ("tr-kvkk", "MADDE-12-1"),
+                ("eu-dora", "RTS-1774-ART-16"),
+            ] {
+                let pair = (omitted.0.to_owned(), omitted.1.to_owned());
+                assert!(
+                    !direct_codes(rule_id).contains(&pair),
+                    "{rule_id} must not carry {pair:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn entra_risk_detections_and_intune_tamper_protection_carry_only_direct_mappings() {
         // Entra ID Protection risk-detection triage directly evidences Essential Eight ISM-1228
         // only; it does not directly map SOC 2 CC7.3 (inherited through starter controls) because
