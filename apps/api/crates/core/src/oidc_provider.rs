@@ -294,7 +294,7 @@ impl Provider {
     }
 
     /// ASCII-serialized origin (`scheme://host[:port]`) of the discovered authorization endpoint.
-    pub fn authorization_origin(&self) -> &str {
+    pub(crate) fn authorization_origin(&self) -> &str {
         &self.authorization_origin
     }
 

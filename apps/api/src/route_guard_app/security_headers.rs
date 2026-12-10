@@ -28,39 +28,52 @@ fn lazy_pool() -> PgPool {
         .unwrap()
 }
 
-fn assert_base_security_headers(headers: &HeaderMap, label: &str) {
-    assert_eq!(
-        headers
-            .get(header::X_CONTENT_TYPE_OPTIONS)
-            .and_then(|v| v.to_str().ok()),
-        Some("nosniff"),
-        "{label}: missing X-Content-Type-Options: nosniff"
-    );
-    assert_eq!(
-        headers
-            .get(header::X_FRAME_OPTIONS)
-            .and_then(|v| v.to_str().ok()),
-        Some("DENY"),
-        "{label}: missing X-Frame-Options: DENY"
-    );
-    assert_eq!(
-        headers
-            .get(header::REFERRER_POLICY)
-            .and_then(|v| v.to_str().ok()),
-        Some("no-referrer"),
-        "{label}: missing Referrer-Policy: no-referrer"
-    );
-    let permissions = headers
+fn collect_base_security_header_failures(headers: &HeaderMap, label: &str) -> Vec<String> {
+    let mut failures = Vec::new();
+    if headers
+        .get(header::X_CONTENT_TYPE_OPTIONS)
+        .and_then(|v| v.to_str().ok())
+        != Some("nosniff")
+    {
+        failures.push(format!("{label}: missing X-Content-Type-Options: nosniff"));
+    }
+    if headers
+        .get(header::X_FRAME_OPTIONS)
+        .and_then(|v| v.to_str().ok())
+        != Some("DENY")
+    {
+        failures.push(format!("{label}: missing X-Frame-Options: DENY"));
+    }
+    if headers
+        .get(header::REFERRER_POLICY)
+        .and_then(|v| v.to_str().ok())
+        != Some("no-referrer")
+    {
+        failures.push(format!("{label}: missing Referrer-Policy: no-referrer"));
+    }
+    if headers
         .get(&PERMISSIONS_POLICY)
         .and_then(|v| v.to_str().ok())
-        .unwrap_or_default();
-    assert!(
-        !permissions.is_empty(),
-        "{label}: missing Permissions-Policy header"
-    );
+        .unwrap_or_default()
+        .is_empty()
+    {
+        failures.push(format!("{label}: missing Permissions-Policy header"));
+    }
+    if headers.contains_key(header::STRICT_TRANSPORT_SECURITY) {
+        failures.push(format!(
+            "{label}: plain-HTTP API must not emit Strict-Transport-Security"
+        ));
+    }
+    failures
 }
 
-fn assert_app_csp(headers: &HeaderMap, label: &str) {
+fn assert_base_security_headers(headers: &HeaderMap, label: &str) {
+    let failures = collect_base_security_header_failures(headers, label);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+fn collect_app_csp_failures(headers: &HeaderMap, label: &str) -> Vec<String> {
+    let mut failures = Vec::new();
     let csp = headers
         .get(header::CONTENT_SECURITY_POLICY)
         .and_then(|v| v.to_str().ok())
@@ -77,15 +90,21 @@ fn assert_app_csp(headers: &HeaderMap, label: &str) {
         "frame-ancestors 'none'",
         "form-action 'self'",
     ] {
-        assert!(
-            csp.contains(directive),
-            "{label}: CSP `{csp}` is missing `{directive}`"
-        );
+        if !csp.contains(directive) {
+            failures.push(format!("{label}: CSP `{csp}` is missing `{directive}`"));
+        }
     }
-    assert!(
-        !csp.contains("sandbox"),
-        "{label}: non-download CSP `{csp}` should not sandbox the app"
-    );
+    if csp.contains("sandbox") {
+        failures.push(format!(
+            "{label}: non-download CSP `{csp}` should not sandbox the app"
+        ));
+    }
+    failures
+}
+
+fn assert_app_csp(headers: &HeaderMap, label: &str) {
+    let failures = collect_app_csp_failures(headers, label);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 fn assert_attachment_headers(headers: &HeaderMap, expected_name_part: &str, label: &str) {
@@ -202,17 +221,57 @@ async fn security_headers_on_app_page_assets_and_api_responses() {
     };
     let app = crate::app(state, dist.path());
 
+    let mut failures = Vec::new();
     for (path, expected_status) in [
         ("/", StatusCode::OK),
+        ("/controls", StatusCode::OK),
         ("/assets/app.js", StatusCode::OK),
+        ("/assets/missing.js", StatusCode::NOT_FOUND),
         ("/api/authentication", StatusCode::OK),
         ("/api/does-not-exist", StatusCode::NOT_FOUND),
+        ("/api/v1/status", StatusCode::UNAUTHORIZED),
     ] {
         let response = send(&app, Method::GET, path, None, None).await;
         assert_eq!(response.status(), expected_status, "{path}");
-        assert_base_security_headers(response.headers(), path);
-        assert_app_csp(response.headers(), path);
+        failures.extend(collect_base_security_header_failures(
+            response.headers(),
+            path,
+        ));
+        failures.extend(collect_app_csp_failures(response.headers(), path));
+        if path == "/controls" {
+            let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+            assert!(
+                String::from_utf8_lossy(&body).contains("<div id=root></div>"),
+                "/controls should serve the SPA index.html fallback"
+            );
+        }
     }
+
+    // Even when AccessPolicy is configured for an https:// public origin, the plain-HTTP API
+    // server itself does not terminate TLS and must not emit Strict-Transport-Security.
+    let https_origin_state = AppState {
+        pool: lazy_pool(),
+        evidence_store: None,
+        access: AccessPolicy::new("https://compliance.example.test", false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let https_origin_app = crate::app(https_origin_state, dist.path());
+    for (path, expected_status) in [
+        ("/", StatusCode::OK),
+        ("/api/authentication", StatusCode::OK),
+    ] {
+        let response = send(&https_origin_app, Method::GET, path, None, None).await;
+        assert_eq!(response.status(), expected_status, "https-origin {path}");
+        let label = format!("https-origin {path}");
+        failures.extend(collect_base_security_header_failures(
+            response.headers(),
+            &label,
+        ));
+        failures.extend(collect_app_csp_failures(response.headers(), &label));
+    }
+
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 
     // OAuth callback confirmation pages keep their explicit Referrer-Policy: origin and stricter CSP.
     let valid_state = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -255,6 +314,12 @@ async fn security_headers_on_app_page_assets_and_api_responses() {
     assert!(
         response.headers().contains_key(&PERMISSIONS_POLICY),
         "{path}"
+    );
+    assert!(
+        !response
+            .headers()
+            .contains_key(header::STRICT_TRANSPORT_SECURITY),
+        "{path}: plain-HTTP API must not emit Strict-Transport-Security"
     );
 }
 
@@ -300,6 +365,13 @@ async fn upload_refuses_path_like_file_names_and_download_keeps_stricter_csp() {
         "...",
         " .. ",
         ". .",
+        "report.pdf\r\n",
+        "\treport.pdf",
+        "CON",
+        "con.pdf",
+        "NUL.txt",
+        "COM1.pdf",
+        "lpt9.pdf",
     ];
     for (index, bad_name) in refused_names.iter().enumerate() {
         assert_eq!(
@@ -337,9 +409,10 @@ async fn upload_refuses_path_like_file_names_and_download_keeps_stricter_csp() {
         );
     }
 
-    // Valid upload succeeds and downloads with strict sandbox CSP + full security headers.
+    // Valid upload trims ordinary spaces and downloads with strict sandbox CSP + full security headers.
     let valid_uri = format!(
-        "/api/documents?workspaceId={workspace}&memberId=operator&requestId=clean-doc&title=Clean&classification=internal&ownerMemberId=operator&fileName=clean-report.pdf&sha256={sha256}",
+        "/api/documents?workspaceId={workspace}&memberId=operator&requestId=clean-doc&title=Clean&classification=internal&ownerMemberId=operator&fileName={}&sha256={sha256}",
+        percent_encode_query(" clean-report.pdf "),
     );
     let uploaded = app
         .clone()
@@ -356,6 +429,7 @@ async fn upload_refuses_path_like_file_names_and_download_keeps_stricter_csp() {
     assert_eq!(uploaded.status(), StatusCode::CREATED);
     let uploaded_json: Value =
         serde_json::from_slice(&to_bytes(uploaded.into_body(), 64 * 1024).await.unwrap()).unwrap();
+    assert_eq!(uploaded_json["version"]["fileName"], "clean-report.pdf");
     let doc_id = uploaded_json["document"]["id"].as_str().unwrap().to_owned();
     let download_path = format!("/api/documents/{doc_id}/versions/1/download");
 
@@ -363,8 +437,12 @@ async fn upload_refuses_path_like_file_names_and_download_keeps_stricter_csp() {
     assert_eq!(downloaded.status(), StatusCode::OK);
     assert_attachment_headers(downloaded.headers(), "clean-report.pdf", &download_path);
 
-    // Pre-existing rows with path separators have separators stripped from Content-Disposition.
-    for legacy_name in ["../outside.pdf", "..\\outside.pdf"] {
+    // Pre-existing rows with path separators or Windows reserved device names are sanitized in Content-Disposition.
+    for (legacy_name, expected_name) in [
+        ("../outside.pdf", "outside.pdf"),
+        ("..\\outside.pdf", "outside.pdf"),
+        ("CON.pdf", "download"),
+    ] {
         sqlx::query(
             "UPDATE evidence_document_versions SET file_name = $1
              WHERE workspace_id = $2 AND document_id = $3 AND version = 1",
@@ -378,7 +456,7 @@ async fn upload_refuses_path_like_file_names_and_download_keeps_stricter_csp() {
 
         let response = send(&app, Method::GET, &download_path, Some(&operator), None).await;
         assert_eq!(response.status(), StatusCode::OK, "{legacy_name}");
-        assert_attachment_headers(response.headers(), "outside.pdf", legacy_name);
+        assert_attachment_headers(response.headers(), expected_name, legacy_name);
         let disposition = response.headers()[header::CONTENT_DISPOSITION]
             .to_str()
             .unwrap();
@@ -390,6 +468,97 @@ async fn upload_refuses_path_like_file_names_and_download_keeps_stricter_csp() {
                 && !lower.contains("%5c")
                 && !disposition.contains(".."),
             "{legacy_name}: Content-Disposition still carries path traversal `{disposition}`"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn platform_migration_endpoints_refuse_dot_only_and_unsafe_file_names() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let dist = tempfile::tempdir().unwrap();
+    fs::write(dist.path().join("index.html"), "<!doctype html>").unwrap();
+
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, dist.path());
+
+    // Unauthenticated session-guarded API route returns 401 with all security headers and no HSTS.
+    let unauthenticated = send(&app, Method::GET, "/api/controls", None, None).await;
+    assert_eq!(
+        unauthenticated.status(),
+        StatusCode::UNAUTHORIZED,
+        "GET /api/controls without a session should return 401"
+    );
+    assert_base_security_headers(unauthenticated.headers(), "GET /api/controls (401)");
+    assert_app_csp(unauthenticated.headers(), "GET /api/controls (401)");
+
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator).await;
+    let refused_names = [
+        ".",
+        "..",
+        "...",
+        " .. ",
+        ". .",
+        "archive.tar.gz\r\n",
+        "CON.tar.gz",
+        "nul",
+    ];
+    for (index, bad_name) in refused_names.iter().enumerate() {
+        let (status, body) = call_json(
+            &app,
+            Method::POST,
+            "/api/migrations/uploads",
+            Some(&operator),
+            Some(json!({
+                "sourcePlatform": "drata",
+                "fileName": bad_name,
+            })),
+        )
+        .await;
+        assert_eq!(
+            (status, body),
+            (
+                StatusCode::BAD_REQUEST,
+                json!({ "error": "invalid_request" })
+            ),
+            "POST /api/migrations/uploads should refuse {bad_name:?}"
+        );
+
+        let encoded = percent_encode_query(bad_name);
+        let preview_uri =
+            format!("/api/migrations/preview?sourcePlatform=drata&fileName={encoded}");
+        let (status, body) =
+            call_json(&app, Method::POST, &preview_uri, Some(&operator), None).await;
+        assert_eq!(
+            (status, body),
+            (
+                StatusCode::BAD_REQUEST,
+                json!({ "error": "invalid_request" })
+            ),
+            "POST /api/migrations/preview should refuse {bad_name:?}"
+        );
+
+        let run_uri = format!(
+            "/api/migrations?workspaceId={workspace}&memberId=operator&requestId=mig-bad-{index}&sourcePlatform=drata&fileName={encoded}",
+        );
+        let (status, body) = call_json(&app, Method::POST, &run_uri, Some(&operator), None).await;
+        assert_eq!(
+            (status, body),
+            (
+                StatusCode::BAD_REQUEST,
+                json!({ "error": "invalid_request" })
+            ),
+            "POST /api/migrations should refuse {bad_name:?}"
         );
     }
 }
@@ -955,5 +1124,65 @@ async fn every_export_route_sets_attachment_nosniff_and_sandbox_csp() {
         resp.headers(),
         "google-directory-run.json",
         "google workspace run export",
+    );
+
+    // 11. Connector check record export
+    let scope =
+        open_compliance_google_workspace::Scope::new("C03northwind".into(), vec!["201".into()])
+            .unwrap();
+    let recorded_at = chrono::DateTime::parse_from_rfc3339("2026-11-25T09:00:00Z")
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    let observation = open_compliance_google_workspace::AccountObservation {
+        user_id: "201".into(),
+        customer_id: "C03northwind".into(),
+        super_admin: true,
+        suspended: false,
+        archived: false,
+        enrolled: true,
+        enforced: true,
+        primary_email: None,
+        name: None,
+    };
+    let result = crate::connector_contract::google::result(
+        &scope,
+        recorded_at,
+        recorded_at,
+        &[observation],
+        None,
+    );
+    let mut tx = pool.begin().await.unwrap();
+    let connector_check_id =
+        crate::connector_contract::store::record(&mut tx, &workspace, &result)
+            .await
+            .unwrap();
+    tx.commit().await.unwrap();
+
+    let resp = send(
+        &app,
+        Method::POST,
+        &format!("/api/checks/{connector_check_id}/connector-record"),
+        Some(&operator),
+        Some(json!({ "workspaceId": workspace })),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_attachment_headers(
+        resp.headers(),
+        "connector-check.json",
+        "connector check record export",
+    );
+    let digest = resp
+        .headers()
+        .get("x-content-sha256")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    assert!(
+        digest.starts_with("sha256:")
+            && digest["sha256:".len()..].len() == 64
+            && digest["sha256:".len()..]
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit()),
+        "connector check record export: unexpected X-Content-SHA256 `{digest}`"
     );
 }

@@ -13,7 +13,7 @@ use axum::{
 };
 
 /// Strict Content-Security-Policy applied to downloadable attachments and exports.
-pub const ATTACHMENT_CSP: &str = "sandbox; default-src 'none'";
+pub(crate) const ATTACHMENT_CSP: &str = "sandbox; default-src 'none'";
 
 /// Builds an attachment HTTP response with `Content-Type`, sanitized RFC 6266
 /// `Content-Disposition`, `X-Content-Type-Options: nosniff`, and
@@ -65,6 +65,21 @@ fn is_unsafe_name_char(character: char) -> bool {
         )
 }
 
+fn is_windows_reserved_name(file_name: &str) -> bool {
+    let stem = file_name.split('.').next().unwrap_or(file_name).trim_end();
+    if stem.eq_ignore_ascii_case("CON")
+        || stem.eq_ignore_ascii_case("PRN")
+        || stem.eq_ignore_ascii_case("AUX")
+        || stem.eq_ignore_ascii_case("NUL")
+    {
+        return true;
+    }
+    let bytes = stem.as_bytes();
+    bytes.len() == 4
+        && (bytes[..3].eq_ignore_ascii_case(b"COM") || bytes[..3].eq_ignore_ascii_case(b"LPT"))
+        && matches!(bytes[3], b'1'..=b'9')
+}
+
 fn sanitize_attachment_name(file_name: &str) -> String {
     let base = file_name
         .trim_end_matches(['/', '\\'])
@@ -80,6 +95,7 @@ fn sanitize_attachment_name(file_name: &str) -> String {
         || trimmed
             .chars()
             .all(|character| character == '.' || character.is_whitespace())
+        || is_windows_reserved_name(trimmed)
     {
         "download".to_owned()
     } else {
@@ -88,8 +104,9 @@ fn sanitize_attachment_name(file_name: &str) -> String {
 }
 
 /// Builds an RFC 6266 `Content-Disposition: attachment` value with path separators, control
-/// characters, and dot-only names stripped before ASCII fallback and RFC 5987 encoding.
-pub fn content_disposition(file_name: &str) -> String {
+/// characters, dot-only names, and Windows reserved device names stripped before ASCII fallback
+/// and RFC 5987 encoding.
+fn content_disposition(file_name: &str) -> String {
     let safe = sanitize_attachment_name(file_name);
     let fallback: String = safe
         .chars()
@@ -130,6 +147,13 @@ mod tests {
             assert_eq!(
                 value, "attachment; filename=\"download\"; filename*=UTF-8''download",
                 "{degenerate:?}"
+            );
+        }
+        for reserved in ["CON", "con.pdf", "../nul.txt", "COM1.pdf", "lpt9.csv"] {
+            let value = content_disposition(reserved);
+            assert_eq!(
+                value, "attachment; filename=\"download\"; filename*=UTF-8''download",
+                "{reserved:?}"
             );
         }
     }

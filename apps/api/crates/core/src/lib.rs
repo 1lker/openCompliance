@@ -22,7 +22,7 @@ pub mod request_id;
 pub mod route_guard;
 #[cfg(any(test, feature = "test-support"))]
 pub mod scratch_database;
-pub mod security_headers;
+mod security_headers;
 pub mod server_secret;
 pub mod signin_throttle;
 #[cfg(any(test, feature = "test-support"))]

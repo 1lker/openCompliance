@@ -13,12 +13,12 @@ use axum::{
 use crate::AppState;
 
 /// Header name for browser Permissions-Policy restrictions.
-pub const PERMISSIONS_POLICY_HEADER: HeaderName = HeaderName::from_static("permissions-policy");
+const PERMISSIONS_POLICY_HEADER: HeaderName = HeaderName::from_static("permissions-policy");
 
-pub const X_CONTENT_TYPE_OPTIONS: &str = "nosniff";
-pub const X_FRAME_OPTIONS: &str = "DENY";
-pub const REFERRER_POLICY: &str = "no-referrer";
-pub const PERMISSIONS_POLICY: &str = "camera=(), geolocation=(), microphone=(), payment=(), usb=()";
+const X_CONTENT_TYPE_OPTIONS: &str = "nosniff";
+const X_FRAME_OPTIONS: &str = "DENY";
+const REFERRER_POLICY: &str = "no-referrer";
+const PERMISSIONS_POLICY: &str = "camera=(), geolocation=(), microphone=(), payment=(), usb=()";
 
 /// Default Content-Security-Policy for the built single-page application and API responses:
 /// - same-origin scripts, stylesheets (with `'unsafe-inline'` for embedded SVG brand marks and
@@ -27,7 +27,7 @@ pub const PERMISSIONS_POLICY: &str = "camera=(), geolocation=(), microphone=(), 
 /// - framing, plugins, and `<base>` tags disallowed;
 /// - form submissions restricted to same origin and GitHub's App manifest endpoint (plus the
 ///   configured OIDC authorization endpoint origin when OIDC is enabled).
-pub const BASE_CSP: &str = concat!(
+const BASE_CSP: &str = concat!(
     "default-src 'none'; ",
     "script-src 'self'; ",
     "style-src 'self' 'unsafe-inline'; ",
@@ -41,12 +41,12 @@ pub const BASE_CSP: &str = concat!(
 );
 
 #[derive(Clone, Debug)]
-pub struct Policy {
+pub(crate) struct Policy {
     content_security_policy: HeaderValue,
 }
 
 impl Policy {
-    pub fn for_state(state: &AppState) -> Self {
+    pub(crate) fn for_state(state: &AppState) -> Self {
         let oidc_origin = state
             .oidc
             .as_deref()
@@ -54,7 +54,7 @@ impl Policy {
         Self::with_oidc_origin(oidc_origin)
     }
 
-    pub(crate) fn with_oidc_origin(oidc_origin: Option<&str>) -> Self {
+    fn with_oidc_origin(oidc_origin: Option<&str>) -> Self {
         let content_security_policy = match oidc_origin.filter(|origin| {
             !origin.is_empty()
                 && *origin != "null"
@@ -71,7 +71,7 @@ impl Policy {
     }
 
     /// Applies the default security headers without weakening headers already set by a handler.
-    pub fn apply(&self, mut response: Response) -> Response {
+    pub(crate) fn apply(&self, mut response: Response) -> Response {
         let headers = response.headers_mut();
         headers
             .entry(header::X_CONTENT_TYPE_OPTIONS)
