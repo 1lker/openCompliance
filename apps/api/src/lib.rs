@@ -1254,6 +1254,8 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         data_subject_requests::resume_clock,
         data_subject_requests::extend_deadline,
         data_subject_requests::update_workflow,
+        data_subject_requests::accept,
+        data_subject_requests::reassign_system_task_owner,
         data_subject_requests::record_response,
         data_subject_requests::anonymise,
         data_subject_requests::run_retention,
@@ -5531,6 +5533,21 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(
                     data_subject_requests::WORKFLOW_BODY_LIMIT,
                 )),
+        )
+        .route(
+            "/data-subject-requests/{id}/accept",
+            route_guard::post(Members(PRIVACY), data_subject_requests::accept)
+                .layer(DefaultBodyLimit::max(
+                    data_subject_requests::ACCEPT_BODY_LIMIT,
+                )),
+        )
+        .route(
+            "/data-subject-requests/{id}/systems/{scopeEntryId}/owner",
+            route_guard::post(
+                Members(PRIVACY),
+                data_subject_requests::reassign_system_task_owner,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/data-subject-requests/{id}/response",
