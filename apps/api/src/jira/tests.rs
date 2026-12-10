@@ -11,6 +11,7 @@ use axum::{
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{Duration as ChronoDuration, Utc};
+use open_compliance_connectors::test_settings::{Settings, Value as SettingValue};
 use open_compliance_core::scratch_database::ScratchDatabase;
 use open_compliance_google_workspace::portable::digest as portable_digest;
 use serde_json::{Value, json};
@@ -43,7 +44,6 @@ use crate::{
         replay_judges, replayable_rules,
         tests::{app, get, post, sign_in},
     },
-    test_settings::{Settings, Value as SettingValue},
 };
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
