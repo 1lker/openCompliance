@@ -909,3 +909,58 @@ async fn the_example_soc2_readiness_is_below_full_for_a_failed_check_and_missing
         .unwrap();
     assert_eq!(&soc2["readiness"], figure);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn signed_in_example_member_has_last_signed_in_at_in_members_directory() {
+    let (pool, _turn) = example_pool().await;
+    sqlx::query(
+        "DELETE FROM access_events
+         WHERE workspace_id = $1 AND kind IN ('signed_in', 'example_role_switched')",
+    )
+    .bind(WORKSPACE)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let app = crate::app(state(&pool, true), Path::new("unused"));
+
+    let operator_cookie = session_cookie(&switch_to(&app, None, roster::OPERATOR).await);
+    let directory =
+        json_body(send(&app, "GET", "/api/members", Some(&operator_cookie), None).await).await;
+    let member_row = |dir: &Value, id: &str| {
+        dir["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["memberId"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert!(
+        member_row(&directory, roster::OPERATOR)["lastSignedInAt"].is_string(),
+        "signed-in operator should have lastSignedInAt: {directory}"
+    );
+    assert!(
+        member_row(&directory, roster::REVIEWER)["lastSignedInAt"].is_null(),
+        "unvisited reviewer should still have null lastSignedInAt: {directory}"
+    );
+
+    let reviewer_cookie =
+        session_cookie(&switch_to(&app, Some(&operator_cookie), roster::REVIEWER).await);
+    let back_cookie =
+        session_cookie(&switch_to(&app, Some(&reviewer_cookie), roster::OPERATOR).await);
+    let after_switch =
+        json_body(send(&app, "GET", "/api/members", Some(&back_cookie), None).await).await;
+    assert!(
+        member_row(&after_switch, roster::OPERATOR)["lastSignedInAt"].is_string(),
+        "{after_switch}"
+    );
+    assert!(
+        member_row(&after_switch, roster::REVIEWER)["lastSignedInAt"].is_string(),
+        "reviewer entered via example role switch should have lastSignedInAt: {after_switch}"
+    );
+    assert!(
+        member_row(&after_switch, roster::TESTER)["lastSignedInAt"].is_null(),
+        "unvisited tester should still have null lastSignedInAt: {after_switch}"
+    );
+}

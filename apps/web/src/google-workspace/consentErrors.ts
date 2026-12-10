@@ -4,6 +4,7 @@ const returned = CONNECTOR_RETURNS["google-workspace"];
 
 /** Why a consent that came back from Google was not completed, by the reason the server names. */
 const CONSENT_ERRORS: Record<string, string> = {
+  google_consent_cancelled: "Google Workspace approval cancelled",
   invalid_google_consent: "Google Workspace approval expired. Connect again",
   google_exchange_failed: "Google did not finish the connection. Connect again",
   google_disconnected: "Google Workspace was disconnected before approval finished",
