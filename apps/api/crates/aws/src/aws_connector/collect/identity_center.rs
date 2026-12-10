@@ -1898,7 +1898,7 @@ pub(crate) fn leavers_deactivated(
         still_active,
     })
     .expect("JudgedIdentityCenterLeavers serializes");
-    let judged_bytes = serde_json::to_vec(&judged).map_or(0, Vec::len);
+    let judged_bytes = serde_json::to_vec(&judged).map_or(0, |bytes| bytes.len());
     push_conflict_facts(
         &mut evaluation.facts,
         &recorded.roster.conflicts,
