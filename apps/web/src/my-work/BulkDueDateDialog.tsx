@@ -1,6 +1,5 @@
-import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type RefObject } from "react";
 import { isControlDate } from "../controls/transport";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { REGISTER_PAGE_SIZE, TEXT_MAX } from "../shared/limits";
@@ -21,29 +20,36 @@ function itemCount(count: number): string {
 export default function BulkDueDateDialog({
   items,
   totalSelectedCount,
+  asOf,
   busy,
   error,
+  returnFocusFallbackRef,
   onCancel,
   onConfirm,
 }: {
   items: readonly WorkItem[];
   totalSelectedCount: number;
+  asOf: string;
   busy: boolean;
   error: string;
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onCancel: () => void;
   onConfirm: (input: { dueOn: string; reason: string }) => void;
 }) {
-  const [today] = useState(() => new Date().toISOString().slice(0, 10));
   const [dueOn, setDueOn] = useState<DateValue>();
   const [reason, setReason] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [validationTick, setValidationTick] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
 
+  const serverToday =
+    typeof asOf === "string" && isControlDate(asOf.slice(0, 10))
+      ? asOf.slice(0, 10)
+      : null;
   const trimmed = trimProgramText(reason);
   const dueError = !isControlDate(dueOn)
     ? "Enter a valid UTC due date."
-    : dueOn < today
+    : serverToday !== null && dueOn < serverToday
       ? "Choose today or a later UTC date."
       : "";
   const reasonError = !trimmed || trimmed.includes("\0")
@@ -77,9 +83,6 @@ export default function BulkDueDateDialog({
     : items.length === 1
       ? items[0]!.title
       : `${itemCount(items.length)} selected`;
-  const description = items.length === 1
-    ? "Choose today or a later UTC date for this item."
-    : `Choose today or a later UTC date for ${itemCount(items.length)}. Items already set to this date or no longer movable are skipped.`;
 
   return (
     <FormDialog
@@ -94,10 +97,11 @@ export default function BulkDueDateDialog({
       disabledReason={disabledReason}
       error={error || undefined}
       formRef={formRef}
+      returnFocusFallbackRef={returnFocusFallbackRef}
     >
-      <Text color="secondary">{description}</Text>
       <DateField
         label="New due date (UTC)"
+        description="Today or later."
         value={dueOn}
         onChange={setDueOn}
         isDisabled={busy}

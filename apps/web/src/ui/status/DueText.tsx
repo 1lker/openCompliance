@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { DateText } from "../DateText";
 import { formatLateness } from "../format";
 import { formOf, StatusMark, UNKNOWN_STATUS, type StatusTextSize } from "./StatusMark";
-import "./dueText.css";
+import "../ui.css";
 
 /** The server computes the state against its clock; the web only renders it. */
 export type TimeState =
@@ -42,10 +42,10 @@ const TIME_FORMS: Record<Exclude<TimeState, "none">, TimeForm> = {
 
 function DueParts({ parts }: { parts: readonly ReactNode[] }) {
   return (
-    <span className="oc-due-parts">
+    <span className="oc-facts-line">
       {parts.map((part, index) => (
-        <span key={index} className={index === 0 ? "oc-due-part-first" : "oc-due-part"}>
-          {index > 0 && <span className="oc-due-sep" aria-hidden="true">{" · "}</span>}
+        <span key={index} className="oc-fact">
+          {index > 0 && <span className="oc-fact-mark" aria-hidden="true">{" · "}</span>}
           {part}
         </span>
       ))}

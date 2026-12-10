@@ -1,7 +1,6 @@
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
-import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { ASSIGNABLE_ROLES, type AssignableRole } from "../controls/evidenceRequestRoles";
@@ -32,6 +31,7 @@ export default function BulkAssignOwnerDialog({
   totalSelectedCount,
   busy,
   error,
+  returnFocusFallbackRef,
   onCancel,
   onConfirm,
   onAuthFailure,
@@ -41,6 +41,7 @@ export default function BulkAssignOwnerDialog({
   totalSelectedCount: number;
   busy: boolean;
   error: string;
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onCancel: () => void;
   onConfirm: (input: { ownerMemberId: string; reason?: string }) => void;
   onAuthFailure: (error?: ApiError) => void;
@@ -104,9 +105,6 @@ export default function BulkAssignOwnerDialog({
     : items.length === 1
       ? items[0]!.title
       : `${itemCount(items.length)} selected`;
-  const description = items.length === 1
-    ? "Choose a new owner for this item. If they already own it, it stays unchanged."
-    : `Choose a new owner for ${itemCount(items.length)}. Items already owned by this member or no longer open are skipped.`;
 
   return (
     <FormDialog
@@ -121,8 +119,8 @@ export default function BulkAssignOwnerDialog({
       disabledReason={disabledReason}
       error={error || undefined}
       formRef={formRef}
+      returnFocusFallbackRef={returnFocusFallbackRef}
     >
-      <Text color="secondary">{description}</Text>
       {allEvidenceRequests && (
         <RadioList
           label="Assign to"
