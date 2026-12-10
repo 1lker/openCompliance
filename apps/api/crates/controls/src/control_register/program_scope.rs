@@ -101,6 +101,8 @@ pub(crate) enum ScopeFilter {
     Active,
     /// Entries with no in-scope day from today on.
     Retired,
+    /// Every entry in the workspace, active or retired.
+    All,
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -276,7 +278,7 @@ pub struct ScopeEntryPage {
     get, path = "/api/program/scope", operation_id = "listProgramScope",
     params(ScopeQuery),
     responses(
-        (status = 200, description = "Up to 30 active or retired scope entries, or entries in scope during a period, in the active operator workspace, newest first", body = ScopeEntryPage),
+        (status = 200, description = "Up to 30 active, retired or all scope entries, or entries in scope during a period, in the active operator workspace, newest first", body = ScopeEntryPage),
         (status = 400, description = "Invalid page cursor, status filter, period, search or kind", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Program scope unavailable for this role", body = ApiError),
@@ -309,13 +311,19 @@ pub async fn list(
         .map(str::trim)
         .filter(|value| !value.is_empty());
     let kinds = query.kind.as_deref().map(parse_kind_filter).transpose()?;
-    let retired = matches!(query.status, Some(ScopeFilter::Retired));
+    let retired = match query.status.unwrap_or_default() {
+        ScopeFilter::Active => Some(false),
+        ScopeFilter::Retired => Some(true),
+        ScopeFilter::All => None,
+    };
     let mut entries = sqlx::query_as::<_, ScopeRegisterEntry>(&format!(
         "SELECT {REGISTER_FIELDS} FROM program_scope_current_entries entry {LATEST_PERIOD}
          WHERE entry.workspace_id=$1 AND ($2::bigint IS NULL OR entry.id < $2)
-           AND CASE WHEN $5::date IS NULL
+           AND CASE WHEN $5::date IS NOT NULL
+                    THEN program_scope_entry_in_scope(entry.workspace_id, entry.id, $5, $6::date - 1)
+                    WHEN $4::boolean IS NOT NULL
                     THEN program_scope_entry_in_scope(entry.workspace_id, entry.id, program_scope_today(), 'infinity') <> $4
-                    ELSE program_scope_entry_in_scope(entry.workspace_id, entry.id, $5, $6::date - 1) END
+                    ELSE TRUE END
            AND ($7::text IS NULL
                 OR strpos(lower(entry.name), lower($7)) > 0
                 OR strpos(lower(entry.description), lower($7)) > 0)
