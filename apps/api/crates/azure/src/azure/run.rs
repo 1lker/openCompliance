@@ -161,7 +161,7 @@ async fn collect_with(
         ));
         if let Some(lease) = lease {
             match schedule::renew_lease(lease.pool, &config.workspace, lease.claim).await? {
-                Renewal::Renewed => {}
+                Renewal::Renewed => fetch.renew_deadline(),
                 Renewal::Closed => return Err(RunError::Closed),
                 Renewal::Disconnected => break,
             }
