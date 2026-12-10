@@ -347,9 +347,11 @@ function WorkspaceApp({
 }
 
 /**
- * Mounts one stable `<LayerProvider>` inside `<NavigationRoot>` so internal links inside portaled
- * Astryx drawers, dialogs, peeks, and toasts bubble through the workspace SPA navigation handler
- * (preserving cross-area arrival back links instead of triggering a full page reload).
+ * Mounts one stable `<LayerProvider>` inside `<NavigationRoot>` and attaches a native bubble-phase
+ * `document` click listener while the workspace shell is active. Astryx layers (`Drawer`, `Dialog`,
+ * `MobileNav`, `ToastViewport`) stop React-tree click bubbling via `layerClickBoundary()` without
+ * calling native `stopPropagation()`, so internal links inside portaled peeks/drawers/toasts still
+ * reach `document` after React handlers run, preserving SPA navigation and `ocArrivalOrigin`.
  */
 function WorkspaceNavigationLayer({
   appearanceMenu,
@@ -359,8 +361,19 @@ function WorkspaceNavigationLayer({
   const { access, protectedView, sessionResolved, state, navigate } = useWorkspaceRoute();
   const isEntryPending = (!sessionResolved || (protectedView && state.kind === "loading")) && !access;
   const isSignIn = !isEntryPending && protectedView && state.kind === "sign_in";
+  const navigationActive = !isEntryPending && !isSignIn;
+
+  useEffect(() => {
+    if (!navigationActive) return;
+    const handleDocumentClick = (event: globalThis.MouseEvent) => {
+      navigate(event);
+    };
+    document.addEventListener("click", handleDocumentClick);
+    return () => document.removeEventListener("click", handleDocumentClick);
+  }, [navigate, navigationActive]);
+
   return (
-    <NavigationRoot onClick={isEntryPending || isSignIn ? undefined : navigate}>
+    <NavigationRoot onClick={navigationActive ? navigate : undefined}>
       <LayerProvider>
         <WorkspaceApp appearanceMenu={appearanceMenu} />
       </LayerProvider>

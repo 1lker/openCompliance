@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
 import type { Check, CheckCursor, CheckSummary, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404 } from "../AuditorReview";
 import { hrefForViewSearch, isProcessingActivityRecordPath, viewForPath, viewSearchForLocation } from "../routes/paths";
@@ -220,8 +220,10 @@ export function accessFailure(error: unknown): WorkspaceState {
   return { kind: "error" };
 }
 
+export type NavigationClickEvent = ReactMouseEvent | globalThis.MouseEvent;
+
 export function resolveInternalNavigationTarget(
-  event: MouseEvent,
+  event: NavigationClickEvent,
   origin: string,
 ): { href: string; search: string; link: HTMLAnchorElement } | null {
   if (

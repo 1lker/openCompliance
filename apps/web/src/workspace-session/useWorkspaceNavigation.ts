@@ -1,5 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { CheckSummary, WorkspaceAccess } from "../api";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { openCheckSearch } from "../evidence/route";
@@ -35,6 +35,7 @@ import {
   isSessionView,
   parseView,
   resolveInternalNavigationTarget,
+  type NavigationClickEvent,
 } from "./selectors";
 import type { WorkspaceView } from "./types";
 
@@ -572,7 +573,7 @@ export function useWorkspaceNavigation(
     [applyPendingArrival, router, stampPendingPeekOrigin],
   );
 
-  const navigate = useCallback((event: MouseEvent) => {
+  const navigate = useCallback((event: NavigationClickEvent) => {
     const target = resolveInternalNavigationTarget(event, window.location.origin);
     if (!target) return;
     event.preventDefault();
@@ -645,7 +646,7 @@ export function useWorkspaceNavigation(
     return {
       label: arrivalOrigin.label,
       href: arrivalOrigin.href,
-      onNavigateBack: (event: MouseEvent) => {
+      onNavigateBack: (event: ReactMouseEvent) => {
         if (
           event.defaultPrevented
           || event.button !== 0
