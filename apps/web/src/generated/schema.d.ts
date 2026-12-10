@@ -41835,6 +41835,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description No Google Workspace connector on this server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     completeGoogleWorkspaceConsent: {

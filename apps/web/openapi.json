@@ -14624,6 +14624,9 @@
           },
           "303": {
             "description": "The consent was cancelled or its answer is invalid; back to the Google Workspace screen, which names the reason in the consentError search parameter"
+          },
+          "404": {
+            "description": "No Google Workspace connector on this server"
           }
         },
         "x-required-capability": "public"
