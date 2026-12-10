@@ -3459,7 +3459,7 @@ async fn mfa_audit_events_errors_yield_insufficient_evidence_never_pass_or_na() 
 async fn users_listing_rejects_internal_whitespace_and_control_characters() {
     let fake = FakeOnePassword::start().await;
     let client = OnePassword::new(fake.origin.clone()).unwrap();
-    let secret = ClientSecret::from_bytes(CLIENT_SECRET.as_bytes()).unwrap();
+    let secret = ClientSecret::new(CLIENT_SECRET).unwrap();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     let token = client.token(CLIENT_ID, &secret, deadline).await.unwrap();
 
