@@ -43,14 +43,13 @@ use super::{
         IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup,
         IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceDetails,
         IdentityCenterManagedPolicy, IdentityCenterPermissionSet, IdentityCenterUser, InlinePolicy,
-        InspectorAccountStatus,
-        InspectorConfiguration, InspectorCoveredResource, InspectorFinding, LogEventsPage,
-        LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents, NetworkInterface, Page,
-        PasswordPolicy, PolicyRead, PolicyResource, Principal, ProtectedResource,
-        PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster, ReplicationGroup,
-        RestoreJob, S3Bucket, S3ObjectLockRead, SecurityGroupRule, SecurityHubControlStatus,
-        SecurityHubRuntimeFinding, Snapshots, Source, SsmAssociation, SsmComplianceItem,
-        StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
+        InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
+        LogEventsPage, LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents,
+        NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
+        ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster,
+        ReplicationGroup, RestoreJob, S3Bucket, S3ObjectLockRead, SecurityGroupRule,
+        SecurityHubControlStatus, SecurityHubRuntimeFinding, Snapshots, Source, SsmAssociation,
+        SsmComplianceItem, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
     },
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
@@ -314,11 +313,8 @@ impl Session {
         let Some(probe) = identity_center::IdentityCenterProbe::of(action) else {
             return Some(CallError::Unavailable);
         };
-        let target = identity_center::probe_target_for_region(
-            region,
-            instance_arn,
-            identity_store_id,
-        );
+        let target =
+            identity_center::probe_target_for_region(region, instance_arn, identity_store_id);
         identity_center::probe_for_target(self, probe, &target)
             .await
             .err()
