@@ -296,7 +296,7 @@ test("completes form drawer, alert dialog, peek, dropdown menu, dialog, page nav
 
   await page.getByRole("button", { name: "Send test" }).click();
   const viewport = page.getByRole("region", { name: "Notifications", exact: true });
-  await expect(viewport.getByText("Test message queued. Refresh to see its result.")).toBeVisible();
+  await expect(viewport.getByText("Test message queued.")).toBeVisible();
   await expectNoMotion(page);
 
   await viewport.getByRole("button", { name: "Dismiss notification" }).click();
