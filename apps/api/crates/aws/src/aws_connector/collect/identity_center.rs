@@ -231,7 +231,10 @@ fn region_replication_non_active_status(
         .map(str::to_owned)
 }
 
-fn instance_primary_region<'a>(instance: &'a IdentityCenterInstance, current_region: &'a str) -> &'a str {
+fn instance_primary_region<'a>(
+    instance: &'a IdentityCenterInstance,
+    current_region: &'a str,
+) -> &'a str {
     instance
         .primary_region
         .as_deref()

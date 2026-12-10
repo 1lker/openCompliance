@@ -7485,7 +7485,10 @@ async fn aws_verify_identity_center_targets_primary_region_handles_account_insta
     struct IdcVerifyProbe {
         home: &'static str,
         list_result: Result<Vec<IdentityCenterInstance>, CallError>,
-        describe_results: BTreeMap<(String, String), Result<IdentityCenterInstanceDetails, CallError>>,
+        describe_results: BTreeMap<
+            (String, String),
+            Result<IdentityCenterInstanceDetails, CallError>,
+        >,
         action_results: BTreeMap<(String, String), Option<CallError>>,
         described_calls: Mutex<Vec<(String, String)>>,
         action_calls: Mutex<Vec<(String, String, String, String)>>,
