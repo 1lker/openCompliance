@@ -1,10 +1,11 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 
 const activityPath = /\/api\/workspace\/activity(?:\?|$)/;
 const exportPath = /\/api\/workspace\/activity\/export(?:\?|$)/;
+const fillOf = (button: Locator) => button.evaluate((element) => getComputedStyle(element).backgroundColor);
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const priya = person(operator.memberId, "Priya Shah");
 const omar = person("omar-haddad", "Omar Haddad");
@@ -369,8 +370,12 @@ test("exports the currently filtered activity range as CSV or JSON and shows a d
   await expect(dialog).toContainText("1 Dec 2026 to 7 Dec 2026 (UTC)");
   await expect(dialog).not.toContainText("2026-12-01");
 
+  const downloadCsvButton = dialog.getByRole("button", { name: "Download CSV", exact: true });
+  const primaryFill = await fillOf(downloadCsvButton);
+  await expect(dialog.getByRole("button", { name: "Done", exact: true })).toHaveCount(0);
+
   // 422 and 500 failures render an error alert with a working Retry button.
-  await dialog.getByRole("button", { name: "Download CSV", exact: true }).click();
+  await downloadCsvButton.click();
   const errorAlert = dialog.getByRole("alert");
   await expect(errorAlert).toBeVisible();
   const retryButton = dialog.getByRole("button", { name: "Retry", exact: true });
@@ -393,9 +398,15 @@ test("exports the currently filtered activity range as CSV or JSON and shows a d
   await expect(receiptRegion).toContainText("workspace-activity.csv");
   await expect(receiptRegion).toContainText(`${csvBody.length} B`);
   await expect(receiptRegion.locator("time[datetime]")).toBeVisible();
-  await expect(receiptRegion.getByRole("button", { name: "Copy export digest" })).toBeVisible();
-  await expect(receiptRegion).toContainText("sha256sum");
-  await expect(receiptRegion).toContainText("shasum -a 256");
+  await expect(receiptRegion.getByRole("button", { name: "Copy SHA-256 fingerprint" })).toBeVisible();
+
+  // Once the file has downloaded, Done becomes the primary action while Download CSV stays offered.
+  await expect(downloadCsvButton).toBeVisible();
+  await expect(downloadCsvButton).toBeEnabled();
+  await expect.poll(() => fillOf(downloadCsvButton)).not.toBe(primaryFill);
+  const doneButton = dialog.getByRole("button", { name: "Done", exact: true });
+  await expect(doneButton).toBeVisible();
+  await expect.poll(() => fillOf(doneButton)).toBe(primaryFill);
 
   expect(exportRequests[2]!.searchParams.get("format")).toBe("csv");
   expect(exportRequests[2]!.searchParams.get("recordType")).toBe("control");
@@ -404,13 +415,19 @@ test("exports the currently filtered activity range as CSV or JSON and shows a d
   expect(exportRequests[2]!.searchParams.get("to")).toBe("2026-12-07");
 
   await dialog.getByRole("radio", { name: "JSON", exact: true }).click();
+  const downloadJsonButton = dialog.getByRole("button", { name: "Download JSON", exact: true });
   const jsonDownloadPromise = page.waitForEvent("download");
-  await dialog.getByRole("button", { name: "Download JSON", exact: true }).click();
+  await downloadJsonButton.click();
   const jsonDownload = await jsonDownloadPromise;
   expect(jsonDownload.suggestedFilename()).toBe("workspace-activity.json");
   await expect(receiptRegion).toContainText("workspace-activity.json");
-  await expect(receiptRegion.getByRole("button", { name: "Copy export digest" })).toBeVisible();
+  await expect(receiptRegion.getByRole("button", { name: "Copy SHA-256 fingerprint" })).toBeVisible();
+  await expect.poll(() => fillOf(doneButton)).toBe(primaryFill);
+  await expect.poll(() => fillOf(downloadJsonButton)).not.toBe(primaryFill);
   expect(exportRequests[3]!.searchParams.get("format")).toBe("json");
+
+  await doneButton.click();
+  await expect(dialog).toHaveCount(0);
 });
 
 test("every newly labelled event kind on main renders a plain label instead of generic copy", async ({ page }) => {
