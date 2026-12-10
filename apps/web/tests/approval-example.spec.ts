@@ -44,12 +44,12 @@ test("reads the bundled synthetic approval outcomes and exact evidence", { tag: 
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
     const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByText("Operator", { exact: true })).toBeVisible();
+    await expect(drawer.getByText("Administrator, Compliance manager", { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(drawer).toBeHidden();
   } else {
     const identityNav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await expect(identityNav.getByText("Operator", { exact: true })).toBeVisible();
+    await expect(identityNav.getByText("Administrator, Compliance manager", { exact: true })).toBeVisible();
   }
 
   const table = page.getByRole("table", { name: "Checks", exact: true });

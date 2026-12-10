@@ -71,16 +71,18 @@ export default function ControlPeek({
   const canRequest = canEdit;
 
   const footer = control ? (
-    <OriginScope origin={originLabel}>
-      <Button
-        label="Open full record"
-        variant={onEdit ? "secondary" : "primary"}
-        href={controlRecordHref(control.id, { from, revision })}
-      />
+    <>
+      <OriginScope origin={originLabel}>
+        <Button
+          label="Open full record"
+          variant={canEdit && onEdit ? "secondary" : "primary"}
+          href={controlRecordHref(control.id, { from, revision })}
+        />
+      </OriginScope>
       {canEdit && onEdit && (
         <Button label="Edit control" variant="primary" onClick={() => onEdit(control)} />
       )}
-    </OriginScope>
+    </>
   ) : undefined;
 
   return (

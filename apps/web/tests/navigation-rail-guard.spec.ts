@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import {
+  activeRailKey,
   pinnedFooterItem,
   resolvePinnedSettingsItem,
   resolveWorkflowNavGroups,
@@ -204,6 +205,8 @@ test("workflowNavGroups and pinnedFooterItem match the canonical IAN-601 navigat
   expect(allKeys).not.toContain("setup-check");
   expect(allKeys).not.toContain("iso27001-isms");
   expect(allKeys).not.toContain("applicability-statements");
+  expect(allKeys).not.toContain("snyk");
+  expect(activeRailKey("snyk")).toBe("connectors");
 });
 
 test("role and capability subsets preserve exact group order and never expose dead Privacy or Settings links", () => {
