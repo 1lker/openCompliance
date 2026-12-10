@@ -41,8 +41,8 @@ function isScrollableElement(element: HTMLElement): boolean {
 }
 
 /**
- * Keeps an overlay's scrolling body reachable by keyboard (`tabindex="0"`) whenever its content
- * overflows without any visible focusable descendant (WCAG 2.1.1 / axe `scrollable-region-focusable`).
+ * Keeps a scrolling region reachable by keyboard (`tabindex="0"`) whenever its content overflows
+ * without any visible focusable descendant (WCAG 2.1.1 / axe `scrollable-region-focusable`).
  */
 export function useFocusableScrollRegion(isActive: boolean): {
   setScrollEl: (el: HTMLDivElement | null) => void;
