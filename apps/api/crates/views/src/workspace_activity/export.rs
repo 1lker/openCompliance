@@ -372,11 +372,21 @@ fn csv_person_name<'a>(id: &str, display_name: &'a str) -> &'a str {
     }
 }
 
+/// The action an event records, as Activity and Home name it: a member's first sign-in to the
+/// example workspace is an `example_role_switched` event with no previous member, and it reads
+/// "Signed in" (`actionLabel` in `apps/web/src/activity/eventLabels.ts`).
+fn event_action(event: &ActivityEvent) -> &'static str {
+    if event.kind == "example_role_switched" && event.previous_member_id.is_none() {
+        return event_label("signed_in");
+    }
+    event_label(&event.kind)
+}
+
 fn write_csv_event(out: &mut impl Write, event: &ActivityEvent) -> io::Result<()> {
     let recorded_at = event
         .recorded_at
         .to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true);
-    let action = event_label(&event.kind);
+    let action = event_action(event);
     let (actor_id, raw_actor_name) = match (&event.actor_member_id, &event.actor) {
         (Some(id), Some(person)) => (id.as_str(), person.display_name.as_str()),
         (Some(id), None) => (id.as_str(), ""),
@@ -1063,6 +1073,34 @@ mod tests {
         assert_eq!(row3[5], "Retention scheduler");
         assert_eq!(row3[6], SYSTEM_RETENTION_ACTOR);
         assert_eq!(row3[7], "Retention scheduler");
+    }
+
+    #[test]
+    fn csv_export_labels_a_first_example_sign_in_as_signed_in_and_keeps_role_switches() {
+        let filters = ParsedActivityFilters::parse(RawActivityFilterParams::default()).unwrap();
+        let first_sign_in = sample_event("31", "example_role_switched", "priya", "Priya Shah");
+        let mut role_switch = sample_event("32", "example_role_switched", "daniel", "Daniel Ortiz");
+        role_switch.previous_member_id = Some("priya".to_owned());
+
+        let rendered = render_export_with_limit(
+            "ws-1",
+            ActivityExportFormat::Csv,
+            &filters,
+            &[first_sign_in, role_switch],
+            64 * 1024,
+        )
+        .unwrap();
+        let csv = String::from_utf8(rendered.bytes).unwrap();
+        let rows: Vec<Vec<&str>> = csv
+            .lines()
+            .skip(1)
+            .map(|line| line.split(',').collect())
+            .collect();
+        assert_eq!(rows.len(), 2, "{csv}");
+        assert_eq!(rows[0][2], "example_role_switched", "{csv}");
+        assert_eq!(rows[0][3], "Signed in", "{csv}");
+        assert_eq!(rows[1][2], "example_role_switched", "{csv}");
+        assert_eq!(rows[1][3], "Example role switched", "{csv}");
     }
 
     #[test]
