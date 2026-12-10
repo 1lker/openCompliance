@@ -111,6 +111,18 @@ function SummaryFacts({ summary }: { summary: IncidentRegisterSummary }) {
   );
 }
 
+/** Exercise-mode summary strip showing exercise counters only, never real-incident totals. */
+function ExerciseSummaryFacts({ summary }: { summary: IncidentRegisterSummary }) {
+  return (
+    <Facts
+      placement="page"
+      items={[
+        { label: "Exercises", value: <Text hasTabularNumbers>{summary.exerciseCount}</Text> },
+      ]}
+    />
+  );
+}
+
 export default function IncidentsRegister({
   access,
   search,
@@ -416,12 +428,22 @@ export default function IncidentsRegister({
     },
   ];
 
-  const noun = route.mode === "exercises" ? "exercises" : "incidents";
+  const isExercises = route.mode === "exercises";
+  const noun = isExercises ? "exercises" : "incidents";
   const currentPageNumber = route.before ? Math.max(cursorTrail.cursors.length, 1) + 1 : 1;
   const countText = page
     ? `Showing ${incidents.length} of ${page.total} ${noun} · newest first`
     : undefined;
   const filtered = hasActiveIncidentFilters(route);
+  const modeTotal = page
+    ? (isExercises ? page.summary.exerciseCount : page.summary.totalIncidents)
+    : 0;
+  const hasAnyRecords = Boolean(page && (page.summary.totalIncidents > 0 || page.summary.exerciseCount > 0));
+  const isEmptyMode = Boolean(page && !filtered && route.before === null && modeTotal === 0 && incidents.length === 0);
+  const showFilters = Boolean(page && (filtered || route.before !== null || modeTotal > 0 || incidents.length > 0));
+  const showModeToggle = Boolean(page && (hasAnyRecords || isExercises || filtered));
+  const showCounters = Boolean(page && modeTotal > 0);
+  const searchLabel = isExercises ? "Search exercises" : "Search incidents";
 
   const kindOptions = INCIDENT_KINDS.map((value) => ({ value, label: INCIDENT_KIND_LABELS[value] }));
   const severityOptions = INCIDENT_SEVERITIES.map((value) => ({
@@ -603,7 +625,7 @@ export default function IncidentsRegister({
       primaryAction={canManage ? (
         <Button
           id="record-incident"
-          label="Record incident"
+          label={isExercises ? "Record exercise" : "Record incident"}
           variant="primary"
           onClick={() => setDrawer({ kind: "create" })}
         />
@@ -620,158 +642,171 @@ export default function IncidentsRegister({
           ]}
         />
       ) : undefined}
-      facts={page ? <SummaryFacts summary={page.summary} /> : undefined}
+      facts={showCounters && page
+        ? (isExercises ? <ExerciseSummaryFacts summary={page.summary} /> : <SummaryFacts summary={page.summary} />)
+        : undefined}
       overlays={overlays}
     >
-      <Region
-        title={route.mode === "exercises" ? "Exercises" : "Recorded incidents"}
-        meta={countText}
-        description={route.mode === "exercises"
-          ? "Drills and tabletop exercises. Exercise records stay out of real incident totals."
-          : undefined}
-      >
-        <ContentStack>
-          <FilterBar label="Filter incidents">
-            <SegmentedControl
-              label="Record mode"
-              value={route.mode}
-              onChange={(value) => updateFilters({ mode: value === "exercises" ? "exercises" : "incidents", peekId: null })}
-            >
-              <SegmentedControlItem value="incidents" label="Incidents" />
-              <SegmentedControlItem
-                value="exercises"
-                label={page ? `Exercises (${page.summary.exerciseCount})` : "Exercises"}
-              />
-            </SegmentedControl>
-            <TextInput
-              label="Search incidents"
-              isLabelHidden
-              placeholder="Search incidents"
-              type="search"
-              startIcon="search"
-              hasClear
-              value={route.search}
-              onChange={(value) => updateFilters({ search: value })}
-            />
-            <MultiSelector
-              label="Kind"
-              isLabelHidden
-              placeholder="Any kind"
-              hasClear
-              value={route.kinds}
-              options={kindOptions}
-              onChange={(values) => updateFilters({ kinds: values as IncidentKind[] })}
-            />
-            <MultiSelector
-              label="Severity"
-              isLabelHidden
-              placeholder="Any severity"
-              hasClear
-              value={route.severities}
-              options={severityOptions}
-              onChange={(values) => updateFilters({ severities: values as IncidentSeverity[] })}
-            />
-            <MultiSelector
-              label="Status"
-              isLabelHidden
-              placeholder="Any status"
-              hasClear
-              value={route.states}
-              options={stateOptions}
-              onChange={(values) => updateFilters({ states: values as IncidentState[] })}
-            />
-          </FilterBar>
+      {isEmptyMode && !showModeToggle && !list.isError ? (
+        <EmptyState
+          headingLevel={2}
+          title="No incidents recorded yet"
+          description={canManage
+            ? "Record a security incident or personal data breach to track its timeline and deadlines."
+            : "Incidents shared through your audit engagements appear here."}
+        />
+      ) : (
+        <Region
+          title={isExercises ? "Exercises" : "Recorded incidents"}
+          meta={showFilters ? countText : undefined}
+          description={isExercises
+            ? "Drills and tabletop exercises. Exercise records stay out of real incident totals."
+            : undefined}
+        >
+          <ContentStack>
+            {(showModeToggle || showFilters) && (
+              <FilterBar label={showFilters ? (isExercises ? "Filter exercises" : "Filter incidents") : undefined}>
+                {showModeToggle && (
+                  <SegmentedControl
+                    label="Record mode"
+                    value={route.mode}
+                    onChange={(value) => updateFilters({ mode: value === "exercises" ? "exercises" : "incidents", peekId: null })}
+                  >
+                    <SegmentedControlItem value="incidents" label="Incidents" />
+                    <SegmentedControlItem
+                      value="exercises"
+                      label={page ? `Exercises (${page.summary.exerciseCount})` : "Exercises"}
+                    />
+                  </SegmentedControl>
+                )}
+                {showFilters && (
+                  <>
+                    <TextInput
+                      label={searchLabel}
+                      isLabelHidden
+                      placeholder={searchLabel}
+                      type="search"
+                      startIcon="search"
+                      hasClear
+                      value={route.search}
+                      onChange={(value) => updateFilters({ search: value })}
+                    />
+                    <MultiSelector
+                      label="Kind"
+                      isLabelHidden
+                      placeholder="Any kind"
+                      hasClear
+                      value={route.kinds}
+                      options={kindOptions}
+                      onChange={(values) => updateFilters({ kinds: values as IncidentKind[] })}
+                    />
+                    <MultiSelector
+                      label="Severity"
+                      isLabelHidden
+                      placeholder="Any severity"
+                      hasClear
+                      value={route.severities}
+                      options={severityOptions}
+                      onChange={(values) => updateFilters({ severities: values as IncidentSeverity[] })}
+                    />
+                    <MultiSelector
+                      label="Status"
+                      isLabelHidden
+                      placeholder="Any status"
+                      hasClear
+                      value={route.states}
+                      options={stateOptions}
+                      onChange={(values) => updateFilters({ states: values as IncidentState[] })}
+                    />
+                  </>
+                )}
+              </FilterBar>
+            )}
 
-          {list.isError && (
-            page ? (
-              <PageFailure
-                kind="refresh"
-                announcement="alert"
-                title="Incidents could not be refreshed."
-                description={list.loadedAt ? undefined : "Showing the last loaded list."}
-                loadedAt={list.loadedAt || undefined}
-                onRetry={list.retry}
-              />
-            ) : (
-              <PageFailure
-                kind="load"
-                title="Incidents could not be loaded."
-                onRetry={list.retry}
-              />
-            )
-          )}
+            {list.isError && (
+              page ? (
+                <PageFailure
+                  kind="refresh"
+                  announcement="alert"
+                  title="Incidents could not be refreshed."
+                  description={list.loadedAt ? undefined : "Showing the last loaded list."}
+                  loadedAt={list.loadedAt || undefined}
+                  onRetry={list.retry}
+                />
+              ) : (
+                <PageFailure
+                  kind="load"
+                  title="Incidents could not be loaded."
+                  onRetry={list.retry}
+                />
+              )
+            )}
 
-          {!page && list.isLoading ? (
-            <RegionSkeleton label="Loading incidents" rows={5} />
-          ) : page && incidents.length > 0 ? (
-            <RegisterTable
-              kind="records"
-              aria-label={route.mode === "exercises" ? "Exercises" : "Incidents"}
-              aria-busy={list.isFetching}
-              data={incidents}
-              idKey="id"
-              columns={desktopColumns}
-              narrowColumns={narrowColumns}
-              verticalAlign="middle"
-              recentlySavedRowId={recentlySavedRowId}
-              onRecentlySavedEnd={clearSaved}
-              pagination={(route.before !== null || page.nextBefore !== null) ? (
-                <Pagination
-                  variant="none"
-                  label="Incident pages"
-                  page={currentPageNumber}
-                  hasMore={page.nextBefore !== null}
-                  isDisabled={list.isFetching}
-                  onChange={goToPage}
-                  getPageHref={pageHrefFor}
-                />
-              ) : undefined}
-            />
-          ) : page && route.before !== null && page.total > 0 ? (
-            <EmptyState
-              isCompact
-              headingLevel={3}
-              title={`No ${noun} on this page`}
-              description="The list changed since this page was opened."
-              actions={
-                <Button
-                  label="Go to the first page"
-                  variant="secondary"
-                  onClick={() => updateRoute({ before: null }, { replace: true })}
-                />
-              }
-            />
-          ) : page && filtered ? (
-            <EmptyState
-              isCompact
-              headingLevel={3}
-              title={`No ${noun} match`}
-              description="Change or clear the filters to see more records."
-              actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
-            />
-          ) : page && (
-            <EmptyState
-              isCompact
-              headingLevel={3}
-              title={route.mode === "exercises" ? "No exercises recorded yet" : "No incidents recorded yet"}
-              description={route.mode === "exercises"
-                ? (canManage
-                  ? "Record an incident response drill as an exercise; drills never mix into real incident totals."
-                  : "Exercises shared through your audit engagements appear here.")
-                : (canManage
-                  ? "Record a security incident or personal data breach to track its timeline and deadlines."
-                  : "Incidents shared through your audit engagements appear here.")}
-              actions={canManage ? (
-                <Button
-                  label={route.mode === "exercises" ? "Record exercise" : "Record incident"}
-                  variant="secondary"
-                  onClick={() => setDrawer({ kind: "create" })}
-                />
-              ) : undefined}
-            />
-          )}
-        </ContentStack>
-      </Region>
+            {!page && list.isLoading ? (
+              <RegionSkeleton label="Loading incidents" rows={5} />
+            ) : page && incidents.length > 0 ? (
+              <RegisterTable
+                kind="records"
+                aria-label={isExercises ? "Exercises" : "Incidents"}
+                aria-busy={list.isFetching}
+                data={incidents}
+                idKey="id"
+                columns={desktopColumns}
+                narrowColumns={narrowColumns}
+                verticalAlign="middle"
+                recentlySavedRowId={recentlySavedRowId}
+                onRecentlySavedEnd={clearSaved}
+                pagination={(route.before !== null || page.nextBefore !== null) ? (
+                  <Pagination
+                    variant="none"
+                    label="Incident pages"
+                    page={currentPageNumber}
+                    hasMore={page.nextBefore !== null}
+                    isDisabled={list.isFetching}
+                    onChange={goToPage}
+                    getPageHref={pageHrefFor}
+                  />
+                ) : undefined}
+              />
+            ) : page && route.before !== null && page.total > 0 ? (
+              <EmptyState
+                isCompact
+                headingLevel={3}
+                title={`No ${noun} on this page`}
+                description="The list changed since this page was opened."
+                actions={
+                  <Button
+                    label="Go to the first page"
+                    variant="secondary"
+                    onClick={() => updateRoute({ before: null }, { replace: true })}
+                  />
+                }
+              />
+            ) : page && filtered ? (
+              <EmptyState
+                isCompact
+                headingLevel={3}
+                title={`No ${noun} match`}
+                description="Change or clear the filters to see more records."
+                actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+              />
+            ) : page && (
+              <EmptyState
+                isCompact
+                headingLevel={3}
+                title={isExercises ? "No exercises recorded yet" : "No incidents recorded yet"}
+                description={isExercises
+                  ? (canManage
+                    ? "Record an incident response drill as an exercise."
+                    : "Exercises shared through your audit engagements appear here.")
+                  : (canManage
+                    ? "Record a security incident or personal data breach to track its timeline and deadlines."
+                    : "Incidents shared through your audit engagements appear here.")}
+              />
+            )}
+          </ContentStack>
+        </Region>
+      )}
     </Page>
   );
 }

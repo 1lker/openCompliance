@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
+import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -15,6 +16,7 @@ import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { PersonPicker } from "../../ui/pickers/PersonPicker";
 import { BreachClockText, NotificationDecisionText } from "../display";
 import { useIncidentCacheSync } from "../queries";
+import { incidentDetailHref } from "../route";
 import { closeIncident } from "../transport";
 import { isBreachKind, type IncidentDetail } from "../types";
 import {
@@ -135,13 +137,15 @@ export function CloseIncidentDrawer({
 
   const isBreach = isBreachKind(incident.kind);
   const missingBreach = useMemo(() => missingBreachPrerequisites(incident), [incident]);
+  const blockedByBreach = missingBreach.length > 0;
 
-  const isDirty =
+  const isDirty = !blockedByBreach && (
     rootCause !== (incident.rootCause ?? "")
     || correctiveActions !== (incident.correctiveActions ?? "")
     || lessonsLearned !== (incident.lessonsLearned ?? "")
     || !sameDateTimeDraft(resolvedAt, openedResolvedAt)
-    || followUps.length > 0;
+    || followUps.length > 0
+  );
 
   function clearField(field: CloseField) {
     if (problem?.field === field) setProblem(null);
@@ -274,14 +278,23 @@ export function CloseIncidentDrawer({
     <FormDrawer
       isOpen={isOpen}
       title="Close incident"
-      subtitle={`${incident.reference} · Record root cause, corrective actions, and follow-up items.`}
+      subtitle={
+        blockedByBreach
+          ? `${incident.reference} · Complete breach notification decisions before closing.`
+          : `${incident.reference} · Record root cause, corrective actions, and follow-up items.`
+      }
       size="wide"
       onClose={onClose}
-      onSubmit={submit}
-      submitLabel="Close incident"
+      onSubmit={blockedByBreach ? onOpenBreachAssessment : submit}
+      submitLabel={
+        blockedByBreach
+          ? (onOpenBreachAssessment ? "Open breach assessment" : undefined)
+          : "Close incident"
+      }
+      cancelLabel={blockedByBreach ? "Close" : "Cancel"}
       isSubmitting={write.busy}
       isDirty={isDirty}
-      error={write.error || undefined}
+      error={blockedByBreach ? undefined : (write.error || undefined)}
       onFormChange={write.clearError}
       formRef={formRef}
     >
@@ -313,151 +326,152 @@ export function CloseIncidentDrawer({
             ]}
           />
 
-          {missingBreach.length > 0 && (
+          {blockedByBreach ? (
             <Banner
               status="warning"
-              title="Breach notification decision and reasoning required before closing"
+              title="Breach notification decisions required before closing"
               description={missingBreach.join(" ")}
-              endContent={onOpenBreachAssessment ? (
-                <Button
-                  type="button"
-                  label="Open breach assessment"
-                  variant="secondary"
-                  isDisabled={write.busy}
-                  onClick={onOpenBreachAssessment}
-                />
+              endContent={!onOpenBreachAssessment ? (
+                <Link href={incidentDetailHref(incident.id, { tab: "breach" })} hasUnderline>
+                  Open breach assessment
+                </Link>
               ) : undefined}
             />
+          ) : (
+            <Divider />
           )}
-          <Divider />
         </ContentStack>
       )}
 
-      <TextArea
-        label="Root cause"
-        description="Underlying technical, process, or control cause identified during review."
-        value={rootCause}
-        onChange={(value) => { setRootCause(value); clearField("rootCause"); }}
-        onBlur={() => { if (rootCause.trim()) setProblem((current) => current ?? validateRootCause()); }}
-        rows={3}
-        maxLength={MAX_TEXT_CHARS}
-        hasAutoFocus
-        isDisabled={write.busy}
-        status={fieldStatus(problem, "rootCause")}
-      />
-
-      <TextArea
-        label="Corrective actions"
-        description="Summary of remediation completed or committed to prevent recurrence."
-        value={correctiveActions}
-        onChange={(value) => { setCorrectiveActions(value); clearField("correctiveActions"); }}
-        onBlur={() => { if (correctiveActions.trim()) setProblem((current) => current ?? validateCorrectiveActions()); }}
-        rows={3}
-        maxLength={MAX_TEXT_CHARS}
-        isDisabled={write.busy}
-        status={fieldStatus(problem, "correctiveActions")}
-      />
-
-      <TextArea
-        label="Lessons learned"
-        description="What worked well, detection or response gaps, and playbook improvements."
-        value={lessonsLearned}
-        onChange={(value) => { setLessonsLearned(value); clearField("lessonsLearned"); }}
-        onBlur={() => { if (lessonsLearned.trim()) setProblem((current) => current ?? validateLessonsLearned()); }}
-        rows={3}
-        maxLength={MAX_TEXT_CHARS}
-        isOptional
-        isDisabled={write.busy}
-        status={fieldStatus(problem, "lessonsLearned")}
-      />
-
-      <UtcDateTimeField
-        label="Resolved"
-        description="Optional UTC timestamp when service impact ended."
-        value={resolvedAt}
-        onChange={(value) => { setResolvedAt(value); setDateProblem(null); }}
-        onBlur={() => {
-          if (!resolvedAt.date.trim() && !resolvedAt.time.trim()) return;
-          const parsed = parseUtcDateTime(resolvedAt, "Resolved time", false);
-          setDateProblem(parsed.kind === "invalid" ? { part: parsed.part, message: parsed.message } : null);
-        }}
-        isOptional
-        isDisabled={write.busy}
-        error={dateProblem}
-      />
-
-      <Divider />
-      <ContentStack>
-        <InlineRow justify="between">
-          <Heading id={followUpsHeadingId} level={3} accessibilityLevel={2}>
-            Follow-up items
-          </Heading>
-          <Button
-            type="button"
-            label="Add follow-up item"
-            variant="secondary"
-            isDisabled={write.busy || followUps.length >= MAX_LINKED_SELECTIONS}
-            onClick={addFollowUp}
+      {!blockedByBreach && (
+        <>
+          <TextArea
+            label="Root cause"
+            description="Underlying technical, process, or control cause identified during review."
+            value={rootCause}
+            onChange={(value) => { setRootCause(value); clearField("rootCause"); }}
+            onBlur={() => { if (rootCause.trim()) setProblem((current) => current ?? validateRootCause()); }}
+            rows={3}
+            maxLength={MAX_TEXT_CHARS}
+            hasAutoFocus
+            isDisabled={write.busy}
+            status={fieldStatus(problem, "rootCause")}
           />
-        </InlineRow>
-        <Text color="secondary">
-          Add up to {MAX_LINKED_SELECTIONS} owned corrective follow-up actions to track after closure. Each item has an owner and an optional UTC due date.
-        </Text>
 
-        {followUps.map((item, index) => {
-          const number = index + 1;
-          const titleField: CloseField = `followUp:${item.key}:title`;
-          const ownerField: CloseField = `followUp:${item.key}:owner`;
-          const dueField: CloseField = `followUp:${item.key}:dueOn`;
-          return (
-            <ContentStack key={item.key}>
-              {index > 0 && <Divider />}
-              <InlineRow justify="between">
-                <Text type="label">Follow-up item {number}</Text>
-                <Button
-                  type="button"
-                  label={`Remove follow-up item ${number}`}
-                  variant="ghost"
-                  isDisabled={write.busy}
-                  onClick={() => removeFollowUp(item.key)}
-                />
-              </InlineRow>
-              <TextInput
-                label={`Follow-up item ${number} title`}
-                value={item.title}
-                onChange={(value) => { updateFollowUp(item.key, { title: value }); clearField(titleField); }}
-                onBlur={() => {
-                  if (item.title.trim()) {
-                    const next = validateFollowUp(item);
-                    if (next?.field === titleField) setProblem((current) => current ?? next);
-                  }
-                }}
-                isDisabled={write.busy}
-                status={fieldStatus(problem, titleField)}
+          <TextArea
+            label="Corrective actions"
+            description="Summary of remediation completed or committed to prevent recurrence."
+            value={correctiveActions}
+            onChange={(value) => { setCorrectiveActions(value); clearField("correctiveActions"); }}
+            onBlur={() => { if (correctiveActions.trim()) setProblem((current) => current ?? validateCorrectiveActions()); }}
+            rows={3}
+            maxLength={MAX_TEXT_CHARS}
+            isDisabled={write.busy}
+            status={fieldStatus(problem, "correctiveActions")}
+          />
+
+          <TextArea
+            label="Lessons learned"
+            description="What worked well, detection or response gaps, and playbook improvements."
+            value={lessonsLearned}
+            onChange={(value) => { setLessonsLearned(value); clearField("lessonsLearned"); }}
+            onBlur={() => { if (lessonsLearned.trim()) setProblem((current) => current ?? validateLessonsLearned()); }}
+            rows={3}
+            maxLength={MAX_TEXT_CHARS}
+            isOptional
+            isDisabled={write.busy}
+            status={fieldStatus(problem, "lessonsLearned")}
+          />
+
+          <UtcDateTimeField
+            label="Resolved"
+            description="When service impact ended (UTC)."
+            value={resolvedAt}
+            onChange={(value) => { setResolvedAt(value); setDateProblem(null); }}
+            onBlur={() => {
+              if (!resolvedAt.date.trim() && !resolvedAt.time.trim()) return;
+              const parsed = parseUtcDateTime(resolvedAt, "Resolved time", false);
+              setDateProblem(parsed.kind === "invalid" ? { part: parsed.part, message: parsed.message } : null);
+            }}
+            isOptional
+            isDisabled={write.busy}
+            error={dateProblem}
+          />
+
+          <Divider />
+          <ContentStack>
+            <InlineRow justify="between">
+              <Heading id={followUpsHeadingId} level={3} accessibilityLevel={2}>
+                Follow-up items
+              </Heading>
+              <Button
+                type="button"
+                label="Add follow-up item"
+                variant="secondary"
+                isDisabled={write.busy || followUps.length >= MAX_LINKED_SELECTIONS}
+                onClick={addFollowUp}
               />
-              <PersonPicker
-                access={access}
-                role="operator"
-                label={`Follow-up item ${number} owner`}
-                value={item.ownerMemberId}
-                onChange={(value) => { updateFollowUp(item.key, { ownerMemberId: value }); clearField(ownerField); }}
-                onAuthFailure={onAccessChange}
-                isRequired
-                isDisabled={write.busy}
-                status={fieldStatus(problem, ownerField)}
-              />
-              <DateField
-                label={`Follow-up item ${number} due date (UTC)`}
-                value={isValidUtcDate(item.dueOn) ? (item.dueOn as DateInputProps["value"]) : undefined}
-                onChange={(value) => { updateFollowUp(item.key, { dueOn: value ?? "" }); clearField(dueField); }}
-                isOptional
-                isDisabled={write.busy}
-                status={fieldStatus(problem, dueField)}
-              />
-            </ContentStack>
-          );
-        })}
-      </ContentStack>
+            </InlineRow>
+            <Text color="secondary">
+              Add up to {MAX_LINKED_SELECTIONS} owned corrective follow-up actions to track after closure. Each item has an owner and an optional UTC due date.
+            </Text>
+
+            {followUps.map((item, index) => {
+              const number = index + 1;
+              const titleField: CloseField = `followUp:${item.key}:title`;
+              const ownerField: CloseField = `followUp:${item.key}:owner`;
+              const dueField: CloseField = `followUp:${item.key}:dueOn`;
+              return (
+                <ContentStack key={item.key}>
+                  {index > 0 && <Divider />}
+                  <InlineRow justify="between">
+                    <Text type="label">Follow-up item {number}</Text>
+                    <Button
+                      type="button"
+                      label={`Remove follow-up item ${number}`}
+                      variant="ghost"
+                      isDisabled={write.busy}
+                      onClick={() => removeFollowUp(item.key)}
+                    />
+                  </InlineRow>
+                  <TextInput
+                    label={`Follow-up item ${number} title`}
+                    value={item.title}
+                    onChange={(value) => { updateFollowUp(item.key, { title: value }); clearField(titleField); }}
+                    onBlur={() => {
+                      if (item.title.trim()) {
+                        const next = validateFollowUp(item);
+                        if (next?.field === titleField) setProblem((current) => current ?? next);
+                      }
+                    }}
+                    isDisabled={write.busy}
+                    status={fieldStatus(problem, titleField)}
+                  />
+                  <PersonPicker
+                    access={access}
+                    role="operator"
+                    label={`Follow-up item ${number} owner`}
+                    value={item.ownerMemberId}
+                    onChange={(value) => { updateFollowUp(item.key, { ownerMemberId: value }); clearField(ownerField); }}
+                    onAuthFailure={onAccessChange}
+                    isRequired
+                    isDisabled={write.busy}
+                    status={fieldStatus(problem, ownerField)}
+                  />
+                  <DateField
+                    label={`Follow-up item ${number} due date (UTC)`}
+                    value={isValidUtcDate(item.dueOn) ? (item.dueOn as DateInputProps["value"]) : undefined}
+                    onChange={(value) => { updateFollowUp(item.key, { dueOn: value ?? "" }); clearField(dueField); }}
+                    isOptional
+                    isDisabled={write.busy}
+                    status={fieldStatus(problem, dueField)}
+                  />
+                </ContentStack>
+              );
+            })}
+          </ContentStack>
+        </>
+      )}
     </FormDrawer>
   );
 }
