@@ -2146,7 +2146,7 @@
             }
           },
           "404": {
-            "description": "The engagement is unavailable in this scope",
+            "description": "The engagement or selected applicability statement is unavailable in this scope",
             "content": {
               "application/json": {
                 "schema": {
@@ -2156,7 +2156,7 @@
             }
           },
           "409": {
-            "description": "An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), the engagement is completed or revoked, or it would hold more than 50 records",
+            "description": "An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), an item was tombstoned under retention (evidence_tombstoned), the engagement is completed or revoked, or it would hold more than 50 records",
             "content": {
               "application/json": {
                 "schema": {
@@ -59593,6 +59593,13 @@
           {
             "type": "object",
             "properties": {
+              "applicabilityStatementId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Optional saved applicability statement, counted as one selection."
+              },
               "documentVersionSelections": {
                 "type": "array",
                 "items": {
@@ -59613,6 +59620,13 @@
                   "type": "string"
                 },
                 "description": "Management reviews pinned at their current revision."
+              },
+              "manualEvidenceSelections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ManualEvidenceSelection"
+                },
+                "description": "Manual metadata selections dated inside the engagement's period."
               },
               "nonconformityIds": {
                 "type": "array",
@@ -59642,12 +59656,26 @@
                 },
                 "description": "Published policy revisions frozen immediately at selection."
               },
+              "prowlerEvidenceSelections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ProwlerEvidenceSelection"
+                },
+                "description": "Retained Prowler results, selected by exact control revision and dated inside the\nengagement's period."
+              },
               "riskIds": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
                 "description": "Risks of the register, each pinned at its current revision; the audit team reads them with\ntheir acceptance."
+              },
+              "selections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AuditSelection"
+                },
+                "description": "Selected check revisions and external reports, dated inside the engagement's period."
               }
             }
           }
@@ -61736,6 +61764,14 @@
                 "description": "Planned, fieldwork or closed; absent once revoked. Left out of the handoff export, which\nrecords the state at export."
               }
             ]
+          },
+          "openFollowUps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Follow-up threads on this engagement that have not been resolved yet. Left out of the\nhandoff export, which keeps its format."
           },
           "periodFrom": {
             "type": "string",
@@ -101405,6 +101441,7 @@
         "required": [
           "permission",
           "purpose",
+          "optional",
           "granted"
         ],
         "properties": {
@@ -101414,6 +101451,10 @@
               "null"
             ],
             "description": "Whether the latest run was allowed under this permission; null before Defender has answered."
+          },
+          "optional": {
+            "type": "boolean",
+            "description": "Whether this permission is optional; an ungranted optional permission never degrades\nconnection health or blocks checks."
           },
           "permission": {
             "type": "string"
@@ -101431,6 +101472,8 @@
           "finishedAt",
           "outcome",
           "failure",
+          "graphFailure",
+          "machinesError",
           "checkId",
           "assessment"
         ],
@@ -101448,13 +101491,35 @@
               },
               {
                 "$ref": "#/components/schemas/MicrosoftDefenderEndpointRunFailure",
-                "description": "Why token acquisition failed before Defender could be called; null once a token was issued."
+                "description": "Why WindowsDefenderATP token acquisition failed before Defender could be called; null once a token was issued."
               }
             ]
           },
           "finishedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "graphFailure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MicrosoftDefenderEndpointRunFailure",
+                "description": "Why Microsoft Graph token acquisition failed before Graph Security endpoints could be called; null once a Graph token was issued or when Graph was not requested."
+              }
+            ]
+          },
+          "machinesError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MicrosoftDefenderEndpointSourceError",
+                "description": "Why `GET /api/machines` failed, if it did; null when machines were read cleanly (including when the device roster is missing or incomplete)."
+              }
+            ]
           },
           "outcome": {
             "$ref": "#/components/schemas/MicrosoftDefenderEndpointOutcome"
@@ -101557,6 +101622,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "MicrosoftDefenderEndpointSourceError": {
+        "type": "string",
+        "description": "Why the Defender machines listing could not be read in full.",
+        "enum": [
+          "authentication",
+          "consent_missing",
+          "unauthorized",
+          "permission_denied",
+          "wrong_audience",
+          "no_machines_in_retention",
+          "out_of_licence",
+          "endpoint_not_found",
+          "rate_limited",
+          "pagination_gap",
+          "unavailable",
+          "invalid_response"
+        ]
       },
       "MicrosoftDefenderEndpointUnmatchedComputer": {
         "type": "object",

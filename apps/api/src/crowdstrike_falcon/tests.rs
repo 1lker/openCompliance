@@ -3490,7 +3490,7 @@ async fn all_five_new_crowdstrike_checks_pass_replay_cover_and_pin_end_to_end() 
     assert_eq!(status, StatusCode::OK, "{e8_act}");
 
     let shipped = library::shipped().unwrap_or_else(|_| panic!("shipped starter library"));
-    assert!(shipped.version >= 58, "got version {}", shipped.version);
+    assert!(shipped.version >= 59, "got version {}", shipped.version);
     let (status, adopted) = post(
         &deployment,
         "/api/starter-controls/adoptions",

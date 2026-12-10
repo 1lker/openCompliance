@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 58,
+  "version": 59,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -3343,6 +3343,7 @@
         "render-public-services-approved@1",
         "ado-in-scope-repositories-covered@1",
         "bitbucket-in-scope-repositories-covered@1",
+        "microsoft-defender-endpoint-asset-discovery-and-network-scanning@1",
         "crowdstrike-falcon-discover-asset-discovery@1"
       ],
       "mappings": [
@@ -4016,6 +4017,7 @@
         "ado-advsec-scanning-enabled@1",
         "ado-advsec-critical-high-within-sla@1",
         "ado-advsec-secret-alerts-resolved@1",
+        "microsoft-defender-endpoint-vulnerability-scanner-and-db-freshness@1",
         "crowdstrike-falcon-discover-asset-discovery@1",
         "crowdstrike-falcon-spotlight-scanner-active@1"
       ],
@@ -5589,6 +5591,8 @@
         "okta.log-streaming-enabled@1",
         "google-workspace.alert-center-alerts-triaged@1",
         "google-workspace.system-alert-notifications@1",
+        "microsoft-defender-endpoint-alerts-triaged@1",
+        "microsoft-defender-endpoint-telemetry-and-edr-coverage@1",
         "crowdstrike-falcon-alerts-triaged@1",
         "crowdstrike-falcon-edr-telemetry-coverage@1",
         "crowdstrike-falcon-sensor-uninstall-protection@1"
@@ -6471,6 +6475,8 @@
         "google-workspace.alert-center-alerts-triaged@1",
         "google-workspace.system-alert-notifications@1",
         "microsoft-entra-id-risk-detections-triaged@1",
+        "microsoft-defender-endpoint-alerts-triaged@1",
+        "microsoft-defender-endpoint-incidents-handled@1",
         "crowdstrike-falcon-alerts-triaged@1"
       ],
       "mappings": [
