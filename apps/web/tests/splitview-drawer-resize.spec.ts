@@ -511,11 +511,11 @@ test(
       await expect(createButton).toBeFocused();
       await expect(createButton).toBeInViewport();
       await expect
-        .poll(async () => {
-          const current = await readEvidenceScroll(page);
-          return Math.abs(current.listTop - savedListTop) <= 4 && Math.abs(current.detailTop - savedDetailTop) <= 4;
-        })
-        .toBe(true);
+        .poll(async () => Math.abs((await readEvidenceScroll(page)).listTop - savedListTop))
+        .toBeLessThanOrEqual(4);
+      await expect
+        .poll(async () => Math.abs((await readEvidenceScroll(page)).detailTop - savedDetailTop))
+        .toBeLessThanOrEqual(4);
 
       // Closing a drawer on the compact side of 1024 px also keeps the returned focus target in view.
       await createButton.click();
@@ -536,11 +536,11 @@ test(
       await setViewportAndWait(page, initial);
       await expectSplitResizeControl(page, "Resize selected check", initial.width);
       await expect
-        .poll(async () => {
-          const current = await readEvidenceScroll(page);
-          return Math.abs(current.listTop - savedListTop) <= 4 && Math.abs(current.detailTop - savedDetailTop) <= 4;
-        })
-        .toBe(true);
+        .poll(async () => Math.abs((await readEvidenceScroll(page)).listTop - savedListTop))
+        .toBeLessThanOrEqual(4);
+      await expect
+        .poll(async () => Math.abs((await readEvidenceScroll(page)).detailTop - savedDetailTop))
+        .toBeLessThanOrEqual(4);
 
       await setViewportAndWait(page, { width: 768, height: 1024 });
       await expectSplitResizeControl(page, "Resize selected check", 768);

@@ -11,8 +11,8 @@ const PANE_DEFAULT_SHARE = 0.58;
 const PANE_MIN_WIDTH = 320;
 const LIST_MIN_WIDTH = 320;
 const SCROLL_EPSILON_PX = 1;
-const SETTLED_RESTORE_FRAMES = 2;
-const MAX_RESTORE_FRAMES = 12;
+const RESTORE_SETTLE_MS = 250;
+const RESTORE_MAX_MS = 1000;
 const USER_SCROLL_KEYS = new Set([
   "ArrowUp",
   "ArrowDown",
@@ -208,15 +208,9 @@ export function SplitView({
 
     const hasNonZeroTarget = targets.some((entry) => entry.target > SCROLL_EPSILON_PX);
     const applyAll = () => {
-      let allReached = true;
       for (const entry of targets) {
-        const el = entry.getEl();
-        setElementScrollTop(el, entry.target);
-        if (entry.target > SCROLL_EPSILON_PX && (!el || Math.abs(el.scrollTop - entry.target) > SCROLL_EPSILON_PX)) {
-          allReached = false;
-        }
+        setElementScrollTop(entry.getEl(), entry.target);
       }
-      return allReached;
     };
 
     if (!hasNonZeroTarget) {
@@ -229,14 +223,20 @@ export function SplitView({
 
     let cancelled = false;
     let rafId: number | null = null;
-    let layoutChanged = false;
-    let quietFrames = 0;
-    let totalFrames = 0;
+    let settleTimer: ReturnType<typeof setTimeout> | null = null;
+    let maxTimer: ReturnType<typeof setTimeout> | null = null;
 
     const trackedElements = () =>
       targets.map((entry) => entry.getEl()).filter((el): el is HTMLElement => el !== null);
 
     let resizeObserver: ResizeObserver | null = null;
+
+    function clearSettleTimer() {
+      if (settleTimer !== null) {
+        clearTimeout(settleTimer);
+        settleTimer = null;
+      }
+    }
 
     function cancel() {
       if (cancelled) return;
@@ -244,8 +244,16 @@ export function SplitView({
       isRestoringScrollRef.current = false;
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       rafId = null;
+      clearSettleTimer();
+      if (maxTimer !== null) {
+        clearTimeout(maxTimer);
+        maxTimer = null;
+      }
       resizeObserver?.disconnect();
       resizeObserver = null;
+      for (const el of trackedElements()) {
+        el.removeEventListener("scroll", onRestoringScroll);
+      }
       window.removeEventListener("wheel", onUserScrollIntent, true);
       window.removeEventListener("touchstart", onUserScrollIntent, true);
       window.removeEventListener("pointerdown", onUserScrollIntent, true);
@@ -261,17 +269,51 @@ export function SplitView({
       cancel();
     }
 
+    function scheduleReapply() {
+      if (cancelled) return;
+      clearSettleTimer();
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(() => {
+          rafId = null;
+          if (cancelled) return;
+          applyAll();
+          armSettleTimer();
+        });
+      }
+    }
+
+    function onRestoringScroll() {
+      if (cancelled) return;
+      const drifted = targets.some((entry) => {
+        const el = entry.getEl();
+        return entry.target > SCROLL_EPSILON_PX && el !== null && Math.abs(el.scrollTop - entry.target) > SCROLL_EPSILON_PX;
+      });
+      if (drifted) scheduleReapply();
+    }
+
+    function armSettleTimer() {
+      clearSettleTimer();
+      settleTimer = setTimeout(() => {
+        settleTimer = null;
+        if (cancelled) return;
+        applyAll();
+        cancel();
+      }, RESTORE_SETTLE_MS);
+    }
+
     window.addEventListener("wheel", onUserScrollIntent, { capture: true, passive: true });
     window.addEventListener("touchstart", onUserScrollIntent, { capture: true, passive: true });
     window.addEventListener("pointerdown", onUserScrollIntent, { capture: true, passive: true });
     window.addEventListener("keydown", onUserScrollIntent, { capture: true, passive: true });
+    for (const el of trackedElements()) {
+      el.addEventListener("scroll", onRestoringScroll, { passive: true });
+    }
 
     if (typeof ResizeObserver !== "undefined") {
       resizeObserver = new ResizeObserver(() => {
         if (cancelled) return;
-        layoutChanged = true;
-        quietFrames = 0;
         applyAll();
+        scheduleReapply();
       });
       if (containerRef.current) resizeObserver.observe(containerRef.current);
       for (const el of trackedElements()) {
@@ -282,25 +324,14 @@ export function SplitView({
       }
     }
 
-    const tick = () => {
-      rafId = null;
+    maxTimer = setTimeout(() => {
+      maxTimer = null;
       if (cancelled) return;
-      totalFrames += 1;
-      const reached = applyAll();
-      if (reached && !layoutChanged) {
-        quietFrames += 1;
-      } else {
-        quietFrames = 0;
-      }
-      layoutChanged = false;
-      if (quietFrames >= SETTLED_RESTORE_FRAMES || totalFrames >= MAX_RESTORE_FRAMES) {
-        cancel();
-        return;
-      }
-      rafId = window.requestAnimationFrame(tick);
-    };
+      applyAll();
+      cancel();
+    }, RESTORE_MAX_MS);
 
-    rafId = window.requestAnimationFrame(tick);
+    scheduleReapply();
 
     return cancel;
   }, [embedded, scrollMode, getDetailScrollEl, getShellScrollEl]);

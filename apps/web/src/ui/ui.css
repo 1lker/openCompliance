@@ -190,6 +190,12 @@ html, body {
   overflow: visible;
 }
 
+.oc-split-embedded .oc-split-panes.oc-split-panes-compact > [role="complementary"],
+.oc-split-embedded-detail {
+  --container-padding-inline-start: var(--spacing-6);
+  --container-padding-inline-end: var(--spacing-6);
+}
+
 .oc-split-embedded-list {
   padding-inline-end: var(--spacing-6);
 }
