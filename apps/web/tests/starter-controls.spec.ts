@@ -335,3 +335,134 @@ test("reloads the starter set and starts a new request when the selection is out
   expect(requestIds).toHaveLength(2);
   expect(requestIds[1]).not.toBe(requestIds[0]);
 });
+
+function adoptedSoc2Library(overrideEntries?: Entry[]): Library {
+  const allAdopted = overrideEntries ?? entries.map((item) => ({ ...item, status: "adopted" as const, controlId: item.controlId ?? "41" }));
+  return {
+    access: operator,
+    version: 1,
+    name: "Open Compliance starter controls",
+    note: "Written by the Open Compliance project.",
+    packs: [
+      { framework: soc2.framework, edition: soc2.edition, name: soc2.name, active: true },
+      { framework: iso.framework, edition: iso.edition, name: iso.name, active: false },
+    ],
+    entries: allAdopted,
+    mappingUpdates: [],
+  };
+}
+
+test("opening ?starter=owner with all active starter controls adopted redirects to Controls, disables bulk actions, and never enables Create 0 controls", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, controls: [], nextBefore: null } }));
+  await page.route("**/api/starter-controls", (route) => route.fulfill({ json: adoptedSoc2Library() }));
+  const writes: unknown[] = [];
+  await page.route("**/api/starter-controls/adoptions", (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 400, json: { error: "empty_selection" } });
+  });
+
+  await page.goto("/controls?starter=owner");
+  const drawer = page.getByRole("dialog", { name: "Add starter controls" });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "Nothing left to add" })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: /^Create 0 controls/ })).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Select all", exact: true })).toBeDisabled();
+  await expect(drawer.getByRole("button", { name: "Clear", exact: true })).toBeDisabled();
+  await expect(drawer.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
+  await expect(drawer.getByRole("button", { name: "Back", exact: true })).toBeEnabled();
+  await expect(drawer.getByText("Select at least one control.")).toHaveCount(0);
+  expect(writes).toHaveLength(0);
+
+  await drawer.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(drawer.getByRole("group", { name: "Frameworks" })).toBeVisible();
+});
+
+test("opening ?starter=owner when offered controls are all previously not adopted lands on Controls and stays there while selecting", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, controls: [], nextBefore: null } }));
+  const skippedEntries = entries.slice(0, 2).map((item) => ({ ...item, status: "not_adopted" as const, controlId: null }));
+  await page.route("**/api/starter-controls", (route) => route.fulfill({ json: adoptedSoc2Library(skippedEntries) }));
+
+  await page.goto("/controls?starter=owner");
+  const drawer = page.getByRole("dialog", { name: "Add starter controls" });
+  await expect(drawer.getByText("0 of 2 selected")).toBeVisible();
+  await expect(drawer.getByRole("button", { name: /^Create 0 controls/ })).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Select all", exact: true })).toBeEnabled();
+  await expect(drawer.getByRole("button", { name: "Clear", exact: true })).toBeDisabled();
+  await expect(drawer.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
+
+  await drawer.getByRole("checkbox", { name: "Independent approval of production changes" }).check();
+  await expect(drawer.getByText("1 of 2 selected")).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Clear", exact: true })).toBeEnabled();
+  await expect(drawer.getByRole("button", { name: "Continue", exact: true })).toBeEnabled();
+
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(drawer.getByRole("button", { name: "Create 1 control", exact: true })).toBeEnabled();
+});
+
+test("Step 2 with zero remaining starter controls disables Select all and Clear and replaces the selection prompt in the footer", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, controls: [], nextBefore: null } }));
+  await page.route("**/api/starter-controls", (route) => route.fulfill({ json: adoptedSoc2Library() }));
+
+  await page.goto("/controls?starter=controls");
+  const drawer = page.getByRole("dialog", { name: "Add starter controls" });
+  await expect(drawer.getByRole("heading", { name: "Nothing left to add" })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Select all", exact: true })).toBeDisabled();
+  await expect(drawer.getByRole("button", { name: "Clear", exact: true })).toBeDisabled();
+  await expect(drawer.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
+  await expect(drawer.getByText("Select at least one control.")).toHaveCount(0);
+});
+
+test("control list import uses singular wording for 1 problem and clears the attached file when switching CSV and JSON formats", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, controls: [], nextBefore: null } }));
+  const imports: Record<string, unknown>[] = [];
+  await page.route("**/api/starter-controls/imports", (route) => {
+    imports.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({
+      status: 422,
+      json: {
+        error: "invalid_control_list",
+        problems: [{ code: "invalid_review_interval", line: 2, identifier: "fortnightly" }],
+      },
+    });
+  });
+
+  await page.goto("/controls?starter=frameworks");
+  const drawer = page.getByRole("dialog", { name: "Add starter controls" });
+  await drawer.getByRole("radio", { name: "Import a list" }).click();
+
+  await drawer.locator('input[type="file"]').setInputFiles({
+    name: "bad-controls.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("title,objective,scope,review_interval,requirements\nBackups,Back up data,Production,fortnightly,CC7.5\n"),
+  });
+  await expect(drawer.getByRole("button", { name: "Import controls", exact: true })).toBeEnabled();
+  await drawer.getByRole("button", { name: "Import controls", exact: true }).click();
+
+  const alert = drawer.getByRole("alert");
+  await expect(alert).toContainText("1 problem found. Nothing was imported.");
+  await expect(alert).not.toContainText("1 problems found");
+  expect(imports).toHaveLength(1);
+
+  await drawer.getByRole("radio", { name: "JSON", exact: true }).click();
+  await expect(drawer.getByRole("alert")).toHaveCount(0);
+  await expect(drawer.getByText("bad-controls.csv")).toHaveCount(0);
+  expect(await drawer.locator('input[type="file"]').evaluate((input: HTMLInputElement) => input.files?.length ?? 0)).toBe(0);
+  await expect(drawer.getByRole("button", { name: "Import controls", exact: true })).toBeDisabled();
+
+  await drawer.locator('input[type="file"]').setInputFiles({
+    name: "controls.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"formatVersion":1,"controls":[]}'),
+  });
+  await expect(drawer.getByRole("button", { name: "Import controls", exact: true })).toBeEnabled();
+
+  await drawer.getByRole("radio", { name: "CSV", exact: true }).click();
+  await expect(drawer.getByText("controls.json")).toHaveCount(0);
+  expect(await drawer.locator('input[type="file"]').evaluate((input: HTMLInputElement) => input.files?.length ?? 0)).toBe(0);
+  await expect(drawer.getByRole("button", { name: "Import controls", exact: true })).toBeDisabled();
+  expect(imports).toHaveLength(1);
+});
