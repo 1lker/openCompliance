@@ -350,3 +350,33 @@ test(
     await expectNoHorizontalOverflow(page);
   },
 );
+
+test("resizing across 1024 px keeps open Settings drawer and draft input intact without remounting", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await page.setViewportSize({ width: 1100, height: 800 });
+
+  await page.goto("/settings/members");
+  await expect(page.getByRole("heading", { level: 1, name: "Members", exact: true })).toBeVisible();
+  const settingsNav = page.getByRole("navigation", { name: "Settings sections", exact: true });
+  await expect(settingsNav).toBeVisible();
+
+  await page.getByRole("button", { name: "Add member", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Add member", exact: true });
+  await expect(drawer).toBeVisible();
+
+  const displayName = drawer.getByRole("textbox", { name: /Display name/ });
+  await displayName.fill("Ada Lovelace");
+  await expect(displayName).toHaveValue("Ada Lovelace");
+
+  // Cross below 1024 px: inner sidebar switches to compact picker, but the hosted screen and drawer stay mounted.
+  await page.setViewportSize({ width: 900, height: 800 });
+  await expect(settingsNav).toHaveCount(0);
+  await expect(drawer).toBeVisible();
+  await expect(displayName).toHaveValue("Ada Lovelace");
+
+  // Cross back above 1024 px: inner sidebar returns with the same open drawer and draft text intact.
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await expect(settingsNav).toBeVisible();
+  await expect(drawer).toBeVisible();
+  await expect(displayName).toHaveValue("Ada Lovelace");
+});

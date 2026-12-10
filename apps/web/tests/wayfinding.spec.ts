@@ -693,3 +693,63 @@ test("arrival back link restores exact filtered, paged, scrolled register and cl
   await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
   await expect(arrivalNav).toHaveCount(0);
 });
+
+test("opening Upload evidence from Home while ControlPeek is open clears ?peek= and closing submission does not re-pop ControlPeek", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await mockReadiness(page, operator);
+
+  await page.route("**/api/my-work*", (route) => route.fulfill({ json: homeMyWork }));
+  await mockControl16(page);
+  await page.route("**/api/controls/21/manual-evidence*", (route) =>
+    route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/21/evidence-requests/301", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        request: {
+          id: "301",
+          controlId: "21",
+          controlRevision: 1,
+          controlTitle: "Independent approval of production changes",
+          prompt: "Export the approval history for merged pull requests.",
+          assigneeMemberId: operator.memberId,
+          assigneeActive: true,
+          assignee: priya,
+          dueOn: "2026-12-01",
+          status: "open",
+          overdue: true,
+          requestedAt: "2026-11-20T09:00:00Z",
+          requestedByMemberId: operator.memberId,
+          requestedBy: priya,
+          submission: null,
+          review: null,
+        },
+      },
+    }),
+  );
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+
+  await page.getByRole("link", { name: "Review control", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("peek")).toBe(`control_review:${reviewControl.id}`);
+  const controlPeek = page.getByRole("dialog", { name: reviewControl.title });
+  await expect(controlPeek).toBeVisible();
+
+  // Trigger "Upload evidence" on the evidence request row behind the non-modal ControlPeek.
+  const uploadButton = page.getByRole("button", { name: "Upload evidence", exact: true });
+  await uploadButton.focus();
+  await uploadButton.press("Enter");
+
+  await expect.poll(() => new URL(page.url()).searchParams.get("peek")).toBeNull();
+  const submitDialog = page.getByRole("dialog", { name: "Submit evidence" });
+  await expect(submitDialog).toBeVisible();
+  await expect(controlPeek).toHaveCount(0);
+
+  // Closing Submit evidence leaves Home clean with no lingering ?peek= and does NOT re-pop ControlPeek.
+  await page.keyboard.press("Escape");
+  await expect(submitDialog).toHaveCount(0);
+  await expect(controlPeek).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.get("peek")).toBeNull();
+});

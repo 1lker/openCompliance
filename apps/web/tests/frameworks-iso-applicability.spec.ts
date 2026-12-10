@@ -9,6 +9,7 @@ type PackSummary = components["schemas"]["PackSummary"];
 type StatementHeader = components["schemas"]["StatementHeader"];
 type StatementEntry = components["schemas"]["StatementEntry"];
 type GapView = components["schemas"]["GapView"];
+type GapRequirement = GapView["requirements"][number];
 
 const ISO_PACK_KEY = "shipped/iso-iec-27001/2022";
 const SOC2_PACK_KEY = "shipped/aicpa-soc2-security/2017";
@@ -37,17 +38,20 @@ function makePack(
   };
 }
 
-function makeGapView(pack: PackSummary): GapView {
+function makeGapView(
+  pack: PackSummary,
+  requirement: Partial<Pick<GapRequirement, "identifier" | "title" | "description">> = {},
+): GapView {
   return {
     access: operator,
     pack,
     counts: { noControl: 1, mapped: 0 },
     requirements: [
       {
-        identifier: "CC6.1",
-        title: "Logical access security software and infrastructure",
+        identifier: requirement.identifier ?? "CC6.1",
+        title: requirement.title ?? "Logical access security software and infrastructure",
         parent: null,
-        description: "Access to systems is restricted to authorized users.",
+        description: requirement.description ?? "Access to systems is restricted to authorized users.",
         state: "no_control",
         controls: [],
         notAdopted: [],
@@ -346,4 +350,97 @@ test("legacy /applicability-statements redirects to ISO SoA when only ISO 27001 
   const landed = new URL(page.url());
   expect(landed.searchParams.get("pack")).toBe(ISO_PACK_KEY);
   expect(landed.searchParams.get("section")).toBe("soa");
+});
+
+test("failed requirements load keeps framework heading, breadcrumbs, tabs, and compact ISO section picker usable", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await mockReadiness(page, operator);
+
+  const soc2Pack = makePack("aicpa-soc2-security", "2017", "SOC 2 Security", true, 33);
+  const isoPack = makePack("iso-iec-27001", "2022", "ISO/IEC 27001", true, 100);
+
+  await page.route("**/api/framework-packs", (route) =>
+    route.fulfill({ json: { access: operator, packs: [soc2Pack, isoPack] } }),
+  );
+  await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/requirements*", (route) =>
+    route.fulfill({ status: 500, json: { error: "internal_error" } }),
+  );
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements*", (route) =>
+    route.fulfill({ status: 500, json: { error: "internal_error" } }),
+  );
+  await page.route(/\/api\/program\/applicability-statements(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, statements: [existingStatement], nextBefore: null } }),
+  );
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, controls: [sampleControl], nextBefore: null } }),
+  );
+  await mockIsoReadiness(page, () => true);
+
+  // SOC 2 /requirements 500: heading, breadcrumbs, and Applicability tab stay visible and usable.
+  await page.goto(`/frameworks?pack=${encodeURIComponent(SOC2_PACK_KEY)}`);
+  await expect(page.getByRole("alert")).toContainText("Could not load requirements.");
+  await expect(page.getByRole("heading", { level: 1, name: "SOC 2 Security", exact: true })).toBeVisible();
+  const breadcrumb = page.getByRole("navigation", { name: "Page location", exact: true });
+  await expect(breadcrumb).toBeVisible();
+  await expect(breadcrumb).toContainText("Program");
+  await expect(breadcrumb).toContainText("Frameworks");
+  await expect(breadcrumb).toContainText("SOC 2 Security");
+
+  const main = page.getByRole("main");
+  const applicabilityTab = main.getByRole("link", { name: "Applicability", exact: true });
+  await expect(applicabilityTab).toBeVisible();
+  await applicabilityTab.click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("applicability");
+  await expect(page.getByRole("button", { name: "New statement", exact: true })).toBeVisible();
+
+  // Active ISO below 1024 px with /requirements 500: compact section picker stays visible and switches back to Overview.
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto(`/frameworks?pack=${encodeURIComponent(ISO_PACK_KEY)}&section=requirements`);
+  await expect(page.getByRole("alert")).toContainText("Could not load requirements.");
+  await expect(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "ISO/IEC 27001 sections", exact: true })).toHaveCount(0);
+
+  await chooseSectionPicker(page, "ISO/IEC 27001 sections", "Overview");
+  await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("overview");
+  await expect(page.getByRole("link", { name: "Open ISO 27001 pack", exact: true })).toBeVisible();
+});
+
+test("clicking Requirements in active ISO requirement navigation breadcrumb stays on section=requirements", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await mockReadiness(page, operator);
+
+  const isoPack = makePack("iso-iec-27001", "2022", "ISO/IEC 27001", true, 100);
+  await page.route("**/api/framework-packs", (route) =>
+    route.fulfill({ json: { access: operator, packs: [isoPack] } }),
+  );
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements*", (route) =>
+    route.fulfill({
+      json: makeGapView(isoPack, {
+        identifier: "A.5.1",
+        title: "Policies for information security",
+        description: "Information security policies are defined and approved.",
+      }),
+    }),
+  );
+  await mockIsoReadiness(page, () => true);
+
+  await page.goto(`/frameworks?pack=${encodeURIComponent(ISO_PACK_KEY)}&section=requirements`);
+  const isoNav = page.getByRole("navigation", { name: "ISO/IEC 27001 sections", exact: true });
+  await expect(isoNav.getByRole("link", { name: "Requirements", exact: true })).toHaveAttribute("aria-current", "page");
+
+  await page.getByRole("treeitem", { name: /A\.5\.1/ }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("requirement")).toBe("A.5.1");
+  expect(new URL(page.url()).searchParams.get("section")).toBe("requirements");
+  await expect(page.getByRole("heading", { level: 2, name: /A\.5\.1 Policies for information security/ })).toBeVisible();
+
+  const requirementNav = page.getByRole("navigation", { name: "Requirement navigation", exact: true });
+  await requirementNav.getByRole("link", { name: "Requirements", exact: true }).click();
+
+  await expect.poll(() => new URL(page.url()).searchParams.get("requirement")).toBeNull();
+  const afterUrl = new URL(page.url());
+  expect(afterUrl.pathname).toBe("/frameworks");
+  expect(afterUrl.searchParams.get("pack")).toBe(ISO_PACK_KEY);
+  expect(afterUrl.searchParams.get("section")).toBe("requirements");
+  await expect(isoNav.getByRole("link", { name: "Requirements", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("treeitem", { name: /A\.5\.1/ })).toBeVisible();
 });
