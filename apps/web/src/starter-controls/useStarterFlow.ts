@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { parseStarterStep, starterSearch, type StarterStep } from "./starterRoute";
 
 const FIRST_STEP: StarterStep = "frameworks";
@@ -8,18 +8,26 @@ const FIRST_STEP: StarterStep = "frameworks";
  * closing it change no address and never rebuild the screen behind it. A `starter` parameter in the address is
  * only an arrival link: it opens the flow once the session is verified and is then removed.
  */
-export function useStarterFlow({ isEnabled, search, isVerifying, request = 0, onNavigateSearch }: {
+export function useStarterFlow({
+  isEnabled,
+  search,
+  isVerifying,
+  requested = false,
+  onRequestHandled,
+  onNavigateSearch,
+}: {
   /** False where the person cannot use the flow, so a link to it opens nothing. */
   isEnabled: boolean;
   search: string;
   /** True while the screen waits for the session to be verified; an arrival link waits with it. */
   isVerifying: boolean;
-  /** Counts presses of a page-header button; each new value opens the flow. */
-  request?: number;
+  /** A page-header button press the screen has not handled yet; waits for mount and clears once handled. */
+  requested?: boolean;
+  /** Called as soon as the screen consumes a pending header press. */
+  onRequestHandled?: () => void;
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
 }) {
   const [openOn, setOpenOn] = useState<StarterStep>();
-  const seenRequest = useRef(request);
   const arrival = parseStarterStep(search);
 
   useEffect(() => {
@@ -29,14 +37,17 @@ export function useStarterFlow({ isEnabled, search, isVerifying, request = 0, on
   }, [isEnabled, isVerifying, arrival, search, onNavigateSearch]);
 
   useEffect(() => {
-    if (request === seenRequest.current) return;
-    seenRequest.current = request;
+    if (!requested || isVerifying) return;
+    onRequestHandled?.();
     if (isEnabled) setOpenOn(FIRST_STEP);
-  }, [isEnabled, request]);
+  }, [isEnabled, isVerifying, requested, onRequestHandled]);
+
+  const open = useCallback(() => setOpenOn(FIRST_STEP), []);
+  const close = useCallback(() => setOpenOn(undefined), []);
 
   return {
     openOn,
-    open: () => setOpenOn(FIRST_STEP),
-    close: () => setOpenOn(undefined),
+    open,
+    close,
   };
 }

@@ -80,15 +80,16 @@ const labels: Record<WorkspaceView, string> = {
   "trust-center": "Loading Trust Center",
 };
 
-const skeletonKind: Record<WorkspaceView, { kind: PageSkeletonKind; rows?: number }> = {
+/** `filters` is set only for a register whose own page puts a `FilterBar` in the header, sized to that bar. */
+const skeletonKind: Record<WorkspaceView, { kind: PageSkeletonKind; rows?: number; filters?: number; hasSearch?: boolean }> = {
   overview: { kind: "overview" },
   evidence: { kind: "split" },
   "evidence-retention": { kind: "register", rows: 4 },
   engagements: { kind: "register", rows: 5 },
-  findings: { kind: "register", rows: 5 },
+  findings: { kind: "register", rows: 5, filters: 1 },
   "internal-audits": { kind: "register", rows: 5 },
-  controls: { kind: "register", rows: 5 },
-  "program-scope": { kind: "register", rows: 5 },
+  controls: { kind: "register", rows: 5, filters: 5 },
+  "program-scope": { kind: "register", rows: 5, filters: 1, hasSearch: false },
   "risk-register": { kind: "register", rows: 5 },
   incidents: { kind: "register", rows: 5 },
   vendors: { kind: "register", rows: 5 },
@@ -99,11 +100,11 @@ const skeletonKind: Record<WorkspaceView, { kind: PageSkeletonKind; rows?: numbe
   members: { kind: "register", rows: 5 },
   "api-tokens": { kind: "register", rows: 3 },
   "my-work": { kind: "overview" },
-  activity: { kind: "register", rows: 5 },
+  activity: { kind: "register", rows: 5, filters: 3 },
   github: { kind: "connection" },
   frameworks: { kind: "register", rows: 5 },
   "iso27001-isms": { kind: "overview" },
-  tests: { kind: "register", rows: 3 },
+  tests: { kind: "register", rows: 3, filters: 3 },
   "prowler-scans": { kind: "register", rows: 5 },
   "google-workspace": { kind: "connection" },
   "google-cloud": { kind: "connection" },
@@ -144,9 +145,9 @@ const skeletonKind: Record<WorkspaceView, { kind: PageSkeletonKind; rows?: numbe
   connectors: { kind: "register", rows: Object.keys(providerDisplay).length },
   notifications: { kind: "settings", rows: 6 },
   "connector-coverage": { kind: "overview" },
-  "processing-activities": { kind: "register", rows: 5 },
+  "processing-activities": { kind: "register", rows: 5, filters: 4 },
   "data-subject-requests": { kind: "register", rows: 5 },
-  vulnerabilities: { kind: "register", rows: 5 },
+  vulnerabilities: { kind: "register", rows: 5, filters: 3 },
   "trust-center": { kind: "register", rows: 4 },
 };
 
@@ -159,9 +160,10 @@ export function CheckDetailPending() {
   );
 }
 
-export function WorkspacePending({ view }: { view: WorkspaceView }) {
-  const { kind, rows } = skeletonKind[view];
-  return <PageSkeleton kind={kind} label={labels[view]} rows={rows} />;
+export function WorkspacePending({ view }: { view?: WorkspaceView }) {
+  if (!view) return <PageSkeleton kind="record" label="Loading page" />;
+  const { kind, rows, filters, hasSearch } = skeletonKind[view];
+  return <PageSkeleton kind={kind} label={labels[view]} rows={rows} filters={filters} hasSearch={hasSearch} />;
 }
 
 export function WorkspaceEntryPending({ appearanceMenu }: { appearanceMenu: ReactNode }) {

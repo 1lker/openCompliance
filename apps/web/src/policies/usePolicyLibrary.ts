@@ -4,40 +4,18 @@ import { useScopeRecords } from "../program-scope/useScopeRecords";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
-import { refusedPlaceholders } from "./templatesTransport";
-import { knownPublication, listPolicies, readPolicy, stateOfRevision, writePolicy, type KnownPublication, type Policy,
-  type PolicyDetail, type PolicyRevision, type PolicyWrite } from "./transport";
-import { useActionToast } from "../ui/feedback";
+import { listPolicies, writePolicy, type PolicyDraft, type PolicyRevision } from "./transport";
 
-type Receipt = { revision: PolicyRevision; message: string };
-type Address = { id: string; minimum: number; receipt?: Receipt; publication?: KnownPublication };
-type Panel = { kind: "closed" | "new" }
-  | ({ kind: "loading" | "error" | "stale" } & Address)
-  | { kind: "ready"; detail: PolicyDetail };
-export type PolicyAction = "revise" | "review" | "publish";
+export type { PolicyAction } from "./usePolicyRecord";
 
-const confirmations: Record<PolicyWrite["kind"], (revision: number) => string> = {
-  create: (revision) => `Draft revision ${revision} saved.`,
-  revise: (revision) => `Draft revision ${revision} saved.`,
-  submit: (revision) => `Revision ${revision} submitted for review.`,
-  review: (revision) => `Review recorded for revision ${revision}.`,
-  publish: (revision) => `Revision ${revision} published.`,
-};
-
-function pin(write: PolicyWrite) {
-  return JSON.stringify(write.kind === "create" ? [write.kind, write.draft]
-    : [write.kind, write.base.policyId, write.base.revision, write.kind === "publish" || write.kind === "submit" ? null
-      : write.kind === "review" ? write.review : [write.draft, write.change]]);
+function pinCreate(draft: PolicyDraft) {
+  return JSON.stringify(["create", draft]);
 }
 
 export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
-  const [panel, setPanel] = useState<Panel>({ kind: "closed" });
-  const [action, setAction] = useState<PolicyAction>();
+  const [creating, setCreating] = useState(false);
   const [writing, setWriting] = useState(false);
   const [error, setError] = useState("");
-  /** The placeholders the server listed when it refused to submit the open draft. */
-  const [refusal, setRefusal] = useState<string[]>();
-  const toast = useActionToast();
   const active = useRef<AbortController | null>(null);
   const writePending = useRef(false);
   const pendingRequest = useRef<{ key: string; id: string } | undefined>(undefined);
@@ -48,31 +26,45 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
     writePending.current = false;
     pendingRequest.current = undefined;
     setWriting(false);
-    setPanel({ kind: "closed" });
-    setAction(undefined);
+    setCreating(false);
     setError("");
-    setRefusal(undefined);
     onAccessChange(isAuthError(failure) ? failure : undefined);
   }, [onAccessChange]);
+
   const read = useCallback((before: string | null, signal: AbortSignal) => listPolicies(access, before, signal), [access]);
   const records = useScopeRecords(read, onScopeError);
-  const receiptPending = (panel.kind === "error" || panel.kind === "loading") && panel.receipt !== undefined;
-  const canChoose = Boolean(records.page) && records.status !== "loading" && !writing && !receiptPending;
+  const canChoose = Boolean(records.page) && records.status !== "loading" && !writing;
 
   useLayoutEffect(() => () => active.current?.abort(), []);
 
-  function launch(operation: (signal: AbortSignal) => Promise<void>, onFailure: (failure: unknown) => void, mutation = false) {
-    if (writePending.current) return;
+  function createDraft(draft: PolicyDraft, onCreated: (revision: PolicyRevision) => void) {
+    if (!canChoose || writePending.current || !creating) return;
+    const key = pinCreate(draft);
+    if (pendingRequest.current?.key !== key) pendingRequest.current = { key, id: createRequestId() };
+    const { id: requestId } = pendingRequest.current;
     active.current?.abort();
     const controller = new AbortController();
     active.current = controller;
-    writePending.current = mutation;
-    setWriting(mutation);
+    writePending.current = true;
+    setWriting(true);
     setError("");
-    setRefusal(undefined);
-    void operation(controller.signal).catch((failure: unknown) => {
-      if (!controller.signal.aborted && !records.rejectScope(failure)) onFailure(failure);
-    }).finally(() => {
+    void writePolicy(access, { kind: "create", draft }, requestId, withRequestTimeout(controller.signal)).then(
+      (revision) => {
+        if (controller.signal.aborted) return;
+        pendingRequest.current = undefined;
+        setCreating(false);
+        onCreated(revision);
+      },
+      (failure: unknown) => {
+        if (controller.signal.aborted || records.rejectScope(failure)) return;
+        if (apiErrorCode(failure) === "request_id_reused") {
+          pendingRequest.current = undefined;
+          setError("This request conflicts with a saved operation. Review the details before retrying.");
+        } else {
+          setError("Could not save the draft. Try again.");
+        }
+      },
+    ).finally(() => {
       if (active.current === controller) {
         active.current = null;
         writePending.current = false;
@@ -81,118 +73,24 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
     });
   }
 
-  async function confirm(address: Address, signal: AbortSignal) {
-    const detail = await readPolicy(access, address.id, withRequestTimeout(signal), address.receipt?.revision, address.publication);
-    if (signal.aborted) return;
-    if (detail.policy.currentRevision < address.minimum) throw new Error("The current policy revision could not be confirmed");
-    records.remember(detail.policy);
-    setPanel({ kind: "ready", detail });
-    if (address.receipt) toast.done(address.receipt.message);
-  }
-
-  function load(address: Address) {
-    if (writePending.current) return;
-    setAction(undefined);
-    setPanel({ ...address, kind: "loading" });
-    launch((signal) => confirm(address, signal), () => setPanel({ ...address, kind: "error" }));
-  }
-
-  function submit(write: PolicyWrite) {
-    const current = panel.kind === "ready" ? panel.detail.currentRevision : undefined;
-    const publication = panel.kind === "ready" ? knownPublication(panel.detail.lastPublishedRevision) : undefined;
-    if (!canChoose || writePending.current) return;
-    if (write.kind === "create" ? panel.kind !== "new"
-      : (write.kind !== "submit" && action !== write.kind) || current !== write.base) return;
-    const key = pin(write);
-    if (pendingRequest.current?.key !== key) pendingRequest.current = { key, id: createRequestId() };
-    const { id: requestId } = pendingRequest.current;
-    launch(async (signal) => {
-      const revision = await writePolicy(access, write, requestId, withRequestTimeout(signal));
-      if (signal.aborted) return;
-      pendingRequest.current = undefined;
-      const receipt = { revision, message: confirmations[write.kind](revision.revision) };
-      const address = { id: revision.policyId, minimum: revision.revision, receipt, publication };
-      setAction(undefined);
-      setPanel({ ...address, kind: "loading" });
-      try {
-        await confirm(address, signal);
-      } catch (failure) {
-        if (!signal.aborted && !records.rejectScope(failure)) setPanel({ ...address, kind: "error" });
-      }
-    }, (failure) => {
-      const code = apiErrorCode(failure);
-      const placeholders = refusedPlaceholders(failure);
-      if (placeholders) {
-        setRefusal(placeholders);
-      } else if (code === "request_id_reused") {
-        pendingRequest.current = undefined;
-        setError("This request conflicts with a saved operation. Review the details before retrying.");
-      } else if (current && (code === "revision_changed" || code === "revision_already_reviewed"
-        || code === "revision_already_published" || code === "revision_not_approved" || code === "revision_not_draft")) {
-        setAction(undefined);
-        setPanel({ kind: "stale", id: current.policyId, minimum: current.revision + Number(code === "revision_changed"), publication });
-      } else if (code === "independent_approver_required") {
-        setError("You wrote this revision. Ask another operator to approve it, or record a single-operator approval.");
-      } else if (code === "effective_date_before_scheduled_revision") {
-        setError("Choose an effective date on or after the date of the revision already scheduled.");
-      } else if (code === "revision_limit_reached") {
-        setError("This policy has reached its revision limit.");
-      } else {
-        setError(write.kind === "publish" ? "Could not publish the revision. Try again."
-          : write.kind === "review" ? "Could not record the review. Try again." : "Could not save the draft. Try again.");
-      }
-    }, true);
-  }
-
   return {
-    records, panel, action, writing, canChoose, error, refusal, submit, rejectScope: records.rejectScope,
-    select: ({ id, currentRevision, latestPublishedRevision, lastPublishedAt }: Policy) => {
-      if (!canChoose) return;
-      const prior = "id" in panel && panel.id === id ? panel : undefined;
-      const current = panel.kind === "ready" && panel.detail.policy.id === id ? panel.detail : undefined;
-      const known = current ? knownPublication(current.lastPublishedRevision) : prior?.publication;
-      const pointer = latestPublishedRevision !== null && lastPublishedAt !== null
-        ? { revision: latestPublishedRevision, publishedAt: lastPublishedAt } : undefined;
-      const publication = known && (!pointer || known.revision >= pointer.revision) ? known : pointer;
-      load({ id, minimum: Math.max(currentRevision, prior?.minimum ?? 0, current?.currentRevision.revision ?? 0), publication });
-    },
-    /** Opens a draft that was just saved outside the library, as the receipt of the write that made it. */
-    open: (revision: PolicyRevision, message: string) => load({ id: revision.policyId, minimum: revision.revision, receipt: { revision, message } }),
-    retry: () => { if (panel.kind === "error" || panel.kind === "stale") load(panel); },
+    records,
+    creating,
+    writing,
+    canChoose,
+    error,
+    createDraft,
     create: () => {
       if (!canChoose) return;
       active.current?.abort();
       active.current = null;
-      setAction(undefined);
       setError("");
-      setRefusal(undefined);
-      setPanel({ kind: "new" });
-    },
-    start: (next: PolicyAction) => {
-      if (panel.kind !== "ready" || !canChoose || action) return;
-      const state = stateOfRevision(panel.detail.currentRevision);
-      const scheduled = panel.detail.currentRevision.publication !== null;
-      if ((next === "review" && state !== "draft" && state !== "in_review")
-        || (next === "publish" && (state !== "approved" || scheduled))) return;
-      setError("");
-      setRefusal(undefined);
-      setAction(next);
+      setCreating(true);
     },
     cancel: () => {
       if (writePending.current) return;
       setError("");
-      setRefusal(undefined);
-      setAction(undefined);
-      if (panel.kind === "new") setPanel({ kind: "closed" });
-    },
-    close: () => {
-      if (writePending.current) return;
-      active.current?.abort();
-      active.current = null;
-      setError("");
-      setRefusal(undefined);
-      setAction(undefined);
-      setPanel({ kind: "closed" });
+      setCreating(false);
     },
   };
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import type { ApiError, Check, CheckCursor, CheckSummary, WorkspaceAccess } from "../api";
+import type { ApiError, Check, CheckCursor, CheckStatus, CheckSummary, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404, ReviewNotFoundScope } from "../AuditorReview";
 import { CheckDetailPending } from "../WorkspaceFeedback";
 import { hrefForViewSearch } from "../routes/paths";
@@ -18,6 +18,7 @@ export default function EvidenceWorkspace({
   checks,
   cursor,
   nextCursor,
+  result = null,
   check,
   retentionDueAt,
   openingId,
@@ -29,6 +30,7 @@ export default function EvidenceWorkspace({
   tabs,
   onFocusRestored,
   onSelect,
+  onResultChange,
   onEvidenceSynced,
   onReviewNotFound,
   onAccessChange,
@@ -37,6 +39,8 @@ export default function EvidenceWorkspace({
   /** The cursor this page starts after; null on the newest page. */
   cursor: CheckCursor | null;
   nextCursor: CheckCursor | null;
+  /** The check result filter active in the URL, or null when showing every result. */
+  result?: CheckStatus | null;
   /** The opened check; absent while the detail of `openingId` is being read. */
   check?: Check;
   /** Scheduled deletion date for the opened check under the connector_receipts retention rule. */
@@ -53,13 +57,14 @@ export default function EvidenceWorkspace({
   tabs?: ReactNode;
   onFocusRestored: () => void;
   onSelect: (check: CheckSummary) => void;
+  onResultChange?: (result: CheckStatus | null) => void;
   onEvidenceSynced: (evidence: Check) => void;
   onReviewNotFound: (checkId: string, scope: ReviewNotFoundScope) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const focusOnMount = useRef(openDetail);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const selectedButtonRef = useRef<HTMLButtonElement>(null);
+  const selectedLinkRef = useRef<HTMLAnchorElement>(null);
   const focusDetailRef = useRef(false);
   const detailId = check?.id;
   useRecordTitle(openDetail ? check?.title : undefined);
@@ -76,7 +81,7 @@ export default function EvidenceWorkspace({
       if (window.matchMedia(COMPACT_MEDIA_QUERY).matches) {
         headingRef.current?.focus();
       } else {
-        selectedButtonRef.current?.focus();
+        selectedLinkRef.current?.focus();
       }
       onFocusRestored();
       return;
@@ -84,16 +89,20 @@ export default function EvidenceWorkspace({
     if (focusOnMount.current) focusCompactDetail(headingRef.current);
   }, [onFocusRestored, restoreSelectionFocus]);
 
+  const checksHref = hrefForViewSearch(evidencePageSearch(cursor, result));
+
   return (
     <Page type="split" tabs={tabs}>
       <SplitView
         list={(
           <CheckTable
             checks={checks}
+            cursor={cursor}
             selectedId={openingId ?? check?.id ?? ""}
-            newestHref={cursor ? hrefForViewSearch(evidencePageSearch(null)) : undefined}
-            olderHref={nextCursor ? hrefForViewSearch(evidencePageSearch(nextCursor)) : undefined}
-            selectedButtonRef={selectedButtonRef}
+            result={result}
+            newestHref={cursor ? hrefForViewSearch(evidencePageSearch(null, result)) : undefined}
+            olderHref={nextCursor ? hrefForViewSearch(evidencePageSearch(nextCursor, result)) : undefined}
+            selectedLinkRef={selectedLinkRef}
             onSelect={(selected) => {
               onSelect(selected);
               focusDetailRef.current = true;
@@ -103,6 +112,7 @@ export default function EvidenceWorkspace({
                 focusCompactDetail(headingRef.current);
               });
             }}
+            onResultChange={onResultChange}
           />
         )}
         detail={check ? (
@@ -110,19 +120,20 @@ export default function EvidenceWorkspace({
             key={check.id}
             check={check}
             checks={checks}
+            checksHref={checksHref}
             retentionDueAt={retentionDueAt ?? checks.find((item) => item.id === check.id)?.retentionDueAt ?? null}
             access={access}
             followUpId={followUpId}
             confirmedReview404={confirmedReview404}
             headingRef={headingRef}
-            onBack={() => selectedButtonRef.current?.focus()}
+            onBack={() => (selectedLinkRef.current ?? document.getElementById("checks-heading"))?.focus()}
             onEvidenceSynced={onEvidenceSynced}
             onReviewNotFound={onReviewNotFound}
             onAccessChange={onAccessChange}
           />
-        ) : (
+        ) : openingId ? (
           <CheckDetailPending />
-        )}
+        ) : undefined}
         detailLabel="Selected check"
       />
     </Page>

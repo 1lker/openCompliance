@@ -3,11 +3,13 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
+import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listControlPolicies } from "../policies/linksTransport";
 import PolicyStatus, { InForceNote } from "../policies/PolicyStatus";
 import { policyLinkKeys, useLinkQuery } from "../policies/queries";
 import { workspaceHref } from "../routes/paths";
+import { isAuthError } from "../shared/apiError";
 import { DividerRows, Region, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
@@ -20,8 +22,11 @@ export default function ControlPolicies({ access, controlId, onAccessError }: {
 }) {
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
+  const onNonAuthScopeError = useCallback((failure: unknown) => {
+    if (!isAuthError(failure)) onAccessError(failure);
+  }, [onAccessError]);
   const links = useLinkQuery(policyLinkKeys.controlPolicies(access, controlId),
-    (signal) => listControlPolicies(access, controlId, signal), onAccessError);
+    (signal) => listControlPolicies(access, controlId, signal), onNonAuthScopeError);
   const current = (links.data ?? []).filter((link) => link.current);
 
   return (
