@@ -974,7 +974,7 @@ test(
       feedbackRow.locator(".oc-person"),
       feedbackRow,
       "Priya Shah",
-      ["External reviewer", "10 Dec 2026,", "22:35 UTC", "Production change approval"],
+      ["Reviewer", "10 Dec 2026,", "22:35 UTC", "Production change approval"],
     );
     await expectNoHorizontalOverflow();
   },
