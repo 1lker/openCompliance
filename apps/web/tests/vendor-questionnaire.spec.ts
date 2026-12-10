@@ -490,6 +490,9 @@ test("exports the questionnaire as CSV (formula-safe), JSON (no scores/weights),
     "+cmd|'/C calc'!A0",
     "-2+3",
     "@SUM(1,2)",
+    "\tfoo",
+    "\rfoo",
+    "\nfoo",
     "\t=1+1",
     "\r=1+1",
     "\n=1+1",
@@ -508,7 +511,7 @@ test("exports the questionnaire as CSV (formula-safe), JSON (no scores/weights),
     const builtCsv = buildQuestionnaireCsv(filteredQuestionSet, { "VRQ-GOV-01": answer });
     expect(builtCsv).toContain(`,'${answer}\r\n`);
   }
-  for (const rawCell of ["\t=1+1", "\r=1+1", "\n=1+1", "  =1+1", " +cmd", " -2", " @SUM(1)"]) {
+  for (const rawCell of ["\tfoo", "\rfoo", "\nfoo", "\t=1+1", "\r=1+1", "\n=1+1", "  =1+1", " +cmd", " -2", " @SUM(1)"]) {
     const withRawCell: VendorReviewQuestionsResponse = {
       ...filteredQuestionSet,
       questions: filteredQuestionSet.questions.map((question, index) => (
@@ -1084,7 +1087,7 @@ test("blocks exports and review continuation while conditional questions are upd
     const csvButton = drawer.getByRole("button", { name: "Export CSV", exact: true });
     const jsonButton = drawer.getByRole("button", { name: "Export JSON", exact: true });
     const continueButton = drawer.getByRole("button", { name: "Continue to review", exact: true });
-    const footerStatus = drawer.locator('[role="status"]:not([aria-label="Questionnaire updates"])');
+    const footerStatus = drawer.locator('.oc-drawer-footer-slot ~ [role="status"]');
 
     // Trigger VRQ-AI-02 while VRQ-AI-01 = Yes.
     await questionGroup(drawer, "VRQ-AI-01").getByRole("radio", { name: "Yes", exact: true }).check();

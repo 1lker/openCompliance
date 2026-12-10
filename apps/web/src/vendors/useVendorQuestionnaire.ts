@@ -55,15 +55,15 @@ export function useVendorQuestionnaire({
   const [excludedRuleIds, setExcludedRuleIds] = useState<Set<string>>(() => new Set());
   const [attachedDocument, setAttachedDocument] = useState<DocumentVersionChoice | null>(null);
 
-  const prevVendorIdRef = useRef(vendorId);
+  const prevScopeRef = useRef(revisionScope);
   useEffect(() => {
-    if (prevVendorIdRef.current === vendorId) return;
-    prevVendorIdRef.current = vendorId;
+    if (prevScopeRef.current === revisionScope) return;
+    prevScopeRef.current = revisionScope;
     setAnswers({});
     setSelectedDomain("all");
     setExcludedRuleIds(new Set());
     setAttachedDocument(null);
-  }, [vendorId]);
+  }, [revisionScope]);
 
   const knownQuestions = knownMetadata.scope === revisionScope ? knownMetadata.questions : EMPTY_QUESTIONS;
   const knownGateIds = knownMetadata.scope === revisionScope ? knownMetadata.gateIds : EMPTY_GATE_IDS;
