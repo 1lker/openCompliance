@@ -2025,7 +2025,7 @@ test("directory sync surfaces skipped multi-HR conflicts and clears them on a cl
 
   const dirDrawer = page.getByRole("dialog", { name: "Audience directory & exclusions" });
   await expect(dirDrawer).toBeVisible();
-  await dirDrawer.getByRole("button", { name: "People", exact: true }).click();
+  await dirDrawer.getByRole("button", { name: /^People\b/ }).click();
   await dirDrawer.getByRole("button", { name: "Sync members & HR", exact: true }).click();
 
   await expect(
