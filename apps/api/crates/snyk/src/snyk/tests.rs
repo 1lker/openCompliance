@@ -1820,10 +1820,19 @@ fn snyk_ignore_is_informational_and_only_open_compliance_dispositions_exempt_sla
     //    open counts, stays strictly in `open_findings` (not `ignored_issues`), and fails SLA.
     let without_dispositions = Receipt::new(base_inputs.clone());
     assert_eq!(without_dispositions.monitored.outcome, Outcome::Passed);
-    assert_eq!(without_dispositions.monitored.repositories[0].open_critical, 1);
+    assert_eq!(
+        without_dispositions.monitored.repositories[0].open_critical,
+        1
+    );
     assert_eq!(without_dispositions.monitored.repositories[0].open_high, 1);
-    assert_eq!(without_dispositions.monitored.repositories[0].open_medium, 1);
-    assert_eq!(without_dispositions.monitored.repositories[0].ignored_count, 2);
+    assert_eq!(
+        without_dispositions.monitored.repositories[0].open_medium,
+        1
+    );
+    assert_eq!(
+        without_dispositions.monitored.repositories[0].ignored_count,
+        2
+    );
 
     assert_eq!(without_dispositions.sla.outcome, Outcome::Failed);
     assert_eq!(without_dispositions.sla.open_critical, 1);
@@ -1839,7 +1848,9 @@ fn snyk_ignore_is_informational_and_only_open_compliance_dispositions_exempt_sla
     );
     assert!(without_dispositions.sla.open_findings[0].ignored_in_snyk);
     assert_eq!(
-        without_dispositions.sla.open_findings[0].ignore_id.as_deref(),
+        without_dispositions.sla.open_findings[0]
+            .ignore_id
+            .as_deref(),
         Some(IGNORE_TRAIL_ID)
     );
     // Strictly disjoint: only the lower-severity medium ignore enters `ignored_issues`.
@@ -1932,8 +1943,7 @@ fn snyk_ignore_is_informational_and_only_open_compliance_dispositions_exempt_sla
         .collect::<Vec<_>>()
         .join("\n");
     assert!(
-        passed_obs_text
-            .contains("Excluded from SLA by Open Compliance disposition (accepted).")
+        passed_obs_text.contains("Excluded from SLA by Open Compliance disposition (accepted).")
     );
     verify_portable_round_trip("northwind", &passed_check, ContractOutcome::Passed);
 }
@@ -2031,46 +2041,47 @@ fn multi_project_repo_requires_all_active_projects_fresh_and_names_stale_project
     let fresh_scan = now - ChronoDuration::hours(2);
     let stale_scan = now - ChronoDuration::days(20);
 
-    let make_inputs = |second_project_name: &str,
-                       second_project_status: &str,
-                       second_project_scan: Option<chrono::DateTime<Utc>>| Inputs {
-        region: Region::Us01,
-        configured_org_id: None,
-        observed_at: now,
-        parameters: settings.parameters(),
-        expected_repositories: Vec::new(),
-        register_dispositions: Vec::new(),
-        missing_permissions: Vec::new(),
-        orgs_error: None,
-        orgs: vec![minimal_org()],
-        targets: vec![SnykTarget {
-            id: TARGET_PAYMENTS_ID.to_owned(),
-            org_id: ORG_NORTHWIND_ID.to_owned(),
-            display_name: "northwind/payments-api".to_owned(),
-            url: Some("https://github.com/northwind/payments-api".to_owned()),
-            is_private: true,
-            integration_type: Some("github-cloud-app".to_owned()),
-            created_at: Some(now - ChronoDuration::days(60)),
-        }],
-        projects: vec![
-            minimal_project(
-                PROJECT_PAYMENTS_NPM_ID,
-                TARGET_PAYMENTS_ID,
-                "northwind/payments-api:package.json",
-                "active",
-                Some(fresh_scan),
-            ),
-            minimal_project(
-                PROJECT_PAYMENTS_CODE_ID,
-                TARGET_PAYMENTS_ID,
-                second_project_name,
-                second_project_status,
-                second_project_scan,
-            ),
-        ],
-        issues: Vec::new(),
-        org_errors: Vec::new(),
-    };
+    let make_inputs =
+        |second_project_name: &str,
+         second_project_status: &str,
+         second_project_scan: Option<chrono::DateTime<Utc>>| Inputs {
+            region: Region::Us01,
+            configured_org_id: None,
+            observed_at: now,
+            parameters: settings.parameters(),
+            expected_repositories: Vec::new(),
+            register_dispositions: Vec::new(),
+            missing_permissions: Vec::new(),
+            orgs_error: None,
+            orgs: vec![minimal_org()],
+            targets: vec![SnykTarget {
+                id: TARGET_PAYMENTS_ID.to_owned(),
+                org_id: ORG_NORTHWIND_ID.to_owned(),
+                display_name: "northwind/payments-api".to_owned(),
+                url: Some("https://github.com/northwind/payments-api".to_owned()),
+                is_private: true,
+                integration_type: Some("github-cloud-app".to_owned()),
+                created_at: Some(now - ChronoDuration::days(60)),
+            }],
+            projects: vec![
+                minimal_project(
+                    PROJECT_PAYMENTS_NPM_ID,
+                    TARGET_PAYMENTS_ID,
+                    "northwind/payments-api:package.json",
+                    "active",
+                    Some(fresh_scan),
+                ),
+                minimal_project(
+                    PROJECT_PAYMENTS_CODE_ID,
+                    TARGET_PAYMENTS_ID,
+                    second_project_name,
+                    second_project_status,
+                    second_project_scan,
+                ),
+            ],
+            issues: Vec::new(),
+            org_errors: Vec::new(),
+        };
 
     // 1. One fresh active project + one stale active project -> StaleScan naming the stale project,
     //    `last_scanned_at` = oldest active scan, both rules InsufficientEvidence, replays cleanly.
@@ -2079,7 +2090,10 @@ fn multi_project_repo_requires_all_active_projects_fresh_and_names_stale_project
         "active",
         Some(stale_scan),
     ));
-    assert_eq!(stale_receipt.monitored.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        stale_receipt.monitored.outcome,
+        Outcome::InsufficientEvidence
+    );
     assert_eq!(stale_receipt.monitored.stale_scan, 1);
     assert_eq!(stale_receipt.sla.outcome, Outcome::InsufficientEvidence);
     let stale_repo = &stale_receipt.monitored.repositories[0];
@@ -2089,7 +2103,11 @@ fn multi_project_repo_requires_all_active_projects_fresh_and_names_stale_project
         stale_repo.stale_projects,
         vec!["northwind/payments-api:Dockerfile"]
     );
-    assert!(stale_repo.reason.contains("northwind/payments-api:Dockerfile"));
+    assert!(
+        stale_repo
+            .reason
+            .contains("northwind/payments-api:Dockerfile")
+    );
     let mon_check = monitored_result(
         "northwind",
         &stale_receipt.inputs,
@@ -2100,7 +2118,11 @@ fn multi_project_repo_requires_all_active_projects_fresh_and_names_stale_project
     assert!(mon_check.observations().iter().any(|obs| {
         obs.key == "repo-0" && obs.detail.contains("northwind/payments-api:Dockerfile")
     }));
-    verify_portable_round_trip("northwind", &mon_check, ContractOutcome::InsufficientEvidence);
+    verify_portable_round_trip(
+        "northwind",
+        &mon_check,
+        ContractOutcome::InsufficientEvidence,
+    );
     verify_portable_round_trip(
         "northwind",
         &sla_result(
@@ -2133,7 +2155,11 @@ fn multi_project_repo_requires_all_active_projects_fresh_and_names_stale_project
         missing_repo.stale_projects,
         vec!["northwind/payments-api:Cargo.toml"]
     );
-    assert!(missing_repo.reason.contains("northwind/payments-api:Cargo.toml"));
+    assert!(
+        missing_repo
+            .reason
+            .contains("northwind/payments-api:Cargo.toml")
+    );
     verify_portable_round_trip(
         "northwind",
         &monitored_result(
@@ -2154,7 +2180,11 @@ fn multi_project_repo_requires_all_active_projects_fresh_and_names_stale_project
     ));
     assert_eq!(inactive_sibling.monitored.outcome, Outcome::Passed);
     assert_eq!(inactive_sibling.sla.outcome, Outcome::Passed);
-    assert!(inactive_sibling.monitored.repositories[0].stale_projects.is_empty());
+    assert!(
+        inactive_sibling.monitored.repositories[0]
+            .stale_projects
+            .is_empty()
+    );
     assert_eq!(
         inactive_sibling.monitored.repositories[0].last_scanned_at,
         Some(fresh_scan)
@@ -2217,8 +2247,20 @@ fn target_matching_isolates_scm_providers_excludes_container_targets_and_handles
             },
         ],
         projects: vec![
-            minimal_project(cr_proj_id, container_target_id, "acme/api:img", "active", Some(fresh)),
-            minimal_project(gl_proj_id, gitlab_target_id, "acme/api:pkg", "active", Some(fresh)),
+            minimal_project(
+                cr_proj_id,
+                container_target_id,
+                "acme/api:img",
+                "active",
+                Some(fresh),
+            ),
+            minimal_project(
+                gl_proj_id,
+                gitlab_target_id,
+                "acme/api:pkg",
+                "active",
+                Some(fresh),
+            ),
         ],
         issues: vec![minimal_issue(
             ISSUE_CRIT_OVERDUE_ID,
@@ -2320,8 +2362,20 @@ fn target_matching_isolates_scm_providers_excludes_container_targets_and_handles
             },
         ],
         projects: vec![
-            minimal_project(gh_proj_id, github_target_id, "gh-api:pkg", "active", Some(fresh)),
-            minimal_project(gl_proj_id, gitlab_target_id, "gl-api:pkg", "active", Some(fresh)),
+            minimal_project(
+                gh_proj_id,
+                github_target_id,
+                "gh-api:pkg",
+                "active",
+                Some(fresh),
+            ),
+            minimal_project(
+                gl_proj_id,
+                gitlab_target_id,
+                "gl-api:pkg",
+                "active",
+                Some(fresh),
+            ),
             minimal_project(
                 sm_gl_proj_id,
                 self_managed_gitlab_target_id,
@@ -2428,14 +2482,29 @@ fn target_matching_isolates_scm_providers_excludes_container_targets_and_handles
             },
         ],
         projects: vec![
-            minimal_project(gh_proj_id, github_target_id, "gh-api:pkg", "active", Some(fresh)),
-            minimal_project(cr_proj_id, container_target_id, "gl-cr:img", "active", Some(fresh)),
+            minimal_project(
+                gh_proj_id,
+                github_target_id,
+                "gh-api:pkg",
+                "active",
+                Some(fresh),
+            ),
+            minimal_project(
+                cr_proj_id,
+                container_target_id,
+                "gl-cr:img",
+                "active",
+                Some(fresh),
+            ),
         ],
         issues: Vec::new(),
         org_errors: Vec::new(),
     };
     let override_receipt = Receipt::new(override_inputs);
-    assert_eq!(override_receipt.monitored.scope_source, ScopeSource::Parameter);
+    assert_eq!(
+        override_receipt.monitored.scope_source,
+        ScopeSource::Parameter
+    );
     assert_eq!(override_receipt.monitored.in_scope_repositories, 2);
     assert_eq!(override_receipt.monitored.monitored_recent, 1);
     assert_eq!(override_receipt.monitored.never_scanned, 1);
@@ -2517,7 +2586,10 @@ fn receipt_json_omits_issue_description_and_replays_offline() {
     let round_tripped: Receipt = serde_json::from_str(&serialized).unwrap();
     assert_eq!(round_tripped.inputs.issues[0].description, None);
     assert_eq!(round_tripped.replay(), receipt.replay());
-    assert_eq!(round_tripped.replay(), Some((Outcome::Passed, Outcome::Passed)));
+    assert_eq!(
+        round_tripped.replay(),
+        Some((Outcome::Passed, Outcome::Passed))
+    );
 }
 
 #[test]

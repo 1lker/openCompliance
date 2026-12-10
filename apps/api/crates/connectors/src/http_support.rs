@@ -242,7 +242,10 @@ mod tests {
         headers.insert(header::RETRY_AFTER, HeaderValue::from_static("0"));
         headers.insert("ratelimit-reset", HeaderValue::from_static("30"));
 
-        assert_eq!(rate_limit_wait(&headers, now), Some(Duration::from_secs(30)));
+        assert_eq!(
+            rate_limit_wait(&headers, now),
+            Some(Duration::from_secs(30))
+        );
     }
 
     #[test]
@@ -255,7 +258,10 @@ mod tests {
         );
         headers.insert("x-ratelimit-reset", HeaderValue::from_static("25"));
 
-        assert_eq!(rate_limit_wait(&headers, now), Some(Duration::from_secs(25)));
+        assert_eq!(
+            rate_limit_wait(&headers, now),
+            Some(Duration::from_secs(25))
+        );
 
         // Past epoch in ratelimit-reset falls through to future epoch in x-ratelimit-reset.
         let mut epoch_headers = HeaderMap::new();

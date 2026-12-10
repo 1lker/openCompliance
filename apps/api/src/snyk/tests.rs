@@ -1062,12 +1062,16 @@ async fn snyk_feeds_ian121_vulnerabilities_register_preserving_invariants() {
     .await;
     assert_eq!(status, StatusCode::OK, "{high_detail}");
     assert!(
-        high_detail["history"].as_array().unwrap().iter().any(|entry| {
-            entry["kind"] == "upstream_ignored"
-                && entry["summary"]
-                    .as_str()
-                    .is_some_and(|summary| summary.contains(IGNORE_TRAIL_ID))
-        }),
+        high_detail["history"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| {
+                entry["kind"] == "upstream_ignored"
+                    && entry["summary"]
+                        .as_str()
+                        .is_some_and(|summary| summary.contains(IGNORE_TRAIL_ID))
+            }),
         "newly ignored finding must record upstream_ignored history with ignore ID: {high_detail}"
     );
 
@@ -1896,7 +1900,11 @@ async fn snyk_ignore_is_informational_and_only_open_compliance_dispositions_exem
     .await;
     assert_eq!(status, StatusCode::OK, "{vulns2}");
     let items2 = vulns2["vulnerabilities"].as_array().unwrap();
-    assert_eq!(items2.len(), 1, "must not duplicate register rows: {vulns2}");
+    assert_eq!(
+        items2.len(),
+        1,
+        "must not duplicate register rows: {vulns2}"
+    );
     assert_eq!(items2[0]["status"], "accepted");
 
     // 3. Un-ignoring in Snyk records `upstream_unignored` naming the previous ignore ID while
@@ -2137,7 +2145,10 @@ async fn snyk_active_scm_scope_excludes_abandoned_github_installations_and_decon
             None,
         ))],
     );
-    fake.set_issues(ORG_NORTHWIND_ID, vec![Page::ok(json_api_list(vec![], None))]);
+    fake.set_issues(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_list(vec![], None))],
+    );
 
     let (_dir, token_path) = token_file();
     let config = Config::with_origin_for_test(
@@ -2226,7 +2237,10 @@ async fn snyk_active_scm_scope_excludes_abandoned_github_installations_and_decon
 
     let (status, view) = get(&deployment, "/api/connectors/snyk", &operator).await;
     assert_eq!(status, StatusCode::OK, "{view}");
-    assert_eq!(view["latestRun"]["monitored"]["scopeSource"], "scm_connectors");
+    assert_eq!(
+        view["latestRun"]["monitored"]["scopeSource"],
+        "scm_connectors"
+    );
     assert_eq!(view["latestRun"]["monitored"]["outcome"], "passed");
     assert_eq!(view["latestRun"]["monitored"]["inScopeRepositories"], 1);
     assert_eq!(
@@ -2930,7 +2944,10 @@ async fn snyk_excludes_license_issues_and_flags_stale_project_on_multi_project_r
     );
     assert_eq!(repo1["openCritical"], 0);
     assert_eq!(repo1["openLow"], 1);
-    assert_eq!(view1["latestRun"]["sla"]["outcome"], "insufficient_evidence");
+    assert_eq!(
+        view1["latestRun"]["sla"]["outcome"],
+        "insufficient_evidence"
+    );
     assert_eq!(view1["latestRun"]["sla"]["openCritical"], 0);
     assert_eq!(view1["latestRun"]["sla"]["overdueCritical"], 0);
     assert_eq!(view1["latestRun"]["sla"]["openFindings"], json!([]));

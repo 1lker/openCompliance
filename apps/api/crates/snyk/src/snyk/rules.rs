@@ -992,8 +992,7 @@ fn resolve_scope(
                     })
                     .collect();
 
-                let unique_expected = (matching_expected.len() == 1)
-                    .then(|| matching_expected[0]);
+                let unique_expected = (matching_expected.len() == 1).then(|| matching_expected[0]);
                 let family = family.or_else(|| {
                     host.as_ref()?;
                     unique_expected
@@ -1201,7 +1200,10 @@ impl<'a> IndexedInputs<'a> {
             if !is_active_open_security_issue_candidate(issue) {
                 return None;
             }
-            let Some(project) = self.projects_by_id.get(issue.scan_item_id.as_str()).copied()
+            let Some(project) = self
+                .projects_by_id
+                .get(issue.scan_item_id.as_str())
+                .copied()
             else {
                 return Some(ActiveProjectIssue::Orphan {
                     issue,
@@ -1791,20 +1793,10 @@ fn assess_sla_from_monitored(
         let age = non_negative_age(inputs.observed_at, issue.created_at);
 
         match issue.effective_severity_level.as_str() {
-            "critical" => critical_bucket.record(
-                issue,
-                project,
-                repository,
-                age,
-                &mut open_findings,
-            ),
-            "high" => high_bucket.record(
-                issue,
-                project,
-                repository,
-                age,
-                &mut open_findings,
-            ),
+            "critical" => {
+                critical_bucket.record(issue, project, repository, age, &mut open_findings)
+            }
+            "high" => high_bucket.record(issue, project, repository, age, &mut open_findings),
             other => {
                 match other {
                     "medium" => open_medium = open_medium.saturating_add(1),
@@ -2761,10 +2753,8 @@ pub(crate) fn sla_result_with_judged(
                 "Excluded from SLA by Open Compliance disposition ({}).",
                 disp.as_str()
             ),
-            None => {
-                "Informational Snyk ignore record (lower severity; outside critical/high SLA)."
-                    .to_owned()
-            }
+            None => "Informational Snyk ignore record (lower severity; outside critical/high SLA)."
+                .to_owned(),
         };
         item_observations.push(Observation {
             key: format!("ignored-{idx}"),

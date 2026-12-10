@@ -1859,8 +1859,12 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         .clone()
         .map(|config| tokio::spawn(linear::schedule(state.pool.clone(), config)));
     let scm_scope = Arc::new(ScmDeploymentScope {
-        github: github_routes::connection(&state)
-            .map(|connection| (connection.workspace().to_owned(), connection.installation_id())),
+        github: github_routes::connection(&state).map(|connection| {
+            (
+                connection.workspace().to_owned(),
+                connection.installation_id(),
+            )
+        }),
         azure_devops_workspace: azure_devops
             .as_deref()
             .map(|config| config.workspace().to_owned()),

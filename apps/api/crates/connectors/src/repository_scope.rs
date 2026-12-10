@@ -143,10 +143,7 @@ fn strip_git_suffix(value: &str) -> &str {
 
 fn has_unsafe_percent_encoding(value: &str) -> bool {
     let lower = value.to_ascii_lowercase();
-    lower.contains("%2e")
-        || lower.contains("%2f")
-        || lower.contains("%5c")
-        || lower.contains("%00")
+    lower.contains("%2e") || lower.contains("%2f") || lower.contains("%5c") || lower.contains("%00")
 }
 
 fn decode_percent_space(segment: &str) -> String {
@@ -685,7 +682,10 @@ mod tests {
             normalize_repo_key("https://dev.azure.com/Northwind/Core%20Platform/_git/My%20Repo"),
             spaced
         );
-        assert_eq!(normalize_repo_key("Northwind/Core Platform/My Repo"), spaced);
+        assert_eq!(
+            normalize_repo_key("Northwind/Core Platform/My Repo"),
+            spaced
+        );
         assert_eq!(
             normalize_repo_key("Northwind/Core Platform/_git/My Repo"),
             spaced

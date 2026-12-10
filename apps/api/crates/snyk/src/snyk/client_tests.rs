@@ -1380,10 +1380,18 @@ async fn pagination_preserves_initial_query_parameters_on_minimal_next_links() {
     assert_eq!(projects.items.len(), 2);
     let project_reqs = fake.requests();
     assert_eq!(project_reqs.len(), 2);
-    assert!(project_reqs[1].1.contains(&format!("version={API_VERSION}")));
+    assert!(
+        project_reqs[1]
+            .1
+            .contains(&format!("version={API_VERSION}"))
+    );
     assert!(project_reqs[1].1.contains("starting_after=p-page-2"));
     assert!(project_reqs[1].1.contains("meta.latest_issue_counts=true"));
-    assert!(project_reqs[1].1.contains("meta.latest_dependency_total=true"));
+    assert!(
+        project_reqs[1]
+            .1
+            .contains("meta.latest_dependency_total=true")
+    );
     assert!(project_reqs[1].1.contains("limit=100"));
 
     // 3. `/issues`: 3-page minimal cursor links preserve `status=open` and `limit=100` across
@@ -1463,10 +1471,18 @@ async fn pagination_preserves_initial_query_parameters_on_minimal_next_links() {
     let issue_reqs = fake.requests();
     assert_eq!(issue_reqs.len(), 3);
     for (idx, cursor) in [(1, "i-page-2"), (2, "i-page-3")] {
-        assert!(issue_reqs[idx].1.contains(&format!("version={API_VERSION}")));
+        assert!(
+            issue_reqs[idx]
+                .1
+                .contains(&format!("version={API_VERSION}"))
+        );
         assert!(issue_reqs[idx].1.contains("status=open"));
         assert!(issue_reqs[idx].1.contains("limit=100"));
-        assert!(issue_reqs[idx].1.contains(&format!("starting_after={cursor}")));
+        assert!(
+            issue_reqs[idx]
+                .1
+                .contains(&format!("starting_after={cursor}"))
+        );
     }
     assert!(
         !issue_reqs[2].1.contains("i-page-2"),
@@ -1558,7 +1574,7 @@ async fn pagination_enforces_max_pages_cap_with_pagination_gap() {
 
 #[tokio::test]
 async fn issues_request_omits_scan_item_type_maps_400_to_invalid_response_and_excludes_license_issues()
-{
+ {
     let fake = FakeSnyk::start().await;
     let client = SnykClient::new_for_test(fake.origin.clone()).unwrap();
     let token = ApiToken::new(API_TOKEN).unwrap();
@@ -1650,8 +1666,14 @@ async fn issues_request_omits_scan_item_type_maps_400_to_invalid_response_and_ex
 
     // HTTP 400 Bad Request maps strictly to InvalidResponse (NOT Unavailable).
     fake.clear_routes();
-    fake.set_issues(ORG_NORTHWIND_ID, vec![Page::status(StatusCode::BAD_REQUEST)]);
-    fake.set_org(ORG_NORTHWIND_ID, vec![Page::status(StatusCode::BAD_REQUEST)]);
+    fake.set_issues(
+        ORG_NORTHWIND_ID,
+        vec![Page::status(StatusCode::BAD_REQUEST)],
+    );
+    fake.set_org(
+        ORG_NORTHWIND_ID,
+        vec![Page::status(StatusCode::BAD_REQUEST)],
+    );
     let bad_issues = client
         .list_issues(ORG_NORTHWIND_ID, &token, long_deadline())
         .await;

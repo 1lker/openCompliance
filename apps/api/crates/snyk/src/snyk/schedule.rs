@@ -56,18 +56,22 @@ pub async fn run(
         }
         let rule_settings = RuleSettings::resolve(&mut connection, config.workspace()).await?;
         let expected_repositories: Vec<ExpectedRepository> =
-            repository_scope::selected_repositories(&mut connection, config.workspace(), active_scm)
-                .await?
-                .into_iter()
-                .map(|repo| ExpectedRepository {
-                    provider: repo.provider.as_str().to_owned(),
-                    canonical_slug: repo.canonical_slug,
-                    display_name: repo.display_name,
-                    web_url: repo.web_url,
-                    host: repo.host,
-                    base_path: repo.base_path,
-                })
-                .collect();
+            repository_scope::selected_repositories(
+                &mut connection,
+                config.workspace(),
+                active_scm,
+            )
+            .await?
+            .into_iter()
+            .map(|repo| ExpectedRepository {
+                provider: repo.provider.as_str().to_owned(),
+                canonical_slug: repo.canonical_slug,
+                display_name: repo.display_name,
+                web_url: repo.web_url,
+                host: repo.host,
+                base_path: repo.base_path,
+            })
+            .collect();
         drop(connection);
 
         // HTTP collection always runs strictly outside any database transaction.

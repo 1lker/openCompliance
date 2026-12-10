@@ -703,10 +703,8 @@ mod tests {
             &[CoverageReason::PaginationGap, CoverageReason::RateLimit]
         );
 
-        let unknown = rebuilt_coverage(
-            CoverageState::Unknown,
-            &[CoverageReason::SourceUnavailable],
-        );
+        let unknown =
+            rebuilt_coverage(CoverageState::Unknown, &[CoverageReason::SourceUnavailable]);
         assert_eq!(unknown.state(), CoverageState::Unknown);
         assert_eq!(unknown.reasons(), &[CoverageReason::SourceUnavailable]);
     }

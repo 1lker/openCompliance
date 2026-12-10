@@ -27,9 +27,9 @@ use super::model::{
     SnykIssue, SnykOrg, SnykProblem, SnykProject, SnykSeverity, SnykTarget, SourceError,
     is_official_origin,
 };
+pub use crate::http_support::{MAX_PAGES, MAX_RESPONSE_BODY_BYTES};
 #[cfg(test)]
 pub(crate) use crate::http_support::{ratelimit_reset, retry_after};
-pub use crate::http_support::{MAX_PAGES, MAX_RESPONSE_BODY_BYTES};
 use crate::{
     http_support::{
         self, BACKOFF_DOUBLINGS, BACKOFF_UNIT, BodyReadError, REQUEST_TIMEOUT, RedactedHeaderToken,
@@ -551,8 +551,7 @@ impl RawIssue {
         let scan_item_type = trimmed(scan_item.item_type)
             .map(|value| value.to_ascii_lowercase())
             .ok_or(SourceError::InvalidResponse)?;
-        let issue_type =
-            trimmed(attributes.issue_type).map(|value| value.to_ascii_lowercase());
+        let issue_type = trimmed(attributes.issue_type).map(|value| value.to_ascii_lowercase());
 
         if status != "open"
             || scan_item_type != "project"

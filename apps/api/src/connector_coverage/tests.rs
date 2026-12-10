@@ -5702,7 +5702,10 @@ async fn snyk_coverage_invalidates_on_tightened_settings_and_added_in_scope_repo
         is_personal: false,
     });
     fake_snyk.clear_routes();
-    fake_snyk.set_org(ORG_NORTHWIND_ID, vec![Page::ok(json_api_single(org.clone()))]);
+    fake_snyk.set_org(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_single(org.clone()))],
+    );
     fake_snyk.set_targets(
         ORG_NORTHWIND_ID,
         vec![Page::ok(json_api_list(
@@ -5732,7 +5735,10 @@ async fn snyk_coverage_invalidates_on_tightened_settings_and_added_in_scope_repo
             None,
         ))],
     );
-    fake_snyk.set_issues(ORG_NORTHWIND_ID, vec![Page::ok(json_api_list(vec![], None))]);
+    fake_snyk.set_issues(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_list(vec![], None))],
+    );
 
     collect_and_store_snyk(&pool, &config).await;
     let (status, passing_view) = get(&deployment, ENDPOINT, &operator).await;
