@@ -1723,3 +1723,63 @@ async fn essential_eight_unset_setting_records_setting_not_set_not_unconfirmed_r
         );
     }
 }
+
+#[test]
+fn entra_graph_classification_maps_402_400_and_licence_codes_to_refused() {
+    use reqwest::StatusCode;
+
+    use super::source::classify_response;
+
+    let licence_codes = [
+        "Authentication_RequestFromNonPremiumTenantOrB2CTenant",
+        "Authentication_RequestFromUnsupportedUserRole",
+        "AadPremiumLicenseRequired",
+        "BackupRestoreForbidden",
+        "TenantNotEnabledForBackupRestore",
+        "LicenseRequired",
+        "TenantNotProvisioned",
+        "NotAllowed",
+    ];
+
+    assert_eq!(
+        classify_response(StatusCode::PAYMENT_REQUIRED, None),
+        SourceError::Refused
+    );
+    assert_eq!(
+        classify_response(
+            StatusCode::PAYMENT_REQUIRED,
+            Some(&json!({ "error": { "code": "BillingRequired" } })),
+        ),
+        SourceError::Refused
+    );
+    for code in ["NotAllowed", "LicenseRequired", "TenantNotProvisioned"] {
+        assert_eq!(
+            classify_response(
+                StatusCode::BAD_REQUEST,
+                Some(&json!({ "error": { "code": code } })),
+            ),
+            SourceError::Refused,
+            "Entra 400 {code} must classify as Refused"
+        );
+    }
+    assert_eq!(
+        classify_response(
+            StatusCode::BAD_REQUEST,
+            Some(&json!({ "error": { "code": "InvalidFilterClause" } })),
+        ),
+        SourceError::Unavailable
+    );
+    for code in licence_codes {
+        let body = json!({ "error": { "code": code } });
+        assert_eq!(
+            classify_response(StatusCode::FORBIDDEN, Some(&body)),
+            SourceError::Refused,
+            "Entra 403 {code} must classify as Refused"
+        );
+        assert_eq!(
+            classify_response(StatusCode::NOT_FOUND, Some(&body)),
+            SourceError::Refused,
+            "Entra 404 {code} must classify as Refused"
+        );
+    }
+}

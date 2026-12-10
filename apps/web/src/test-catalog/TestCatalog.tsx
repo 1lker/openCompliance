@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -24,6 +23,7 @@ import {
   MachineText,
   NavigationRoot,
   Page,
+  PageFailure,
   Region,
   RegisterTable,
   TightStack,
@@ -263,11 +263,10 @@ function CatalogList({
   if (!catalog.data) {
     return catalog.status === "error" ? (
       <Page type="register">
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load tests."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void catalog.load()} />}
+          onRetry={() => void catalog.load()}
         />
       </Page>
     ) : <WorkspacePending view="tests" />;
@@ -460,12 +459,12 @@ function CatalogList({
   ) : undefined;
 
   const notice = catalog.status === "error" ? (
-    <Banner
-      status="warning"
-      role="alert"
+    <PageFailure
+      kind="refresh"
+      announcement="alert"
       title="Could not refresh tests."
       description={<>Showing results loaded <CheckTimestamp value={catalog.data.loadedAt.toISOString()} />.</>}
-      endContent={<Button label="Retry" variant="secondary" onClick={() => void catalog.load()} />}
+      onRetry={() => void catalog.load()}
     />
   ) : undefined;
 

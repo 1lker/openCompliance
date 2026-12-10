@@ -27,9 +27,12 @@ use super::{
         DEFAULT_REPORT_PAGE_SIZE, EXTERNAL_CODE_MAX, MIGRATION_REQUEST_PREFIX, SOURCE_ID_MAX,
         TEXT_MAX,
     },
-    drata_plan::build_drata_plan,
+    drata_plan::plan_drata_with_snapshot,
     drata_snapshot::ParsedDrataSnapshot,
-    plan::{MigrationOptions, MigrationPlan, PackKey, PackOriginKey, build_plan},
+    plan::{
+        MigrationOptions, MigrationPlan, PackKey, PackOriginKey, WorkspaceSnapshot,
+        load_workspace_snapshot_for, plan_with_snapshot,
+    },
     types::{
         MigrationCounts, MigrationFindingCategory, MigrationImportStatus, MigrationImportSummary,
         MigrationLinkDisposition, MigrationObservationPeriod, MigrationReportResponse,
@@ -328,19 +331,42 @@ impl ParsedMigrationSource {
         }
     }
 
-    pub(crate) async fn build_plan(
+    fn source_workspace_id(&self) -> &str {
+        match self {
+            Self::CisoAssistant(archive) => &archive.source_workspace_id,
+            Self::Drata(snapshot) => &snapshot.source_workspace_id,
+        }
+    }
+
+    pub(crate) async fn load_workspace_snapshot(
         &self,
         connection: &mut PgConnection,
+        member: &Member,
+        options: &MigrationOptions,
+    ) -> Result<WorkspaceSnapshot, AppError> {
+        load_workspace_snapshot_for(
+            connection,
+            member,
+            self.archive_digest(),
+            self.source_workspace_id(),
+            options,
+        )
+        .await
+    }
+
+    pub(crate) fn plan_with_snapshot(
+        &self,
+        snapshot: WorkspaceSnapshot,
         member: &Member,
         limits: &DocumentLimits,
         options: &MigrationOptions,
     ) -> Result<MigrationPlan, AppError> {
         match self {
             Self::CisoAssistant(archive) => {
-                build_plan(connection, member, limits, archive, options).await
+                plan_with_snapshot(snapshot, member, limits, archive, options)
             }
-            Self::Drata(snapshot) => {
-                build_drata_plan(connection, member, limits, snapshot, options).await
+            Self::Drata(parsed) => {
+                plan_drata_with_snapshot(&snapshot, member, limits, parsed, options)
             }
         }
     }
@@ -354,7 +380,7 @@ pub(crate) async fn execute_import(
     mut tx: Transaction<'static, Postgres>,
     member: Member,
     limits: &DocumentLimits,
-    source: &ParsedMigrationSource,
+    source: ParsedMigrationSource,
     options: &MigrationOptions,
     request_id: &str,
 ) -> Result<(StatusCode, MigrationReportResponse), AppError> {
@@ -409,8 +435,24 @@ pub(crate) async fn execute_import(
         return Ok((StatusCode::OK, report));
     }
 
-    // 2. Build the live plan under the workspace lock.
-    let plan = source.build_plan(&mut tx, &member, limits, options).await?;
+    // 2. Load the live workspace snapshot under the workspace lock, then run CPU-bound planning
+    //    and HTML conversion off the async worker thread.
+    let snapshot = source
+        .load_workspace_snapshot(&mut tx, &member, options)
+        .await?;
+    let member_for_plan = member.clone();
+    let limits_for_plan = limits.clone();
+    let options_for_plan = options.clone();
+    let plan = tokio::task::spawn_blocking(move || {
+        source.plan_with_snapshot(
+            snapshot,
+            &member_for_plan,
+            &limits_for_plan,
+            &options_for_plan,
+        )
+    })
+    .await
+    .map_err(|_| AppError::internal(ErrorCode::MigrationFailed))??;
 
     // 3. Exact archive + options idempotency short-circuit: zero writes.
     if let Some(existing_id) = plan.existing_import_id {

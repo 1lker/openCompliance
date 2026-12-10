@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -19,6 +18,7 @@ import {
   Facts,
   InlineRow,
   Page,
+  PageFailure,
   PageHeaderMenu,
   Region,
   RegisterTable,
@@ -107,11 +107,12 @@ function PageNotice({
 }) {
   if (loadError) {
     return (
-      <Banner
-        status="error"
-        role="alert"
-        title={<Heading level={2}>The latest results could not be loaded.</Heading>}
-        endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />}
+      <PageFailure
+        kind="refresh"
+        headingLevel={2}
+        announcement="alert"
+        title="The latest results could not be loaded."
+        onRetry={onRetry}
       />
     );
   }
@@ -409,11 +410,11 @@ export default function EmailDomains({ access, onAccessChange }: {
   if (!state) {
     return (
       <Page type="connection" mark={EMAIL_MARK} actions={null}>
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Email domains could not be loaded.</Heading>}
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void vm.reload()} />}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Email domains could not be loaded."
+          onRetry={() => void vm.reload()}
         />
       </Page>
     );

@@ -20,6 +20,7 @@ import {
   InlineRow,
   ItemLines,
   MachineText,
+  PageFailure,
   Region,
   RegisterTable,
 } from "../ui/layout";
@@ -355,11 +356,10 @@ export default function PolicyTimeline({
         )}
 
         {!invalidPeriod && status === "error" && (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Could not load the policy timeline."
-            endContent={<Button label="Retry" variant="secondary" onClick={load} />}
+            onRetry={load}
           />
         )}
 

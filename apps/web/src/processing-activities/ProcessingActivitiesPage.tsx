@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -18,6 +17,7 @@ import {
   InlineRow,
   ItemLines,
   Page,
+  PageFailure,
   RegisterTable,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
@@ -645,13 +645,12 @@ export default function ProcessingActivitiesPage({
       )}
       toolbar={toolbar}
       notice={query.status === "error" ? (
-        <Banner
-          status="error"
-          role="alert"
-          collapsible={false}
+        <PageFailure
+          kind={hasLoaded ? "refresh" : "load"}
+          announcement="alert"
           title={hasLoaded ? "Processing activities could not be refreshed." : "Processing activities could not be loaded."}
           description={hasLoaded ? "Showing the last loaded list." : undefined}
-          endContent={<Button label="Retry" variant="secondary" onClick={query.reload} />}
+          onRetry={query.reload}
         />
       ) : undefined}
       overlays={overlays}

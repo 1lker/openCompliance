@@ -1,6 +1,4 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -23,6 +21,7 @@ import {
   InlineFacts,
   InlineRow,
   Page,
+  PageFailure,
   PageHeaderMenu,
   Region,
   RegisterTable,
@@ -503,8 +502,9 @@ export default function DeelConnection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={DEEL_MARK} actions={null}>
-        <Banner
-          status="warning"
+        <PageFailure
+          kind="denied"
+          announcement="status"
           title="The Deel connection is not available"
           description="Only an operator of this workspace can see the Deel connection."
         />
@@ -515,12 +515,12 @@ export default function DeelConnection({ access }: {
   if (load.kind === "error") {
     return (
       <Page type="connection" mark={DEEL_MARK} actions={null}>
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load the Deel connection</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load the Deel connection"
           description="The connection and the latest results could not be read. Try again."
-          endContent={<Button label="Retry" onClick={() => void query.refetch()} />}
+          onRetry={() => void query.refetch()}
         />
       </Page>
     );

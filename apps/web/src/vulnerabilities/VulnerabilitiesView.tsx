@@ -1,9 +1,7 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -16,7 +14,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useIsCompact, useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
-import { DateText } from "../ui/DateText";
 import {
   Actions,
   ContentStack,
@@ -27,6 +24,7 @@ import {
   InlineRow,
   ItemLines,
   Page,
+  PageFailure,
   RegisterTable,
   TightStack,
 } from "../ui/layout";
@@ -517,12 +515,12 @@ export default function VulnerabilitiesView({
   if (list.unavailable) {
     return (
       <Page type="register">
-        <Banner
-          status="warning"
-          role="alert"
-          title={<Heading level={2}>Vulnerabilities unavailable</Heading>}
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          title="Vulnerabilities unavailable"
           description="Could not confirm workspace access for vulnerabilities."
-          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       </Page>
     );
@@ -570,17 +568,13 @@ export default function VulnerabilitiesView({
 
   const showErrorBanner = Boolean(list.failure && (!pageData || (!currentData && rows.length === 0)));
   const staleBanner = list.failure && pageData && !showErrorBanner ? (
-    <Banner
-      status="warning"
-      role="status"
-      title={<Heading level={isEmptyRegister ? 2 : 3}>Could not refresh vulnerabilities</Heading>}
-      description={list.loadedAt ? (
-        <>
-          Showing the last loaded list from{" "}
-          <DateText value={new Date(list.loadedAt).toISOString()} withTime />.
-        </>
-      ) : "Showing the last loaded list."}
-      endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
+    <PageFailure
+      kind="refresh"
+      headingLevel={isEmptyRegister ? 2 : 3}
+      title="Could not refresh vulnerabilities"
+      description={list.loadedAt ? undefined : "Showing the last loaded list."}
+      loadedAt={list.loadedAt || undefined}
+      onRetry={list.retry}
     />
   ) : undefined;
 
@@ -687,12 +681,12 @@ export default function VulnerabilitiesView({
             {staleBanner}
 
             {showErrorBanner ? (
-              <Banner
-                status="error"
-                role="alert"
-                title={<Heading level={3}>Could not load vulnerabilities</Heading>}
+              <PageFailure
+                kind="load"
+                headingLevel={3}
+                title="Could not load vulnerabilities"
                 description="Try loading the vulnerability register again."
-                endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
+                onRetry={list.retry}
               />
             ) : !pageData || (!currentData && rows.length === 0) ? (
               <RegionSkeleton label="Loading vulnerabilities" rows={4} />

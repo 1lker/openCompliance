@@ -256,8 +256,9 @@ export function SelectionToolbarFrame({
 /**
  * Swaps a register's filter bar and desktop bulk-selection toolbar inside one CSS Grid cell
  * at >= 640 px so toggling selection never changes header height or moves the table
- * (DESIGN pattern 10). Below 640 px, renders only `filterBar` (the narrow sticky toolbar sits
- * after the table).
+ * (DESIGN pattern 10). Below 640 px, omits `selectionToolbar` (the narrow sticky toolbar sits
+ * after the table) while keeping `filterBar` in the same slot wrapper so it never remounts
+ * when crossing 640 px.
  */
 export function SelectionToolbarSlot({
   filterBar,
@@ -267,9 +268,9 @@ export function SelectionToolbarSlot({
   selectionToolbar?: ReactNode;
 }) {
   const narrow = useIsNarrow();
-  if (!filterBar && !selectionToolbar) return null;
-  if (narrow) return <>{filterBar}</>;
-  const hasSelection = Boolean(selectionToolbar);
+  const activeSelectionToolbar = narrow ? undefined : selectionToolbar;
+  if (!filterBar && !activeSelectionToolbar) return null;
+  const hasSelection = Boolean(activeSelectionToolbar);
   return (
     <div className="oc-selection-toolbar-slot">
       {filterBar && (
@@ -285,9 +286,9 @@ export function SelectionToolbarSlot({
           {filterBar}
         </div>
       )}
-      {selectionToolbar && (
+      {activeSelectionToolbar && (
         <div className="oc-selection-toolbar-slot-layer oc-selection-toolbar-slot-active">
-          {selectionToolbar}
+          {activeSelectionToolbar}
         </div>
       )}
     </div>

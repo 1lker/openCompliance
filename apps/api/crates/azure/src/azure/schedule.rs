@@ -8,8 +8,6 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool};
 
-use open_compliance_google_workspace::REQUEST_TIMEOUT;
-
 use super::{
     Config,
     groups::GroupDirectory,
@@ -34,10 +32,7 @@ pub struct Claim {
 
 /// The HTTP client of every Azure read, with the connectors' per-request timeout.
 pub fn client() -> reqwest::Result<reqwest::Client> {
-    reqwest::Client::builder()
-        .timeout(REQUEST_TIMEOUT)
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
+    open_compliance_connectors::microsoft_graph::http_client()
 }
 
 async fn lock(connection: &mut PgConnection, workspace: &str) -> Result<(), sqlx::Error> {

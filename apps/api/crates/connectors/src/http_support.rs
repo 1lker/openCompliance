@@ -12,7 +12,7 @@ use reqwest::{
 };
 use tokio::time::Instant;
 
-pub use crate::http::{http_date, retry_after, retry_after_header};
+use crate::http::retry_after_header;
 use crate::secret_file;
 
 /// Maximum response body bytes buffered from one connector HTTP response, reusing the repository's
@@ -270,27 +270,6 @@ mod tests {
         zeros.insert("ratelimit-reset", HeaderValue::from_static("0"));
         zeros.insert("x-ratelimit-reset", HeaderValue::from_static("0"));
         assert_eq!(rate_limit_wait(&zeros, now), None);
-    }
-
-    #[test]
-    fn http_date_parses_all_three_rfc9110_formats() {
-        let now = fixed_now();
-        let expected = DateTime::parse_from_rfc3339("2026-12-10T12:00:42Z")
-            .unwrap()
-            .with_timezone(&Utc);
-        assert_eq!(
-            http_date("Thu, 10 Dec 2026 12:00:42 GMT", now),
-            Some(expected)
-        );
-        assert_eq!(http_date("Thu Dec 10 12:00:42 2026", now), Some(expected));
-        assert_eq!(
-            http_date("Thursday, 10-Dec-26 12:00:42 GMT", now),
-            Some(expected)
-        );
-        assert_eq!(
-            retry_after("Thu, 10 Dec 2026 12:00:42 GMT", now),
-            Some(Duration::from_secs(42))
-        );
     }
 
     #[test]

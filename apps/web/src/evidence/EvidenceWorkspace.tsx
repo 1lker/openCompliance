@@ -134,6 +134,7 @@ export default function EvidenceWorkspace({
         ) : openingId ? (
           <CheckDetailPending />
         ) : undefined}
+        detailKey={openingId ?? check?.id}
         detailLabel="Selected check"
       />
     </Page>

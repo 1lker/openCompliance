@@ -1,7 +1,5 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -19,6 +17,7 @@ import {
   Facts,
   InlineFacts,
   MachineText,
+  PageFailure,
   Region,
   RegisterTable,
   TightStack,
@@ -180,8 +179,12 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
     }
     if (!readiness) {
       return failed ? (
-        <Banner status="error" role="alert" title={<Heading level={3}>Could not load readiness.</Heading>}
-          endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
+        <PageFailure
+          kind="load"
+          headingLevel={3}
+          title="Could not load readiness."
+          onRetry={onRetry}
+        />
       ) : (
         <RegionSkeleton label="Loading readiness" rows={3} />
       );

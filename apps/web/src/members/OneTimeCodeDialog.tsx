@@ -27,7 +27,7 @@ export default function OneTimeCodeDialog({ member, code, onClose }: {
       purpose="required"
       hasHeaderClose={false}
       onClose={() => undefined}
-      footer={<Button label="Done" isDisabled={!stored} onClick={onClose} />}
+      footer={<Button label="Done" variant={stored ? "primary" : "secondary"} isDisabled={!stored} onClick={onClose} />}
     >
       <Banner
         status="warning"

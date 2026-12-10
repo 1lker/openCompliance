@@ -369,8 +369,6 @@ pub fn fits(workspace_id: &str, result: &CheckResult) -> bool {
         .is_ok_and(|bytes| bytes.len() <= MAX_BYTES)
 }
 
-pub use super::rebuilt_coverage;
-
 /// Builds a [`CheckResult`] whose portable export fits within [`MAX_BYTES`], binary-searching the
 /// largest prefix `0..=count` of variable observations that `keeping` may retain.
 pub fn fit_check(
@@ -726,28 +724,6 @@ mod tests {
             });
             assert!(unjudged_bad.replay([UNJUDGED_RULE]).is_err());
         }
-    }
-
-    #[test]
-    fn rebuilt_coverage_preserves_state_and_reasons() {
-        let complete = rebuilt_coverage(CoverageState::Complete, &[]);
-        assert_eq!(complete.state(), CoverageState::Complete);
-        assert!(complete.reasons().is_empty());
-
-        let partial = rebuilt_coverage(
-            CoverageState::Partial,
-            &[CoverageReason::RateLimit, CoverageReason::PaginationGap],
-        );
-        assert_eq!(partial.state(), CoverageState::Partial);
-        assert_eq!(
-            partial.reasons(),
-            &[CoverageReason::PaginationGap, CoverageReason::RateLimit]
-        );
-
-        let unknown =
-            rebuilt_coverage(CoverageState::Unknown, &[CoverageReason::SourceUnavailable]);
-        assert_eq!(unknown.state(), CoverageState::Unknown);
-        assert_eq!(unknown.reasons(), &[CoverageReason::SourceUnavailable]);
     }
 
     #[test]

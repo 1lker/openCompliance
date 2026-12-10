@@ -1,5 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,7 +9,7 @@ import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { testHref, versionLabel } from "../test-catalog/display";
 import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
 import { Identifier } from "../ui/Identifier";
-import { Facts, Region, TightStack } from "../ui/layout";
+import { Facts, PageFailure, Region, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { useControlSectionLevel } from "./outline";
@@ -44,11 +42,10 @@ export default function ControlAutomatedRule({ access, rule, onAccessError }: {
   return (
     <Region title="Automated test" level={sectionLevel} headingId="control-automated-rule-heading">
       {catalog.status === "error" && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load the automated test."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void catalog.load()} />}
+          onRetry={() => void catalog.load()}
         />
       )}
       <Facts aria-label="Automated test details">

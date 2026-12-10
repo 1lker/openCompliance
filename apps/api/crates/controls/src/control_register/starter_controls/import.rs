@@ -35,9 +35,6 @@ use crate::{
 const FORMAT_VERSION: u32 = 1;
 /// Setting for the largest control list import request, in bytes.
 const BODY_LIMIT_SETTING: &str = "OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES";
-/// Import request limit when the setting is unset: axum's default request body limit, which
-/// applied to imports before the setting existed.
-const DEFAULT_BODY_LIMIT: usize = 2 * 1024 * 1024;
 const CSV_HEADER: [&str; 5] = [
     "title",
     "objective",
@@ -74,9 +71,10 @@ pub async fn limit_body(
     request: Request,
     next: Next,
 ) -> Response {
-    let limit = limit.map_or(DEFAULT_BODY_LIMIT, |Extension(ImportBodyLimit(bytes))| {
-        bytes
-    });
+    let limit = limit.map_or(
+        crate::limits::BODY_LIMIT_2M,
+        |Extension(ImportBodyLimit(bytes))| bytes,
+    );
     let (parts, body) = request.into_parts();
     match to_bytes(body, limit).await {
         Ok(bytes) => {

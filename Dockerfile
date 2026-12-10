@@ -1,11 +1,13 @@
-FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS web
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS web
 WORKDIR /workspace/apps/web
 COPY apps/web/package.json apps/web/pnpm-lock.yaml apps/web/pnpm-workspace.yaml ./
-RUN npm install --global pnpm@11.25.0 && pnpm install --frozen-lockfile
+RUN corepack enable \
+    && corepack prepare pnpm@11.25.0+sha512.5cde925b4f075f725eb71fbae18a42ffe784524789f19b61c731cb8721ec28aaee160e01a8d5af4fedb2a42cdbf300efe23db356b0d4a17b4d63e11f8ab7c956 --activate \
+    && pnpm install --frozen-lockfile --ignore-scripts
 COPY apps/web/ ./
 RUN pnpm build
 
-FROM rust:1.95.0-bookworm@sha256:6258907abe69656e41cd992e0b705cdcfabcbbe3db374f92ed2d47121282d4a1 AS api
+FROM rust:1.95.0-slim-bookworm@sha256:d7482085ff5b415f84dba5647ae71606650bdef00db7aeb69f4b3d170c3e4082 AS api
 WORKDIR /workspace
 COPY Cargo.toml Cargo.lock ./
 COPY apps/api/Cargo.toml apps/api/
@@ -85,8 +87,11 @@ COPY deploy/github/app-manifest.json deploy/github/
 RUN cargo build --locked --release -p open-compliance-api
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
-# The AWS SDK verifies AWS's TLS certificates against the system trust store.
-RUN apt-get update && apt-get install --yes --no-install-recommends ca-certificates \
+# Apply Debian security updates published after the base digest and install CA roots
+# so the AWS SDK verifies AWS TLS certificates against the system trust store.
+RUN apt-get update \
+    && apt-get upgrade --yes --no-install-recommends \
+    && apt-get install --yes --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /opt/open-compliance
 COPY --from=api /workspace/target/release/open-compliance-api /usr/local/bin/

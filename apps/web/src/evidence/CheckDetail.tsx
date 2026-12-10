@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -22,7 +21,7 @@ import type { ApiError } from "../shared/apiError";
 import { EvidenceRemediationWorkflow } from "../remediation";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, Region, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, PageFailure, Region, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -87,13 +86,11 @@ function CheckRedactionsRegion({
         {query.isPending ? (
           <RegionSkeleton label="Loading redacted derivatives" rows={2} />
         ) : query.isError && redactions.length === 0 ? (
-          <Banner
-            status="error"
-            role="alert"
-            collapsible={false}
+          <PageFailure
+            kind="load"
             title="Could not load redacted derivatives"
             description="Try loading redacted derivatives again."
-            endContent={<Button label="Retry" variant="secondary" onClick={() => void query.refetch()} />}
+            onRetry={() => void query.refetch()}
           />
         ) : redactions.length > 0 ? (
           <ContentStack>
@@ -124,13 +121,11 @@ function CheckRedactionsRegion({
               ))}
             </Rows>
             {query.isFetchNextPageError && (
-              <Banner
-                status="error"
-                role="alert"
-                collapsible={false}
+              <PageFailure
+                kind="load"
                 title="Could not load more redacted derivatives"
                 description="Try loading older redacted derivatives again."
-                endContent={<Button label="Retry" variant="secondary" onClick={() => void query.fetchNextPage()} />}
+                onRetry={() => void query.fetchNextPage()}
               />
             )}
             {query.hasNextPage && (

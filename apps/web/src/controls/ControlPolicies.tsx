@@ -1,5 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
@@ -10,7 +8,7 @@ import PolicyStatus, { InForceNote } from "../policies/PolicyStatus";
 import { policyLinkKeys, useLinkQuery } from "../policies/queries";
 import { workspaceHref } from "../routes/paths";
 import { isAuthError } from "../shared/apiError";
-import { DividerRows, Region, TightStack } from "../ui/layout";
+import { DividerRows, PageFailure, Region, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 
@@ -35,11 +33,10 @@ export default function ControlPolicies({ access, controlId, onAccessError }: {
         <RegionSkeleton label="Loading linked policies" rows={2} />
       )}
       {links.status === "error" && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load linked policies."
-          endContent={<Button label="Retry" variant="secondary" onClick={links.refetch} />}
+          onRetry={links.refetch}
         />
       )}
       {links.data && current.length === 0 && (

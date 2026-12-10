@@ -18,20 +18,20 @@ pub mod test_support;
 use std::{collections::BTreeSet, fmt, io, path::PathBuf, sync::Arc, time::Duration};
 
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::device_roster;
-use open_compliance_entra::entra::{
-    Credentials,
-    auth::{self, AuthError, CredentialSource as EntraCredentialSource},
-    schedule::client as graph_client,
-    source::Fetch,
-    valid_guid,
+use open_compliance_connectors::{
+    device_roster,
+    microsoft_graph::{
+        Credentials, Fetch, Graph,
+        auth::{self, AuthError, CredentialSource as GraphCredentialSource},
+        http_client as graph_client, valid_guid,
+    },
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json};
 use utoipa::ToSchema;
 
 use self::{
-    collect::{CollectScope, IntuneGraph, Snapshot, SourceError},
+    collect::{CollectScope, Snapshot, SourceError},
     rules::{AllParameters, Receipt, RuleSettings},
 };
 use crate::{
@@ -73,11 +73,11 @@ pub enum CredentialSource {
     ClientCertificate,
 }
 
-impl From<EntraCredentialSource> for CredentialSource {
-    fn from(source: EntraCredentialSource) -> Self {
+impl From<GraphCredentialSource> for CredentialSource {
+    fn from(source: GraphCredentialSource) -> Self {
         match source {
-            EntraCredentialSource::ClientSecret => Self::ClientSecret,
-            EntraCredentialSource::ClientCertificate => Self::ClientCertificate,
+            GraphCredentialSource::ClientSecret => Self::ClientSecret,
+            GraphCredentialSource::ClientCertificate => Self::ClientCertificate,
         }
     }
 }
@@ -363,7 +363,7 @@ pub async fn observe_with_fetch_until(
 }
 
 /// Collects and evaluates all four critical checks against any [`Fetch`] implementation (such as
-/// [`IntuneGraph`] in production or a synthetic fixture in tests) within one lease budget.
+/// [`Graph`] in production or a synthetic fixture in tests) within one lease budget.
 pub async fn observe_with_fetch(
     fetch: &impl Fetch,
     tenant_id: &str,
@@ -383,7 +383,7 @@ pub async fn observe_with_client(
     let started_at = Utc::now();
     let token = match tokio::time::timeout_at(
         deadline,
-        auth::token(client, &config.tenant_id, &config.credentials),
+        auth::graph_token(client, &config.tenant_id, &config.credentials),
     )
     .await
     {
@@ -392,7 +392,9 @@ pub async fn observe_with_client(
     };
     match token {
         Ok(token) => {
-            let graph = IntuneGraph::new(client.clone(), token, deadline);
+            let graph = Graph::new(client.clone(), token)
+                .with_deadline(deadline)
+                .allow_no_content();
             observe_with_fetch_until(&graph, &config.tenant_id, settings, deadline).await
         }
         Err(error) => {

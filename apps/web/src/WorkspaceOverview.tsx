@@ -1,13 +1,13 @@
-import { Icon, type IconColor, type IconName } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
-import type { Overview } from "./api";
+import type { CheckStatus, Overview, WorkspaceAccess } from "./api";
 import { checkSubjectText, SELF_REPORTED } from "./evidence/CheckSourceFacts";
 import { evidenceHref } from "./overview-workflow/workflowState";
 import { workspaceHref } from "./routes/paths";
 import { DateText } from "./ui/DateText";
-import { DividerRows, InlineFacts, ItemLines, MachineText, MetricTile, Region, RowWithAction, TileGrid } from "./ui/layout";
+import { DividerRows, InlineFacts, ItemLines, MachineText, Region, RowWithAction, Tile, TileGrid } from "./ui/layout";
 import { CheckResultBadge } from "./ui/status/CheckResultBadge";
+import { isRoleRestricted } from "./workspace-session/selectors";
 import "./ui/icons";
 
 export { evidenceHref };
@@ -27,69 +27,66 @@ export function CheckTimestamp({ value }: { value: string }) {
   return <DateText value={value} withTime />;
 }
 
-type MetricSpec = {
-  label: string;
-  count: number;
-  icon: IconName;
-  tone: "total" | "failed" | "insufficient" | "passed";
-  meta: string;
-};
-
-/** A count's icon carries the tone of a result worth stopping for; the others stay secondary. */
-const METRIC_ICON_COLOR: Record<MetricSpec["tone"], IconColor> = {
-  total: "secondary",
-  failed: "error",
-  insufficient: "warning",
-  passed: "secondary",
-};
-
-function shareLabel(total: number) {
-  return `of ${total} ${total === 1 ? "check" : "checks"}`;
-}
-
 function plural(count: number, one: string, many: string) {
-  return `${count} ${count === 1 ? one : many}`;
+  return count === 1 ? one : many;
 }
 
-/** Sources observed, each by its own noun. */
-function sourcesLabel(repositoryCount: number, tenantCount: number) {
-  const sources = [plural(repositoryCount, "repository", "repositories")];
-  if (tenantCount > 0) sources.push(plural(tenantCount, "Google Workspace tenant", "Google Workspace tenants"));
-  return `${sources.join(", ")} observed`;
+/** One count with its total. */
+function CountText({ count, total, noun }: { count: number; total: number; noun: string }) {
+  return <Text hasTabularNumbers>{`${count} of ${total} ${noun}`}</Text>;
+}
+
+type ResultCount = { result: CheckStatus; count: number };
+
+/** A result worth stopping for is a badge only while its count is above zero; every other result is its word. */
+function ResultLabel({ result, count }: ResultCount) {
+  if (count > 0 && (result === "failed" || result === "insufficient_evidence")) return <CheckResultBadge result={result} />;
+  return <Text color="secondary">{resultWords[result]}</Text>;
+}
+
+const resultWords: Record<CheckStatus, string> = {
+  failed: "Failed",
+  insufficient_evidence: "Insufficient evidence",
+  passed: "Passed",
+  not_applicable: "Not applicable",
+};
+
+/** Check results as count tiles, each with the total it is part of, linking to the Evidence list filtered to that result. */
+export function CheckCounts({ access, overview }: { access?: WorkspaceAccess | null; overview: Overview }) {
+  const { total, failed, insufficientEvidence, passed } = overview;
+  const notApplicable = Math.max(0, total - failed - insufficientEvidence - passed);
+  const counts: ResultCount[] = [
+    { result: "failed", count: failed },
+    { result: "insufficient_evidence", count: insufficientEvidence },
+    { result: "passed", count: passed },
+    ...(notApplicable > 0 ? [{ result: "not_applicable" as const, count: notApplicable }] : []),
+  ];
+  const noun = plural(total, "check", "checks");
+  const canOpenEvidence = !access || !isRoleRestricted(access, "evidence");
+  return (
+    <TileGrid maxColumns={counts.length === 3 ? 3 : 4} aria-label="Check results">
+      {counts.map(({ result, count }) => (
+        <Tile key={result}>
+          <ResultLabel result={result} count={count} />
+          {canOpenEvidence ? (
+            <Link
+              href={workspaceHref("evidence", { result })}
+              hasUnderline
+              label={`${resultWords[result]}: ${count} of ${total} ${noun}`}
+            >
+              <CountText count={count} total={total} noun={noun} />
+            </Link>
+          ) : (
+            <CountText count={count} total={total} noun={noun} />
+          )}
+        </Tile>
+      ))}
+    </TileGrid>
+  );
 }
 
 export default function WorkspaceOverview({ overview }: { overview: Overview }) {
-  const { total, passed, failed, insufficientEvidence, repositoryCount, tenantCount, latestCheckedAt } = overview;
-  const metrics: MetricSpec[] = [
-    {
-      label: "Total checks",
-      count: total,
-      icon: "viewColumns",
-      tone: "total",
-      meta: sourcesLabel(repositoryCount, tenantCount),
-    },
-    {
-      label: "Failed",
-      count: failed,
-      icon: "close",
-      tone: "failed",
-      meta: shareLabel(total),
-    },
-    {
-      label: "Insufficient evidence",
-      count: insufficientEvidence,
-      icon: "warning",
-      tone: "insufficient",
-      meta: shareLabel(total),
-    },
-    {
-      label: "Passed",
-      count: passed,
-      icon: "check",
-      tone: "passed",
-      meta: shareLabel(total),
-    },
-  ];
+  const { latestCheckedAt } = overview;
 
   return (
     <>
@@ -98,17 +95,7 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
         headingId="check-results-heading"
         meta={latestCheckedAt && <>Latest observation · <CheckTimestamp value={latestCheckedAt} /></>}
       >
-        <TileGrid>
-          {metrics.map(({ label, count, icon, tone, meta }) => (
-            <MetricTile
-              key={label}
-              icon={<Icon icon={icon} size="sm" color={METRIC_ICON_COLOR[tone]} />}
-              label={label}
-              value={count}
-              meta={meta}
-            />
-          ))}
-        </TileGrid>
+        <CheckCounts access={overview.access} overview={overview} />
       </Region>
 
       <RecentChecks overview={overview} />

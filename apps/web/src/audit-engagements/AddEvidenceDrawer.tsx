@@ -16,7 +16,7 @@ import { sameMemberScope } from "../shared/access";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { formatDate } from "../ui/format";
-import { Actions, ContentStack, InlineRow } from "../ui/layout";
+import { Actions, ContentStack, InlineRow, PageFailure } from "../ui/layout";
 import { FormDrawer, FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
 import { SelectionTray, type TrayItem } from "../ui/pickers/RecordPicker";
 import { AsOfDateContext } from "./assurance";
@@ -144,10 +144,8 @@ type ReadNoun =
 function ReadFailure({ read, noun }: { read: { status: string; canRetry: boolean; retry: () => void }; noun: ReadNoun }) {
   if (read.status !== "error") return null;
   return read.canRetry
-    ? <Banner status="error" role="alert" title={`${noun} could not be loaded`}
-      endContent={<Button label="Retry" variant="secondary" onClick={read.retry} />} />
-    : <Banner status="error" role="alert" title={`${noun} are not available`}
-      description="Reload the page to read them again." />;
+    ? <PageFailure kind="load" title={`${noun} could not be loaded`} onRetry={read.retry} />
+    : <PageFailure kind="load" title={`${noun} are not available`} description="Reload the page to read them again." />;
 }
 
 type LabeledSelection = { id: string; label: string };

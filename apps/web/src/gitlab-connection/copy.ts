@@ -22,7 +22,7 @@ export const RUN_FAILURES: Record<string, RunFailureCopy> = {
   },
   gitlab_token_refused: {
     title: "GitLab refused the access token",
-    description: "The token may have expired or been revoked. Update OPEN_COMPLIANCE_GITLAB_TOKEN_FILE, verify the connection, and run again.",
+    description: "The token may have expired or been revoked. Have the server administrator update the GitLab token file, verify the connection, and run again.",
   },
   gitlab_mr_window_incomplete: {
     title: "The GitLab merge request collection was incomplete",
@@ -30,7 +30,7 @@ export const RUN_FAILURES: Record<string, RunFailureCopy> = {
   },
   authentication: {
     title: "GitLab refused the access token",
-    description: "The token may have expired or been revoked. Update OPEN_COMPLIANCE_GITLAB_TOKEN_FILE, verify the connection, and run again.",
+    description: "The token may have expired or been revoked. Have the server administrator update the GitLab token file, verify the connection, and run again.",
   },
   scope_denied: {
     title: "GitLab refused required permissions",

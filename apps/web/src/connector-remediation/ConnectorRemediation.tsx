@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -13,7 +12,7 @@ import { RemediationHistoryList } from "../remediation/RemediationHistoryList";
 import { SendBackFixDialog } from "../remediation/SendBackFixDialog";
 import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, Facts, InlineRow, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineRow, PageFailure, TightStack } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -164,8 +163,11 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
       </Text>
 
       {state.phase === "error" && (
-        <Banner status="error" role="alert" title="Could not load the remediation task."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void reload()} />} />
+        <PageFailure
+          kind="load"
+          title="Could not load the remediation task."
+          onRetry={() => void reload()}
+        />
       )}
 
       {state.phase === "loading" && (

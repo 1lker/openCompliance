@@ -1,16 +1,15 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { nonconformityHref } from "../internal-audits/route";
-import { Actions, ContentStack, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Person, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { Region } from "../ui/Region";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { feedbackEntryLabel, FeedbackKindText } from "./FeedbackKindText";
 import { formatSelectionLabel, roleLabel, type SelectionTitles } from "./helpers";
@@ -55,13 +54,12 @@ export function EngagementFeedbackSection({
       meta={entries.length > 0 ? (entries.length === 1 ? "1 entry" : `${entries.length} entries`) : undefined}
     >
       <ContentStack>
-        {loading && entries.length === 0 && <Spinner label="Loading feedback ledger" />}
+        {loading && entries.length === 0 && <RegionSkeleton label="Loading feedback ledger" rows={3} />}
         {error && (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title={error}
-            endContent={<Button label="Retry" onClick={onRetry} />}
+            onRetry={onRetry}
           />
         )}
         {!loading && !error && entries.length === 0 && (

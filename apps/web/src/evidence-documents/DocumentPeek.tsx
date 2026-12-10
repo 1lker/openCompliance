@@ -1,6 +1,4 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -18,7 +16,7 @@ import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, PageFailure, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
 import { focusAfterClosingModals } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -199,13 +197,11 @@ function DocumentVersionRedactions({
 
   if (query.isError && redactions.length === 0) {
     return (
-      <Banner
-        status="error"
-        role="alert"
-        collapsible={false}
+      <PageFailure
+        kind="load"
         title={`Could not load redacted derivatives for version ${version.version}`}
         description="Try loading redacted derivatives again."
-        endContent={<Button label="Retry" variant="secondary" onClick={() => void query.refetch()} />}
+        onRetry={() => void query.refetch()}
       />
     );
   }
@@ -253,13 +249,11 @@ function DocumentVersionRedactions({
         ))}
       </Rows>
       {query.isFetchNextPageError && (
-        <Banner
-          status="error"
-          role="alert"
-          collapsible={false}
+        <PageFailure
+          kind="load"
           title={`Could not load more redacted derivatives for version ${version.version}`}
           description="Try loading older redacted derivatives again."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void query.fetchNextPage()} />}
+          onRetry={() => void query.fetchNextPage()}
         />
       )}
       {query.hasNextPage && (
@@ -314,13 +308,13 @@ function DocumentPeekBody({
   return (
     <>
       {stale && (
-        <Banner
-          status="warning"
-          role="status"
-          collapsible={false}
-          title={<Heading level={3}>Document could not be refreshed</Heading>}
-          description={<>Showing results loaded at <DateText value={loadedAt} withTime />.</>}
-          endContent={<Button label="Retry" variant="secondary" isLoading={isRetrying} onClick={onRetry} />}
+        <PageFailure
+          kind="refresh"
+          headingLevel={3}
+          title="Document could not be refreshed"
+          loadedAt={loadedAt || undefined}
+          isRetrying={isRetrying}
+          onRetry={onRetry}
         />
       )}
       <PeekBlock>
@@ -555,12 +549,12 @@ export function DocumentPeek({
       >
         {detail.kind === "loading" && <PeekSkeleton label="Loading document" />}
         {detail.kind === "error" && (
-          <Banner
-            status="error"
-            role="alert"
-            title={<Heading level={3}>Could not load this document</Heading>}
+          <PageFailure
+            kind="load"
+            headingLevel={3}
+            title="Could not load this document"
             description="Try again."
-            endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />}
+            onRetry={onRetry}
           />
         )}
         {detail.kind === "ready" && (

@@ -1,14 +1,12 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, Facts, InlineFact, InlineFacts, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFact, InlineFacts, PageFailure, Rows, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
@@ -219,11 +217,12 @@ export default function ScopeEntryDetail({
         <PeekSkeleton label="Loading scope entry" />
       )}
       {isOpen && state.status === "error" && (
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={3} accessibilityLevel={2}>Could not load this scope entry.</Heading>}
-          endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />}
+        <PageFailure
+          kind="load"
+          headingLevel={3}
+          accessibilityLevel={2}
+          title="Could not load this scope entry."
+          onRetry={onRetry}
         />
       )}
       {isOpen && state.status === "missing" && (

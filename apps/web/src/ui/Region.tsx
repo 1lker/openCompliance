@@ -3,7 +3,6 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId, type ReactNode } from "react";
-import { useIsNarrow } from "./breakpoints";
 import { Actions } from "./layout/Actions";
 import { Mark } from "./marks/Mark";
 import type { MarkRef } from "./marks/manifest";
@@ -13,11 +12,13 @@ import "./ui.css";
  * A headed region of a page (LAYOUT-SPEC §1 and §3, DESIGN 4.1 and 4.2):
  * - Heading row → content: `gap={4}` ([T:work-item-detail:485], [T:settings:130, 151], [T:detail-page:327])
  * - Title → description: `gap={1}` ([T:settings:143], [spacing] Rhythm)
- * - Heading row: `HStack gap={2} justify="between" wrap="wrap"` ([T:work-item-detail:349]) with supporting
- *   `meta` beside the title in `.oc-region-title-group` and trailing `actions`/`menu` in `.oc-region-tools`
+ * - Heading row: single stable DOM structure inside `.oc-region-title-row` ([T:work-item-detail:349])
+ *   with `.oc-region-heading` (title/meta + optional description) and `.oc-region-tools` (actions + menu).
  * - Description: `<Text color="secondary">` at body size (LAYOUT-SPEC §4)
- * - Absorbs `ActionRegion`: below 640 px (`useIsNarrow`), `actions` stack under the heading at full width
- *   while `menu` stays at the end of the heading row.
+ * - Absorbs `ActionRegion`: uses wrapping flexbox from `40rem` (640 px) up so actions wrap under the
+ *   heading when space is tight while keeping the heading's minimum width, and CSS Grid below `40rem`
+ *   so `actions` stack at full width while `menu` stays inline on row 1 — without remounting or dropping
+ *   focus/open menus.
  */
 export function Region({
   title,
@@ -53,7 +54,6 @@ export function Region({
 }) {
   const generatedId = useId();
   const id = headingId ?? generatedId;
-  const narrow = useIsNarrow();
   const heading = (
     <Heading level={level} id={id} tabIndex={isFocusTarget ? -1 : undefined}>
       {title}
@@ -61,15 +61,6 @@ export function Region({
   );
   const markedHeading = mark ? <Mark {...mark} size="lg">{heading}</Mark> : heading;
   const descriptionNode = description ? <Text color="secondary">{description}</Text> : null;
-  const menuOnly = Boolean(menu) && (narrow || !actions);
-  const inlineActions = narrow ? menu : (
-    (actions || menu) ? (
-      <Actions align="end">
-        {actions}
-        {menu}
-      </Actions>
-    ) : undefined
-  );
   const metaNode = meta ? (
     <Text type="supporting" color="secondary" hasTabularNumbers>{meta}</Text>
   ) : null;
@@ -79,53 +70,33 @@ export function Region({
       {metaNode}
     </HStack>
   ) : markedHeading;
-  const tools = inlineActions ? (
-    <HStack gap={2} vAlign="center" wrap="wrap" className="oc-region-tools">
-      {inlineActions}
-    </HStack>
-  ) : null;
 
   return (
     <VStack as="section" gap={4} aria-labelledby={id} aria-busy={ariaBusy} className="oc-region">
-      <VStack gap={1} className="oc-region-header">
-        {!narrow && descriptionNode && Boolean(actions) ? (
-          <HStack
-            gap={2}
-            justify="between"
-            vAlign="start"
-            wrap="wrap"
-            className={menuOnly ? "oc-region-title-row oc-region-menu-only" : "oc-region-title-row"}
-          >
-            <VStack gap={1} className="oc-region-heading">
-              {titleGroup}
-              {descriptionNode}
-            </VStack>
-            {tools}
-          </HStack>
-        ) : (
-          <>
-            <HStack
-              gap={2}
-              justify="between"
-              vAlign="center"
-              wrap="wrap"
-              className={menuOnly ? "oc-region-title-row oc-region-menu-only" : "oc-region-title-row"}
-            >
-              {titleGroup}
-              {tools}
-              {narrow && actions && !descriptionNode && (
-                <div className="oc-region-narrow-actions">
-                  <Actions stretchBelow="narrow">{actions}</Actions>
+      <div className="oc-region-header">
+        <div className="oc-region-title-row">
+          <div className="oc-region-heading">
+            <div className="oc-region-title">{titleGroup}</div>
+            {descriptionNode && (
+              <div className="oc-region-description">{descriptionNode}</div>
+            )}
+          </div>
+          {(actions || menu) && (
+            <div className="oc-region-tools">
+              {actions && (
+                <div className="oc-region-actions">
+                  <Actions align="start" stretchBelow="narrow">
+                    {actions}
+                  </Actions>
                 </div>
               )}
-            </HStack>
-            {descriptionNode}
-          </>
-        )}
-      </VStack>
-      {narrow && actions && descriptionNode && (
-        <Actions stretchBelow="narrow">{actions}</Actions>
-      )}
+              {menu && (
+                <div className="oc-region-menu">{menu}</div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
       {children !== undefined && children !== null && children !== false && (
         <VStack gap={4}>{children}</VStack>
       )}

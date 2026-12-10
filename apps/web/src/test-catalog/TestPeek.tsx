@@ -1,5 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
@@ -15,7 +13,7 @@ import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { peopleJoinsQuery } from "../people-joins/queries";
 import { viewForPath } from "../routes/paths";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineFact, InlineFacts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFact, InlineFacts, InlineRow, MachineText, PageFailure, Rows, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -230,11 +228,10 @@ export default function TestPeek({
           <RegionSkeleton label="Loading latest runs" rows={2} />
         )}
         {!loaded && detail.status === "error" && (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Could not load latest runs."
-            endContent={<Button label="Retry" variant="secondary" onClick={() => void detail.load()} />}
+            onRetry={() => void detail.load()}
           />
         )}
         {loaded && recentRuns.length === 0 && (

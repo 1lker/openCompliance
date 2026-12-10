@@ -3620,3 +3620,53 @@ async fn chunked_upload_rejects_per_entry_gzip_bombs_and_single_request_bomb() {
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{err}");
     assert_eq!(err["error"], "archive_too_large");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn preview_handles_repeated_script_tags_in_policy_html() {
+    let pool = db_pool().await;
+    let (_store_root, store) = temp_store();
+    let app = app_with(pool.clone(), Some(store), false);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+
+    // 60,000 repeated `<script></script>` tags (~1.02 MiB uncompressed, ~3 KiB gzipped),
+    // reproducing the A6-01 fuzz trigger through the real preview route.
+    let policy_html = format!(
+        "{}<p>Enforce least privilege across production.</p>",
+        "<script></script>".repeat(60_000)
+    );
+    let objects = json!([
+        {
+            "model": "core.policy",
+            "pk": "a6010000-0000-4000-8000-000000000001",
+            "fields": {
+                "name": "Access Control Policy",
+                "description": policy_html,
+                "status": "published"
+            }
+        }
+    ]);
+    let backup_gz = gzip_bytes(&serde_json::to_vec(&objects).unwrap());
+    let archive = build_tar_gz(&[("backup.json.gz", backup_gz.as_slice())]);
+
+    let (status, preview) = post_archive(
+        &app,
+        &format!("{MIGRATIONS_PREVIEW}?sourcePlatform=ciso_assistant"),
+        Some(&operator),
+        "application/gzip",
+        archive,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["counts"]["policiesCreated"], 1, "{preview}");
+    assert!(
+        preview["preservedRecords"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["targetEntityType"] == "program_policy"
+                && item["label"] == "Access Control Policy"),
+        "expected policy to be preserved after stripping repeated script tags: {preview}"
+    );
+}

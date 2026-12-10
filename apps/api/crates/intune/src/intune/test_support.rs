@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Duration, Utc};
-use open_compliance_entra::entra::source::{Fetch, SourceError as GraphError};
+use open_compliance_connectors::microsoft_graph::{Fetch, SourceError as GraphError};
 use serde_json::{Value, json};
 
 use super::{

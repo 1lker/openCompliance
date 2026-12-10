@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
@@ -8,7 +7,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineRow, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { ExceptionStateText } from "../ui/status/ExceptionStateText";
 import { WrittenText } from "../ui/WrittenText";
@@ -86,8 +85,11 @@ export function CoveredRuns({ checkId, exceptionId }: { checkId: string; excepti
 
   if (failed) {
     return (
-      <Banner status="error" role="alert" title="Could not load the runs this exception covered."
-        endContent={<Button label="Retry" variant="secondary" onClick={() => void load(null)} />} />
+      <PageFailure
+        kind="load"
+        title="Could not load the runs this exception covered."
+        onRetry={() => void load(null)}
+      />
     );
   }
   if (runs.length === 0) return null;

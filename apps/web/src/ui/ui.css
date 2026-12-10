@@ -79,6 +79,82 @@ html, body {
   box-shadow: inset 0 0 0 1px var(--color-border);
 }
 
+.oc-appearance-accent-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  padding-block: var(--spacing-1);
+  padding-inline: var(--spacing-2);
+  user-select: none;
+}
+
+.oc-appearance-swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--spacing-1);
+  padding-block-end: var(--spacing-1);
+}
+
+.oc-appearance-swatch-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
+  min-inline-size: 0;
+  block-size: var(--spacing-8);
+  border-radius: var(--radius-inner);
+  color: var(--color-text-primary);
+  background-color: transparent;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+}
+
+.oc-appearance-swatch-option:focus {
+  background-color: var(--_menu-row-focus-paint, var(--color-overlay-hover));
+}
+
+.oc-appearance-swatch-option:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: calc(-1 * var(--focus-outline-width));
+}
+
+.oc-appearance-swatch-dot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-background-popover);
+}
+
+.oc-appearance-swatch-dot .accent-swatch {
+  inline-size: var(--spacing-4);
+  block-size: var(--spacing-4);
+}
+
+.oc-appearance-swatch-option[aria-checked="true"] .accent-swatch {
+  box-shadow:
+    0 0 0 var(--spacing-0-5) var(--color-background-popover),
+    0 0 0 var(--spacing-1) var(--color-text-primary);
+}
+
+.oc-appearance-swatch-check {
+  position: absolute;
+  pointer-events: none;
+}
+
+@media (pointer: coarse), (width < 64rem) {
+  .oc-appearance-swatch-option {
+    block-size: var(--spacing-11);
+  }
+
+  .oc-appearance-swatch-dot .accent-swatch {
+    inline-size: var(--spacing-5);
+    block-size: var(--spacing-5);
+  }
+}
+
 .oc-portal-slot {
   display: contents;
 }
@@ -328,23 +404,67 @@ html, body {
   padding-block: var(--spacing-4);
 }
 
-.oc-filter-bar:not(.oc-filter-bar-narrow) .oc-filter-bar-controls {
+.oc-filter-bar {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+  min-inline-size: 0;
+}
+
+.oc-filter-bar-controls {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spacing-3);
   flex: 1 1 auto;
   min-inline-size: 0;
 }
 
 .oc-filter-bar-end {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-3);
   flex: none;
   min-block-size: var(--size-element-md);
 }
 
-.oc-filter-bar:not(.oc-filter-bar-narrow) .oc-filter-bar-controls > :has(input[type="search"]) {
-  min-inline-size: calc(var(--spacing-12) * 5 + var(--spacing-6));
-  max-inline-size: 100%;
+@media (width >= 40rem) {
+  .oc-filter-bar-controls > :has(input[type="search"]) {
+    min-inline-size: calc(var(--spacing-12) * 5 + var(--spacing-6));
+    max-inline-size: 100%;
+  }
 }
 
-.oc-filter-bar-narrow .oc-filter-bar-controls > :not([role="radiogroup"]):not(:has([role="radiogroup"])) {
-  inline-size: 100%;
+@media (width < 40rem) {
+  .oc-filter-bar {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    justify-content: flex-start;
+  }
+
+  .oc-filter-bar-controls {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: var(--spacing-2);
+    flex: 0 0 auto;
+  }
+
+  .oc-filter-bar-controls > :not([role="radiogroup"]):not(:has([role="radiogroup"])) {
+    inline-size: 100%;
+  }
+
+  .oc-filter-bar-end {
+    justify-content: space-between;
+    min-block-size: 0;
+  }
 }
 
 .oc-selection-cell > div {
@@ -441,7 +561,8 @@ html, body {
 /*
  * Facts on one line, joined by "·" only where two share a line, so a line never begins or ends with the mark. Each fact
  * carries the mark in a slot before it and the facts sit one slot apart; a fact that begins a line has its slot outside
- * the frame, which clips it.
+ * the frame, which clips it. Generated content with empty alt text keeps the separator decorative so it never enters
+ * text selections, the clipboard, Find in page, or accessible text.
  */
 .oc-facts-line {
   --oc-fact-slot: 1em;
@@ -450,6 +571,11 @@ html, body {
   column-gap: var(--oc-fact-slot);
   min-inline-size: 0;
   overflow: hidden;
+}
+
+.oc-person-inline {
+  --oc-fact-slot: var(--text-supporting-size);
+  align-items: baseline;
 }
 
 .oc-inline-row {
@@ -488,6 +614,17 @@ html, body {
   margin-inline-start: calc(-1 * var(--oc-fact-slot));
   padding-inline-start: var(--oc-fact-slot);
   overflow-wrap: anywhere;
+}
+
+.oc-fact:not(:has(> .oc-fact-mark))::before {
+  content: "·";
+  content: "·" / "";
+  position: absolute;
+  inset-inline-start: 0;
+  inline-size: var(--oc-fact-slot);
+  text-align: center;
+  user-select: none;
+  pointer-events: none;
 }
 
 .oc-fact-mark {
@@ -581,26 +718,116 @@ a:has(.oc-break-at-separators) {
 
 .oc-region,
 .oc-region-header,
+.oc-region-title-row,
 .oc-region-heading,
+.oc-region-title,
 .oc-region-title-group,
-.oc-region-title-row > *,
-.oc-region-tools {
+.oc-region-description,
+.oc-region-tools,
+.oc-region-actions,
+.oc-region-menu {
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
 
-.oc-region-heading {
-  flex: 1 1 calc(var(--spacing-12) * 6);
-  max-inline-size: 100%;
+.oc-region-title-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: var(--spacing-2);
+  row-gap: var(--spacing-1);
+  align-items: center;
 }
 
-.oc-region-title-row.oc-region-menu-only > :first-child {
-  flex: 1 1 0;
+.oc-region-heading,
+.oc-region-tools {
+  display: contents;
 }
 
-.oc-region-narrow-actions {
-  flex: 1 0 100%;
-  inline-size: 100%;
+.oc-region-title {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.oc-region-description {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  align-self: start;
+}
+
+.oc-region-actions:has(> .oc-actions:empty),
+.oc-region-menu:empty,
+.oc-region-tools:not(:has(> .oc-region-actions > .oc-actions:not(:empty))):not(:has(> .oc-region-menu:not(:empty))) {
+  display: none;
+}
+
+.oc-region-title-row:has(> .oc-region-tools > .oc-region-menu:not(:empty)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.oc-region-menu {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  align-self: center;
+}
+
+@media (width >= 40rem) {
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--spacing-2);
+  }
+
+  .oc-region-title-row:has(> .oc-region-heading > .oc-region-description):has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) {
+    align-items: flex-start;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-heading {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-1);
+    flex: 1 1 auto;
+    max-inline-size: 100%;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-heading:has(> .oc-region-description) {
+    flex: 1 1 calc(var(--spacing-12) * 6);
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-2);
+    flex: 0 1 auto;
+    max-inline-size: 100%;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools > .oc-region-actions {
+    flex: 0 1 auto;
+    max-inline-size: 100%;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools > .oc-region-menu {
+    flex: none;
+  }
+}
+
+@media (width < 40rem) {
+  .oc-region-actions {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: stretch;
+    align-self: start;
+    margin-block-start: calc(var(--spacing-2) - var(--spacing-1));
+  }
+
+  .oc-region-title-row:has(> .oc-region-heading > .oc-region-description) > .oc-region-tools > .oc-region-actions {
+    grid-row: 3;
+    margin-block-start: calc(var(--spacing-4) - var(--spacing-1));
+  }
 }
 
 /*

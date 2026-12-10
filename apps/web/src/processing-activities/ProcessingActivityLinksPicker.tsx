@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { SelectorOption } from "@astryxdesign/core/Selector";
@@ -13,7 +12,7 @@ import { listRisks, riskLevels, type Risk } from "../risk-register/transport";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { TightStack } from "../ui/layout";
+import { PageFailure, TightStack } from "../ui/layout";
 import { UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
 import { listVendors, processingRoleLabels, type Vendor } from "../vendors/transport";
@@ -193,10 +192,9 @@ function MultiRecordLinkField<T>({
 
   if (outOfScope) {
     return (
-      <Banner
-        status="warning"
-        role="status"
-        collapsible={false}
+      <PageFailure
+        kind="denied"
+        announcement="status"
         title={`The ${noun} cannot be read.`}
         description="Reload the page to read them again."
       />
@@ -210,12 +208,10 @@ function MultiRecordLinkField<T>({
   return (
     <TightStack>
       {loadError && (
-        <Banner
-          status="error"
-          role="alert"
-          collapsible={false}
+        <PageFailure
+          kind="load"
           title={`Could not load ${noun}.`}
-          endContent={(
+          action={(
             <Button
               label="Retry"
               aria-label={`Retry loading ${noun}`}
@@ -587,10 +583,9 @@ export function DpiaApproverPicker({
 
   if (outOfScope) {
     return (
-      <Banner
-        status="warning"
-        role="status"
-        collapsible={false}
+      <PageFailure
+        kind="denied"
+        announcement="status"
         title="Operators could not be verified."
         description="Reload the page to read workspace operators again."
       />
@@ -602,12 +597,10 @@ export function DpiaApproverPicker({
   return (
     <TightStack>
       {query.isError && (
-        <Banner
-          status="error"
-          role="alert"
-          collapsible={false}
+        <PageFailure
+          kind="load"
           title="Could not load operators."
-          endContent={(
+          action={(
             <Button
               label="Retry"
               aria-label="Retry loading operators"

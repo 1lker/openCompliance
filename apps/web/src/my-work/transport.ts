@@ -1,6 +1,7 @@
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { buildEngagementsSearch } from "../audit-engagements/helpers";
 import { changeRecordHref } from "../change-records/route";
+import { renewalHref } from "../check-exceptions/route";
 import { controlRecordHref } from "../controls/links";
 import { reviewFilterHref } from "../controls/reviewFilter";
 import { dsrDetailHref } from "../data-subject-requests/route";
@@ -470,11 +471,6 @@ export function workRowHref(item: WorkItem, group: WorkGroupKey, access: Workspa
   return isGroupedRow(item) ? groupedRowHref(group, access) : workItemHref(item, access);
 }
 
-/** URL of one exception on the evidence revision of its failing check. */
-function exceptionHref(checkId: string, evidenceRevisionDigest: string, exceptionId: string): string {
-  return workspaceHref("evidence", { check: checkId, revision: evidenceRevisionDigest, exception: exceptionId });
-}
-
 /** URL of an open workspace setup step, routed strictly from its stable machine `(id, parentId)` tokens. */
 function setupStepHref(item: Pick<WorkItem, "id" | "parentId">): string {
   switch (item.id) {
@@ -527,9 +523,9 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       // The live check offers the decision; the exception's own revision is read-only history.
       return item.checkId ? evidenceHref(item.checkId) : views.evidence.href;
     case "expired_exception":
-      return item.checkId && item.evidenceRevisionDigest
-        ? exceptionHref(item.checkId, item.evidenceRevisionDigest, item.id)
-        : views.evidence.href;
+      // The live check opens the exception's renewal, which names its owner; the exception's own
+      // revision is read-only history.
+      return item.checkId ? renewalHref(item.checkId, item.id) : views.evidence.href;
     case "policy_acknowledgement":
       if (access && isRoleRestricted(access, "assigned-policies")) {
         return item.parentId
@@ -552,8 +548,9 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     case "control_owner":
       return scopedControlHref(item.id, item.revision ?? 1);
     case "risk_owner":
-    case "risk_acceptance_review":
       return views["risk-register"].href;
+    // A review opens its risk, where the risk's owner can also be named when it has none.
+    case "risk_acceptance_review":
     case "risk_acceptance_decision":
     case "risk_owner_acceptance":
       return riskRecordHref(item.id, "acceptance");

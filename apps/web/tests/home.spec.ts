@@ -934,7 +934,7 @@ test("lists a risk acceptance waiting on the approver and an accepted risk past 
   await expect(due.getByText("Risk acceptance review", { exact: true })).toBeVisible();
   await expect(due).toContainText(/Overdue/);
   await expect(due.locator(`time[datetime="${review.dueOn}"]`)).toHaveCount(1);
-  await expect(due.getByRole("link", { name: "Review risk", exact: true })).toHaveAttribute("href", "/risk-register");
+  await expect(due.getByRole("link", { name: "Review risk", exact: true })).toHaveAttribute("href", "/risk-register?risk=29&tab=acceptance");
   await expect(queue(page).getByText(/^5 open/)).toBeVisible();
 });
 

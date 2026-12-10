@@ -31,9 +31,8 @@ export type NotSetUpProps = {
   /**
    * Gives the capability a heading at level 2 or 3; omitted renders `<Text type="label">`.
    * Ignored when `labelledBy` is set.
-   * `@deprecated` level `4` renders `<Text type="label">` at runtime rather than `<h4>`.
    */
-  headingLevel?: 2 | 3 | 4;
+  headingLevel?: 2 | 3;
   /**
    * True (default) when Setup check actively probes this capability (`apps/api/src/deployment_check/live.rs`).
    * Set `false` for capabilities Setup check does NOT probe (Slack, Scheduled collection,

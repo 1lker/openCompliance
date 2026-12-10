@@ -1,6 +1,4 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
-import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -31,6 +29,7 @@ import {
   ItemLines,
   MachineText,
   Page,
+  PageFailure,
   Region,
   RegisterTable,
   TabPanel,
@@ -475,11 +474,10 @@ export default function TestRecord({
     if (detail.status === "error") {
       return (
         <Page type="record" title="Test" breadcrumbs={crumbs("Test")}>
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Could not load this test."
-            endContent={<Button label="Retry" variant="secondary" onClick={() => void detail.load()} />}
+            onRetry={() => void detail.load()}
           />
         </Page>
       );
@@ -594,12 +592,12 @@ export default function TestRecord({
       description={summary || undefined}
       headingRef={heading}
       notice={detail.status === "error" ? (
-        <Banner
-          status="warning"
-          role="alert"
+        <PageFailure
+          kind="refresh"
+          announcement="alert"
           title="Could not refresh this test."
           description={<>Showing results loaded <CheckTimestamp value={loadedAt.toISOString()} />.</>}
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void detail.load()} />}
+          onRetry={() => void detail.load()}
         />
       ) : undefined}
       tabs={tabs}
@@ -608,11 +606,10 @@ export default function TestRecord({
       {activeTab === "runs" && (
         <ContentStack as="section" aria-label="Runs">
           {activePageError && detail.status !== "error" && (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind="load"
               title={activePageError.direction === "newer" ? "Could not load newer runs." : "Could not load older runs."}
-              endContent={<Button label="Retry" variant="secondary" onClick={() => void goToRunsPage(activePageError.target)} />}
+              onRetry={() => void goToRunsPage(activePageError.target)}
             />
           )}
           <Runs

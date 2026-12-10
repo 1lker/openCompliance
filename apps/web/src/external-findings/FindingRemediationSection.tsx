@@ -27,7 +27,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, Region, TightStack } from "../ui/layout";
+import { ContentStack, Facts, PageFailure, Region, TightStack } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -383,12 +383,11 @@ export function FindingRemediationSection({
         )}
 
         {state.kind === "error" && (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Could not load remediation task"
             description="The remediation task could not be retrieved. Try again."
-            endContent={<Button label="Retry" variant="secondary" onClick={() => load()} />}
+            onRetry={() => load()}
           />
         )}
 
