@@ -15,10 +15,13 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config, FixtureCredentials, RunError, claim_due, deadline,
+    ALL_RULES, Config, FixtureCredentials, RunError, alerts_triaged, asset_discovery, claim_due,
+    deadline, edr_telemetry, incidents_handled,
     rules::{
         DEFAULT_MAX_DAYS_SINCE_LAST_SEEN, DEFAULT_MAX_DAYS_URL, EXCLUDED_DEVICE_NAMES,
         MACHINE_READ_ALL_PERMISSION, MAX_DAYS_SINCE_LAST_SEEN, Outcome, RULE, Receipt,
+        SECURITY_ALERT_READ_ALL_PERMISSION, SECURITY_INCIDENT_READ_ALL_PERMISSION,
+        THREAT_HUNTING_READ_ALL_PERMISSION, VULNERABILITY_READ_ALL_PERMISSION,
     },
     run_scheduled,
     test_support::{
@@ -26,6 +29,7 @@ use super::{
         MDE_ONBOARDED_AAD, MDE_ONBOARDED_HOST, Page, TENANT_ID, TokenBehavior, healthy_roster,
         machine, machines_page, rsa_certificate_file, secret_file,
     },
+    vuln_freshness,
 };
 use crate::{
     access::{self, Role},
@@ -205,14 +209,23 @@ fn assert_no_secrets_leaked(haystacks: &[String], secrets: &[String]) {
     }
 }
 
-#[test]
-fn setup_doc_documents_machine_read_all_scope_seven_day_default_and_defender_settings() {
+fn defender_setup_doc_section() -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/connector-setup.md");
     let doc = std::fs::read_to_string(&path).expect("docs/connector-setup.md readable");
     let start = doc
         .find("## Microsoft Defender for Endpoint setup")
         .expect("Microsoft Defender for Endpoint setup section missing");
-    let section = &doc[start..];
+    let rest = &doc[start..];
+    let end = rest[1..]
+        .find("\n## ")
+        .map(|offset| offset + 1)
+        .unwrap_or(rest.len());
+    rest[..end].to_owned()
+}
+
+#[test]
+fn setup_doc_documents_machine_read_all_scope_seven_day_default_and_defender_settings() {
+    let section = defender_setup_doc_section();
 
     for expected in [
         MACHINE_READ_ALL_PERMISSION,
@@ -489,6 +502,7 @@ async fn rippling_serial_only_roster_missing_incomplete_404_permission_and_429_a
     )
     .await;
     assert_eq!(run1["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(run1["latestRun"]["machinesError"], Value::Null);
     assert_eq!(run1["health"], "verified");
     assert_eq!(
         defender_coverage_test(&deployment, &operator).await["covers"],
@@ -634,6 +648,10 @@ async fn rippling_serial_only_roster_missing_incomplete_404_permission_and_429_a
     )
     .await;
     assert_eq!(run4["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(
+        run4["latestRun"]["machinesError"],
+        "no_machines_in_retention"
+    );
     assert_eq!(run4["health"], "degraded");
     assert_eq!(
         defender_coverage_test(&deployment, &operator).await["covers"],
@@ -2747,4 +2765,919 @@ async fn defender_multi_mdm_dual_enrolled_colliding_ids_jumpcloud_drop_and_legac
             Some("Kandji (Iru)")
         );
     }
+}
+
+#[test]
+fn setup_doc_documents_all_six_rules_and_strictly_read_only_permissions() {
+    let section = defender_setup_doc_section();
+
+    for expected in [
+        MACHINE_READ_ALL_PERMISSION,
+        VULNERABILITY_READ_ALL_PERMISSION,
+        SECURITY_ALERT_READ_ALL_PERMISSION,
+        SECURITY_INCIDENT_READ_ALL_PERMISSION,
+        THREAT_HUNTING_READ_ALL_PERMISSION,
+        "https://api.securitycenter.microsoft.com/.default",
+        "https://graph.microsoft.com/.default",
+        "/v1.0/security/alerts_v2",
+        "/v1.0/security/incidents",
+        "/api/DeviceAuthenticatedScanDefinitions",
+        "ScanDefinitionIds",
+        "$top=10000",
+        "/api/machines/SoftwareVulnerabilitiesByMachine",
+        "pageSize=50000",
+        "/api/vulnerabilities",
+        "Alert.ReadWrite.All",
+        "Machine.ReadWrite.All",
+        "SecurityIncident.ReadWrite.All",
+        "never requested",
+        RULE.id,
+        alerts_triaged::RULE.id,
+        asset_discovery::RULE.id,
+        incidents_handled::RULE.id,
+        edr_telemetry::RULE.id,
+        vuln_freshness::RULE.id,
+    ] {
+        assert!(
+            section.contains(expected),
+            "docs/connector-setup.md Defender section missing {expected:?}"
+        );
+    }
+    assert!(
+        !section.contains("endpoint-management"),
+        "docs/connector-setup.md Defender section must not list unmapped endpoint-management control"
+    );
+}
+
+/// Full six-rule router & database integration test covering:
+/// - catalog visibility for all 6 Defender rules,
+/// - HTTP 403 for non-operator roles on run trigger and rule-settings mutations,
+/// - HTTP 404 / non-disclosure across workspace boundaries,
+/// - recording, exporting, and `portable::verify_judged` verification of all 6 checks,
+/// - all 5 read-only permissions (including optional `ThreatHunting.Read.All` 403 leaving health Verified),
+/// - per-rule Connector coverage re-evaluation under settings changes,
+/// - zero secret / SNMP / free-text leaks in stored receipts, check records, or HTTP responses.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn all_six_defender_rules_record_export_verify_cover_and_enforce_permissions_and_isolation() {
+    use chrono::{Duration as ChronoDuration, Utc};
+
+    let pool = pool().await;
+    let owner_ws = access::random_token().unwrap();
+    let other_ws = access::random_token().unwrap();
+
+    let now = Utc::now();
+    let recent = (now - ChronoDuration::hours(1)).to_rfc3339();
+    let overdue = (now - ChronoDuration::hours(48)).to_rfc3339();
+
+    let fake = FakeDefender::start().await;
+    fake.all_onboarded();
+    fake.set_alerts(vec![json!({
+        "id": "alert-db-001",
+        "incidentId": "inc-db-001",
+        "title": "High severity endpoint alert",
+        "serviceSource": "microsoftDefenderForEndpoint",
+        "severity": "high",
+        "status": "new",
+        "createdDateTime": overdue,
+        "lastUpdateDateTime": recent,
+        "description": "DB-FREE-TEXT-ALERT-SECRET",
+        "comments": [{"comment": "DB-ALERT-COMMENT-SECRET"}]
+    })]);
+    fake.set_incidents(vec![json!({
+        "id": "inc-db-001",
+        "displayName": "Active high incident",
+        "severity": "high",
+        "status": "active",
+        "assignedTo": "analyst@northwind.example",
+        "createdDateTime": recent,
+        "lastUpdateDateTime": recent,
+        "comments": [{"comment": "DB-INCIDENT-COMMENT-SECRET"}]
+    })]);
+
+    let (_dir, secret_path) = secret_file();
+    let config = Config::fixture(
+        &owner_ws,
+        TENANT_ID,
+        CLIENT_ID,
+        fake.origin.clone(),
+        fake.origin.clone(),
+        FixtureCredentials::ClientSecret(secret_path),
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+
+    let operator = sign_in(&pool, &deployment, &owner_ws, "priya", Role::Operator).await;
+    let reviewer = sign_in(&pool, &deployment, &owner_ws, "ravi", Role::Reviewer).await;
+    let tester = sign_in(&pool, &deployment, &owner_ws, "tomas", Role::Tester).await;
+    let participant = sign_in(&pool, &deployment, &owner_ws, "ines", Role::Participant).await;
+    let other_operator = sign_in(&pool, &deployment, &other_ws, "omar", Role::Operator).await;
+
+    // 1. All 6 rules are served by the test catalog.
+    for rule in ALL_RULES {
+        let (status, body) = get(
+            &deployment,
+            &format!("/api/test-catalog/{}", rule.id),
+            &operator,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "rule {}: {body}", rule.id);
+    }
+
+    // 2. Non-operator roles receive 403 on run trigger and settings mutations.
+    for (role_name, cookie, member_id) in [
+        ("reviewer", &reviewer, "ravi"),
+        ("tester", &tester, "tomas"),
+        ("participant", &participant, "ines"),
+    ] {
+        let (status, body) = post(
+            &deployment,
+            "/api/connectors/microsoft-defender-endpoint/runs",
+            cookie,
+            json!({ "workspaceId": owner_ws, "memberId": member_id }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{role_name} run: {body}");
+
+        let (status, body) = put(
+            &deployment,
+            &format!(
+                "/api/test-catalog/{}/settings/{}",
+                alerts_triaged::RULE.id,
+                alerts_triaged::MIN_SEVERITY.key
+            ),
+            cookie,
+            json!({"state": "operator", "value": {"kind": "label", "label": "high"}}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{role_name} setting: {body}");
+    }
+
+    // 3. Configure required settings for all 5 new rules plus a complete device roster.
+    let mut conn = pool.acquire().await.unwrap();
+    device_roster::record(
+        &mut conn,
+        &owner_ws,
+        Provider::Rippling,
+        &healthy_roster().roster,
+    )
+    .await
+    .unwrap();
+    drop(conn);
+
+    for (rule_id, key, payload) in [
+        (
+            alerts_triaged::RULE.id,
+            alerts_triaged::MIN_SEVERITY.key,
+            json!({"state": "operator", "value": {"kind": "label", "label": "high"}}),
+        ),
+        (
+            alerts_triaged::RULE.id,
+            alerts_triaged::HIGH_TRIAGE_SLA_HOURS.key,
+            json!({"state": "operator", "value": {"kind": "label", "label": "4"}}),
+        ),
+        (
+            alerts_triaged::RULE.id,
+            alerts_triaged::MAX_IN_PROGRESS_HOURS.key,
+            json!({"state": "operator", "value": {"kind": "label", "label": "72"}}),
+        ),
+        (
+            asset_discovery::RULE.id,
+            asset_discovery::REQUIRE_AUTHENTICATED_NETWORK_SCANS.key,
+            json!({"state": "operator", "value": {"kind": "label", "label": "true"}}),
+        ),
+        (
+            incidents_handled::RULE.id,
+            incidents_handled::MIN_INCIDENT_SEVERITY.key,
+            json!({"state": "operator", "value": {"kind": "label", "label": "high"}}),
+        ),
+        (
+            incidents_handled::RULE.id,
+            incidents_handled::MAX_INITIAL_RESPONSE_HOURS.key,
+            json!({"state": "operator", "value": {"kind": "label", "label": "4"}}),
+        ),
+        (
+            incidents_handled::RULE.id,
+            incidents_handled::MAX_RESOLUTION_HOURS.key,
+            json!({"state": "operator", "value": {"kind": "label", "label": "72"}}),
+        ),
+        (
+            edr_telemetry::RULE.id,
+            edr_telemetry::MAX_LAST_SEEN_STALENESS_HOURS.key,
+            json!({"state": "operator", "value": {"kind": "label", "label": "168"}}),
+        ),
+        (
+            edr_telemetry::RULE.id,
+            edr_telemetry::CONFIRM_EDR_LICENSING.key,
+            json!({"state": "operator", "value": {"kind": "label", "label": "true"}}),
+        ),
+        (
+            vuln_freshness::RULE.id,
+            vuln_freshness::MAX_DB_AGE_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 14}}),
+        ),
+    ] {
+        let (status, body) = put(
+            &deployment,
+            &format!("/api/test-catalog/{rule_id}/settings/{key}"),
+            &operator,
+            payload,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{rule_id}/{key}: {body}");
+    }
+
+    // 4. Trigger one manual collection run and wait for persistence.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint/runs",
+        &operator,
+        json!({ "workspaceId": owner_ws, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_defender_runs(&pool, &owner_ws, 1).await;
+
+    // 5. Connection response reports health verified and all 5 read-only permissions accurately.
+    let (status, connection) = get(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{connection}");
+    assert_eq!(connection["health"], "verified");
+    let perms = connection["permissions"].as_array().unwrap();
+    assert_eq!(perms.len(), 5);
+    let perm_map: std::collections::BTreeMap<&str, Value> = perms
+        .iter()
+        .map(|entry| {
+            (
+                entry["permission"].as_str().unwrap(),
+                entry["granted"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(perm_map[MACHINE_READ_ALL_PERMISSION], json!(true));
+    assert_eq!(perm_map[VULNERABILITY_READ_ALL_PERMISSION], json!(true));
+    assert_eq!(perm_map[SECURITY_ALERT_READ_ALL_PERMISSION], json!(true));
+    assert_eq!(perm_map[SECURITY_INCIDENT_READ_ALL_PERMISSION], json!(true));
+    assert_eq!(perm_map[THREAT_HUNTING_READ_ALL_PERMISSION], json!(false));
+    let optional_map: std::collections::BTreeMap<&str, Value> = perms
+        .iter()
+        .map(|entry| {
+            (
+                entry["permission"].as_str().unwrap(),
+                entry["optional"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(optional_map[MACHINE_READ_ALL_PERMISSION], json!(false));
+    assert_eq!(
+        optional_map[VULNERABILITY_READ_ALL_PERMISSION],
+        json!(false)
+    );
+    assert_eq!(
+        optional_map[SECURITY_ALERT_READ_ALL_PERMISSION],
+        json!(false)
+    );
+    assert_eq!(
+        optional_map[SECURITY_INCIDENT_READ_ALL_PERMISSION],
+        json!(false)
+    );
+    assert_eq!(
+        optional_map[THREAT_HUNTING_READ_ALL_PERMISSION],
+        json!(true)
+    );
+    assert_eq!(connection["latestRun"]["failure"], Value::Null);
+    assert_eq!(connection["latestRun"]["graphFailure"], Value::Null);
+    assert_eq!(connection["latestRun"]["machinesError"], Value::Null);
+
+    // 6. All 6 check records exist in PostgreSQL, export portably, and verify under replay_judges.
+    let check_rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT rule_id, check_id FROM connector_check_records
+         WHERE workspace_id = $1 AND provider = 'microsoft_defender_endpoint'
+         ORDER BY rule_id",
+    )
+    .bind(&owner_ws)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        check_rows.len(),
+        6,
+        "expected 6 Defender check records: {check_rows:?}"
+    );
+
+    let mut verified_outcomes = std::collections::BTreeMap::new();
+    for (rule_id, check_id) in &check_rows {
+        let (bytes, digest) = export_check(&deployment, &operator, &owner_ws, check_id).await;
+        let verified =
+            portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges())
+                .unwrap();
+        verified_outcomes.insert(rule_id.as_str(), verified.outcome.as_str().to_owned());
+
+        // Cross-workspace isolation: other_ws receives 404 when attempting to export owner_ws checks.
+        let response = deployment
+            .clone()
+            .oneshot(
+                Request::post(format!("/api/checks/{check_id}/connector-record"))
+                    .header(header::COOKIE, &other_operator)
+                    .header(header::ORIGIN, ROUTER_ORIGIN)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(json!({ "workspaceId": other_ws }).to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::NOT_FOUND,
+            "cross-workspace export must return 404 for {check_id}"
+        );
+    }
+    assert_eq!(verified_outcomes[RULE.id], "passed");
+    assert_eq!(verified_outcomes[alerts_triaged::RULE.id], "failed");
+    assert_eq!(verified_outcomes[asset_discovery::RULE.id], "passed");
+    assert_eq!(verified_outcomes[incidents_handled::RULE.id], "passed");
+    assert_eq!(verified_outcomes[edr_telemetry::RULE.id], "passed");
+    assert_eq!(verified_outcomes[vuln_freshness::RULE.id], "passed");
+
+    // Cross-workspace connection view discloses nothing.
+    let (status, other_conn) = get(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint",
+        &other_operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{other_conn}");
+    assert_eq!(other_conn["configured"], false);
+    assert_eq!(other_conn["latestRun"], Value::Null);
+
+    // 7. Connector coverage reports covers: true for all 6 Defender rules, and clearing
+    //    max_db_age_days flips ONLY vuln_freshness to covers: false.
+    let (status, coverage) = get(&deployment, "/api/connector-coverage", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{coverage}");
+    let defender_cov = coverage["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["provider"] == "microsoft_defender_endpoint")
+        .unwrap();
+    let cov_tests = defender_cov["tests"].as_array().unwrap();
+    assert_eq!(cov_tests.len(), 6);
+    for rule in ALL_RULES {
+        let entry = cov_tests
+            .iter()
+            .find(|item| item["ruleId"] == rule.id)
+            .unwrap_or_else(|| panic!("missing coverage entry for {}", rule.id));
+        assert_eq!(
+            entry["covers"], true,
+            "expected covers=true for {}",
+            rule.id
+        );
+    }
+
+    let (status, _) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            vuln_freshness::RULE.id,
+            vuln_freshness::MAX_DB_AGE_DAYS.key
+        ),
+        &operator,
+        json!({"state": "cleared"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, coverage_after) = get(&deployment, "/api/connector-coverage", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{coverage_after}");
+    let cov_tests_after = coverage_after["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["provider"] == "microsoft_defender_endpoint")
+        .unwrap()["tests"]
+        .as_array()
+        .unwrap();
+    for rule in ALL_RULES {
+        let entry = cov_tests_after
+            .iter()
+            .find(|item| item["ruleId"] == rule.id)
+            .unwrap();
+        let expected = rule.id != vuln_freshness::RULE.id;
+        assert_eq!(
+            entry["covers"], expected,
+            "unexpected covers after clearing max_db_age_days for {}",
+            rule.id
+        );
+    }
+
+    // 8. Secret / SNMP / free-text scrubbing across stored receipts, check records, and HTTP views.
+    let receipts: Vec<Value> = sqlx::query_scalar(
+        "SELECT receipt FROM microsoft_defender_endpoint_runs WHERE workspace_id = $1",
+    )
+    .bind(&owner_ws)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let records: Vec<Value> =
+        sqlx::query_scalar("SELECT record FROM connector_check_records WHERE workspace_id = $1")
+            .bind(&owner_ws)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let mut forbidden = fake.observed_secrets();
+    forbidden.extend([
+        CLIENT_SECRET.to_owned(),
+        ACCESS_TOKEN_PREFIX.to_owned(),
+        "synthetic-snmp-secret-never-stored".to_owned(),
+        "DB-FREE-TEXT-ALERT-SECRET".to_owned(),
+        "DB-ALERT-COMMENT-SECRET".to_owned(),
+        "DB-INCIDENT-COMMENT-SECRET".to_owned(),
+    ]);
+    let mut haystacks = vec![connection.to_string(), coverage.to_string()];
+    haystacks.extend(receipts.into_iter().map(|v| v.to_string()));
+    haystacks.extend(records.into_iter().map(|v| v.to_string()));
+    assert_no_secrets_leaked(&haystacks, &forbidden);
+}
+
+/// A true legacy `main`-format single-rule `Receipt` JSON (omitting all 7 new top-level `Receipt`
+/// fields and all 3 new `Machine` fields) deserializes cleanly, replays offline, serves cleanly
+/// from `routes::read`, and reports `rule_scope_decided` true only for `sensor-coverage`.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn legacy_single_rule_receipt_replays_reads_and_reports_scope_decided() {
+    use chrono::{Duration as ChronoDuration, Utc};
+
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let fake = FakeDefender::start().await;
+    let (_dir, secret_path) = secret_file();
+    let config = Config::fixture(
+        &workspace,
+        TENANT_ID,
+        CLIENT_ID,
+        fake.origin.clone(),
+        fake.origin.clone(),
+        FixtureCredentials::ClientSecret(secret_path),
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    confirm_defender_no_exclusions(&deployment, &operator).await;
+
+    let observed_at = Utc::now();
+    let started_at = observed_at - ChronoDuration::seconds(5);
+    let roster_as_of = observed_at - ChronoDuration::minutes(10);
+    let last_seen = observed_at - ChronoDuration::hours(2);
+
+    // Explicitly omit all 7 new Receipt fields (`alertsTriaged`, `assetDiscovery`,
+    // `incidentsHandled`, `edrTelemetry`, `vulnFreshness`, `huntingPermissionGranted`,
+    // `graphFailure`) and all 3 new Machine fields (`exposureLevel`, `deviceValue`, `machineTags`).
+    let legacy_json = json!({
+        "ruleVersion": RULE.version,
+        "settings": {
+            "maxDaysSinceLastSeen": DEFAULT_MAX_DAYS_SINCE_LAST_SEEN,
+            "excludedDeviceNames": []
+        },
+        "inputs": {
+            "observedAt": observed_at.to_rfc3339(),
+            "roster": {
+                "provider": "rippling",
+                "roster": {
+                    "asOf": roster_as_of.to_rfc3339(),
+                    "complete": true,
+                    "devices": [{
+                        "id": "dev-legacy-1",
+                        "serialNumber": "SN-LEGACY-001",
+                        "hostname": "legacy-win-01.corp.example",
+                        "entraDeviceId": AAD_ONBOARDED,
+                        "platform": "windows",
+                        "sourcePlatform": "Windows"
+                    }]
+                }
+            },
+            "machines": [{
+                "id": MDE_ONBOARDED_AAD,
+                "computerDnsName": "legacy-win-01.corp.example",
+                "aadDeviceId": AAD_ONBOARDED,
+                "osPlatform": "Windows11",
+                "version": "23H2",
+                "onboardingStatus": "Onboarded",
+                "healthStatus": "Active",
+                "lastSeen": last_seen.to_rfc3339()
+            }],
+            "machinesError": null,
+            "missingPermissions": []
+        },
+        "assessment": {
+            "outcome": "passed",
+            "coverage": "complete",
+            "coverageReasons": [],
+            "missingParameters": [],
+            "rosterSource": "Rippling",
+            "rosterAsOf": roster_as_of.to_rfc3339(),
+            "inScope": 1,
+            "onboarded": 1,
+            "notOnboarded": 0,
+            "stale": 0,
+            "unmatched": 0,
+            "undecided": 0,
+            "excluded": 0,
+            "computers": [{
+                "deviceId": "dev-legacy-1",
+                "name": "legacy-win-01.corp.example",
+                "serialNumber": "SN-LEGACY-001",
+                "entraDeviceId": AAD_ONBOARDED,
+                "platform": "windows",
+                "matchedMachineId": MDE_ONBOARDED_AAD,
+                "matchedBy": "entra_device_id",
+                "onboardingStatus": "Onboarded",
+                "healthStatus": "Active",
+                "lastSeen": last_seen.to_rfc3339(),
+                "standing": "onboarded",
+                "reason": "Onboarded to Defender for Endpoint and reported within 7 days."
+            }],
+            "unmatchedComputers": [],
+            "unmatchedMachines": []
+        }
+    });
+
+    for omitted in [
+        "alertsTriaged",
+        "assetDiscovery",
+        "incidentsHandled",
+        "edrTelemetry",
+        "vulnFreshness",
+        "huntingPermissionGranted",
+        "graphFailure",
+    ] {
+        assert!(legacy_json.get(omitted).is_none(), "must omit {omitted}");
+    }
+    let machine_obj = legacy_json["inputs"]["machines"][0].as_object().unwrap();
+    for omitted in ["exposureLevel", "deviceValue", "machineTags"] {
+        assert!(!machine_obj.contains_key(omitted), "must omit {omitted}");
+    }
+
+    let decoded: Receipt = serde_json::from_value(legacy_json.clone()).unwrap();
+    assert_eq!(decoded.replay(&decoded.settings).outcome, Outcome::Passed);
+    assert!(decoded.graph_failure.is_none());
+    assert!(decoded.alerts_triaged.is_none());
+    assert!(decoded.asset_discovery.is_none());
+    assert!(decoded.incidents_handled.is_none());
+    assert!(decoded.edr_telemetry.is_none());
+    assert!(decoded.vuln_freshness.is_none());
+    assert!(decoded.hunting_permission_granted.is_none());
+
+    sqlx::query(
+        "INSERT INTO microsoft_defender_endpoint_runs (
+             workspace_id, tenant_id, trigger, requested_by_member_id, started_at,
+             finished_at, outcome, complete, failure, check_id, receipt
+         )
+         VALUES (
+             $1, $2, 'manual', 'priya', $3, $4, 'passed', true, NULL, 'check-legacy-mde-1', $5
+         )",
+    )
+    .bind(&workspace)
+    .bind(TENANT_ID)
+    .bind(started_at)
+    .bind(observed_at)
+    .bind(sqlx::types::Json(&legacy_json))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, connection) = get(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{connection}");
+    assert_eq!(connection["latestRun"]["outcome"], "passed");
+    assert_eq!(connection["latestRun"]["checkId"], "check-legacy-mde-1");
+    assert_eq!(connection["latestRun"]["failure"], Value::Null);
+    assert_eq!(connection["latestRun"]["graphFailure"], Value::Null);
+    assert_eq!(connection["latestRun"]["machinesError"], Value::Null);
+
+    let perms: std::collections::BTreeMap<&str, (&Value, &Value)> = connection["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            (
+                entry["permission"].as_str().unwrap(),
+                (&entry["granted"], &entry["optional"]),
+            )
+        })
+        .collect();
+    assert_eq!(
+        perms[MACHINE_READ_ALL_PERMISSION],
+        (&json!(true), &json!(false))
+    );
+    assert_eq!(
+        perms[VULNERABILITY_READ_ALL_PERMISSION],
+        (&Value::Null, &json!(false))
+    );
+    assert_eq!(
+        perms[SECURITY_ALERT_READ_ALL_PERMISSION],
+        (&Value::Null, &json!(false))
+    );
+    assert_eq!(
+        perms[SECURITY_INCIDENT_READ_ALL_PERMISSION],
+        (&Value::Null, &json!(false))
+    );
+    assert_eq!(
+        perms[THREAT_HUNTING_READ_ALL_PERMISSION],
+        (&Value::Null, &json!(true))
+    );
+
+    let mut conn = pool.acquire().await.unwrap();
+    assert!(
+        super::rule_scope_decided(&mut conn, &workspace, TENANT_ID, RULE.id)
+            .await
+            .unwrap()
+    );
+    for extended in [
+        alerts_triaged::RULE.id,
+        asset_discovery::RULE.id,
+        incidents_handled::RULE.id,
+        edr_telemetry::RULE.id,
+        vuln_freshness::RULE.id,
+    ] {
+        assert!(
+            !super::rule_scope_decided(&mut conn, &workspace, TENANT_ID, extended)
+                .await
+                .unwrap(),
+            "legacy single-rule receipt must not report decided for {extended}"
+        );
+    }
+}
+
+/// Graph-only token failures populate `latestRun.graphFailure` while keeping `latestRun.failure`
+/// and `latestRun.machinesError` null, preserving passing Defender sensor coverage and accurate
+/// per-scope permission status.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn graph_only_token_failure_preserves_defender_run_and_reports_graph_failure() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let fake = FakeDefender::start().await;
+    fake.all_onboarded();
+    fake.set_graph_token_behavior(Some(TokenBehavior::ConsentMissing));
+
+    let (_dir, secret_path) = secret_file();
+    let config = Config::fixture(
+        &workspace,
+        TENANT_ID,
+        CLIENT_ID,
+        fake.origin.clone(),
+        fake.origin.clone(),
+        FixtureCredentials::ClientSecret(secret_path),
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    let mut conn = pool.acquire().await.unwrap();
+    device_roster::record(
+        &mut conn,
+        &workspace,
+        Provider::Rippling,
+        &healthy_roster().roster,
+    )
+    .await
+    .unwrap();
+    drop(conn);
+
+    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+
+    // Run 1: Graph token returns consent_missing while WindowsDefenderATP succeeds.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_defender_runs(&pool, &workspace, 1).await;
+
+    let (status, conn1) = get(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{conn1}");
+    assert_eq!(conn1["health"], "degraded");
+    assert_eq!(conn1["latestRun"]["outcome"], "passed");
+    assert_eq!(conn1["latestRun"]["failure"], Value::Null);
+    assert_eq!(conn1["latestRun"]["graphFailure"], "consent_missing");
+    assert_eq!(conn1["latestRun"]["machinesError"], Value::Null);
+    assert_eq!(conn1["latestRun"]["assessment"]["inScope"], 2);
+    assert_eq!(conn1["latestRun"]["assessment"]["onboarded"], 2);
+
+    let perms1: std::collections::BTreeMap<&str, Value> = conn1["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            (
+                entry["permission"].as_str().unwrap(),
+                entry["granted"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(perms1[MACHINE_READ_ALL_PERMISSION], json!(true));
+    assert_eq!(perms1[VULNERABILITY_READ_ALL_PERMISSION], json!(true));
+    assert_eq!(perms1[SECURITY_ALERT_READ_ALL_PERMISSION], json!(false));
+    assert_eq!(perms1[SECURITY_INCIDENT_READ_ALL_PERMISSION], json!(false));
+    assert_eq!(perms1[THREAT_HUNTING_READ_ALL_PERMISSION], json!(false));
+
+    // Run 2: Graph token returns invalid_client (token_refused) while WindowsDefenderATP succeeds.
+    fake.set_graph_token_behavior(Some(TokenBehavior::InvalidClient));
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_defender_runs(&pool, &workspace, 2).await;
+
+    let (status, conn2) = get(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{conn2}");
+    assert_eq!(conn2["health"], "revoked");
+    assert_eq!(conn2["latestRun"]["outcome"], "passed");
+    assert_eq!(conn2["latestRun"]["failure"], Value::Null);
+    assert_eq!(conn2["latestRun"]["graphFailure"], "token_refused");
+    assert_eq!(conn2["latestRun"]["machinesError"], Value::Null);
+
+    let perms2: std::collections::BTreeMap<&str, Value> = conn2["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            (
+                entry["permission"].as_str().unwrap(),
+                entry["granted"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(perms2[MACHINE_READ_ALL_PERMISSION], json!(true));
+    assert_eq!(perms2[VULNERABILITY_READ_ALL_PERMISSION], json!(true));
+    assert_eq!(perms2[SECURITY_ALERT_READ_ALL_PERMISSION], Value::Null);
+    assert_eq!(perms2[SECURITY_INCIDENT_READ_ALL_PERMISSION], Value::Null);
+    assert_eq!(perms2[THREAT_HUNTING_READ_ALL_PERMISSION], Value::Null);
+}
+
+/// Split 200/403 on `GetScanHistoryByScanDefinitionId` reports `Machine.Read.All: granted = false`
+/// when `require_authenticated_network_scans != Some(false)` and stays `granted = true` when the
+/// workspace explicitly opts out (`Some(false)`).
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn scan_history_403_reports_machine_read_all_not_granted() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let fake = FakeDefender::start().await;
+    fake.all_onboarded();
+    fake.set(
+        "/api/DeviceAuthenticatedScanDefinitions/GetScanHistoryByScanDefinitionId?$top=10000",
+        vec![Page::json(
+            StatusCode::FORBIDDEN,
+            json!({
+                "error": {
+                    "code": "Forbidden",
+                    "message": "Missing Machine.Read.All permission for scan history"
+                }
+            }),
+        )],
+    );
+
+    let (_dir, secret_path) = secret_file();
+    let config = Config::fixture(
+        &workspace,
+        TENANT_ID,
+        CLIENT_ID,
+        fake.origin.clone(),
+        fake.origin.clone(),
+        FixtureCredentials::ClientSecret(secret_path),
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    let mut conn = pool.acquire().await.unwrap();
+    device_roster::record(
+        &mut conn,
+        &workspace,
+        Provider::Rippling,
+        &healthy_roster().roster,
+    )
+    .await
+    .unwrap();
+    drop(conn);
+
+    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+
+    // 1. Default unset (`None`, != Some(false)) -> Machine.Read.All reported as not granted.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_defender_runs(&pool, &workspace, 1).await;
+
+    let (_, conn_unset) = get(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint",
+        &operator,
+    )
+    .await;
+    assert_eq!(conn_unset["health"], "degraded");
+    assert_eq!(conn_unset["latestRun"]["machinesError"], Value::Null);
+    assert_eq!(
+        conn_unset["permissions"][0]["permission"],
+        MACHINE_READ_ALL_PERMISSION
+    );
+    assert_eq!(conn_unset["permissions"][0]["granted"], json!(false));
+
+    // 2. Explicitly required (`Some(true)`) -> Machine.Read.All reported as not granted.
+    let setting_path = format!(
+        "/api/test-catalog/{}/settings/{}",
+        asset_discovery::RULE.id,
+        asset_discovery::REQUIRE_AUTHENTICATED_NETWORK_SCANS.key
+    );
+    let (status, body) = put(
+        &deployment,
+        &setting_path,
+        &operator,
+        json!({ "state": "operator", "value": { "kind": "label", "label": "true" } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_defender_runs(&pool, &workspace, 2).await;
+
+    let (_, conn_true) = get(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint",
+        &operator,
+    )
+    .await;
+    assert_eq!(conn_true["health"], "degraded");
+    assert_eq!(
+        conn_true["permissions"][0]["permission"],
+        MACHINE_READ_ALL_PERMISSION
+    );
+    assert_eq!(conn_true["permissions"][0]["granted"], json!(false));
+
+    // 3. Opted out (`Some(false)`) -> preview scan-history 403 does NOT mark Machine.Read.All false.
+    let (status, body) = put(
+        &deployment,
+        &setting_path,
+        &operator,
+        json!({ "state": "operator", "value": { "kind": "label", "label": "false" } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_defender_runs(&pool, &workspace, 3).await;
+
+    let (_, conn_false) = get(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint",
+        &operator,
+    )
+    .await;
+    assert_eq!(conn_false["health"], "verified");
+    assert_eq!(
+        conn_false["permissions"][0]["permission"],
+        MACHINE_READ_ALL_PERMISSION
+    );
+    assert_eq!(conn_false["permissions"][0]["granted"], json!(true));
 }
