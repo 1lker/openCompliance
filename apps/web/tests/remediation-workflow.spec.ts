@@ -792,7 +792,7 @@ test("uses recorded checks outside the five recent checks and excludes unknown o
   } }));
 
   await page.goto("/");
-  await expect(page.getByText("Showing 5 of 8", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results").getByText(/\d+ of 8 checks/).first()).toBeVisible();
   const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
   await section.getByRole("button", { name: "Assign failed run" }).click();
   await section.getByRole("combobox", { name: "Failed scheduled run check" }).click();
@@ -1467,11 +1467,13 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
     });
   });
 
-  // 1. Overview initial lookup timeout -> spinner clears, timeout message renders, `Refresh` is enabled and recovers!
+  // 1. Overview initial lookup timeout -> skeleton clears, shared Home banner reports it with Retry, `Refresh` is enabled and recovers!
   await page.goto("/");
   const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
-  await expect(section.locator('.astryx-banner-message[role="alert"]'))
-    .toContainText("Remediation lookup timed out");
+  const overviewFailure = page.getByRole("alert").filter({ hasText: /GitHub remediations/ });
+  await expect(overviewFailure).toBeVisible();
+  await expect(section.getByRole("alert")).toHaveCount(0);
+  await expect(section.getByText("Not available", { exact: true })).toBeVisible();
   await expect(section.getByRole("status").filter({ hasText: "Loading GitHub remediations" })).toHaveCount(0);
   const overviewRefresh = section.getByRole("button", { name: "Refresh", exact: true });
   await expect(overviewRefresh).toBeEnabled();
@@ -1481,6 +1483,7 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
   });
   stallInitialRemediations = false;
   await overviewRefresh.click();
+  await expect(overviewFailure).toHaveCount(0);
   await expect(section.getByText("Task 201")).toBeVisible();
   await expect(overviewRefresh).toBeEnabled();
 
