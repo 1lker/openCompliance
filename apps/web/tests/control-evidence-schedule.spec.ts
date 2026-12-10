@@ -248,7 +248,7 @@ test("asks for the interval, grace window and assignee only for recurring eviden
 test("failed older evidence periods page retries in place without re-reading page 1 and restores paging until exhausted", async ({ page }) => {
   await mockWorkspace(page);
   const cursors: Array<string | null> = [];
-  let failPage2 = true;
+  let remainingPage2Failures = 2;
 
   const page1Periods: EvidencePeriodPage = {
     ...periods,
@@ -273,7 +273,10 @@ test("failed older evidence periods page retries in place without re-reading pag
     cursors.push(before);
     if (before === null) return route.fulfill({ json: page1Periods });
     if (before === "2026-07-01") {
-      if (failPage2) return route.fulfill({ status: 500, json: { error: "internal_error" } });
+      if (remainingPage2Failures > 0) {
+        remainingPage2Failures -= 1;
+        return route.fulfill({ status: 500, json: { error: "internal_error" } });
+      }
       return route.fulfill({ json: page2Periods });
     }
     if (before === "2026-01-01") return route.fulfill({ json: page3Periods });
@@ -284,6 +287,9 @@ test("failed older evidence periods page retries in place without re-reading pag
   const region = page.getByRole("region", { name: "Evidence periods", exact: true });
   const table = region.getByRole("table", { name: "Evidence periods" });
   const loadOlder = region.getByRole("button", { name: "Load older periods", exact: true });
+  const alert = region.getByRole("alert");
+  const banner = region.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
+  const retry = banner.getByRole("button", { name: "Retry", exact: true });
 
   await expect(table.getByRole("row")).toHaveCount(3);
   await expect(table).toContainText("1 Oct 2026 – 31 Dec 2026");
@@ -291,9 +297,7 @@ test("failed older evidence periods page retries in place without re-reading pag
   await expect(loadOlder).toBeVisible();
 
   await loadOlder.click();
-  const banner = region.getByRole("alert");
-  await expect(banner).toBeVisible();
-  const retry = region.getByRole("button", { name: "Retry", exact: true });
+  await expect(alert).toBeVisible();
   await expect(retry).toBeVisible();
   await expect(loadOlder).toHaveCount(0);
   await expect(table.getByRole("row")).toHaveCount(3);
@@ -301,21 +305,29 @@ test("failed older evidence periods page retries in place without re-reading pag
   await expect(table).toContainText("1 Jul 2026 – 30 Sep 2026");
   expect(cursors).toEqual([null, "2026-07-01"]);
 
-  failPage2 = false;
+  // A consecutive failure on Retry keeps the banner, Retry button, loaded rows, and cursor intact.
   await retry.click();
-  await expect(banner).toHaveCount(0);
+  await expect.poll(() => cursors.length).toBe(3);
+  await expect(alert).toBeVisible();
+  await expect(retry).toBeVisible();
+  await expect(loadOlder).toHaveCount(0);
+  await expect(table.getByRole("row")).toHaveCount(3);
+  expect(cursors).toEqual([null, "2026-07-01", "2026-07-01"]);
+
+  await retry.click();
+  await expect(alert).toHaveCount(0);
   await expect(table.getByRole("row")).toHaveCount(5);
   await expect(table).toContainText("1 Oct 2026 – 31 Dec 2026");
   await expect(table).toContainText("1 Jul 2026 – 30 Sep 2026");
   await expect(table).toContainText("1 Apr 2026 – 30 Jun 2026");
   await expect(table).toContainText("1 Jan 2026 – 31 Mar 2026");
-  expect(cursors).toEqual([null, "2026-07-01", "2026-07-01"]);
+  expect(cursors).toEqual([null, "2026-07-01", "2026-07-01", "2026-07-01"]);
   await expect(loadOlder).toBeVisible();
 
   await loadOlder.click();
   await expect(table.getByRole("row")).toHaveCount(6);
   await expect(table).toContainText("1 Oct 2025 – 31 Dec 2025");
   await expect(loadOlder).toHaveCount(0);
-  await expect(banner).toHaveCount(0);
-  expect(cursors).toEqual([null, "2026-07-01", "2026-07-01", "2026-01-01"]);
+  await expect(alert).toHaveCount(0);
+  expect(cursors).toEqual([null, "2026-07-01", "2026-07-01", "2026-07-01", "2026-01-01"]);
 });

@@ -540,3 +540,93 @@ for (const failureKind of ["404", "malformed"] as const satisfies readonly Scope
     expect(candidatePage2Reads).toBe(1);
   });
 }
+
+test("remounting evidence candidates picker on the same session with a cached 403 stays withdrawn without re-reading page 1", async ({ page }) => {
+  let candidatePage1Reads = 0;
+  let candidatePage2Reads = 0;
+
+  const firstCandidate = policyCandidate({
+    id: "7",
+    title: "Information Security Policy",
+    lastPublishedAt: "2026-06-15T10:00:00Z",
+    effectiveFrom: "2026-06-01",
+  });
+
+  await mockSession(page);
+  await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, engagements: [], nextAfter: null } }));
+  await page.route("**/api/members*", (route) =>
+    route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: [], nextAfter: null } }));
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[operator.memberId, priya.displayName]]) }));
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, packs: [], nextBefore: null } }));
+  await page.route("**/api/external-findings*", (route) =>
+    route.fulfill({ json: { findings: [], nextAfter: null } }));
+  await page.route(/\/api\/program\/risks(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, risks: [], nextBefore: null } }));
+  await page.route("**/api/audit-engagements/period-preview", (route) => {
+    const body = route.request().postDataJSON() as { records?: Array<Record<string, unknown>> };
+    return route.fulfill({
+      json: {
+        access: operator,
+        records: (body.records ?? []).map((record) => ({
+          record,
+          status: "in_period",
+          governingDate: "2026-06-01",
+          governingDateKind: "in_force",
+        })),
+      },
+    });
+  });
+  await page.route(/\/api\/audit-engagements\/evidence-candidates(?:\?|$)/, (route) => {
+    const afterKey = new URL(route.request().url()).searchParams.get("afterKey");
+    if (!afterKey) {
+      candidatePage1Reads += 1;
+      return route.fulfill({
+        json: {
+          access: operator,
+          items: [firstCandidate],
+          nextCursor: {
+            sortAt: firstCandidate.sortAt,
+            kind: firstCandidate.detail.kind,
+            key: firstCandidate.key,
+          },
+        },
+      });
+    }
+    candidatePage2Reads += 1;
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+  });
+
+  await page.goto("/audit-engagements");
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Create audit engagement", exact: true });
+  await expect(dialog).toBeVisible();
+
+  const pickerRegion = dialog.getByRole("region", { name: "Choose evidence records", exact: true });
+  await expect(pickerRegion.getByRole("checkbox", { name: firstCandidate.title, exact: true })).toBeVisible();
+  expect(candidatePage1Reads).toBe(1);
+
+  await pickerRegion.getByRole("button", { name: "Load more evidence records", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2, name: "View unavailable" })).toBeVisible();
+
+  // Navigate away and back within the same SPA session so QueryCache still holds the 403 error.
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await nav.getByRole("link", { name: "Risk register", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Risk register", exact: true })).toBeVisible();
+  await nav.getByRole("link", { name: "Audit engagements", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Audit engagements", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await expect(pickerRegion.getByRole("alert")).toBeVisible();
+  await expect(pickerRegion.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  await expect(pickerRegion.getByRole("table")).toHaveCount(0);
+  await expect(pickerRegion.getByRole("checkbox")).toHaveCount(0);
+
+  await settlePassiveEffects(page);
+  expect(candidatePage1Reads).toBe(1);
+  expect(candidatePage2Reads).toBe(1);
+});

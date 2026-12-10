@@ -709,7 +709,7 @@ test("failed earlier vendor revisions page retries in place without re-reading v
   };
 
   let detailReads = 0;
-  let failPage2 = true;
+  let remainingPage2Failures = 2;
   const revisionCursors: string[] = [];
 
   await routeVendorDetail(page, operator, () => {
@@ -723,7 +723,10 @@ test("failed earlier vendor revisions page retries in place without re-reading v
     const before = new URL(route.request().url()).searchParams.get("before") ?? "";
     revisionCursors.push(before);
     if (before === "cursor-4") {
-      if (failPage2) return route.fulfill({ status: 500, json: { error: "internal_error" } });
+      if (remainingPage2Failures > 0) {
+        remainingPage2Failures -= 1;
+        return route.fulfill({ status: 500, json: { error: "internal_error" } });
+      }
       return route.fulfill({ json: { access: operator, revisions: [rev3], nextBefore: "cursor-3" } });
     }
     if (before === "cursor-3") {
@@ -736,6 +739,9 @@ test("failed earlier vendor revisions page retries in place without re-reading v
   const panel = page.getByRole("tabpanel");
   const list = panel.getByRole("list", { name: "Revisions", exact: true });
   const showEarlier = panel.getByRole("button", { name: "Show earlier revisions", exact: true });
+  const alert = panel.getByRole("alert");
+  const banner = panel.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
+  const retry = banner.getByRole("button", { name: "Retry", exact: true });
 
   await expect(list.getByRole("heading", { level: 2, name: /Revision 5/ })).toBeVisible();
   await expect(list.getByRole("heading", { level: 2, name: /Revision 4/ })).toBeVisible();
@@ -743,9 +749,7 @@ test("failed earlier vendor revisions page retries in place without re-reading v
   expect(detailReads).toBe(1);
 
   await showEarlier.click();
-  const banner = panel.getByRole("alert");
-  await expect(banner).toBeVisible();
-  const retry = panel.getByRole("button", { name: "Retry", exact: true });
+  await expect(alert).toBeVisible();
   await expect(retry).toBeVisible();
   await expect(showEarlier).toHaveCount(0);
   await expect(list.getByRole("heading", { level: 2, name: /Revision 5/ })).toBeVisible();
@@ -753,20 +757,30 @@ test("failed earlier vendor revisions page retries in place without re-reading v
   expect(revisionCursors).toEqual(["cursor-4"]);
   expect(detailReads).toBe(1);
 
-  failPage2 = false;
+  // A consecutive failure on Retry keeps the banner, Retry button, loaded revisions, and cursor intact.
   await retry.click();
-  await expect(banner).toHaveCount(0);
+  await expect.poll(() => revisionCursors.length).toBe(2);
+  await expect(alert).toBeVisible();
+  await expect(retry).toBeVisible();
+  await expect(showEarlier).toHaveCount(0);
+  await expect(list.getByRole("heading", { level: 2, name: /Revision 5/ })).toBeVisible();
+  await expect(list.getByRole("heading", { level: 2, name: /Revision 4/ })).toBeVisible();
+  expect(revisionCursors).toEqual(["cursor-4", "cursor-4"]);
+  expect(detailReads).toBe(1);
+
+  await retry.click();
+  await expect(alert).toHaveCount(0);
   await expect(list.getByRole("heading", { level: 2, name: /Revision 5/ })).toBeVisible();
   await expect(list.getByRole("heading", { level: 2, name: /Revision 4/ })).toBeVisible();
   await expect(list.getByRole("heading", { level: 2, name: /Revision 3/ })).toBeVisible();
-  expect(revisionCursors).toEqual(["cursor-4", "cursor-4"]);
+  expect(revisionCursors).toEqual(["cursor-4", "cursor-4", "cursor-4"]);
   expect(detailReads).toBe(1);
   await expect(showEarlier).toBeVisible();
 
   await showEarlier.click();
   await expect(list.getByRole("heading", { level: 2, name: /Revision 2/ })).toBeVisible();
   await expect(showEarlier).toHaveCount(0);
-  await expect(banner).toHaveCount(0);
-  expect(revisionCursors).toEqual(["cursor-4", "cursor-4", "cursor-3"]);
+  await expect(alert).toHaveCount(0);
+  expect(revisionCursors).toEqual(["cursor-4", "cursor-4", "cursor-4", "cursor-3"]);
   expect(detailReads).toBe(1);
 });
