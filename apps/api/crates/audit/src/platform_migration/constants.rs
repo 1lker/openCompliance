@@ -3,7 +3,7 @@
 use crate::{
     access,
     control_register::{self, policies},
-    evidence_documents, evidence_store, limits,
+    evidence_store, limits,
 };
 
 /// Source platform identifier for CISO Assistant `clica.py backup-full` archives.
@@ -61,9 +61,6 @@ pub(crate) const POLICY_CONTENT_MAX: usize = policies::CONTENT_MAX;
 
 /// Optional external control code character limit. Reuses `limits::EXTERNAL_CODE_MAX` (64).
 pub const EXTERNAL_CODE_MAX: usize = limits::EXTERNAL_CODE_MAX;
-
-/// Evidence file name character limit. Reuses `evidence_documents::FILE_NAME_LIMIT` (255).
-pub(crate) const FILE_NAME_MAX: usize = evidence_documents::FILE_NAME_LIMIT;
 
 /// Source ID and label storage limit in `migration_source_links` and `migration_unresolved_items`.
 pub(crate) const SOURCE_ID_MAX: usize = 512;
