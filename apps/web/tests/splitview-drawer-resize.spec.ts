@@ -135,12 +135,12 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
 });
 
-async function mockEvidenceWorkspace(page: Page, checks: Check[] = evidenceChecks) {
-  const byId = new Map(checks.map((check) => [check.id, check]));
+async function mockEvidenceWorkspace(page: Page) {
+  const byId = new Map(evidenceChecks.map((check) => [check.id, check]));
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: evidenceChecks } }));
   await page.route("**/api/checks/*/review", (route) => {
     const match = /\/api\/checks\/([^/]+)\/review/.exec(route.request().url());
     const id = match?.[1] ? decodeURIComponent(match[1]) : failedCheck.id;
@@ -711,11 +711,21 @@ for (const { reader, act } of [
   });
 }
 
-// Evidence reads the session again on every check it opens, which mounts the split anew today. The
-// two tests below hold whatever keeps it mounted: SplitView's own `detailKey` rule.
+/**
+ * Public demo mode: there is no session to read again when another check opens, so Evidence keeps
+ * the split mounted across checks and the tests below hold SplitView's own `detailKey` rule. (A
+ * signed-in workspace shows its pending state while it reads the session, which mounts the split
+ * anew.)
+ */
+async function mockEvidenceDemo(page: Page, checks: Check[]) {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { checks } }));
+}
+
 test("SplitView stops a restore when another check opens mid-restore and never gives it the previous check's position", async ({ page }) => {
   await page.clock.install();
-  await mockEvidenceWorkspace(page, twoLongChecks);
+  await mockEvidenceDemo(page, twoLongChecks);
   await page.goto(`/evidence?check=${failedCheck.id}`);
   await expect(page.getByRole("heading", { level: 2, name: failedCheck.title, exact: true })).toBeVisible();
   await setViewportAndWait(page, DESKTOP);
@@ -751,7 +761,7 @@ test("SplitView stops a restore when another check opens mid-restore and never g
 });
 
 test("SplitView opens a check chosen on the compact layout at its top when the split returns", async ({ page }) => {
-  await mockEvidenceWorkspace(page, twoLongChecks);
+  await mockEvidenceDemo(page, twoLongChecks);
   await page.goto(`/evidence?check=${failedCheck.id}`);
   await expect(page.getByRole("heading", { level: 2, name: failedCheck.title, exact: true })).toBeVisible();
   await setViewportAndWait(page, DESKTOP);
