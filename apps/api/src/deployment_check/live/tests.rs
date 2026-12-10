@@ -5745,6 +5745,8 @@ async fn linear_probe_reports_configured_personal_api_key_unreadable_and_workspa
 async fn snyk_probe_reports_configured_unreadable_refusals_and_workspace_scope() {
     let policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
     let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let mut approval = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    approval.approval_example = true;
 
     let disabled = snyk::load_with(&policy, true, lookup(&[]));
     assert_probe(
@@ -5765,6 +5767,20 @@ async fn snyk_probe_reports_configured_unreadable_refusals_and_workspace_scope()
         Status::Failed,
         "public_demo",
     );
+
+    for shared_oidc in [true, false] {
+        let approval_setup = snyk::load_with(
+            &approval,
+            shared_oidc,
+            lookup(&[("OPEN_COMPLIANCE_SNYK_WORKSPACE", "northwind")]),
+        );
+        assert_probe(
+            &snyk::probes(&approval_setup, Scope::Installation).await[0],
+            ProbeId::SnykConnection,
+            Status::Failed,
+            "approval_example",
+        );
+    }
 
     let no_oidc = snyk::load_with(
         &policy,

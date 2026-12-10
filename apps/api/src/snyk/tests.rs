@@ -1,12 +1,15 @@
 //! Snyk router and database integration tests against a disposable PostgreSQL database and
 //! synthetic local Snyk REST API (`2024-10-15`) server. No test calls a live Snyk API.
 
+use std::{num::NonZeroU64, sync::Arc};
+
 use axum::{
     Extension, Router,
     body::{Body, to_bytes},
     http::{Method, Request, StatusCode, header},
 };
-use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use chrono::{DateTime, Days, Duration as ChronoDuration, NaiveDate, Utc};
+use open_compliance_connectors::repository_scope::{ActiveScmConfig, ScmDeploymentScope};
 use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -21,9 +24,11 @@ use super::{
     run,
     test_support::{
         API_TOKEN, FakeSnyk, IGNORE_TRAIL_ID, ISSUE_CRIT_IGNORED_ID, ISSUE_CRIT_OVERDUE_ID,
-        ISSUE_CRIT_RECENT_ID, ISSUE_HIGH_OVERDUE_ID, ISSUE_INFO_ID, IssueSpec, ORG_NORTHWIND_ID,
-        PROJECT_PAYMENTS_NPM_ID, Page, UNKNOWN_SECRET_SENTINEL, issue_json, json_api_list,
-        token_file,
+        ISSUE_CRIT_RECENT_ID, ISSUE_HIGH_OVERDUE_ID, ISSUE_INFO_ID, ISSUE_LOW_CLEAN_ID, IssueSpec,
+        ORG_NORTHWIND_ID, ORG_PLATFORM_ID, OrgSpec, PROJECT_PAYMENTS_CODE_ID,
+        PROJECT_PAYMENTS_NPM_ID, PROJECT_PLATFORM_ID, Page, ProjectSpec, TARGET_PAYMENTS_ID,
+        TARGET_PLATFORM_ID, TargetSpec, UNKNOWN_SECRET_SENTINEL, issue_json, json_api_list,
+        json_api_single, org_json, project_json, target_json, token_file,
     },
 };
 use crate::{
@@ -519,10 +524,18 @@ async fn snyk_end_to_end_fixtures_offline_replay_tamper_and_zero_secret_leakage(
     assert_eq!(status, StatusCode::OK, "{clean}");
     assert_eq!(clean["configured"], true);
     assert_eq!(clean["region"], "SNYK-US-01");
+    assert_eq!(
+        clean["credentialSource"],
+        "Snyk Enterprise Service Account API token"
+    );
     assert_eq!(clean["health"], "verified");
     assert_eq!(clean["latestRun"]["outcome"], "passed");
     assert_eq!(clean["latestRun"]["complete"], true);
     assert_eq!(clean["latestRun"]["monitored"]["outcome"], "passed");
+    assert_eq!(
+        clean["latestRun"]["monitored"]["repositories"][0]["staleProjects"],
+        json!([])
+    );
     assert_eq!(clean["latestRun"]["sla"]["outcome"], "passed");
     assert_eq!(clean["permissions"][0]["granted"], true);
     assert_eq!(clean["permissions"][1]["granted"], true);
@@ -606,10 +619,22 @@ async fn snyk_end_to_end_fixtures_offline_replay_tamper_and_zero_secret_leakage(
         &stored_receipt.to_string(),
         &token_path_str,
     );
+    let stored_issues = stored_receipt["inputs"]["issues"]
+        .as_array()
+        .expect("stored receipt issues array");
+    assert!(!stored_issues.is_empty());
+    assert!(
+        stored_issues
+            .iter()
+            .all(|issue| issue.get("description").is_none()),
+        "raw issue descriptions must not be persisted in snyk_runs.receipt: {stored_receipt}"
+    );
     let receipt: Receipt = serde_json::from_value(stored_receipt).unwrap();
     assert_eq!(receipt.replay(), Some((Outcome::Passed, Outcome::Passed)));
 
-    // 2. Scanned with ignored critical issue -> passes SLA with ignored triage trail preserved.
+    // 2. Scanned with ignored critical issue -> Snyk ignore is informational only, so SLA fails
+    //    without an Open Compliance disposition; the finding appears in `openFindings` with
+    //    `ignoredInSnyk: true` and is not duplicated in `ignoredIssues`.
     fake.scanned_with_ignored_critical();
     let (status, _) = post(
         &deployment,
@@ -624,13 +649,20 @@ async fn snyk_end_to_end_fixtures_offline_replay_tamper_and_zero_secret_leakage(
     let (status, ignored_view) = get(&deployment, "/api/connectors/snyk", &operator).await;
     assert_eq!(status, StatusCode::OK, "{ignored_view}");
     assert_eq!(ignored_view["latestRun"]["monitored"]["outcome"], "passed");
-    assert_eq!(ignored_view["latestRun"]["sla"]["outcome"], "passed");
+    assert_eq!(ignored_view["latestRun"]["sla"]["outcome"], "failed");
+    assert_eq!(ignored_view["latestRun"]["sla"]["openCritical"], 1);
+    assert_eq!(ignored_view["latestRun"]["sla"]["overdueCritical"], 1);
     assert_eq!(ignored_view["latestRun"]["sla"]["ignoredCount"], 1);
     assert_eq!(ignored_view["latestRun"]["sla"]["ignoredCritical"], 1);
-    assert_eq!(
-        ignored_view["latestRun"]["sla"]["ignoredIssues"][0]["ignoreId"],
-        IGNORE_TRAIL_ID
-    );
+    let open_findings = ignored_view["latestRun"]["sla"]["openFindings"]
+        .as_array()
+        .unwrap();
+    assert_eq!(open_findings.len(), 1, "{ignored_view}");
+    assert_eq!(open_findings[0]["id"], ISSUE_CRIT_IGNORED_ID);
+    assert_eq!(open_findings[0]["ignoredInSnyk"], true);
+    assert_eq!(open_findings[0]["ignoreId"], IGNORE_TRAIL_ID);
+    assert_eq!(open_findings[0]["overdue"], true);
+    assert_eq!(ignored_view["latestRun"]["sla"]["ignoredIssues"], json!([]));
 
     // 3. Never scanned -> monitored fails, SLA is insufficient_evidence.
     fake.never_scanned();
@@ -669,10 +701,11 @@ async fn snyk_end_to_end_fixtures_offline_replay_tamper_and_zero_secret_leakage(
     let (status, overdue_view) = get(&deployment, "/api/connectors/snyk", &operator).await;
     assert_eq!(status, StatusCode::OK, "{overdue_view}");
     assert_eq!(overdue_view["latestRun"]["sla"]["outcome"], "failed");
-    assert_eq!(overdue_view["latestRun"]["sla"]["openCritical"], 2);
-    assert_eq!(overdue_view["latestRun"]["sla"]["overdueCritical"], 1);
+    assert_eq!(overdue_view["latestRun"]["sla"]["openCritical"], 3);
+    assert_eq!(overdue_view["latestRun"]["sla"]["overdueCritical"], 2);
     assert_eq!(overdue_view["latestRun"]["sla"]["overdueHigh"], 1);
     assert_eq!(overdue_view["latestRun"]["sla"]["ignoredCritical"], 1);
+    assert_eq!(overdue_view["latestRun"]["sla"]["ignoredIssues"], json!([]));
     assert_no_secret_leak("overdue GET", &overdue_view.to_string(), &token_path_str);
 
     // 5. Unreadable 403 on /issues -> monitored passes, SLA insufficient_evidence (missing_permission),
@@ -787,7 +820,9 @@ async fn snyk_feeds_ian121_vulnerabilities_register_preserving_invariants() {
     let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
     let key_for = |issue_id: &str| format!("snyk:{ORG_NORTHWIND_ID}:{issue_id}");
 
-    // 1. Complete run seeds active-project open non-ignored non-info findings into IAN-121 register.
+    // 1. Complete run seeds all 4 active-project open non-info security findings into the IAN-121
+    //    register, including pre-ignored Snyk issues (marked as ignored in Snyk, open in Open
+    //    Compliance with both `imported_created` and `upstream_ignored` history).
     let (status, _) = post(
         &deployment,
         "/api/connectors/snyk/runs",
@@ -808,8 +843,8 @@ async fn snyk_feeds_ian121_vulnerabilities_register_preserving_invariants() {
     let items1 = page1["vulnerabilities"].as_array().unwrap();
     assert_eq!(
         items1.len(),
-        3,
-        "only 3 active open unignored non-info issues should land: {page1}"
+        4,
+        "all 4 active open non-info security issues (including pre-ignored) should land: {page1}"
     );
 
     let find_by_key = |items: &[Value], issue_id: &str| -> Value {
@@ -823,15 +858,50 @@ async fn snyk_feeds_ian121_vulnerabilities_register_preserving_invariants() {
     let crit_overdue_1 = find_by_key(items1, ISSUE_CRIT_OVERDUE_ID);
     let high_overdue_1 = find_by_key(items1, ISSUE_HIGH_OVERDUE_ID);
     let crit_recent_1 = find_by_key(items1, ISSUE_CRIT_RECENT_ID);
+    let crit_ignored_1 = find_by_key(items1, ISSUE_CRIT_IGNORED_ID);
     assert_eq!(crit_overdue_1["scannerName"], "Snyk");
     assert_eq!(crit_overdue_1["status"], "open");
     assert_eq!(crit_overdue_1["policyDaysAtRecording"], 30);
+    assert_eq!(crit_ignored_1["status"], "open");
+    assert!(
+        crit_ignored_1["description"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("Ignored in Snyk (ignore ID {IGNORE_TRAIL_ID}).")),
+        "pre-ignored finding must note Snyk ignore ID in description: {crit_ignored_1}"
+    );
+    let ignored_vuln_id = crit_ignored_1["id"].as_str().unwrap();
+    let (status, ignored_detail) = get(
+        &deployment,
+        &format!("/api/vulnerabilities/{ignored_vuln_id}"),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ignored_detail}");
+    let ignored_history = ignored_detail["history"].as_array().unwrap();
+    assert!(
+        ignored_history
+            .iter()
+            .any(|entry| entry["kind"] == "imported_created"),
+        "expected imported_created history: {ignored_detail}"
+    );
+    assert!(
+        ignored_history.iter().any(|entry| {
+            entry["kind"] == "upstream_ignored"
+                && entry["summary"]
+                    .as_str()
+                    .is_some_and(|summary| summary.contains(IGNORE_TRAIL_ID))
+        }),
+        "expected upstream_ignored history naming ignore ID: {ignored_detail}"
+    );
     assert!(
         !items1.iter().any(|item| {
-            let key = item["externalKey"].as_str().unwrap_or_default();
-            key.contains(ISSUE_CRIT_IGNORED_ID) || key.contains(ISSUE_INFO_ID)
+            item["externalKey"]
+                .as_str()
+                .unwrap_or_default()
+                .contains(ISSUE_INFO_ID)
         }),
-        "brand-new ignored and info findings must not create open register rows"
+        "info findings must not create open register rows"
     );
 
     let orig_crit_overdue_due = crit_overdue_1["dueDate"].as_str().unwrap().to_owned();
@@ -882,6 +952,7 @@ async fn snyk_feeds_ian121_vulnerabilities_register_preserving_invariants() {
         ISSUE_CRIT_OVERDUE_ID,
         ISSUE_HIGH_OVERDUE_ID,
         ISSUE_CRIT_RECENT_ID,
+        ISSUE_CRIT_IGNORED_ID,
     ] {
         assert_eq!(
             find_by_key(items2, issue_id)["status"],
@@ -946,7 +1017,7 @@ async fn snyk_feeds_ian121_vulnerabilities_register_preserving_invariants() {
     assert_eq!(status, StatusCode::OK, "{conn3}");
     assert_eq!(
         conn3["latestRun"]["vulnerabilitySync"]["closedAsFixedCount"],
-        1
+        2
     );
     assert_eq!(
         conn3["latestRun"]["vulnerabilitySync"]["closeMissingApplied"],
@@ -978,10 +1049,27 @@ async fn snyk_feeds_ian121_vulnerabilities_register_preserving_invariants() {
         ignored_open["description"]
             .as_str()
             .unwrap()
-            .contains("Ignored in Snyk."),
+            .contains(&format!("Ignored in Snyk (ignore ID {IGNORE_TRAIL_ID}).")),
         "ignored description: {ignored_open}"
     );
     assert_eq!(ignored_open["dueDate"], orig_high_overdue_due);
+    let high_vuln_id = ignored_open["id"].as_str().unwrap();
+    let (status, high_detail) = get(
+        &deployment,
+        &format!("/api/vulnerabilities/{high_vuln_id}"),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{high_detail}");
+    assert!(
+        high_detail["history"].as_array().unwrap().iter().any(|entry| {
+            entry["kind"] == "upstream_ignored"
+                && entry["summary"]
+                    .as_str()
+                    .is_some_and(|summary| summary.contains(IGNORE_TRAIL_ID))
+        }),
+        "newly ignored finding must record upstream_ignored history with ignore ID: {high_detail}"
+    );
 
     let updated_open = find_by_key(items3, ISSUE_CRIT_RECENT_ID);
     assert_eq!(updated_open["status"], "open");
@@ -1455,6 +1543,7 @@ async fn snyk_first_ever_disconnect_reconnect_supersession_and_request_id_namesp
     let fenced_result = run(
         &pool,
         &config,
+        &ActiveScmConfig::default(),
         &pre_disconnect_claim,
         deadline(),
         Trigger::Manual,
@@ -1538,6 +1627,7 @@ async fn snyk_first_ever_disconnect_reconnect_supersession_and_request_id_namesp
     let superseded = run(
         &pool,
         &config,
+        &ActiveScmConfig::default(),
         &claim_1,
         deadline(),
         Trigger::Manual,
@@ -1573,6 +1663,7 @@ async fn snyk_first_ever_disconnect_reconnect_supersession_and_request_id_namesp
     let summary = run(
         &pool,
         &config,
+        &ActiveScmConfig::default(),
         &claim_2,
         deadline(),
         Trigger::Manual,
@@ -1598,4 +1689,1331 @@ async fn snyk_first_ever_disconnect_reconnect_supersession_and_request_id_namesp
     .unwrap();
     assert_eq!(request_id, format!("snyk:run:{}", summary.id));
     assert!(request_id.contains(':'));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn snyk_ignore_is_informational_and_only_open_compliance_dispositions_exempt_sla() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake = FakeSnyk::start().await;
+    fake.scanned_with_ignored_critical();
+    let (_dir, token_path) = token_file();
+    let config = Config::with_origin_for_test(
+        &workspace,
+        Region::Us01,
+        Some(ORG_NORTHWIND_ID),
+        fake.origin.clone(),
+        token_path,
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let priya = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    let elena = sign_in(&pool, &deployment, &workspace, "elena", Role::Operator).await;
+    configure_snyk_settings(&deployment, &priya).await;
+
+    let priya_run = json!({ "workspaceId": workspace, "memberId": "priya" });
+
+    // 1. Pre-ignored critical finding enters `/vulnerabilities` as `open` with `imported_created`
+    //    and `upstream_ignored` history naming the ignore ID, and fails SLA without an Open
+    //    Compliance disposition.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/snyk/runs",
+        &priya,
+        priya_run.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_snyk_runs(&pool, &workspace, 1).await;
+
+    let (status, view1) = get(&deployment, "/api/connectors/snyk", &priya).await;
+    assert_eq!(status, StatusCode::OK, "{view1}");
+    assert_eq!(view1["latestRun"]["sla"]["outcome"], "failed");
+    assert_eq!(view1["latestRun"]["sla"]["openCritical"], 1);
+    assert_eq!(view1["latestRun"]["sla"]["overdueCritical"], 1);
+    assert_eq!(view1["latestRun"]["sla"]["ignoredCount"], 1);
+    assert_eq!(view1["latestRun"]["sla"]["ignoredCritical"], 1);
+    assert_eq!(
+        view1["latestRun"]["sla"]["openFindings"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        view1["latestRun"]["sla"]["openFindings"][0]["id"],
+        ISSUE_CRIT_IGNORED_ID
+    );
+    assert_eq!(
+        view1["latestRun"]["sla"]["openFindings"][0]["ignoredInSnyk"],
+        true
+    );
+    assert_eq!(
+        view1["latestRun"]["sla"]["openFindings"][0]["ignoreId"],
+        IGNORE_TRAIL_ID
+    );
+    assert_eq!(view1["latestRun"]["sla"]["ignoredIssues"], json!([]));
+    let payments_repo_1 = view1["latestRun"]["monitored"]["repositories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|repo| repo["canonicalKey"] == "northwind/payments-api")
+        .expect("payments-api repository row");
+    assert_eq!(payments_repo_1["openCritical"], 1);
+    assert_eq!(payments_repo_1["ignoredCount"], 1);
+
+    let (status, vulns1) = get(
+        &deployment,
+        "/api/vulnerabilities?source=scanner_import",
+        &priya,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{vulns1}");
+    let items1 = vulns1["vulnerabilities"].as_array().unwrap();
+    assert_eq!(items1.len(), 1, "{vulns1}");
+    assert_eq!(items1[0]["status"], "open");
+    assert_eq!(
+        items1[0]["externalKey"],
+        format!("snyk:{ORG_NORTHWIND_ID}:{ISSUE_CRIT_IGNORED_ID}")
+    );
+    assert!(
+        items1[0]["description"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("Ignored in Snyk (ignore ID {IGNORE_TRAIL_ID}).")),
+        "{vulns1}"
+    );
+    let vuln_id = items1[0]["id"].as_str().unwrap().to_owned();
+
+    let (status, detail1) = get(
+        &deployment,
+        &format!("/api/vulnerabilities/{vuln_id}"),
+        &priya,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail1}");
+    let history1 = detail1["history"].as_array().unwrap();
+    assert!(
+        history1
+            .iter()
+            .any(|entry| entry["kind"] == "imported_created"),
+        "{detail1}"
+    );
+    assert!(
+        history1.iter().any(|entry| {
+            entry["kind"] == "upstream_ignored"
+                && entry["summary"]
+                    .as_str()
+                    .is_some_and(|summary| summary.contains(IGNORE_TRAIL_ID))
+        }),
+        "{detail1}"
+    );
+
+    // 2. Dual-control acceptance (`priya` proposes, `elena` approves) takes the finding out of SLA
+    //    and moves it from `openFindings` into `ignoredIssues` with `disposition: "accepted"` and
+    //    zero duplicate register rows.
+    let today_utc: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let future_expiry = today_utc.checked_add_days(Days::new(30)).unwrap();
+    let (status, proposed) = post(
+        &deployment,
+        &format!("/api/vulnerabilities/{vuln_id}/acceptances"),
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "snyk-dec1-acc-prop",
+            "reason": "Compensating runtime controls verified while dependency upgrade is scheduled.",
+            "expiresOn": future_expiry.format("%Y-%m-%d").to_string(),
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed}");
+    let acceptance_id = proposed["vulnerability"]["acceptance"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (status, approved) = post(
+        &deployment,
+        &format!("/api/vulnerabilities/{vuln_id}/acceptances/{acceptance_id}/decision"),
+        &elena,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "elena",
+            "requestId": "snyk-dec1-acc-approve",
+            "decision": "approved",
+            "reason": "Independent approval of compensating control through upgrade window.",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    assert_eq!(approved["vulnerability"]["status"], "accepted");
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/snyk/runs",
+        &priya,
+        priya_run.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_snyk_runs(&pool, &workspace, 2).await;
+
+    let (status, view2) = get(&deployment, "/api/connectors/snyk", &priya).await;
+    assert_eq!(status, StatusCode::OK, "{view2}");
+    assert_eq!(view2["latestRun"]["sla"]["outcome"], "passed");
+    assert_eq!(view2["latestRun"]["sla"]["openCritical"], 0);
+    assert_eq!(view2["latestRun"]["sla"]["overdueCritical"], 0);
+    assert_eq!(view2["latestRun"]["sla"]["openFindings"], json!([]));
+    assert_eq!(view2["latestRun"]["sla"]["ignoredCount"], 1);
+    assert_eq!(view2["latestRun"]["sla"]["ignoredCritical"], 1);
+    let ignored_issues_2 = view2["latestRun"]["sla"]["ignoredIssues"]
+        .as_array()
+        .unwrap();
+    assert_eq!(ignored_issues_2.len(), 1, "{view2}");
+    assert_eq!(ignored_issues_2[0]["id"], ISSUE_CRIT_IGNORED_ID);
+    assert_eq!(ignored_issues_2[0]["ignoreId"], IGNORE_TRAIL_ID);
+    assert_eq!(ignored_issues_2[0]["disposition"], "accepted");
+    let payments_repo_2 = view2["latestRun"]["monitored"]["repositories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|repo| repo["canonicalKey"] == "northwind/payments-api")
+        .expect("payments-api repository row");
+    assert_eq!(payments_repo_2["openCritical"], 0);
+    assert_eq!(payments_repo_2["ignoredCount"], 1);
+
+    let (status, vulns2) = get(
+        &deployment,
+        "/api/vulnerabilities?source=scanner_import",
+        &priya,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{vulns2}");
+    let items2 = vulns2["vulnerabilities"].as_array().unwrap();
+    assert_eq!(items2.len(), 1, "must not duplicate register rows: {vulns2}");
+    assert_eq!(items2[0]["status"], "accepted");
+
+    // 3. Un-ignoring in Snyk records `upstream_unignored` naming the previous ignore ID while
+    //    preserving the active Open Compliance `accepted` disposition.
+    let now = Utc::now();
+    fake.set_issues(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_list(
+            vec![issue_json(&IssueSpec {
+                id: ISSUE_CRIT_IGNORED_ID,
+                key: "SNYK-JS-LODASH-590103",
+                title: "Prototype Pollution (triaged in Snyk)",
+                severity: "critical",
+                status: "open",
+                ignored: false,
+                ignore_id: None,
+                created_at: now - ChronoDuration::days(60),
+                scan_item_id: PROJECT_PAYMENTS_NPM_ID,
+                scan_item_type: "project",
+                project_status: Some("active"),
+                cvss_score: Some(9.8),
+            })],
+            None,
+        ))],
+    );
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/snyk/runs",
+        &priya,
+        priya_run.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_snyk_runs(&pool, &workspace, 3).await;
+
+    let (status, view3) = get(&deployment, "/api/connectors/snyk", &priya).await;
+    assert_eq!(status, StatusCode::OK, "{view3}");
+    assert_eq!(view3["latestRun"]["sla"]["outcome"], "passed");
+    assert_eq!(view3["latestRun"]["sla"]["openFindings"], json!([]));
+    assert_eq!(view3["latestRun"]["sla"]["ignoredIssues"], json!([]));
+    assert_eq!(view3["latestRun"]["sla"]["ignoredCount"], 0);
+
+    let (status, detail3) = get(
+        &deployment,
+        &format!("/api/vulnerabilities/{vuln_id}"),
+        &priya,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail3}");
+    assert_eq!(detail3["vulnerability"]["status"], "accepted");
+    assert!(
+        detail3["history"].as_array().unwrap().iter().any(|entry| {
+            entry["kind"] == "upstream_unignored"
+                && entry["summary"]
+                    .as_str()
+                    .is_some_and(|summary| summary.contains(IGNORE_TRAIL_ID))
+        }),
+        "expected upstream_unignored history naming previous ignore ID: {detail3}"
+    );
+
+    // 4. Expiring the acceptance returns the row to `open` and makes it fail SLA again (even when
+    //    ignored in Snyk).
+    fake.scanned_with_ignored_critical();
+    let yesterday = today_utc.checked_sub_days(Days::new(1)).unwrap();
+    let vuln_id_num: i64 = vuln_id.parse().unwrap();
+    let acc_id_num: i64 = acceptance_id.parse().unwrap();
+    sqlx::query(
+        "UPDATE vulnerability_acceptances SET expires_on = $3 WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(acc_id_num)
+    .bind(yesterday)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE vulnerabilities SET accepted_expires_on = $3 WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(vuln_id_num)
+    .bind(yesterday)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/snyk/runs",
+        &priya,
+        priya_run.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_snyk_runs(&pool, &workspace, 4).await;
+
+    let (status, view4) = get(&deployment, "/api/connectors/snyk", &priya).await;
+    assert_eq!(status, StatusCode::OK, "{view4}");
+    assert_eq!(view4["latestRun"]["sla"]["outcome"], "failed");
+    assert_eq!(view4["latestRun"]["sla"]["openCritical"], 1);
+    assert_eq!(view4["latestRun"]["sla"]["overdueCritical"], 1);
+    assert_eq!(
+        view4["latestRun"]["sla"]["openFindings"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        view4["latestRun"]["sla"]["openFindings"][0]["ignoredInSnyk"],
+        true
+    );
+    assert_eq!(view4["latestRun"]["sla"]["ignoredIssues"], json!([]));
+
+    let (status, detail4) = get(
+        &deployment,
+        &format!("/api/vulnerabilities/{vuln_id}"),
+        &priya,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail4}");
+    assert_eq!(detail4["vulnerability"]["status"], "open");
+    assert!(
+        detail4["history"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["kind"] == "acceptance_expired"),
+        "{detail4}"
+    );
+
+    // 5. Dual-control `false_positive` confirmation takes the finding out of SLA cleanly with
+    //    `disposition: "false_positive"` and zero duplicate rows.
+    let (status, fp_proposed) = post(
+        &deployment,
+        &format!("/api/vulnerabilities/{vuln_id}/false-positive"),
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "snyk-dec1-fp-prop",
+            "reason": "Vulnerable code path is unreachable in production build.",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{fp_proposed}");
+    let fp_proposal_id = fp_proposed["vulnerability"]["falsePositiveProposal"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (status, fp_confirmed) = post(
+        &deployment,
+        &format!("/api/vulnerabilities/{vuln_id}/false-positive/{fp_proposal_id}/decision"),
+        &elena,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "elena",
+            "requestId": "snyk-dec1-fp-confirm",
+            "decision": "confirmed",
+            "reason": "Confirmed unreachable code path via build manifest review.",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{fp_confirmed}");
+    assert_eq!(fp_confirmed["vulnerability"]["status"], "false_positive");
+
+    let (status, _) = post(&deployment, "/api/connectors/snyk/runs", &priya, priya_run).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_snyk_runs(&pool, &workspace, 5).await;
+
+    let (status, view5) = get(&deployment, "/api/connectors/snyk", &priya).await;
+    assert_eq!(status, StatusCode::OK, "{view5}");
+    assert_eq!(view5["latestRun"]["sla"]["outcome"], "passed");
+    assert_eq!(view5["latestRun"]["sla"]["openCritical"], 0);
+    assert_eq!(view5["latestRun"]["sla"]["openFindings"], json!([]));
+    let ignored_issues_5 = view5["latestRun"]["sla"]["ignoredIssues"]
+        .as_array()
+        .unwrap();
+    assert_eq!(ignored_issues_5.len(), 1, "{view5}");
+    assert_eq!(ignored_issues_5[0]["id"], ISSUE_CRIT_IGNORED_ID);
+    assert_eq!(ignored_issues_5[0]["disposition"], "false_positive");
+
+    let (status, vulns5) = get(
+        &deployment,
+        "/api/vulnerabilities?source=scanner_import",
+        &priya,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{vulns5}");
+    let items5 = vulns5["vulnerabilities"].as_array().unwrap();
+    assert_eq!(items5.len(), 1, "{vulns5}");
+    assert_eq!(items5[0]["status"], "false_positive");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn snyk_active_scm_scope_excludes_abandoned_github_installations_and_deconfigured_scms() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake = FakeSnyk::start().await;
+    let now = Utc::now();
+    let org = org_json(&OrgSpec {
+        id: ORG_NORTHWIND_ID,
+        name: "Northwind Engineering",
+        slug: "northwind-engineering",
+        group_id: None,
+        is_personal: false,
+    });
+    fake.clear_routes();
+    fake.set_org(ORG_NORTHWIND_ID, vec![Page::ok(json_api_single(org))]);
+    fake.set_targets(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_list(
+            vec![target_json(&TargetSpec {
+                id: TARGET_PAYMENTS_ID,
+                display_name: "northwind/payments-api",
+                url: Some("https://github.com/northwind/payments-api"),
+                is_private: true,
+                integration_type: "github-cloud-app",
+            })],
+            None,
+        ))],
+    );
+    fake.set_projects(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_list(
+            vec![project_json(&ProjectSpec {
+                id: PROJECT_PAYMENTS_NPM_ID,
+                target_id: TARGET_PAYMENTS_ID,
+                name: "northwind/payments-api:package.json",
+                status: "active",
+                project_type: "npm",
+                issue_counts_updated_at: Some(now - ChronoDuration::hours(2)),
+                dependency_total_updated_at: None,
+                cli_monitored_at: None,
+            })],
+            None,
+        ))],
+    );
+    fake.set_issues(ORG_NORTHWIND_ID, vec![Page::ok(json_api_list(vec![], None))]);
+
+    let (_dir, token_path) = token_file();
+    let config = Config::with_origin_for_test(
+        &workspace,
+        Region::Us01,
+        Some(ORG_NORTHWIND_ID),
+        fake.origin.clone(),
+        token_path,
+    );
+    let scm_scope = Arc::new(ScmDeploymentScope {
+        github: Some((workspace.clone(), NonZeroU64::new(200).unwrap())),
+        azure_devops_workspace: None,
+        bitbucket_workspace: Some("other-workspace".to_owned()),
+        gitlab_workspace: None,
+    });
+    let deployment = app(&pool, None)
+        .layer(Extension(config.clone()))
+        .layer(Extension(scm_scope));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    configure_snyk_settings(&deployment, &operator).await;
+
+    // Seed an abandoned GitHub installation (100), the active GitHub installation (200), a
+    // deconfigured Azure DevOps connector, and a Bitbucket connector configured for another
+    // workspace.
+    sqlx::query(
+        "INSERT INTO github_repositories
+             (workspace_id, installation_id, repository_id, full_name, accessible, archived,
+              decision, decided_name, decided_at)
+         VALUES
+             ($1, 100, 1001, 'Northwind/Abandoned-Repo', true, false, 'selected', 'Northwind/Abandoned-Repo', now()),
+             ($1, 200, 2001, 'Northwind/Payments-API', true, false, 'selected', 'Northwind/Payments-API', now())",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO azure_devops_connections
+             (workspace_id, organization, auth_kind, connected_by_member_id)
+         VALUES ($1, 'DeconfOrg', 'entra_managed_identity', 'priya')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO azure_devops_repositories
+             (workspace_id, repository_id, project_id, project_name, name, is_disabled, web_url, accessible, decision)
+         VALUES ($1, 'ado-deconf', 'proj-1', 'Core', 'Ghost', false, NULL, true, 'selected')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO bitbucket_connections
+             (workspace_id, bb_workspace, sealed_token, connected_by_member_id)
+         VALUES ($1, 'deconf-bb', $2, 'priya')",
+    )
+    .bind(&workspace)
+    .bind(b"sealed".as_slice())
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO bitbucket_repositories
+             (workspace_id, repository_uuid, slug, full_name, accessible, decision)
+         VALUES ($1, 'bb-deconf', 'ghost', 'deconf-bb/ghost', true, 'selected')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Run through the router: only active GitHub installation 200's `northwind/payments-api` is
+    // in scope, so Snyk passes.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/snyk/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_snyk_runs(&pool, &workspace, 1).await;
+
+    let (status, view) = get(&deployment, "/api/connectors/snyk", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(view["latestRun"]["monitored"]["scopeSource"], "scm_connectors");
+    assert_eq!(view["latestRun"]["monitored"]["outcome"], "passed");
+    assert_eq!(view["latestRun"]["monitored"]["inScopeRepositories"], 1);
+    assert_eq!(
+        view["latestRun"]["monitored"]["repositories"][0]["canonicalKey"],
+        "northwind/payments-api"
+    );
+
+    // Confirm targeting the abandoned installation (100) picks up `northwind/abandoned-repo` and
+    // fails monitoring (proving installation scoping actively filtered it above).
+    let claim = {
+        let mut conn = pool.acquire().await.unwrap();
+        claim_now(&mut conn, &workspace)
+            .await
+            .unwrap()
+            .expect("direct run claim")
+    };
+    let abandoned_summary = run(
+        &pool,
+        &config,
+        &ActiveScmConfig {
+            github_installation_id: NonZeroU64::new(100),
+            ..ActiveScmConfig::default()
+        },
+        &claim,
+        deadline(),
+        Trigger::Manual,
+        Some("priya"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(abandoned_summary.monitored_outcome, Outcome::Failed);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn snyk_org_pinned_complete_scan_closes_only_pinned_org_and_preserves_other_org_and_csv() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake = FakeSnyk::start().await;
+    let (_dir, token_path) = token_file();
+    let config_a = Config::with_origin_for_test(
+        &workspace,
+        Region::Us01,
+        Some(ORG_NORTHWIND_ID),
+        fake.origin.clone(),
+        token_path.clone(),
+    );
+    let config_b = Config::with_origin_for_test(
+        &workspace,
+        Region::Us01,
+        Some(ORG_PLATFORM_ID),
+        fake.origin.clone(),
+        token_path,
+    );
+    let deployment_a = app(&pool, None).layer(Extension(config_a));
+    let deployment_b = app(&pool, None).layer(Extension(config_b));
+    let operator = sign_in(&pool, &deployment_a, &workspace, "priya", Role::Operator).await;
+    configure_snyk_settings(&deployment_a, &operator).await;
+
+    let (status, policy_resp) = post(
+        &deployment_a,
+        "/api/vulnerabilities/policy",
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "snyk-org-pin-policy",
+            "criticalDays": 14,
+            "highDays": 30,
+            "mediumDays": 60,
+            "lowDays": 120,
+            "defaultSeverityScale": "cvss_v3",
+            "closeMissingOnCompleteScan": true
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{policy_resp}");
+
+    let now = Utc::now();
+    let org_a = org_json(&OrgSpec {
+        id: ORG_NORTHWIND_ID,
+        name: "Northwind Engineering",
+        slug: "northwind-engineering",
+        group_id: None,
+        is_personal: false,
+    });
+    let org_b = org_json(&OrgSpec {
+        id: ORG_PLATFORM_ID,
+        name: "Northwind Platform",
+        slug: "northwind-platform",
+        group_id: None,
+        is_personal: false,
+    });
+    fake.clear_routes();
+    fake.set_org(ORG_NORTHWIND_ID, vec![Page::ok(json_api_single(org_a))]);
+    fake.set_targets(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_list(
+            vec![target_json(&TargetSpec {
+                id: TARGET_PAYMENTS_ID,
+                display_name: "northwind/payments-api",
+                url: Some("https://github.com/northwind/payments-api"),
+                is_private: true,
+                integration_type: "github-cloud-app",
+            })],
+            None,
+        ))],
+    );
+    fake.set_projects(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_list(
+            vec![project_json(&ProjectSpec {
+                id: PROJECT_PAYMENTS_NPM_ID,
+                target_id: TARGET_PAYMENTS_ID,
+                name: "northwind/payments-api:package.json",
+                status: "active",
+                project_type: "npm",
+                issue_counts_updated_at: Some(now - ChronoDuration::hours(2)),
+                dependency_total_updated_at: None,
+                cli_monitored_at: None,
+            })],
+            None,
+        ))],
+    );
+    fake.set_issues(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_list(
+            vec![issue_json(&IssueSpec {
+                id: ISSUE_CRIT_OVERDUE_ID,
+                key: "SNYK-JS-AXIOS-999001",
+                title: "Org A critical finding",
+                severity: "critical",
+                status: "open",
+                ignored: false,
+                ignore_id: None,
+                created_at: now - ChronoDuration::days(20),
+                scan_item_id: PROJECT_PAYMENTS_NPM_ID,
+                scan_item_type: "project",
+                project_status: Some("active"),
+                cvss_score: Some(9.8),
+            })],
+            None,
+        ))],
+    );
+
+    fake.set_org(ORG_PLATFORM_ID, vec![Page::ok(json_api_single(org_b))]);
+    fake.set_targets(
+        ORG_PLATFORM_ID,
+        vec![Page::ok(json_api_list(
+            vec![target_json(&TargetSpec {
+                id: TARGET_PLATFORM_ID,
+                display_name: "northwind/infra-platform",
+                url: Some("https://github.com/northwind/infra-platform"),
+                is_private: true,
+                integration_type: "github-cloud-app",
+            })],
+            None,
+        ))],
+    );
+    fake.set_projects(
+        ORG_PLATFORM_ID,
+        vec![Page::ok(json_api_list(
+            vec![project_json(&ProjectSpec {
+                id: PROJECT_PLATFORM_ID,
+                target_id: TARGET_PLATFORM_ID,
+                name: "northwind/infra-platform:main.tf",
+                status: "active",
+                project_type: "terraformconfig",
+                issue_counts_updated_at: Some(now - ChronoDuration::hours(2)),
+                dependency_total_updated_at: None,
+                cli_monitored_at: None,
+            })],
+            None,
+        ))],
+    );
+    fake.set_issues(
+        ORG_PLATFORM_ID,
+        vec![Page::ok(json_api_list(
+            vec![issue_json(&IssueSpec {
+                id: ISSUE_HIGH_OVERDUE_ID,
+                key: "SNYK-TF-AWS-999002",
+                title: "Org B high finding",
+                severity: "high",
+                status: "open",
+                ignored: false,
+                ignore_id: None,
+                created_at: now - ChronoDuration::days(10),
+                scan_item_id: PROJECT_PLATFORM_ID,
+                scan_item_type: "project",
+                project_status: Some("active"),
+                cvss_score: Some(7.5),
+            })],
+            None,
+        ))],
+    );
+
+    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+
+    // 1. Seed Org A finding via Snyk run pinned to Org A.
+    let (status, _) = post(
+        &deployment_a,
+        "/api/connectors/snyk/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_snyk_runs(&pool, &workspace, 1).await;
+
+    // 2. Seed a legacy CSV-imported `'Snyk'` vulnerability without a `snyk:{org_id}:` key prefix.
+    let today_utc: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let found_day = today_utc.checked_sub_days(Days::new(10)).unwrap();
+    let (status, csv_created) = post(
+        &deployment_a,
+        "/api/vulnerabilities",
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "legacy-snyk-csv-1",
+            "source": "scanner_import",
+            "title": "Legacy CSV Snyk finding",
+            "description": "Imported via CSV before API connector.",
+            "severity": "high",
+            "foundAt": found_day.format("%Y-%m-%d").to_string(),
+            "ownerMemberId": "priya",
+            "scannerName": "Snyk",
+            "externalKey": "legacy-csv-finding-42",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{csv_created}");
+
+    // 3. Seed Org B finding via Snyk run pinned to Org B.
+    let (status, _) = post(
+        &deployment_b,
+        "/api/connectors/snyk/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_snyk_runs(&pool, &workspace, 2).await;
+
+    // 4. Complete clean scan pinned to Org B: must close ONLY Org B's missing finding, preserving
+    //    both Org A's finding and the legacy CSV `'Snyk'` finding.
+    fake.set_issues(ORG_PLATFORM_ID, vec![Page::ok(json_api_list(vec![], None))]);
+    let (status, _) = post(
+        &deployment_b,
+        "/api/connectors/snyk/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_snyk_runs(&pool, &workspace, 3).await;
+
+    let (status, conn_b) = get(&deployment_b, "/api/connectors/snyk", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{conn_b}");
+    assert_eq!(
+        conn_b["latestRun"]["vulnerabilitySync"]["closedAsFixedCount"],
+        1
+    );
+    assert_eq!(
+        conn_b["latestRun"]["vulnerabilitySync"]["closeMissingApplied"],
+        true
+    );
+
+    let (status, page) = get(
+        &deployment_b,
+        "/api/vulnerabilities?source=scanner_import",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let items = page["vulnerabilities"].as_array().unwrap();
+    let status_for = |key: &str| -> String {
+        items
+            .iter()
+            .find(|item| item["externalKey"].as_str() == Some(key))
+            .unwrap_or_else(|| panic!("missing vulnerability {key} in {page}"))["status"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(
+        status_for(&format!("snyk:{ORG_PLATFORM_ID}:{ISSUE_HIGH_OVERDUE_ID}")),
+        "fixed",
+        "Org B's missing finding must be auto-closed by Org B's complete scan"
+    );
+    assert_eq!(
+        status_for(&format!("snyk:{ORG_NORTHWIND_ID}:{ISSUE_CRIT_OVERDUE_ID}")),
+        "open",
+        "Org A's finding must never be closed by an Org B-pinned run"
+    );
+    assert_eq!(
+        status_for("legacy-csv-finding-42"),
+        "open",
+        "legacy CSV 'Snyk' finding must never be closed by an org-pinned Snyk run"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn snyk_failed_page_one_run_skips_register_sync_and_preserves_expired_acceptance() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake = FakeSnyk::start().await;
+    fake.critical_and_high_past_deadline();
+    let (_dir, token_path) = token_file();
+    let config = Config::with_origin_for_test(
+        &workspace,
+        Region::Us01,
+        Some(ORG_NORTHWIND_ID),
+        fake.origin.clone(),
+        token_path,
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let priya = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    let elena = sign_in(&pool, &deployment, &workspace, "elena", Role::Operator).await;
+    configure_snyk_settings(&deployment, &priya).await;
+
+    let priya_run = json!({ "workspaceId": workspace, "memberId": "priya" });
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/snyk/runs",
+        &priya,
+        priya_run.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_snyk_runs(&pool, &workspace, 1).await;
+
+    let (status, vulns) = get(
+        &deployment,
+        "/api/vulnerabilities?source=scanner_import",
+        &priya,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{vulns}");
+    let target_key = format!("snyk:{ORG_NORTHWIND_ID}:{ISSUE_CRIT_OVERDUE_ID}");
+    let vuln_id = vulns["vulnerabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["externalKey"].as_str() == Some(target_key.as_str()))
+        .expect("seeded critical finding")["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let today_utc: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let future_expiry = today_utc.checked_add_days(Days::new(30)).unwrap();
+    let (status, proposed) = post(
+        &deployment,
+        &format!("/api/vulnerabilities/{vuln_id}/acceptances"),
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "snyk-407-6-prop",
+            "reason": "Temporary acceptance before scheduled remediation.",
+            "expiresOn": future_expiry.format("%Y-%m-%d").to_string(),
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed}");
+    let acceptance_id = proposed["vulnerability"]["acceptance"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, approved) = post(
+        &deployment,
+        &format!("/api/vulnerabilities/{vuln_id}/acceptances/{acceptance_id}/decision"),
+        &elena,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "elena",
+            "requestId": "snyk-407-6-approve",
+            "decision": "approved",
+            "reason": "Approved temporary acceptance.",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+
+    // Expire the acceptance in DB without triggering any read/write materialization.
+    let yesterday = today_utc.checked_sub_days(Days::new(1)).unwrap();
+    let vuln_id_num: i64 = vuln_id.parse().unwrap();
+    let acc_id_num: i64 = acceptance_id.parse().unwrap();
+    sqlx::query(
+        "UPDATE vulnerability_acceptances SET expires_on = $3 WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(acc_id_num)
+    .bind(yesterday)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE vulnerabilities SET accepted_expires_on = $3 WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(vuln_id_num)
+    .bind(yesterday)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Run 2 fails on page 1 with HTTP 401 TokenRefused: must skip `sync_scanner_findings`
+    // completely and leave the expired `accepted` row untouched in PostgreSQL.
+    fake.unreadable_revoked_401();
+    let (status, _) = post(&deployment, "/api/connectors/snyk/runs", &priya, priya_run).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_snyk_runs(&pool, &workspace, 2).await;
+
+    let (status, failed_view) = get(&deployment, "/api/connectors/snyk", &priya).await;
+    assert_eq!(status, StatusCode::OK, "{failed_view}");
+    assert_eq!(failed_view["latestRun"]["failure"], "token_refused");
+    assert_eq!(failed_view["latestRun"]["vulnerabilitySync"], Value::Null);
+
+    let (stored_status, stored_expiry): (String, Option<NaiveDate>) = sqlx::query_as(
+        "SELECT status, accepted_expires_on
+         FROM vulnerabilities
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(vuln_id_num)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        stored_status, "accepted",
+        "failed page-1 Snyk run must not mutate expired accepted vulnerabilities"
+    );
+    assert_eq!(stored_expiry, Some(yesterday));
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM vulnerability_history
+             WHERE workspace_id = $1 AND kind = 'acceptance_expired'",
+            &workspace
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM access_events
+             WHERE workspace_id = $1 AND kind = 'vulnerability_reopened'",
+            &workspace
+        )
+        .await,
+        0
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn snyk_scheduled_run_resolves_operator_actor_and_syncs_vulnerabilities() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake = FakeSnyk::start().await;
+    fake.critical_and_high_past_deadline();
+    let (_dir, token_path) = token_file();
+    let config = Config::with_origin_for_test(
+        &workspace,
+        Region::Us01,
+        Some(ORG_NORTHWIND_ID),
+        fake.origin.clone(),
+        token_path,
+    );
+    let deployment = app(&pool, None).layer(Extension(config.clone()));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    configure_snyk_settings(&deployment, &operator).await;
+
+    let (status, sched) = post(
+        &deployment,
+        "/api/connectors/snyk/schedule",
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "intervalHours": 6,
+            "enabled": true,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{sched}");
+
+    sqlx::query(
+        "UPDATE snyk_check_schedules
+         SET next_due_at = statement_timestamp() - interval '1 minute', lease_until = NULL
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let claim = claim_due(&pool, &workspace)
+        .await
+        .unwrap()
+        .expect("due scheduled Snyk claim");
+    let summary = run(
+        &pool,
+        &config,
+        &ActiveScmConfig::default(),
+        &claim,
+        deadline(),
+        Trigger::Scheduled,
+        None,
+    )
+    .await
+    .expect("scheduled Snyk run must commit");
+
+    assert!(summary.vulnerability_sync.batch_id.is_some());
+    assert_eq!(summary.vulnerability_sync.created_count, 4);
+
+    let (status, vulns) = get(
+        &deployment,
+        "/api/vulnerabilities?source=scanner_import",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{vulns}");
+    let items = vulns["vulnerabilities"].as_array().unwrap();
+    assert_eq!(items.len(), 4, "{vulns}");
+    for item in items {
+        assert_eq!(item["createdByMemberId"], "priya");
+        assert_eq!(item["ownerMemberId"], "priya");
+    }
+
+    let (status, conn) = get(&deployment, "/api/connectors/snyk", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{conn}");
+    assert_eq!(conn["latestRun"]["trigger"], "scheduled");
+    assert_eq!(conn["latestRun"]["vulnerabilitySync"]["createdCount"], 4);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn snyk_excludes_license_issues_and_flags_stale_project_on_multi_project_repo() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake = FakeSnyk::start().await;
+    let now = Utc::now();
+    let org = org_json(&OrgSpec {
+        id: ORG_NORTHWIND_ID,
+        name: "Northwind Engineering",
+        slug: "northwind-engineering",
+        group_id: None,
+        is_personal: false,
+    });
+    let mut license_issue = issue_json(&IssueSpec {
+        id: ISSUE_CRIT_OVERDUE_ID,
+        key: "SNYK-LIC-GPL3-0001",
+        title: "GPL-3.0 license policy notice",
+        severity: "critical",
+        status: "open",
+        ignored: false,
+        ignore_id: None,
+        created_at: now - ChronoDuration::days(60),
+        scan_item_id: PROJECT_PAYMENTS_NPM_ID,
+        scan_item_type: "project",
+        project_status: Some("active"),
+        cvss_score: None,
+    });
+    license_issue["attributes"]["type"] = json!("license");
+    let low_security_issue = issue_json(&IssueSpec {
+        id: ISSUE_LOW_CLEAN_ID,
+        key: "SNYK-JS-MINIMIST-2429795",
+        title: "Low severity dependency notice",
+        severity: "low",
+        status: "open",
+        ignored: false,
+        ignore_id: None,
+        created_at: now - ChronoDuration::days(2),
+        scan_item_id: PROJECT_PAYMENTS_NPM_ID,
+        scan_item_type: "project",
+        project_status: Some("active"),
+        cvss_score: Some(3.1),
+    });
+
+    fake.clear_routes();
+    fake.set_org(ORG_NORTHWIND_ID, vec![Page::ok(json_api_single(org))]);
+    fake.set_targets(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_list(
+            vec![target_json(&TargetSpec {
+                id: TARGET_PAYMENTS_ID,
+                display_name: "northwind/payments-api",
+                url: Some("https://github.com/northwind/payments-api"),
+                is_private: true,
+                integration_type: "github-cloud-app",
+            })],
+            None,
+        ))],
+    );
+    fake.set_projects(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_list(
+            vec![
+                project_json(&ProjectSpec {
+                    id: PROJECT_PAYMENTS_NPM_ID,
+                    target_id: TARGET_PAYMENTS_ID,
+                    name: "northwind/payments-api:package.json",
+                    status: "active",
+                    project_type: "npm",
+                    issue_counts_updated_at: Some(now - ChronoDuration::hours(2)),
+                    dependency_total_updated_at: None,
+                    cli_monitored_at: None,
+                }),
+                project_json(&ProjectSpec {
+                    id: PROJECT_PAYMENTS_CODE_ID,
+                    target_id: TARGET_PAYMENTS_ID,
+                    name: "northwind/payments-api:code",
+                    status: "active",
+                    project_type: "sast",
+                    issue_counts_updated_at: Some(now - ChronoDuration::days(30)),
+                    dependency_total_updated_at: None,
+                    cli_monitored_at: None,
+                }),
+            ],
+            None,
+        ))],
+    );
+    fake.set_issues(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_list(
+            vec![license_issue, low_security_issue],
+            None,
+        ))],
+    );
+
+    let (_dir, token_path) = token_file();
+    let config = Config::with_origin_for_test(
+        &workspace,
+        Region::Us01,
+        Some(ORG_NORTHWIND_ID),
+        fake.origin.clone(),
+        token_path,
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    configure_snyk_settings(&deployment, &operator).await;
+
+    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+    fake.clear_requests();
+
+    // 1. Multi-project repo with 1 fresh + 1 stale active project returns `stale_scan` naming the
+    //    stale project; the 60-day critical license issue is excluded from SLA and `/vulnerabilities`.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/snyk/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_snyk_runs(&pool, &workspace, 1).await;
+
+    let issue_requests: Vec<String> = fake
+        .requests()
+        .into_iter()
+        .filter_map(|(_, uri)| uri.contains("/issues").then_some(uri))
+        .collect();
+    assert!(!issue_requests.is_empty());
+    assert!(
+        issue_requests
+            .iter()
+            .all(|uri| !uri.contains("scan_item.type")),
+        "issues request must omit scan_item.type query parameter: {issue_requests:?}"
+    );
+
+    let (status, view1) = get(&deployment, "/api/connectors/snyk", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view1}");
+    assert_eq!(
+        view1["latestRun"]["monitored"]["outcome"],
+        "insufficient_evidence"
+    );
+    assert_eq!(view1["latestRun"]["monitored"]["staleScan"], 1);
+    assert_eq!(view1["latestRun"]["monitored"]["monitoredRecent"], 0);
+    let repo1 = &view1["latestRun"]["monitored"]["repositories"][0];
+    assert_eq!(repo1["standing"], "stale_scan");
+    assert_eq!(
+        repo1["staleProjects"],
+        json!(["northwind/payments-api:code"])
+    );
+    assert_eq!(repo1["openCritical"], 0);
+    assert_eq!(repo1["openLow"], 1);
+    assert_eq!(view1["latestRun"]["sla"]["outcome"], "insufficient_evidence");
+    assert_eq!(view1["latestRun"]["sla"]["openCritical"], 0);
+    assert_eq!(view1["latestRun"]["sla"]["overdueCritical"], 0);
+    assert_eq!(view1["latestRun"]["sla"]["openFindings"], json!([]));
+
+    let (status, vulns1) = get(
+        &deployment,
+        "/api/vulnerabilities?source=scanner_import",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{vulns1}");
+    let items1 = vulns1["vulnerabilities"].as_array().unwrap();
+    assert_eq!(
+        items1.len(),
+        1,
+        "license issue must stay out of /vulnerabilities: {vulns1}"
+    );
+    assert_eq!(
+        items1[0]["externalKey"],
+        format!("snyk:{ORG_NORTHWIND_ID}:{ISSUE_LOW_CLEAN_ID}")
+    );
+
+    // 2. Once all active projects on the repo are fresh, both rules pass while the critical
+    //    license issue remains excluded from SLA and `/vulnerabilities`.
+    fake.set_projects(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_list(
+            vec![
+                project_json(&ProjectSpec {
+                    id: PROJECT_PAYMENTS_NPM_ID,
+                    target_id: TARGET_PAYMENTS_ID,
+                    name: "northwind/payments-api:package.json",
+                    status: "active",
+                    project_type: "npm",
+                    issue_counts_updated_at: Some(now - ChronoDuration::hours(2)),
+                    dependency_total_updated_at: None,
+                    cli_monitored_at: None,
+                }),
+                project_json(&ProjectSpec {
+                    id: PROJECT_PAYMENTS_CODE_ID,
+                    target_id: TARGET_PAYMENTS_ID,
+                    name: "northwind/payments-api:code",
+                    status: "active",
+                    project_type: "sast",
+                    issue_counts_updated_at: Some(now - ChronoDuration::hours(1)),
+                    dependency_total_updated_at: None,
+                    cli_monitored_at: None,
+                }),
+            ],
+            None,
+        ))],
+    );
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/snyk/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_snyk_runs(&pool, &workspace, 2).await;
+
+    let (status, view2) = get(&deployment, "/api/connectors/snyk", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view2}");
+    assert_eq!(view2["latestRun"]["monitored"]["outcome"], "passed");
+    assert_eq!(
+        view2["latestRun"]["monitored"]["repositories"][0]["standing"],
+        "monitored_recent"
+    );
+    assert_eq!(
+        view2["latestRun"]["monitored"]["repositories"][0]["staleProjects"],
+        json!([])
+    );
+    assert_eq!(view2["latestRun"]["sla"]["outcome"], "passed");
+    assert_eq!(view2["latestRun"]["sla"]["openCritical"], 0);
+    assert_eq!(view2["latestRun"]["sla"]["openFindings"], json!([]));
+
+    let (status, vulns2) = get(
+        &deployment,
+        "/api/vulnerabilities?source=scanner_import",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{vulns2}");
+    assert_eq!(vulns2["vulnerabilities"].as_array().unwrap().len(), 1);
 }

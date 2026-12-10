@@ -647,6 +647,7 @@ use sqlx::{
 use tokio::net::TcpListener;
 use utoipa::OpenApi;
 
+use open_compliance_connectors::repository_scope::ScmDeploymentScope;
 #[cfg(test)]
 use open_compliance_connectors::{collection_catch_up, hr_roster};
 #[cfg(test)]
@@ -1841,16 +1842,32 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let linear_schedule = linear
         .clone()
         .map(|config| tokio::spawn(linear::schedule(state.pool.clone(), config)));
+    let scm_scope = Arc::new(ScmDeploymentScope {
+        github: github_routes::connection(&state)
+            .map(|connection| (connection.workspace().to_owned(), connection.installation_id())),
+        azure_devops_workspace: azure_devops
+            .as_deref()
+            .map(|config| config.workspace().to_owned()),
+        bitbucket_workspace: bitbucket
+            .as_deref()
+            .map(|config| config.workspace().to_owned()),
+        gitlab_workspace: gitlab
+            .as_deref()
+            .map(|config| config.workspace().to_owned()),
+    });
     let snyk = snyk::Config::load(&state.access, state.oidc.is_some())?;
-    let snyk_schedule = snyk
-        .clone()
-        .map(|config| tokio::spawn(snyk::schedule(state.pool.clone(), config)));
+    let snyk_schedule = snyk.clone().map(|config| {
+        let active_scm = scm_scope.for_workspace(config.workspace());
+        tokio::spawn(snyk::schedule(state.pool.clone(), config, active_scm))
+    });
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
         .map(|config| tokio::spawn(notifications::worker::run(state.clone(), config)));
     let metrics_server = metrics_listener.map(|listener| listener.spawn(state.clone()));
-    let mut router = app(state, Path::new(&web_dist)).layer(Extension(dns));
+    let mut router = app(state, Path::new(&web_dist))
+        .layer(Extension(dns))
+        .layer(Extension(scm_scope));
     if let Some(public_metrics) = metrics_settings
         .as_ref()
         .and_then(ops_metrics::Settings::public_metrics)

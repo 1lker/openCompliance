@@ -23,6 +23,7 @@ const ORG_ID: &str = SETTINGS[3];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Issue {
     PublicDemo,
+    ApprovalExample,
     SignInRequired,
     Workspace,
     Region,
@@ -59,6 +60,9 @@ fn has_setting_prefix(message: &str, key: &str) -> bool {
 fn classify(policy: &AccessPolicy, shared_oidc: bool, message: &str) -> Issue {
     if policy.public_demo {
         return Issue::PublicDemo;
+    }
+    if policy.approval_example {
+        return Issue::ApprovalExample;
     }
     if !shared_oidc {
         return Issue::SignInRequired;
@@ -134,6 +138,11 @@ pub(super) fn refusal(issue: Issue) -> Probe {
             id,
             "public_demo",
             "The public demo cannot read Snyk. Remove the OPEN_COMPLIANCE_SNYK_* settings or turn the public demo off.",
+        ),
+        Issue::ApprovalExample => Probe::failed(
+            id,
+            "approval_example",
+            "The approval example cannot hold Snyk credentials. Remove the OPEN_COMPLIANCE_SNYK_* settings.",
         ),
         Issue::SignInRequired => Probe::failed(
             id,
