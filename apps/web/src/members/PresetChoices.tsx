@@ -16,7 +16,7 @@ export default function PresetChoices({ value, error, busy, onChange }: {
   onChange: (presets: MemberPreset[]) => void;
 }) {
   return (
-    <CheckboxList label="Presets" description="What this operator may do. Choose one or more."
+    <CheckboxList label="Operator permissions" description="Choose one or more."
       value={[...value]} isRequired isDisabled={busy}
       status={error ? { type: "error", message: error } : undefined}
       onChange={(values) => onChange(presetOrder.filter((preset) => values.filter(isPreset).includes(preset)))}>
