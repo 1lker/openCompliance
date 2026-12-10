@@ -325,13 +325,13 @@ async fn assess_log_bucket<S: Source>(
                             exp.unjudged.join("; ")
                         ));
                     }
+                    s3_denies = guard.s3_deny_summary();
                     for finding in guard.unauthorized {
                         policy_auth_failures.push(format!("S3 bucket {bucket} policy {finding}."));
                     }
                     for finding in guard.unjudged {
                         unproven.push(format!("S3 bucket {bucket} policy {finding}."));
                     }
-                    s3_denies = guard.s3_deny_summary();
                     recorded_allows = guard.recorded_allows;
                 }
                 _ => {

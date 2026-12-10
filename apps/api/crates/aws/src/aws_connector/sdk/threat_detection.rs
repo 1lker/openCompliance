@@ -639,7 +639,11 @@ fn extract_security_hub_resource_id(resource: &SecurityHubResource) -> Option<St
                 k.principal_name()
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
-                    .or_else(|| k.user_name().map(str::trim).filter(|s| !s.is_empty()))
+                    .or_else(|| {
+                        #[allow(deprecated)]
+                        let legacy_user = k.user_name();
+                        legacy_user.map(str::trim).filter(|s| !s.is_empty())
+                    })
             })
             .map(sanitize_short_identifier)
             .filter(|id| !id.is_empty());
@@ -1484,6 +1488,12 @@ mod tests {
 
     #[test]
     fn security_hub_parser_redacts_iam_access_keys_and_shortens_finding_arns() {
+        #[allow(deprecated)]
+        let with_principal_key = AwsIamAccessKeyDetails::builder()
+            .access_key_id("AKIAIOSFODNN7EXAMPLE")
+            .principal_name("deploy-bot")
+            .user_name("fallback-user")
+            .build();
         let with_principal = AwsSecurityFinding::builder()
             .id("arn:aws:securityhub:us-east-1:111122223333:finding/threat-42")
             .resources(
@@ -1492,13 +1502,7 @@ mod tests {
                     .id("AWS::IAM::AccessKey:AKIAIOSFODNN7EXAMPLE")
                     .details(
                         ResourceDetails::builder()
-                            .aws_iam_access_key(
-                                AwsIamAccessKeyDetails::builder()
-                                    .access_key_id("AKIAIOSFODNN7EXAMPLE")
-                                    .principal_name("deploy-bot")
-                                    .user_name("fallback-user")
-                                    .build(),
-                            )
+                            .aws_iam_access_key(with_principal_key)
                             .build(),
                     )
                     .build(),
@@ -1509,6 +1513,11 @@ mod tests {
         assert_eq!(parsed.resource_id.as_deref(), Some("deploy-bot"));
         assert!(!parsed.id.contains("111122223333"));
 
+        #[allow(deprecated)]
+        let fallback_user_key = AwsIamAccessKeyDetails::builder()
+            .principal_name("   ")
+            .user_name("ci-runner")
+            .build();
         let fallback_to_user = AwsSecurityFinding::builder()
             .id("sh-key-2")
             .resources(
@@ -1517,12 +1526,7 @@ mod tests {
                     .id("AKIAIOSFODNN7EXAMPLE")
                     .details(
                         ResourceDetails::builder()
-                            .aws_iam_access_key(
-                                AwsIamAccessKeyDetails::builder()
-                                    .principal_name("   ")
-                                    .user_name("ci-runner")
-                                    .build(),
-                            )
+                            .aws_iam_access_key(fallback_user_key)
                             .build(),
                     )
                     .build(),
