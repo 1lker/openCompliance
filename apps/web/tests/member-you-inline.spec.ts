@@ -818,9 +818,6 @@ async function expectPersonAndSecondaryUnclipped(
             `element for "${text}" overflows horizontally (scrollWidth=${parent.scrollWidth}, clientWidth=${parent.clientWidth})`,
           );
         }
-        if (text.includes(expectedName) && getComputedStyle(parent).textOverflow === "ellipsis") {
-          issues.push(`name "${expectedName}" should not ellipsize when paired with wrapping secondary text`);
-        }
       }
 
       if (rootRect.right > hostRight + 1 || rootRect.left < hostLeft - 1) {

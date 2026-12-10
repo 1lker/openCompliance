@@ -585,10 +585,11 @@ html, body {
 }
 
 /*
- * Keeps an inline person's name and inline supporting facts (such as "You" or a relationship label)
- * on one horizontal line: the name truncates with an ellipsis while inline facts stay whole and
- * visible beside it. Status or ID facts rendered after `.oc-person-lead` stay in the outer wrapping
- * `.oc-facts-line` so statuses never truncate when space is tight (DESIGN.md §2.4).
+ * Keeps an inline person's name and short person-owned markers (such as "You" or a relationship
+ * label from `useMemberPeople`) on one horizontal line: the name truncates with an ellipsis while
+ * the markers stay whole and visible beside it (non-wrapping comes from Astryx `<Text textWrap="nowrap">`).
+ * Wrapping `secondary` metadata, status, and ID facts stay in the outer wrapping `.oc-facts-line`
+ * so they wrap under the name without clipping (DESIGN.md §2.4).
  */
 .oc-person-lead {
   display: flex;
@@ -605,12 +606,10 @@ html, body {
   min-inline-size: 0;
   max-inline-size: 100%;
   overflow: clip;
-  overflow-wrap: normal;
 }
 
 .oc-person-lead > .oc-fact {
   flex: none;
-  white-space: nowrap;
 }
 
 .oc-inline-row {

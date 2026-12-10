@@ -54,29 +54,19 @@ function personSupporting(
 
 function InlinePersonText({
   name,
+  markers,
   secondary,
-  trailing,
   size,
 }: {
   name: string;
+  markers: readonly ReactNode[];
   secondary: readonly ReactNode[];
-  trailing: readonly ReactNode[];
   size: "body" | "supporting";
 }) {
+  const hasMarkers = markers.length > 0;
   const hasSecondary = secondary.length > 0;
-  const hasTrailing = trailing.length > 0;
-  const nameNode = (
-    <Text
-      type={size}
-      maxLines={1}
-      wordBreak="break-word"
-      className={hasSecondary || hasTrailing ? "oc-person-name" : "oc-person-text oc-person-name"}
-    >
-      {name}
-    </Text>
-  );
-  if (!hasSecondary && !hasTrailing) {
-    return nameNode;
+  if (!hasMarkers && !hasSecondary) {
+    return <Text type={size} className="oc-person-text">{name}</Text>;
   }
   const secondaryNodes = secondary.map((part, index) => (
     <Fragment key={`s-${index}`}>
@@ -86,32 +76,47 @@ function InlinePersonText({
       </Text>
     </Fragment>
   ));
-  if (!hasTrailing) {
+  if (!hasMarkers) {
+    return (
+      <Text type={size} className="oc-person-text oc-facts-line oc-person-inline">
+        {name}
+        {secondaryNodes}
+      </Text>
+    );
+  }
+  const nameNode = (
+    <Text
+      type={size}
+      maxLines={1}
+      wordBreak="break-word"
+      className="oc-person-name"
+    >
+      {name}
+    </Text>
+  );
+  const markerNodes = markers.map((part, index) => (
+    <Fragment key={`m-${index}`}>
+      {" "}
+      <Text type="supporting" color="secondary" textWrap="nowrap" className="oc-fact">
+        {part}
+      </Text>
+    </Fragment>
+  ));
+  if (!hasSecondary) {
     return (
       <Text type={size} className="oc-person-text oc-facts-line oc-person-inline oc-person-lead">
         {nameNode}
-        {secondaryNodes}
+        {markerNodes}
       </Text>
     );
   }
   return (
     <Text type={size} className="oc-person-text oc-facts-line oc-person-inline">
-      {hasSecondary ? (
-        <span className="oc-person-lead">
-          {nameNode}
-          {secondaryNodes}
-        </span>
-      ) : (
-        nameNode
-      )}
-      {trailing.map((part, index) => (
-        <Fragment key={`t-${index}`}>
-          {" "}
-          <Text type="supporting" color="secondary" className="oc-fact">
-            {part}
-          </Text>
-        </Fragment>
-      ))}
+      <span className="oc-person-lead">
+        {nameNode}
+        {markerNodes}
+      </span>
+      {secondaryNodes}
     </Text>
   );
 }
@@ -121,11 +126,15 @@ function InlinePersonText({
  * share a name (`showId`) or have none, and it never becomes the label. `null`
  * is an empty owner slot and says so; `emptyLabel` names the role ("No
  * reviewer"). `operator` is whether the record lets them still own or be
- * assigned work. `inline` puts the supporting text after the name on the
- * same line ("Marco Alvarez · Owner"), where it stands under the name by default.
+ * assigned work. `inline` puts `markers` (short person-owned markers such as
+ * "You" or a relationship label) on the same line as the name (truncating a
+ * long name with an ellipsis instead of wrapping the marker) and puts
+ * `secondary` metadata beside the name where it wraps cleanly under it when
+ * space is tight; when `inline` is false, supporting text stands under the name.
  */
 export function Person({
   person,
+  markers,
   secondary,
   showId = false,
   operator,
@@ -134,6 +143,7 @@ export function Person({
   size = "body",
 }: {
   person: PersonRecord | null;
+  markers?: PersonSecondary;
   secondary?: PersonSecondary;
   showId?: boolean;
   operator?: boolean;
@@ -151,8 +161,9 @@ export function Person({
   }
   const displayName = person.displayName.trim();
   const name = personName(person);
-  const secondaryFacts = personSupporting(secondary);
-  const trailingFacts = personSupporting(
+  const markerFacts = personSupporting(markers);
+  const wrappingFacts = personSupporting(
+    secondary,
     personStatus(person, operator),
     showId || !displayName ? person.id : null,
   );
@@ -160,11 +171,11 @@ export function Person({
     return (
       <HStack gap={2} vAlign={size === "supporting" ? "center" : "start"} className="oc-person">
         <Avatar name={displayName || undefined} size="xsm" tooltip={false} aria-hidden />
-        <InlinePersonText name={name} secondary={secondaryFacts} trailing={trailingFacts} size={size} />
+        <InlinePersonText name={name} markers={markerFacts} secondary={wrappingFacts} size={size} />
       </HStack>
     );
   }
-  const supporting = [...secondaryFacts, ...trailingFacts];
+  const supporting = [...markerFacts, ...wrappingFacts];
   return (
     <HStack gap={2} vAlign="center" className="oc-person">
       <Avatar name={displayName || undefined} size="xsm" tooltip={false} aria-hidden />
@@ -181,29 +192,31 @@ export function Person({
  * the label, and "Name not set" would claim the name is missing when it may well be set.
  */
 export function UnknownPerson({
+  markers,
   secondary,
   operator,
   inline = false,
   size = "body",
 }: {
+  markers?: PersonSecondary;
   secondary?: PersonSecondary;
   operator?: boolean;
   inline?: boolean;
   size?: "body" | "supporting";
 }) {
-  const secondaryFacts = personSupporting(secondary);
-  const trailingFacts = personSupporting(operator === false ? FORMER_OPERATOR_LABEL : null);
+  const markerFacts = personSupporting(markers);
+  const wrappingFacts = personSupporting(secondary, operator === false ? FORMER_OPERATOR_LABEL : null);
   if (inline) {
     return (
       <InlinePersonText
         name={UNKNOWN_MEMBER_LABEL}
-        secondary={secondaryFacts}
-        trailing={trailingFacts}
+        markers={markerFacts}
+        secondary={wrappingFacts}
         size={size}
       />
     );
   }
-  const supporting = [...secondaryFacts, ...trailingFacts];
+  const supporting = [...markerFacts, ...wrappingFacts];
   return (
     <VStack gap={0} className="oc-person-text">
       <Text type={size}>{UNKNOWN_MEMBER_LABEL}</Text>
