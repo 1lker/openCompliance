@@ -735,11 +735,11 @@ mod tests {
             )
         };
 
-        let small = fit_check("northwind", 3, &build);
+        let small = fit_check("northwind", 3, build);
         assert_eq!(small.observations().len(), 3);
         assert!(fits("northwind", &small));
 
-        let fitted = fit_check("northwind", 120, &build);
+        let fitted = fit_check("northwind", 120, build);
         let kept = fitted.observations().len();
         assert!(kept > 0 && kept < 120);
         assert!(fits("northwind", &fitted));

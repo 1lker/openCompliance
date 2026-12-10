@@ -158,7 +158,7 @@ pub(crate) async fn write_run(
     let findings = rules::vulnerability_feed_findings(&receipt.inputs);
     let scan_complete =
         complete && rules::scan_complete_for_feed(&receipt.inputs, collected.failure);
-    let should_sync = !(findings.is_empty() && !scan_complete);
+    let should_sync = !findings.is_empty() || scan_complete;
 
     let vulnerability_sync = if !should_sync {
         FeedSyncSummary::default()
