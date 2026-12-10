@@ -25,14 +25,18 @@ ORIGIN_URL=""
 SERVER_BIN=""
 FUZZ_SECONDS=120
 INCLUDE_RATE_LIMIT=0
+REFRESH_DEBIAN_CACHE=0
 CHECK_TOOLS_ONLY=0
 RUN_ALL=0
 AREAS=()
 
 CLEANUP_PATHS=()
+CLEANUP_DONE=0
+FUZZ_PIDS=()
 ZAP_PID=""
 ZAP_PORT=""
 ZAP_API_KEY_FILE=""
+ZAP_HOME_USED=0
 
 usage() {
   cat <<'EOF'
@@ -43,13 +47,13 @@ Run repeatable offline, zero-telemetry security scans for Open Compliance.
 Selection (at least one required unless --check-tools is passed):
   --all                     Run areas 1, 2, 3, 4, 6 (and area 5 if --target-url is given)
   --area <1|2|3|4|5|6>      Run a specific scan area (may be repeated)
-  --check-tools             Verify installed scanners, databases, and versions without scanning
+  --check-tools             Verify installed scanners, offline databases/caches, and configs
 
 Options:
   --commit <sha>            Export a clean git archive of <sha> from this repo to scan
   --mirror-repo <path>      Bare git mirror repo for Area 3 history scans
                             (default: <tools-dir>/mirror.git)
-  --target-url <url>        Loopback base URL of running preview instance for Area 5
+  --target-url <url>        Loopback http:// base URL of running preview instance for Area 5
                             (e.g. http://127.0.0.1:6404)
   --origin <url>            Expected APP_ORIGIN header for Area 5 (default: --target-url)
   --api-bin <path>          Optional compiled open-compliance-api binary for Area 5
@@ -59,6 +63,7 @@ Options:
   --out-dir <dir>           Output report directory
                             (default: <tools-dir>/reports/run-<UTC-timestamp>)
   --fuzz-seconds <sec>      Per-target fuzzing duration for Area 6 (default: 120)
+  --refresh-debian-cache    Re-download Debian Bookworm Packages.xz indexes in Area 4
   --include-rate-limit      Include destructive POST /api/session burst test at end of Area 5
   -h, --help                Show this help text
 
@@ -81,8 +86,42 @@ die() {
   exit 1
 }
 
+resolve_abs_path() {
+  python3 -c 'import os, sys; print(os.path.abspath(os.path.expanduser(sys.argv[1])))' "$1"
+}
+
 register_cleanup() {
   CLEANUP_PATHS+=("$1")
+}
+
+stop_fuzzers_if_running() {
+  if [[ "${#FUZZ_PIDS[@]}" -eq 0 ]]; then
+    return 0
+  fi
+  local pid i alive
+  for pid in "${FUZZ_PIDS[@]}"; do
+    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+      kill -TERM "$pid" 2>/dev/null || true
+    fi
+  done
+  for i in 1 2 3 4 5; do
+    alive=0
+    for pid in "${FUZZ_PIDS[@]}"; do
+      if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+        alive=1
+        break
+      fi
+    done
+    [[ "$alive" -eq 0 ]] && break
+    sleep 1
+  done
+  for pid in "${FUZZ_PIDS[@]}"; do
+    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+      kill -KILL "$pid" 2>/dev/null || true
+    fi
+    wait "$pid" 2>/dev/null || true
+  done
+  FUZZ_PIDS=()
 }
 
 shutdown_zap_if_running() {
@@ -121,8 +160,20 @@ PY
   ZAP_API_KEY_FILE=""
 }
 
+cleanup_zap_session_data() {
+  if [[ "$ZAP_HOME_USED" -eq 1 ]] && [[ -d "$TOOLS_DIR/zap-home" ]]; then
+    rm -rf "$TOOLS_DIR/zap-home/session" "$TOOLS_DIR/zap-home/config.xml"
+  fi
+}
+
 cleanup_on_exit() {
+  if [[ "$CLEANUP_DONE" -eq 1 ]]; then
+    return 0
+  fi
+  CLEANUP_DONE=1
+  stop_fuzzers_if_running
   shutdown_zap_if_running
+  cleanup_zap_session_data
   local p
   for p in "${CLEANUP_PATHS[@]}"; do
     if [[ -n "$p" ]] && [[ -e "$p" ]]; then
@@ -131,7 +182,18 @@ cleanup_on_exit() {
   done
 }
 
+on_signal() {
+  local sig="$1"
+  local code="$2"
+  warn "Received SIG${sig}; stopping child processes and cleaning temporary files..."
+  cleanup_on_exit
+  trap - "$sig" EXIT
+  exit "$code"
+}
+
 trap cleanup_on_exit EXIT
+trap 'on_signal INT 130' INT
+trap 'on_signal TERM 143' TERM
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -188,6 +250,10 @@ while [[ $# -gt 0 ]]; do
       FUZZ_SECONDS="$2"
       shift 2
       ;;
+    --refresh-debian-cache)
+      REFRESH_DEBIAN_CACHE=1
+      shift
+      ;;
     --include-rate-limit)
       INCLUDE_RATE_LIMIT=1
       shift
@@ -205,6 +271,19 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+normalize_path_options() {
+  TOOLS_DIR="$(resolve_abs_path "$TOOLS_DIR")"
+  if [[ -n "$OUT_DIR" ]]; then
+    OUT_DIR="$(resolve_abs_path "$OUT_DIR")"
+  fi
+  if [[ -n "$MIRROR_REPO" ]]; then
+    MIRROR_REPO="$(resolve_abs_path "$MIRROR_REPO")"
+  fi
+  if [[ -n "$SERVER_BIN" ]]; then
+    SERVER_BIN="$(resolve_abs_path "$SERVER_BIN")"
+  fi
+}
 
 # Enforce strict offline, telemetry-free, isolated-cache environment variables.
 setup_isolated_env() {
@@ -242,8 +321,7 @@ setup_isolated_env() {
   export COREPACK_HOME="$TOOLS_DIR/cache/corepack"
   export COREPACK_ENABLE_NETWORK=0
   export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-  export JAVA_TOOL_OPTIONS="-Djava.util.prefs.userRoot=$TOOLS_DIR/cache/java-prefs"
-  unset BC_API_KEY PRISMA_API_URL
+  unset BC_API_KEY PRISMA_API_URL JAVA_TOOL_OPTIONS
 
   if [[ -d "$HOME/.cargo/bin" ]]; then
     export PATH="$HOME/.cargo/bin:$PATH"
@@ -261,6 +339,17 @@ find_zap_jar() {
   return 1
 }
 
+find_cargo_deny_advisory_db() {
+  local db
+  for db in "$TOOLS_DIR"/cargo/advisory-dbs/advisory-db-*; do
+    if [[ -d "$db/crates" ]]; then
+      printf '%s\n' "$db"
+      return 0
+    fi
+  done
+  return 1
+}
+
 check_tool_file() {
   local label="$1"
   local path="$2"
@@ -269,13 +358,30 @@ check_tool_file() {
   if [[ -x "$path" ]] || [[ -f "$path" ]] || [[ -d "$path" ]]; then
     if [[ $# -gt 0 ]]; then
       ver="$("$@" </dev/null 2>&1 | grep -v '^Picked up JAVA_TOOL_OPTIONS:' | head -n 1 || true)"
-      printf '  [OK]      %-24s %s (%s)\n' "$label" "$path" "$ver"
+      printf '  [OK]      %-26s %s (%s)\n' "$label" "$path" "$ver"
     else
-      printf '  [OK]      %-24s %s\n' "$label" "$path"
+      printf '  [OK]      %-26s %s\n' "$label" "$path"
     fi
     return 0
   else
-    printf '  [MISSING] %-24s %s\n' "$label" "$path"
+    printf '  [MISSING] %-26s %s\n' "$label" "$path"
+    return 1
+  fi
+}
+
+check_nonempty_file() {
+  local label="$1"
+  local path="$2"
+  local detail="${3:-}"
+  if [[ -s "$path" ]]; then
+    if [[ -n "$detail" ]]; then
+      printf '  [OK]      %-26s %s (%s)\n' "$label" "$path" "$detail"
+    else
+      printf '  [OK]      %-26s %s\n' "$label" "$path"
+    fi
+    return 0
+  else
+    printf '  [MISSING] %-26s %s\n' "$label" "$path"
     return 1
   fi
 }
@@ -300,30 +406,49 @@ check_tools() {
   if [[ -x "$TOOLS_DIR/bin/shellcheck" ]]; then
     local sc_ver
     sc_ver="$("$TOOLS_DIR/bin/shellcheck" --version 2>&1 | grep '^version:' || true)"
-    printf '  [OK]      %-24s %s (%s)\n' "shellcheck" "$TOOLS_DIR/bin/shellcheck" "$sc_ver"
+    printf '  [OK]      %-26s %s (%s)\n' "shellcheck" "$TOOLS_DIR/bin/shellcheck" "$sc_ver"
   else
-    printf '  [MISSING] %-24s %s\n' "shellcheck" "$TOOLS_DIR/bin/shellcheck"
+    printf '  [MISSING] %-26s %s\n' "shellcheck" "$TOOLS_DIR/bin/shellcheck"
     missing=$((missing + 1))
   fi
-  check_tool_file "Temurin JRE" "$TOOLS_DIR/jre/bin/java" "$TOOLS_DIR/jre/bin/java" -version || missing=$((missing + 1))
+  check_tool_file "Temurin JRE" "$TOOLS_DIR/jre/bin/java" \
+    "$TOOLS_DIR/jre/bin/java" "-Djava.util.prefs.userRoot=$TOOLS_DIR/cache/java-prefs" -version || missing=$((missing + 1))
   if [[ -n "$zap_jar" ]]; then
-    printf '  [OK]      %-24s %s\n' "OWASP ZAP jar" "$zap_jar"
+    printf '  [OK]      %-26s %s\n' "OWASP ZAP jar" "$zap_jar"
   else
-    printf '  [MISSING] %-24s %s\n' "OWASP ZAP jar" "$TOOLS_DIR/zap/zap-*.jar"
+    printf '  [MISSING] %-26s %s\n' "OWASP ZAP jar" "$TOOLS_DIR/zap/zap-*.jar"
     missing=$((missing + 1))
   fi
-  check_tool_file "cargo-fuzz" "$TOOLS_DIR/fuzz-cargo/bin/cargo-fuzz" env RUSTUP_HOME="$TOOLS_DIR/fuzz-rustup" CARGO_HOME="$TOOLS_DIR/fuzz-cargo" "$TOOLS_DIR/fuzz-cargo/bin/cargo-fuzz" --version || missing=$((missing + 1))
+  check_tool_file "cargo-fuzz" "$TOOLS_DIR/fuzz-cargo/bin/cargo-fuzz" \
+    env RUSTUP_HOME="$TOOLS_DIR/fuzz-rustup" CARGO_HOME="$TOOLS_DIR/fuzz-cargo" "$TOOLS_DIR/fuzz-cargo/bin/cargo-fuzz" --version || missing=$((missing + 1))
   if command -v rustup >/dev/null 2>&1 && [[ -d "$TOOLS_DIR/fuzz-rustup" ]]; then
     local nightly_ver
     nightly_ver="$(RUSTUP_HOME="$TOOLS_DIR/fuzz-rustup" rustup run nightly rustc --version 2>&1 | head -n 1 || true)"
     if [[ "$nightly_ver" == rustc* ]]; then
-      printf '  [OK]      %-24s %s (%s)\n' "fuzz nightly rustc" "$TOOLS_DIR/fuzz-rustup" "$nightly_ver"
+      printf '  [OK]      %-26s %s (%s)\n' "fuzz nightly rustc" "$TOOLS_DIR/fuzz-rustup" "$nightly_ver"
     else
-      printf '  [MISSING] %-24s %s\n' "fuzz nightly rustc" "$TOOLS_DIR/fuzz-rustup"
+      printf '  [MISSING] %-26s %s\n' "fuzz nightly rustc" "$TOOLS_DIR/fuzz-rustup"
       missing=$((missing + 1))
     fi
   else
-    printf '  [MISSING] %-24s %s\n' "fuzz nightly rustc" "$TOOLS_DIR/fuzz-rustup"
+    printf '  [MISSING] %-26s %s\n' "fuzz nightly rustc" "$TOOLS_DIR/fuzz-rustup"
+    missing=$((missing + 1))
+  fi
+
+  printf 'Checking populated offline vulnerability caches under %s:\n' "$TOOLS_DIR"
+  local trivy_updated=""
+  if [[ -f "$TOOLS_DIR/cache/trivy/db/metadata.json" ]]; then
+    trivy_updated="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("UpdatedAt", ""))' "$TOOLS_DIR/cache/trivy/db/metadata.json" 2>/dev/null || true)"
+  fi
+  check_nonempty_file "Trivy vuln DB" "$TOOLS_DIR/cache/trivy/db/trivy.db" "$trivy_updated" || missing=$((missing + 1))
+  check_nonempty_file "OSV crates.io DB" "$TOOLS_DIR/cache/osv-scanner/osv-scalibr/crates.io/all.zip" || missing=$((missing + 1))
+  check_nonempty_file "OSV npm DB" "$TOOLS_DIR/cache/osv-scanner/osv-scalibr/npm/all.zip" || missing=$((missing + 1))
+  local deny_db=""
+  deny_db="$(find_cargo_deny_advisory_db || true)"
+  if [[ -n "$deny_db" ]]; then
+    printf '  [OK]      %-26s %s\n' "cargo-deny advisory DB" "$deny_db"
+  else
+    printf '  [MISSING] %-26s %s\n' "cargo-deny advisory DB" "$TOOLS_DIR/cargo/advisory-dbs/advisory-db-*"
     missing=$((missing + 1))
   fi
 
@@ -335,9 +460,9 @@ check_tools() {
       else
         sys_ver="$("$sys_tool" --version </dev/null 2>&1 | head -n 1 || true)"
       fi
-      printf '  [OK]      %-24s %s (%s)\n' "system $sys_tool" "$(command -v "$sys_tool")" "$sys_ver"
+      printf '  [OK]      %-26s %s (%s)\n' "system $sys_tool" "$(command -v "$sys_tool")" "$sys_ver"
     else
-      printf '  [MISSING] %-24s (not in PATH)\n' "system $sys_tool"
+      printf '  [MISSING] %-26s (not in PATH)\n' "system $sys_tool"
       missing=$((missing + 1))
     fi
   done
@@ -349,9 +474,9 @@ check_tools() {
   done
 
   if [[ "$missing" -gt 0 ]]; then
-    die "$missing required tool(s), database(s), or config(s) missing"
+    die "$missing required tool(s), offline database(s), or config(s) missing"
   fi
-  log "All tools, databases, and baseline configs verified."
+  log "All tools, offline databases, and baseline configs verified."
 }
 
 prepare_source_dir() {
@@ -645,8 +770,10 @@ run_area3() {
       --report-path "$dir/gitleaks-history.json" \
       2> "$dir/gitleaks-history.stderr" || true
 
+    local mirror_uri
+    mirror_uri="$(python3 -c 'import pathlib, sys; print(pathlib.Path(sys.argv[1]).resolve().as_uri())' "$mirror")"
     log "Area 3: trufflehog git --bare --no-verification --no-update on $mirror"
-    "$TOOLS_DIR/bin/trufflehog" git "file://$mirror" \
+    "$TOOLS_DIR/bin/trufflehog" git "$mirror_uri" \
       --bare --no-verification --no-update --json \
       > "$dir/trufflehog-history.jsonl" 2> "$dir/trufflehog-history.stderr" || true
   else
@@ -710,7 +837,11 @@ PY
   log "Area 4: Debian Bookworm runtime apt overlay check (ca-certificates, openssl, libssl3)"
   local overlay_dir="$dir/bookworm-overlay"
   mkdir -p "$overlay_dir/etc" "$overlay_dir/var/lib/dpkg"
-  python3 "$HELPER_DIR/bookworm_overlay.py" "$overlay_dir" "$TOOLS_DIR/cache/debian-bookworm" \
+  local bookworm_args=("$overlay_dir" "$TOOLS_DIR/cache/debian-bookworm")
+  if [[ "$REFRESH_DEBIAN_CACHE" -eq 1 ]]; then
+    bookworm_args+=(--refresh)
+  fi
+  python3 "$HELPER_DIR/bookworm_overlay.py" "${bookworm_args[@]}" \
     || warn "Bookworm package index overlay skipped (network/cache unavailable)"
 
   if [[ -f "$overlay_dir/var/lib/dpkg/status" ]]; then
@@ -785,9 +916,11 @@ PY
 # ---------------------------------------------------------------------------
 run_area5() {
   [[ -n "$TARGET_URL" ]] || die "Area 5 requires --target-url <http://127.0.0.1:PORT>"
+  [[ "$TARGET_URL" == http://* ]] || die "Area 5 supports loopback http:// targets only (got: $TARGET_URL)"
   local origin="${ORIGIN_URL:-$TARGET_URL}"
   local dir="$OUT_DIR/area5"
   mkdir -p "$dir/zap"
+  chmod 700 "$dir/zap"
   log "=== Area 5: Running Instance Dynamic Scan ($TARGET_URL, origin=$origin) ==="
 
   log "Area 5 Suite A: Python OpenAPI/Auth/RBAC/Isolation/Upload/Headers/CSRF/CORS verifier"
@@ -799,7 +932,7 @@ run_area5() {
   OC_SCAN_INCLUDE_RATE_LIMIT="$INCLUDE_RATE_LIMIT" \
   python3 "$HELPER_DIR/dynamic_check.py"
 
-  log "Area 5 Suite B: launching headless OWASP ZAP (-silent, -dir, per-run 0600 API key)"
+  log "Area 5 Suite B: launching headless OWASP ZAP (-silent, -dir, 0700 zap-home, umask 077)"
   local zap_jar
   zap_jar="$(find_zap_jar)" || die "OWASP ZAP jar not found under $TOOLS_DIR/zap/"
   [[ -x "$TOOLS_DIR/jre/bin/java" ]] || die "JRE binary not found at $TOOLS_DIR/jre/bin/java"
@@ -828,23 +961,34 @@ PY
   )
 
   mkdir -p "$TOOLS_DIR/zap-home"
-  "$TOOLS_DIR/jre/bin/java" -XX:ActiveProcessorCount=8 -Xmx4g \
-    -jar "$zap_jar" \
-    -daemon \
-    -host 127.0.0.1 \
-    -port "$ZAP_PORT" \
-    -dir "$TOOLS_DIR/zap-home" \
-    -silent \
-    -configfile "$ZAP_API_KEY_FILE" \
-    -config start.checkForUpdates=false \
-    -config start.checkAddonUpdates=false \
-    -config start.installAddonUpdates=false \
-    -config start.installScannerRules=false \
-    -config start.reportReleaseAddons=false \
-    -config start.reportAlphaAddons=false \
-    -config start.reportBetaAddons=false \
-    -config telemetry.enabled=false \
-    > "$dir/zap/zap-stdout.log" 2>&1 &
+  chmod 700 "$TOOLS_DIR/zap-home"
+  chmod -R go-rwx "$TOOLS_DIR/zap-home"
+  ZAP_HOME_USED=1
+  (
+    umask 077
+    : > "$dir/zap/zap-stdout.log"
+  )
+  (
+    umask 077
+    exec "$TOOLS_DIR/jre/bin/java" \
+      "-Djava.util.prefs.userRoot=$TOOLS_DIR/cache/java-prefs" \
+      -XX:ActiveProcessorCount=8 -Xmx4g \
+      -jar "$zap_jar" \
+      -daemon \
+      -host 127.0.0.1 \
+      -port "$ZAP_PORT" \
+      -dir "$TOOLS_DIR/zap-home" \
+      -silent \
+      -configfile "$ZAP_API_KEY_FILE" \
+      -config start.checkForUpdates=false \
+      -config start.checkAddonUpdates=false \
+      -config start.installAddonUpdates=false \
+      -config start.installScannerRules=false \
+      -config start.reportReleaseAddons=false \
+      -config start.reportAlphaAddons=false \
+      -config start.reportBetaAddons=false \
+      -config telemetry.enabled=false
+  ) > "$dir/zap/zap-stdout.log" 2>&1 &
   ZAP_PID="$!"
 
   OC_ZAP_PORT="$ZAP_PORT" \
@@ -857,6 +1001,7 @@ PY
   python3 "$HELPER_DIR/zap_scan.py"
 
   shutdown_zap_if_running
+  cleanup_zap_session_data
   rm -rf "$zap_tmp"
   log "Area 5 complete -> $dir"
 }
@@ -884,21 +1029,31 @@ with open(out_path, "w", encoding="utf-8") as fh:
 PY
   cp "$HELPER_DIR/fuzz/fuzz_targets/"*.rs "$fuzz_dir/fuzz_targets/"
 
-  log "Area 6: sequential cargo +nightly fuzz build"
-  (
-    cd "$fuzz_dir"
+  local fuzz_triple
+  fuzz_triple="$(
     RUSTUP_HOME="$TOOLS_DIR/fuzz-rustup" \
     CARGO_HOME="$TOOLS_DIR/fuzz-cargo" \
     PATH="$TOOLS_DIR/fuzz-cargo/bin:$HOME/.cargo/bin:$PATH" \
-      cargo +nightly fuzz build --fuzz-dir "$fuzz_dir"
+      rustup run nightly rustc -vV | awk '/^host:/ { print $2 }'
+  )"
+  [[ -n "$fuzz_triple" ]] || die "failed to determine nightly rustc host target triple"
+
+  log "Area 6: sequential cargo +nightly --offline fuzz build (target=$fuzz_triple)"
+  (
+    cd "$fuzz_dir"
+    CARGO_NET_OFFLINE=true \
+    RUSTUP_HOME="$TOOLS_DIR/fuzz-rustup" \
+    CARGO_HOME="$TOOLS_DIR/fuzz-cargo" \
+    PATH="$TOOLS_DIR/fuzz-cargo/bin:$HOME/.cargo/bin:$PATH" \
+      cargo +nightly --offline fuzz build --fuzz-dir "$fuzz_dir"
   ) > "$dir/logs/build.log" 2>&1
 
   local targets=(prowler_json uploaded_evidence csv_redaction csv_change_records_public migration_archives)
-  local pids=()
+  FUZZ_PIDS=()
   local t bin
   for t in "${targets[@]}"; do
     mkdir -p "$fuzz_dir/corpus/$t"
-    bin="$fuzz_dir/target/x86_64-unknown-linux-gnu/release/$t"
+    bin="$fuzz_dir/target/$fuzz_triple/release/$t"
     [[ -x "$bin" ]] || die "expected compiled fuzz binary missing: $bin"
     log "Area 6: launching $t (${FUZZ_SECONDS}s, max_len=65536, rss=2048 MiB)"
     "$bin" \
@@ -910,13 +1065,14 @@ PY
       -timeout=10 \
       -print_final_stats=1 \
       > "$dir/logs/${t}.log" 2>&1 &
-    pids+=("$!")
+    FUZZ_PIDS+=("$!")
   done
 
   local pid
-  for pid in "${pids[@]}"; do
+  for pid in "${FUZZ_PIDS[@]}"; do
     wait "$pid" || true
   done
+  FUZZ_PIDS=()
 
   # Always reclaim 10+ GiB fuzz target artifacts immediately after writing logs.
   rm -rf "$fuzz_dir/target"
@@ -924,6 +1080,7 @@ PY
 }
 
 main() {
+  normalize_path_options
   setup_isolated_env
 
   if [[ "$CHECK_TOOLS_ONLY" -eq 1 ]]; then
