@@ -6,7 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import type { FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { formatDateTime } from "../ui/format";
-import { Actions, ContentStack, FormRow, InlineRow } from "../ui/layout";
+import { Actions, ContentStack, FormRow, InlineRow, PageFailure } from "../ui/layout";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { EligibleFailureCandidate, RunsFetchErrorKind } from "./types";
@@ -23,10 +23,15 @@ export interface OverviewAssignPanelProps {
   runsComplete: boolean;
   runsNextBefore: string | null;
   runsError: RunsFetchErrorKind;
+  /** Announce scheduled-run refresh failures as an alert when no parent banner already does. */
+  announceRunsError?: boolean;
+  /** Hide the panel's runs refresh failure banner when a parent failure banner is already shown. */
+  suppressRunsError?: boolean;
   busyAction?: "assign" | "verify";
   onSelectFailureKey: (value: string) => void;
   onSelectOwner: (value: string) => void;
   onRefreshRuns: () => void;
+  onRetryRuns?: () => void;
   onLoadOlderRuns: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onAuthFailure: (error?: ApiError) => void;
@@ -44,14 +49,18 @@ export function OverviewAssignPanel({
   runsComplete,
   runsNextBefore,
   runsError,
+  announceRunsError = false,
+  suppressRunsError = false,
   busyAction,
   onSelectFailureKey,
   onSelectOwner,
   onRefreshRuns,
+  onRetryRuns,
   onLoadOlderRuns,
   onSubmit,
   onAuthFailure,
 }: OverviewAssignPanelProps) {
+  const retryDisabled = busyAction !== undefined || loadingRuns || loadingOlderRuns || reloading;
   return (
     <ContentStack>
       <Heading level={3}>Assign remediation owner</Heading>
@@ -59,14 +68,27 @@ export function OverviewAssignPanel({
         <RegionSkeleton label="Loading failed scheduled runs" rows={2} />
       ) : (
         <>
-          {runsError !== null && assignableFailures.length > 0 && (
-            <Banner
-              status="warning"
-              title="Scheduled run list not refreshed"
-              description="Latest scheduled GitHub runs could not be confirmed; showing previously loaded runs."
+          {runsError !== null && assignableFailures.length > 0 && !suppressRunsError && (
+            <PageFailure
+              kind="refresh"
+              announcement={announceRunsError ? "alert" : "status"}
+              title={runsError === "timeout" ? "Scheduled run lookup timed out" : "Scheduled run list not refreshed"}
+              description={
+                runsError === "timeout"
+                  ? "Latest scheduled GitHub runs timed out; showing previously loaded runs."
+                  : "Latest scheduled GitHub runs could not be confirmed; showing previously loaded runs."
+              }
+              action={(
+                <Button
+                  label="Retry"
+                  variant="secondary"
+                  isDisabled={retryDisabled}
+                  onClick={onRetryRuns ?? onRefreshRuns}
+                />
+              )}
             />
           )}
-          {!runsComplete && (
+          {!runsComplete && runsError === null && (
             <Banner
               status="warning"
               title="Scheduled run scan incomplete"

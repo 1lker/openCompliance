@@ -397,9 +397,8 @@ export default function InternalAuditsSection({
       </FilterBar>
 
       {list.status === "unavailable" ? (
-        <Banner
-          status="warning"
-          role="alert"
+        <PageFailure
+          kind="denied"
           title="Internal audits are not available in this workspace"
         />
       ) : (

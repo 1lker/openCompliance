@@ -113,7 +113,7 @@ function ManagementReviewHistory({
   return (
     <Region title="Revision history" meta={`${revisionCount}`}>
       {revisions.status === "unavailable" ? (
-        <Banner status="warning" role="alert" title="Revision history is not available" />
+        <PageFailure kind="denied" title="Revision history is not available" />
       ) : (
         <ContentStack>
           {revisions.status === "error" && (

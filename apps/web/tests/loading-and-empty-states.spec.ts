@@ -216,44 +216,212 @@ function walk(node: ts.Node, visit: (node: ts.Node) => void): void {
   ts.forEachChild(node, (child) => walk(child, visit));
 }
 
-const ALLOWED_ACTION_SPINNERS: ReadonlySet<string> = new Set([
-  // Busy-action click indicator inside ListItem endContent (DESIGN.md §4.5), not a page/region load spinner.
-  "src/example-roles/ExampleRoleChooser.tsx",
-]);
-
-const LOAD_FAILURE_COPY_RE = /could not (?:be )?(?:load(?:ed)?|refresh(?:ed)?|listed)|failed to load|load failed/i;
-const NON_LOAD_COPY_RE = /export failed|could not (?:export|download|generate|run)/i;
-
-// Remaining screen files not yet migrated to PageFailure (tracked under IAN-611).
-// Every entry must still match a load-failure Banner so migrated files are pruned here.
-const BUSY_BANNER_ALLOWLIST: ReadonlySet<string> = new Set([
-  "src/App.tsx",
-  "src/GitHubConnection.tsx",
-  "src/applicability-statements/ApplicabilityStatements.tsx",
-  "src/applicability-statements/StatementDetail.tsx",
-  "src/applicability-statements/StatementPeek.tsx",
-  "src/audit-engagements/EngagementDetailSheet.tsx",
-  "src/controls/ControlPeek.tsx",
-  "src/framework-packs/FrameworkPacks.tsx",
-  "src/iso27001-isms/Iso27001IsmsWorkspace.tsx",
-  "src/my-work/MyWork.tsx",
-  "src/remediation/RemediationTaskDrawer.tsx",
-  "src/risk-register/RiskRecordPage.tsx",
-  "src/routes/WorkspaceRouteOutlet.tsx",
-  "src/audit-engagements/EngagementPeek.tsx",
-  "src/routes/router.tsx",
-]);
-
-// Verified non-load action-Retry / focus-receipt Banners whose dynamic title or heading ref cannot match the static regex.
-const NON_LOAD_RETRY_BANNER_EXCEPTIONS: Readonly<Record<string, number>> = {
-  "src/applicability-statements/StatementExportAction.tsx": 1,
-  "src/check-drafts/FollowUpDraft.tsx": 1,
-  "src/risk-register/RiskRegister.tsx": 1,
+type GuardException = {
+  count: number;
+  reason: string;
 };
 
-function staticStringValue(expr: ts.Expression): string | null {
+type ComponentRefs = {
+  names: Set<string>;
+  namespaces: Set<string>;
+};
+
+const ALLOWED_ACTION_SPINNERS: Readonly<Record<string, GuardException>> = {
+  "src/example-roles/ExampleRoleChooser.tsx": {
+    count: 1,
+    reason: "Busy-action click indicator inside ListItem endContent (DESIGN.md §4.5), not a page or region load.",
+  },
+};
+
+// Remaining screen files not yet migrated to PageFailure (tracked under IAN-611).
+// Exact per-file counts are pinned so adding a Banner fails immediately and migrated files must be pruned.
+const BUSY_BANNER_ALLOWLIST: Readonly<Record<string, number>> = {
+  "src/App.tsx": 4,
+  "src/GitHubConnection.tsx": 2,
+  "src/applicability-statements/ApplicabilityStatements.tsx": 1,
+  "src/applicability-statements/StatementDetail.tsx": 2,
+  "src/applicability-statements/StatementPeek.tsx": 2,
+  "src/audit-engagements/EngagementDetailSheet.tsx": 5,
+  "src/audit-engagements/EngagementPeek.tsx": 1,
+  "src/controls/ControlPeek.tsx": 2,
+  "src/framework-packs/FrameworkPacks.tsx": 2,
+  "src/iso27001-isms/Iso27001IsmsWorkspace.tsx": 3,
+  "src/my-work/MyWork.tsx": 6,
+  "src/remediation/RemediationTaskDrawer.tsx": 2,
+  "src/risk-register/RiskRecordPage.tsx": 1,
+  "src/routes/WorkspaceRouteOutlet.tsx": 2,
+  "src/routes/router.tsx": 1,
+};
+
+// Verified non-load error/warning Banners outside src/ui: every file outside PageFailure and BUSY_BANNER_ALLOWLIST
+// must be pinned here by exact count with a one-line reason.
+const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
+  "src/EvidenceAccess.tsx": { count: 1, reason: "Sign-in form submission error and rate-limit throttle notice." },
+  "src/GitHubSchedule.tsx": { count: 2, reason: "Connector setup prerequisite and changed-installation warnings." },
+  "src/GitHubWindow.tsx": { count: 1, reason: "Manual window collection action error." },
+  "src/WorkspaceSignIn.tsx": { count: 1, reason: "Session-ended sign-in notice." },
+  "src/access-ended/AccessEndedBanner.tsx": { count: 2, reason: "Audit engagement access-ended notices." },
+  "src/activity/ActivityExportDialog.tsx": { count: 1, reason: "Activity export action failure with export retry." },
+  "src/api-tokens/ApiTokenValueDialog.tsx": { count: 1, reason: "One-time API token display warning (DESIGN.md pattern 12)." },
+  "src/applicability-statements/StatementExportAction.tsx": { count: 1, reason: "Statement export action failure with export retry." },
+  "src/audit-engagements/AddEvidenceDrawer.tsx": { count: 1, reason: "Bulk evidence selection refusal summary warning." },
+  "src/audit-engagements/CreateEngagementForm.tsx": { count: 1, reason: "Engagement creation evidence refusal summary warning." },
+  "src/audit-engagements/CreateEngagementWindow.tsx": { count: 2, reason: "Pinned window date-range and sample validation warnings." },
+  "src/audit-engagements/EngagementEvidencePicker.tsx": { count: 1, reason: "Manual evidence selection validation error." },
+  "src/audit-engagements/EngagementGitHubWindow.tsx": { count: 2, reason: "Optimistic-concurrency conflict warning and attach action error." },
+  "src/audit-engagements/FollowUpThreadPanel.tsx": { count: 2, reason: "Follow-up reply and resolve mutation errors." },
+  "src/audit-engagements/GitHubWindowPicker.tsx": { count: 2, reason: "Window date-range warning and sample validation error." },
+  "src/audit-engagements/PinnedEvidencePanel.tsx": { count: 1, reason: "Redacted derivative requirement warning." },
+  "src/audit-engagements/PolicyRosterInspectDrawer.tsx": { count: 1, reason: "Policy roster export action error." },
+  "src/auditor-review/AuditorReview.tsx": { count: 2, reason: "Review optimistic-concurrency conflict warning and save error." },
+  "src/auditor-review/DispositionSection.tsx": { count: 1, reason: "Evidence revision changed since prior disposition warning." },
+  "src/aws-connection/AwsConnection.tsx": { count: 4, reason: "Connector disconnected, verify/run failure, missing permission, and unread-region notices." },
+  "src/azure-connection/AzureConnection.tsx": { count: 2, reason: "Connector verify failure and disconnected notices." },
+  "src/azure-devops-connection/AzureDevOpsSections.tsx": { count: 3, reason: "Connector disconnected, run failure, and undecided-repository notices." },
+  "src/bamboohr-connection/BambooHRNotice.tsx": { count: 11, reason: "Date-range validation error and connector health, scope, credential, and roster notices." },
+  "src/bitbucket-connection/BitbucketConnection.tsx": { count: 4, reason: "Connector disconnected, run failure, undecided-repository, and public-demo notices." },
+  "src/change-records/ChangeApprovalDialogs.tsx": { count: 3, reason: "Change submit action error and self-approval / post-hoc approval policy warnings." },
+  "src/change-records/ChangeCsvImportDrawer.tsx": { count: 2, reason: "CSV import row-validation and all-duplicate preview warnings." },
+  "src/change-records/ChangeImplementationDrawer.tsx": { count: 1, reason: "Implementing-before-approval workflow warning." },
+  "src/check-drafts/FollowUpDraft.tsx": { count: 1, reason: "Draft generation action failure with regenerate retry." },
+  "src/check-exceptions/ExceptionGovernance.tsx": { count: 1, reason: "Evidence/proposal optimistic-concurrency conflict warning." },
+  "src/cloudflare-connection/CloudflareConnection.tsx": { count: 3, reason: "Connector disconnected, run failure, and missing-permission notices." },
+  "src/connector-return/ConnectorRefusedBanner.tsx": { count: 1, reason: "Connector OAuth return role-refusal notice." },
+  "src/connectors/CollectionNotice.tsx": { count: 2, reason: "Connector disconnected and unselected-repository collection warnings." },
+  "src/connectors/ConnectorInventory.tsx": { count: 1, reason: "Inventory selection save action error." },
+  "src/controls/ControlDefinitionForm.tsx": { count: 1, reason: "Control optimistic-concurrency conflict error." },
+  "src/controls/ControlEvidence.tsx": { count: 2, reason: "Check-changed and control-revision conflict warnings." },
+  "src/controls/ControlEvidenceRequests.tsx": { count: 1, reason: "Control revision conflict warning." },
+  "src/controls/ControlEvidenceSubmission.tsx": { count: 1, reason: "Existing-evidence submission validation error." },
+  "src/controls/ControlFrameworkReferences.tsx": { count: 1, reason: "Control revision conflict warning." },
+  "src/controls/ControlManualEvidence.tsx": { count: 1, reason: "Control revision conflict warning." },
+  "src/controls/ControlProwlerEvidence.tsx": { count: 1, reason: "Control revision conflict warning." },
+  "src/controls/EvidenceRequestForm.tsx": { count: 1, reason: "Control revision conflict error with reload control." },
+  "src/controls/FocusedControl.tsx": { count: 1, reason: "Control revision changed informational warning." },
+  "src/controls/RequestSubmissionDrawer.tsx": { count: 1, reason: "Request no longer waiting for submission warning." },
+  "src/crowdstrike-falcon-connection/CrowdStrikeFalconNotice.tsx": { count: 11, reason: "Connector disconnected, run failure, scope, credential, roster, and parameter notices." },
+  "src/data-subject-requests/DsrActionDialogs.tsx": { count: 2, reason: "Paused clock and open remediation tasks workflow warnings." },
+  "src/data-subject-requests/DsrDetailRetentionSection.tsx": { count: 1, reason: "Legal-hold retention basis warning." },
+  "src/data-subject-requests/DsrExportDialog.tsx": { count: 1, reason: "DSR export action failure with export retry." },
+  "src/datadog-connection/DatadogNotice.tsx": { count: 10, reason: "Connector disconnected, run failure, permission, credential, plan, and parameter notices." },
+  "src/deel-connection/DeelNotice.tsx": { count: 11, reason: "Date-range validation error and connector health, scope, credential, and roster notices." },
+  "src/digitalocean-connection/DigitalOceanConnection.tsx": { count: 5, reason: "Connector disconnected, account mismatch, verify/run failure, and missing-scope notices." },
+  "src/email-domains/EmailDomains.tsx": { count: 2, reason: "Run action error and partial DNS lookup warning." },
+  "src/email-domains/ResultDrawer.tsx": { count: 1, reason: "Insufficient-evidence lookup interpretation warning." },
+  "src/entra-connection/EntraNotice.tsx": { count: 4, reason: "Connector disconnected, run/scope diagnostics, and admin-roster difference notices." },
+  "src/evidence-register/EvidenceRegister.tsx": { count: 1, reason: "Bulk action skipped-items summary warning." },
+  "src/example-roles/ExampleRoleNotice.tsx": { count: 1, reason: "Example role switch action error." },
+  "src/external-findings/FindingRemediationSection.tsx": { count: 1, reason: "Remediation action mutation error." },
+  "src/framework-packs/ImportPackDrawer.tsx": { count: 1, reason: "Framework pack import validation problems error." },
+  "src/github-connection/ConnectionVerification.tsx": { count: 1, reason: "Live GitHub connection verify action warning." },
+  "src/github-connection/CreateGitHubApp.tsx": { count: 2, reason: "One-time private key warning and GitHub App return action error." },
+  "src/github-connection/RecordedGitHubCoverage.tsx": { count: 1, reason: "Home section scope-withdrawal unavailable notice." },
+  "src/github-connection/SettingsTests.tsx": { count: 1, reason: "Missing GitHub App permissions notice." },
+  "src/gitlab-connection/GitLabConnection.tsx": { count: 6, reason: "Connector disconnected, run failure, token expiry/revocation, undecided projects, and unset labels notices." },
+  "src/google-cloud/GoogleCloudConnection.tsx": { count: 3, reason: "Connector credential, missing-permission, and partial-run notices." },
+  "src/google-workspace/GoogleDirectoryRunSection.tsx": { count: 1, reason: "Directory run export action error." },
+  "src/google-workspace/GoogleWorkspaceConnector.tsx": { count: 2, reason: "Connector revoked access and missing-scope notices." },
+  "src/handoff-package/HandoffExportPanel.tsx": { count: 1, reason: "Handoff export action error." },
+  "src/heroku-connection/HerokuConnection.tsx": { count: 4, reason: "Connector disconnected, verify/run failure, and partial-read notices." },
+  "src/incidents/forms/BreachAssessmentDrawer.tsx": { count: 1, reason: "GDPR 72-hour breach notification deadline warning." },
+  "src/incidents/forms/CloseIncidentDrawer.tsx": { count: 1, reason: "Missing breach assessment closure prerequisite warning." },
+  "src/incidents/forms/LinkedRecordsField.tsx": { count: 1, reason: "Form field validation error." },
+  "src/internal-audits/InternalAuditDrawers.tsx": { count: 1, reason: "Auditor independence conflict acknowledgement warning." },
+  "src/internal-audits/InternalAuditRecord.tsx": { count: 1, reason: "Acknowledged auditor independence warning." },
+  "src/internal-audits/InternalAuditsSection.tsx": { count: 1, reason: "Acknowledged auditor independence warning in peek." },
+  "src/internal-audits/ManagementReviewDrawers.tsx": { count: 2, reason: "Attendee and decision selection limit validation errors." },
+  "src/internal-audits/ManagementReviewRecord.tsx": { count: 1, reason: "Mark-complete action validation/mutation error." },
+  "src/internal-audits/NonconformityDrawers.tsx": { count: 1, reason: "Independent effectiveness reviewer policy warning." },
+  "src/intune-connection/IntuneNotice.tsx": { count: 6, reason: "Connector disconnected, run failure, permission, parameter, policy, and partial-run notices." },
+  "src/iso27001-isms/ObjectiveDrawer.tsx": { count: 1, reason: "Objective optimistic-concurrency conflict error." },
+  "src/iso27001-isms/RiskMethodDrawer.tsx": { count: 1, reason: "Risk method optimistic-concurrency conflict error." },
+  "src/iso27001-isms/RiskSnapshotDrawer.tsx": { count: 1, reason: "Missing snapshot 404 closeable error notice." },
+  "src/iso27001-isms/SoaApproveDialog.tsx": { count: 2, reason: "Draft conflict error and missing exclusion justification warning." },
+  "src/iso27001-isms/SoaEntryDrawer.tsx": { count: 2, reason: "Draft conflict error and suggested-exclusion confirmation warning." },
+  "src/jamf-pro-connection/JamfProNotice.tsx": { count: 5, reason: "Connector disconnected, run failure, privilege, credential, and parameter notices." },
+  "src/jira-connection/JiraNotice.tsx": { count: 15, reason: "Connector disconnected, run failure, scope, credential, plan, and test-settings notices." },
+  "src/jumpcloud-connection/JumpcloudConnection.tsx": { count: 9, reason: "Connector disconnected, run failure, API key, scope, plan, and parameter notices." },
+  "src/kandji-connection/KandjiNotice.tsx": { count: 5, reason: "Connector disconnected, run failure, permission, credential, and parameter notices." },
+  "src/knowbe4-connection/KnowBe4Notice.tsx": { count: 15, reason: "Connector disconnected, run failure, scope, credential, plan, roster, and parameter notices." },
+  "src/linear-connection/LinearNotice.tsx": { count: 15, reason: "Connector disconnected, run failure, scope, credential, team-access, and workflow-state notices." },
+  "src/members/OneTimeCodeDialog.tsx": { count: 1, reason: "One-time sign-in code display warning (DESIGN.md pattern 12)." },
+  "src/microsoft-defender-endpoint-connection/MicrosoftDefenderEndpointNotice.tsx": { count: 16, reason: "Connector disconnected, run failure, token, throttling, roster, companion-check, and parameter notices." },
+  "src/migrations/MigrationReportView.tsx": { count: 1, reason: "Migration report export action failure with export retry." },
+  "src/mongodb-atlas-connection/MongoDbAtlasConnection.tsx": { count: 4, reason: "Connector disconnected, verify/run failure, and partial-scope notices." },
+  "src/netlify-connection/NetlifyConnection.tsx": { count: 4, reason: "Connector disconnected, run failure, permission, and non-read-only token notices." },
+  "src/okta-connection/OktaConnection.tsx": { count: 4, reason: "Connector disconnected, run failure, missing-scope, and admin-roster difference notices." },
+  "src/onepassword-connection/OnePasswordNotice.tsx": { count: 13, reason: "Connector disconnected, run failure, credential, SCIM, scope, roster, and parameter notices." },
+  "src/overdue-evidence/OverdueEvidenceRequests.tsx": { count: 1, reason: "Home section scope-withdrawal unavailable notice." },
+  "src/pagerduty-connection/PagerDutyNotice.tsx": { count: 9, reason: "Connector disconnected, run failure, credential, scope, throttling, pagination, and plan notices." },
+  "src/policies/PlaceholderRefusal.tsx": { count: 1, reason: "Unfilled policy draft placeholders submission refusal." },
+  "src/policies/PolicyControls.tsx": { count: 1, reason: "Policy-control link mutation action error." },
+  "src/policies/PolicyRecord.tsx": { count: 1, reason: "Policy action mutation error." },
+  "src/policies/PolicyRecordPage.tsx": { count: 1, reason: "Policy revision optimistic-concurrency conflict warning." },
+  "src/policies/PolicyTimeline.tsx": { count: 1, reason: "Timeline date-range filter validation warning." },
+  "src/policy-acknowledgements/AssignedPolicies.tsx": { count: 1, reason: "Policy acknowledgement submit action error." },
+  "src/policy-acknowledgements/PolicyAcknowledgements.tsx": { count: 1, reason: "Periodic acknowledgement renewal-due notice." },
+  "src/processing-activities/DpiaRecordDrawer.tsx": { count: 1, reason: "Independent DPIA approver requirement warning." },
+  "src/processing-activities/DpiaScreeningDrawer.tsx": { count: 1, reason: "Independent DPIA screening approver warning." },
+  "src/processing-activities/ProcessingActivityRecordPage.tsx": { count: 1, reason: "DPIA screening re-evaluation needed warning." },
+  "src/program-scope/ControlScopeAssignments.tsx": { count: 1, reason: "Control revision conflict warning." },
+  "src/program-scope/ScopeAssignmentForm.tsx": { count: 1, reason: "Scope assignment mutation action error." },
+  "src/prowler-scans/ProwlerImportDrawer.tsx": { count: 1, reason: "Expected AWS account setting prerequisite warning." },
+  "src/prowler-scans/ProwlerSourceRegion.tsx": { count: 1, reason: "Original report download action failure with download retry." },
+  "src/remediation/EvidenceRemediationWorkflow.tsx": { count: 2, reason: "Older remediation pages and older scheduled runs scan-incomplete notices." },
+  "src/remediation/OverviewAssignPanel.tsx": { count: 1, reason: "Older scheduled runs scan-incomplete notice." },
+  "src/remediation/RemediationOwnerPanel.tsx": { count: 1, reason: "Owner assignment dialog mutation error." },
+  "src/remediation/RemediationProofPanel.tsx": { count: 1, reason: "Older scheduled runs scan-incomplete notice." },
+  "src/render-connection/RenderConnection.tsx": { count: 5, reason: "Connector disconnected, verify/run failure, missing-scope, and key-file notices." },
+  "src/rippling-connection/RipplingConnection.tsx": { count: 5, reason: "Connector disconnected, run failure, missing-scope, parameter, and partial-roster notices." },
+  "src/risk-register/AcceptanceDecisionForm.tsx": { count: 1, reason: "Risk optimistic-concurrency conflict warning." },
+  "src/risk-register/AcceptanceProposalForm.tsx": { count: 1, reason: "Risk optimistic-concurrency conflict warning." },
+  "src/risk-register/RiskForm.tsx": { count: 1, reason: "Risk revision optimistic-concurrency conflict warning." },
+  "src/risk-register/RiskRegister.tsx": { count: 1, reason: "Saved-revision focus-target receipt banner with heading ref." },
+  "src/risk-register/TreatmentControls.tsx": { count: 1, reason: "Risk revision optimistic-concurrency conflict warning." },
+  "src/risk-register/TreatmentItemsSection.tsx": { count: 1, reason: "Treatment item optimistic-concurrency conflict warning." },
+  "src/scoped-control-evidence/ScopedControlEvidence.tsx": { count: 2, reason: "Home section scope-withdrawal unavailable notices." },
+  "src/slack-connection/SlackConnection.tsx": { count: 2, reason: "Enterprise reconnect and missing-scope connector notices." },
+  "src/starter-controls/ControlListImport.tsx": { count: 1, reason: "Starter control list import validation problems error." },
+  "src/supabase-connection/SupabaseConnection.tsx": { count: 3, reason: "Connector disconnected, run failure, and missing-permission notices." },
+  "src/vercel-connection/VercelConnection.tsx": { count: 4, reason: "Connector disconnected, run failure, revoked token, and missing-permission notices." },
+  "src/vulnerabilities/VulnerabilityClosureDrawers.tsx": { count: 3, reason: "Late-closure and dual-control approval policy warnings." },
+  "src/vulnerabilities/VulnerabilityImportDrawer.tsx": { count: 1, reason: "Complete-scan auto-closure preview warning." },
+  "src/vulnerabilities/VulnerabilityPeek.tsx": { count: 1, reason: "Expired risk acceptance warning." },
+  "src/vulnerabilities/VulnerabilityRecordPage.tsx": { count: 1, reason: "Expired risk acceptance warning." },
+};
+
+function collectLocalBindings(ast: ts.SourceFile): Map<string, ts.Node[]> {
+  const bindings = new Map<string, ts.Node[]>();
+  const add = (name: string, target: ts.Node) => {
+    const existing = bindings.get(name);
+    if (existing) existing.push(target);
+    else bindings.set(name, [target]);
+  };
+  walk(ast, (node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      add(node.name.text, node.initializer);
+    } else if (ts.isFunctionDeclaration(node) && node.name && node.body) {
+      add(node.name.text, node.body);
+    }
+  });
+  return bindings;
+}
+
+function resolveStaticString(
+  expr: ts.Expression,
+  bindings: Map<string, ts.Node[]>,
+  visited = new Set<string>(),
+): string | null {
   const inner = unwrapExpr(expr);
   if (ts.isStringLiteral(inner) || ts.isNoSubstitutionTemplateLiteral(inner)) return inner.text;
+  if (ts.isIdentifier(inner) && !visited.has(inner.text)) {
+    const targets = bindings.get(inner.text);
+    if (targets && targets.length === 1 && ts.isExpression(targets[0]!)) {
+      const nextVisited = new Set(visited);
+      nextVisited.add(inner.text);
+      return resolveStaticString(targets[0]!, bindings, nextVisited);
+    }
+  }
   return null;
 }
 
@@ -261,7 +429,7 @@ function importedCoreComponent(
   ast: ts.SourceFile,
   exportedName: string,
   subpath: string,
-): { names: Set<string>; namespaces: Set<string> } {
+): ComponentRefs {
   const names = new Set<string>([exportedName]);
   const namespaces = new Set<string>();
   walk(ast, (node) => {
@@ -290,7 +458,7 @@ function importedCoreComponent(
 function matchesComponentTag(
   tagName: ts.JsxTagNameExpression,
   exportedName: string,
-  refs: { names: Set<string>; namespaces: Set<string> },
+  refs: ComponentRefs,
 ): boolean {
   if (ts.isIdentifier(tagName)) return refs.names.has(tagName.text);
   if (ts.isPropertyAccessExpression(tagName) && ts.isIdentifier(tagName.expression)) {
@@ -309,30 +477,175 @@ function findJsxAttribute(
   );
 }
 
-function hasStaticRetryLabel(node: ts.JsxOpeningElement | ts.JsxSelfClosingElement): boolean {
+function isStaticInfoBanner(
+  node: ts.JsxOpeningElement | ts.JsxSelfClosingElement,
+  bindings: Map<string, ts.Node[]>,
+): boolean {
+  let statusValue: string | null = null;
+  for (const prop of node.attributes.properties) {
+    if (ts.isJsxSpreadAttribute(prop)) {
+      statusValue = null;
+      continue;
+    }
+    if (!ts.isIdentifier(prop.name) || prop.name.text !== "status") continue;
+    if (!prop.initializer) {
+      statusValue = null;
+    } else if (ts.isStringLiteral(prop.initializer)) {
+      statusValue = prop.initializer.text;
+    } else if (ts.isJsxExpression(prop.initializer) && prop.initializer.expression) {
+      statusValue = resolveStaticString(prop.initializer.expression, bindings);
+    } else {
+      statusValue = null;
+    }
+  }
+  return statusValue === "info";
+}
+
+function hasStaticRetryLabel(
+  node: ts.JsxOpeningElement | ts.JsxSelfClosingElement,
+  bindings: Map<string, ts.Node[]>,
+): boolean {
   const labelAttr = findJsxAttribute(node, "label");
-  if (!labelAttr?.initializer) return false;
-  if (ts.isStringLiteral(labelAttr.initializer)) return labelAttr.initializer.text === "Retry";
-  if (ts.isJsxExpression(labelAttr.initializer) && labelAttr.initializer.expression) {
-    return staticStringValue(labelAttr.initializer.expression) === "Retry";
+  if (labelAttr?.initializer) {
+    if (ts.isStringLiteral(labelAttr.initializer)) return /^retry$/i.test(labelAttr.initializer.text.trim());
+    if (ts.isJsxExpression(labelAttr.initializer) && labelAttr.initializer.expression) {
+      const resolved = resolveStaticString(labelAttr.initializer.expression, bindings);
+      if (resolved !== null && /^retry$/i.test(resolved.trim())) return true;
+    }
+  }
+  if (ts.isJsxOpeningElement(node) && ts.isJsxElement(node.parent)) {
+    for (const child of node.parent.children) {
+      if (ts.isJsxText(child) && /^retry$/i.test(child.text.trim())) return true;
+      if (ts.isJsxExpression(child) && child.expression) {
+        const resolved = resolveStaticString(child.expression, bindings);
+        if (resolved !== null && /^retry$/i.test(resolved.trim())) return true;
+      }
+    }
   }
   return false;
 }
 
-function endContentHasRetryButton(
+function analyzeEndContent(
   attr: ts.JsxAttribute | undefined,
-  buttonRefs: { names: Set<string>; namespaces: Set<string> },
-): boolean {
-  if (!attr?.initializer) return false;
-  let found = false;
-  walk(attr.initializer, (child) => {
-    if (found) return;
-    if (!ts.isJsxOpeningElement(child) && !ts.isJsxSelfClosingElement(child)) return;
-    if (matchesComponentTag(child.tagName, "Button", buttonRefs) && hasStaticRetryLabel(child)) {
-      found = true;
+  bindings: Map<string, ts.Node[]>,
+  buttonRefs: ComponentRefs,
+): { hasRetry: boolean; hasUnresolvedDynamic: boolean } {
+  if (!attr?.initializer) return { hasRetry: false, hasUnresolvedDynamic: false };
+  let hasRetry = false;
+  let hasUnresolvedDynamic = false;
+
+  const inspectJsxChild = (child: ts.JsxChild, visited: Set<string>): void => {
+    if (ts.isJsxElement(child) || ts.isJsxSelfClosingElement(child) || ts.isJsxFragment(child)) {
+      inspectExpr(child, visited);
+    } else if (ts.isJsxExpression(child) && child.expression) {
+      inspectExpr(child.expression, visited);
     }
-  });
-  return found;
+  };
+
+  const inspectBlock = (body: ts.Block, visited: Set<string>): void => {
+    walk(body, (inner) => {
+      if (ts.isReturnStatement(inner) && inner.expression) {
+        inspectExpr(inner.expression, visited);
+      }
+    });
+  };
+
+  const inspectExpr = (expr: ts.Expression, visited: Set<string>): void => {
+    const inner = unwrapExpr(expr);
+    if (
+      inner.kind === ts.SyntaxKind.NullKeyword
+      || inner.kind === ts.SyntaxKind.FalseKeyword
+      || inner.kind === ts.SyntaxKind.TrueKeyword
+      || ts.isStringLiteralLike(inner)
+      || ts.isNumericLiteral(inner)
+    ) {
+      return;
+    }
+    if (ts.isJsxSelfClosingElement(inner)) {
+      if (matchesComponentTag(inner.tagName, "Button", buttonRefs) && hasStaticRetryLabel(inner, bindings)) {
+        hasRetry = true;
+      }
+      return;
+    }
+    if (ts.isJsxElement(inner)) {
+      if (
+        matchesComponentTag(inner.openingElement.tagName, "Button", buttonRefs)
+        && hasStaticRetryLabel(inner.openingElement, bindings)
+      ) {
+        hasRetry = true;
+      }
+      for (const child of inner.children) inspectJsxChild(child, visited);
+      return;
+    }
+    if (ts.isJsxFragment(inner)) {
+      for (const child of inner.children) inspectJsxChild(child, visited);
+      return;
+    }
+    if (ts.isConditionalExpression(inner)) {
+      inspectExpr(inner.whenTrue, visited);
+      inspectExpr(inner.whenFalse, visited);
+      return;
+    }
+    if (ts.isBinaryExpression(inner)) {
+      const op = inner.operatorToken.kind;
+      if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+        inspectExpr(inner.right, visited);
+        return;
+      }
+      if (op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken) {
+        inspectExpr(inner.left, visited);
+        inspectExpr(inner.right, visited);
+        return;
+      }
+    }
+    if (ts.isArrayLiteralExpression(inner)) {
+      for (const elem of inner.elements) {
+        if (ts.isSpreadElement(elem)) inspectExpr(elem.expression, visited);
+        else inspectExpr(elem, visited);
+      }
+      return;
+    }
+    if (ts.isIdentifier(inner)) {
+      if (inner.text === "undefined") return;
+      if (visited.has(inner.text)) return;
+      const targets = bindings.get(inner.text);
+      if (!targets || targets.length === 0) {
+        hasUnresolvedDynamic = true;
+        return;
+      }
+      const nextVisited = new Set(visited);
+      nextVisited.add(inner.text);
+      for (const target of targets) {
+        if (ts.isExpression(target)) inspectExpr(target, nextVisited);
+        else if (ts.isBlock(target)) inspectBlock(target, nextVisited);
+      }
+      return;
+    }
+    if (ts.isCallExpression(inner) && ts.isIdentifier(inner.expression) && !visited.has(inner.expression.text)) {
+      const targets = bindings.get(inner.expression.text);
+      if (targets && targets.length > 0) {
+        const nextVisited = new Set(visited);
+        nextVisited.add(inner.expression.text);
+        for (const target of targets) {
+          if (ts.isBlock(target)) {
+            inspectBlock(target, nextVisited);
+          } else if (ts.isArrowFunction(target) || ts.isFunctionExpression(target)) {
+            if (ts.isBlock(target.body)) inspectBlock(target.body, nextVisited);
+            else inspectExpr(target.body, nextVisited);
+          } else {
+            hasUnresolvedDynamic = true;
+          }
+        }
+        return;
+      }
+    }
+    hasUnresolvedDynamic = true;
+  };
+
+  if (ts.isJsxExpression(attr.initializer) && attr.initializer.expression) {
+    inspectExpr(attr.initializer.expression, new Set());
+  }
+  return { hasRetry, hasUnresolvedDynamic };
 }
 
 function spinnerViolations(rel: string, text: string): string[] {
@@ -352,20 +665,100 @@ function loadFailureBannerViolations(rel: string, text: string): string[] {
   const ast = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const bannerRefs = importedCoreComponent(ast, "Banner", "@astryxdesign/core/Banner");
   const buttonRefs = importedCoreComponent(ast, "Button", "@astryxdesign/core/Button");
+  const bindings = collectLocalBindings(ast);
   const violations: string[] = [];
   walk(ast, (node) => {
     if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return;
     if (!matchesComponentTag(node.tagName, "Banner", bannerRefs)) return;
-    const titleAttr = findJsxAttribute(node, "title");
-    const descriptionAttr = findJsxAttribute(node, "description");
-    const combinedCopy = `${titleAttr?.getText(ast) ?? ""} ${descriptionAttr?.getText(ast) ?? ""}`;
-    const hasRetry = endContentHasRetryButton(findJsxAttribute(node, "endContent"), buttonRefs);
-    if (!NON_LOAD_COPY_RE.test(combinedCopy) && (LOAD_FAILURE_COPY_RE.test(combinedCopy) || hasRetry)) {
-      const line = ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1;
-      violations.push(`${rel}:${line}: load-failure Banner should use PageFailure`);
+    const line = ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1;
+    const staticInfo = isStaticInfoBanner(node, bindings);
+    const endContent = analyzeEndContent(findJsxAttribute(node, "endContent"), bindings, buttonRefs);
+    if (endContent.hasRetry) {
+      violations.push(`${rel}:${line}: Banner with Retry in endContent should use PageFailure`);
+      return;
+    }
+    if (staticInfo && endContent.hasUnresolvedDynamic) {
+      violations.push(`${rel}:${line}: info Banner passes an unresolved endContent expression that could hide Retry`);
+      return;
+    }
+    if (!staticInfo) {
+      violations.push(`${rel}:${line}: non-info Banner outside src/ui must use PageFailure or be listed in NON_LOAD_BANNER_EXCEPTIONS`);
     }
   });
   return violations;
+}
+
+function auditSpinnerFiles(
+  entries: ReadonlyArray<{ rel: string; text: string }>,
+  allowlist: Readonly<Record<string, GuardException>>,
+): { violations: string[]; mismatches: string[] } {
+  const violations: string[] = [];
+  const mismatches: string[] = [];
+  const seenFiles = new Set<string>();
+  for (const { rel, text } of entries) {
+    if (rel.startsWith("src/ui/")) continue;
+    seenFiles.add(rel);
+    const found = spinnerViolations(rel, text);
+    if (Object.hasOwn(allowlist, rel)) {
+      const expected = allowlist[rel]!.count;
+      if (found.length !== expected) {
+        mismatches.push(`${rel}: expected ${expected} allowed Spinner(s), found ${found.length}`);
+      }
+      continue;
+    }
+    violations.push(...found);
+  }
+  for (const rel of Object.keys(allowlist)) {
+    if (!seenFiles.has(rel)) mismatches.push(`${rel} (file missing)`);
+  }
+  return { violations, mismatches };
+}
+
+function auditBannerFiles(
+  entries: ReadonlyArray<{ rel: string; text: string }>,
+  busyAllowlist: Readonly<Record<string, number>>,
+  exceptions: Readonly<Record<string, GuardException>>,
+): { violations: string[]; busyMismatches: string[]; exceptionMismatches: string[]; overlap: string[] } {
+  const violations: string[] = [];
+  const busyMismatches: string[] = [];
+  const exceptionMismatches: string[] = [];
+  const overlap = Object.keys(busyAllowlist).filter((rel) => Object.hasOwn(exceptions, rel));
+  const seenFiles = new Set<string>();
+
+  for (const { rel, text } of entries) {
+    if (rel.startsWith("src/ui/")) continue;
+    seenFiles.add(rel);
+    const found = loadFailureBannerViolations(rel, text);
+
+    if (Object.hasOwn(exceptions, rel)) {
+      const entry = exceptions[rel]!;
+      if (!entry.reason.trim()) {
+        exceptionMismatches.push(`${rel}: exception entry is missing a reason`);
+      }
+      if (found.length !== entry.count) {
+        exceptionMismatches.push(`${rel}: expected ${entry.count}, found ${found.length}`);
+      }
+      continue;
+    }
+
+    if (Object.hasOwn(busyAllowlist, rel)) {
+      const expected = busyAllowlist[rel]!;
+      if (found.length !== expected) {
+        busyMismatches.push(`${rel}: expected ${expected}, found ${found.length}`);
+      }
+      continue;
+    }
+
+    violations.push(...found);
+  }
+
+  for (const rel of Object.keys(busyAllowlist)) {
+    if (!seenFiles.has(rel)) busyMismatches.push(`${rel} (file missing)`);
+  }
+  for (const rel of Object.keys(exceptions)) {
+    if (!seenFiles.has(rel)) exceptionMismatches.push(`${rel} (file missing)`);
+  }
+  return { violations, busyMismatches, exceptionMismatches, overlap };
 }
 
 async function mockSession(page: Page) {
@@ -414,22 +807,14 @@ test("the EmptyState guard flags an aliased tag and a description that can resol
 });
 
 test("no screen file outside src/ui renders a loading Spinner", () => {
-  const files = collectFiles(srcRoot, /\.tsx$/).sort();
-  const violations: string[] = [];
-  const matchedAllowed = new Set<string>();
-
-  for (const file of files) {
-    const rel = `src/${relative(srcRoot, file).replaceAll("\\", "/")}`;
-    if (rel.startsWith("src/ui/")) continue;
-    const found = spinnerViolations(rel, readFileSync(file, "utf8"));
-    if (ALLOWED_ACTION_SPINNERS.has(rel)) {
-      if (found.length > 0) matchedAllowed.add(rel);
-      continue;
-    }
-    violations.push(...found);
-  }
-
-  expect([...matchedAllowed].sort()).toEqual([...ALLOWED_ACTION_SPINNERS].sort());
+  const entries = collectFiles(srcRoot, /\.tsx$/)
+    .sort()
+    .map((file) => ({
+      rel: `src/${relative(srcRoot, file).replaceAll("\\", "/")}`,
+      text: readFileSync(file, "utf8"),
+    }));
+  const { violations, mismatches } = auditSpinnerFiles(entries, ALLOWED_ACTION_SPINNERS);
+  expect(mismatches).toEqual([]);
   expect(violations).toEqual([]);
 });
 
@@ -446,61 +831,135 @@ test("the Spinner guard flags direct, aliased, and namespace Spinner elements", 
   expect(violations.map((violation) => Number(violation.split(":")[1]))).toEqual([3, 4, 5]);
 });
 
-test("no non-busy screen file outside src/ui renders a load-failure Banner", () => {
-  const files = collectFiles(srcRoot, /\.tsx$/).sort();
-  const violations: string[] = [];
-  const staleBusyAllowlist: string[] = [];
-  const exceptionMismatches: string[] = [];
-  const seenFiles = new Set<string>();
-
-  for (const file of files) {
-    const rel = `src/${relative(srcRoot, file).replaceAll("\\", "/")}`;
-    if (rel.startsWith("src/ui/")) continue;
-    seenFiles.add(rel);
-    const found = loadFailureBannerViolations(rel, readFileSync(file, "utf8"));
-
-    if (Object.hasOwn(NON_LOAD_RETRY_BANNER_EXCEPTIONS, rel)) {
-      const expectedCount = NON_LOAD_RETRY_BANNER_EXCEPTIONS[rel]!;
-      if (found.length !== expectedCount) {
-        exceptionMismatches.push(`${rel}: expected ${expectedCount}, found ${found.length}`);
-      }
-      continue;
-    }
-
-    if (BUSY_BANNER_ALLOWLIST.has(rel)) {
-      if (found.length === 0) staleBusyAllowlist.push(rel);
-      continue;
-    }
-
-    violations.push(...found);
-  }
-
-  for (const rel of BUSY_BANNER_ALLOWLIST) {
-    if (!seenFiles.has(rel)) staleBusyAllowlist.push(`${rel} (file missing)`);
-  }
-  for (const rel of Object.keys(NON_LOAD_RETRY_BANNER_EXCEPTIONS)) {
-    if (!seenFiles.has(rel)) exceptionMismatches.push(`${rel} (file missing)`);
-  }
-
+test("every non-info Banner outside src/ui uses PageFailure or is explicitly pinned with a reason", () => {
+  const entries = collectFiles(srcRoot, /\.tsx$/)
+    .sort()
+    .map((file) => ({
+      rel: `src/${relative(srcRoot, file).replaceAll("\\", "/")}`,
+      text: readFileSync(file, "utf8"),
+    }));
+  const { violations, busyMismatches, exceptionMismatches, overlap } = auditBannerFiles(
+    entries,
+    BUSY_BANNER_ALLOWLIST,
+    NON_LOAD_BANNER_EXCEPTIONS,
+  );
+  expect(overlap).toEqual([]);
   expect(exceptionMismatches).toEqual([]);
-  expect(staleBusyAllowlist).toEqual([]);
+  expect(busyMismatches).toEqual([]);
   expect(violations).toEqual([]);
 });
 
-test("the load-failure Banner guard flags direct and aliased load-failure Banners while permitting non-load banners", () => {
+test("the Banner guard flags local JSX variables and opaque expressions passed to endContent", () => {
   const sample = [
     'import { Banner as B } from "@astryxdesign/core/Banner";',
     'import { Button as Btn } from "@astryxdesign/core/Button";',
-    'export const directLoad = <Banner status="error" title="Could not load controls" endContent={<Button label="Retry" onClick={retry} />} />;',
-    'export const aliasedRetry = <B status="error" title={error} endContent={<Btn label={"Retry"} onClick={retry} />} />;',
-    'export const loadNoRetry = <Banner status="error" title="Earlier revisions could not be loaded." />;',
-    'export const exportRetry = <Banner status="error" title="Could not export the migration report." description="Some remaining pages could not be loaded." endContent={<Button label="Retry" onClick={retry} />} />;',
-    'export const revisionBanner = <Banner status="warning" title="The risk revision changed." description={error || "Reload the current risk revision."} endContent={<Button label="Reload risk revision" onClick={() => setError("Could not load the current risk revision.")} />} />;',
-    'export const formError = <Banner status="error" title="Changes could not be saved." description="Enter a valid name." />;',
-    'export const infoBanner = <Banner status="info" title="Revision 2 was saved." />;',
+    'const retry = <Btn label="Retry" onClick={reload} />;',
+    'const conditionalRetry = failed ? retry : undefined;',
+    'export const varOnError = <Banner status="error" title={error} endContent={retry} />;',
+    'export const varOnInfo = <B status="info" title="Saved" endContent={conditionalRetry} />;',
+    'export const opaqueOnInfo = <Banner status="info" title="Saved" endContent={unknownProp} />;',
+    'export const safeInfo = <Banner status="info" title="Saved" endContent={<Button label="Cancel upload" onClick={cancel} />} />;',
   ].join("\n");
   const violations = loadFailureBannerViolations("src/sample.tsx", sample);
-  expect(violations.map((violation) => Number(violation.split(":")[1]))).toEqual([3, 4, 5]);
+  expect(violations.map((violation) => Number(violation.split(":")[1]))).toEqual([5, 6, 7]);
+});
+
+test("the Banner guard flags read, refresh, timeout, scope-denied, and dynamic-title error/warning Banners", () => {
+  const sample = [
+    'export const cannotBeRead = <Banner status="warning" role="status" title="The vendors cannot be read." description="Reload the page." />;',
+    'export const couldNotBeRead = <Banner status="error" title="Settings could not be read." />;',
+    'export const notRefreshed = <Banner status="warning" title="Scheduled run list not refreshed" />;',
+    'export const timedOut = <Banner status="error" title="Lookup timed out" />;',
+    'export const notAvailable = <Banner status="warning" role="alert" title="Internal audits are not available in this workspace" />;',
+    'export const deniedRecheck = <Banner status="warning" role="alert" title="Activity unavailable" endContent={<Button label="Recheck access" onClick={recheck} />} />;',
+    'export const dynamicTitle = <Banner status="error" role="alert" title={policiesError} />;',
+    'export const infoOnly = <Banner status="info" title="Revision 2 was saved." />;',
+  ].join("\n");
+  const violations = loadFailureBannerViolations("src/sample.tsx", sample);
+  expect(violations.map((violation) => Number(violation.split(":")[1]))).toEqual([1, 2, 3, 4, 5, 6, 7]);
+});
+
+test("the Banner guard does not let non-load copy in description suppress a load-failure Banner", () => {
+  const sample = [
+    'export const runDesc = <Banner status="error" title="Could not load controls" description="The check could not run before loading." endContent={<Button label="Retry" onClick={retry} />} />;',
+    'export const exportDesc = <Banner status="error" title="Could not load report" description="Could not export or download remaining pages." endContent={<Button label="Retry" onClick={retry} />} />;',
+    'export const generateDesc = <Banner status="error" title="Could not load draft" description="Could not generate preview." />;',
+  ].join("\n");
+  const violations = loadFailureBannerViolations("src/sample.tsx", sample);
+  expect(violations.map((violation) => Number(violation.split(":")[1]))).toEqual([1, 2, 3]);
+});
+
+test("the Spinner and Banner guards pin exact per-file counts on allowlists and exception lists", () => {
+  const spinnerAudit = auditSpinnerFiles(
+    [
+      {
+        rel: "src/example-roles/ExampleRoleChooser.tsx",
+        text: [
+          'export const a = <Spinner label="Switching" />;',
+          'export const b = <Spinner label="Loading roles" />;',
+        ].join("\n"),
+      },
+    ],
+    { "src/example-roles/ExampleRoleChooser.tsx": { count: 1, reason: "Busy click indicator." } },
+  );
+  expect(spinnerAudit.mismatches).toHaveLength(1);
+  expect(spinnerAudit.mismatches[0]).toContain("expected 1");
+  expect(spinnerAudit.mismatches[0]).toContain("found 2");
+
+  const bannerAudit = auditBannerFiles(
+    [
+      {
+        rel: "src/controls/ControlPeek.tsx",
+        text: [
+          'export const a = <Banner status="error" title="Could not load" />;',
+          'export const b = <Banner status="warning" title="Unavailable" />;',
+          'export const c = <Banner status="error" title="Added regression" />;',
+        ].join("\n"),
+      },
+      {
+        rel: "src/remediation/OverviewAssignPanel.tsx",
+        text: [
+          'export const a = <Banner status="warning" title="Scan incomplete" />;',
+          'export const b = <Banner status="warning" title="Not refreshed" />;',
+        ].join("\n"),
+      },
+      {
+        rel: "src/stale/MigratedFile.tsx",
+        text: 'export const ok = <PageFailure kind="load" title="Could not load" onRetry={retry} />;',
+      },
+    ],
+    {
+      "src/controls/ControlPeek.tsx": 2,
+      "src/stale/MigratedFile.tsx": 1,
+    },
+    {
+      "src/remediation/OverviewAssignPanel.tsx": { count: 1, reason: "Scan incomplete." },
+    },
+  );
+  expect(bannerAudit.busyMismatches).toEqual([
+    "src/controls/ControlPeek.tsx: expected 2, found 3",
+    "src/stale/MigratedFile.tsx: expected 1, found 0",
+  ]);
+  expect(bannerAudit.exceptionMismatches).toEqual([
+    "src/remediation/OverviewAssignPanel.tsx: expected 1, found 2",
+  ]);
+});
+
+test("MetricTile is removed from src/ui/layout and never imported in src", () => {
+  const gridsText = readFileSync(join(srcRoot, "ui/layout/Grids.tsx"), "utf8");
+  const indexText = readFileSync(join(srcRoot, "ui/layout/index.ts"), "utf8");
+  expect(gridsText).not.toMatch(/\bMetricTile\b/);
+  expect(indexText).not.toMatch(/\bMetricTile\b/);
+
+  const files = collectFiles(srcRoot, /\.(ts|tsx)$/).sort();
+  const references = files
+    .map((file) => ({
+      rel: `src/${relative(srcRoot, file).replaceAll("\\", "/")}`,
+      text: readFileSync(file, "utf8"),
+    }))
+    .filter(({ text }) => /\bMetricTile\b/.test(text))
+    .map(({ rel }) => rel);
+  expect(references).toEqual([]);
 });
 
 test("every spacing token in src and PageSkeleton Bar height uses the Astryx scale", () => {

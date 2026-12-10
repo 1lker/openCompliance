@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -377,9 +376,8 @@ export default function ManagementReviewsSection({
       </FilterBar>
 
       {list.status === "unavailable" ? (
-        <Banner
-          status="warning"
-          role="alert"
+        <PageFailure
+          kind="denied"
           title="Management reviews are not available in this workspace"
         />
       ) : (

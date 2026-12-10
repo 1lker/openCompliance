@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { SelectorOption } from "@astryxdesign/core/Selector";
@@ -193,10 +192,9 @@ function MultiRecordLinkField<T>({
 
   if (outOfScope) {
     return (
-      <Banner
-        status="warning"
-        role="status"
-        collapsible={false}
+      <PageFailure
+        kind="denied"
+        announcement="status"
         title={`The ${noun} cannot be read.`}
         description="Reload the page to read them again."
       />
@@ -585,10 +583,9 @@ export function DpiaApproverPicker({
 
   if (outOfScope) {
     return (
-      <Banner
-        status="warning"
-        role="status"
-        collapsible={false}
+      <PageFailure
+        kind="denied"
+        announcement="status"
         title="Operators could not be verified."
         description="Reload the page to read workspace operators again."
       />

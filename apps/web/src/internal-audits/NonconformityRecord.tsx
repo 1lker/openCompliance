@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -103,7 +102,7 @@ function NonconformityHistory({
   return (
     <Region title="Revision history" meta={`${revisionCount}`}>
       {revisions.status === "unavailable" ? (
-        <Banner status="warning" role="alert" title="Revision history is not available" />
+        <PageFailure kind="denied" title="Revision history is not available" />
       ) : (
         <ContentStack>
           {revisions.status === "error" && (

@@ -66,13 +66,18 @@ export function OverviewRemediationSection({
 
   const readFailed = state.kind === "error" || (state.kind === "ready" && refreshFailed);
   useHomeRead("remediations", { failed: readFailed, hasResult: Boolean(ready), retry: reload });
+  const assignPanelHandlesRunsError = showAssignForm
+    && activeVerifyTaskId === null
+    && !loadingRuns
+    && runsError !== null
+    && assignableFailures.length > 0;
   const proofPanelHandlesRunsError = activeVerifyTaskId !== null
     && !showAssignForm
     && !loadingRuns
     && runsError !== null
     && Boolean(ready?.page.tasks.some((task) => task.id === activeVerifyTaskId && task.proof == null));
   const showFeedback = Boolean(feedback)
-    && !(feedback?.source === "runs" && proofPanelHandlesRunsError);
+    && !(feedback?.source === "runs" && (proofPanelHandlesRunsError || assignPanelHandlesRunsError));
   const feedbackAction = feedback?.source === "runs" ? (
     <Button
       label="Retry"
@@ -155,10 +160,17 @@ export function OverviewRemediationSection({
           runsComplete={runsComplete}
           runsNextBefore={runsNextBefore}
           runsError={runsError}
+          announceRunsError={!showFeedback}
+          suppressRunsError={showFeedback}
           busyAction={busyAction}
           onSelectFailureKey={setSelectedFailureKey}
           onSelectOwner={setSelectedOwner}
           onRefreshRuns={() => void fetchScheduleRuns({ append: false })}
+          onRetryRuns={
+            runsRetryMode === "older" && runsNextBefore
+              ? () => void fetchScheduleRuns({ startBefore: runsNextBefore, append: true })
+              : () => void fetchScheduleRuns({ append: false })
+          }
           onLoadOlderRuns={() => {
             if (runsNextBefore) void fetchScheduleRuns({ startBefore: runsNextBefore, append: true });
           }}

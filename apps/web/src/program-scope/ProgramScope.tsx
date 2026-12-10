@@ -236,20 +236,24 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       });
   }
 
+  const loadOpenWork = useCallback((entryId: string) => {
+    setOpenWork("loading");
+    openWorkRequest.current?.abort();
+    const controller = new AbortController();
+    openWorkRequest.current = controller;
+    readScopeOpenWork(access, entryId, withRequestTimeout(controller.signal))
+      .then(
+        (result) => { if (!controller.signal.aborted) setOpenWork(result); },
+        (failure: unknown) => { if (!controller.signal.aborted && !records.rejectScope(failure)) setOpenWork("error"); },
+      );
+  }, [access, records.rejectScope]);
+
   function openRetire() {
     if (!selected) return;
     staleConflictRef.current = false;
     setError("");
     setRetiring(true);
-    setOpenWork("loading");
-    openWorkRequest.current?.abort();
-    const controller = new AbortController();
-    openWorkRequest.current = controller;
-    readScopeOpenWork(access, selected.id, withRequestTimeout(controller.signal))
-      .then(
-        (result) => { if (!controller.signal.aborted) setOpenWork(result); },
-        (failure: unknown) => { if (!controller.signal.aborted && !records.rejectScope(failure)) setOpenWork("error"); },
-      );
+    loadOpenWork(selected.id);
   }
 
   function closeRetire() {
@@ -358,8 +362,17 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       </OverlayPresence>
       <OverlayPresence value={selected && retiring ? selected : null}>
         {(activeSelected) => (
-          <RetireScopeDialog key={activeSelected.id} isOpen entry={activeSelected} openWork={openWork} busy={busy} error={error}
-            confirm={retire} close={closeRetire} />
+          <RetireScopeDialog
+            key={activeSelected.id}
+            isOpen
+            entry={activeSelected}
+            openWork={openWork}
+            busy={busy}
+            error={error}
+            onRetryOpenWork={() => loadOpenWork(activeSelected.id)}
+            confirm={retire}
+            close={closeRetire}
+          />
         )}
       </OverlayPresence>
     </>
