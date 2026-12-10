@@ -264,5 +264,6 @@ export function useEntraConnection(access: WorkspaceAccess) {
     runNow,
     saveSchedule,
     setConnectionState,
+    rejectScope,
   };
 }

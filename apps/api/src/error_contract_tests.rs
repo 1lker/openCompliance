@@ -4243,15 +4243,15 @@ fn layer_migrated_connectors(app: Router, workspace: &str) -> Router {
         },
         parameters: crate::azure::Parameters::default(),
     });
-    let entra_config = Arc::new(crate::entra::Config {
-        workspace: workspace.to_owned(),
-        tenant_id: "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356".to_owned(),
-        accounts: vec!["0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01".to_owned()],
-        credentials: crate::entra::Credentials::ClientSecret {
+    let entra_config = Arc::new(crate::entra::Config::fixture(
+        workspace.to_owned(),
+        "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356".to_owned(),
+        vec!["0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01".to_owned()],
+        crate::entra::Credentials::ClientSecret {
             client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".to_owned(),
             file: PathBuf::from("/nonexistent/open-compliance-entra-secret"),
         },
-    });
+    ));
     let gcp_config = Arc::new(crate::google_cloud::Config {
         workspace: workspace.to_owned(),
         scope: crate::google_cloud::Scope::Projects(vec!["northwind-prod-421".to_owned()]),
@@ -4526,15 +4526,15 @@ async fn azure_connector_real_router_error_paths() {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn entra_connector_real_router_error_paths() {
     let harness = TestHarness::new().await;
-    let entra_config = Arc::new(crate::entra::Config {
-        workspace: harness.workspace.clone(),
-        tenant_id: "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356".to_owned(),
-        accounts: vec!["0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01".to_owned()],
-        credentials: crate::entra::Credentials::ClientSecret {
+    let entra_config = Arc::new(crate::entra::Config::fixture(
+        harness.workspace.clone(),
+        "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356".to_owned(),
+        vec!["0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01".to_owned()],
+        crate::entra::Credentials::ClientSecret {
             client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".to_owned(),
             file: PathBuf::from("/nonexistent/open-compliance-entra-secret"),
         },
-    });
+    ));
     let app = harness.app.clone().layer(Extension(entra_config.clone()));
 
     let (status, body) = send_json(

@@ -465,10 +465,6 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
                 "11111111-1111-1111-1111-111111111111",
             ),
             (
-                "OPEN_COMPLIANCE_ENTRA_ACCOUNTS",
-                "33333333-3333-3333-3333-333333333333",
-            ),
-            (
                 "OPEN_COMPLIANCE_ENTRA_CLIENT_ID",
                 "22222222-2222-2222-2222-222222222222",
             ),
@@ -786,6 +782,82 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
     {
         assert!(!serialized.contains(line));
     }
+
+    // Retired OPEN_COMPLIANCE_ENTRA_ACCOUNTS surfaces as a warning only to the owning workspace,
+    // and a standalone global setting stays skipped in workspace-scoped setup checks.
+    let retired_entries = |owner: Option<&str>| {
+        let mut entries: Vec<(String, String)> = vec![(
+            "OPEN_COMPLIANCE_ENTRA_ACCOUNTS".to_owned(),
+            "not-a-guid-setup-check-token".to_owned(),
+        )];
+        if let Some(owner) = owner {
+            entries.extend([
+                (
+                    "OPEN_COMPLIANCE_ENTRA_WORKSPACE".to_owned(),
+                    owner.to_owned(),
+                ),
+                (
+                    "OPEN_COMPLIANCE_ENTRA_TENANT_ID".to_owned(),
+                    "11111111-1111-1111-1111-111111111111".to_owned(),
+                ),
+                (
+                    "OPEN_COMPLIANCE_ENTRA_CLIENT_ID".to_owned(),
+                    "22222222-2222-2222-2222-222222222222".to_owned(),
+                ),
+                (
+                    "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE".to_owned(),
+                    entra_file.to_str().unwrap().to_owned(),
+                ),
+            ]);
+        }
+        move |key: &str| {
+            entries
+                .iter()
+                .find_map(|(name, value)| (name == key).then(|| value.clone()))
+        }
+    };
+    let mut own_retired = configured_target(&workspace);
+    own_retired.entra = live::entra::load_with(&policy, true, retired_entries(Some(&workspace)));
+    let Ok(with_retired) = serve(&own_retired).await else {
+        panic!("the operator reads the setup check with retired Entra accounts setting");
+    };
+    let retired_json = serde_json::to_value(&with_retired).unwrap();
+    assert_eq!(
+        status_of(&retired_json, "entra_connection"),
+        ("warning", "retired_accounts_setting")
+    );
+    assert!(
+        !retired_json
+            .to_string()
+            .contains("not-a-guid-setup-check-token")
+    );
+
+    let mut other_retired = configured_target(&other_workspace);
+    other_retired.entra =
+        live::entra::load_with(&policy, true, retired_entries(Some(&other_workspace)));
+    let Ok(with_other_retired) = serve(&other_retired).await else {
+        panic!("the operator reads the setup check when another workspace sets retired accounts");
+    };
+    assert_eq!(
+        status_of(
+            &serde_json::to_value(&with_other_retired).unwrap(),
+            "entra_connection"
+        ),
+        ("skipped", "not_enabled")
+    );
+
+    let mut standalone_retired = configured_target(&other_workspace);
+    standalone_retired.entra = live::entra::load_with(&policy, true, retired_entries(None));
+    let Ok(with_standalone_retired) = serve(&standalone_retired).await else {
+        panic!("the operator reads the setup check with standalone retired Entra accounts");
+    };
+    assert_eq!(
+        status_of(
+            &serde_json::to_value(&with_standalone_retired).unwrap(),
+            "entra_connection"
+        ),
+        ("skipped", "not_enabled")
+    );
 }
 
 #[tokio::test]

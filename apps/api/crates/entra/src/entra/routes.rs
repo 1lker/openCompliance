@@ -1,14 +1,14 @@
 //! The Microsoft Entra ID connection for operators: what is connected, the latest result with
 //! the outcome per account, Run now and the schedule.
 
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
 use axum::{
     Extension, Json,
-    extract::{State, rejection::JsonRejection},
+    extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::ToSchema;
@@ -16,20 +16,25 @@ use utoipa::ToSchema;
 use super::{
     Config,
     auth::{AuthError, CredentialSource},
+    roster::{self, Decision, Entry},
     rules::{self, Evidence, Permission},
-    schedule,
+    schedule, valid_guid,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    admin_roster,
     checks::CheckStatus,
     connector_contract::{
         CoverageReason, CoverageState, Provider,
         health::{self, HealthState},
+        identity_evidence::{Difference, DifferenceKind},
         schedule::INTERVAL_HOURS,
     },
     errors,
 };
+
+pub use crate::admin_roster::Change;
 
 /// The activity event an operator's schedule change records.
 pub const SCHEDULE_CONFIGURED: &str = "entra_schedule_configured";
@@ -73,6 +78,31 @@ pub struct ScheduleRequest {
     enabled: bool,
 }
 
+/// A roster decision for one account.
+#[allow(dead_code)]
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = EntraRosterChange)]
+enum EntraRosterChangeSchema {
+    Expected,
+    Excluded,
+    Removed,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = EntraRosterRequest)]
+pub struct RosterRequest {
+    #[schema(value_type = EntraRosterChangeSchema)]
+    change: Change,
+    /// Required for an exclusion.
+    #[serde(default)]
+    reason: Option<String>,
+    /// The last day an exclusion covers, today or later. Required for an exclusion.
+    #[serde(default)]
+    expires_on: Option<NaiveDate>,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = EntraTest)]
@@ -114,7 +144,7 @@ pub struct Connection {
     client_id: Option<String>,
     #[schema(required = true)]
     credential_source: Option<CredentialSource>,
-    /// How many accounts the server's settings select.
+    /// How many accounts are confirmed in the administrator roster.
     selected_accounts: usize,
     /// Null until an operator saves a schedule; no scheduled run starts before that.
     #[schema(required = true)]
@@ -128,6 +158,7 @@ pub struct Connection {
     next_run_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
     result: Option<ResultView>,
+    roster: Vec<Entry>,
 }
 
 #[derive(FromRow)]
@@ -214,6 +245,7 @@ pub async fn read(
             last_run: None,
             next_run_at: None,
             result: None,
+            roster: Vec::new(),
         }));
     };
     let connection = describe(&mut tx, member, &config)
@@ -221,6 +253,97 @@ pub async fn read(
         .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(connection))
+}
+
+/// Reconciles stored run evidence differences with the workspace's current roster:
+/// - For pre-PR stored runs that predated the persisted `differences` field, derives open
+///   differences uniformly against `roster` as of PostgreSQL's UTC date `pre_pr_today`.
+/// - For all runs, ensures any guest or service principal present in `roster` (whether expected or
+///   excluded) surfaces as a `Removed` difference so it never reads as confirmed or selected.
+fn reconcile_evidence_differences(
+    evidence: &mut Evidence,
+    roster: &[Entry],
+    pre_pr_today: Option<NaiveDate>,
+) {
+    let non_member_ids: BTreeSet<&str> = evidence
+        .other_holders
+        .iter()
+        .filter(|holder| {
+            matches!(
+                holder.kind,
+                rules::HolderKind::Guest | rules::HolderKind::ServicePrincipal
+            )
+        })
+        .map(|holder| holder.object_id.as_str())
+        .collect();
+    if let Some(today) = pre_pr_today {
+        let expected_ids: BTreeSet<&str> = roster
+            .iter()
+            .filter(|entry| entry.decision == Decision::Expected)
+            .map(|entry| entry.object_id.as_str())
+            .collect();
+        let active_excluded_ids: BTreeSet<&str> = roster
+            .iter()
+            .filter(|entry| {
+                entry.decision == Decision::Excluded
+                    && entry.expires_on.is_some_and(|date| today <= date)
+                    && !expected_ids.contains(entry.object_id.as_str())
+            })
+            .map(|entry| entry.object_id.as_str())
+            .collect();
+        let observed_members = evidence
+            .accounts
+            .iter()
+            .filter(|account| !account.roles.is_empty())
+            .map(|account| account.object_id.as_str())
+            .chain(
+                evidence
+                    .other_holders
+                    .iter()
+                    .filter(|holder| {
+                        matches!(
+                            holder.kind,
+                            rules::HolderKind::NotSelected | rules::HolderKind::Excluded
+                        ) && !holder.roles.is_empty()
+                    })
+                    .map(|holder| holder.object_id.as_str()),
+            );
+        let mut diffs = admin_roster::timed_differences(
+            expected_ids.iter().copied(),
+            &active_excluded_ids,
+            observed_members,
+            false,
+        );
+        let no_role_ids: BTreeSet<&str> = evidence
+            .accounts
+            .iter()
+            .filter(|account| account.excluded == Some(rules::Exclusion::NoRole))
+            .map(|account| account.object_id.as_str())
+            .collect();
+        diffs.extend(
+            expected_ids
+                .iter()
+                .copied()
+                .filter(|id| no_role_ids.contains(id))
+                .map(|id| Difference {
+                    user_id: id.to_owned(),
+                    kind: DifferenceKind::Removed,
+                }),
+        );
+        evidence.differences = diffs;
+    }
+    let non_member_roster: Vec<Difference> = roster
+        .iter()
+        .filter(|entry| non_member_ids.contains(entry.object_id.as_str()))
+        .map(|entry| Difference {
+            user_id: entry.object_id.clone(),
+            kind: DifferenceKind::Removed,
+        })
+        .collect();
+    if pre_pr_today.is_some() || !non_member_roster.is_empty() {
+        evidence.differences.extend(non_member_roster);
+        admin_roster::sort_and_dedup_differences(&mut evidence.differences);
+    }
 }
 
 /// The configured connection of the member's workspace, read in the caller's transaction.
@@ -270,7 +393,7 @@ async fn describe(
     .fetch_optional(&mut *tx)
     .await?;
     // The evidence the shown check was decided on, from the run that stored it.
-    let evidence = match &row {
+    let stored_evidence = match &row {
         Some(row) => sqlx::query_scalar::<_, serde_json::Value>(
             "SELECT evidence FROM entra_runs
              WHERE workspace_id = $1 AND tenant_id = $2 AND check_id = $3
@@ -281,9 +404,47 @@ async fn describe(
         .bind(&row.check_id)
         .fetch_optional(&mut *tx)
         .await?
-        .and_then(|value| serde_json::from_value::<Evidence>(value).ok()),
+        .and_then(|raw| {
+            let missing_differences = raw.get("differences").is_none();
+            serde_json::from_value::<Evidence>(raw)
+                .ok()
+                .map(|evidence| (evidence, missing_differences))
+        }),
         None => None,
     };
+    let roster = roster::entries(&mut *tx, workspace).await?;
+    let non_member_ids: BTreeSet<&str> = stored_evidence
+        .as_ref()
+        .map(|(evidence, _)| {
+            evidence
+                .other_holders
+                .iter()
+                .filter(|holder| {
+                    matches!(
+                        holder.kind,
+                        rules::HolderKind::Guest | rules::HolderKind::ServicePrincipal
+                    )
+                })
+                .map(|holder| holder.object_id.as_str())
+                .collect()
+        })
+        .unwrap_or_default();
+    let selected_accounts = roster
+        .iter()
+        .filter(|entry| {
+            entry.decision == Decision::Expected
+                && !non_member_ids.contains(entry.object_id.as_str())
+        })
+        .count();
+    let pre_pr_today = if let Some((_, true)) = &stored_evidence {
+        Some(admin_roster::utc_today(&mut *tx).await?)
+    } else {
+        None
+    };
+    let evidence = stored_evidence.map(|(mut evidence, _)| {
+        reconcile_evidence_differences(&mut evidence, &roster, pre_pr_today);
+        evidence
+    });
     Ok(Connection {
         access: member,
         configured: true,
@@ -293,7 +454,7 @@ async fn describe(
         tenant_id: Some(config.tenant_id.clone()),
         client_id: Some(config.credentials.client_id().to_owned()),
         credential_source: Some(config.credentials.source()),
-        selected_accounts: config.accounts.len(),
+        selected_accounts,
         schedule: saved.map(|(enabled, interval_hours)| ScheduleView {
             enabled,
             interval_hours,
@@ -322,6 +483,7 @@ async fn describe(
             check_id: row.check_id,
             evidence,
         }),
+        roster,
     })
 }
 
@@ -434,6 +596,81 @@ pub async fn run_now(
             run_id,
         }),
     ))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/entra/roster/{objectId}",
+    operation_id = "decideEntraRoster",
+    params(("objectId" = String, Path, description = "The Microsoft Entra object ID (GUID) of the account")),
+    request_body = RosterRequest,
+    responses(
+        (status = 200, description = "The decision is recorded; the next run evaluates the roster as it now stands", body = Connection),
+        (status = 400, description = "Invalid object ID, reason or expiry", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Role or request origin was refused", body = ApiError),
+        (status = 404, description = "The connector is not configured for this workspace", body = ApiError),
+        (status = 409, description = "The account has no roster entry to remove", body = ApiError),
+        (status = 500, description = "The decision could not be recorded", body = ApiError)
+    )
+)]
+pub async fn decide(
+    State(state): State<AppState>,
+    config: Option<Extension<Arc<Config>>>,
+    Path(object_id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<RosterRequest>, JsonRejection>,
+) -> Result<Json<Connection>, AppError> {
+    state.access.require_origin(&headers)?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let config = configured_for(config, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let Json(payload) = payload.map_err(|rejection| {
+        if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            AppError::payload_too_large(ErrorCode::InvalidRequest)
+        } else {
+            errors::invalid()
+        }
+    })?;
+    if !valid_guid(&object_id) {
+        return Err(errors::invalid());
+    }
+    let object_id = object_id.to_ascii_lowercase();
+    let validated = admin_roster::validate_timed_change(
+        &mut tx,
+        payload.change,
+        payload.reason.as_deref(),
+        payload.expires_on,
+        Some(admin_roster::RFC3339_MAX_DATE),
+    )
+    .await?;
+    let workspace = member.workspace_id.clone();
+    roster::lock(&mut tx, &workspace)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let decision_id = roster::apply(
+        &mut tx,
+        &workspace,
+        &member.member_id,
+        &object_id,
+        validated,
+    )
+    .await
+    .map_err(errors::database_input)?
+    .ok_or_else(|| errors::conflict(ErrorCode::RosterEntryNotFound))?;
+    admin_roster::record_decision_event(
+        &mut tx,
+        &workspace,
+        &member.member_id,
+        roster::CHANGED,
+        decision_id,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    let connection = describe(&mut tx, member, &config)
+        .await
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(connection))
 }
 
 #[cfg(test)]
