@@ -199,7 +199,7 @@ export default function IncidentPeek({
               {
                 label: "Affected systems",
                 value: record.affectedSystemsCount === 0
-                  ? <Text color="secondary">None recorded</Text>
+                  ? <Text color="secondary">Not set</Text>
                   : <Text>{record.affectedSystemsCount === 1 ? "1 system" : `${record.affectedSystemsCount} systems`}</Text>,
               },
             ]}
@@ -212,7 +212,7 @@ export default function IncidentPeek({
           <PeekBlock title="Description">
             {record.description
               ? <WrittenText as="p">{record.description}</WrittenText>
-              : <Text color="secondary">No description recorded.</Text>}
+              : <Text color="secondary">Not set</Text>}
           </PeekBlock>
 
           <PeekBlock title="Record sections">

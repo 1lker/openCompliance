@@ -50,6 +50,8 @@ export type PolicyDirectoryExclusionsPage = Schemas["PolicyDirectoryExclusionsRe
 };
 export type PolicyDirectoryPerson = Schemas["PolicyDirectoryPerson"];
 export type PolicyDirectoryPeoplePage = Schemas["PolicyDirectoryPeoplePage"];
+export type HrPersonConflictKind = Schemas["HrPersonConflictKind"];
+export type PolicyDirectoryHrConflict = Schemas["PolicyDirectoryHrConflict"];
 export type PolicyDirectorySyncResponse = Schemas["PolicyDirectorySyncResponse"];
 export type PolicyAudienceGroupMembersAddedResponse = Schemas["PolicyAudienceGroupMembersAddedResponse"];
 export type PolicyDirectoryLeaverResponse = Schemas["PolicyDirectoryLeaverResponse"];
@@ -120,6 +122,13 @@ const ROLES: ReadonlySet<string> = new Set<Schemas["Role"]>([
   "reviewer",
   "tester",
   "participant",
+]);
+const HR_CONFLICT_KINDS: ReadonlySet<string> = new Set<HrPersonConflictKind>([
+  "conflicting_status",
+  "unmapped_status",
+  "conflicting_start_date",
+  "conflicting_end_date",
+  "duplicate_work_email",
 ]);
 
 function record(value: unknown): Record<string, unknown> {
@@ -621,6 +630,25 @@ export async function createAudiencePerson(
   return decodeDirectoryPerson(payload.person);
 }
 
+function decodeHrConflict(value: unknown): PolicyDirectoryHrConflict {
+  const raw = record(value);
+  if (
+    typeof raw.workEmail !== "string" ||
+    !raw.workEmail.trim() ||
+    typeof raw.kind !== "string" ||
+    !HR_CONFLICT_KINDS.has(raw.kind) ||
+    typeof raw.detail !== "string" ||
+    !raw.detail.trim()
+  ) {
+    throw new ControlScopeError();
+  }
+  return {
+    workEmail: raw.workEmail,
+    kind: raw.kind as HrPersonConflictKind,
+    detail: raw.detail,
+  };
+}
+
 export async function syncAudiencePeople(
   access: WorkspaceAccess,
   requestId: string,
@@ -643,8 +671,14 @@ export async function syncAudiencePeople(
     !isNonNegativeSafeInteger(payload.updatedCount) ||
     !isNonNegativeSafeInteger(payload.joinersPropagatedCount) ||
     !isNonNegativeSafeInteger(payload.leaversClosedCount) ||
-    !isNullableString(payload.hrProvider)
+    !isNullableString(payload.hrProvider) ||
+    !isNonNegativeSafeInteger(payload.hrConflictCount) ||
+    !Array.isArray(payload.hrConflicts)
   ) {
+    throw new ControlScopeError();
+  }
+  const hrConflicts = payload.hrConflicts.map(decodeHrConflict);
+  if (payload.hrConflictCount !== hrConflicts.length) {
     throw new ControlScopeError();
   }
   return {
@@ -654,6 +688,8 @@ export async function syncAudiencePeople(
     joinersPropagatedCount: payload.joinersPropagatedCount,
     leaversClosedCount: payload.leaversClosedCount,
     hrProvider: payload.hrProvider,
+    hrConflictCount: payload.hrConflictCount,
+    hrConflicts,
   };
 }
 

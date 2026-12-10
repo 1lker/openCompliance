@@ -23,31 +23,51 @@ use crate::{
         portable::{Judge, Judged},
     },
     hr_roster::{Person, Recorded},
-    test_settings::{Parameter, RuleParameters, Settings},
+    test_settings::{
+        Bounds, Control, MAX_DAYS, Parameter, ParameterInput, RuleParameterInput, RuleParameters,
+        Settings,
+    },
 };
 
 pub const LEAVERS_SUSPENDED: RuleIdentity = RuleIdentity {
     id: "google-workspace.leavers-suspended",
-    version: "google-workspace.leavers-suspended@1",
+    version: "google-workspace.leavers-suspended@2",
     provider: Provider::GoogleWorkspace,
     permissions: &[READ_SCOPE],
     check_prefix: "google-leavers-suspended",
     record_addressed: true,
     title: "Accounts of people who left are suspended",
+    statement: "Every person the people roster records as having left has no Google Workspace account, or a suspended or archived one, once the operator's grace days after their end date have passed, judged against a complete people roster within the operator's maximum roster age.",
+};
+
+/// The first version of the leaver rule, whose records carry only `leaver_grace_days` and no
+/// `max_roster_age_days` freshness gate. Kept replayable offline for historical checks.
+pub const LEAVERS_SUSPENDED_V1: RuleIdentity = RuleIdentity {
+    version: "google-workspace.leavers-suspended@1",
     statement: "Every person the people roster records as having left has no Google Workspace account, or a suspended or archived one, once the operator's grace days after their end date have passed.",
+    ..LEAVERS_SUSPENDED
 };
 
 pub const LEAVERS_SUSPENDED_CATALOG: CatalogRule = CatalogRule {
     rule: LEAVERS_SUSPENDED,
-    resource_scope: "Every person the latest people roster of an HR connector records as having left, and the Google Workspace account whose primary email or alias is their work email.",
-    how_to_fix: "Suspend or delete the Google Workspace account of each listed person as part of offboarding. When evidence is insufficient, connect an HR system such as Rippling and run it until its roster is read in full, record a work email and an end date for every person who left, set Leaver grace days in this test's Settings section, and run the check again.",
-    versions: &[RuleVersion {
-        version: LEAVERS_SUSPENDED.version,
-        checks: "Reads every user of the tenant and the latest people roster an HR connector read, and matches each person the roster records as having left to the account whose primary email or one of whose aliases is their work email, without regard to case. An account that can still sign in counts against the person once their end date plus the operator's grace days is before the day of the run. When nobody who left is due yet, the result is not applicable.",
-        passes_when: "The user list and the roster were read in full, and every person who left has no account or a suspended or archived one, or is not due yet, with at least one person judged.",
-        fails_when: "A person who left still has an account that can sign in after their end date plus the grace days.",
-        insufficient_when: "The user list could not be read in full or is empty, no HR connector has recorded a roster, or the latest roster was not read in full. Also when a person who left has no work email recorded, or has an account that can still sign in after their end date while Leaver grace days is not set, their end date is not recorded, or their account is reached by more than one person on the roster, or their work email by more than one account. An empty user list, and a person left undecided because Leaver grace days is not set, record coverage that is not complete.",
-    }],
+    resource_scope: "Every person the latest people roster of the connected HR connector(s) records as having left, and the Google Workspace account whose primary email or alias is their work email.",
+    how_to_fix: "Suspend or delete the Google Workspace account of each listed person as part of offboarding. When evidence is insufficient, connect an HR system such as Rippling, BambooHR, or Deel and run it until its roster is read in full and within Maximum people roster age, resolve any conflicting HR records across connected HR systems, record a work email and an end date for every person who left, set Leaver grace days and Maximum people roster age in this test's Settings section, and run the check again.",
+    versions: &[
+        RuleVersion {
+            version: LEAVERS_SUSPENDED.version,
+            checks: "Checks that every person who left the organization has no active Google Workspace account past grace days. Reads every tenant user and the latest complete people roster across connected HR connector(s), verifies that the newest complete roster is within the operator's maximum people roster age, and matches each leaver's work email against each account's primary email and aliases without regard to case. An account that can still sign in counts against the person once their end date plus the operator's grace days is before the day of the run; when nobody who left is due yet and there are no conflicting HR records, the result is not applicable.",
+            passes_when: "The user list and the people roster were read in full, the roster is within Maximum people roster age, there are no conflicting HR records, and every person who left has no account or a suspended or archived one, or is not due yet, with at least one person judged.",
+            fails_when: "The people roster is within Maximum people roster age and a person who left still has an account that can sign in after their end date plus the grace days.",
+            insufficient_when: "The user list could not be read in full or is empty, no HR connector has recorded a roster, any connected HR connector's latest roster was not read in full, or the newest complete roster is older than Maximum people roster age. Also when Maximum people roster age is not set, when a person's records conflict across connected HR systems, or when a person who left has no work email recorded, or has an account that can still sign in after their end date while Leaver grace days is not set, their end date is not recorded, or their account is reached by more than one person on the roster, or their work email by more than one account.",
+        },
+        RuleVersion {
+            version: LEAVERS_SUSPENDED_V1.version,
+            checks: "Reads every user of the tenant and the latest people roster an HR connector read, and matches each person the roster records as having left to the account whose primary email or one of whose aliases is their work email, without regard to case. An account that can still sign in counts against the person once their end date plus the operator's grace days is before the day of the run. When nobody who left is due yet, the result is not applicable.",
+            passes_when: "The user list and the roster were read in full, and every person who left has no account or a suspended or archived one, or is not due yet, with at least one person judged.",
+            fails_when: "A person who left still has an account that can sign in after their end date plus the grace days.",
+            insufficient_when: "The user list could not be read in full or is empty, no HR connector has recorded a roster, or the latest roster was not read in full. Also when a person who left has no work email recorded, or has an account that can still sign in after their end date while Leaver grace days is not set, their end date is not recorded, or their account is reached by more than one person on the roster, or their work email by more than one account. An empty user list, and a person left undecided because Leaver grace days is not set, record coverage that is not complete.",
+        },
+    ],
 };
 
 /// The days after a person's end date that the account of someone who left may still sign in.
@@ -56,17 +76,48 @@ pub const LEAVER_GRACE_DAYS: Parameter = shared::grace_days_parameter(
     "The whole days after a person's end date that the account of someone who left may still sign in. 0 means the day after the end date.",
 );
 
-/// The settings of the leaver test.
+/// Maximum age in whole days of the latest complete HR people roster accepted to decide leavers.
+/// No default is set until a product decision confirms one.
+pub const MAX_ROSTER_AGE_DAYS: Parameter = shared::max_roster_age_days_parameter(
+    "Whole days before a complete people roster is too old to judge leavers.",
+);
+
+/// Historical `@1` parameters kept so stored `@1` records continue to replay offline.
+const LEAVERS_PARAMETERS_V1: &[Parameter] = &[LEAVER_GRACE_DAYS];
+
+/// The settings of the current `@2` leaver test.
 pub const LEAVERS_PARAMETERS: RuleParameters = RuleParameters {
     rule_id: LEAVERS_SUSPENDED.id,
-    parameters: &[LEAVER_GRACE_DAYS],
+    parameters: &[LEAVER_GRACE_DAYS, MAX_ROSTER_AGE_DAYS],
 };
 
-/// The leaver rule version whose records replay judges again with their recorded grace days.
+/// Explicit parameter input metadata for `google-workspace.leavers-suspended` parameters whose
+/// bounds extend [`ParameterInput::default_for`].
+pub const LEAVERS_PARAMETER_INPUTS: &[RuleParameterInput] = &[RuleParameterInput {
+    rule_id: LEAVERS_SUSPENDED.id,
+    key: MAX_ROSTER_AGE_DAYS.key,
+    input: ParameterInput {
+        control: Control::Days,
+        bounds: Some(Bounds {
+            min: 1,
+            max: Some(MAX_DAYS as u32),
+        }),
+        options: &[],
+    },
+}];
+
+/// The current `@2` leaver rule judge replaying recorded grace days and roster age limit.
 pub const LEAVERS_JUDGE: Judge = Judge {
     rule_id: LEAVERS_SUSPENDED.id,
     rule_version: LEAVERS_SUSPENDED.version,
-    judge: judge_leavers,
+    judge: judge_leavers_v2,
+};
+
+/// Historical `@1` leaver rule judge kept so stored `@1` records continue to replay offline.
+pub const LEAVERS_JUDGE_V1: Judge = Judge {
+    rule_id: LEAVERS_SUSPENDED_V1.id,
+    rule_version: LEAVERS_SUSPENDED_V1.version,
+    judge: judge_leavers_v1,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -199,8 +250,12 @@ pub fn evaluate<'a>(
     }
 }
 
-fn judge_leavers(judged: &Judged<'_>) -> Option<Outcome> {
-    shared::judge_leavers(judged, LEAVERS_PARAMETERS.parameters)
+fn judge_leavers_v1(judged: &Judged<'_>) -> Option<Outcome> {
+    shared::judge_leavers(judged, LEAVERS_PARAMETERS_V1)
+}
+
+fn judge_leavers_v2(judged: &Judged<'_>) -> Option<Outcome> {
+    shared::judge_leavers_v2(judged, LEAVERS_PARAMETERS.parameters)
 }
 
 fn leaver_fact(
@@ -300,6 +355,7 @@ fn not_judged(
     coverage: Coverage,
     gap: Observation,
     roster: Option<&Recorded>,
+    judged: shared::LeaverInputs,
     settings: &Settings,
     description: String,
 ) -> CheckResult {
@@ -311,15 +367,16 @@ fn not_judged(
         facts,
         description,
     )
-    .with_judged(serde_json::to_value(shared::LeaverInputs::default()).unwrap_or_default())
+    .with_judged(serde_json::to_value(judged).unwrap_or_default())
     .with_settings(settings.clone())
 }
 
-/// The leaver rule over one reading and the latest roster an HR connector recorded for the
-/// workspace, judged on the day the run finished with `settings`, which the result records with
-/// what it judged. Each person who left is one observation, failures first. When the export of
-/// every person would not fit, the most that fit are listed and one more observation counts the
-/// rest; the summary counts every person.
+/// The leaver rule over one reading and the latest roster an HR connector (or composed set of
+/// active HR connectors) recorded for the workspace, judged on the day the run finished with
+/// `settings`, which the result records with what it judged. Each person who left is one
+/// observation, failures first. When the export of every person and conflicting HR record would
+/// not fit, the most that fit are listed and one more observation counts the rest; the summary
+/// counts every person.
 pub fn leavers_result<'a>(
     run: &Run<'_>,
     reading: &Reading,
@@ -340,6 +397,7 @@ pub fn leavers_result<'a>(
                 Coverage::interrupted(false, reason(*error)),
                 run.gap("evidence-gap", LEAVERS_SUSPENDED.permissions, *error),
                 single_roster,
+                shared::LeaverInputs::unevaluated(None),
                 settings,
                 not_judged_description,
             );
@@ -360,11 +418,12 @@ pub fn leavers_result<'a>(
             Coverage::interrupted(false, CoverageReason::SourceUnavailable),
             shared::missing_roster_gap(roster, run.finished_at),
             single_roster,
+            shared::LeaverInputs::unevaluated(None),
             settings,
             description,
         );
     };
-    let source = shared::source_name(recorded.provider);
+    let source = recorded.source_label();
     // An empty list is no evidence that a person has no account: nobody is judged.
     if users.is_empty() {
         return not_judged(
@@ -379,44 +438,121 @@ pub fn leavers_result<'a>(
                 "Open Compliance Google Workspace connection".to_owned(),
             ),
             Some(recorded),
+            shared::LeaverInputs::unevaluated(None),
             settings,
             not_judged_description,
         );
     }
+    if shared::roster_is_in_future(recorded.roster.as_of, run.finished_at) {
+        let as_of_text = recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC");
+        let finished_text = run.finished_at.format("%-d %b %Y, %H:%M UTC");
+        return not_judged(
+            run,
+            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            run.observation(
+                "evidence-gap-roster-clock".to_owned(),
+                "Evidence gap",
+                format!(
+                    "The latest complete people roster from {source} reports an as-of timestamp ({as_of_text}) later than this run's finish time ({finished_text}), so its freshness cannot be trusted. Check system and connector clocks, run the connected HR connector again, then run this check again."
+                ),
+                "Open Compliance people roster".to_owned(),
+            ),
+            Some(recorded),
+            shared::LeaverInputs::unevaluated(None),
+            settings,
+            format!(
+                "The accounts of the people who left could not be judged in Google Workspace {customer}: the latest complete people roster from {source} (as of {as_of_text}) is timestamped later than this run finished ({finished_text})."
+            ),
+        );
+    }
+    let max_age_days = shared::max_roster_age_days(settings);
+    if let Some(max_days) = max_age_days
+        && shared::roster_is_stale(recorded.roster.as_of, run.finished_at, max_days)
+    {
+        let as_of_text = recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC");
+        let day_word = if max_days == 1 { "day" } else { "days" };
+        return not_judged(
+            run,
+            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            run.observation(
+                "evidence-gap-roster-age".to_owned(),
+                "Evidence gap",
+                format!(
+                    "The newest complete people roster from {source} as of {as_of_text} is older than the configured maximum people roster age of {max_days} {day_word}. Run the connected HR connector again to refresh the people roster, then run this check again."
+                ),
+                "Open Compliance people roster".to_owned(),
+            ),
+            Some(recorded),
+            shared::LeaverInputs::unevaluated(Some(recorded.roster.as_of)),
+            settings,
+            format!(
+                "The accounts of the people who left could not be judged in Google Workspace {customer}: the latest complete people roster from {source} (as of {as_of_text}) is older than the configured maximum age of {max_days} {day_word}."
+            ),
+        );
+    }
+
     let grace = shared::grace_days(settings);
     let today = run.finished_at.date_naive();
     let accounts: Vec<DirectoryAccount<'_>> = users.iter().map(DirectoryAccount).collect();
-    let evaluation = shared::evaluate(&accounts, &recorded.roster.people, grace, today);
+    let evaluation = shared::evaluate_with_conflicts(
+        &accounts,
+        &recorded.roster.people,
+        &recorded.roster.conflicts,
+        grace,
+        today,
+    );
     let count = |standing: shared::Standing<Inactive>| evaluation.count(|found| found == standing);
     let total = evaluation.leavers.len();
     let undecided = evaluation.count(shared::Standing::undecided);
+    let conflicts = recorded.roster.conflicts.len();
     let judged =
         evaluation.count(shared::Standing::passes) + count(shared::Standing::ActiveAfterGrace);
     let waiting = count(shared::Standing::GraceNotSet);
-    // A person left undecided for want of the grace days was not judged: coverage is partial.
-    let coverage = if waiting > 0 {
+
+    let mut blocking_settings: Vec<&str> = Vec::new();
+    if waiting > 0 {
+        blocking_settings.push(LEAVER_GRACE_DAYS.key);
+    }
+    if max_age_days.is_none() {
+        blocking_settings.push(MAX_ROSTER_AGE_DAYS.key);
+    }
+    let coverage = if !blocking_settings.is_empty() {
         Coverage::complete().and(true, CoverageReason::SettingNotSet)
     } else {
         Coverage::complete()
     };
-    let blocking_settings: &[&str] = if waiting > 0 {
-        &[LEAVER_GRACE_DAYS.key]
+    let outcome =
+        if max_age_days.is_none() || (evaluation.outcome != Outcome::Failed && conflicts > 0) {
+            Outcome::InsufficientEvidence
+        } else {
+            evaluation.outcome
+        };
+
+    let summary_detail = if conflicts == 0 {
+        format!(
+            "{judged} of {total} people who left were judged. No account: {}. Suspended or archived account: {}. Account that can still sign in after the grace days: {}. Not due yet: {}. Undecided: {undecided}.",
+            count(shared::Standing::NoAccount),
+            count(shared::Standing::Inactive(Inactive::Suspended))
+                + count(shared::Standing::Inactive(Inactive::Archived)),
+            count(shared::Standing::ActiveAfterGrace),
+            count(shared::Standing::NotDue),
+        )
     } else {
-        &[]
+        format!(
+            "{judged} of {total} people who left were judged. No account: {}. Suspended or archived account: {}. Account that can still sign in after the grace days: {}. Not due yet: {}. Undecided: {undecided}. Conflicting HR records: {conflicts}.",
+            count(shared::Standing::NoAccount),
+            count(shared::Standing::Inactive(Inactive::Suspended))
+                + count(shared::Standing::Inactive(Inactive::Archived)),
+            count(shared::Standing::ActiveAfterGrace),
+            count(shared::Standing::NotDue),
+        )
     };
     let mut facts = vec![
         shared::roster_fact(recorded, run.finished_at),
         run.observation(
             "summary".to_owned(),
             "People who left",
-            format!(
-                "{judged} of {total} people who left were judged. No account: {}. Suspended or archived account: {}. Account that can still sign in after the grace days: {}. Not due yet: {}. Undecided: {undecided}.",
-                count(shared::Standing::NoAccount),
-                count(shared::Standing::Inactive(Inactive::Suspended))
-                    + count(shared::Standing::Inactive(Inactive::Archived)),
-                count(shared::Standing::ActiveAfterGrace),
-                count(shared::Standing::NotDue),
-            ),
+            summary_detail,
             format!("{SOURCE} and the {source} people roster"),
         ),
     ];
@@ -433,30 +569,66 @@ pub fn leavers_result<'a>(
             "Open Compliance test settings".to_owned(),
         ));
     }
-    if total == 0 {
-        facts.push(shared::nobody_left_fact(source, run.finished_at));
+    if max_age_days.is_none() {
+        facts.push(run.observation(
+            "evidence-gap-max-roster-age".to_owned(),
+            "Evidence gap",
+            format!(
+                "{} is not set, so the freshness of the {source} people roster (as of {}) cannot be verified. Set it on this test's page and run the check again.",
+                MAX_ROSTER_AGE_DAYS.label,
+                recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
+            ),
+            "Open Compliance test settings".to_owned(),
+        ));
     }
+    if total == 0 && conflicts == 0 {
+        facts.push(shared::nobody_left_fact(&source, run.finished_at));
+    }
+    let conflict_facts =
+        crate::hr_roster::conflict_observations(&recorded.roster.conflicts, run.finished_at);
     let description = format!(
         "Google Workspace accounts of the {total} people who left, from the {source} roster, in Google Workspace {customer}."
     );
-    let inputs = serde_json::to_value(shared::LeaverInputs::of(&evaluation)).unwrap_or_default();
-    shared::fit_within_export(run.workspace, total, |kept| {
+    let inputs = serde_json::to_value(shared::LeaverInputs::evaluated_v2(
+        &evaluation,
+        recorded.roster.as_of,
+        conflicts,
+    ))
+    .unwrap_or_default();
+    let failing_count = evaluation
+        .leavers
+        .iter()
+        .take_while(|leaver| leaver.standing.order() == 0)
+        .count();
+    let listable_total = total + conflict_facts.len();
+    shared::fit_within_export(run.workspace, listable_total, |kept| {
+        let kept_failing = kept.min(failing_count);
+        let kept_conflicts = (kept - kept_failing).min(conflict_facts.len());
+        let kept_rest = kept - kept_failing - kept_conflicts;
+        let kept_leavers = kept_failing + kept_rest;
+
         let mut observations = facts.clone();
-        observations.extend(
-            evaluation.leavers[..kept]
-                .iter()
-                .map(|leaver| leaver_fact(run, source, grace, today, leaver)),
-        );
-        if kept < total {
+        observations.extend(conflict_facts[..kept_conflicts].iter().cloned());
+        if kept_conflicts < conflict_facts.len() {
+            observations.push(shared::unlisted_conflicts_fact(
+                conflict_facts.len() - kept_conflicts,
+                run.finished_at,
+            ));
+        }
+        observations.extend(evaluation.leavers[..kept_leavers].iter().map(|leaver| {
+            let person_source = leaver.person.source_label(recorded.provider);
+            leaver_fact(run, &person_source, grace, today, leaver)
+        }));
+        if kept_leavers < total {
             observations.push(shared::unlisted_leavers_fact(
-                total - kept,
-                source,
+                total - kept_leavers,
+                &source,
                 run.finished_at,
             ));
         }
         CheckResult::new(
             run.collection(LEAVERS_SUSPENDED, coverage.clone()),
-            evaluation.outcome,
+            outcome,
             observations,
             description.clone(),
         )

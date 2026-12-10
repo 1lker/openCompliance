@@ -1,9 +1,11 @@
 //! Route registrations for this feature module.
 
+use axum::extract::DefaultBodyLimit;
+use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::Members;
 use open_compliance_core::route_guard::{self, ADMINISTER, ApiRoutes};
 
-use crate::{bamboohr, deel, rippling};
+use crate::{bamboohr, deel, people_joins, rippling};
 
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
@@ -54,5 +56,28 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/connectors/deel/schedule",
             route_guard::post(Members(ADMINISTER), deel::routes::configure_schedule),
+        )
+        .route(
+            "/people-joins",
+            route_guard::get(Members(ADMINISTER), people_joins::routes::status),
+        )
+        .route(
+            "/people-joins/screening-imports",
+            route_guard::post(Members(ADMINISTER), people_joins::routes::import_screening)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_3M)),
+        )
+        .route(
+            "/people-joins/training-imports",
+            route_guard::post(Members(ADMINISTER), people_joins::routes::import_training)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_3M)),
+        )
+        .route(
+            "/people-joins/runs",
+            route_guard::post(Members(ADMINISTER), people_joins::routes::run_checks)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/people-joins/runs/{id}",
+            route_guard::get(Members(ADMINISTER), people_joins::routes::read_run),
         )
 }

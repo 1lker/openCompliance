@@ -2393,3 +2393,211 @@ async fn lock_if_unchanged_detects_concurrent_inventory_mutation() {
     assert!(stale.is_none());
     tx.rollback().await.unwrap();
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn hr_disconnect_is_deadlock_free_under_concurrent_retention_updates_and_legal_holds() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let api_key_file = dir.path().join("bamboohr-api-key");
+    std::fs::write(&api_key_file, "synthetic-bamboohr-key\n").unwrap();
+    let bamboohr_cfg = crate::bamboohr::Config::fixture(
+        &workspace,
+        "northwind",
+        Url::parse("http://127.0.0.1:9/").unwrap(),
+        crate::bamboohr::FixtureCredentials::ApiKey(api_key_file),
+    );
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let router = crate::app(state, Path::new("unused")).layer(Extension(bamboohr_cfg));
+    let operator = session(&pool, &router, &workspace, "priya", Role::Operator).await;
+
+    // Seed an active BambooHR roster row so retention rule updates lock `hr_rosters` (`L4(PR.3)`)
+    // and legal holds target `people_records / hr_roster:bamboohr`.
+    let roster = open_compliance_connectors::hr_roster::Roster {
+        as_of: chrono::Utc::now(),
+        complete: true,
+        people: vec![open_compliance_connectors::hr_roster::Person {
+            id: "bhr-1".to_owned(),
+            status: open_compliance_connectors::hr_roster::Status::Active,
+            source_status: "Active".to_owned(),
+            start_date: Some(chrono::NaiveDate::from_ymd_opt(2025, 1, 10).unwrap()),
+            end_date: None,
+            work_email: Some("ana@northwind.example".to_owned()),
+            manager_id: None,
+            department: Some("Engineering".to_owned()),
+            title: Some("Engineer".to_owned()),
+            sources: Vec::new(),
+            country: None,
+            candidate_id: None,
+            screening: None,
+        }],
+        sources: Vec::new(),
+        conflicts: Vec::new(),
+    };
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        open_compliance_connectors::hr_roster::record(
+            &mut conn,
+            &workspace,
+            crate::connector_contract::Provider::Bamboohr,
+            &roster,
+        )
+        .await
+        .unwrap();
+    }
+
+    for round in 0..12_u32 {
+        if round > 0 {
+            let (reconn_status, reconn_body) = json_call(
+                &router,
+                &operator,
+                Method::POST,
+                "/api/connectors/inventory/bamboohr/reconnect",
+                None,
+            )
+            .await;
+            assert_eq!(
+                reconn_status,
+                StatusCode::OK,
+                "round {round}: {reconn_body}"
+            );
+        }
+
+        let barrier = Arc::new(tokio::sync::Barrier::new(4));
+
+        let t_disconnect = {
+            let router = router.clone();
+            let cookie = operator.clone();
+            let barrier = Arc::clone(&barrier);
+            tokio::spawn(async move {
+                barrier.wait().await;
+                json_call(
+                    &router,
+                    &cookie,
+                    Method::POST,
+                    "/api/connectors/inventory/bamboohr/disconnect",
+                    None,
+                )
+                .await
+            })
+        };
+
+        let t_people_rule = {
+            let router = router.clone();
+            let cookie = operator.clone();
+            let ws = workspace.clone();
+            let barrier = Arc::clone(&barrier);
+            tokio::spawn(async move {
+                barrier.wait().await;
+                json_call(
+                    &router,
+                    &cookie,
+                    Method::PUT,
+                    "/api/retention/rules/people_records",
+                    Some(json!({
+                        "workspaceId": ws,
+                        "memberId": "priya",
+                        "retentionDays": 30 + round,
+                        "reason": "Concurrent people_records retention update"
+                    })),
+                )
+                .await
+            })
+        };
+
+        let t_activity_rule = {
+            let router = router.clone();
+            let cookie = operator.clone();
+            let ws = workspace.clone();
+            let barrier = Arc::clone(&barrier);
+            tokio::spawn(async move {
+                barrier.wait().await;
+                json_call(
+                    &router,
+                    &cookie,
+                    Method::PUT,
+                    "/api/retention/rules/activity_log",
+                    Some(json!({
+                        "workspaceId": ws,
+                        "memberId": "priya",
+                        "retentionDays": 30 + round,
+                        "reason": "Concurrent activity_log retention update"
+                    })),
+                )
+                .await
+            })
+        };
+
+        let t_legal_hold = {
+            let router = router.clone();
+            let cookie = operator.clone();
+            let ws = workspace.clone();
+            let barrier = Arc::clone(&barrier);
+            tokio::spawn(async move {
+                barrier.wait().await;
+                json_call(
+                    &router,
+                    &cookie,
+                    Method::POST,
+                    "/api/retention/legal-holds",
+                    Some(json!({
+                        "workspaceId": ws,
+                        "memberId": "priya",
+                        "requestId": format!("concurrent-hold-bhr-{round}"),
+                        "evidenceClass": "people_records",
+                        "recordId": "hr_roster:bamboohr",
+                        "title": format!("Concurrent Hold {round}"),
+                        "reason": "Verify disconnect never deadlocks or deletes held hr_roster rows"
+                    })),
+                )
+                .await
+            })
+        };
+
+        let (disc, people_rule, activity_rule, hold) =
+            tokio::join!(t_disconnect, t_people_rule, t_activity_rule, t_legal_hold);
+        let (disc_status, disc_body) = disc.unwrap();
+        let (people_status, people_body) = people_rule.unwrap();
+        let (activity_status, activity_body) = activity_rule.unwrap();
+        let (hold_status, hold_body) = hold.unwrap();
+
+        assert_eq!(
+            disc_status,
+            StatusCode::OK,
+            "round {round} disconnect failed: {disc_body}"
+        );
+        assert_eq!(
+            people_status,
+            StatusCode::OK,
+            "round {round} people_records rule update failed: {people_body}"
+        );
+        assert_eq!(
+            activity_status,
+            StatusCode::OK,
+            "round {round} activity_log rule update failed: {activity_body}"
+        );
+        assert_eq!(
+            hold_status,
+            StatusCode::CREATED,
+            "round {round} legal hold placement failed: {hold_body}"
+        );
+    }
+
+    // Confirm the held `hr_roster:bamboohr` row remained intact throughout all 12 disconnect rounds.
+    let (status, record_status) = json_call(
+        &router,
+        &operator,
+        Method::GET,
+        "/api/retention/records/people_records/hr_roster:bamboohr/status",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{record_status}");
+}

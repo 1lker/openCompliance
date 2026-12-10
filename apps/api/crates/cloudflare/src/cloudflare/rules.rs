@@ -2293,28 +2293,47 @@ fn judge_leavers_removed(judged: &Judged<'_>) -> Option<ContractOutcome> {
 }
 
 fn roster_observation(recorded: &StoredRoster, observed_at: DateTime<Utc>) -> Observation {
-    let source = crate::hr_roster::source_name(recorded.provider);
+    let source = recorded.roster.source_label(recorded.provider);
     let leavers = recorded
         .roster
         .people
         .iter()
         .filter(|person| person.status == Status::Leaver)
         .count();
-    Observation {
-        key: "roster".to_owned(),
-        label: "People roster".to_owned(),
-        detail: if recorded.roster.complete {
+    let detail = if recorded.roster.complete {
+        if recorded.roster.conflicts.is_empty() {
             format!(
                 "Read from {source} on {}: {} people, {leavers} recorded as having left.",
                 format_timestamp(recorded.roster.as_of),
                 recorded.roster.people.len()
             )
         } else {
+            let conflicts = recorded.roster.conflicts.len();
             format!(
-                "Read from {source} on {}, not in full.",
-                format_timestamp(recorded.roster.as_of)
+                "Read from {source} on {}: {} people, {leavers} recorded as having left, and {conflicts} conflicting HR {}.",
+                format_timestamp(recorded.roster.as_of),
+                recorded.roster.people.len(),
+                if conflicts == 1 { "record" } else { "records" },
             )
-        },
+        }
+    } else if recorded.roster.sources.len() >= 2 {
+        let incomplete = crate::hr_roster::format_provider_names(
+            &recorded.roster.incomplete_providers(recorded.provider),
+        );
+        format!(
+            "Read from {source} on {}, not in full (incomplete: {incomplete}).",
+            format_timestamp(recorded.roster.as_of)
+        )
+    } else {
+        format!(
+            "Read from {source} on {}, not in full.",
+            format_timestamp(recorded.roster.as_of)
+        )
+    };
+    Observation {
+        key: "roster".to_owned(),
+        label: "People roster".to_owned(),
+        detail,
         source: format!("{source} people roster"),
         observed_at,
     }
@@ -2384,6 +2403,12 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
     else {
         let detail = match &inputs.roster {
             None => "No HR connector has recorded a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again.".to_owned(),
+            Some(recorded) if !recorded.roster.sources.is_empty() => {
+                crate::hr_roster::incomplete_roster_detail(&Recorded {
+                    provider: recorded.provider,
+                    roster: recorded.roster.clone(),
+                })
+            }
             Some(recorded) => format!(
                 "The latest people roster, read from {} on {}, was not read in full. Run {} again once it can read the whole roster, and run this check again.",
                 crate::hr_roster::source_name(recorded.provider),
@@ -2430,7 +2455,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
 
     let grace = settings.days(LEAVER_GRACE_DAYS.key).map(u32::from);
     let today = observed_at.date_naive();
-    let source = crate::hr_roster::source_name(recorded.provider);
+    let source = recorded.roster.source_label(recorded.provider);
 
     // https://developers.cloudflare.com/api/resources/accounts/subresources/members/methods/list/
     // Both `email` and `user.email` are optional; active or pending Cloudflare members lacking a
@@ -2458,7 +2483,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
     // so a single HR leaver matching multiple active/pending Cloudflare records is unremoved
     // access and fails once past grace.
     let mut hr_email_counts: BTreeMap<String, usize> = BTreeMap::new();
-    let mut hr_member_holders: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    let mut hr_member_holders: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
     for person in &recorded.roster.people {
         if let Some(key) = person.key(MatchKey::WorkEmail) {
             if let Some(matched) = by_email.get(&key) {
@@ -2466,7 +2491,21 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
                     hr_member_holders
                         .entry(member.id.as_str())
                         .or_default()
-                        .insert(person.id.as_str());
+                        .insert(format!("person:{}", person.id));
+                }
+            }
+            *hr_email_counts.entry(key).or_default() += 1;
+        }
+    }
+    for (index, conflict) in recorded.roster.conflicts.iter().enumerate() {
+        let key = conflict.work_email.trim().to_ascii_lowercase();
+        if !key.is_empty() {
+            if let Some(matched) = by_email.get(&key) {
+                for member in matched {
+                    hr_member_holders
+                        .entry(member.id.as_str())
+                        .or_default()
+                        .insert(format!("conflict:{index}"));
                 }
             }
             *hr_email_counts.entry(key).or_default() += 1;
@@ -2537,7 +2576,11 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
             ))
     });
 
-    let mut judged_inputs = LeaverInputs::default();
+    let conflicts = recorded.roster.conflicts.len();
+    let mut judged_inputs = LeaverInputs {
+        undecided: conflicts,
+        ..LeaverInputs::default()
+    };
     for leaver in &leavers {
         match leaver.standing {
             LeaverStanding::NoAccount => judged_inputs.passed += 1,
@@ -2545,7 +2588,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
             | LeaverStanding::Ambiguous
             | LeaverStanding::NoEndDate
             | LeaverStanding::MissingMemberEmail => {
-                judged_inputs.undecided += 1;
+                judged_inputs.undecided = judged_inputs.undecided.saturating_add(1);
             }
             LeaverStanding::StillMemberAfterGrace
             | LeaverStanding::NotDue
@@ -2574,18 +2617,29 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
         coverage = coverage.and(!by_email.is_empty(), CoverageReason::SourceUnavailable);
     }
 
+    let summary_detail = if conflicts == 0 {
+        format!(
+            "{} of {total} people who left were judged. Removed: {}. Still on Cloudflare after grace days: {}. Not due yet: {}. Undecided: {undecided_count}.",
+            count(LeaverStanding::NoAccount) + count(LeaverStanding::StillMemberAfterGrace),
+            count(LeaverStanding::NoAccount),
+            count(LeaverStanding::StillMemberAfterGrace),
+            count(LeaverStanding::NotDue),
+        )
+    } else {
+        format!(
+            "{} of {total} people who left were judged. Removed: {}. Still on Cloudflare after grace days: {}. Not due yet: {}. Undecided: {undecided_count}. Conflicting HR records: {conflicts}.",
+            count(LeaverStanding::NoAccount) + count(LeaverStanding::StillMemberAfterGrace),
+            count(LeaverStanding::NoAccount),
+            count(LeaverStanding::StillMemberAfterGrace),
+            count(LeaverStanding::NotDue),
+        )
+    };
     let mut facts = vec![
         roster_observation(recorded, observed_at),
         Observation {
             key: "summary".to_owned(),
             label: "People who left".to_owned(),
-            detail: format!(
-                "{} of {total} people who left were judged. Removed: {}. Still on Cloudflare after grace days: {}. Not due yet: {}. Undecided: {undecided_count}.",
-                count(LeaverStanding::NoAccount) + count(LeaverStanding::StillMemberAfterGrace),
-                count(LeaverStanding::NoAccount),
-                count(LeaverStanding::StillMemberAfterGrace),
-                count(LeaverStanding::NotDue),
-            ),
+            detail: summary_detail,
             source: format!("{SOURCE} and the {source} people roster"),
             observed_at,
         },
@@ -2633,7 +2687,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
             observed_at,
         });
     }
-    if total == 0 {
+    if total == 0 && conflicts == 0 {
         facts.push(Observation {
             key: "summary-nobody-left".to_owned(),
             label: "Nothing to check".to_owned(),
@@ -2643,10 +2697,32 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
         });
     }
 
+    let conflict_facts =
+        crate::hr_roster::conflict_observations(&recorded.roster.conflicts, observed_at);
+    let failing_count = leavers
+        .iter()
+        .take_while(|leaver| leaver.standing.order() == 0)
+        .count();
+    let listable_total = total.saturating_add(conflict_facts.len());
     let judged_value = serde_json::to_value(&judged_inputs).unwrap_or_default();
-    fit_observations(workspace, &leavers, |kept| {
+    crate::connector_contract::leavers::fit_within_export(workspace, listable_total, |kept| {
+        let kept_failing = kept.min(failing_count);
+        let kept_conflicts = kept.saturating_sub(kept_failing).min(conflict_facts.len());
+        let kept_rest = kept
+            .saturating_sub(kept_failing)
+            .saturating_sub(kept_conflicts);
+        let kept_leavers = kept_failing.saturating_add(kept_rest).min(total);
+
         let mut observations = facts.clone();
-        for leaver in &leavers[..kept] {
+        observations.extend(conflict_facts[..kept_conflicts].iter().cloned());
+        if kept_conflicts < conflict_facts.len() {
+            observations.push(crate::connector_contract::leavers::unlisted_conflicts_fact(
+                conflict_facts.len() - kept_conflicts,
+                observed_at,
+            ));
+        }
+        for leaver in &leavers[..kept_leavers] {
+            let person_source = leaver.person.source_label(recorded.provider);
             let email = leaver
                 .person
                 .work_email
@@ -2717,7 +2793,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
                 LeaverStanding::NoWorkEmail => (
                     "Undecided",
                     format!(
-                        "A person recorded as having left {left} has no work email in {source}, so no Cloudflare membership can be matched."
+                        "A person recorded as having left {left} has no work email in {person_source}, so no Cloudflare membership can be matched."
                     ),
                 ),
                 LeaverStanding::Ambiguous => (
@@ -2728,7 +2804,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
                 ),
             };
             let obs_source = if leaver.members.is_empty() {
-                format!("{source} person {}", leaver.person.id)
+                format!("{person_source} person {}", leaver.person.id)
             } else {
                 let ids = leaver
                     .members
@@ -2737,7 +2813,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
                     .collect::<Vec<_>>()
                     .join(", ");
                 format!(
-                    "{source} person {}; {SOURCE}, member {ids}",
+                    "{person_source} person {}; {SOURCE}, member {ids}",
                     leaver.person.id
                 )
             };
@@ -2749,13 +2825,13 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
                 observed_at,
             });
         }
-        if kept < total {
+        if kept_leavers < total {
             observations.push(Observation {
                 key: "unlisted-leavers".to_owned(),
                 label: "Not listed".to_owned(),
                 detail: format!(
                     "{} more people who left are counted in the summary and held in the receipt.",
-                    total - kept
+                    total - kept_leavers
                 ),
                 source: format!("{source} people roster"),
                 observed_at,

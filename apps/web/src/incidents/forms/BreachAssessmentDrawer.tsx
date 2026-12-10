@@ -561,8 +561,8 @@ function BreachAssessmentDrawerBody({
       title={upgradingFromSecurity ? "Flag personal data breach" : "Breach assessment"}
       subtitle={
         upgradingFromSecurity
-          ? `${incident.reference} · Flags personal data impact and starts GDPR Art. 33 / Art. 34 tracking.`
-          : `${incident.reference} · GDPR Art. 33 and Art. 34 assessment and notification record.`
+          ? `${incident.reference} · Record personal data impact and notification decisions (GDPR Art. 33–34).`
+          : `${incident.reference} · Personal data breach assessment and notification decisions (GDPR Art. 33–34).`
       }
       size="wide"
       onClose={onClose}
@@ -580,7 +580,7 @@ function BreachAssessmentDrawerBody({
 
       <RadioList
         label="Processing role"
-        description="Controllers notify supervisory authorities within 72 hours (Art. 33(1)); processors notify controllers without undue delay (Art. 33(2))."
+        description="Controllers notify authorities within 72 hours; processors notify controllers (GDPR Art. 33)."
         value={draft.processingRole}
         onChange={(value) => {
           if ((BREACH_PROCESSING_ROLES as readonly string[]).includes(value)) {
@@ -597,7 +597,7 @@ function BreachAssessmentDrawerBody({
 
       <UtcDateTimeField
         label="Awareness"
-        description="UTC time the organisation had reasonable certainty a personal data breach occurred. Sets the 72-hour GDPR Art. 33(1) deadline."
+        description="UTC time the organization confirmed a personal data breach. Starts the 72-hour deadline (GDPR Art. 33(1))."
         value={draft.awareAt}
         onChange={(value) => { setDraft((current) => ({ ...current, awareAt: value })); clearDate("awareAt"); clearDate("authorityNotifiedAt"); }}
         onBlur={() => blurDate("awareAt", "Awareness time", draft.awareAt)}
@@ -610,11 +610,11 @@ function BreachAssessmentDrawerBody({
         placement="stack"
         items={[
           {
-            label: "72-hour statutory deadline (GDPR Art. 33(1))",
+            label: "72-hour deadline",
             value: effectiveDeadline ? (
               <Text><DateText value={effectiveDeadline} withTime /></Text>
             ) : (
-              <Text color="secondary">Enter awareness time to compute the 72-hour deadline</Text>
+              <Text color="secondary">Not set</Text>
             ),
           },
           ...(incident.breachAssessment ? [{
@@ -627,7 +627,7 @@ function BreachAssessmentDrawerBody({
       {isProcessor && (
         <UtcDateTimeField
           label="Controller informed"
-          description="UTC time the controller was notified without undue delay (GDPR Art. 33(2))."
+          description="UTC time the controller was notified (GDPR Art. 33(2))."
           value={draft.processorControllerInformedAt}
           onChange={(value) => {
             setDraft((current) => ({ ...current, processorControllerInformedAt: value }));
@@ -641,8 +641,8 @@ function BreachAssessmentDrawerBody({
       )}
 
       <CheckboxList
-        label="Breach classification (CIA)"
-        description="Select every security property affected."
+        label="Affected security area"
+        description="CIA classification"
         value={draft.breachTypes}
         onChange={(values) => setDraft((current) => ({ ...current, breachTypes: values.filter(isCiaType) }))}
         isOptional
@@ -654,8 +654,8 @@ function BreachAssessmentDrawerBody({
       </CheckboxList>
 
       <Selector
-        label="Risk to natural persons"
-        description="Assessment of risk to rights and freedoms of affected individuals."
+        label="Risk to people"
+        description="Risk to rights and freedoms (GDPR Art. 33–34)."
         options={riskOptions}
         value={draft.riskToIndividuals}
         onChange={(value) => setDraft((current) => ({ ...current, riskToIndividuals: isRiskLevel(value) ? value : null }))}
@@ -666,7 +666,7 @@ function BreachAssessmentDrawerBody({
 
       <Divider />
       <Heading id={impactHeadingId} level={3} accessibilityLevel={2}>
-        Affected data and mitigation (GDPR Art. 33(3) and Art. 33(5))
+        Affected people, data, and mitigation
       </Heading>
 
       <TextInput
@@ -765,7 +765,7 @@ function BreachAssessmentDrawerBody({
 
       <TextArea
         label="Likely consequences"
-        description="Anticipated effects on affected individuals (GDPR Art. 33(3)(c))."
+        description="Anticipated effects on affected people (GDPR Art. 33(3)(c))."
         value={draft.likelyConsequences}
         onChange={(value) => { setDraft((current) => ({ ...current, likelyConsequences: value })); clearField("likelyConsequences"); }}
         onBlur={() => {
@@ -783,7 +783,7 @@ function BreachAssessmentDrawerBody({
 
       <TextArea
         label="Measures taken or proposed"
-        description="Steps taken to address the breach and mitigate adverse effects (GDPR Art. 33(3)(d))."
+        description="Steps taken to address the breach and limit harm (GDPR Art. 33(3)(d))."
         value={draft.measuresTaken}
         onChange={(value) => { setDraft((current) => ({ ...current, measuresTaken: value })); clearField("measuresTaken"); }}
         onBlur={() => {
@@ -801,7 +801,7 @@ function BreachAssessmentDrawerBody({
 
       <TextInput
         label="DPO or contact point"
-        description="Name and contact details where more information can be obtained (GDPR Art. 33(3)(b))."
+        description="Contact name and details for questions (GDPR Art. 33(3)(b))."
         value={draft.dpoContact}
         onChange={(value) => { setDraft((current) => ({ ...current, dpoContact: value })); clearField("dpoContact"); }}
         onBlur={() => {
@@ -817,12 +817,12 @@ function BreachAssessmentDrawerBody({
 
       <Divider />
       <Heading id={authorityHeadingId} level={3} accessibilityLevel={2}>
-        Supervisory authority notification (GDPR Art. 33)
+        Supervisory authority notification
       </Heading>
 
       <RadioList
         label="Authority notification decision"
-        description="Required before closing this personal data breach. Written reasoning is logged under GDPR Art. 33(5) even when not notifying."
+        description="Required before closing. Reasoning is recorded even when not notifying (GDPR Art. 33(5))."
         value={draft.authorityNotificationDecision}
         onChange={(value) => {
           if ((NOTIFICATION_DECISIONS as readonly string[]).includes(value)) {
@@ -854,7 +854,7 @@ function BreachAssessmentDrawerBody({
       {draft.authorityNotificationDecision !== "pending" && (
         <TextArea
           label="Authority decision reasoning"
-          description="Explain why authority notification is required or why risk to individuals is unlikely (GDPR Art. 33(5))."
+          description="Why notification is required or why risk to people is unlikely (GDPR Art. 33(5))."
           value={draft.authorityDecisionReasoning}
           onChange={(value) => {
             setDraft((current) => ({ ...current, authorityDecisionReasoning: value }));
@@ -909,7 +909,7 @@ function BreachAssessmentDrawerBody({
 
           <TextInput
             label="Phased update references"
-            description="Comma-separated references for phased follow-up filings (GDPR Art. 33(4))."
+            description="Comma-separated references for follow-up filings (GDPR Art. 33(4))."
             value={draft.phasedUpdateRefsText}
             onChange={(value) => {
               setDraft((current) => ({ ...current, phasedUpdateRefsText: value }));
@@ -931,15 +931,15 @@ function BreachAssessmentDrawerBody({
       {isNotifiedLate && (
         <Banner
           status="warning"
-          title="Authority notification is past the 72-hour statutory deadline"
-          description="GDPR Art. 33(1) requires written reasons for the delay. The breach remains marked notified late."
+          title="Authority notification is past the 72-hour deadline"
+          description="Written reasons for the delay are required (GDPR Art. 33(1)). The breach stays marked notified late."
         />
       )}
 
       {showDelayReason && (
         <TextArea
           label="Reason for delay"
-          description="Required under GDPR Art. 33(1) whenever authority notification occurs more than 72 hours after awareness."
+          description="Required when authority notification is more than 72 hours after awareness (GDPR Art. 33(1))."
           value={draft.delayReason}
           onChange={(value) => { setDraft((current) => ({ ...current, delayReason: value })); clearField("delayReason"); }}
           onBlur={() => {
@@ -956,12 +956,12 @@ function BreachAssessmentDrawerBody({
 
       <Divider />
       <Heading id={subjectsHeadingId} level={3} accessibilityLevel={2}>
-        Data subject notification (GDPR Art. 34)
+        Data subject notification
       </Heading>
 
       <RadioList
         label="Data subjects notification decision"
-        description="Required before closing this personal data breach. Notify without undue delay when high risk is likely."
+        description="Required before closing. Notify without undue delay when high risk is likely (GDPR Art. 34)."
         value={draft.dataSubjectsNotificationDecision}
         onChange={(value) => {
           if ((NOTIFICATION_DECISIONS as readonly string[]).includes(value)) {
@@ -992,7 +992,7 @@ function BreachAssessmentDrawerBody({
       {draft.dataSubjectsNotificationDecision !== "pending" && (
         <TextArea
           label="Data subjects decision reasoning"
-          description="Explain why individuals must be notified or why high risk is unlikely or exempt under Art. 34(3)."
+          description="Why people must be notified, or why high risk is unlikely or exempt (GDPR Art. 34(3))."
           value={draft.dataSubjectsDecisionReasoning}
           onChange={(value) => {
             setDraft((current) => ({ ...current, dataSubjectsDecisionReasoning: value }));
@@ -1011,8 +1011,8 @@ function BreachAssessmentDrawerBody({
 
       {draft.dataSubjectsNotificationDecision === "not_required" && (
         <Selector
-          label="Art. 34(3) exemption basis"
-          description="Select an exemption if high risk existed but an Art. 34(3) condition applied."
+          label="Notification exemption"
+          description="Basis for not notifying affected people despite high risk (GDPR Art. 34(3))."
           options={exemptionOptions}
           value={draft.dataSubjectsExemptionBasis}
           onChange={(value) => setDraft((current) => ({
@@ -1028,7 +1028,7 @@ function BreachAssessmentDrawerBody({
       {draft.dataSubjectsNotificationDecision === "notify" && (
         <UtcDateTimeField
           label="Data subjects notified"
-          description="UTC timestamp when affected individuals were informed."
+          description="UTC timestamp when affected people were informed."
           value={draft.dataSubjectsNotifiedAt}
           onChange={(value) => {
             setDraft((current) => ({ ...current, dataSubjectsNotifiedAt: value }));
@@ -1043,11 +1043,12 @@ function BreachAssessmentDrawerBody({
 
       <Divider />
       <Heading id={checklistHeadingId} level={3} accessibilityLevel={2}>
-        GDPR notification checklists
+        Notification checklists
       </Heading>
 
       <CheckboxList
-        label="GDPR Art. 33 authority notification checklist"
+        label="Authority notification checklist"
+        description="GDPR Art. 33"
         value={draft.art33Checklist}
         onChange={(values) => setDraft((current) => ({ ...current, art33Checklist: values }))}
         hasDividers
@@ -1066,7 +1067,8 @@ function BreachAssessmentDrawerBody({
       </CheckboxList>
 
       <CheckboxList
-        label="GDPR Art. 34 data subject notice checklist"
+        label="Data subject notice checklist"
+        description="GDPR Art. 34"
         value={draft.art34Checklist}
         onChange={(values) => setDraft((current) => ({ ...current, art34Checklist: values }))}
         hasDividers

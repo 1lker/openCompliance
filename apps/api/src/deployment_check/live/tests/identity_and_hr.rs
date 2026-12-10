@@ -1353,7 +1353,7 @@ async fn deel_probe_reports_missing_unreadable_valid_and_workspace_scope() {
 }
 
 #[tokio::test]
-async fn hr_probes_fail_when_multiple_hr_connectors_target_same_workspace_and_respect_scope() {
+async fn hr_workspace_probes_allow_multiple_hr_connectors_for_same_and_distinct_workspaces() {
     let policy = AccessPolicy::new("https://compliance.example", false, false).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let rip_file = dir.path().join("rippling-token");
@@ -1404,8 +1404,7 @@ async fn hr_probes_fail_when_multiple_hr_connectors_target_same_workspace_and_re
         )
     };
 
-    // 1. All 4 same-workspace conflict combinations fail with code "multiple_hr_sources" and name
-    //    the exact conflicting connectors and setting prefixes.
+    // 1. All 4 same-workspace combinations probe cleanly as Ok (no multiple_hr_sources refusal).
     let rip_nw = load_rip("northwind");
     let bhr_nw = load_bhr("northwind");
     let deel_nw = load_deel("northwind");
@@ -1413,97 +1412,47 @@ async fn hr_probes_fail_when_multiple_hr_connectors_target_same_workspace_and_re
     let off_bhr = ConnectorSetup::Disabled;
     let off_deel = ConnectorSetup::Disabled;
 
-    for (name, r, b, d, expected_names) in [
-        (
-            "rippling+bamboohr",
-            &rip_nw,
-            &bhr_nw,
-            &off_deel,
-            &["OPEN_COMPLIANCE_RIPPLING_*", "OPEN_COMPLIANCE_BAMBOOHR_*"][..],
-        ),
-        (
-            "rippling+deel",
-            &rip_nw,
-            &off_bhr,
-            &deel_nw,
-            &["OPEN_COMPLIANCE_RIPPLING_*", "OPEN_COMPLIANCE_DEEL_*"],
-        ),
-        (
-            "bamboohr+deel",
-            &off_rip,
-            &bhr_nw,
-            &deel_nw,
-            &["OPEN_COMPLIANCE_BAMBOOHR_*", "OPEN_COMPLIANCE_DEEL_*"],
-        ),
-        (
-            "all-three",
-            &rip_nw,
-            &bhr_nw,
-            &deel_nw,
-            &[
-                "OPEN_COMPLIANCE_RIPPLING_*",
-                "OPEN_COMPLIANCE_BAMBOOHR_*",
-                "OPEN_COMPLIANCE_DEEL_*",
-            ],
-        ),
+    for (r, b, d) in [
+        (&rip_nw, &bhr_nw, &off_deel),
+        (&rip_nw, &off_bhr, &deel_nw),
+        (&off_rip, &bhr_nw, &deel_nw),
+        (&rip_nw, &bhr_nw, &deel_nw),
     ] {
-        let mut rp = rippling::probes(r, Scope::Workspace("northwind")).await;
-        let mut bp = bamboohr::probes(b, Scope::Workspace("northwind")).await;
-        let mut dp = deel::probes(d, Scope::Workspace("northwind")).await;
-        apply_hr_workspace_conflicts(
-            r,
-            b,
-            d,
-            Scope::Workspace("northwind"),
-            &mut rp,
-            &mut bp,
-            &mut dp,
-        );
-        for (setup_ready, probe, id) in [
+        let rp = rippling::probes(r, Scope::Workspace("northwind")).await;
+        let bp = bamboohr::probes(b, Scope::Workspace("northwind")).await;
+        let dp = deel::probes(d, Scope::Workspace("northwind")).await;
+        for (setup_ready, probe, id, ok_reason) in [
             (
                 matches!(r, ConnectorSetup::Ready(_)),
                 &rp[0],
                 ProbeId::RipplingConnection,
+                "configured",
             ),
             (
                 matches!(b, ConnectorSetup::Ready(_)),
                 &bp[0],
                 ProbeId::BamboohrConnection,
+                "api_key_configured",
             ),
             (
                 matches!(d, ConnectorSetup::Ready(_)),
                 &dp[0],
                 ProbeId::DeelConnection,
+                "configured",
             ),
         ] {
             if setup_ready {
-                assert_probe(probe, id, Status::Failed, "multiple_hr_sources");
-                let hint = probe.hint.expect("conflict hint");
-                for expected in expected_names {
-                    assert!(
-                        hint.contains(expected),
-                        "{name}: hint missing {expected}: {hint}"
-                    );
-                }
+                assert_probe(probe, id, Status::Ok, ok_reason);
             } else {
                 assert_probe(probe, id, Status::Skipped, "not_enabled");
             }
         }
     }
 
-    // 2. Scope isolation: another workspace ("other") never sees "northwind"'s HR conflict.
-    let mut rp_other = rippling::probes(&rip_nw, Scope::Workspace("other")).await;
-    let mut bp_other = bamboohr::probes(&bhr_nw, Scope::Workspace("other")).await;
-    let mut dp_other = deel::probes(&off_deel, Scope::Workspace("other")).await;
-    apply_hr_workspace_conflicts(
-        &rip_nw,
-        &bhr_nw,
-        &off_deel,
-        Scope::Workspace("other"),
-        &mut rp_other,
-        &mut bp_other,
-        &mut dp_other,
-    );
+    // 2. Scope isolation: another workspace ("other") never sees "northwind"'s HR connectors.
+    let rp_other = rippling::probes(&rip_nw, Scope::Workspace("other")).await;
+    let bp_other = bamboohr::probes(&bhr_nw, Scope::Workspace("other")).await;
+    let dp_other = deel::probes(&off_deel, Scope::Workspace("other")).await;
     assert_probe(
         &rp_other[0],
         ProbeId::RipplingConnection,
@@ -1527,18 +1476,9 @@ async fn hr_probes_fail_when_multiple_hr_connectors_target_same_workspace_and_re
     let rip_a = load_rip("ws-a");
     let bhr_b = load_bhr("ws-b");
     let deel_c = load_deel("ws-c");
-    let mut rp_all = rippling::probes(&rip_a, Scope::Installation).await;
-    let mut bp_all = bamboohr::probes(&bhr_b, Scope::Installation).await;
-    let mut dp_all = deel::probes(&deel_c, Scope::Installation).await;
-    apply_hr_workspace_conflicts(
-        &rip_a,
-        &bhr_b,
-        &deel_c,
-        Scope::Installation,
-        &mut rp_all,
-        &mut bp_all,
-        &mut dp_all,
-    );
+    let rp_all = rippling::probes(&rip_a, Scope::Installation).await;
+    let bp_all = bamboohr::probes(&bhr_b, Scope::Installation).await;
+    let dp_all = deel::probes(&deel_c, Scope::Installation).await;
     assert_probe(
         &rp_all[0],
         ProbeId::RipplingConnection,

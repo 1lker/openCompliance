@@ -1206,6 +1206,10 @@ pub(crate) fn northwind_hr_roster(as_of: DateTime<Utc>) -> hr_roster::Recorded {
                     manager_id: None,
                     department: Some("Engineering".to_owned()),
                     title: Some("Staff Engineer".to_owned()),
+                    sources: Vec::new(),
+                    country: None,
+                    candidate_id: None,
+                    screening: None,
                 },
                 hr_roster::Person {
                     id: "emp-ben".to_owned(),
@@ -1217,6 +1221,10 @@ pub(crate) fn northwind_hr_roster(as_of: DateTime<Utc>) -> hr_roster::Recorded {
                     manager_id: Some("emp-ana".to_owned()),
                     department: Some("Engineering".to_owned()),
                     title: Some("Engineer".to_owned()),
+                    sources: Vec::new(),
+                    country: None,
+                    candidate_id: None,
+                    screening: None,
                 },
                 hr_roster::Person {
                     id: "emp-cleo".to_owned(),
@@ -1228,8 +1236,14 @@ pub(crate) fn northwind_hr_roster(as_of: DateTime<Utc>) -> hr_roster::Recorded {
                     manager_id: Some("emp-ana".to_owned()),
                     department: Some("Engineering".to_owned()),
                     title: Some("Former Engineer".to_owned()),
+                    sources: Vec::new(),
+                    country: None,
+                    candidate_id: None,
+                    screening: None,
                 },
             ],
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     }
 }

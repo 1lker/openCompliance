@@ -40,7 +40,8 @@ jobs:
       - name: Smoke-test a clean Compose install
         run: |
           printf 'SELECT pg_sleep(8);\n' > "$RUNNER_TEMP/slow-init.sql"
-          docker compose -f compose.yaml -f - up --build --detach <<EOF
+          OPEN_COMPLIANCE_POSTGRES_PASSWORD="$(openssl rand -hex 24)" \
+            docker compose -f compose.yaml -f - up --build --detach <<EOF
           services:
             db:
               volumes:
@@ -52,7 +53,8 @@ jobs:
       - name: Test evidence in Chromium and WebKit
         run: |
           pnpm --dir apps/web exec playwright install --with-deps chromium webkit
-          OPEN_COMPLIANCE_PORT=3001 docker compose -f compose.yaml -f compose.demo.yaml up --build --detach
+          OPEN_COMPLIANCE_POSTGRES_PASSWORD="$(openssl rand -hex 24)" \
+            OPEN_COMPLIANCE_PORT=3001 docker compose -f compose.yaml -f compose.demo.yaml up --build --detach
           curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:3001/api/health
           OPEN_COMPLIANCE_BASE_URL=http://127.0.0.1:3001 OPEN_COMPLIANCE_DEMO=1 pnpm --dir apps/web test:matrix
       - name: Test secure evidence access

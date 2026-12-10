@@ -176,6 +176,7 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   jira: "jira",
   linear: "linear",
   snyk: "snyk",
+  people_joins: "connectors",
 };
 
 /** The response does not describe the signed-in member's own queue. */

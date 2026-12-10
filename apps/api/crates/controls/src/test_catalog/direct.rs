@@ -1037,6 +1037,7 @@ mod tests {
             "CIR-6.9.2",
             "CIR-6.10.1",
             "CIR-9.2",
+            "CIR-10.2.1",
             "CIR-11.2.2",
             "CIR-11.3.2",
             "CIR-11.5.4",
@@ -1220,6 +1221,10 @@ mod tests {
             .copied()
             .collect();
         assert_eq!(rules_with("eu-nis2", "CIR-9.2"), crypto);
+        assert_eq!(
+            rules_with("eu-nis2", "CIR-10.2.1"),
+            rule_set(&["people-joins-background-check-before-start"])
+        );
         let access_rights: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.3")
             .union(&rules_with("iso-iec-27001", "A.8.4"))
             .copied()
@@ -2584,6 +2589,73 @@ mod tests {
                 assert!(
                     !direct_codes(rule_id).contains(&pair),
                     "{rule_id} must not carry {pair:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn people_joins_rules_map_strictly_direct_screening_and_training_requirements() {
+        let bg = SHIPPED
+            .iter()
+            .find(|rule| rule.rule.id == "people-joins-background-check-before-start")
+            .expect("people-joins-background-check-before-start missing from SHIPPED");
+        assert_eq!(
+            direct_codes(bg.rule.id),
+            codes(&[
+                ("aicpa-soc2-security", "CC1.4"),
+                ("iso-iec-27001", "A.6.1"),
+                ("tr-big-rehberi", "3.5.1.1"),
+                ("eu-nis2", "CIR-10.2.1"),
+            ])
+        );
+        for omitted in [
+            ("eu-nis2", "CIR-10.1.2"),
+            ("eu-nis2", "CIR-10.2.2"),
+            ("eu-nis2", "CIR-10.2.3"),
+            ("eu-dora", "RTS-1774-ART-19"),
+        ] {
+            let pair = (omitted.0.to_owned(), omitted.1.to_owned());
+            assert!(
+                inherited(bg).contains(&pair),
+                "expected background-checks starter control to inherit {pair:?}"
+            );
+            assert!(
+                !direct_codes(bg.rule.id).contains(&pair),
+                "people-joins-background-check-before-start must not inherit {pair:?}"
+            );
+        }
+
+        for rule_id in [
+            "people-joins-training-completed-on-hire",
+            "people-joins-training-completed-annually",
+        ] {
+            let rule = SHIPPED
+                .iter()
+                .find(|entry| entry.rule.id == rule_id)
+                .unwrap_or_else(|| panic!("{rule_id} missing from SHIPPED"));
+            assert_eq!(
+                direct_codes(rule.rule.id),
+                codes(&[
+                    ("aicpa-soc2-security", "CC1.4"),
+                    ("iso-iec-27001", "A.6.3"),
+                    ("tr-big-rehberi", "3.5.2.1"),
+                ]),
+                "{rule_id}"
+            );
+            for omitted in [
+                ("aicpa-soc2-security", "CC2.2"),
+                ("iso-iec-27001", "7"),
+                ("eu-gdpr", "ART-39"),
+            ] {
+                let pair = (omitted.0.to_owned(), omitted.1.to_owned());
+                assert!(
+                    inherited(rule).contains(&pair),
+                    "expected awareness-training starter control to inherit {pair:?}"
+                );
+                assert!(
+                    !direct_codes(rule.rule.id).contains(&pair),
+                    "{rule_id} must not inherit {pair:?}"
                 );
             }
         }

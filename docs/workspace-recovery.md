@@ -22,6 +22,8 @@ Run the helper on the deployment host with Python 3 and the same project, Compos
 
 ### Bundled Compose PostgreSQL
 
+Pass the deployment's `OPEN_COMPLIANCE_POSTGRES_PASSWORD` (via `.env` or the shell environment):
+
 ```sh
 scripts/workspace-recovery.sh backup /secure/backups/open-compliance/2026-12-07 \
   -p open-compliance -f compose.yaml
@@ -74,7 +76,9 @@ Every restored or cloned database starts with **collection paused** (`mode = unc
 Use a separate Compose project and a new empty database (and new evidence volume if split). Keep the restored service on loopback while checking it. Stop `app` before restoring.
 
 ```sh
-# Bundled Compose PostgreSQL
+# Bundled Compose PostgreSQL (set OPEN_COMPLIANCE_POSTGRES_PASSWORD in .env or the environment)
+OPEN_COMPLIANCE_POSTGRES_PASSWORD=$(openssl rand -hex 24)
+export OPEN_COMPLIANCE_POSTGRES_PASSWORD
 docker compose -p open-compliance-recovered -f compose.yaml up -d --wait db
 scripts/workspace-recovery.sh restore /secure/backups/open-compliance/2026-12-07 \
   -p open-compliance-recovered -f compose.yaml

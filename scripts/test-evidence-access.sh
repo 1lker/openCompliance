@@ -8,7 +8,9 @@ origin="http://127.0.0.1:$port"
 
 export OPEN_COMPLIANCE_PORT="$port"
 export OPEN_COMPLIANCE_ORIGIN="$origin"
-export OPEN_COMPLIANCE_DATABASE_URL=postgres://portable:portable@db:5432/portable
+pg_password=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+export OPEN_COMPLIANCE_POSTGRES_PASSWORD="$pg_password"
+export OPEN_COMPLIANCE_DATABASE_URL="postgres://portable:${pg_password}@db:5432/portable"
 
 test -z "$(docker compose -p "$project" ps -aq)"
 cleanup() {

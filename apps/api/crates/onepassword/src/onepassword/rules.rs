@@ -1184,7 +1184,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
     let roster_source = inputs
         .roster
         .as_ref()
-        .map(|snapshot| leavers::source_name(snapshot.provider).to_owned());
+        .map(|snapshot| snapshot.roster.source_label(snapshot.provider));
     let roster_complete = inputs
         .roster
         .as_ref()
@@ -1252,18 +1252,33 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         }
     }
 
-    // Count HR people per normalized email and record every HR email (including NotStarted and
-    // collided emails) so no claimed or collided 1Password account is mislabeled as unmatched.
+    // Count HR people per normalized email and record every HR email (including NotStarted,
+    // collided, and conflicting emails) so no claimed or conflicted 1Password account is mislabeled
+    // as unmatched.
     let mut hr_email_counts: BTreeMap<String, usize> = BTreeMap::new();
     for person in &people {
         if let Some(email) = person.key(MatchKey::WorkEmail) {
             *hr_email_counts.entry(email).or_default() += 1;
         }
     }
+    let conflict_emails: BTreeSet<String> = snapshot
+        .roster
+        .conflicts
+        .iter()
+        .map(|conflict| leavers::normalize_email(&conflict.work_email))
+        .filter(|email| !email.is_empty())
+        .collect();
+    let roster_conflicts: u32 = snapshot
+        .roster
+        .conflicts
+        .len()
+        .try_into()
+        .unwrap_or(u32::MAX);
 
     let approved_unmatched = parameters.approved_unmatched_set();
     let mut judged = JudgedInputsV2 {
         judged: true,
+        undecided: roster_conflicts,
         ..JudgedInputsV2::default()
     };
     let mut unmatched_active_keys: BTreeSet<UnmatchedActiveKey> = BTreeSet::new();
@@ -1271,13 +1286,14 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
     let mut unmatched_active_unapproved = 0u32;
     let mut unmatched_waiting_approval = 0u32;
     let mut unmatched_unknown_count = 0u32;
-    let mut undecided_count = 0u32;
+    let mut undecided_count = roster_conflicts;
 
     let mut unmatched_accounts: Vec<UnmatchedAccount> = users
         .iter()
         .filter(|user| {
             let norm = leavers::normalize_email(&user.email);
-            norm.is_empty() || !hr_email_counts.contains_key(&norm)
+            norm.is_empty()
+                || (!hr_email_counts.contains_key(&norm) && !conflict_emails.contains(&norm))
         })
         .map(|user| {
             let norm_id = user.id.trim().to_ascii_lowercase();
@@ -1748,10 +1764,10 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             ))
     });
 
-    // Complete roster with 0 Active, 0 Leaver, and 0 active/unknown unmatched accounts ->
-    // InsufficientEvidence (`judged: false`).
+    // Complete roster with 0 Active, 0 Leaver, 0 active/unknown unmatched accounts, and 0
+    // conflicting HR records -> InsufficientEvidence (`judged: false`).
     let has_unmatched_judged = !judged.unmatched_active.is_empty() || unmatched_unknown_count > 0;
-    if active_people == 0 && leavers_total == 0 && !has_unmatched_judged {
+    if active_people == 0 && leavers_total == 0 && !has_unmatched_judged && roster_conflicts == 0 {
         judged = JudgedInputsV2::default();
     }
 
@@ -1932,7 +1948,11 @@ pub(crate) fn events_error_detail(error: SourceError) -> &'static str {
     }
 }
 
-fn person_observation(person: &PersonResult, observed_at: DateTime<Utc>) -> Observation {
+fn person_observation(
+    person: &PersonResult,
+    hr_source: Option<&str>,
+    observed_at: DateTime<Utc>,
+) -> Observation {
     let who = person
         .work_email
         .as_deref()
@@ -1968,7 +1988,10 @@ fn person_observation(person: &PersonResult, observed_at: DateTime<Utc>) -> Obse
             "HR status {:?}; matched {vault}. {}{events_text}",
             person.hr_status, person.reason,
         ),
-        source: format!("{SOURCE}, HR person {}", person.person_id),
+        source: match hr_source {
+            Some(hr) => format!("{SOURCE}; {hr} person {}", person.person_id),
+            None => format!("{SOURCE}, HR person {}", person.person_id),
+        },
         observed_at,
     }
 }
@@ -2035,6 +2058,10 @@ pub fn result(
     }
 
     let roster_recorded = inputs.roster.as_ref().map(RosterSnapshot::as_recorded);
+    let roster_conflicts = roster_recorded
+        .as_ref()
+        .filter(|recorded| recorded.roster.complete)
+        .map_or(0, |recorded| recorded.roster.conflicts.len());
 
     let summary_detail = if let Some(error) = inputs.users_error {
         users_error_detail(error).to_owned()
@@ -2049,24 +2076,63 @@ pub fn result(
         "No HR connector has recorded a people roster for this workspace yet, so 1Password workforce enrolment and leaver suspension cannot be judged."
             .to_owned()
     } else if !assessment.roster_complete {
-        format!(
-            "The latest HR people roster from {} is incomplete, so 1Password workforce enrolment and leaver suspension cannot be judged.",
-            assessment
-                .roster_source
-                .as_deref()
-                .unwrap_or("the HR connector")
-        )
+        if let Some(recorded) = roster_recorded
+            .as_ref()
+            .filter(|recorded| recorded.roster.sources.len() >= 2)
+        {
+            hr_roster::incomplete_roster_detail(recorded)
+        } else {
+            format!(
+                "The latest HR people roster from {} is incomplete, so 1Password workforce enrolment and leaver suspension cannot be judged.",
+                assessment
+                    .roster_source
+                    .as_deref()
+                    .unwrap_or("the HR connector")
+            )
+        }
     } else if assessment.active_people == 0
         && assessment.leavers_total == 0
         && assessment.unmatched_active_unapproved == 0
         && assessment.unmatched_waiting_approval == 0
         && assessment.undecided == 0
+        && roster_conflicts == 0
     {
         "The HR people roster contains zero active people and zero leavers, so there are no in-scope workforce records to judge."
             .to_owned()
-    } else {
+    } else if assessment.active_people == 0
+        && assessment.leavers_total == 0
+        && roster_conflicts > 0
+        && assessment.unmatched_active_unapproved == 0
+        && assessment.unmatched_waiting_approval == 0
+    {
+        format!(
+            "{roster_conflicts} conflicting HR {} across connected HR sources; 1Password workforce enrolment and leaver suspension cannot be decided until the HR conflicts are resolved. {} unmatched 1Password accounts.",
+            if roster_conflicts == 1 {
+                "record"
+            } else {
+                "records"
+            },
+            assessment.unmatched_accounts_count,
+        )
+    } else if roster_conflicts == 0 {
         format!(
             "{} of {} active people hold an ACTIVE 1Password vault account ({} missing or suspended); {} of {} leavers are suspended or absent ({} active past grace, {} within grace); {} unmatched 1Password accounts ({} unapproved active, {} approved active, {} awaiting approval); {} undecided.",
+            assessment.active_enrolled,
+            assessment.active_people,
+            assessment.active_missing_or_suspended,
+            assessment.leavers_satisfied,
+            assessment.leavers_total,
+            assessment.leavers_active_past_grace,
+            assessment.leavers_within_grace,
+            assessment.unmatched_accounts_count,
+            assessment.unmatched_active_unapproved,
+            assessment.unmatched_active_approved,
+            assessment.unmatched_waiting_approval,
+            assessment.undecided,
+        )
+    } else {
+        format!(
+            "{} of {} active people hold an ACTIVE 1Password vault account ({} missing or suspended); {} of {} leavers are suspended or absent ({} active past grace, {} within grace); {} unmatched 1Password accounts ({} unapproved active, {} approved active, {} awaiting approval); {} undecided. Conflicting HR records: {roster_conflicts}.",
             assessment.active_enrolled,
             assessment.active_people,
             assessment.active_missing_or_suspended,
@@ -2210,13 +2276,44 @@ pub fn result(
         });
     }
 
-    // Build variable observations ordered: failures (0), undecided (1), approved unmatched (2),
-    // enrolled / satisfied / within-grace / not-started / suspended unmatched (3).
+    let person_sources: BTreeMap<&str, String> = roster_recorded
+        .as_ref()
+        .filter(|recorded| !recorded.roster.sources.is_empty())
+        .map(|recorded| {
+            recorded
+                .roster
+                .people
+                .iter()
+                .map(|person| (person.id.as_str(), person.source_label(recorded.provider)))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    // Build variable observations ordered: failures (0), HR conflicts and undecided (1),
+    // approved unmatched (2), enrolled / satisfied / within-grace / not-started / suspended
+    // unmatched (3).
     let mut variable_observations: Vec<(u8, Observation)> = Vec::new();
+    if inputs.users_error.is_none()
+        && inputs.audit_events_error.is_none()
+        && !inputs.users.is_empty()
+        && inputs.hr_roster_conflicts.is_empty()
+        && assessment.roster_complete
+        && let Some(recorded) = roster_recorded.as_ref()
+    {
+        for obs in hr_roster::conflict_observations(&recorded.roster.conflicts, finished_at) {
+            variable_observations.push((1, obs));
+        }
+    }
     for person in &assessment.people {
         variable_observations.push((
             person.standing.observation_priority(),
-            person_observation(person, finished_at),
+            person_observation(
+                person,
+                person_sources
+                    .get(person.person_id.as_str())
+                    .map(String::as_str),
+                finished_at,
+            ),
         ));
     }
     for account in &assessment.unmatched_accounts {
@@ -2249,16 +2346,32 @@ pub fn result(
         let mut observations = facts.clone();
         observations.extend(listed[..kept].iter().cloned());
         if kept < listed.len() {
-            observations.push(Observation {
-                key: "unlisted-records".to_owned(),
-                label: "Not listed".to_owned(),
-                detail: format!(
-                    "{} more person or unmatched account records are counted above and not listed here; the run's receipt holds each of them.",
-                    listed.len() - kept
-                ),
-                source: SOURCE.to_owned(),
-                observed_at: finished_at,
-            });
+            let mut omitted_conflicts = 0usize;
+            let mut omitted_other = 0usize;
+            for obs in &listed[kept..] {
+                if obs.key.starts_with("hr-roster-conflict-") {
+                    omitted_conflicts += 1;
+                } else {
+                    omitted_other += 1;
+                }
+            }
+            if omitted_conflicts > 0 {
+                observations.push(leavers::unlisted_conflicts_fact(
+                    omitted_conflicts,
+                    finished_at,
+                ));
+            }
+            if omitted_other > 0 {
+                observations.push(Observation {
+                    key: "unlisted-records".to_owned(),
+                    label: "Not listed".to_owned(),
+                    detail: format!(
+                        "{omitted_other} more person or unmatched account records are counted above and not listed here; the run's receipt holds each of them."
+                    ),
+                    source: SOURCE.to_owned(),
+                    observed_at: finished_at,
+                });
+            }
         }
         CheckResult::new(
             Collection {
