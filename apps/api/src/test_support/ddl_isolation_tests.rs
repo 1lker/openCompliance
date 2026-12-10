@@ -1013,10 +1013,7 @@ fn has_truncate_statement(normalized: &str) -> bool {
             continue;
         }
         let target = rest.trim_start();
-        let target = target
-            .strip_prefix("ONLY ")
-            .unwrap_or(target)
-            .trim_start();
+        let target = target.strip_prefix("ONLY ").unwrap_or(target).trim_start();
         if target
             .bytes()
             .next()
@@ -1954,12 +1951,11 @@ fn scan_unbounded_test_pool_connects(rel: &str, tokens: &[(usize, Tok)]) -> Vec<
 }
 
 async fn assert_pool_lock_timeout(pool: &PgPool, expected_ms: i64, label: &str) {
-    let (setting, unit, source): (String, Option<String>, String) = sqlx::query_as(
-        "SELECT setting, unit, source FROM pg_settings WHERE name = 'lock_timeout'",
-    )
-    .fetch_one(pool)
-    .await
-    .unwrap();
+    let (setting, unit, source): (String, Option<String>, String) =
+        sqlx::query_as("SELECT setting, unit, source FROM pg_settings WHERE name = 'lock_timeout'")
+            .fetch_one(pool)
+            .await
+            .unwrap();
     assert_eq!(unit.as_deref(), Some("ms"), "{label}: unexpected unit");
     assert_eq!(
         setting.parse::<i64>().unwrap(),
@@ -2674,22 +2670,23 @@ async fn isolation_harness_catches_unisolated_ddl_while_test_runs() {
             .run(&pool)
             .await
             .unwrap();
-        let bad_options = options.clone();
+        let token = crate::access::random_token().unwrap();
+        let bad_app_name = format!("oc_iso_self_{}", &token[..16]);
+        let bad_pool = PgPoolOptions::new()
+            .max_connections(2)
+            .connect_with(options.application_name(&bad_app_name))
+            .await
+            .unwrap();
+        let bad_pool_for_task = bad_pool.clone();
         let err = check_isolated_reader_on_pool(
-            pool,
+            pool.clone(),
             "access_events",
             move || async move {
-                let bad_pool = PgPoolOptions::new()
-                    .max_connections(2)
-                    .connect_with(bad_options)
-                    .await
-                    .unwrap();
                 let _ = sqlx::query(
                     "ALTER TABLE access_events ADD CONSTRAINT fixture_self_test CHECK (true) NOT VALID",
                 )
-                .execute(&bad_pool)
+                .execute(&bad_pool_for_task)
                 .await;
-                bad_pool.close().await;
             },
             "SELECT 0::bigint",
             Duration::from_secs(1),
@@ -2701,6 +2698,23 @@ async fn isolation_harness_catches_unisolated_ddl_while_test_runs() {
             err.contains("concurrent shared reader"),
             "expected concurrent reader block failure, got: {err}"
         );
+        bad_pool.close().await;
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            let remaining: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM pg_stat_activity
+                 WHERE datname = current_database()
+                   AND application_name = $1",
+            )
+            .bind(&bad_app_name)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            if remaining == 0 || tokio::time::Instant::now() >= deadline {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
     })
     .await;
 }
@@ -2792,7 +2806,10 @@ async fn shared_and_scratch_test_pools_enforce_bounded_lock_timeout() {
     );
     drop(turn);
 
-    let key = format!("test-lock-timeout-{}", crate::access::random_token().unwrap());
+    let key = format!(
+        "test-lock-timeout-{}",
+        crate::access::random_token().unwrap()
+    );
     let mut holder = pool.begin().await.unwrap();
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(&key)

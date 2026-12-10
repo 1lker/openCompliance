@@ -418,14 +418,22 @@ mod tests {
         let aborted_name = ready_rx
             .await
             .expect("scratch database must report its name before abort");
-        assert!(aborted_name.starts_with("oc_scratch_abort_"), "{aborted_name}");
+        assert!(
+            aborted_name.starts_with("oc_scratch_abort_"),
+            "{aborted_name}"
+        );
         assert!(
             database_exists(&admin, &aborted_name).await,
             "scratch database {aborted_name} should exist while task is running"
         );
         handle.abort();
-        let join_err = handle.await.expect_err("aborted task must report cancellation");
-        assert!(join_err.is_cancelled(), "expected cancellation, got: {join_err}");
+        let join_err = handle
+            .await
+            .expect_err("aborted task must report cancellation");
+        assert!(
+            join_err.is_cancelled(),
+            "expected cancellation, got: {join_err}"
+        );
         assert!(
             !database_exists(&admin, &aborted_name).await,
             "scratch database {aborted_name} leaked after async task cancellation"

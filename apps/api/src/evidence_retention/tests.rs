@@ -479,7 +479,9 @@ impl IsolatedDb {
         db_parsed.set_path(&format!("/{db_name}"));
         let pool = PgPoolOptions::new()
             .max_connections(5)
-            .connect_with(crate::test_support::test_connect_options(db_parsed.as_str()))
+            .connect_with(crate::test_support::test_connect_options(
+                db_parsed.as_str(),
+            ))
             .await
             .unwrap();
         open_compliance_migrations::MIGRATOR
@@ -496,8 +498,7 @@ impl IsolatedDb {
 
     async fn cleanup(self) {
         self.pool.close().await;
-        if let Ok(admin_pool) =
-            crate::test_support::connect_test_pool_result(&self.admin_url).await
+        if let Ok(admin_pool) = crate::test_support::connect_test_pool_result(&self.admin_url).await
         {
             let _ = sqlx::query(
                 "SELECT pg_terminate_backend(pid)
