@@ -1,7 +1,9 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { captureExpandedMenuTrigger, restoreTriggerFocus } from "../evidence-retention/formFocus";
+import { memberInSentence, memberLabel } from "../people/personRecord";
 import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
@@ -9,14 +11,59 @@ import { clearToasts } from "../ui/feedback";
 import { formatDate, isOpenEnded } from "../ui/format";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { isValidIsoDate } from "./helpers";
-import type { AuditEngagement } from "./types";
+import type { AuditEngagement, EngagementReviewer } from "./types";
 
 export type EngagementDialog = "release" | "extend" | "reopen" | "complete" | "revoke";
 
 /** The help under the reason of every engagement command that asks for one. */
 export const REASON_DESCRIPTION = "Recorded in the activity log with your name.";
 
-function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, busy, error, withEndDate, currentEnd, onSubmit, onClose }: {
+const ENGAGEMENT_ACTIONS_MENU_SELECTOR = 'button[aria-label="More engagement actions"]';
+const REVOKE_STAYS = "Recorded dispositions stay, and you keep read-only access.";
+const REVOKE_NO_ACTIVE_REVIEWERS =
+  `No reviewers currently have access. Revoking closes this engagement permanently. ${REVOKE_STAYS}`;
+
+function joinNames(names: readonly string[]): string {
+  const last = names.at(-1);
+  if (last === undefined) return "";
+  if (names.length === 1) return last;
+  return `${names.slice(0, -1).join(", ")} and ${last}`;
+}
+
+/** Consequence copy for revoking an engagement, naming active reviewers who lose access. */
+export function revokeConsequence(
+  engagement: AuditEngagement,
+  reviewers?: readonly EngagementReviewer[],
+): string {
+  if (reviewers === undefined) {
+    if (engagement.activeReviewers <= 0) return REVOKE_NO_ACTIVE_REVIEWERS;
+    return `Every reviewer loses access to this engagement now. ${REVOKE_STAYS}`;
+  }
+  const activeByMemberId = new Map<string, EngagementReviewer>();
+  for (const reviewer of reviewers) {
+    if (reviewer.removedAt != null) continue;
+    const existing = activeByMemberId.get(reviewer.memberId);
+    if (!existing || (reviewer.lead && !existing.lead)) {
+      activeByMemberId.set(reviewer.memberId, reviewer);
+    }
+  }
+  const activeNames = [...activeByMemberId.values()]
+    .sort(
+      (left, right) =>
+        Number(right.lead) - Number(left.lead)
+        || memberLabel(left).localeCompare(memberLabel(right))
+        || left.memberId.localeCompare(right.memberId),
+    )
+    .map((reviewer) => memberInSentence(reviewer));
+  const [onlyReviewer] = activeNames;
+  if (onlyReviewer === undefined) return REVOKE_NO_ACTIVE_REVIEWERS;
+  if (activeNames.length === 1) {
+    return `${onlyReviewer} loses access to this engagement now. ${REVOKE_STAYS}`;
+  }
+  return `${joinNames(activeNames)} lose access to this engagement now. ${REVOKE_STAYS}`;
+}
+
+function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, busy, error, withEndDate, currentEnd, returnFocusFallbackRef, onSubmit, onClose }: {
   isOpen: boolean;
   engagementId: string;
   title: string;
@@ -26,6 +73,7 @@ function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, b
   error: string;
   withEndDate: boolean;
   currentEnd?: string | null;
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onSubmit: (input: { reason: string; accessEndsOn?: string }) => void;
   onClose: () => void;
 }) {
@@ -83,6 +131,7 @@ function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, b
       isSubmitting={busy}
       disabledReason={disabledReason}
       error={error || undefined}
+      returnFocusFallbackRef={returnFocusFallbackRef}
     >
       <Text as="p">{description}</Text>
       {withEndDate && (
@@ -133,9 +182,10 @@ function releaseConsequence({ accessStartsOn, accessEndsOn }: AuditEngagement) {
  * The dialogs behind the engagement's header and More menu. Releasing, destructive and locking actions confirm with
  * their consequence.
  */
-export function EngagementCommandDialogs({ open, engagement, busy, error, onClose, onRelease, onExtend, onReopen, onComplete, onRevoke }: {
+export function EngagementCommandDialogs({ open, engagement, reviewers, busy, error, onClose, onRelease, onExtend, onReopen, onComplete, onRevoke }: {
   open?: EngagementDialog;
   engagement: AuditEngagement;
+  reviewers?: readonly EngagementReviewer[];
   busy: boolean;
   error: string;
   onClose: () => void;
@@ -145,9 +195,26 @@ export function EngagementCommandDialogs({ open, engagement, busy, error, onClos
   onComplete: () => void;
   onRevoke: () => void;
 }) {
+  const menuOpenerRef = useRef<HTMLElement | null>(null);
+
   useEffect(() => {
     if (open) clearToasts();
   }, [open]);
+
+  useLayoutEffect(() => {
+    if (open === "extend" || open === "reopen" || open === "complete" || open === "revoke") {
+      menuOpenerRef.current = captureExpandedMenuTrigger()
+        ?? document.querySelector<HTMLElement>(ENGAGEMENT_ACTIONS_MENU_SELECTOR);
+    }
+  }, [open]);
+
+  function handleMenuDialogClose() {
+    const saved = menuOpenerRef.current;
+    const trigger = (saved?.isConnected ? saved : null)
+      ?? document.querySelector<HTMLElement>(ENGAGEMENT_ACTIONS_MENU_SELECTOR);
+    onClose();
+    restoreTriggerFocus(trigger);
+  }
 
   return (
     <>
@@ -164,28 +231,33 @@ export function EngagementCommandDialogs({ open, engagement, busy, error, onClos
       <ReasonDialog isOpen={open === "extend"} engagementId={engagement.id} title="Extend access" submitLabel="Extend access" withEndDate
         currentEnd={engagement.accessEndsOn}
         description={`The audit team keeps access to ${engagement.title} until the new date.`}
-        busy={busy} error={error} onSubmit={onExtend} onClose={onClose} />
+        busy={busy} error={open === "extend" ? error : ""} returnFocusFallbackRef={menuOpenerRef}
+        onSubmit={onExtend} onClose={handleMenuDialogClose} />
       <ReasonDialog isOpen={open === "reopen"} engagementId={engagement.id} title={`Reopen ${engagement.title}?`} submitLabel="Reopen" withEndDate={false}
         description="Selections and dispositions can change again. Extend access if the audit team needs it again."
-        busy={busy} error={error} onSubmit={onReopen} onClose={onClose} />
+        busy={busy} error={open === "reopen" ? error : ""} returnFocusFallbackRef={menuOpenerRef}
+        onSubmit={onReopen} onClose={handleMenuDialogClose} />
       <ConfirmDialog
         isOpen={open === "complete"}
-        onClose={onClose}
+        onClose={handleMenuDialogClose}
         title={`Complete ${engagement.title}?`}
         description="Selections and dispositions become read-only for everyone, and the audit team's access ends now. An operator can reopen it with a reason."
         actionLabel="Complete engagement"
         actionVariant="primary"
         isBusy={busy}
+        returnFocusFallbackRef={menuOpenerRef}
         onConfirm={onComplete}
       />
       <ConfirmDialog
         isOpen={open === "revoke"}
-        onClose={onClose}
+        onClose={handleMenuDialogClose}
         title={`Revoke ${engagement.title}?`}
-        description="Every reviewer loses access to this engagement and its selected evidence now. Recorded dispositions stay, and you keep read-only access."
-        actionLabel="Revoke engagement"
+        description={revokeConsequence(engagement, reviewers)}
+        error={open === "revoke" && error ? error : undefined}
+        actionLabel={open === "revoke" && error ? "Retry" : "Revoke engagement"}
         actionVariant="destructive"
         isBusy={busy}
+        returnFocusFallbackRef={menuOpenerRef}
         onConfirm={onRevoke}
       />
     </>

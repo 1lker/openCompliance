@@ -2,16 +2,18 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
+import { useMemo } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { restrictedExportClassLabel } from "../audit-engagements/helpers";
-import type { MissingRedaction, RestrictedExportClass } from "../audit-engagements/types";
+import { buildHandoffRecordTitles, restrictedExportClassLabel } from "../audit-engagements/helpers";
+import type { AuditEngagementDetail, MissingRedaction, RestrictedExportClass } from "../audit-engagements/types";
 import { formatBytes } from "../evidence-documents/transport";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Fingerprint } from "../ui/Fingerprint";
 import { Identifier } from "../ui/Identifier";
-import { Actions, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { Actions, Facts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -19,6 +21,11 @@ import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { truncateMiddle } from "../ui/truncate";
+import {
+  formatWithheldDetail,
+  summarizeHandoffContents,
+  useHandoffPreviewDetail,
+} from "./handoffPreview";
 import type { EngagementStateAtExport, HandoffExport } from "./transport";
 import { useHandoffExports } from "./useHandoffExports";
 
@@ -66,6 +73,7 @@ function ExportRow({ item }: { item: HandoffExport }) {
 export function HandoffExportPanel({
   access,
   engagementId,
+  detail,
   restrictedExportClasses,
   recordTitles,
   isOpen,
@@ -75,6 +83,7 @@ export function HandoffExportPanel({
 }: {
   access: WorkspaceAccess;
   engagementId: string;
+  detail?: AuditEngagementDetail;
   restrictedExportClasses?: readonly RestrictedExportClass[];
   recordTitles?: ReadonlyMap<string, string>;
   isOpen: boolean;
@@ -93,14 +102,34 @@ export function HandoffExportPanel({
     onMissing,
     onAuthFailure,
   });
+  const previewState = useHandoffPreviewDetail({
+    access,
+    engagementId,
+    isOpen,
+    propDetail: detail,
+    onMissing,
+    onAuthFailure,
+  });
+  const effectiveDetail = previewState.detail;
+  const preview = useMemo(
+    () => (effectiveDetail ? summarizeHandoffContents(effectiveDetail) : null),
+    [effectiveDetail],
+  );
+  const withheldDetail = preview ? formatWithheldDetail(preview.withheldBreakdown) : null;
 
   const notSetUp = history?.signingConfigured === false;
-  const restricted = restrictedExportClasses ?? [];
+  const restricted = restrictedExportClasses ?? effectiveDetail?.engagement.restrictedExportClasses ?? [];
+  const effectiveTitles = useMemo(
+    () => recordTitles ?? (effectiveDetail
+      ? buildHandoffRecordTitles(effectiveDetail.selections, effectiveDetail.documentVersions ?? [])
+      : undefined),
+    [effectiveDetail, recordTitles],
+  );
 
   return (
     <InfoDrawer
       title={TITLE}
-      subtitle="A signed copy of everything the audit team was shown, which the auditor can verify offline."
+      subtitle="Signed archive for offline verification."
       isOpen={isOpen}
       onClose={onClose}
       isBusy={busy}
@@ -109,7 +138,7 @@ export function HandoffExportPanel({
           label="Export package"
           variant="primary"
           isLoading={busy}
-          isDisabled={busy || !history}
+          isDisabled={busy || !history || !effectiveDetail}
           onClick={() => void exportPackage()}
         />
       )}
@@ -120,7 +149,7 @@ export function HandoffExportPanel({
           role="alert"
           title={error}
           description={missingRedactions.length > 0
-            ? `Prepare redacted derivatives for these records before exporting: ${missingRedactions.map((item) => formatMissingRedaction(item, recordTitles)).join(", ")}.`
+            ? `Prepare redacted derivatives for these records before exporting: ${missingRedactions.map((item) => formatMissingRedaction(item, effectiveTitles)).join(", ")}.`
             : undefined}
           collapsible={false}
         />
@@ -135,24 +164,67 @@ export function HandoffExportPanel({
           onSetupCheckAdvice="The administrator of the server that runs Open Compliance gives the server a readable encryption secret file and restarts it."
         />
       )}
+      <PeekBlock title="What the package holds">
+        {previewState.isLoading && (
+          <RegionSkeleton label="Loading package contents" rows={3} />
+        )}
+        {previewState.isError && (
+          <PageFailure
+            kind="load"
+            title="Package contents could not be loaded"
+            isRetrying={previewState.isRetrying}
+            onRetry={previewState.retry}
+          />
+        )}
+        {preview && (
+          <>
+            {preview.items.length > 0 ? (
+              <Rows kind="log" aria-label="Package contents">
+                {preview.items.map((item) => (
+                  <ListItem
+                    key={item.key}
+                    label={item.label}
+                    endContent={(
+                      <Text type="supporting" color="secondary" hasTabularNumbers>
+                        {item.count}
+                      </Text>
+                    )}
+                  />
+                ))}
+              </Rows>
+            ) : preview.withheldCount > 0 ? (
+              <Text color="secondary">No active records will be included.</Text>
+            ) : (
+              <Text color="secondary">No records selected.</Text>
+            )}
+            <Facts placement="peek" aria-label="Redacted and withheld records">
+              <MetadataListItem label="Redacted">
+                <Text hasTabularNumbers>{preview.redactedCount}</Text>
+              </MetadataListItem>
+              <MetadataListItem label="Withheld">
+                <Text hasTabularNumbers>
+                  {preview.withheldCount}
+                  {withheldDetail ? ` (${withheldDetail})` : ""}
+                </Text>
+              </MetadataListItem>
+            </Facts>
+            {preview.withheldBreakdown.awaitingRedaction > 0 && (
+              <Text color="secondary">
+                Prepare redacted copies for records awaiting redaction before exporting.
+              </Text>
+            )}
+            <Text color="secondary">
+              It records what the audit team was shown. It contains no certification decision and no audit opinion.
+            </Text>
+          </>
+        )}
+      </PeekBlock>
       {restricted.length > 0 && (
         <PeekBlock title="Restricted export">
           <Text>{restricted.map(restrictedExportClassLabel).join(", ")}</Text>
-          <Text color="secondary">
-            Only redacted derivatives are included for restricted record types. Exporting is refused until every non-withdrawn selected record in those classes has a redacted copy.
-          </Text>
+          <Text color="secondary">Redacted derivatives only.</Text>
         </PeekBlock>
       )}
-      <PeekBlock title="What the package holds">
-        <Text>
-          The engagement and audit team, pinned evidence, selected policy versions and acknowledgement rosters,
-          document bytes, every disposition and follow-up, and the Statement of Applicability when selected.
-        </Text>
-        <Text color="secondary">
-          It records what the audit team was shown. It contains no certification decision and no audit opinion.
-          Populations and sampling and the request list are not in it yet; its manifest says so.
-        </Text>
-      </PeekBlock>
       {!notSetUp && (
         <PeekBlock title="Signing key">
           {status === "loading" && !history && <RegionSkeleton label="Loading signing key" rows={1} />}
@@ -163,8 +235,7 @@ export function HandoffExportPanel({
                 <Fingerprint value={history.signingFingerprint} label="signing key fingerprint" />
               </TightStack>
               <Text color="secondary">
-                Give this fingerprint to the auditor by a channel other than the package, so they can check
-                where it came from when they verify it offline.
+                Share this fingerprint separately for offline verification.
               </Text>
             </>
           )}
@@ -197,7 +268,7 @@ export function HandoffExportPanel({
             <EmptyState
               isCompact
               title="No package exported yet"
-              description="Each export is listed here with who exported it, when, its manifest digest and its file size."
+              description="Exports appear here with their digest and size."
             />
           )}
           {history && history.exports.length > 0 && (
