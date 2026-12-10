@@ -647,9 +647,15 @@ async fn team_scopes_no_owner_overview_parity_filters_and_role_access() {
     .collect();
     assert_eq!(no_owner_pairs, expected_no_owner);
 
+    let departed_ctrl_id = departed_ctrl.to_string();
+    let departed_overdue_id = departed_overdue_ctrl.to_string();
+    let departed_undated_id = departed_undated_ctrl.to_string();
+
     let upcoming_departed = items_in(&no_owner, "upcoming")
         .into_iter()
-        .find(|i| i["kind"] == "control_review" && i["id"] == departed_ctrl.to_string())
+        .find(|i| {
+            i["kind"] == "control_review" && i["id"].as_str() == Some(departed_ctrl_id.as_str())
+        })
         .expect("departed_ctrl present as control_review in upcoming");
     assert_eq!(upcoming_departed["ownerActive"], false);
     assert_eq!(upcoming_departed["canAssignOwner"], true);
@@ -657,7 +663,9 @@ async fn team_scopes_no_owner_overview_parity_filters_and_role_access() {
 
     let overdue_departed = items_in(&no_owner, "overdue")
         .into_iter()
-        .find(|i| i["kind"] == "control_review" && i["id"] == departed_overdue_ctrl.to_string())
+        .find(|i| {
+            i["kind"] == "control_review" && i["id"].as_str() == Some(departed_overdue_id.as_str())
+        })
         .expect("departed_overdue_ctrl present as control_review in overdue");
     assert_eq!(overdue_departed["ownerActive"], false);
     assert_eq!(overdue_departed["canAssignOwner"], true);
@@ -665,13 +673,15 @@ async fn team_scopes_no_owner_overview_parity_filters_and_role_access() {
     assert!(
         !items_in(&no_owner, "noDate")
             .iter()
-            .any(|i| i["id"] == departed_overdue_ctrl.to_string()),
+            .any(|i| i["id"].as_str() == Some(departed_overdue_id.as_str())),
         "scheduled overdue control must not duplicate in noDate"
     );
 
     let undated_departed = items_in(&no_owner, "noDate")
         .into_iter()
-        .find(|i| i["kind"] == "control_owner" && i["id"] == departed_undated_ctrl.to_string())
+        .find(|i| {
+            i["kind"] == "control_owner" && i["id"].as_str() == Some(departed_undated_id.as_str())
+        })
         .expect("departed_undated_ctrl present once as control_owner in noDate");
     assert_eq!(undated_departed["ownerActive"], false);
     assert_eq!(undated_departed["canAssignOwner"], true);
@@ -801,11 +811,12 @@ async fn team_scopes_no_owner_overview_parity_filters_and_role_access() {
             .iter()
             .any(|(_, i)| i["kind"] == "finding" && i["owner"]["id"] == "tomas-novak")
     );
+    let ack_id = ack.to_string();
     let ack_item = all_ev
         .iter()
         .find(|(_, i)| {
             i["kind"] == "policy_acknowledgement"
-                && i["id"] == ack.to_string()
+                && i["id"].as_str() == Some(ack_id.as_str())
                 && i["owner"]["id"] == "sofia-rossi"
         })
         .map(|(_, i)| i)
@@ -817,13 +828,13 @@ async fn team_scopes_no_owner_overview_parity_filters_and_role_access() {
             .filter(|(g, i)| {
                 g == "noDate"
                     && i["kind"] == "control_owner"
-                    && i["id"] == departed_undated_ctrl.to_string()
+                    && i["id"].as_str() == Some(departed_undated_id.as_str())
             })
             .count(),
         1
     );
     assert!(!all_ev.iter().any(|(_, i)| {
-        i["kind"] == "control_review" && i["id"] == departed_undated_ctrl.to_string()
+        i["kind"] == "control_review" && i["id"].as_str() == Some(departed_undated_id.as_str())
     }));
 
     // 387-8: Zero foreign-workspace leakage on `everyone`, `no_owner`, and `/api/my-work/{group}`.
@@ -2210,9 +2221,13 @@ async fn bulk_control_review_uses_effective_interval_and_strips_transient_keys()
     .await;
     assert_eq!(status, StatusCode::OK, "{queue_before}");
     let all_before = all_items(&queue_before);
+    let ctrl_c_id = ctrl_c.to_string();
+    let ctrl_d_id = ctrl_d.to_string();
     let item_c = all_before
         .iter()
-        .find(|(_, i)| i["kind"] == "control_review" && i["id"] == ctrl_c.to_string())
+        .find(|(_, i)| {
+            i["kind"] == "control_review" && i["id"].as_str() == Some(ctrl_c_id.as_str())
+        })
         .map(|(_, i)| i)
         .expect("Control C present in everyone");
     assert!(
@@ -2224,7 +2239,9 @@ async fn bulk_control_review_uses_effective_interval_and_strips_transient_keys()
     );
     let item_d = all_before
         .iter()
-        .find(|(_, i)| i["kind"] == "control_review" && i["id"] == ctrl_d.to_string())
+        .find(|(_, i)| {
+            i["kind"] == "control_review" && i["id"].as_str() == Some(ctrl_d_id.as_str())
+        })
         .map(|(_, i)| i)
         .expect("Control D present in everyone");
     assert_eq!(item_d["canMoveDueDate"], true);
@@ -2268,7 +2285,7 @@ async fn bulk_control_review_uses_effective_interval_and_strips_transient_keys()
     assert_eq!(status, StatusCode::OK, "{queue_after}");
     let updated_d = items_in(&queue_after, "upcoming")
         .into_iter()
-        .find(|i| i["kind"] == "control_review" && i["id"] == ctrl_d.to_string())
+        .find(|i| i["kind"] == "control_review" && i["id"].as_str() == Some(ctrl_d_id.as_str()))
         .expect("Control D moved to upcoming");
     assert_eq!(updated_d["dueOn"], json!(target_date));
 

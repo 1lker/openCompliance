@@ -1728,8 +1728,12 @@ test("reuses requestId across transient retries, recovers from 409 conflict with
   const dueDialog = page.getByRole("dialog", { name: "Move due date" });
   await dueDialog.getByLabel("New due date (UTC)").fill("2027-01-15");
   await dueDialog.getByLabel("Reason").fill("Audit window shifted.");
+  const dueFailResponse = page.waitForResponse(
+    (res) => res.url().includes("/api/my-work/bulk/due-date") && res.status() === 503,
+  );
   await dueDialog.getByRole("button", { name: "Move due date", exact: true }).click();
-  await expect(dueDialog.getByRole("alert")).toBeVisible();
+  await dueFailResponse;
+  await expect(dueDialog.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   expect(dueWrites).toHaveLength(1);
   await dueDialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dueDialog).toHaveCount(0);
