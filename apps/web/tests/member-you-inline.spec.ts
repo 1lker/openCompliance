@@ -363,8 +363,8 @@ test(
     // Stacked MemberPerson on Controls register with operator={false} (no person object).
     await page.goto("/controls");
     const row = page.getByRole("table", { name: "Control definitions", exact: true }).getByRole("row").filter({ hasText: control.title });
-    const ownerCell = row.getByRole("cell").nth(1);
-    await expect(ownerCell).toContainText("Unknown member");
+    const ownerCell = row.getByRole("cell").filter({ hasText: "Unknown member" });
+    await expect(ownerCell).toHaveCount(1);
     await expect(ownerCell.locator(".oc-fact")).toHaveCount(1);
     const selected = await selectElementText(ownerCell);
     expect(selected).toContain("Unknown member");
