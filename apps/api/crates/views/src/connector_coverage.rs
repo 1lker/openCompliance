@@ -122,6 +122,10 @@ pub struct UnreadScope {
     /// Labels of test settings recorded as not set when `setting_not_set` is among `reasons`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unset_settings: Vec<String>,
+    /// Labels of test settings recorded as overlapping when `overlapping_settings` is among
+    /// `reasons`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub overlapping_settings: Vec<String>,
     /// The GitHub schedule's own reason for a partial run of this scope, when it recorded one.
     #[schema(required = true)]
     pub run_reason: Option<String>,

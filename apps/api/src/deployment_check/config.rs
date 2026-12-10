@@ -282,10 +282,7 @@ impl OptionalConfiguration {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);
         };
-        if live::linear::token_status(config.token_file())
-            .await
-            .is_ok()
-        {
+        if live::linear::credentials_readable(config.credentials()).await {
             Self::Configured
         } else {
             Self::Invalid

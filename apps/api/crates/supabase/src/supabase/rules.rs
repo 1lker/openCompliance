@@ -2709,7 +2709,7 @@ fn coverage_reason_priority(reason: CoverageReason) -> u8 {
         CoverageReason::PaginationGap => 2,
         CoverageReason::SourceUnavailable => 3,
         CoverageReason::UnconfirmedRoster => 4,
-        CoverageReason::SettingNotSet => 5,
+        CoverageReason::SettingNotSet | CoverageReason::OverlappingSettings => 5,
         CoverageReason::OutOfLicence => 6,
     }
 }

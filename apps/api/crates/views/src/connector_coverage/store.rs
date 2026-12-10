@@ -114,6 +114,7 @@ fn unread_from_scope(
         has_run: true,
         reasons,
         unset_settings: scope.unset_settings.clone(),
+        overlapping_settings: scope.overlapping_settings.clone(),
         run_reason: scope.run_reason.clone(),
     }
 }
@@ -197,6 +198,7 @@ async fn progress(
                                     has_run: false,
                                     reasons: Vec::new(),
                                     unset_settings: Vec::new(),
+                                    overlapping_settings: Vec::new(),
                                     run_reason: None,
                                 }),
                             }
@@ -233,6 +235,7 @@ async fn progress(
                                 has_run: true,
                                 reasons: vec![reason],
                                 unset_settings: Vec::new(),
+                                overlapping_settings: Vec::new(),
                                 run_reason: None,
                             });
                         }

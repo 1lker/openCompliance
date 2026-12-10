@@ -7,7 +7,7 @@ pub mod jira;
 mod routes;
 
 use open_compliance_connectors::{
-    connector_contract, connector_inventory, secret_file, test_settings,
+    connector_contract, connector_inventory, secret_file, test_settings, ticketing_approval,
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, evidence_store,
