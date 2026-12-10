@@ -1,0 +1,635 @@
+//! Browser consent refusal redirects and non-browser JSON preservation for
+//! `POST /api/connectors/google-workspace/complete`, driven through the real router with real
+//! session cookies against a deterministic loopback OAuth token endpoint and synthetic Google
+//! Directory.
+
+use std::{
+    collections::HashMap,
+    future::Future,
+    path::Path,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
+
+use axum::{
+    Form, Json, Router,
+    body::{Body, Bytes, to_bytes},
+    extract::State,
+    http::{HeaderMap, Request, StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::post,
+};
+use open_compliance_google_workspace::{Directory, oauth::OAuth};
+use ring::digest::SHA256_OUTPUT_LEN;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tokio::{net::TcpListener, sync::oneshot};
+use tower::ServiceExt;
+use url::Url;
+
+use super::{
+    fake_google::{self, REFRESH, User},
+    unattended::{BASE, Client, ORIGIN, Seen, sign_in},
+};
+use crate::{
+    AppState,
+    access::{self, AccessPolicy, Role},
+    google_routes::{Config, grant::TokenSeal},
+    server_secret::EncryptionSecret,
+};
+
+const INVENTORY: &str = "/api/connectors/inventory/google_workspace";
+const BROWSER_ACCEPT: &str = "text/html,application/xhtml+xml,*/*;q=0.8";
+const MEMBER: &str = "owner";
+
+struct TokenBarrier {
+    entered: oneshot::Sender<()>,
+    proceed: oneshot::Receiver<()>,
+}
+
+struct MockTokenState {
+    directory: fake_google::Shared,
+    calls: AtomicUsize,
+    fail_exchange: AtomicBool,
+    barrier: Mutex<Option<TokenBarrier>>,
+}
+
+async fn serve_token(state: Arc<MockTokenState>) -> String {
+    let app = Router::new()
+        .route("/token", post(mock_token))
+        .with_state(state);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(axum::serve(listener, app).into_future());
+    base
+}
+
+async fn mock_token(
+    State(state): State<Arc<MockTokenState>>,
+    Form(form): Form<HashMap<String, String>>,
+) -> Response {
+    assert_eq!(form["client_secret"], "fixture-client-secret");
+    assert_eq!(form["grant_type"], "authorization_code");
+    state.calls.fetch_add(1, Ordering::SeqCst);
+
+    let barrier = state.barrier.lock().unwrap().take();
+    if let Some(TokenBarrier { entered, proceed }) = barrier {
+        let _ = entered.send(());
+        let _ = proceed.await;
+    }
+
+    if state.fail_exchange.load(Ordering::SeqCst) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "invalid_grant"})),
+        )
+            .into_response();
+    }
+
+    let mut directory = state.directory.lock().unwrap();
+    directory.consents += 1;
+    let refresh = format!("{REFRESH}-{}", directory.consents);
+    directory.valid_refresh = Some(refresh.clone());
+    Json(json!({
+        "access_token": "fixture-access",
+        "token_type": "Bearer",
+        "expires_in": 3599,
+        "refresh_token": refresh,
+        "scope": directory.consent_scopes.join(" "),
+    }))
+    .into_response()
+}
+
+struct CompleteResponse {
+    status: StatusCode,
+    headers: HeaderMap,
+    body: Bytes,
+}
+
+async fn send_complete(
+    app: Router,
+    cookie: String,
+    consent_state: String,
+    as_browser: bool,
+) -> CompleteResponse {
+    let mut builder = Request::post(format!("{BASE}/complete"))
+        .header(header::COOKIE, cookie)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+    if as_browser {
+        builder = builder.header(header::ACCEPT, BROWSER_ACCEPT);
+    }
+    let response = app
+        .oneshot(
+            builder
+                .body(Body::from(format!(
+                    "state={consent_state}&code=consent-code"
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let headers = response.headers().clone();
+    let body = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    CompleteResponse {
+        status,
+        headers,
+        body,
+    }
+}
+
+fn assert_browser_refusal(response: &CompleteResponse, expected_reason: &str) {
+    assert_eq!(
+        response.status,
+        StatusCode::SEE_OTHER,
+        "expected 303 redirect for {expected_reason}, got {} with body: {}",
+        response.status,
+        String::from_utf8_lossy(&response.body),
+    );
+    assert_eq!(
+        response
+            .headers
+            .get(header::LOCATION)
+            .and_then(|value| value.to_str().ok()),
+        Some(format!("/google-workspace?consentError={expected_reason}").as_str()),
+    );
+    assert_eq!(
+        response
+            .headers
+            .get(header::CACHE_CONTROL)
+            .and_then(|value| value.to_str().ok()),
+        Some("no-store"),
+    );
+    assert!(
+        response.body.is_empty(),
+        "expected empty redirect body, got: {}",
+        String::from_utf8_lossy(&response.body),
+    );
+}
+
+fn assert_json_refusal(
+    response: &CompleteResponse,
+    expected_status: StatusCode,
+    expected_error: &str,
+) {
+    assert_eq!(
+        response.status,
+        expected_status,
+        "expected {expected_status} JSON refusal ({expected_error}), got {} with body: {}",
+        response.status,
+        String::from_utf8_lossy(&response.body),
+    );
+    assert_eq!(
+        response
+            .headers
+            .get(header::CACHE_CONTROL)
+            .and_then(|value| value.to_str().ok()),
+        Some("no-store"),
+    );
+    assert!(
+        response.headers.get(header::LOCATION).is_none(),
+        "non-browser refusal must not redirect: {:?}",
+        response.headers.get(header::LOCATION),
+    );
+    let payload: Value = serde_json::from_slice(&response.body).unwrap_or_else(|err| {
+        panic!(
+            "expected JSON error body for {expected_error}, got {:?}: {err}",
+            String::from_utf8_lossy(&response.body)
+        )
+    });
+    assert_eq!(payload["error"], expected_error, "{payload}");
+}
+
+struct Harness {
+    pool: PgPool,
+    app: Router,
+    client: Client,
+    token: Arc<MockTokenState>,
+    workspace: String,
+    operator: String,
+}
+
+impl Harness {
+    async fn new() -> Self {
+        let pool = crate::test_support::connect_and_migrate_env(
+            "OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL",
+        )
+        .await;
+        let state = AppState {
+            pool: pool.clone(),
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            github: None,
+            oidc: None,
+            evidence_store: None,
+        };
+        let workspace = access::random_token().unwrap()[..32].to_owned();
+        let directory = Arc::new(Mutex::new(fake_google::Directory {
+            consent_scopes: fake_google::all_scopes(),
+            ..Default::default()
+        }));
+        directory.lock().unwrap().add_admin("1001", User::default());
+        let dir_base = fake_google::serve(directory.clone()).await;
+        let token = Arc::new(MockTokenState {
+            directory,
+            calls: AtomicUsize::new(0),
+            fail_exchange: AtomicBool::new(false),
+            barrier: Mutex::new(None),
+        });
+        let token_base = serve_token(token.clone()).await;
+        let oauth = OAuth::new("fixture", &format!("{ORIGIN}{BASE}/callback"))
+            .unwrap()
+            .with_endpoints(
+                &format!("{token_base}/token"),
+                &format!("{dir_base}/revoke"),
+            )
+            .unwrap();
+        let config = Arc::new(Config::synthetic(
+            workspace.clone(),
+            "/run/secrets/google_client_secret",
+            oauth,
+            Directory::with_endpoint(Url::parse(&format!("{dir_base}/")).unwrap())
+                .unwrap()
+                .with_backoff_unit(Duration::from_millis(1)),
+            Some(TokenSeal::new(&EncryptionSecret::from_bytes(
+                &[7; SHA256_OUTPUT_LEN],
+            ))),
+        ));
+        let app = crate::app(state, Path::new("unused")).layer(axum::Extension(config));
+        let operator = sign_in(&pool, &app, &workspace, MEMBER, Role::Operator).await;
+        let client = Client {
+            app: app.clone(),
+            seen: Seen::default(),
+        };
+        Self {
+            pool,
+            app,
+            client,
+            token,
+            workspace,
+            operator,
+        }
+    }
+
+    fn token_calls(&self) -> usize {
+        self.token.calls.load(Ordering::SeqCst)
+    }
+
+    fn set_fail_exchange(&self, fail: bool) {
+        self.token.fail_exchange.store(fail, Ordering::SeqCst);
+    }
+
+    async fn complete_browser(&self, consent_state: &str) -> CompleteResponse {
+        send_complete(
+            self.app.clone(),
+            self.operator.clone(),
+            consent_state.to_owned(),
+            true,
+        )
+        .await
+    }
+
+    async fn complete_non_browser(&self, consent_state: &str) -> CompleteResponse {
+        send_complete(
+            self.app.clone(),
+            self.operator.clone(),
+            consent_state.to_owned(),
+            false,
+        )
+        .await
+    }
+
+    /// Starts a consent, launches `POST /complete` paused deterministically inside the loopback
+    /// `/token` handler (strictly after `consume` has committed and before post-exchange guards),
+    /// runs `while_paused`, releases `/token`, and returns the completion response.
+    async fn complete_paused_at_exchange<F, Fut>(
+        &self,
+        as_browser: bool,
+        while_paused: F,
+    ) -> CompleteResponse
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = ()>,
+    {
+        let consent_state = self.client.start_consent(&self.operator).await;
+        let (entered_tx, entered_rx) = oneshot::channel();
+        let (proceed_tx, proceed_rx) = oneshot::channel();
+        *self.token.barrier.lock().unwrap() = Some(TokenBarrier {
+            entered: entered_tx,
+            proceed: proceed_rx,
+        });
+
+        let complete_task = tokio::spawn(send_complete(
+            self.app.clone(),
+            self.operator.clone(),
+            consent_state,
+            as_browser,
+        ));
+
+        tokio::time::timeout(Duration::from_secs(10), entered_rx)
+            .await
+            .expect("token exchange did not enter barrier in time")
+            .expect("token barrier entered sender dropped");
+
+        while_paused().await;
+
+        proceed_tx
+            .send(())
+            .expect("token barrier proceed receiver dropped");
+
+        tokio::time::timeout(Duration::from_secs(10), complete_task)
+            .await
+            .expect("complete request did not finish after releasing barrier")
+            .expect("complete task panicked")
+    }
+
+    async fn expire_consent(&self) {
+        let changed = sqlx::query(
+            "UPDATE sessions
+             SET google_consent_expires_at = statement_timestamp() - interval '1 minute'
+             WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(&self.workspace)
+        .bind(MEMBER)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        assert_eq!(changed.rows_affected(), 1);
+    }
+
+    async fn count(&self, sql: &str) -> i64 {
+        sqlx::query_scalar(sql)
+            .bind(&self.workspace)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+
+    async fn assert_nothing_recorded(&self) {
+        for (label, sql) in [
+            (
+                "google_directory_runs",
+                "SELECT count(*) FROM google_directory_runs WHERE workspace_id = $1",
+            ),
+            (
+                "google_workspace_grants",
+                "SELECT count(*) FROM google_workspace_grants WHERE workspace_id = $1",
+            ),
+            (
+                "checks",
+                "SELECT count(*) FROM checks WHERE workspace_id = $1",
+            ),
+            (
+                "google_admin_accounts",
+                "SELECT count(*) FROM google_admin_accounts WHERE workspace_id = $1",
+            ),
+            (
+                "consent/collection access_events",
+                "SELECT count(*) FROM access_events
+                 WHERE workspace_id = $1
+                   AND kind IN ('google_workspace_consented', 'google_workspace_collected')",
+            ),
+        ] {
+            assert_eq!(
+                self.count(sql).await,
+                0,
+                "refused consent must store zero rows in {label}",
+            );
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn expired_consent_redirects_browser_to_screen_without_calling_google_or_storing() {
+    let h = Harness::new().await;
+    let consent_state = h.client.start_consent(&h.operator).await;
+    h.expire_consent().await;
+
+    let response = h.complete_browser(&consent_state).await;
+    assert_browser_refusal(&response, "invalid_google_consent");
+    assert_eq!(h.token_calls(), 0);
+    h.assert_nothing_recorded().await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn unknown_consent_state_redirects_browser_to_screen_without_calling_google_or_storing() {
+    let h = Harness::new().await;
+    let unknown_state = "a".repeat(64);
+
+    let response = h.complete_browser(&unknown_state).await;
+    assert_browser_refusal(&response, "invalid_google_consent");
+    assert_eq!(h.token_calls(), 0);
+    h.assert_nothing_recorded().await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn failed_code_exchange_redirects_browser_and_consumes_nonce() {
+    let h = Harness::new().await;
+    h.set_fail_exchange(true);
+    let consent_state = h.client.start_consent(&h.operator).await;
+
+    let first = h.complete_browser(&consent_state).await;
+    assert_browser_refusal(&first, "google_exchange_failed");
+    assert_eq!(h.token_calls(), 1);
+    h.assert_nothing_recorded().await;
+
+    // Even if Google's token endpoint succeeds now, the single-use nonce was already consumed.
+    h.set_fail_exchange(false);
+    let replay = h.complete_browser(&consent_state).await;
+    assert_browser_refusal(&replay, "invalid_google_consent");
+    assert_eq!(h.token_calls(), 1);
+    h.assert_nothing_recorded().await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn role_changed_mid_exchange_redirects_browser_and_stores_nothing() {
+    // 4a: operator demoted to reviewer while the code exchange is in flight.
+    let demoted = Harness::new().await;
+    let response = demoted
+        .complete_paused_at_exchange(true, || async {
+            let changed = sqlx::query(
+                "UPDATE workspace_members
+                 SET role = 'reviewer', presets = '{}'
+                 WHERE workspace_id = $1 AND member_id = $2",
+            )
+            .bind(&demoted.workspace)
+            .bind(MEMBER)
+            .execute(&demoted.pool)
+            .await
+            .unwrap();
+            assert_eq!(changed.rows_affected(), 1);
+        })
+        .await;
+    assert_browser_refusal(&response, "google_role_not_allowed");
+    assert_eq!(demoted.token_calls(), 1);
+    demoted.assert_nothing_recorded().await;
+
+    // 4b: operator loses the administrator preset while the code exchange is in flight.
+    let narrowed = Harness::new().await;
+    let response = narrowed
+        .complete_paused_at_exchange(true, || async {
+            let changed = sqlx::query(
+                "UPDATE workspace_members
+                 SET presets = ARRAY['contributor']::member_preset[]
+                 WHERE workspace_id = $1 AND member_id = $2",
+            )
+            .bind(&narrowed.workspace)
+            .bind(MEMBER)
+            .execute(&narrowed.pool)
+            .await
+            .unwrap();
+            assert_eq!(changed.rows_affected(), 1);
+        })
+        .await;
+    assert_browser_refusal(&response, "google_role_not_allowed");
+    assert_eq!(narrowed.token_calls(), 1);
+    narrowed.assert_nothing_recorded().await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn connector_disconnected_mid_exchange_redirects_browser_and_stores_nothing() {
+    // 5a: connector disconnected while exchange is paused and remains disconnected.
+    let disconnected = Harness::new().await;
+    let response = disconnected
+        .complete_paused_at_exchange(true, || async {
+            let (status, body) = disconnected
+                .client
+                .send(
+                    "POST",
+                    &format!("{INVENTORY}/disconnect"),
+                    &disconnected.operator,
+                    None,
+                )
+                .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+        })
+        .await;
+    assert_browser_refusal(&response, "google_disconnected");
+    assert_eq!(disconnected.token_calls(), 1);
+    disconnected.assert_nothing_recorded().await;
+
+    // 5b: connector disconnected AND reconnected while exchange is paused (changed_at fence).
+    let reconnected = Harness::new().await;
+    let response = reconnected
+        .complete_paused_at_exchange(true, || async {
+            let (status, body) = reconnected
+                .client
+                .send(
+                    "POST",
+                    &format!("{INVENTORY}/disconnect"),
+                    &reconnected.operator,
+                    None,
+                )
+                .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            let (status, body) = reconnected
+                .client
+                .send(
+                    "POST",
+                    &format!("{INVENTORY}/reconnect"),
+                    &reconnected.operator,
+                    None,
+                )
+                .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+        })
+        .await;
+    assert_browser_refusal(&response, "google_disconnected");
+    assert_eq!(reconnected.token_calls(), 1);
+    reconnected.assert_nothing_recorded().await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn session_ended_mid_exchange_redirects_browser_and_stores_nothing() {
+    let h = Harness::new().await;
+    let response = h
+        .complete_paused_at_exchange(true, || async {
+            let deleted =
+                sqlx::query("DELETE FROM sessions WHERE workspace_id = $1 AND member_id = $2")
+                    .bind(&h.workspace)
+                    .bind(MEMBER)
+                    .execute(&h.pool)
+                    .await
+                    .unwrap();
+            assert_eq!(deleted.rows_affected(), 1);
+        })
+        .await;
+    assert_browser_refusal(&response, "google_session_ended");
+    assert_eq!(h.token_calls(), 1);
+    h.assert_nothing_recorded().await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn non_browser_complete_refusals_keep_json_status_and_error_codes() {
+    // Expired consent -> 400 invalid_google_consent.
+    let expired = Harness::new().await;
+    let state = expired.client.start_consent(&expired.operator).await;
+    expired.expire_consent().await;
+    let response = expired.complete_non_browser(&state).await;
+    assert_json_refusal(&response, StatusCode::BAD_REQUEST, "invalid_google_consent");
+    assert_eq!(expired.token_calls(), 0);
+    expired.assert_nothing_recorded().await;
+
+    // Failed code exchange -> 502 google_exchange_failed.
+    let exchange_failed = Harness::new().await;
+    exchange_failed.set_fail_exchange(true);
+    let state = exchange_failed
+        .client
+        .start_consent(&exchange_failed.operator)
+        .await;
+    let response = exchange_failed.complete_non_browser(&state).await;
+    assert_json_refusal(&response, StatusCode::BAD_GATEWAY, "google_exchange_failed");
+    assert_eq!(exchange_failed.token_calls(), 1);
+    exchange_failed.assert_nothing_recorded().await;
+
+    // Mid-exchange role change -> 403 role_not_allowed.
+    let role_changed = Harness::new().await;
+    let response = role_changed
+        .complete_paused_at_exchange(false, || async {
+            let changed = sqlx::query(
+                "UPDATE workspace_members
+                 SET role = 'reviewer', presets = '{}'
+                 WHERE workspace_id = $1 AND member_id = $2",
+            )
+            .bind(&role_changed.workspace)
+            .bind(MEMBER)
+            .execute(&role_changed.pool)
+            .await
+            .unwrap();
+            assert_eq!(changed.rows_affected(), 1);
+        })
+        .await;
+    assert_json_refusal(&response, StatusCode::FORBIDDEN, "role_not_allowed");
+    assert_eq!(role_changed.token_calls(), 1);
+    role_changed.assert_nothing_recorded().await;
+
+    // Mid-exchange disconnect -> 409 connector_disconnected.
+    let disconnected = Harness::new().await;
+    let response = disconnected
+        .complete_paused_at_exchange(false, || async {
+            let (status, body) = disconnected
+                .client
+                .send(
+                    "POST",
+                    &format!("{INVENTORY}/disconnect"),
+                    &disconnected.operator,
+                    None,
+                )
+                .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+        })
+        .await;
+    assert_json_refusal(&response, StatusCode::CONFLICT, "connector_disconnected");
+    assert_eq!(disconnected.token_calls(), 1);
+    disconnected.assert_nothing_recorded().await;
+}

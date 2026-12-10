@@ -18,6 +18,7 @@ import {
 import { DateText } from "../ui/DateText";
 import { Actions, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { REQUIRED_APPROVALS_KEY } from "./transport";
@@ -67,22 +68,21 @@ function SettingOrigin({ setting }: { setting: TestSetting }) {
   );
 }
 
-/** Single-fact dialog to set or update one GitLab test setting (DESIGN-GATE check 3). */
-export function GitlabSettingDialog({
+function GitlabSettingDialogInner({
   entry,
   busy,
   error,
   onSave,
   onClose,
 }: {
-  entry: GitlabSettingEntry | null;
+  entry: GitlabSettingEntry;
   busy: boolean;
   error: string;
   onSave: (ruleId: string, key: string, change: SettingChange, label: string) => void;
   onClose: () => void;
 }) {
-  const setting = entry?.setting ?? null;
-  const currentValue = setting && (setting.current.state === "operator" || setting.current.state === "default")
+  const { setting } = entry;
+  const currentValue = setting.current.state === "operator" || setting.current.state === "default"
     ? setting.current.value
     : null;
 
@@ -90,8 +90,6 @@ export function GitlabSettingDialog({
   const [daysText, setDaysText] = useState(currentValue?.kind === "days" ? String(currentValue.days) : "");
   const [minText, setMinText] = useState(currentValue?.kind === "range" ? String(currentValue.min) : "");
   const [maxText, setMaxText] = useState(currentValue?.kind === "range" ? String(currentValue.max) : "");
-
-  if (!entry || !setting) return null;
 
   const isRequiredApprovals = setting.key === REQUIRED_APPROVALS_KEY;
   const rangeMinBound = isRequiredApprovals ? 1 : 0;
@@ -117,7 +115,7 @@ export function GitlabSettingDialog({
   }
 
   function submit() {
-    if (!entry || !setting || !parsedValue || busy) return;
+    if (!parsedValue || busy) return;
     onSave(entry.ruleId, setting.key, { state: "operator", value: parsedValue }, setting.label);
   }
 
@@ -180,6 +178,36 @@ export function GitlabSettingDialog({
         The next collection run evaluates with the new value; earlier check records keep theirs.
       </Text>
     </FormDialog>
+  );
+}
+
+/** Single-fact dialog to set or update one GitLab test setting (DESIGN-GATE check 3). */
+export function GitlabSettingDialog({
+  entry,
+  busy,
+  error,
+  onSave,
+  onClose,
+}: {
+  entry: GitlabSettingEntry | null;
+  busy: boolean;
+  error: string;
+  onSave: (ruleId: string, key: string, change: SettingChange, label: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <OverlayPresence value={entry}>
+      {(activeEntry) => (
+        <GitlabSettingDialogInner
+          key={`${activeEntry.ruleId}:${activeEntry.setting.key}`}
+          entry={activeEntry}
+          busy={busy}
+          error={error}
+          onSave={onSave}
+          onClose={onClose}
+        />
+      )}
+    </OverlayPresence>
   );
 }
 

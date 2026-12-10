@@ -18,6 +18,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { InlineFact, InlineFacts, Region, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { lacksViewCapability, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { riskRegisterKeys } from "./queries";
 import TreatmentControlForm from "./TreatmentControlForm";
@@ -71,10 +72,17 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
   const active = all.filter((link) => link.unlinkedAt === null);
   const ended = all.filter((link) => link.unlinkedAt !== null);
 
+  const formVisible = canManage && !needsReload && formOpen;
+  const needsReloadRef = useRef(needsReload);
+  needsReloadRef.current = needsReload;
+
   useLayoutEffect(() => {
-    if (hadForm.current && !formOpen) (needsReload ? reloadButton : addButton).current?.focus();
-    hadForm.current = formOpen;
-  }, [formOpen, needsReload]);
+    const wasOpen = hadForm.current;
+    hadForm.current = formVisible;
+    if (wasOpen && !formVisible) {
+      return focusAfterClosingModals(() => (needsReloadRef.current ? reloadButton.current : addButton.current));
+    }
+  }, [formVisible]);
 
   async function act(run: (signal: AbortSignal) => Promise<unknown>, onFailure: (failure: unknown) => void, forwardAuth = false) {
     const signal = links.mutationSignal();
@@ -212,7 +220,7 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
         )}
         <ScopePageActions label="treatment controls" status={links.status} hasOlder={cursor !== null}
           disabled={busy || formOpen} load={() => void links.load(cursor)} />
-        {canManage && !needsReload && formOpen && (
+        <OverlayPresence value={formVisible}>
           <TreatmentControlForm
             access={access}
             riskRevision={risk.revision}
@@ -222,20 +230,22 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
             save={save}
             cancel={() => setFormOpen(false)}
           />
-        )}
-        {canManage && unlinking && (
-          <ConfirmDialog
-            isOpen
-            onClose={() => { if (!busy) { setUnlinking(undefined); setUnlinkError(""); } }}
-            title={`Unlink ${unlinking.controlTitle}?`}
-            description="The control is removed from this risk's active treatment controls. The link history stays recorded."
-            error={unlinkError || undefined}
-            actionLabel={unlinkError ? "Retry unlink" : "Unlink"}
-            cancelLabel="Cancel"
-            isBusy={busy}
-            onConfirm={() => confirmUnlink(unlinking)}
-          />
-        )}
+        </OverlayPresence>
+        <OverlayPresence value={canManage ? (unlinking ?? null) : null}>
+          {(activeUnlinking) => (
+            <ConfirmDialog
+              isOpen
+              onClose={() => { if (!busy) { setUnlinking(undefined); setUnlinkError(""); } }}
+              title={`Unlink ${activeUnlinking.controlTitle}?`}
+              description="The control is removed from this risk's active treatment controls. The link history stays recorded."
+              error={unlinkError || undefined}
+              actionLabel={unlinkError ? "Retry unlink" : "Unlink"}
+              cancelLabel="Cancel"
+              isBusy={busy}
+              onConfirm={() => confirmUnlink(activeUnlinking)}
+            />
+          )}
+        </OverlayPresence>
       </Region>
 
       {ended.length > 0 && (

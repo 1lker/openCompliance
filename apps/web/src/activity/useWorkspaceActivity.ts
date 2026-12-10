@@ -3,10 +3,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { listMembers } from "../members/transport";
+import { decodeDescendingCursorPage, isProgramRecordId, isScopeStatus } from "../program-scope/transport";
 import { sameAccess, sessionScopeKey } from "../shared/access";
 import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
 import { isNonBlankString, isRecord } from "../shared/decoders";
-import { withRequestTimeout } from "../shared/timeouts";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { PAGE_WALK_BATCH_PAGES, walkPages } from "../shared/pagedWalk";
+import { REQUEST_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { UNNAMED_PERSON_LABEL } from "../ui/personName";
 import { meets, sectionRequirements, viewRequirements } from "../workspace-session/capabilities";
@@ -34,7 +37,12 @@ export type ActivityPageData = {
 export type FilterChoice = {
   value: string;
   label: string;
+  description?: string;
 };
+
+function makeFilterChoice(value: string, label: string, description?: string): FilterChoice {
+  return description === undefined ? { value, label } : { value, label, description };
+}
 
 /** Query keys of the workspace activity log, scoped to the signed-in session. */
 export const activityKeys = {
@@ -264,7 +272,7 @@ const RECORD_ENDPOINTS: Partial<Record<ActivityRecordType, RecordEndpointSpec>> 
   engagement: { path: "/api/audit-engagements", key: "engagements" },
   finding: { path: "/api/external-findings", key: "findings", scopeCheck: "itemWorkspaceId" },
   statement: { path: "/api/program/applicability-statements", key: "statements" },
-  scope_entry: { path: "/api/program/scope", key: "entries" },
+  scope_entry: { path: "/api/program/scope?status=all", key: "entries" },
   risk: { path: "/api/program/risks", key: "risks" },
   incident: { path: "/api/incidents", key: "incidents" },
   vulnerability: { path: "/api/vulnerabilities", key: "vulnerabilities" },
@@ -290,6 +298,99 @@ function recordItemLabel(item: Record<string, unknown>, id: string): string {
     if (isNonBlankString(candidate)) return candidate.trim();
   }
   return id;
+}
+
+function invalidActivityRecordList(): Error {
+  return new Error("Invalid activity record list");
+}
+
+async function fetchRecordListPayload(
+  url: string,
+  access: WorkspaceAccess,
+  scopeCheck: "access" | "itemWorkspaceId",
+  signal: AbortSignal,
+): Promise<Record<string, unknown>> {
+  signal.throwIfAborted();
+  const response = await fetch(url, {
+    cache: "no-store",
+    signal,
+  });
+  signal.throwIfAborted();
+  if (!response.ok) throw new ApiError(response.status);
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    signal.throwIfAborted();
+    throw invalidActivityRecordList();
+  }
+  signal.throwIfAborted();
+  if (!isRecord(payload)) {
+    throw invalidActivityRecordList();
+  }
+  if (scopeCheck === "access") {
+    let responseAccess: WorkspaceAccess;
+    try {
+      responseAccess = decodeWorkspaceAccess(payload.access);
+    } catch {
+      throw new ActivityScopeError();
+    }
+    if (!sameAccess(access, responseAccess)) {
+      throw new ActivityScopeError();
+    }
+  }
+  return payload;
+}
+
+type ScopeChoiceItem = {
+  id: string;
+  choice: FilterChoice;
+};
+
+function decodeScopeChoice(raw: unknown): ScopeChoiceItem {
+  if (!isRecord(raw) || !isProgramRecordId(raw.id) || !isScopeStatus(raw.status)) {
+    throw invalidActivityRecordList();
+  }
+  const description = raw.status === "retired" ? "Retired" : undefined;
+  return {
+    id: raw.id,
+    choice: makeFilterChoice(raw.id, recordItemLabel(raw, raw.id), description),
+  };
+}
+
+async function fetchAllScopeChoices(
+  access: WorkspaceAccess,
+  spec: RecordEndpointSpec,
+  signal: AbortSignal,
+): Promise<FilterChoice[]> {
+  const collected: FilterChoice[] = [];
+  const walk = await walkPages({
+    maxPages: PAGE_WALK_BATCH_PAGES,
+    fullPageSize: REGISTER_PAGE_SIZE,
+    timeoutMs: REQUEST_TIMEOUT_MS,
+    signal,
+    visitPage: async (cursor, walkSignal) => {
+      const url = cursor === null
+        ? spec.path
+        : `${spec.path}&${new URLSearchParams({ before: cursor })}`;
+      const body = await fetchRecordListPayload(url, access, "access", walkSignal);
+      const page = decodeDescendingCursorPage(
+        body,
+        spec.key,
+        cursor,
+        decodeScopeChoice,
+        invalidActivityRecordList,
+      );
+      for (const item of page.items) {
+        collected.push(item.choice);
+      }
+      return { kind: "next", nextCursor: page.nextBefore, itemCount: page.items.length };
+    },
+  });
+  if (walk.kind !== "complete") {
+    throw invalidActivityRecordList();
+  }
+  return collected;
 }
 
 /**
@@ -328,41 +429,18 @@ export function useActivityRecordChoices(
     retry: false,
     staleTime: 60_000,
     queryFn: async ({ signal }) => {
-      if (!spec) return [] as FilterChoice[];
-      const response = await fetch(spec.path, {
-        cache: "no-store",
-        signal: withRequestTimeout(signal),
-      });
-      signal.throwIfAborted();
-      if (!response.ok) throw new ApiError(response.status);
-      let payload: unknown;
-      try {
-        payload = await response.json();
-      } catch {
-        throw new Error("Invalid activity record list");
+      if (!recordType || !spec) return [] as FilterChoice[];
+      if (recordType === "scope_entry") {
+        return fetchAllScopeChoices(access, spec, signal);
       }
-      signal.throwIfAborted();
-      if (!isRecord(payload)) {
-        throw new Error("Invalid activity record list");
-      }
-      const body = payload;
+
       const scopeCheck = spec.scopeCheck ?? "access";
-      if (scopeCheck === "access") {
-        let responseAccess: WorkspaceAccess;
-        try {
-          responseAccess = decodeWorkspaceAccess(body.access);
-        } catch {
-          throw new ActivityScopeError();
-        }
-        if (!sameAccess(access, responseAccess)) {
-          throw new ActivityScopeError();
-        }
-      }
-      const list = body[spec.key];
-      if (!Array.isArray(list)) {
-        throw new Error("Invalid activity record list");
-      }
       const idField = spec.idField ?? "id";
+      const payload = await fetchRecordListPayload(spec.path, access, scopeCheck, withRequestTimeout(signal));
+      const list = payload[spec.key];
+      if (!Array.isArray(list)) {
+        throw invalidActivityRecordList();
+      }
       const out: FilterChoice[] = [];
       for (const raw of list) {
         if (!isRecord(raw)) {
@@ -377,7 +455,7 @@ export function useActivityRecordChoices(
         }
         const id = typeof record[idField] === "string" ? record[idField] : null;
         if (!id) continue;
-        out.push({ value: id, label: recordItemLabel(record, id) });
+        out.push(makeFilterChoice(id, recordItemLabel(record, id)));
       }
       return out;
     },
@@ -395,67 +473,77 @@ export function useActivityRecordChoices(
 
   const choices = useMemo(() => {
     if (!recordType) return [];
-    const byId = new Map<string, string>();
+    const byId = new Map<string, FilterChoice>();
+    const setChoice = (value: string, label: string) => {
+      const existing = byId.get(value);
+      byId.set(value, makeFilterChoice(value, label, existing?.description));
+    };
     if (recordType === "member") {
       for (const choice of actorChoices) {
         if (choice.value === SYSTEM_RETENTION_ACTOR) continue;
-        byId.set(choice.value, choice.label);
+        byId.set(choice.value, makeFilterChoice(choice.value, choice.label, choice.description));
       }
     } else if (!isScopeError) {
       for (const item of query.data ?? []) {
-        byId.set(item.value, item.label);
+        byId.set(item.value, makeFilterChoice(item.value, item.label, item.description));
       }
     }
     for (const event of events) {
       if (recordType === "control" && event.controlId) {
-        byId.set(event.controlId, event.controlTitle ?? byId.get(event.controlId) ?? event.controlId);
+        setChoice(event.controlId, event.controlTitle ?? byId.get(event.controlId)?.label ?? event.controlId);
       } else if (recordType === "policy" && event.policyId) {
-        byId.set(event.policyId, event.policyTitle ?? byId.get(event.policyId) ?? event.policyId);
+        setChoice(event.policyId, event.policyTitle ?? byId.get(event.policyId)?.label ?? event.policyId);
       } else if (recordType === "document" && event.documentId) {
-        byId.set(event.documentId, event.documentTitle ?? byId.get(event.documentId) ?? event.documentId);
+        setChoice(event.documentId, event.documentTitle ?? byId.get(event.documentId)?.label ?? event.documentId);
       } else if (recordType === "check" && event.checkId) {
-        byId.set(event.checkId, event.checkTitle ?? byId.get(event.checkId) ?? event.checkId);
+        setChoice(event.checkId, event.checkTitle ?? byId.get(event.checkId)?.label ?? event.checkId);
       } else if (recordType === "engagement" && event.auditEngagementId) {
-        byId.set(event.auditEngagementId, event.auditEngagementTitle ?? byId.get(event.auditEngagementId) ?? event.auditEngagementId);
+        setChoice(event.auditEngagementId, event.auditEngagementTitle ?? byId.get(event.auditEngagementId)?.label ?? event.auditEngagementId);
       } else if (recordType === "finding" && event.externalFindingId) {
-        byId.set(event.externalFindingId, event.externalFindingTitle ?? byId.get(event.externalFindingId) ?? event.externalFindingId);
+        setChoice(event.externalFindingId, event.externalFindingTitle ?? byId.get(event.externalFindingId)?.label ?? event.externalFindingId);
       } else if (recordType === "statement" && event.applicabilityStatementId) {
-        byId.set(event.applicabilityStatementId, event.statementTitle ?? byId.get(event.applicabilityStatementId) ?? event.applicabilityStatementId);
+        setChoice(event.applicabilityStatementId, event.statementTitle ?? byId.get(event.applicabilityStatementId)?.label ?? event.applicabilityStatementId);
       } else if (recordType === "scope_entry" && event.scopeEntryId) {
-        byId.set(event.scopeEntryId, event.scopeEntryName ?? byId.get(event.scopeEntryId) ?? event.scopeEntryId);
+        setChoice(event.scopeEntryId, event.scopeEntryName ?? byId.get(event.scopeEntryId)?.label ?? event.scopeEntryId);
       } else if (recordType === "risk" && event.riskId) {
-        byId.set(event.riskId, event.riskTitle ?? byId.get(event.riskId) ?? event.riskId);
+        setChoice(event.riskId, event.riskTitle ?? byId.get(event.riskId)?.label ?? event.riskId);
       } else if (recordType === "incident" && event.incidentId) {
-        byId.set(event.incidentId, event.incidentTitle ?? byId.get(event.incidentId) ?? event.incidentId);
+        setChoice(event.incidentId, event.incidentTitle ?? byId.get(event.incidentId)?.label ?? event.incidentId);
       } else if (recordType === "vulnerability" && event.vulnerabilityId) {
-        byId.set(event.vulnerabilityId, event.vulnerabilityTitle ?? byId.get(event.vulnerabilityId) ?? event.vulnerabilityId);
+        setChoice(event.vulnerabilityId, event.vulnerabilityTitle ?? byId.get(event.vulnerabilityId)?.label ?? event.vulnerabilityId);
       } else if (recordType === "vendor" && event.vendorName && event.auditItemId) {
-        byId.set(event.auditItemId, event.vendorName);
+        setChoice(event.auditItemId, event.vendorName);
       } else if (recordType === "dsr" && event.dsrRef && event.auditItemId) {
-        byId.set(event.auditItemId, event.dsrRef);
+        setChoice(event.auditItemId, event.dsrRef);
       } else if (recordType === "internal_audit" && event.internalAuditTitle && event.auditItemId) {
-        byId.set(event.auditItemId, event.internalAuditTitle);
+        setChoice(event.auditItemId, event.internalAuditTitle);
       } else if (recordType === "management_review" && event.managementReviewTitle && event.auditItemId) {
-        byId.set(event.auditItemId, event.managementReviewTitle);
+        setChoice(event.auditItemId, event.managementReviewTitle);
       } else if (recordType === "nonconformity" && event.nonconformityTitle && event.auditItemId) {
-        byId.set(event.auditItemId, event.nonconformityTitle);
+        setChoice(event.auditItemId, event.nonconformityTitle);
       } else if (recordType === "custom_rule" && event.customRuleId) {
-        byId.set(event.customRuleId, event.customRuleTitle ?? byId.get(event.customRuleId) ?? event.customRuleId);
+        setChoice(event.customRuleId, event.customRuleTitle ?? byId.get(event.customRuleId)?.label ?? event.customRuleId);
       } else if (recordType === "test" && event.testRuleId) {
-        byId.set(event.testRuleId, event.testTitle ?? byId.get(event.testRuleId) ?? event.testRuleId);
+        setChoice(event.testRuleId, event.testTitle ?? byId.get(event.testRuleId)?.label ?? event.testRuleId);
       }
     }
     if (selectedRecordId && !byId.has(selectedRecordId)) {
       byId.set(
         selectedRecordId,
-        recordType === "member"
-          ? (selectedRecordId === "system" ? "System" : UNKNOWN_MEMBER_LABEL)
-          : selectedRecordId,
+        makeFilterChoice(
+          selectedRecordId,
+          recordType === "member"
+            ? (selectedRecordId === "system" ? "System" : UNKNOWN_MEMBER_LABEL)
+            : selectedRecordId,
+        ),
       );
     }
-    return [...byId.entries()]
-      .map(([value, label]) => ({ value, label }))
-      .sort((a, b) => a.label.localeCompare(b.label));
+    return [...byId.values()].sort(
+      (a, b) =>
+        a.label.localeCompare(b.label)
+        || (a.description ?? "").localeCompare(b.description ?? "")
+        || a.value.localeCompare(b.value),
+    );
   }, [actorChoices, events, isScopeError, query.data, recordType, selectedRecordId]);
 
   const { refetch } = query;

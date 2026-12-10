@@ -270,7 +270,7 @@ export function PlaceLegalHoldDrawer({
   defaultEvidenceClass?: EvidenceRetentionClass;
   defaultRecordId?: string;
   recordOptions?: ReadonlyArray<{ value: string; label: string }>;
-  onPlaced?: () => void;
+  onPlaced?: (holdId?: string) => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
   const toast = useActionToast();
@@ -364,7 +364,7 @@ export function PlaceLegalHoldDrawer({
         onSuccess: (response) => {
           rotateRequestId();
           toast.done(`Legal hold "${response.hold.title}" placed.`);
-          onPlaced?.();
+          onPlaced?.(response.hold.id);
           onClose();
         },
         onError: (failure) => {
@@ -393,6 +393,7 @@ export function PlaceLegalHoldDrawer({
     <FormDrawer
       title="Place legal hold"
       subtitle="Overrides retention deletion and DSR erasure until explicitly released."
+      size="wide"
       isOpen={open}
       onClose={onClose}
       onSubmit={handleSubmit}

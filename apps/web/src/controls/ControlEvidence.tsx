@@ -23,6 +23,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import PinnedEvidenceReceiptReader from "./PinnedEvidenceReceiptReader";
@@ -75,10 +76,11 @@ export default function ControlEvidence({
         <Button label="Link evidence" variant="secondary" onClick={() => void vm.choose()} />
       ) : undefined}
     >
-      {vm.stage !== "closed" && (
+      <OverlayPresence value={vm.stage !== "closed"}>
         <FormDrawer
           title="Link evidence"
           subtitle={drawerSubtitle}
+          size="wide"
           onClose={vm.close}
           cancelLabel="Cancel link"
           onSubmit={vm.stage === "confirm" ? () => void vm.attach() : undefined}
@@ -186,7 +188,7 @@ export default function ControlEvidence({
             />
           )}
         </FormDrawer>
-      )}
+      </OverlayPresence>
 
       {vm.listBusy && !vm.page && (
         <RegionSkeleton label="Loading linked evidence" rows={2} />

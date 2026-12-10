@@ -27,6 +27,7 @@ import {
   Region,
   RegisterTable,
 } from "../ui/layout";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { Person, personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
@@ -167,6 +168,8 @@ export default function ChangeRegisterView({
     cursors: [null],
   });
   const filterSig = JSON.stringify([route.q, route.from, route.to, route.state, route.type, route.category, route.source]);
+  const savedRowScopeKey = JSON.stringify([filterSig, route.after, route.page]);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
   if (pageCursorsRef.current.filterSig !== filterSig) {
     pageCursorsRef.current = { filterSig, cursors: [null] };
   }
@@ -253,6 +256,7 @@ export default function ChangeRegisterView({
     setCreating(false);
     setActiveAction(null);
     list.remember(saved);
+    markSaved(saved.id);
     invalidateListAndRecord(saved.id);
     toast.done(message);
     if (!narrow && !route.peekId) {
@@ -697,6 +701,8 @@ export default function ChangeRegisterView({
               verticalAlign="middle"
               columns={desktopColumns}
               narrowColumns={narrowColumns}
+              recentlySavedRowId={recentlySavedRowId}
+              onRecentlySavedEnd={clearSaved}
               pagination={(route.after || list.nextAfter) ? (
                 <Pagination
                   variant="none"

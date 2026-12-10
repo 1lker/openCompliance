@@ -6,6 +6,7 @@ import "@astryxdesign/core/astryx.css";
 import "@astryxdesign/theme-neutral/theme.css";
 import App from "./App";
 import "./ui/ui.css";
+import "./ui/motion.css";
 
 const root = document.getElementById("root");
 

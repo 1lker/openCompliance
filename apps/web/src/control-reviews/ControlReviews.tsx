@@ -21,6 +21,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Actions, Facts, IndentedRow, Region, Rows, TightStack } from "../ui/layout";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { InlineRowSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText, type TimeState } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -162,6 +163,11 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
   const recordButton = useRef<HTMLButtonElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const opener = useRef<"review" | "interval">("review");
+  const closeFocusCleanup = useRef<(() => void) | null>(null);
+  useEffect(() => () => {
+    closeFocusCleanup.current?.();
+    closeFocusCleanup.current = null;
+  }, []);
   const record = useMutation({
     mutationFn: ({ review, signal }: { review: ReviewRequest; signal: AbortSignal }) =>
       recordControlReview(access, control.id, review, signal),
@@ -188,6 +194,8 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
   }
 
   function open(next: "review" | "interval") {
+    closeFocusCleanup.current?.();
+    closeFocusCleanup.current = null;
     opener.current = next;
     request.current = null;
     setError("");
@@ -199,7 +207,11 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
     setChoice(null);
     setError("");
     request.current = null;
-    (opener.current === "interval" ? moreButton : recordButton).current?.focus();
+    const target = opener.current;
+    closeFocusCleanup.current?.();
+    closeFocusCleanup.current = focusAfterClosingModals(
+      () => (target === "interval" ? moreButton.current : recordButton.current),
+    );
   }
 
   /** The request ID of a review: the same while the operator retries the same review, new once it changes. */
@@ -358,12 +370,15 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
           )}
         </>
       )}
-      {task === "review" && schedule && (
-        <RecordReviewDrawer access={access} control={control} schedule={schedule} busy={busy} error={error} onClose={close}
-          onSubmit={chosen} onAccessChange={(failure) => { onAccessError(failure); }} />
-      )}
-      {task === "change" && (
+      <OverlayPresence value={task === "review" && schedule ? schedule : null}>
+        {(activeSchedule) => (
+          <RecordReviewDrawer access={access} control={control} schedule={activeSchedule} busy={busy} error={error} onClose={close}
+            onSubmit={chosen} onAccessChange={(failure) => { onAccessError(failure); }} />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={task === "change"}>
         <ControlDefinitionForm key={control.revision} access={access} initial={control}
+          returnFocusFallbackRef={recordButton}
           onAccessChange={(failure) => { onAccessError(failure); }}
           save={saveChanged} onCancel={close}
           onLoadLatest={async (signal) => {
@@ -379,11 +394,14 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
             close();
             toast.done("Review recorded with the changed control.");
           }} />
-      )}
-      {task === "interval" && schedule && (
-        <ReviewIntervalDialog control={control} current={schedule.intervalMonths} max={schedule.intervalMonthsMax}
-          busy={busy} error={error} onClose={close} onSubmit={(months) => void saveInterval(months)} />
-      )}
+      </OverlayPresence>
+      <OverlayPresence value={task === "interval" && schedule ? schedule : null}>
+        {(activeSchedule) => (
+          <ReviewIntervalDialog control={control} current={activeSchedule.intervalMonths} max={activeSchedule.intervalMonthsMax}
+            busy={busy} error={error} returnFocusFallbackRef={moreButton} onClose={close}
+            onSubmit={(months) => void saveInterval(months)} />
+        )}
+      </OverlayPresence>
     </Region>
   );
 }

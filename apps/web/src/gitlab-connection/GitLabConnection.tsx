@@ -24,6 +24,7 @@ import {
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -651,7 +652,6 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
   const overlays = (
     <>
       <GitlabConnectDrawer
-        key={connectMode ?? "closed"}
         mode={connectMode}
         connection={connection}
         busy={connectMutation.isPending}
@@ -660,7 +660,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
         onClose={() => { setConnectMode(null); setConnectError(""); }}
       />
 
-      {editingSchedule && (
+      <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleEnabled}
           intervalHours={intervalHours}
@@ -670,19 +670,21 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
           onSave={(hours) => handleScheduleChange(hours, true, true)}
           onClose={() => { setEditingSchedule(false); setScheduleError(""); }}
         />
-      )}
+      </OverlayPresence>
 
-      {editingWarning && connection && (
-        <TokenExpiryWarningDialog
-          currentDays={connection.tokenExpiryWarningDays}
-          busy={scheduleMutation.isPending}
-          error={warningError}
-          onSave={handleWarningChange}
-          onClose={() => { setEditingWarning(false); setWarningError(""); }}
-        />
-      )}
+      <OverlayPresence value={editingWarning && connection ? connection : null}>
+        {(activeConnection) => (
+          <TokenExpiryWarningDialog
+            currentDays={activeConnection.tokenExpiryWarningDays}
+            busy={scheduleMutation.isPending}
+            error={warningError}
+            onSave={handleWarningChange}
+            onClose={() => { setEditingWarning(false); setWarningError(""); }}
+          />
+        )}
+      </OverlayPresence>
 
-      {confirmingDisconnect && (
+      <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title="Disconnect GitLab?"
@@ -693,10 +695,9 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
           error={disconnectError || undefined}
           onConfirm={handleDisconnect}
         />
-      )}
+      </OverlayPresence>
 
       <GitlabProjectDecisionDrawer
-        key={decidingProject ? `${decidingProject.projectId}:${decidingProject.decision}:${decidingProject.productionBranch ?? ""}` : "closed"}
         project={decidingProject}
         busy={decideProjectMutation.isPending}
         error={decisionError}
@@ -705,7 +706,6 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       />
 
       <GitlabRetrospectiveApprovalDrawer
-        key={retroOpen ? "open" : "closed"}
         isOpen={retroOpen}
         projects={status.projects}
         busy={retroApprovalMutation.isPending}
@@ -717,7 +717,6 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       />
 
       <GitlabSettingDialog
-        key={editingSetting ? `${editingSetting.ruleId}:${editingSetting.setting.key}` : "closed"}
         entry={editingSetting}
         busy={changeSettingMutation.isPending}
         error={settingError}

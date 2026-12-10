@@ -2483,9 +2483,10 @@ async fn put_raw(app: &Router, path: &str, cookie: &str, raw_body: String) -> (S
 
 #[test]
 fn essential_eight_aws_gcp_azure_parameterized_rules_are_registered_without_defaults_or_env_vars() {
-    const PARAMETERIZED_RULES: [&str; 27] = [
-        // AWS (9)
+    const PARAMETERIZED_RULES: [&str; 28] = [
+        // AWS (10)
         "aws-backup-vault-access-controls",
+        "aws-inspector-scanning-coverage",
         "aws-ssm-app-control-compliance",
         "aws-ssm-os-version-and-eol",
         "aws-backup-plan-coverage-and-jobs",
@@ -2630,18 +2631,33 @@ fn essential_eight_aws_gcp_azure_parameterized_rules_are_registered_without_defa
         assert!(judge_versions.contains(&(rule_id, v2.as_str())), "{v2}");
     }
 
-    // All five ISM-1407 OS release-currency rules are registered, parameterized, and judged.
+    // All five ISM-1407 OS release-currency rules and the five parameterized AWS @1 rules are
+    // registered, parameterized (with default: None), and judged.
     for rule_id in [
         "aws-ssm-os-release-currency",
         "google-cloud.vm-os-release-currency",
         "azure-vm-os-release-currency",
         "microsoft-entra-id-device-os-release-currency",
         "google-workspace.chromeos-mobile-os-release-currency",
+        "aws-account-security-contact",
+        "aws-cloudtrail-log-protection",
+        "aws-cloudwatch-log-group-protection",
+        "aws-cloudwatch-server-log-forwarding-and-alerts",
+        "aws-security-findings-timely-triage",
     ] {
         let v1 = format!("{rule_id}@1");
         assert!(replayable_versions.contains(v1.as_str()), "{v1}");
         assert!(judge_versions.contains(&(rule_id, v1.as_str())), "{v1}");
-        assert!(super::parameters(rule_id).is_some(), "{rule_id}");
+        let params = super::parameters(rule_id)
+            .unwrap_or_else(|| panic!("{rule_id} missing from test_catalog::parameters"));
+        assert!(!params.parameters.is_empty(), "{rule_id}");
+        for parameter in params.parameters {
+            assert!(
+                parameter.default.is_none(),
+                "{rule_id}.{} must not declare a default value",
+                parameter.key
+            );
+        }
     }
 }
 
@@ -2655,13 +2671,17 @@ async fn essential_eight_test_settings_routes_enforce_provider_bounds_roles_and_
 
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
     let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester).await;
     let participant = sign_in(&pool, &app, &workspace, "participant", Role::Participant).await;
     let other_operator = sign_in(&pool, &app, &other_workspace, "other", Role::Operator).await;
+
+    let too_many_securityhub_products: Vec<String> =
+        (1..=21).map(|index| format!("Product{index:02}")).collect();
 
     // Provider-documented out-of-range and invalid inputs across AWS, Google Cloud, and Azure
     // (including out-of-u16 JsonDataError values -1 and 70000) return HTTP 400 naming the
     // parameter in both `parameter` and `detail`.
-    let refused_cases: [(&str, &str, Value); 22] = [
+    let refused_cases: [(&str, &str, Value); 30] = [
         // Out-of-u16 JsonDataError -> must still return invalid_test_setting naming the parameter.
         (
             "aws-backup-plan-coverage-and-jobs",
@@ -2730,6 +2750,49 @@ async fn essential_eight_test_settings_routes_enforce_provider_bounds_roles_and_
             json!({
                 "state": "operator",
                 "value": {"kind": "label", "label": "arn:aws:ssm:us-east-1:111122223333:document/MyDoc"}
+            }),
+        ),
+        (
+            "aws-account-security-contact",
+            "approved_security_contacts",
+            json!({"state": "operator", "value": {"kind": "names", "names": ["not-an-email"]}}),
+        ),
+        (
+            "aws-cloudtrail-log-protection",
+            "min_retention_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 36501}}),
+        ),
+        (
+            "aws-cloudwatch-log-group-protection",
+            "min_retention_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 3654}}),
+        ),
+        (
+            "aws-cloudwatch-server-log-forwarding-and-alerts",
+            "siem_destination_arns",
+            json!({"state": "operator", "value": {"kind": "names", "names": ["arn:aws:firehose:::*"]}}),
+        ),
+        (
+            "aws-inspector-scanning-coverage",
+            "require_ec2_hybrid_discovery",
+            json!({"state": "operator", "value": {"kind": "label", "label": "maybe"}}),
+        ),
+        (
+            "aws-security-findings-timely-triage",
+            "min_severity",
+            json!({"state": "operator", "value": {"kind": "label", "label": "severe"}}),
+        ),
+        (
+            "aws-security-findings-timely-triage",
+            "high_triage_sla_hours",
+            json!({"state": "operator", "value": {"kind": "label", "label": "0"}}),
+        ),
+        (
+            "aws-security-findings-timely-triage",
+            "securityhub_threat_products",
+            json!({
+                "state": "operator",
+                "value": {"kind": "names", "names": too_many_securityhub_products}
             }),
         ),
         // Google Cloud provider bounds
@@ -2845,8 +2908,11 @@ async fn essential_eight_test_settings_routes_enforce_provider_bounds_roles_and_
     assert!(body.get("parameter").is_none(), "{body}");
     assert!(body.get("detail").is_none(), "{body}");
 
+    let max_securityhub_products: Vec<String> =
+        (1..=20).map(|index| format!("Product{index:02}")).collect();
+
     // Boundary valid values succeed with HTTP 200 and normalize canonical forms.
-    let accepted_cases: [(&str, &str, Value, Value); 11] = [
+    let accepted_cases: [(&str, &str, Value, Value); 22] = [
         (
             "aws-backup-plan-coverage-and-jobs",
             "backup_max_job_age_days",
@@ -2913,6 +2979,72 @@ async fn essential_eight_test_settings_routes_enforce_provider_bounds_roles_and_
             json!({"state": "operator", "value": {"kind": "names", "names": ["Amazon Linux:2023=2031-06-30"]}}),
             json!({"state": "operator", "value": {"kind": "names", "names": ["amazon linux:2023=2031-06-30"]}}),
         ),
+        (
+            "aws-account-security-contact",
+            "approved_security_contacts",
+            json!({"state": "operator", "value": {"kind": "names", "names": ["SecOps@Example.COM", "@Corp.Example"]}}),
+            json!({"state": "operator", "value": {"kind": "names", "names": ["@corp.example", "secops@example.com"]}}),
+        ),
+        (
+            "aws-cloudtrail-log-protection",
+            "min_retention_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 36500}}),
+            json!({"state": "operator", "value": {"kind": "days", "days": 36500}}),
+        ),
+        (
+            "aws-cloudtrail-log-protection",
+            "approved_log_admin_principals",
+            json!({"state": "operator", "value": {"kind": "names", "names": ["arn:aws:iam::111122223333:role/LogAdmin"]}}),
+            json!({"state": "operator", "value": {"kind": "names", "names": ["arn:aws:iam::111122223333:role/logadmin"]}}),
+        ),
+        (
+            "aws-cloudwatch-log-group-protection",
+            "min_retention_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 3653}}),
+            json!({"state": "operator", "value": {"kind": "days", "days": 3653}}),
+        ),
+        (
+            "aws-cloudwatch-log-group-protection",
+            "allow_never_expire",
+            json!({"state": "operator", "value": {"kind": "label", "label": "FALSE"}}),
+            json!({"state": "operator", "value": {"kind": "label", "label": "false"}}),
+        ),
+        (
+            "aws-cloudwatch-server-log-forwarding-and-alerts",
+            "required_metric_filter_alarms",
+            json!({"state": "operator", "value": {"kind": "names", "names": ["prod:ssh-brute-force", "cis:root*login"]}}),
+            json!({"state": "operator", "value": {"kind": "names", "names": ["cis:root*login", "prod:ssh-brute-force"]}}),
+        ),
+        (
+            "aws-cloudwatch-server-log-forwarding-and-alerts",
+            "verify_ssm_manage_agent",
+            json!({"state": "operator", "value": {"kind": "label", "label": "TRUE"}}),
+            json!({"state": "operator", "value": {"kind": "label", "label": "true"}}),
+        ),
+        (
+            "aws-inspector-scanning-coverage",
+            "require_ec2_hybrid_discovery",
+            json!({"state": "operator", "value": {"kind": "label", "label": "TRUE"}}),
+            json!({"state": "operator", "value": {"kind": "label", "label": "true"}}),
+        ),
+        (
+            "aws-security-findings-timely-triage",
+            "min_severity",
+            json!({"state": "operator", "value": {"kind": "label", "label": "HIGH"}}),
+            json!({"state": "operator", "value": {"kind": "label", "label": "high"}}),
+        ),
+        (
+            "aws-security-findings-timely-triage",
+            "securityhub_threat_products",
+            json!({"state": "operator", "value": {"kind": "names", "names": max_securityhub_products}}),
+            json!({"state": "operator", "value": {"kind": "names", "names": max_securityhub_products}}),
+        ),
+        (
+            "aws-security-findings-timely-triage",
+            "securityhub_threat_products",
+            json!({"state": "operator", "value": {"kind": "names", "names": ["Inspector", "GuardDuty"]}}),
+            json!({"state": "operator", "value": {"kind": "names", "names": ["GuardDuty", "Inspector"]}}),
+        ),
     ];
 
     for (rule_id, key, payload, expected_current) in accepted_cases {
@@ -2945,7 +3077,11 @@ async fn essential_eight_test_settings_routes_enforce_provider_bounds_roles_and_
     assert_eq!(other_age["current"], json!({"state": "unset"}));
 
     // Unauthorized roles are refused with 403 role_not_allowed.
-    for (role_label, cookie) in [("reviewer", &reviewer), ("participant", &participant)] {
+    for (role_label, cookie) in [
+        ("reviewer", &reviewer),
+        ("tester", &tester),
+        ("participant", &participant),
+    ] {
         let (status, body) = put(
             &app,
             "/api/test-catalog/aws-backup-plan-coverage-and-jobs/settings/backup_max_job_age_days",
@@ -3199,7 +3335,7 @@ fn test_setting_parameter_inputs_match_validators_and_catalog() {
         }
     }
 
-    // Explicitly verify all 30 Essential Eight parameters with specialized controls, bounds, or
+    // Explicitly verify all 40 Essential Eight parameters with specialized controls, bounds, or
     // allowed options across AWS, Google Cloud, Azure, Microsoft Entra ID, and Google Workspace.
     struct ExpectedInput(
         &'static str,
@@ -3208,8 +3344,15 @@ fn test_setting_parameter_inputs_match_validators_and_catalog() {
         Option<Bounds>,
         &'static [&'static str],
     );
-    let expected_e8_inputs: [ExpectedInput; 30] = [
-        // AWS (9)
+    let expected_e8_inputs: [ExpectedInput; 40] = [
+        // AWS (19)
+        ExpectedInput(
+            "aws-inspector-scanning-coverage",
+            "require_ec2_hybrid_discovery",
+            Control::Boolean,
+            None,
+            &[],
+        ),
         ExpectedInput(
             "aws-ssm-os-version-and-eol",
             "support_date_overrides",
@@ -3291,6 +3434,75 @@ fn test_setting_parameter_inputs_match_validators_and_catalog() {
                 min: 1,
                 max: Some(36_500),
             }),
+            &[],
+        ),
+        ExpectedInput(
+            "aws-cloudtrail-log-protection",
+            "min_retention_days",
+            Control::Days,
+            Some(Bounds {
+                min: 1,
+                max: Some(36_500),
+            }),
+            &[],
+        ),
+        ExpectedInput(
+            "aws-cloudwatch-log-group-protection",
+            "min_retention_days",
+            Control::Days,
+            Some(Bounds {
+                min: 1,
+                max: Some(3_653),
+            }),
+            &[],
+        ),
+        ExpectedInput(
+            "aws-cloudwatch-log-group-protection",
+            "allow_never_expire",
+            Control::Boolean,
+            None,
+            &[],
+        ),
+        ExpectedInput(
+            "aws-cloudwatch-server-log-forwarding-and-alerts",
+            "verify_ssm_manage_agent",
+            Control::Boolean,
+            None,
+            &[],
+        ),
+        ExpectedInput(
+            "aws-security-findings-timely-triage",
+            "min_severity",
+            Control::Choice,
+            None,
+            &["critical", "high", "medium", "low"],
+        ),
+        ExpectedInput(
+            "aws-security-findings-timely-triage",
+            "critical_triage_sla_hours",
+            Control::Hours,
+            Some(Bounds { min: 1, max: None }),
+            &[],
+        ),
+        ExpectedInput(
+            "aws-security-findings-timely-triage",
+            "high_triage_sla_hours",
+            Control::Hours,
+            Some(Bounds { min: 1, max: None }),
+            &[],
+        ),
+        ExpectedInput(
+            "aws-security-findings-timely-triage",
+            "medium_triage_sla_hours",
+            Control::Hours,
+            Some(Bounds { min: 1, max: None }),
+            &[],
+        ),
+        ExpectedInput(
+            "aws-security-findings-timely-triage",
+            "low_triage_sla_hours",
+            Control::Hours,
+            Some(Bounds { min: 1, max: None }),
             &[],
         ),
         // Google Cloud (9)
