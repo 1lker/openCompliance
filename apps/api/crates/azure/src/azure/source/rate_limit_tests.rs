@@ -18,14 +18,10 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use open_compliance_google_workspace::BACKOFF_DOUBLINGS;
-use reqwest::StatusCode;
 use serde_json::{Value, json};
 use tokio::{net::TcpListener, task::JoinHandle, time::Instant};
 
-use super::{
-    Arm, Fetch, GRAPH, RESOURCE_GRAPH_API, RESOURCE_MANAGER, SourceError, classify_graph,
-    resolve_url, retry_after,
-};
+use super::{Arm, Fetch, GRAPH, RESOURCE_GRAPH_API, RESOURCE_MANAGER, SourceError, resolve_url};
 use crate::{
     azure::{
         Parameters,
@@ -183,175 +179,6 @@ fn arm_sub_url() -> String {
 }
 
 #[test]
-fn retry_after_parses_delay_seconds_http_dates_overflow_and_invalid() {
-    let fixed_now = DateTime::parse_from_rfc3339("2026-12-08T10:00:00Z")
-        .unwrap()
-        .with_timezone(&Utc);
-
-    assert_eq!(retry_after("0", fixed_now), Some(Duration::ZERO));
-    assert_eq!(retry_after("5", fixed_now), Some(Duration::from_secs(5)));
-    assert_eq!(
-        retry_after("  42 \t", fixed_now),
-        Some(Duration::from_secs(42))
-    );
-    assert_eq!(
-        retry_after(&u64::MAX.to_string(), fixed_now),
-        Some(Duration::from_secs(u64::MAX))
-    );
-    // Overflowing ASCII digits saturate to Duration::MAX (never None) so deadline checks reject
-    // them immediately instead of falling back to short backoff.
-    assert_eq!(
-        retry_after("18446744073709551616", fixed_now),
-        Some(Duration::MAX)
-    );
-    assert_eq!(
-        retry_after("99999999999999999999999999999", fixed_now),
-        Some(Duration::MAX)
-    );
-
-    // IMF-fixdate (future, equal, past)
-    assert_eq!(
-        retry_after("Tue, 08 Dec 2026 10:00:07 GMT", fixed_now),
-        Some(Duration::from_secs(7))
-    );
-    assert_eq!(
-        retry_after("Tue, 08 Dec 2026 10:00:00 GMT", fixed_now),
-        Some(Duration::ZERO)
-    );
-    assert_eq!(
-        retry_after("Tue, 08 Dec 2026 09:59:00 GMT", fixed_now),
-        Some(Duration::ZERO)
-    );
-
-    // ANSI C asctime() (single-digit space-padded day, double-digit day, and past)
-    assert_eq!(
-        retry_after("Tue Dec  8 10:00:12 2026", fixed_now),
-        Some(Duration::from_secs(12))
-    );
-    let dec_18 = DateTime::parse_from_rfc3339("2026-12-18T10:00:00Z")
-        .unwrap()
-        .with_timezone(&Utc);
-    assert_eq!(
-        retry_after("Fri Dec 18 10:00:20 2026", dec_18),
-        Some(Duration::from_secs(20))
-    );
-    assert_eq!(
-        retry_after("Tue Dec  8 09:59:50 2026", fixed_now),
-        Some(Duration::ZERO)
-    );
-
-    // Obsolete RFC 850: 50-year sliding window resolves years before validating leap days and
-    // weekdays, handling 2070..=2076, past years, invalid weekdays, and century rollover.
-    assert_eq!(
-        retry_after("Tuesday, 08-Dec-26 10:00:15 GMT", fixed_now),
-        Some(Duration::from_secs(15))
-    );
-    assert_eq!(
-        retry_after("Sunday, 06-Nov-94 08:49:37 GMT", fixed_now),
-        Some(Duration::ZERO)
-    );
-    let rfc850_2070 = retry_after("Monday, 08-Dec-70 10:00:00 GMT", fixed_now);
-    assert!(
-        rfc850_2070.is_some_and(|wait| wait > Duration::from_secs(40 * 365 * 86_400)),
-        "expected 2070-12-08 (~44 years ahead), got {rfc850_2070:?}"
-    );
-    let rfc850_leap_2076 = retry_after("Saturday, 29-Feb-76 10:00:00 GMT", fixed_now);
-    assert!(
-        rfc850_leap_2076.is_some_and(|wait| wait > Duration::from_secs(49 * 365 * 86_400)),
-        "expected 2076-02-29 (~49.2 years ahead), got {rfc850_leap_2076:?}"
-    );
-    assert_eq!(
-        retry_after("Tuesday, 08-Dec-70 10:00:00 GMT", fixed_now),
-        None
-    );
-    assert_eq!(
-        retry_after("Thursday, 08-Dec-77 10:00:00 GMT", fixed_now),
-        Some(Duration::ZERO)
-    );
-    let end_2099 = DateTime::parse_from_rfc3339("2099-12-31T23:59:55Z")
-        .unwrap()
-        .with_timezone(&Utc);
-    assert_eq!(
-        retry_after("Friday, 01-Jan-00 00:00:05 GMT", end_2099),
-        Some(Duration::from_secs(10))
-    );
-
-    // Invalid headers
-    for invalid in ["", "   ", "-1", "+5", "12.5", "abc", "not-a-valid-header"] {
-        assert_eq!(
-            retry_after(invalid, fixed_now),
-            None,
-            "expected None for invalid Retry-After {invalid:?}"
-        );
-    }
-}
-
-#[test]
-fn classify_graph_keeps_unknown_forbidden_codes_unavailable() {
-    // Unknown 403 error code stays Unavailable and never claims PermissionDenied.
-    assert_eq!(
-        classify_graph(
-            StatusCode::FORBIDDEN,
-            &json!({ "error": { "code": "UnknownGatewayPolicy" } })
-        ),
-        SourceError::Unavailable
-    );
-
-    // Missing or blank error code on 403 still classifies as PermissionDenied.
-    assert_eq!(
-        classify_graph(StatusCode::FORBIDDEN, &Value::Null),
-        SourceError::PermissionDenied
-    );
-    assert_eq!(
-        classify_graph(
-            StatusCode::FORBIDDEN,
-            &json!({ "error": { "code": "   " } })
-        ),
-        SourceError::PermissionDenied
-    );
-
-    // Documented permission-denied codes still classify as PermissionDenied.
-    for code in [
-        "Authorization_RequestDenied",
-        "AccessDenied",
-        "ErrorAccessDenied",
-        "Forbidden",
-        "InsufficientPermissions",
-        "AuthorizationFailed",
-        "Request_ResourceAccessDenied",
-    ] {
-        assert_eq!(
-            classify_graph(StatusCode::FORBIDDEN, &json!({ "error": { "code": code } })),
-            SourceError::PermissionDenied,
-            "403 {code}"
-        );
-    }
-
-    // Token and throttling codes on 403 keep precedence over FORBIDDEN.
-    assert_eq!(
-        classify_graph(
-            StatusCode::FORBIDDEN,
-            &json!({ "error": { "code": "InvalidAuthenticationToken" } })
-        ),
-        SourceError::CredentialExpired
-    );
-    assert_eq!(
-        classify_graph(
-            StatusCode::FORBIDDEN,
-            &json!({ "error": { "code": "TooManyRequests" } })
-        ),
-        SourceError::RateLimited
-    );
-    assert_eq!(
-        classify_graph(
-            StatusCode::FORBIDDEN,
-            &json!({ "error": { "code": "ActivityLimitReached" } })
-        ),
-        SourceError::RateLimited
-    );
-}
-
-#[test]
 fn resolve_url_preserves_host_isolation_in_production_and_test_overrides() {
     assert_eq!(
         resolve_url(
@@ -413,22 +240,6 @@ fn resolve_url_preserves_host_isolation_in_production_and_test_overrides() {
         resolve_url(
             "https://management.azure.com.evil.com/subscriptions/s1",
             RESOURCE_MANAGER,
-            None
-        ),
-        Err(SourceError::Unavailable)
-    );
-    assert_eq!(
-        resolve_url(
-            "https://graph.microsoft.com/v1.0.evil.com/users",
-            GRAPH,
-            None
-        ),
-        Err(SourceError::Unavailable)
-    );
-    assert_eq!(
-        resolve_url(
-            "https://graph.microsoft.com/v1.0@evil.com/users",
-            GRAPH,
             None
         ),
         Err(SourceError::Unavailable)
@@ -889,98 +700,6 @@ async fn truncated_graph_error_bodies_return_unavailable_and_slow_body_preserves
     drop(done_tx);
     handle.join().unwrap();
     assert_eq!(err, Err(SourceError::RateLimited));
-}
-
-#[tokio::test]
-async fn non_json_and_close_delimited_truncated_graph_error_bodies_return_unavailable() {
-    // Valid-framed HTML 403 proxy/WAF response must return Unavailable, not PermissionDenied.
-    let html_body = "<html><body><h1>403 Forbidden</h1><p>Blocked by proxy</p></body></html>";
-    let html_403 = [
-        "HTTP/1.1 403 Forbidden",
-        "Content-Type: text/html",
-        &format!("Content-Length: {}", html_body.len()),
-        "Connection: close",
-        "",
-        html_body,
-    ]
-    .join("\r\n");
-    let (origin, handle) = spawn_raw_http_once(html_403);
-    let arm = Arm::with_graph(
-        test_client(),
-        "arm-tok".to_owned(),
-        Ok("graph-tok".to_owned()),
-    )
-    .with_graph_origin(&origin)
-    .with_deadline(Instant::now() + Duration::from_secs(5));
-    let err = arm.get_graph(collect::graph_users_probe_url()).await;
-    handle.join().unwrap();
-    assert_eq!(err, Err(SourceError::Unavailable));
-
-    // Close-delimited (no Content-Length or Transfer-Encoding) truncated JSON 403 must return
-    // Unavailable, not PermissionDenied.
-    let close_delimited_403 = concat!(
-        "HTTP/1.1 403 Forbidden\r\n",
-        "Content-Type: application/json\r\n",
-        "Connection: close\r\n\r\n",
-        "{\"error\":{\"code\":\"InvalidAuthenticationToken\""
-    );
-    let (origin, handle) = spawn_raw_http_once(close_delimited_403);
-    let arm = Arm::with_graph(
-        test_client(),
-        "arm-tok".to_owned(),
-        Ok("graph-tok".to_owned()),
-    )
-    .with_graph_origin(&origin)
-    .with_deadline(Instant::now() + Duration::from_secs(5));
-    let err = arm.get_graph(collect::graph_users_probe_url()).await;
-    handle.join().unwrap();
-    assert_eq!(err, Err(SourceError::Unavailable));
-
-    // Close-delimited truncated JSON 404 must return Unavailable, not NotFound.
-    let close_delimited_404 = concat!(
-        "HTTP/1.1 404 Not Found\r\n",
-        "Content-Type: application/json\r\n",
-        "Connection: close\r\n\r\n",
-        "{\"error\":{\"code\":\"Authorization_RequestDenied\""
-    );
-    let (origin, handle) = spawn_raw_http_once(close_delimited_404);
-    let arm = Arm::with_graph(
-        test_client(),
-        "arm-tok".to_owned(),
-        Ok("graph-tok".to_owned()),
-    )
-    .with_graph_origin(&origin)
-    .with_deadline(Instant::now() + Duration::from_secs(5));
-    let err = arm.get_graph(collect::graph_user_url(USER_1)).await;
-    handle.join().unwrap();
-    assert_eq!(err, Err(SourceError::Unavailable));
-
-    // Empty and whitespace-only 403 bodies preserve existing PermissionDenied classification.
-    for reply in [
-        concat!(
-            "HTTP/1.1 403 Forbidden\r\n",
-            "Content-Length: 0\r\n",
-            "Connection: close\r\n\r\n"
-        ),
-        concat!(
-            "HTTP/1.1 403 Forbidden\r\n",
-            "Content-Length: 3\r\n",
-            "Connection: close\r\n\r\n",
-            " \r\n"
-        ),
-    ] {
-        let (origin, handle) = spawn_raw_http_once(reply);
-        let arm = Arm::with_graph(
-            test_client(),
-            "arm-tok".to_owned(),
-            Ok("graph-tok".to_owned()),
-        )
-        .with_graph_origin(&origin)
-        .with_deadline(Instant::now() + Duration::from_secs(5));
-        let err = arm.get_graph(collect::graph_users_probe_url()).await;
-        handle.join().unwrap();
-        assert_eq!(err, Err(SourceError::PermissionDenied));
-    }
 }
 
 #[derive(Clone)]

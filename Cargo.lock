@@ -3066,9 +3066,7 @@ name = "open-compliance-azure"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
  "chrono",
- "jsonwebtoken",
  "open-compliance-connectors",
  "open-compliance-core",
  "open-compliance-google-workspace",
@@ -3155,10 +3153,13 @@ name = "open-compliance-connectors"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "chrono",
+ "jsonwebtoken",
  "open-compliance-core",
  "open-compliance-github-client",
  "open-compliance-google-workspace",
+ "reqwest",
  "rustix",
  "serde",
  "serde_json",
@@ -3167,6 +3168,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+ "url",
  "utoipa",
 ]
 
@@ -3337,9 +3339,7 @@ name = "open-compliance-entra"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
  "chrono",
- "jsonwebtoken",
  "open-compliance-connectors",
  "open-compliance-core",
  "open-compliance-google-workspace",
@@ -3350,7 +3350,6 @@ dependencies = [
  "sqlx",
  "tokio",
  "tracing",
- "url",
  "utoipa",
 ]
 
@@ -3536,7 +3535,6 @@ dependencies = [
  "chrono",
  "open-compliance-connectors",
  "open-compliance-core",
- "open-compliance-entra",
  "open-compliance-google-workspace",
  "reqwest",
  "serde",

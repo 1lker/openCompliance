@@ -11,6 +11,7 @@ pub mod device_roster;
 pub mod hr_roster;
 pub mod http;
 pub mod lifecycle_catalog;
+pub mod microsoft_graph;
 pub mod secret_file;
 pub mod test_settings;
 pub mod ticketing_approval;

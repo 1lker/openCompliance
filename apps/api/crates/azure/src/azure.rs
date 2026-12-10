@@ -137,17 +137,7 @@ fn list(value: &str) -> Vec<String> {
 }
 
 /// A GUID as Azure prints tenant, subscription and client IDs.
-pub(crate) fn valid_guid(value: &str) -> bool {
-    let groups: Vec<&str> = value.split('-').collect();
-    groups.len() == 5
-        && groups
-            .iter()
-            .zip([8, 4, 4, 4, 12])
-            .all(|(group, length)| group.len() == length)
-        && groups
-            .iter()
-            .all(|group| group.bytes().all(|b| b.is_ascii_hexdigit()))
-}
+pub(crate) use open_compliance_connectors::microsoft_graph::valid_guid;
 
 /// Destination kinds of a subscription diagnostic setting.
 pub(crate) const DESTINATION_KINDS: &[&str] = &["workspace", "storage", "event_hub"];

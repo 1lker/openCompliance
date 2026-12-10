@@ -9,12 +9,12 @@ use std::{
     time::Duration,
 };
 
-use chrono::{
-    DateTime, Datelike, NaiveDateTime, Utc,
-    format::{Parsed, StrftimeItems},
+use chrono::{DateTime, Utc};
+use open_compliance_connectors::microsoft_graph::{
+    self, Fetch as _, Graph as GraphClient, UnknownForbidden,
 };
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
-use reqwest::{StatusCode, header};
+use reqwest::StatusCode;
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
@@ -22,7 +22,7 @@ use crate::connector_contract::{CoverageReason, schedule::LEASE_SECONDS};
 
 pub const RESOURCE_MANAGER: &str = "https://management.azure.com";
 /// Microsoft Graph v1.0 in the public cloud.
-pub const GRAPH: &str = "https://graph.microsoft.com/v1.0";
+pub use open_compliance_connectors::microsoft_graph::GRAPH;
 /// Azure Resource Graph REST API version (audited IAN-387 research, 6 December 2026).
 pub const RESOURCE_GRAPH_API: &str = "2024-04-01";
 
@@ -72,6 +72,19 @@ impl SourceError {
             Self::RateLimited => "Azure limited the requests",
             Self::PaginationGap => "a listing could not be read to its last page",
             Self::Unavailable => "Azure could not be reached",
+        }
+    }
+
+    pub(crate) fn from_graph(error: microsoft_graph::SourceError) -> Self {
+        match error {
+            microsoft_graph::SourceError::Refused => Self::PermissionDenied,
+            microsoft_graph::SourceError::Unauthorized | microsoft_graph::SourceError::NoToken => {
+                Self::CredentialExpired
+            }
+            microsoft_graph::SourceError::NotFound => Self::NotFound,
+            microsoft_graph::SourceError::RateLimited => Self::RateLimited,
+            microsoft_graph::SourceError::PaginationGap => Self::PaginationGap,
+            microsoft_graph::SourceError::Unavailable => Self::Unavailable,
         }
     }
 }
@@ -186,124 +199,17 @@ pub(crate) fn classify(status: StatusCode, body: &Value) -> SourceError {
     }
 }
 
-/// Documented Microsoft Graph token error codes (credential problem, never missing permission).
-const GRAPH_CREDENTIAL_ERROR_CODES: &[&str] = &[
-    "InvalidAuthenticationToken",
-    "ExpiredAuthenticationToken",
-    "TokenExpired",
-    "Authentication_ExpiredToken",
-    "Unauthenticated",
-    "InvalidToken",
-    "LifetimeValidationFailed",
-];
-
-/// Documented Microsoft Graph throttling codes.
-const GRAPH_RATE_LIMIT_CODES: &[&str] = &["TooManyRequests", "ActivityLimitReached"];
-
-/// Documented Microsoft Graph not-found codes.
-const GRAPH_NOT_FOUND_CODES: &[&str] = &[
-    "Request_ResourceNotFound",
-    "ResourceNotFound",
-    "ItemNotFound",
-    "NotFound",
-];
-
-/// Documented Microsoft Graph authorization refusal codes.
-const GRAPH_PERMISSION_DENIED_CODES: &[&str] = &[
-    "Authorization_RequestDenied",
-    "AccessDenied",
-    "ErrorAccessDenied",
-    "Forbidden",
-    "InsufficientPermissions",
-    "AuthorizationFailed",
-    "Request_ResourceAccessDenied",
-];
-
-/// Classifies a Microsoft Graph v1.0 error response by HTTP status and documented error code.
-/// Expired or invalid tokens are never classified as missing permissions, and unknown 403 or 404
-/// codes stay `Unavailable` rather than masquerading as `PermissionDenied` or `NotFound`.
+/// Classifies a Microsoft Graph v1.0 error response via the shared Graph classifier, keeping
+/// unknown `403` error codes as `Unavailable` so proxy/gateway refusals do not masquerade as
+/// missing `User.Read.All` consent.
+#[cfg(test)]
 pub(crate) fn classify_graph(status: StatusCode, body: &Value) -> SourceError {
-    let code = error_code(body);
-    if code.is_some_and(|code| matches_any(code, GRAPH_CREDENTIAL_ERROR_CODES)) {
-        return SourceError::CredentialExpired;
-    }
-    if code.is_some_and(|code| matches_any(code, GRAPH_RATE_LIMIT_CODES)) {
-        return SourceError::RateLimited;
-    }
-    match status {
-        StatusCode::UNAUTHORIZED => SourceError::CredentialExpired,
-        StatusCode::FORBIDDEN => match code {
-            None => SourceError::PermissionDenied,
-            Some(code) if matches_any(code, GRAPH_PERMISSION_DENIED_CODES) => {
-                SourceError::PermissionDenied
-            }
-            Some(_) => SourceError::Unavailable,
-        },
-        StatusCode::TOO_MANY_REQUESTS => SourceError::RateLimited,
-        StatusCode::NOT_FOUND => match code {
-            None => SourceError::NotFound,
-            Some(code) if matches_any(code, GRAPH_NOT_FOUND_CODES) => SourceError::NotFound,
-            Some(code) if matches_any(code, GRAPH_PERMISSION_DENIED_CODES) => {
-                SourceError::PermissionDenied
-            }
-            Some(_) => SourceError::Unavailable,
-        },
-        _ => SourceError::Unavailable,
-    }
-}
-
-/// Parses an HTTP `Retry-After` header value: delay-seconds or an RFC 9110 HTTP-date
-/// (IMF-fixdate, ANSI C `asctime()`, or obsolete RFC 850 with a 50-year sliding window).
-/// Delay-seconds that overflow `u64` saturate to `Duration::MAX` so deadline checks refuse
-/// them immediately rather than falling back to short backoff. A date at or before `now`
-/// returns `Duration::ZERO`.
-///
-/// References:
-/// - RFC 9110 §10.2.3: <https://www.rfc-editor.org/rfc/rfc9110#section-10.2.3>
-/// - Azure Resource Manager throttling: <https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/request-limits-and-throttling>
-/// - Microsoft Graph throttling: <https://learn.microsoft.com/en-us/graph/throttling>
-pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let value = value.trim();
-    if value.is_empty() {
-        return None;
-    }
-    if value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Some(
-            value
-                .parse::<u64>()
-                .map_or(Duration::MAX, Duration::from_secs),
-        );
-    }
-    let at = http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
-fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    let items = StrftimeItems::new("%A, %d-%b-%y %H:%M:%S GMT");
-    let mut parsed = Parsed::new();
-    chrono::format::parse(&mut parsed, value, items).ok()?;
-    let yy = parsed.year_mod_100?;
-    let mut year = now
-        .year()
-        .checked_sub(now.year().rem_euclid(100))?
-        .checked_add(yy)?;
-    if year > now.year().saturating_add(50) {
-        year = year.checked_sub(100)?;
-    } else if year < now.year().saturating_sub(49) {
-        year = year.checked_add(100)?;
-    }
-    parsed.year = Some(year);
-    parsed.year_div_100 = None;
-    parsed.year_mod_100 = None;
-    let date = parsed.to_naive_date().ok()?;
-    let time = parsed.to_naive_time().ok()?;
-    Some(date.and_time(time).and_utc())
+    let body = (!body.is_null()).then_some(body);
+    SourceError::from_graph(microsoft_graph::classify_response_with(
+        status,
+        body,
+        UnknownForbidden::Unavailable,
+    ))
 }
 
 /// Validates that `url` targets `prod_origin` (enforcing exact host isolation in production),
@@ -333,14 +239,14 @@ fn resolve_url(
     }
 }
 
-/// Azure Resource Manager with a short-lived bearer token, plus an optional Microsoft Graph token.
+/// Azure Resource Manager with a short-lived bearer token, plus an optional shared Microsoft
+/// Graph v1.0 client.
 pub struct Arm {
     client: reqwest::Client,
     token: String,
-    graph_token: Result<String, super::auth::AuthError>,
+    graph: Result<GraphClient, super::auth::AuthError>,
     deadline: Mutex<Instant>,
     arm_origin: Option<String>,
-    graph_origin: Option<String>,
     backoff_unit: Duration,
     fixed_now: Option<DateTime<Utc>>,
 }
@@ -360,13 +266,18 @@ impl Arm {
         token: String,
         graph_token: Result<String, super::auth::AuthError>,
     ) -> Self {
+        let deadline = Self::run_deadline();
+        let graph = graph_token.map(|graph_token| {
+            GraphClient::new(client.clone(), graph_token)
+                .with_deadline(deadline)
+                .with_unknown_forbidden(UnknownForbidden::Unavailable)
+        });
         Self {
             client,
             token,
-            graph_token,
-            deadline: Mutex::new(Self::run_deadline()),
+            graph,
+            deadline: Mutex::new(deadline),
             arm_origin: None,
-            graph_origin: None,
             backoff_unit: BACKOFF_UNIT,
             fixed_now: None,
         }
@@ -376,6 +287,9 @@ impl Arm {
     #[cfg(any(test, feature = "test-support"))]
     pub fn with_deadline(self, deadline: Instant) -> Self {
         *self.deadline.lock().unwrap_or_else(PoisonError::into_inner) = deadline;
+        if let Ok(graph) = &self.graph {
+            graph.set_deadline(deadline);
+        }
         self
     }
 
@@ -389,7 +303,9 @@ impl Arm {
     /// Rewrites `GRAPH/` requests to a loopback origin in tests.
     #[cfg(any(test, feature = "test-support"))]
     pub fn with_graph_origin(mut self, origin: &str) -> Self {
-        self.graph_origin = Some(origin.trim_end_matches('/').to_owned());
+        if let Ok(graph) = &mut self.graph {
+            graph.set_v1_base(origin);
+        }
         self
     }
 
@@ -397,6 +313,9 @@ impl Arm {
     #[cfg(any(test, feature = "test-support"))]
     pub fn with_backoff_unit(mut self, unit: Duration) -> Self {
         self.backoff_unit = unit;
+        if let Ok(graph) = &mut self.graph {
+            graph.set_backoff_unit(unit);
+        }
         self
     }
 
@@ -404,6 +323,9 @@ impl Arm {
     #[cfg(any(test, feature = "test-support"))]
     pub fn with_now(mut self, now: DateTime<Utc>) -> Self {
         self.fixed_now = Some(now);
+        if let Ok(graph) = &mut self.graph {
+            graph.set_now(now);
+        }
         self
     }
 
@@ -456,13 +378,10 @@ impl Arm {
                 if retries > BACKOFF_DOUBLINGS {
                     return Err(SourceError::RateLimited);
                 }
-                let wait = response
-                    .headers()
-                    .get(header::RETRY_AFTER)
-                    .and_then(|value| value.to_str().ok())
-                    .and_then(|value| retry_after(value, self.now()))
-                    .filter(|wait| !wait.is_zero())
-                    .unwrap_or_else(|| self.backoff_unit.saturating_mul(2u32.pow(retries)));
+                let wait =
+                    microsoft_graph::retry_after_header_saturating(response.headers(), self.now())
+                        .filter(|wait| !wait.is_zero())
+                        .unwrap_or_else(|| self.backoff_unit.saturating_mul(2u32.pow(retries)));
                 drop(response);
                 match Instant::now().checked_add(wait) {
                     Some(resume) if resume < deadline => {}
@@ -538,22 +457,22 @@ impl Fetch for Arm {
     async fn get_graph(&self, url: String) -> Result<Value, SourceError> {
         // Only Microsoft Graph receives the Graph token; enforce host isolation strictly before
         // inspecting the token error or run deadline.
-        let resolved = resolve_url(&url, GRAPH, self.graph_origin.as_deref())?;
-        let token = match &self.graph_token {
-            Ok(token) => token,
+        let _ = microsoft_graph::parse_graph_v1_url(&url).ok_or(SourceError::Unavailable)?;
+        let graph = match &self.graph {
+            Ok(graph) => graph,
             Err(super::auth::AuthError::Unavailable) => return Err(SourceError::Unavailable),
             Err(super::auth::AuthError::Unreadable) => return Err(SourceError::CredentialExpired),
             Err(super::auth::AuthError::Refused) => return Err(SourceError::PermissionDenied),
         };
-        self.send_with_retry(
-            || self.client.get(&resolved).bearer_auth(token),
-            classify_graph,
-        )
-        .await
+        graph.get(url).await.map_err(SourceError::from_graph)
     }
 
     fn renew_deadline(&self) {
-        *self.deadline.lock().unwrap_or_else(PoisonError::into_inner) = Self::run_deadline();
+        let deadline = Self::run_deadline();
+        *self.deadline.lock().unwrap_or_else(PoisonError::into_inner) = deadline;
+        if let Ok(graph) = &self.graph {
+            graph.set_deadline(deadline);
+        }
     }
 }
 

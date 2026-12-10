@@ -1,20 +1,16 @@
 //! Read-only Microsoft Graph v1.0 collection for Microsoft Intune.
 //!
-//! Reuses `open_compliance_entra::entra::source::{Fetch, GRAPH, SourceError}` for trait and error
-//! types while enforcing run deadlines and HTTP `204 No Content` handling inside this crate. Every
-//! call is a read-only GET against Microsoft Graph v1.0 (never Graph beta, never writes, and never
-//! requests BitLocker or FileVault recovery keys).
+//! Uses `open_compliance_connectors::microsoft_graph` for host-isolated GETs, HTTP 429 retry
+//! handling, run deadlines, HTTP `204 No Content` decoding, and `@odata.nextLink` pagination.
+//! Every call is a read-only GET against Microsoft Graph v1.0 (never Graph beta, never writes, and
+//! never requests BitLocker or FileVault recovery keys).
 
-use std::{
-    collections::{BTreeMap, BTreeSet, HashSet},
-    time::Duration,
-};
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::http::retry_after_header;
-use open_compliance_entra::entra::source::{Fetch, GRAPH, SourceError as GraphError};
-use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
-use reqwest::StatusCode;
+use open_compliance_connectors::microsoft_graph::{
+    Fetch, GRAPH, SourceError as GraphError, list_all_until,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::time::Instant;
@@ -24,9 +20,6 @@ use super::constants::{
     is_config_manager_agent, valid_intune_id,
 };
 use crate::connector_contract::CoverageReason;
-
-#[cfg(test)]
-pub(crate) use open_compliance_connectors::http::retry_after;
 
 /// Why a Microsoft Graph v1.0 read for Intune did not finish.
 ///
@@ -260,277 +253,20 @@ impl CollectScope {
     }
 }
 
-fn graph_error_code(body: Option<&Value>) -> Option<&str> {
-    body?
-        .get("error")?
-        .get("code")?
-        .as_str()
-        .map(str::trim)
-        .filter(|code| !code.is_empty())
-}
-
-fn is_expired_or_invalid_token_code(code: &str) -> bool {
-    [
-        "InvalidAuthenticationToken",
-        "ExpiredAuthenticationToken",
-        "TokenExpired",
-        "Authentication_ExpiredToken",
-        "Unauthenticated",
-        "InvalidToken",
-        "LifetimeValidationFailed",
-    ]
-    .iter()
-    .any(|candidate| candidate.eq_ignore_ascii_case(code))
-}
-
-fn is_permission_or_licence_refusal_code(code: &str) -> bool {
-    [
-        "Authorization_RequestDenied",
-        "AccessDenied",
-        "ErrorAccessDenied",
-        "Forbidden",
-        "InsufficientPermissions",
-        "AuthorizationFailed",
-        "Authentication_RequestFromNonPremiumTenantOrB2CTenant",
-        "Authentication_RequestFromUnsupportedUserRole",
-        "AadPremiumLicenseRequired",
-        "Request_ResourceAccessDenied",
-        "NotAllowed",
-    ]
-    .iter()
-    .any(|candidate| candidate.eq_ignore_ascii_case(code))
-}
-
-fn is_not_found_code(code: &str) -> bool {
-    [
-        "Request_ResourceNotFound",
-        "ResourceNotFound",
-        "ItemNotFound",
-        "NotFound",
-    ]
-    .iter()
-    .any(|candidate| candidate.eq_ignore_ascii_case(code))
-}
-
-fn is_rate_limit_code(code: &str) -> bool {
-    ["TooManyRequests", "ActivityLimitReached"]
-        .iter()
-        .any(|candidate| candidate.eq_ignore_ascii_case(code))
-}
-
-/// Classifies a Microsoft Graph v1.0 error response by HTTP status and `error.code`.
-/// Source: <https://learn.microsoft.com/en-us/graph/errors>.
-fn classify_graph_error(status: StatusCode, body: Option<&Value>) -> GraphError {
-    let code = graph_error_code(body);
-    if code.is_some_and(is_expired_or_invalid_token_code) {
-        return GraphError::Unauthorized;
-    }
-    if code.is_some_and(is_rate_limit_code) {
-        return GraphError::RateLimited;
-    }
-    match status {
-        StatusCode::UNAUTHORIZED => GraphError::Unauthorized,
-        StatusCode::FORBIDDEN => GraphError::Refused,
-        StatusCode::NOT_FOUND => match code {
-            None => GraphError::NotFound,
-            Some(code) if is_not_found_code(code) => GraphError::NotFound,
-            Some(code) if is_permission_or_licence_refusal_code(code) => GraphError::Refused,
-            Some(_) => GraphError::Unavailable,
-        },
-        StatusCode::TOO_MANY_REQUESTS => GraphError::RateLimited,
-        _ => GraphError::Unavailable,
-    }
-}
-
-/// Decodes one Microsoft Graph v1.0 GET response.
-///
-/// HTTP `204 No Content` is a successful empty response (OData v4.01 Part 1 §11.2.6 specifies
-/// `204 No Content` when a `GET` against a single-valued navigation property such as
-/// `windowsProtectionState` resolves to null/unreported), so it decodes to an empty JSON object
-/// rather than failing JSON parsing. Paginated listings require a `value` array and still fail
-/// closed if they ever receive an empty object.
-///
-/// Sources:
-/// - Microsoft Graph error and status semantics: <https://learn.microsoft.com/en-us/graph/errors>
-/// - Get `windowsProtectionState`:
-///   <https://learn.microsoft.com/en-us/graph/api/intune-devices-windowsprotectionstate-get?view=graph-rest-1.0>
-/// - OData v4.01 Part 1 §11.2.6 Requesting Related Entities (`204 No Content` for null
-///   single-valued navigation properties):
-///   <https://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_RequestingRelatedEntities>
-pub(crate) fn decode_graph_response(status: StatusCode, bytes: &[u8]) -> Result<Value, GraphError> {
-    if status == StatusCode::NO_CONTENT {
-        return Ok(Value::Object(serde_json::Map::new()));
-    }
-    if !status.is_success() {
-        let error_body = serde_json::from_slice::<Value>(bytes).ok();
-        return Err(classify_graph_error(status, error_body.as_ref()));
-    }
-    match serde_json::from_slice::<Value>(bytes) {
-        Ok(body) if body.is_object() => Ok(body),
-        _ => Err(GraphError::Unavailable),
-    }
-}
-
-/// Read-only Microsoft Graph v1.0 client for Intune that enforces a run deadline on every HTTP
-/// call, retries HTTP `429 Too Many Requests` honouring `Retry-After` with bounded exponential
-/// backoff, and handles HTTP `204 No Content` without modifying `open-compliance-entra`.
-pub struct IntuneGraph {
-    client: reqwest::Client,
-    token: String,
-    deadline: Instant,
-    allowed_prefix: String,
-    backoff_unit: Duration,
-}
-
-impl IntuneGraph {
-    pub fn new(client: reqwest::Client, token: String, deadline: Instant) -> Self {
-        Self {
-            client,
-            token,
-            deadline,
-            allowed_prefix: format!("{GRAPH}/"),
-            backoff_unit: BACKOFF_UNIT,
-        }
-    }
-
-    /// Overrides the allowed URL prefix for synthetic loopback HTTP tests.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_origin(mut self, origin: &str) -> Self {
-        let trimmed = origin.trim_end_matches('/');
-        self.allowed_prefix = format!("{trimmed}/");
-        self
-    }
-
-    /// Overrides the exponential backoff base unit for synthetic HTTP tests.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_backoff_unit(mut self, unit: Duration) -> Self {
-        self.backoff_unit = unit;
-        self
-    }
-}
-
-impl Fetch for IntuneGraph {
-    async fn get(&self, url: String) -> Result<Value, GraphError> {
-        // A nextLink names its own host; only the configured Graph origin receives the bearer token.
-        if !url.starts_with(&self.allowed_prefix) {
-            return Err(GraphError::Unavailable);
-        }
-        let mut rate_limited = false;
-        let mut retries = 0u32;
-        loop {
-            if Instant::now() >= self.deadline {
-                return Err(if rate_limited {
-                    GraphError::RateLimited
-                } else {
-                    GraphError::Unavailable
-                });
-            }
-            let request = self
-                .client
-                .get(&url)
-                .bearer_auth(&self.token)
-                .build()
-                .map_err(|_| GraphError::Unavailable)?;
-            let response =
-                match tokio::time::timeout_at(self.deadline, self.client.execute(request)).await {
-                    Ok(Ok(response)) => response,
-                    Ok(Err(_)) => return Err(GraphError::Unavailable),
-                    Err(_) if rate_limited => return Err(GraphError::RateLimited),
-                    Err(_) => return Err(GraphError::Unavailable),
-                };
-            let status = response.status();
-            if status == StatusCode::TOO_MANY_REQUESTS {
-                rate_limited = true;
-                if retries > BACKOFF_DOUBLINGS {
-                    return Err(GraphError::RateLimited);
-                }
-                let wait = retry_after_header(response.headers(), Utc::now())
-                    .filter(|wait| !wait.is_zero())
-                    .unwrap_or_else(|| self.backoff_unit.saturating_mul(2u32.pow(retries)));
-                if wait >= self.deadline.saturating_duration_since(Instant::now()) {
-                    return Err(GraphError::RateLimited);
-                }
-                tokio::time::sleep(wait).await;
-                retries += 1;
-                continue;
-            }
-            if status == StatusCode::NO_CONTENT {
-                return Ok(Value::Object(serde_json::Map::new()));
-            }
-            let bytes = match tokio::time::timeout_at(self.deadline, response.bytes()).await {
-                Ok(Ok(bytes)) => bytes,
-                Ok(Err(_)) => return Err(GraphError::Unavailable),
-                Err(_) if rate_limited => return Err(GraphError::RateLimited),
-                Err(_) => return Err(GraphError::Unavailable),
-            };
-            return decode_graph_response(status, &bytes);
-        }
-    }
-}
-
-struct ListingResult {
-    items: Vec<Value>,
-    gap: Option<GraphError>,
-    deadline_exceeded: bool,
-}
-
-/// Reads a paginated Microsoft Graph v1.0 listing until `@odata.nextLink` ends or `deadline` is
-/// reached. Rejects off-host or repeated `@odata.nextLink` values as `PaginationGap`.
-async fn list_all_until(fetch: &impl Fetch, url: String, deadline: Instant) -> ListingResult {
-    let mut items = Vec::new();
-    let mut gap = None;
-    let mut deadline_exceeded = false;
-    let mut seen = HashSet::new();
-    let mut next = Some(url);
-    while let Some(url) = next.take() {
-        if !seen.insert(url.clone()) {
-            gap = Some(GraphError::PaginationGap);
-            break;
-        }
-        if Instant::now() >= deadline {
-            deadline_exceeded = true;
-            gap = Some(GraphError::Unavailable);
-            break;
-        }
-        match tokio::time::timeout_at(deadline, fetch.get(url)).await {
-            Err(_) => {
-                deadline_exceeded = true;
-                gap = Some(GraphError::Unavailable);
-                break;
-            }
-            Ok(Ok(page)) => {
-                let Some(page_items) = page["value"].as_array() else {
-                    gap = Some(GraphError::Unavailable);
-                    break;
-                };
-                items.extend(page_items.iter().cloned());
-                match page.get("@odata.nextLink") {
-                    None | Some(Value::Null) => {}
-                    Some(Value::String(link)) if link.starts_with(&format!("{GRAPH}/")) => {
-                        next = Some(link.clone());
-                    }
-                    Some(_) => {
-                        gap = Some(GraphError::PaginationGap);
-                        break;
-                    }
-                }
-            }
-            Ok(Err(error)) if Instant::now() >= deadline && error != GraphError::RateLimited => {
-                deadline_exceeded = true;
-                gap = Some(GraphError::Unavailable);
-                break;
-            }
-            Ok(Err(error)) => {
-                gap = Some(error);
-                break;
-            }
-        }
-    }
-    ListingResult {
-        items,
-        gap,
-        deadline_exceeded,
-    }
+/// Decodes one Microsoft Graph v1.0 GET response with Intune's HTTP `204 No Content` handling
+/// (OData v4.01 Part 1 §11.2.6 for null single-valued navigation properties such as
+/// `windowsProtectionState`).
+#[cfg(test)]
+pub(crate) fn decode_graph_response(
+    status: reqwest::StatusCode,
+    bytes: &[u8],
+) -> Result<Value, GraphError> {
+    open_compliance_connectors::microsoft_graph::decode_response(
+        status,
+        bytes,
+        true,
+        open_compliance_connectors::microsoft_graph::UnknownForbidden::Refused,
+    )
 }
 
 pub fn managed_devices_url() -> String {
