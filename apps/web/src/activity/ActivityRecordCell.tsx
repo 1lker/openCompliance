@@ -521,6 +521,10 @@ export function ActivityRecordDetails({
     || event.oktaRosterDecision !== null
     || event.oktaRosterReason !== null
     || event.oktaRosterExpiresOn !== null
+    || event.entraAdministrator !== null
+    || event.entraRosterDecision !== null
+    || event.entraRosterReason !== null
+    || event.entraRosterExpiresOn !== null
     || event.riskAcceptance !== null
     || event.accessEndsOn !== null
     || event.accessChangeReason !== null
@@ -593,6 +597,33 @@ export function ActivityRecordDetails({
       primaryFacts.push({
         key: "okta-reason",
         content: <>Reason: <bdi>{event.oktaRosterReason}</bdi></>,
+        supporting: true,
+      });
+    }
+    if (event.entraAdministrator !== null) {
+      primaryFacts.push({
+        key: "entra-admin",
+        content: <>Administrator: <bdi>{event.entraAdministrator}</bdi></>,
+      });
+    }
+    if (event.entraRosterDecision !== null) {
+      primaryFacts.push({
+        key: "entra-decision",
+        content: <>Decision: <bdi>{oktaRosterDecisionLabels[event.entraRosterDecision]}</bdi></>,
+        supporting: true,
+      });
+    }
+    if (event.entraRosterExpiresOn !== null) {
+      primaryFacts.push({
+        key: "entra-expiry",
+        content: <>Excluded until <DateText value={event.entraRosterExpiresOn} /></>,
+        supporting: true,
+      });
+    }
+    if (event.entraRosterReason !== null) {
+      primaryFacts.push({
+        key: "entra-reason",
+        content: <>Reason: <bdi>{event.entraRosterReason}</bdi></>,
         supporting: true,
       });
     }
@@ -792,6 +823,24 @@ export function ActivityRecordDetails({
       )}
       {event.oktaRosterReason !== null && (
         <ActivityText label="Reason" value={event.oktaRosterReason} supporting />
+      )}
+      {event.entraAdministrator !== null && (
+        <ActivityText label="Administrator" value={event.entraAdministrator} />
+      )}
+      {(event.entraRosterDecision !== null || event.entraRosterExpiresOn !== null) && (
+        <InlineFacts
+          items={[
+            event.entraRosterDecision !== null && (
+              <>Decision: <bdi>{oktaRosterDecisionLabels[event.entraRosterDecision]}</bdi></>
+            ),
+            event.entraRosterExpiresOn !== null && (
+              <>Excluded until <DateText value={event.entraRosterExpiresOn} /></>
+            ),
+          ]}
+        />
+      )}
+      {event.entraRosterReason !== null && (
+        <ActivityText label="Reason" value={event.entraRosterReason} supporting />
       )}
       {event.githubRepositoryName !== null && (
         <Text>

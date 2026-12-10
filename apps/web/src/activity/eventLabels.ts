@@ -56,6 +56,7 @@ const labels = new Map<string, string>([
   ["custom_rule_created", "Custom rule defined"],
   ["aws_schedule_configured", "AWS schedule updated"],
   ["azure_schedule_configured", "Azure schedule updated"],
+  ["entra_roster_changed", "Microsoft Entra ID roster decision recorded"],
   ["entra_schedule_configured", "Microsoft Entra ID schedule updated"],
   ["member_added", "Member added"],
   ["member_role_changed", "Member role changed"],
@@ -372,6 +373,7 @@ const changeRecordEvents: ReadonlySet<string> = new Set([
 
 export const rosterDecisionKind = "google_roster_changed";
 export const oktaRosterDecisionKind = "okta_roster_changed";
+export const entraRosterDecisionKind = "entra_roster_changed";
 
 const rosterDecisionLabels: Record<GoogleRosterDecisionRecord, string> = {
   added: "Added to the roster",
@@ -853,6 +855,7 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
       if (reviewerEventKinds.has(event.kind)) return [];
       if (event.kind === rosterDecisionKind) return [];
       if (event.kind === oktaRosterDecisionKind) return [];
+      if (event.kind === entraRosterDecisionKind) return [];
       if (checkExceptionEventLabels.has(event.kind)) return [];
       if (riskAcceptanceEventLabels.has(event.kind)) return [];
       if (REVISION_FINGERPRINT.test(String(value))) return [];

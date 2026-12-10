@@ -55,6 +55,7 @@ const holderKindLabels: Record<EntraHolderKind, string> = {
   guest: "Guest account",
   service_principal: "Service principal",
   not_selected: "Account not selected",
+  excluded: "Excluded from roster",
 };
 
 const exclusionLabels: Record<NonNullable<EntraAccount["excluded"]>, string> = {
@@ -250,8 +251,27 @@ function AccountsTable({ accounts }: { accounts: EntraAccount[] }) {
   );
 }
 
+function HolderKindCell({ item }: { item: EntraRoleHolder }) {
+  return (
+    <TightStack>
+      <Text>{holderKindLabels[item.kind]}</Text>
+      {item.exclusion && (
+        <Text type="supporting" color="secondary">
+          Until <DateText value={item.exclusion.expiresOn} /> · <bdi>{item.exclusion.reason}</bdi>
+        </Text>
+      )}
+    </TightStack>
+  );
+}
+
 function HoldersTable({ holders }: { holders: EntraRoleHolder[] }) {
-  const holder = (item: EntraRoleHolder) => <Holder objectId={item.objectId} displayName={item.displayName} />;
+  const holder = (item: EntraRoleHolder) => (
+    <Holder
+      objectId={item.objectId}
+      displayName={item.displayName}
+      userPrincipalName={item.userPrincipalName}
+    />
+  );
   const narrowColumns: TableColumn<EntraRoleHolder>[] = [{
     key: "holder",
     header: "Role holder",
@@ -259,14 +279,19 @@ function HoldersTable({ holders }: { holders: EntraRoleHolder[] }) {
     renderCell: (item) => (
       <TightStack>
         {holder(item)}
-        <Text type="supporting" color="secondary">{holderKindLabels[item.kind]}</Text>
+        <Text type="supporting" color="secondary">
+          {holderKindLabels[item.kind]}
+          {item.exclusion && (
+            <> · Until <DateText value={item.exclusion.expiresOn} /> · <bdi>{item.exclusion.reason}</bdi></>
+          )}
+        </Text>
         <Roles roles={item.roles} empty="No role observed" />
       </TightStack>
     ),
   }];
   const columns: TableColumn<EntraRoleHolder>[] = [
     { key: "holder", header: "Role holder", width: proportional(1.6), renderCell: holder },
-    { key: "kind", header: "Kind", width: proportional(1), renderCell: (item) => <Text>{holderKindLabels[item.kind]}</Text> },
+    { key: "kind", header: "Kind", width: proportional(1), renderCell: (item) => <HolderKindCell item={item} /> },
     { key: "roles", header: "Roles", width: proportional(2), renderCell: (item) => <Roles roles={item.roles} empty="No role observed" /> },
   ];
   return (
@@ -300,7 +325,7 @@ export function EntraAccounts({ accounts, lagHours, summary }: {
           isCompact
           headingLevel={3}
           title="No selected account was read"
-          description="The server's Microsoft Entra ID settings name the accounts evaluated for Administrator MFA. The administrator of the server selects them."
+          description="Add accounts to the administrator roster to evaluate them on the next run."
         />
       ) : (
         <>
@@ -319,7 +344,7 @@ export function EntraOtherHolders({ holders }: { holders: EntraRoleHolder[] }) {
       level={2}
       title="Other role holders, not evaluated"
       meta={holders.length === 1 ? "1 holder" : `${holders.length} holders`}
-      description="Guests, service principals and accounts that are not selected hold these roles. They are listed so nothing is hidden, and the result does not depend on them."
+      description="Guests, service principals and excluded accounts are not evaluated. Member accounts outside the roster keep coverage partial until decided."
     >
       {holders.length === 0 ? (
         <EmptyState

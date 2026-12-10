@@ -16,13 +16,15 @@ import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText } from "../ui/status/CoverageText";
+import { reasonText } from "../test-catalog/display";
 import { views } from "../workspace-nav";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import EntraNotice from "./EntraNotice";
 import EntraPermissions from "./EntraPermissions";
 import EntraResultRegion from "./EntraResultRegion";
+import { useEntraRosterPanel } from "./EntraRosterRegion";
 import { notObservedReads } from "./notObserved";
-import type { EntraConnection as Connection, EntraRun } from "./transport";
+import type { EntraConnection as Connection, EntraResult, EntraRun } from "./transport";
 import { useEntraConnection } from "./useEntraConnection";
 
 const ENTRA_MARK = { kind: "connector", id: "entra" } as const;
@@ -48,18 +50,31 @@ function LatestRun({ connection }: { connection: Connection }) {
   return (
     <TightStack>
       <Text><DateText value={run.finishedAt} withTime /></Text>
-      <RunCoverage coverage={run.coverage} />
+      <RunCoverage
+        coverage={run.coverage}
+        coverageReasons={connection.result?.coverage === "partial" ? connection.result.coverageReasons : undefined}
+      />
     </TightStack>
   );
 }
 
 /** A finished run's coverage is the coverage of the check it stored; a run that stored none assessed nothing. */
-function RunCoverage({ coverage }: { coverage: EntraRun["coverage"] }) {
+function RunCoverage({
+  coverage,
+  coverageReasons,
+}: {
+  coverage: EntraRun["coverage"];
+  coverageReasons?: readonly EntraResult["coverageReasons"][number][];
+}) {
   switch (coverage) {
     case "complete":
       return <CoverageText coverage="covered" />;
-    case "partial":
-      return <CoverageText coverage="partial" detail="Not every part of the tenant could be read" />;
+    case "partial": {
+      const detail = coverageReasons && coverageReasons.length === 1 && coverageReasons[0] === "unconfirmed_roster"
+        ? reasonText([...coverageReasons])
+        : "Not every part of the tenant could be read";
+      return <CoverageText coverage="partial" detail={detail} />;
+    }
     case "unknown":
       return <CoverageText coverage="not_assessed" detail="Nothing was read from Microsoft Graph" />;
     default:
@@ -135,6 +150,10 @@ export default function EntraConnection({ access }: {
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
   const [disconnectError, setDisconnectError] = useState("");
   const toast = useActionToast();
+  const rosterPanel = useEntraRosterPanel(
+    access,
+    viewState.kind === "ready" && viewState.connection.configured ? viewState.connection : null,
+  );
 
   if (viewState.kind === "loading") return <WorkspacePending view="entra" />;
 
@@ -265,8 +284,9 @@ export default function EntraConnection({ access }: {
       actions={headerActions}
       notice={<EntraNotice connection={connection} dataFailure={dataFailure} />}
       facts={<EntraFacts connection={connection} />}
-      overlays={overlays}
+      overlays={<>{overlays}{rosterPanel.overlays}</>}
     >
+      {rosterPanel.region}
       <EntraResultRegion
         connection={connection}
         catalogEntries={catalogEntries}

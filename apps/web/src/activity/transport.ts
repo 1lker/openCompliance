@@ -87,6 +87,10 @@ export type ActivityEvent = Omit<
   | "oktaRosterDecision"
   | "oktaRosterReason"
   | "oktaRosterExpiresOn"
+  | "entraAdministrator"
+  | "entraRosterDecision"
+  | "entraRosterReason"
+  | "entraRosterExpiresOn"
   | "riskId"
   | "riskTitle"
   | "riskAcceptance"
@@ -137,6 +141,13 @@ export type ActivityEvent = Omit<
   oktaRosterReason: string | null;
   /** The last UTC date (YYYY-MM-DD) an Okta roster exclusion covers. */
   oktaRosterExpiresOn: string | null;
+  /** The Microsoft Entra ID administrator a roster decision is about: display name, UPN, or object ID. */
+  entraAdministrator: string | null;
+  entraRosterDecision: EntraRosterDecisionRecord | null;
+  /** The reason the operator gave for a Microsoft Entra ID roster decision. */
+  entraRosterReason: string | null;
+  /** The last UTC date (YYYY-MM-DD) a Microsoft Entra ID roster exclusion covers. */
+  entraRosterExpiresOn: string | null;
   /** The titles of the records the event is about, where the server found them. */
   checkTitle: string | null;
   externalFindingTitle: string | null;
@@ -228,6 +239,8 @@ export type GoogleRosterDecisionRecord = "added" | "removed" | "excluded" | "ret
 const googleRosterDecisions: ReadonlySet<string> = new Set(["added", "removed", "excluded", "returned"]);
 /** What an operator decided about an Okta administrator. */
 export type OktaRosterDecisionRecord = "expected" | "excluded" | "removed";
+/** What an operator decided about a Microsoft Entra ID administrator. */
+export type EntraRosterDecisionRecord = OktaRosterDecisionRecord;
 const oktaRosterDecisions: ReadonlySet<string> = new Set(["expected", "excluded", "removed"]);
 export const oktaRosterDecisionLabels: Record<OktaRosterDecisionRecord, string> = {
   expected: "Added to the roster",
@@ -599,6 +612,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     ...decodeAuditDetails(value),
     ...decodeGoogleRosterDecision(value),
     ...decodeOktaRosterDecision(kind, value),
+    ...decodeEntraRosterFields(kind, value),
     ...decodeRecordTitles(value),
     ...decodeApiToken(value),
     ...decodeTestSetting(value),
@@ -823,6 +837,47 @@ function decodeOktaRosterDecision(
     oktaRosterDecision: decision as OktaRosterDecisionRecord | null,
     oktaRosterReason: reason,
     oktaRosterExpiresOn: expiresOn,
+  };
+}
+
+/** The administrator, decision, reason and expiry the server adds to a Microsoft Entra ID roster decision. */
+function decodeEntraRosterFields(
+  kind: string,
+  { entraAdministrator, entraRosterDecision, entraRosterReason, entraRosterExpiresOn }: Record<string, unknown>,
+): Pick<ActivityEvent, "entraAdministrator" | "entraRosterDecision" | "entraRosterReason" | "entraRosterExpiresOn"> {
+  const hasAny = (entraAdministrator ?? null) !== null
+    || (entraRosterDecision ?? null) !== null
+    || (entraRosterReason ?? null) !== null
+    || (entraRosterExpiresOn ?? null) !== null;
+  if (kind !== "entra_roster_changed") {
+    if (!hasAny) {
+      return {
+        entraAdministrator: null,
+        entraRosterDecision: null,
+        entraRosterReason: null,
+        entraRosterExpiresOn: null,
+      };
+    }
+    throw new Error("Invalid activity detail");
+  }
+  const administrator = optionalText(entraAdministrator);
+  const decision = optionalText(entraRosterDecision);
+  const reason = optionalText(entraRosterReason);
+  const expiresOn = optionalText(entraRosterExpiresOn);
+  if (decision !== null && !oktaRosterDecisions.has(decision)) {
+    throw new Error("Invalid activity detail");
+  }
+  if (expiresOn !== null && !isControlDate(expiresOn)) {
+    throw new Error("Invalid activity detail");
+  }
+  if (expiresOn !== null && decision !== "excluded") {
+    throw new Error("Invalid activity detail");
+  }
+  return {
+    entraAdministrator: administrator,
+    entraRosterDecision: decision as EntraRosterDecisionRecord | null,
+    entraRosterReason: reason,
+    entraRosterExpiresOn: expiresOn,
   };
 }
 
