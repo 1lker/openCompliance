@@ -5,7 +5,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Token } from "@astryxdesign/core/Token";
@@ -195,11 +195,13 @@ export function RecordPicker({
     );
   };
   // On a narrow screen the result and the date wrap under the title instead of squeezing it.
+  // On wide screens the title column takes most of the table width while status and date stay compact.
   const tableColumns: TableColumn<PickerRecord>[] = [];
   if (isNarrow) {
     tableColumns.push({
       key: "title",
       header: recordHeader,
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (record) => (
         <VStack gap={1}>
           {choose(record)}
@@ -210,12 +212,27 @@ export function RecordPicker({
       ),
     });
   } else {
-    tableColumns.push({ key: "title", header: recordHeader, renderCell: choose });
+    tableColumns.push({
+      key: "title",
+      header: recordHeader,
+      width: proportional(3, { minWidth: 0 }),
+      renderCell: choose,
+    });
     if (resultHeader !== null) {
-      tableColumns.push({ key: "result", header: resultHeader, renderCell: (record) => record.result });
+      tableColumns.push({
+        key: "result",
+        header: resultHeader,
+        width: proportional(1, { minWidth: 0 }),
+        renderCell: (record) => record.result,
+      });
     }
     if (dateHeader !== null) {
-      tableColumns.push({ key: "date", header: dateHeader, renderCell: (record) => record.date });
+      tableColumns.push({
+        key: "date",
+        header: dateHeader,
+        width: proportional(1, { minWidth: 0 }),
+        renderCell: (record) => record.date,
+      });
     }
   }
 
