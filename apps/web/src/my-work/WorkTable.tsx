@@ -496,7 +496,7 @@ export function WorkTable({
     {
       key: "action",
       header: "Action",
-      width: showOwner ? proportional(1, { minWidth: 148 }) : pixel(216),
+      width: showOwner ? pixel(160) : pixel(216),
       align: "end" as const,
       renderCell: (item: QueueRow) => <ActionButton item={item} access={access} onOpen={onOpen} />,
     },
