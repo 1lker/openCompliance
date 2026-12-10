@@ -26277,7 +26277,7 @@
             }
           },
           "400": {
-            "description": "Invalid request fields",
+            "description": "Invalid request fields, or ownerMemberId is not admitted to own remediation tasks when adding affected systems to an accepted request (invalid_remediation_owner)",
             "content": {
               "application/json": {
                 "schema": {
@@ -26317,7 +26317,7 @@
             }
           },
           "409": {
-            "description": "Closed data subject requests cannot be edited",
+            "description": "Request already closed, or accepted request drops all erasure/rectification/restriction right types (dsr_not_actionable) or removes an affected system with a linked remediation task (dsr_system_has_task)",
             "content": {
               "application/json": {
                 "schema": {
@@ -26328,6 +26328,108 @@
           },
           "500": {
             "description": "Data subject request could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
+    "/api/data-subject-requests/{id}/accept": {
+      "post": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "acceptDataSubjectRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Data subject request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptDataSubjectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Erasure, rectification, or restriction request accepted and one remediation task opened per affected system (or idempotent replay for the same requestId)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequestDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, duplicate system assignment, or assignee not admitted to own remediation tasks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data subject request or assigned affected system not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request already accepted or closed, not erasure/rectification/restriction, clock paused, identity not verified, no affected systems linked, or requestId reused with different assignments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Data subject request could not be accepted",
             "content": {
               "application/json": {
                 "schema": {
@@ -27378,7 +27480,7 @@
             }
           },
           "409": {
-            "description": "Request already closed or clock still paused",
+            "description": "Request already closed, clock still paused, or linked system remediation tasks are still open",
             "content": {
               "application/json": {
                 "schema": {
@@ -27503,6 +27605,117 @@
         "x-required-capability": "privacy:workspace"
       }
     },
+    "/api/data-subject-requests/{id}/systems/{scopeEntryId}/owner": {
+      "post": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "reassignDataSubjectRequestSystemTaskOwner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Data subject request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scopeEntryId",
+            "in": "path",
+            "description": "Affected Program scope entry ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReassignDsrSystemTaskOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Linked system remediation task assignee updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequestDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or assignee not admitted to own remediation tasks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data subject request or linked system remediation task not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request or task already closed, or task has a recorded fix waiting for verification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "System task assignee could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
     "/api/data-subject-requests/{id}/workflow": {
       "post": {
         "tags": [
@@ -27582,7 +27795,7 @@
             }
           },
           "409": {
-            "description": "Request already closed",
+            "description": "Request already closed, or executionStatus cannot be changed manually for an affected system controlled by a linked remediation task (dsr_task_controls_system_status)",
             "content": {
               "application/json": {
                 "schema": {
@@ -58276,6 +58489,36 @@
   },
   "components": {
     "schemas": {
+      "AcceptDataSubjectRequest": {
+        "type": "object",
+        "description": "Request body for `POST /api/data-subject-requests/{id}/accept`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "systemAssignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DsrSystemAssignment"
+            }
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AcceptResidualRisk": {
         "type": "object",
         "required": [
@@ -61102,6 +61345,13 @@
               "null"
             ],
             "description": "The control an evidence request asks evidence for, or whose review opened a remediation\ntask."
+          },
+          "dsrId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The data subject request a remediation task was opened for."
           },
           "evidenceRevisionDigest": {
             "type": [
@@ -74074,6 +74324,23 @@
               "erasureRetainedItems"
             ],
             "properties": {
+              "acceptedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "acceptedBy": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PersonRef"
+                  }
+                ]
+              },
               "activePause": {
                 "oneOf": [
                   {
@@ -74329,6 +74596,41 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "DataSubjectRequestSource": {
+        "type": "object",
+        "description": "The data subject request and affected system a task was opened from (pseudonymous, non-PII).",
+        "required": [
+          "dsrId",
+          "requesterRef",
+          "requestTypes",
+          "scopeEntryId",
+          "systemName",
+          "systemKind"
+        ],
+        "properties": {
+          "dsrId": {
+            "type": "string"
+          },
+          "requestTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requesterRef": {
+            "type": "string"
+          },
+          "scopeEntryId": {
+            "type": "string"
+          },
+          "systemKind": {
+            "type": "string"
+          },
+          "systemName": {
+            "type": "string"
           }
         }
       },
@@ -79810,6 +80112,17 @@
               "null"
             ]
           },
+          "remediationTask": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FindingRemediation",
+                "description": "Remediation task opened when the request was accepted; omitted before acceptance or on\nrequest types that do not open system tasks."
+              }
+            ]
+          },
           "scopeEntryId": {
             "type": "string"
           }
@@ -80042,6 +80355,8 @@
           "clock_resumed",
           "deadline_extended",
           "workflow_updated",
+          "accepted",
+          "system_task_closed",
           "closed",
           "anonymised",
           "engagement_selected",
@@ -80458,6 +80773,23 @@
             "$ref": "#/components/schemas/DsrSettings"
           }
         }
+      },
+      "DsrSystemAssignment": {
+        "type": "object",
+        "description": "Optional per-system assignee override supplied when accepting an erasure, rectification, or\nrestriction data subject request.",
+        "required": [
+          "scopeEntryId",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "scopeEntryId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "DsrSystemExecutionStatus": {
         "type": "string",
@@ -82178,9 +82510,14 @@
           "drafting_not_configured",
           "drafting_timed_out",
           "drill_mode_permanent",
+          "dsr_affected_systems_required",
           "dsr_export_too_large",
           "dsr_export_unavailable",
+          "dsr_not_actionable",
           "dsr_not_erasure",
+          "dsr_open_remediation_tasks",
+          "dsr_system_has_task",
+          "dsr_task_controls_system_status",
           "dsr_unavailable",
           "due_date_fixed",
           "due_reason_required",
@@ -82280,6 +82617,7 @@
           "identity_already_verified",
           "identity_linked",
           "identity_sign_in_failed",
+          "identity_verification_required",
           "import_too_large",
           "in_scope_from_after_retirement",
           "in_scope_from_before_retirement",
@@ -85438,7 +85776,7 @@
       },
       "FindingRemediation": {
         "type": "object",
-        "description": "The task a vendor finding opened, as the finding shows it.",
+        "description": "The task a vendor finding or DSR affected system opened, as the parent record shows it.",
         "required": [
           "id",
           "status",
@@ -115396,6 +115734,27 @@
           }
         }
       },
+      "ReassignDsrSystemTaskOwner": {
+        "type": "object",
+        "description": "Request body for `POST /api/data-subject-requests/{id}/systems/{scopeEntryId}/owner`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ReassignEvidenceRequest": {
         "type": "object",
         "required": [
@@ -117248,6 +117607,17 @@
             ],
             "format": "date-time",
             "description": "When the task's connector was disconnected; null while connected or for non-connector tasks."
+          },
+          "dataSubjectRequest": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DataSubjectRequestSource",
+                "description": "The data subject request and affected system a DSR task was opened from (strictly non-PII)."
+              }
+            ]
           },
           "defaultDueOn": {
             "type": [
@@ -126548,7 +126918,8 @@
           "external_finding",
           "vendor_finding",
           "control_review",
-          "nonconformity"
+          "nonconformity",
+          "data_subject_request"
         ]
       },
       "StartLogin": {
