@@ -74,6 +74,26 @@ const SHIPPED_TESTS = [
     ruleId: SENSOR_COVERAGE_RULE_ID,
     title: "CrowdStrike Falcon sensor coverage of managed computers",
   },
+  {
+    ruleId: "crowdstrike-falcon-alerts-triaged",
+    title: "CrowdStrike Falcon alerts are triaged within the operator's SLA",
+  },
+  {
+    ruleId: "crowdstrike-falcon-discover-asset-discovery",
+    title: "CrowdStrike Falcon Discover and Network Scan perform automated asset discovery at least fortnightly",
+  },
+  {
+    ruleId: "crowdstrike-falcon-edr-telemetry-coverage",
+    title: "Managed workstations and servers stream healthy EDR telemetry to CrowdStrike Falcon",
+  },
+  {
+    ruleId: "crowdstrike-falcon-sensor-uninstall-protection",
+    title: "Every Falcon host has sensor uninstall and maintenance protection enabled",
+  },
+  {
+    ruleId: "crowdstrike-falcon-spotlight-scanner-active",
+    title: "CrowdStrike Falcon Spotlight actively evaluates host vulnerabilities against its cloud vulnerability database",
+  },
 ] as const;
 
 type FalconTestRow = {
@@ -307,7 +327,7 @@ function scheduleErrorMessage(error: unknown, enabled: boolean): string {
   return enabled ? "The schedule could not be saved. Try again." : "The schedule could not be turned off. Try again.";
 }
 
-/** The CrowdStrike Falcon tenant this workspace reads: its test, device roster coverage and read-only scope. */
+/** The CrowdStrike Falcon tenant this workspace reads: its tests, device roster coverage and read-only scopes. */
 export default function CrowdStrikeFalconConnection({ access }: {
   access: WorkspaceAccess;
 }) {
@@ -380,7 +400,7 @@ export default function CrowdStrikeFalconConnection({ access }: {
   const runNow = useCallback(() => {
     toast.clearFailures();
     startRun(undefined, {
-      onSuccess: () => toast.done("CrowdStrike Falcon check started"),
+      onSuccess: () => toast.done("CrowdStrike Falcon run started"),
       onError: (error) => {
         if (isAuthError(error)) return;
         if (error instanceof ApiError && error.status === 409) {
@@ -390,14 +410,14 @@ export default function CrowdStrikeFalconConnection({ access }: {
               ? "CrowdStrike Falcon is disconnected."
               : error.code === "collection_paused"
                 ? "Collection is paused until an administrator confirms this restored installation."
-                : "The CrowdStrike Falcon check could not start right now.";
+                : "The CrowdStrike Falcon run could not start right now.";
           toast.failed(message);
           refresh();
         } else if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
           toast.failed("CrowdStrike Falcon is not configured for this workspace.");
           refresh();
         } else {
-          toast.failed("The CrowdStrike Falcon check could not run.", { retry: runNow });
+          toast.failed("The CrowdStrike Falcon run could not start.", { retry: runNow });
         }
       },
     });
@@ -493,12 +513,12 @@ export default function CrowdStrikeFalconConnection({ access }: {
           capability="CrowdStrike Falcon"
           labelledBy={headingId}
           access={access}
-          consequence="Endpoint sensor coverage checks cannot run until the server administrator connects a CrowdStrike Falcon tenant with an operator-managed client secret file."
+          consequence="CrowdStrike Falcon checks cannot run until an administrator connects a tenant with a server secret file."
         />
         <CrowdStrikeFalconAccessRegion
           scopes={connection.scopes}
           configured={false}
-          description="The read-only API client uses an operator-managed client secret file on the server against one of CrowdStrike's official Falcon clouds (api.crowdstrike.com, api.us-2.crowdstrike.com, api.eu-1.crowdstrike.com, or api.laggar.gcw.crowdstrike.com). No credential is entered or stored in Open Compliance."
+          description="Read-only scopes for the Falcon API client. Credentials stay in the server secret file, never in Open Compliance."
         />
       </Page>
     );
@@ -637,7 +657,6 @@ export default function CrowdStrikeFalconConnection({ access }: {
       <Region
         title="Tests"
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description="The CrowdStrike Falcon check that runs on this tenant. Open the test to inspect its history and configure its settings."
       >
         <FalconTestsTable rows={testRows} running={running} />
       </Region>
@@ -647,7 +666,7 @@ export default function CrowdStrikeFalconConnection({ access }: {
       <CrowdStrikeFalconAccessRegion
         scopes={connection.scopes}
         configured
-        description="The read-only API scope required on the Falcon API client. Each run reads the operator-managed client secret file fresh on the server and exchanges it for a short-lived token in memory."
+        description="Read-only scopes granted to the Falcon API client."
       />
     </Page>
   );
