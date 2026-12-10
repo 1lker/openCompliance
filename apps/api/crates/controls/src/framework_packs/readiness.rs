@@ -164,7 +164,7 @@ impl PinnedCheck {
     }
 }
 
-#[derive(FromRow)]
+#[derive(Clone, FromRow)]
 struct ControlRow {
     id: i64,
     title: String,
@@ -175,7 +175,7 @@ struct ControlRow {
     checks: DbJson<Vec<PinnedCheck>>,
 }
 
-#[derive(FromRow)]
+#[derive(Clone, FromRow)]
 struct ItemRow {
     control_id: i64,
     id: String,
@@ -408,8 +408,25 @@ pub(crate) struct Judged {
     pub(crate) requirements_by_identifier: HashMap<String, RequirementReadiness>,
     /// By control ID: owner and evidence of every mapped control.
     pub(crate) controls: HashMap<i64, (Option<PersonRef>, ControlEvidence)>,
+    /// Policies currently linked to controls read during judgement, by control ID.
+    pub(crate) policies_by_control: HashMap<i64, Vec<PolicyStanding>>,
     /// The applicable mapped controls, by title.
     applicable: Vec<ControlName>,
+}
+
+/// One active pack to judge inside a batched readiness pass.
+pub(crate) struct PackTarget<'a> {
+    pub(crate) id: i64,
+    pub(crate) path: &'a PackPath,
+}
+
+/// Pack requirements and control mappings already read by a caller (such as the gap view),
+/// reused so readiness does not query them a second time.
+pub(crate) struct PreloadedPack {
+    /// `(requirement_id, identifier, title, is_section)` in `r.position` order.
+    pub(crate) requirements: Vec<(i64, String, String, bool)>,
+    /// `(requirement_id, control_id)` in `m.id` order.
+    pub(crate) mappings: Vec<(i64, i64)>,
 }
 
 /// Public summary of a control gap for cross-crate consumers (`open-compliance-views`).
@@ -532,6 +549,25 @@ pub(crate) async fn compute(
     window: Option<DueSoonWindow>,
     on: Option<NaiveDate>,
 ) -> Result<Judged, AppError> {
+    let target = [PackTarget { id: pack, path }];
+    compute_many(connection, member, &target, window, on)
+        .await?
+        .remove(&pack)
+        .ok_or_else(|| database_unavailable(sqlx::Error::RowNotFound))
+}
+
+/// Judges the readiness of every pack in `targets` in one batched database pass, today, or as of
+/// the end of `on` from the records made by then.
+pub(crate) async fn compute_many(
+    connection: &mut PgConnection,
+    member: &Member,
+    targets: &[PackTarget<'_>],
+    window: Option<DueSoonWindow>,
+    on: Option<NaiveDate>,
+) -> Result<HashMap<i64, Judged>, AppError> {
+    if targets.is_empty() {
+        return Ok(HashMap::new());
+    }
     let workspace = &member.workspace_id;
     // As of a day, records made from the start of the next one are left out. The cut-off is null
     // for today, which keeps every record.
@@ -546,43 +582,152 @@ pub(crate) async fn compute(
     .fetch_one(&mut *connection)
     .await
     .map_err(database_unavailable)?;
-    let requirements = sqlx::query_as::<_, (i64, String, String, bool)>(&format!(
-        "SELECT r.id, r.identifier, r.title, {REQUIREMENT_IS_SECTION}
-         FROM framework_pack_requirements r WHERE r.workspace_id = $1 AND r.pack_id = $2
-         ORDER BY r.position"
+    let pack_ids: Vec<i64> = targets
+        .iter()
+        .map(|target| target.id)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let requirement_rows = sqlx::query_as::<_, (i64, i64, String, String, bool)>(&format!(
+        "SELECT r.pack_id, r.id, r.identifier, r.title, {REQUIREMENT_IS_SECTION}
+         FROM framework_pack_requirements r
+         WHERE r.workspace_id = $1 AND r.pack_id = ANY($2)
+         ORDER BY r.pack_id, r.position"
     ))
     .bind(workspace)
-    .bind(pack)
+    .bind(&pack_ids)
     .fetch_all(&mut *connection)
     .await
     .map_err(database_unavailable)?;
-    let mappings = sqlx::query_as::<_, (i64, i64)>(
-        "SELECT m.requirement_id, m.control_id FROM framework_requirement_mappings m
+    let mut requirements_by_pack: HashMap<i64, Vec<(i64, String, String, bool)>> = HashMap::new();
+    for (pack_id, id, identifier, title, is_section) in requirement_rows {
+        requirements_by_pack
+            .entry(pack_id)
+            .or_default()
+            .push((id, identifier, title, is_section));
+    }
+    let mapping_rows = sqlx::query_as::<_, (i64, i64, i64)>(
+        "SELECT r.pack_id, m.requirement_id, m.control_id
+         FROM framework_requirement_mappings m
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
-         WHERE m.workspace_id = $1 AND r.pack_id = $2
+         WHERE m.workspace_id = $1 AND r.pack_id = ANY($2)
            AND ($3::timestamptz IS NULL OR m.mapped_at < $3)
          ORDER BY m.id",
     )
     .bind(workspace)
-    .bind(pack)
+    .bind(&pack_ids)
     .bind(before)
     .fetch_all(&mut *connection)
     .await
     .map_err(database_unavailable)?;
-    let mapped: Vec<i64> = mappings
-        .iter()
-        .map(|(_, control)| *control)
+    let mut mappings_by_pack: HashMap<i64, Vec<(i64, i64)>> = HashMap::new();
+    for (pack_id, requirement_id, control_id) in mapping_rows {
+        mappings_by_pack
+            .entry(pack_id)
+            .or_default()
+            .push((requirement_id, control_id));
+    }
+    finish_batch(
+        connection,
+        member,
+        BatchInput {
+            targets,
+            as_of,
+            today,
+            on,
+            before,
+            window,
+            requirements_by_pack,
+            mappings_by_pack,
+            include_excluded_policies: false,
+        },
+    )
+    .await
+}
+
+/// Judges today's readiness of pack `pack` using requirements and mappings the caller already
+/// read. When `include_excluded_policies` is true, policies linked to excluded mapped controls
+/// are also loaded into [`Judged::policies_by_control`] without changing the readiness judgement.
+pub(crate) async fn compute_with_preloaded(
+    connection: &mut PgConnection,
+    member: &Member,
+    pack: i64,
+    path: &PackPath,
+    window: Option<DueSoonWindow>,
+    preloaded: PreloadedPack,
+    include_excluded_policies: bool,
+) -> Result<Judged, AppError> {
+    let (as_of, today): (DateTime<Utc>, NaiveDate) =
+        sqlx::query_as(&format!("SELECT statement_timestamp(), {TODAY_UTC}"))
+            .fetch_one(&mut *connection)
+            .await
+            .map_err(database_unavailable)?;
+    let target = [PackTarget { id: pack, path }];
+    let requirements_by_pack = HashMap::from([(pack, preloaded.requirements)]);
+    let mappings_by_pack = HashMap::from([(pack, preloaded.mappings)]);
+    finish_batch(
+        connection,
+        member,
+        BatchInput {
+            targets: &target,
+            as_of,
+            today,
+            on: None,
+            before: None,
+            window,
+            requirements_by_pack,
+            mappings_by_pack,
+            include_excluded_policies,
+        },
+    )
+    .await?
+    .remove(&pack)
+    .ok_or_else(|| database_unavailable(sqlx::Error::RowNotFound))
+}
+
+struct BatchInput<'a> {
+    targets: &'a [PackTarget<'a>],
+    as_of: DateTime<Utc>,
+    today: NaiveDate,
+    on: Option<NaiveDate>,
+    before: Option<DateTime<Utc>>,
+    window: Option<DueSoonWindow>,
+    requirements_by_pack: HashMap<i64, Vec<(i64, String, String, bool)>>,
+    mappings_by_pack: HashMap<i64, Vec<(i64, i64)>>,
+    include_excluded_policies: bool,
+}
+
+async fn finish_batch(
+    connection: &mut PgConnection,
+    member: &Member,
+    input: BatchInput<'_>,
+) -> Result<HashMap<i64, Judged>, AppError> {
+    let BatchInput {
+        targets,
+        as_of,
+        today,
+        on,
+        before,
+        window,
+        mut requirements_by_pack,
+        mut mappings_by_pack,
+        include_excluded_policies,
+    } = input;
+    let workspace = &member.workspace_id;
+    let mapped_all: Vec<i64> = mappings_by_pack
+        .values()
+        .flat_map(|mappings| mappings.iter().map(|(_, control)| *control))
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    let day = format!("COALESCE($3::date, {TODAY_UTC})");
-    let on_day = OnDay {
-        day: &day,
-        recorded_before: Some("$4::timestamptz"),
-    };
-    let controls = if mapped.is_empty() {
-        Vec::new()
+    let controls_by_id: HashMap<i64, ControlRow> = if mapped_all.is_empty() {
+        HashMap::new()
     } else {
+        let day = format!("COALESCE($3::date, {TODAY_UTC})");
+        let on_day = OnDay {
+            day: &day,
+            recorded_before: Some("$4::timestamptz"),
+        };
         sqlx::query_as::<_, ControlRow>(&format!(
             "SELECT c.id, COALESCE(latest.definition->>'title', c.title) AS title,
                     {owner} AS owner,
@@ -635,28 +780,34 @@ pub(crate) async fn compute(
             ),
         ))
         .bind(workspace)
-        .bind(&mapped)
+        .bind(&mapped_all)
         .bind(on)
         .bind(before)
         .fetch_all(&mut *connection)
         .await
         .map_err(database_unavailable)?
+        .into_iter()
+        .map(|control| (control.id, control))
+        .collect()
     };
-    let applicable: Vec<i64> = controls
-        .iter()
+    let applicable_all: Vec<i64> = controls_by_id
+        .values()
         .filter(|control| !control.excluded)
         .map(|control| control.id)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
         .collect();
-    let listed = if path.origin == Origin::Shipped {
-        catalogue::required_policies(&path.framework, &path.edition)
-    } else {
-        &[]
-    };
-    let entries: Vec<&str> = listed
+    let entries_all: Vec<&str> = targets
         .iter()
+        .filter(|target| target.path.origin == Origin::Shipped)
+        .flat_map(|target| {
+            catalogue::required_policies(&target.path.framework, &target.path.edition)
+        })
         .map(|item| item.starter_control.as_str())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
         .collect();
-    let carriers = if entries.is_empty() {
+    let carriers = if entries_all.is_empty() {
         Vec::new()
     } else {
         sqlx::query_as::<_, CarrierRow>(&format!(
@@ -673,41 +824,33 @@ pub(crate) async fn compute(
             revision = control_revision_then("$3::timestamptz"),
         ))
         .bind(workspace)
-        .bind(&entries)
+        .bind(&entries_all)
         .bind(before)
         .fetch_all(&mut *connection)
         .await
         .map_err(database_unavailable)?
     };
-    let required: Vec<RequiredRead> = listed
-        .iter()
-        .map(|item| RequiredRead {
-            title: item.title.clone(),
-            need: item.need,
-            requirements: item.requirements.clone(),
-            carrier: carriers
-                .iter()
-                .find(|carrier| carrier.library_entry_id == item.starter_control)
-                .cloned(),
-        })
-        .collect();
-    let linked: Vec<i64> = applicable
+    let policy_controls = if include_excluded_policies {
+        &mapped_all
+    } else {
+        &applicable_all
+    };
+    let linked_all: Vec<i64> = policy_controls
         .iter()
         .copied()
         .chain(carriers.iter().map(|carrier| carrier.id))
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    let policies = match (on, before) {
+    let policies_all = match (on, before) {
         (Some(day), Some(before)) => {
-            policy_links::for_controls_on(connection, member, &linked, day, before).await?
+            policy_links::for_controls_on(connection, member, &linked_all, day, before).await?
         }
-        _ => policy_links::for_controls(connection, member, &linked).await?,
+        _ => policy_links::for_controls(connection, member, &linked_all).await?,
     };
-    let items = if applicable.is_empty() {
-        Vec::new()
-    } else {
-        sqlx::query_as::<_, ItemRow>(
+    let mut items_by_control: HashMap<i64, Vec<ItemRow>> = HashMap::new();
+    if !applicable_all.is_empty() {
+        let items = sqlx::query_as::<_, ItemRow>(
             "SELECT i.control_id, i.id::text AS id, latest.definition,
                     (SELECT max(p.evidence_on) FROM control_evidence_item_documents l
                      JOIN control_document_pins p ON (p.workspace_id, p.id) = (l.workspace_id, l.pin_id)
@@ -726,13 +869,19 @@ pub(crate) async fn compute(
              ORDER BY i.control_id, i.id",
         )
         .bind(workspace)
-        .bind(&applicable)
+        .bind(&applicable_all)
         .bind(before)
         .fetch_all(&mut *connection)
         .await
-        .map_err(database_unavailable)?
-    };
-    let active_item_counts: HashMap<i64, i64> = if mapped.is_empty() {
+        .map_err(database_unavailable)?;
+        for item in items {
+            items_by_control
+                .entry(item.control_id)
+                .or_default()
+                .push(item);
+        }
+    }
+    let active_item_counts_all: HashMap<i64, i64> = if mapped_all.is_empty() {
         HashMap::new()
     } else {
         sqlx::query_as::<_, (i64, i64)>(
@@ -750,7 +899,7 @@ pub(crate) async fn compute(
              GROUP BY i.control_id",
         )
         .bind(workspace)
-        .bind(&mapped)
+        .bind(&mapped_all)
         .bind(before)
         .fetch_all(&mut *connection)
         .await
@@ -758,18 +907,90 @@ pub(crate) async fn compute(
         .into_iter()
         .collect()
     };
-    Ok(judge(Reads {
-        as_of,
-        today,
-        due_soon_days: window.map(DueSoonWindow::days),
-        requirements,
-        mappings,
-        controls,
-        policies,
-        items,
-        active_item_counts,
-        required,
-    }))
+
+    let due_soon_days = window.map(DueSoonWindow::days);
+    let mut results = HashMap::with_capacity(targets.len());
+    for target in targets {
+        if results.contains_key(&target.id) {
+            continue;
+        }
+        let pack_requirements = requirements_by_pack.remove(&target.id).unwrap_or_default();
+        let pack_mappings = mappings_by_pack.remove(&target.id).unwrap_or_default();
+        let pack_mapped_ids: HashSet<i64> = pack_mappings
+            .iter()
+            .map(|(_, control)| *control)
+            .collect();
+        let pack_controls: Vec<ControlRow> = pack_mapped_ids
+            .iter()
+            .filter_map(|id| controls_by_id.get(id))
+            .cloned()
+            .collect();
+        let pack_applicable_ids: HashSet<i64> = pack_controls
+            .iter()
+            .filter(|control| !control.excluded)
+            .map(|control| control.id)
+            .collect();
+        let pack_items: Vec<ItemRow> = pack_applicable_ids
+            .iter()
+            .filter_map(|id| items_by_control.get(id))
+            .flatten()
+            .cloned()
+            .collect();
+        let pack_active_item_counts: HashMap<i64, i64> = pack_mapped_ids
+            .iter()
+            .filter_map(|id| active_item_counts_all.get(id).map(|&count| (*id, count)))
+            .collect();
+        let listed = if target.path.origin == Origin::Shipped {
+            catalogue::required_policies(&target.path.framework, &target.path.edition)
+        } else {
+            &[]
+        };
+        let pack_required: Vec<RequiredRead> = listed
+            .iter()
+            .map(|item| RequiredRead {
+                title: item.title.clone(),
+                need: item.need,
+                requirements: item.requirements.clone(),
+                carrier: carriers
+                    .iter()
+                    .find(|carrier| carrier.library_entry_id == item.starter_control)
+                    .cloned(),
+            })
+            .collect();
+        let pack_policy_ids = if include_excluded_policies {
+            &pack_mapped_ids
+        } else {
+            &pack_applicable_ids
+        };
+        let pack_policies: HashMap<i64, Vec<PolicyStanding>> = pack_policy_ids
+            .iter()
+            .copied()
+            .chain(
+                pack_required
+                    .iter()
+                    .filter_map(|item| item.carrier.as_ref().map(|carrier| carrier.id)),
+            )
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .filter_map(|id| policies_all.get(&id).map(|linked| (id, linked.clone())))
+            .collect();
+        results.insert(
+            target.id,
+            judge(Reads {
+                as_of,
+                today,
+                due_soon_days,
+                requirements: pack_requirements,
+                mappings: pack_mappings,
+                controls: pack_controls,
+                policies: pack_policies,
+                items: pack_items,
+                active_item_counts: pack_active_item_counts,
+                required: pack_required,
+            }),
+        );
+    }
+    Ok(results)
 }
 
 /// What [`compute`] read, for [`judge`].
@@ -1222,6 +1443,7 @@ fn judge(reads: Reads) -> Judged {
         requirements: states,
         requirements_by_identifier: states_by_identifier,
         controls: judged_controls,
+        policies_by_control: policies,
     }
 }
 
@@ -2162,5 +2384,33 @@ mod tests {
             .find(|gap| gap.control_id == "20")
             .unwrap();
         assert!(!gap_20.evidence_not_defined);
+    }
+
+    #[test]
+    fn excluded_control_policies_are_returned_without_changing_readiness_judgement() {
+        let mut read = reads(
+            vec![requirement(1)],
+            vec![(1, 10)],
+            vec![control(10, FreshnessState::Current, true, &[])],
+        );
+        read.policies = HashMap::from([(
+            10,
+            vec![policy_links::example_standing("7", "Draft policy", false)],
+        )]);
+        let judged = judge(read);
+        assert_eq!(judged.requirements[&1], RequirementReadiness::NotApplicable);
+        assert_eq!(
+            (judged.report.policies.met, judged.report.policies.total),
+            (0, 0)
+        );
+        assert!(judged.report.policies.missing.is_empty());
+        let ids: Vec<&str> = judged
+            .policies_by_control
+            .get(&10)
+            .into_iter()
+            .flatten()
+            .map(PolicyStanding::policy_id)
+            .collect();
+        assert_eq!(ids, ["7"]);
     }
 }
