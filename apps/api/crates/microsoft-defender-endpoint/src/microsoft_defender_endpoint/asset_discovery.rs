@@ -34,7 +34,8 @@ use serde::{Deserialize, Serialize};
 use super::rules::{
     AuthenticatedScanDefinition, AuthenticatedScanHistoryEntry, COLLECTOR_VERSION,
     DeviceInfoHuntingSummary, MACHINE_READ_ALL_PERMISSION, Machine, Outcome, PROVIDER, SOURCE,
-    SourceError, coverage_reason, fit_check_result, rebuilt_coverage_parts, sanitize_text, when,
+    SourceError, coverage_reason, fit_check_result, is_future_timestamp, rebuilt_coverage_parts,
+    sanitize_text, when,
 };
 use crate::{
     connector_contract::{
@@ -92,9 +93,9 @@ pub const CATALOG: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: RULE_VERSION,
         checks: "Reads tenant machines from GET https://api.security.microsoft.com/api/machines grouped by onboardingStatus (Onboarded, CanBeOnboarded, Unsupported, InsufficientInfo) with newest lastSeen, reads Authenticated Network Device Scan definitions from the documented preview API GET https://api.security.microsoft.com/api/DeviceAuthenticatedScanDefinitions and per-definition history from POST https://api.security.microsoft.com/api/DeviceAuthenticatedScanDefinitions/GetScanHistoryByScanDefinitionId (discarding SNMP credentials at the wire boundary), and optionally incorporates aggregate DeviceInfo hunting telemetry from POST https://graph.microsoft.com/v1.0/security/runHuntingQuery. Caveat: Microsoft states Standard discovery active probing runs typically no more than once every three weeks when network characteristics do not change (while passive observation is continuous). MDE covers internal subnets observed by onboarded sensors and SNMP scan targets only; external internet-facing attack surface discovery requires a dedicated external ASM/scanner (such as Tenable, Qualys, Rapid7, or RunZero).",
-        passes_when: "At least one device is seen within Maximum discovery age (default 14 days per ISM-1807), and either at least one Authenticated Network Device Scan definition is configured and every configured definition is active with 1 <= intervalInHours <= (days * 24) (336 hours at 14 days) and a completed scan within that window, or Require authenticated network scans is explicitly set to false and unmanaged-device discovery is confirmed within that window.",
-        fails_when: "Zero devices are seen within Maximum discovery age (empty machine inventory or all lastSeen timestamps older than the window), or any configured Authenticated Network Device Scan definition (unless Require authenticated network scans is set to false) is inactive, has intervalInHours equal to 0 or greater than (days * 24) (336 hours at 14 days), or has no completed scan within Maximum discovery age.",
-        insufficient_when: "The app lacks Machine.Read.All or admin consent, the token audience is wrong, /api/machines returns HTTP 404 (no machines in retention) or fails/throttles/stops mid-pagination, zero devices are fresh while some machines omit lastSeen, the preview DeviceAuthenticatedScanDefinitions or scan-history endpoint returns HTTP 403/404 or fails/throttles/stops mid-pagination, zero Authenticated Network Scan definitions are configured while Require authenticated network scans is unset or true, Require authenticated network scans is false while unmanaged-device discovery cannot be confirmed, or a scan definition omits isActive, intervalInHours, LastScanned, or a recognized ScanStatus.",
+        passes_when: "Require authenticated network scans is explicitly set (true or false), at least one recognized device is seen within Maximum discovery age (default 14 days per ISM-1807), zero machines have unrecognized/missing onboardingStatus, and either at least one Authenticated Network Device Scan definition is configured and every configured definition is active with 1 <= intervalInHours <= (days * 24) (336 hours at 14 days) and a completed scan within that window, or Require authenticated network scans is set to false and unmanaged-device discovery is confirmed within that window.",
+        fails_when: "Zero recognized devices are seen within Maximum discovery age (with no machines omitting lastSeen or carrying unrecognized/missing onboardingStatus), or Require authenticated network scans is set to true and any configured Authenticated Network Device Scan definition is inactive, has intervalInHours equal to 0 or greater than (days * 24) (336 hours at 14 days), or has no completed scan within Maximum discovery age.",
+        insufficient_when: "The app lacks Machine.Read.All or admin consent, the token audience is wrong, /api/machines returns HTTP 404 (no machines in retention) or fails/throttles/stops mid-pagination, any machine carries a missing/unrecognized onboardingStatus, zero devices are fresh while some machines omit or report future lastSeen, Require authenticated network scans is unset, the preview DeviceAuthenticatedScanDefinitions or scan-history endpoint returns HTTP 403/404 or fails/throttles/stops mid-pagination while scans are required, zero Authenticated Network Scan definitions are configured while Require authenticated network scans is true, Require authenticated network scans is false while neither unmanaged-device discovery nor healthy configured scans can be confirmed, or a scan definition omits isActive, intervalInHours, LastScanned (or reports future LastScanned), or a recognized ScanStatus.",
     }],
 };
 
@@ -237,19 +238,18 @@ pub struct StatusBucket {
 }
 
 impl StatusBucket {
-    fn record(&mut self, last_seen: Option<DateTime<Utc>>, cutoff: DateTime<Utc>) -> bool {
+    fn record(
+        &mut self,
+        last_seen: Option<DateTime<Utc>>,
+        cutoff: DateTime<Utc>,
+        observed_at: DateTime<Utc>,
+    ) -> bool {
         let Some(total) = self.total.checked_add(1) else {
             return false;
         };
         self.total = total;
         match last_seen {
-            None => {
-                let Some(unknown) = self.unknown_last_seen.checked_add(1) else {
-                    return false;
-                };
-                self.unknown_last_seen = unknown;
-            }
-            Some(ts) => {
+            Some(ts) if !is_future_timestamp(ts, observed_at) => {
                 self.newest_last_seen = Some(
                     self.newest_last_seen
                         .map_or(ts, |existing| existing.max(ts)),
@@ -265,6 +265,12 @@ impl StatusBucket {
                     };
                     self.stale = stale;
                 }
+            }
+            None | Some(_) => {
+                let Some(unknown) = self.unknown_last_seen.checked_add(1) else {
+                    return false;
+                };
+                self.unknown_last_seen = unknown;
             }
         }
         true
@@ -352,6 +358,7 @@ pub struct Assessment {
     pub total_machines: u32,
     pub recent_machines: u32,
     pub recent_unmanaged_machines: u32,
+    pub unknown_onboarding_machines: u32,
     pub unknown_last_seen_machines: u32,
     pub newest_device_last_seen: Option<DateTime<Utc>>,
     pub unmanaged_discovery_confirmed: bool,
@@ -372,6 +379,7 @@ pub struct JudgedInputs {
     /// False on any `/api/machines` read error or arithmetic overflow.
     pub judged: bool,
     pub total_machines: u32,
+    pub unknown_onboarding_machines: u32,
     pub unknown_last_seen_machines: u32,
     pub newest_device_last_seen: Option<DateTime<Utc>>,
     pub newest_unmanaged_last_seen: Option<DateTime<Utc>>,
@@ -440,9 +448,10 @@ fn classify_scan_status(raw: Option<&str>) -> ScanRunKind {
     let lower = trimmed.to_ascii_lowercase();
     match lower.as_str() {
         "completed" | "succeeded" | "success" => ScanRunKind::Completed,
-        "failed" | "error" | "cancelled" | "canceled" | "inprogress" | "in_progress"
+        "fail" | "failed" | "error" | "cancelled" | "canceled" | "inprogress" | "in_progress"
         | "running" | "pending" | "queued" | "scheduled" | "timeout" | "timedout"
-        | "partiallycompleted" | "partial" => ScanRunKind::NotCompleted,
+        | "partiallycompleted" | "partially completed" | "partially_completed" | "partial"
+        | "partial success" | "partial_success" | "partialsuccess" => ScanRunKind::NotCompleted,
         _ => ScanRunKind::Unknown,
     }
 }
@@ -471,7 +480,10 @@ struct HistorySummary {
     has_ambiguous_entry: bool,
 }
 
-fn summarize_history(entries: &[AuthenticatedScanHistoryEntry]) -> HistorySummary {
+fn summarize_history(
+    entries: &[AuthenticatedScanHistoryEntry],
+    observed_at: DateTime<Utc>,
+) -> HistorySummary {
     let mut latest_last_scanned: Option<DateTime<Utc>> = None;
     let mut latest_scan_status: Option<String> = None;
     let mut newest_completed_at: Option<DateTime<Utc>> = None;
@@ -484,9 +496,13 @@ fn summarize_history(entries: &[AuthenticatedScanHistoryEntry]) -> HistorySummar
             .map(sanitize_text)
             .filter(|value| !value.is_empty());
         let kind = classify_scan_status(status_clean.as_deref());
+        let future_ts = entry
+            .last_scanned
+            .is_some_and(|ts| is_future_timestamp(ts, observed_at));
 
         if entry.last_scanned_unparseable
             || entry.last_scanned.is_none()
+            || future_ts
             || kind == ScanRunKind::Unknown
         {
             has_ambiguous_entry = true;
@@ -498,7 +514,7 @@ fn summarize_history(entries: &[AuthenticatedScanHistoryEntry]) -> HistorySummar
                 latest_last_scanned = Some(ts);
                 latest_scan_status = status_clean.clone();
             }
-            if kind == ScanRunKind::Completed && !entry.last_scanned_unparseable {
+            if kind == ScanRunKind::Completed && !entry.last_scanned_unparseable && !future_ts {
                 newest_completed_at =
                     Some(newest_completed_at.map_or(ts, |existing| existing.max(ts)));
             }
@@ -534,14 +550,15 @@ impl JudgedInputs {
 
         for machine in machines {
             let category = OnboardingCategory::parse(machine.onboarding_status.as_deref());
+            if category == OnboardingCategory::OtherOrMissing {
+                let Some(next) = judged.unknown_onboarding_machines.checked_add(1) else {
+                    return Self::default();
+                };
+                judged.unknown_onboarding_machines = next;
+                continue;
+            }
             match machine.last_seen {
-                None => {
-                    let Some(next) = judged.unknown_last_seen_machines.checked_add(1) else {
-                        return Self::default();
-                    };
-                    judged.unknown_last_seen_machines = next;
-                }
-                Some(ts) => {
+                Some(ts) if !is_future_timestamp(ts, inputs.observed_at) => {
                     judged.newest_device_last_seen = Some(
                         judged
                             .newest_device_last_seen
@@ -555,12 +572,19 @@ impl JudgedInputs {
                         );
                     }
                 }
+                None | Some(_) => {
+                    let Some(next) = judged.unknown_last_seen_machines.checked_add(1) else {
+                        return Self::default();
+                    };
+                    judged.unknown_last_seen_machines = next;
+                }
             }
         }
 
         if let Some(hunting) = &inputs.hunting_device_info
             && hunting.unmanaged_devices > 0
             && let Some(ts) = hunting.newest_timestamp
+            && !is_future_timestamp(ts, inputs.observed_at)
         {
             judged.hunting_unmanaged_newest = Some(ts);
         }
@@ -613,7 +637,7 @@ impl JudgedInputs {
                 judged.history_error_scan_definitions = next;
                 continue;
             }
-            let summary = summarize_history(&def.history);
+            let summary = summarize_history(&def.history, inputs.observed_at);
             match (summary.has_ambiguous_entry, summary.newest_completed_at) {
                 (false, None) => {
                     let Some(next) = judged.never_completed_clean_scans.checked_add(1) else {
@@ -656,16 +680,36 @@ impl JudgedInputs {
     }
 
     /// Verifies internal consistency using checked arithmetic (no u32 overflow, timestamp presence
-    /// matches counts, and unjudged or errored records carry only zeroes).
-    pub fn consistent(&self) -> bool {
+    /// matches counts, all timestamps <= `finished_at`, and unjudged or errored records carry only
+    /// zeroes).
+    pub fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
         if !self.judged {
             return *self == Self::default();
         }
-        if self.unknown_last_seen_machines > self.total_machines {
+        let Some(excluded) = self
+            .unknown_onboarding_machines
+            .checked_add(self.unknown_last_seen_machines)
+        else {
+            return false;
+        };
+        if excluded > self.total_machines {
             return false;
         }
-        let known_machines = self.total_machines - self.unknown_last_seen_machines;
+        let known_machines = self.total_machines - excluded;
         if (known_machines > 0) != self.newest_device_last_seen.is_some() {
+            return false;
+        }
+        if [
+            self.newest_device_last_seen,
+            self.newest_unmanaged_last_seen,
+            self.hunting_unmanaged_newest,
+            self.oldest_clean_completed_scan,
+            self.oldest_ambiguous_completed_scan,
+        ]
+        .into_iter()
+        .flatten()
+        .any(|ts| is_future_timestamp(ts, finished_at))
+        {
             return false;
         }
         if let Some(unmanaged) = self.newest_unmanaged_last_seen {
@@ -763,7 +807,7 @@ impl JudgedInputs {
             .newest_device_last_seen
             .is_some_and(|newest| newest >= cutoff);
         if !has_recent_device {
-            if self.unknown_last_seen_machines > 0 {
+            if self.unknown_last_seen_machines > 0 || self.unknown_onboarding_machines > 0 {
                 return Some(ContractOutcome::InsufficientEvidence);
             }
             return Some(ContractOutcome::Failed);
@@ -776,44 +820,52 @@ impl JudgedInputs {
                 .hunting_unmanaged_newest
                 .is_some_and(|newest| newest >= cutoff);
 
+        let has_interval_too_long = self
+            .max_scan_interval_hours
+            .is_some_and(|hours| hours > max_scan_interval_hours);
+        let has_stale_clean_scan = self
+            .oldest_clean_completed_scan
+            .is_some_and(|oldest| oldest < cutoff);
+        let has_scan_failure = self.inactive_scan_definitions > 0
+            || self.zero_interval_scan_definitions > 0
+            || has_interval_too_long
+            || self.never_completed_clean_scans > 0
+            || has_stale_clean_scan;
+        let has_stale_ambiguous_scan = self
+            .oldest_ambiguous_completed_scan
+            .is_some_and(|oldest| oldest < cutoff);
+        let has_scan_undecided = self.config_unknown_scan_definitions > 0
+            || self.history_error_scan_definitions > 0
+            || self.unknown_only_scans > 0
+            || has_stale_ambiguous_scan;
+        let scans_healthy = !self.scan_definitions_error
+            && self.total_scan_definitions > 0
+            && !has_scan_failure
+            && !has_scan_undecided;
+
         match settings.require_authenticated_network_scans {
+            Some(true) => {
+                if self.scan_definitions_error || self.total_scan_definitions == 0 {
+                    return Some(ContractOutcome::InsufficientEvidence);
+                }
+                if has_scan_failure {
+                    return Some(ContractOutcome::Failed);
+                }
+                if has_scan_undecided || self.unknown_onboarding_machines > 0 {
+                    return Some(ContractOutcome::InsufficientEvidence);
+                }
+                Some(ContractOutcome::Passed)
+            }
             Some(false) => {
-                if unmanaged_discovery_confirmed {
+                if self.unknown_onboarding_machines > 0 {
+                    Some(ContractOutcome::InsufficientEvidence)
+                } else if unmanaged_discovery_confirmed || scans_healthy {
                     Some(ContractOutcome::Passed)
                 } else {
                     Some(ContractOutcome::InsufficientEvidence)
                 }
             }
-            None | Some(true) => {
-                if self.scan_definitions_error || self.total_scan_definitions == 0 {
-                    return Some(ContractOutcome::InsufficientEvidence);
-                }
-                let has_interval_too_long = self
-                    .max_scan_interval_hours
-                    .is_some_and(|hours| hours > max_scan_interval_hours);
-                let has_stale_clean_scan = self
-                    .oldest_clean_completed_scan
-                    .is_some_and(|oldest| oldest < cutoff);
-                let has_scan_failure = self.inactive_scan_definitions > 0
-                    || self.zero_interval_scan_definitions > 0
-                    || has_interval_too_long
-                    || self.never_completed_clean_scans > 0
-                    || has_stale_clean_scan;
-                if has_scan_failure {
-                    return Some(ContractOutcome::Failed);
-                }
-                let has_stale_ambiguous_scan = self
-                    .oldest_ambiguous_completed_scan
-                    .is_some_and(|oldest| oldest < cutoff);
-                let has_scan_undecided = self.config_unknown_scan_definitions > 0
-                    || self.history_error_scan_definitions > 0
-                    || self.unknown_only_scans > 0
-                    || has_stale_ambiguous_scan;
-                if has_scan_undecided {
-                    return Some(ContractOutcome::InsufficientEvidence);
-                }
-                Some(ContractOutcome::Passed)
-            }
+            None => Some(ContractOutcome::InsufficientEvidence),
         }
     }
 }
@@ -824,7 +876,7 @@ fn judge_asset_discovery(judged: &Judged<'_>) -> Option<ContractOutcome> {
     }
     let inputs = serde_json::from_value::<JudgedInputs>(judged.judged.clone())
         .ok()
-        .filter(JudgedInputs::consistent)?;
+        .filter(|parsed| parsed.consistent(judged.finished_at))?;
     let settings = Settings::from_test_settings(&judged.settings)?;
     inputs.outcome(&settings, judged.finished_at)
 }
@@ -834,6 +886,7 @@ fn evaluate_scan_definition(
     max_scan_interval_hours: u32,
     max_discovery_age_days: u16,
     cutoff: DateTime<Utc>,
+    observed_at: DateTime<Utc>,
 ) -> ScanDefinitionResult {
     let id = sanitize_text(&def.id);
     let scan_type = def
@@ -847,7 +900,7 @@ fn evaluate_scan_definition(
         .map(sanitize_text)
         .filter(|value| !value.is_empty());
     let interval = valid_interval(def);
-    let history = summarize_history(&def.history);
+    let history = summarize_history(&def.history, observed_at);
 
     let (standing, reason) = if def.is_active == Some(false) {
         (
@@ -902,7 +955,7 @@ fn evaluate_scan_definition(
     } else if history.has_ambiguous_entry {
         (
             ScanDefinitionStanding::HistoryUnknown,
-            "Scan history contains missing or unparseable LastScanned timestamps or an unrecognized ScanStatus, so recency could not be verified."
+            "Scan history contains missing, unparseable, or future LastScanned timestamps or an unrecognized ScanStatus, so recency could not be verified."
                 .to_owned(),
         )
     } else {
@@ -947,6 +1000,7 @@ fn empty_insufficient_assessment(
         total_machines: 0,
         recent_machines: 0,
         recent_unmanaged_machines: 0,
+        unknown_onboarding_machines: 0,
         unknown_last_seen_machines: 0,
         newest_device_last_seen: None,
         unmanaged_discovery_confirmed: false,
@@ -1003,6 +1057,7 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
     let mut onboarding_counts = OnboardingCounts::default();
     let mut recent_machines = 0u32;
     let mut recent_unmanaged_machines = 0u32;
+    let mut unknown_onboarding_machines = 0u32;
     let mut unknown_last_seen_machines = 0u32;
     let mut newest_device_last_seen: Option<DateTime<Utc>> = None;
 
@@ -1015,23 +1070,24 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
             OnboardingCategory::InsufficientInfo => &mut onboarding_counts.insufficient_info,
             OnboardingCategory::OtherOrMissing => &mut onboarding_counts.other_or_missing,
         };
-        if !bucket.record(machine.last_seen, cutoff) {
+        if !bucket.record(machine.last_seen, cutoff, inputs.observed_at) {
             return empty_insufficient_assessment(
                 Coverage::interrupted(true, CoverageReason::SourceUnavailable),
                 inputs.hunting_device_info.clone(),
             );
         }
+        if category == OnboardingCategory::OtherOrMissing {
+            let Some(next) = unknown_onboarding_machines.checked_add(1) else {
+                return empty_insufficient_assessment(
+                    Coverage::interrupted(true, CoverageReason::SourceUnavailable),
+                    inputs.hunting_device_info.clone(),
+                );
+            };
+            unknown_onboarding_machines = next;
+            continue;
+        }
         match machine.last_seen {
-            None => {
-                let Some(next) = unknown_last_seen_machines.checked_add(1) else {
-                    return empty_insufficient_assessment(
-                        Coverage::interrupted(true, CoverageReason::SourceUnavailable),
-                        inputs.hunting_device_info.clone(),
-                    );
-                };
-                unknown_last_seen_machines = next;
-            }
-            Some(ts) => {
+            Some(ts) if !is_future_timestamp(ts, inputs.observed_at) => {
                 newest_device_last_seen =
                     Some(newest_device_last_seen.map_or(ts, |existing| existing.max(ts)));
                 if ts >= cutoff {
@@ -1053,11 +1109,23 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
                     }
                 }
             }
+            None | Some(_) => {
+                let Some(next) = unknown_last_seen_machines.checked_add(1) else {
+                    return empty_insufficient_assessment(
+                        Coverage::interrupted(true, CoverageReason::SourceUnavailable),
+                        inputs.hunting_device_info.clone(),
+                    );
+                };
+                unknown_last_seen_machines = next;
+            }
         }
     }
 
     let hunting_unmanaged_fresh = inputs.hunting_device_info.as_ref().is_some_and(|hunting| {
-        hunting.unmanaged_devices > 0 && hunting.newest_timestamp.is_some_and(|ts| ts >= cutoff)
+        hunting.unmanaged_devices > 0
+            && hunting
+                .newest_timestamp
+                .is_some_and(|ts| !is_future_timestamp(ts, inputs.observed_at) && ts >= cutoff)
     });
     let unmanaged_discovery_confirmed = recent_unmanaged_machines > 0 || hunting_unmanaged_fresh;
 
@@ -1070,11 +1138,15 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
     if inputs.scan_definitions_error.is_none() {
         let deduped = latest_by_id(&inputs.scan_definitions, |def| &def.id);
         for def in deduped {
+            if let Some(err) = def.history_error {
+                history_error_reasons.insert(coverage_reason(err));
+            }
             let evaluated = evaluate_scan_definition(
                 def,
                 max_scan_interval_hours,
                 settings.max_discovery_age_days,
                 cutoff,
+                inputs.observed_at,
             );
             if evaluated.standing == ScanDefinitionStanding::Healthy {
                 let Some(next) = healthy_scan_definitions.checked_add(1) else {
@@ -1100,9 +1172,6 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
                     );
                 };
                 undecided_scan_definitions = next;
-                if let Some(err) = def.history_error {
-                    history_error_reasons.insert(coverage_reason(err));
-                }
             }
             scan_definitions.push(evaluated);
         }
@@ -1118,41 +1187,54 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
     let mut coverage = Coverage::complete();
 
     let outcome = if recent_machines == 0 {
-        if unknown_last_seen_machines > 0 {
+        if unknown_last_seen_machines > 0 || unknown_onboarding_machines > 0 {
             Outcome::InsufficientEvidence
         } else {
             Outcome::Failed
         }
     } else {
         match settings.require_authenticated_network_scans {
+            Some(true) => {
+                for reason in history_error_reasons {
+                    coverage = coverage.and(true, reason);
+                }
+                if let Some(err) = inputs.scan_definitions_error {
+                    coverage = Coverage::interrupted(true, coverage_reason(err));
+                    Outcome::InsufficientEvidence
+                } else if total_scan_definitions == 0 {
+                    Outcome::InsufficientEvidence
+                } else if failing_scan_definitions > 0 {
+                    Outcome::Failed
+                } else if undecided_scan_definitions > 0 || unknown_onboarding_machines > 0 {
+                    Outcome::InsufficientEvidence
+                } else {
+                    Outcome::Passed
+                }
+            }
             Some(false) => {
-                if unmanaged_discovery_confirmed {
+                let scans_healthy = inputs.scan_definitions_error.is_none()
+                    && total_scan_definitions > 0
+                    && failing_scan_definitions == 0
+                    && undecided_scan_definitions == 0;
+                if unknown_onboarding_machines > 0 {
+                    Outcome::InsufficientEvidence
+                } else if unmanaged_discovery_confirmed || scans_healthy {
                     Outcome::Passed
                 } else {
                     Outcome::InsufficientEvidence
                 }
             }
-            None | Some(true) => {
+            None => {
                 if let Some(err) = inputs.scan_definitions_error {
-                    coverage = Coverage::interrupted(true, coverage_reason(err));
-                    Outcome::InsufficientEvidence
-                } else if total_scan_definitions == 0 {
-                    if settings.require_authenticated_network_scans.is_none() {
-                        missing_parameters
-                            .push(REQUIRE_AUTHENTICATED_NETWORK_SCANS_PARAMETER_NAME.to_owned());
-                        coverage = coverage.and(true, CoverageReason::SettingNotSet);
-                    }
-                    Outcome::InsufficientEvidence
-                } else if failing_scan_definitions > 0 {
-                    Outcome::Failed
-                } else if undecided_scan_definitions > 0 {
-                    for reason in history_error_reasons {
-                        coverage = coverage.and(true, reason);
-                    }
-                    Outcome::InsufficientEvidence
-                } else {
-                    Outcome::Passed
+                    coverage = coverage.and(true, coverage_reason(err));
                 }
+                for reason in history_error_reasons {
+                    coverage = coverage.and(true, reason);
+                }
+                missing_parameters
+                    .push(REQUIRE_AUTHENTICATED_NETWORK_SCANS_PARAMETER_NAME.to_owned());
+                coverage = coverage.and(true, CoverageReason::SettingNotSet);
+                Outcome::InsufficientEvidence
             }
         }
     };
@@ -1165,6 +1247,7 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
         total_machines,
         recent_machines,
         recent_unmanaged_machines,
+        unknown_onboarding_machines,
         unknown_last_seen_machines,
         newest_device_last_seen,
         unmanaged_discovery_confirmed,
@@ -1318,11 +1401,12 @@ fn summary_detail(inputs: &Inputs, assessment: &Assessment, settings: &Settings)
         return machines_error_detail(error).to_owned();
     }
     if assessment.recent_machines == 0 {
-        if assessment.unknown_last_seen_machines > 0 {
+        if assessment.unknown_last_seen_machines > 0 || assessment.unknown_onboarding_machines > 0 {
             return format!(
-                "0 of {} Defender machines reported lastSeen within {} days, and {} machine(s) omitted lastSeen, so discovery recency is undecided.",
+                "0 of {} Defender machines with recognized onboardingStatus reported lastSeen within {} days ({} unrecognized/missing onboardingStatus, {} missing or future lastSeen), so discovery recency is undecided.",
                 assessment.total_machines,
                 settings.max_discovery_age_days,
+                assessment.unknown_onboarding_machines,
                 assessment.unknown_last_seen_machines
             );
         }
@@ -1335,7 +1419,19 @@ fn summary_detail(inputs: &Inputs, assessment: &Assessment, settings: &Settings)
     }
     match settings.require_authenticated_network_scans {
         Some(false) => {
-            if assessment.unmanaged_discovery_confirmed {
+            let scans_healthy = inputs.scan_definitions_error.is_none()
+                && assessment.total_scan_definitions > 0
+                && assessment.failing_scan_definitions == 0
+                && assessment.undecided_scan_definitions == 0;
+            if assessment.unknown_onboarding_machines > 0 {
+                format!(
+                    "{} of {} Defender machines were seen within {} days, but {} machine(s) had missing or unrecognized onboardingStatus, so discovery coverage is undecided.",
+                    assessment.recent_machines,
+                    assessment.total_machines,
+                    settings.max_discovery_age_days,
+                    assessment.unknown_onboarding_machines
+                )
+            } else if assessment.unmanaged_discovery_confirmed {
                 format!(
                     "{} of {} Defender machines were seen within {} days ({} unmanaged discovered); unmanaged-device discovery is confirmed and Require authenticated network scans is set to false.",
                     assessment.recent_machines,
@@ -1343,16 +1439,25 @@ fn summary_detail(inputs: &Inputs, assessment: &Assessment, settings: &Settings)
                     settings.max_discovery_age_days,
                     assessment.recent_unmanaged_machines
                 )
+            } else if scans_healthy {
+                format!(
+                    "{} of {} Defender machines were seen within {} days and {} of {} configured Authenticated Network Device Scan definitions are healthy while Require authenticated network scans is set to false.",
+                    assessment.recent_machines,
+                    assessment.total_machines,
+                    settings.max_discovery_age_days,
+                    assessment.healthy_scan_definitions,
+                    assessment.total_scan_definitions
+                )
             } else {
                 format!(
-                    "{} of {} Defender machines were seen within {} days, but 0 unmanaged devices were discovered and no recent DeviceInfo hunting telemetry confirmed unmanaged-device discovery while Require authenticated network scans is set to false.",
+                    "{} of {} Defender machines were seen within {} days, but 0 unmanaged devices were discovered, no recent DeviceInfo hunting telemetry confirmed unmanaged-device discovery, and no healthy configured Authenticated Network Device Scans were verified while Require authenticated network scans is set to false.",
                     assessment.recent_machines,
                     assessment.total_machines,
                     settings.max_discovery_age_days
                 )
             }
         }
-        None | Some(true) => {
+        Some(true) => {
             if let Some(error) = inputs.scan_definitions_error {
                 return format!(
                     "{} of {} Defender machines were seen within {} days, but {}",
@@ -1363,17 +1468,8 @@ fn summary_detail(inputs: &Inputs, assessment: &Assessment, settings: &Settings)
                 );
             }
             if assessment.total_scan_definitions == 0 {
-                if settings.require_authenticated_network_scans == Some(true) {
-                    return format!(
-                        "{} of {} Defender machines were seen within {} days ({} unmanaged discovered), but 0 Authenticated Network Device Scan definitions are configured while Require authenticated network scans is true.",
-                        assessment.recent_machines,
-                        assessment.total_machines,
-                        settings.max_discovery_age_days,
-                        assessment.recent_unmanaged_machines
-                    );
-                }
                 return format!(
-                    "{} of {} Defender machines were seen within {} days ({} unmanaged discovered), and 0 Authenticated Network Device Scan definitions are configured; set Require authenticated network scans on this test's Settings page.",
+                    "{} of {} Defender machines were seen within {} days ({} unmanaged discovered), but 0 Authenticated Network Device Scan definitions are configured while Require authenticated network scans is true.",
                     assessment.recent_machines,
                     assessment.total_machines,
                     settings.max_discovery_age_days,
@@ -1381,15 +1477,35 @@ fn summary_detail(inputs: &Inputs, assessment: &Assessment, settings: &Settings)
                 );
             }
             format!(
-                "{} of {} Defender machines seen within {} days ({} unmanaged discovered); {} of {} Authenticated Network Device Scan definitions healthy ({} failing, {} undecided).",
+                "{} of {} Defender machines seen within {} days ({} unmanaged discovered, {} unknown onboardingStatus); {} of {} Authenticated Network Device Scan definitions healthy ({} failing, {} undecided).",
                 assessment.recent_machines,
                 assessment.total_machines,
                 settings.max_discovery_age_days,
                 assessment.recent_unmanaged_machines,
+                assessment.unknown_onboarding_machines,
                 assessment.healthy_scan_definitions,
                 assessment.total_scan_definitions,
                 assessment.failing_scan_definitions,
                 assessment.undecided_scan_definitions
+            )
+        }
+        None => {
+            if let Some(error) = inputs.scan_definitions_error {
+                return format!(
+                    "{} of {} Defender machines were seen within {} days, but {}; set Require authenticated network scans on this test's Settings page.",
+                    assessment.recent_machines,
+                    assessment.total_machines,
+                    settings.max_discovery_age_days,
+                    scan_definitions_error_detail(error)
+                );
+            }
+            format!(
+                "{} of {} Defender machines were seen within {} days ({} unmanaged discovered) and {} Authenticated Network Device Scan definition(s) were inspected; set Require authenticated network scans to true or false on this test's Settings page.",
+                assessment.recent_machines,
+                assessment.total_machines,
+                settings.max_discovery_age_days,
+                assessment.recent_unmanaged_machines,
+                assessment.total_scan_definitions
             )
         }
     }
@@ -1535,7 +1651,7 @@ pub fn result(
             key: format!("parameter-{parameter}"),
             label: "Parameter not set".to_owned(),
             detail: format!(
-                "The operator parameter {parameter} is not set on this test's Settings page, and zero Authenticated Network Device Scan definitions were returned. Set Require authenticated network scans to true or false."
+                "The operator parameter {parameter} is not set on this test's Settings page. Set Require authenticated network scans to true or false."
             ),
             source: "Open Compliance test settings".to_owned(),
             observed_at: finished_at,
@@ -1782,11 +1898,7 @@ mod tests {
     #[test]
     fn passes_with_active_onboarded_and_unmanaged_devices_and_recent_network_scan() {
         let inputs = passing_inputs();
-        for test_settings in [
-            default_test_settings(),
-            settings_with_require(true),
-            settings_with_require(false),
-        ] {
+        for test_settings in [settings_with_require(true), settings_with_require(false)] {
             let assessment = assert_replay_matches(&inputs, &test_settings);
             assert_eq!(assessment.outcome, Outcome::Passed);
             assert_eq!(assessment.coverage, CoverageState::Complete);
@@ -1800,12 +1912,28 @@ mod tests {
             assert_eq!(assessment.healthy_scan_definitions, 1);
         }
 
+        // Unset require_authenticated_network_scans never passes silently.
+        let unset_assessment = assert_replay_matches(&inputs, &default_test_settings());
+        assert_eq!(unset_assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(
+            unset_assessment.coverage_reasons,
+            vec![CoverageReason::SettingNotSet]
+        );
+        assert_eq!(
+            unset_assessment.missing_parameters,
+            vec![REQUIRE_AUTHENTICATED_NETWORK_SCANS_PARAMETER_NAME.to_owned()]
+        );
+
+        let required_settings = Settings {
+            require_authenticated_network_scans: Some(true),
+            ..Settings::default()
+        };
         let check = result(
             "ws-test",
             "11111111-1111-1111-1111-111111111111",
             &inputs,
-            &assess(&inputs, &Settings::default()),
-            &default_test_settings(),
+            &assess(&inputs, &required_settings),
+            &settings_with_require(true),
             inputs.observed_at,
         );
         assert!(
@@ -1844,17 +1972,22 @@ mod tests {
         let mut too_long = passing_inputs();
         too_long.scan_definitions[0].interval_in_hours = Some(337);
 
-        let assessment = assert_replay_matches(&too_long, &default_test_settings());
+        let assessment = assert_replay_matches(&too_long, &settings_with_require(true));
         assert_eq!(assessment.outcome, Outcome::Failed);
         assert_eq!(
             assessment.scan_definitions[0].standing,
             ScanDefinitionStanding::IntervalTooLong
         );
-        let assessment_required = assert_replay_matches(&too_long, &settings_with_require(true));
-        assert_eq!(assessment_required.outcome, Outcome::Failed);
+        let unset_assessment = assert_replay_matches(&too_long, &default_test_settings());
+        assert_eq!(unset_assessment.outcome, Outcome::InsufficientEvidence);
+        assert!(
+            unset_assessment
+                .coverage_reasons
+                .contains(&CoverageReason::SettingNotSet)
+        );
 
         // Offline replay with a wider 15-day (360-hour) window passes consistently.
-        let wider = default_test_settings().with_for(
+        let wider = settings_with_require(true).with_for(
             PARAMETERS.parameters,
             MAX_DISCOVERY_AGE_DAYS.key,
             TestParameterValue::Days { days: 15 },
@@ -1864,7 +1997,7 @@ mod tests {
 
         let mut zero_interval = passing_inputs();
         zero_interval.scan_definitions[0].interval_in_hours = Some(0);
-        let assessment_zero = assert_replay_matches(&zero_interval, &default_test_settings());
+        let assessment_zero = assert_replay_matches(&zero_interval, &settings_with_require(true));
         assert_eq!(assessment_zero.outcome, Outcome::Failed);
         assert_eq!(
             assessment_zero.scan_definitions[0].standing,
@@ -1878,7 +2011,7 @@ mod tests {
         inputs.scan_definitions[0].is_active = Some(false);
         inputs.scan_definitions[0].interval_in_hours = Some(168);
 
-        let assessment = assert_replay_matches(&inputs, &default_test_settings());
+        let assessment = assert_replay_matches(&inputs, &settings_with_require(true));
         assert_eq!(assessment.outcome, Outcome::Failed);
         assert_eq!(
             assessment.scan_definitions[0].standing,
@@ -1895,7 +2028,7 @@ mod tests {
             Some(observed - Duration::days(14) - Duration::seconds(1)),
             Some("Completed"),
         )];
-        let assessment = assert_replay_matches(&stale, &default_test_settings());
+        let assessment = assert_replay_matches(&stale, &settings_with_require(true));
         assert_eq!(assessment.outcome, Outcome::Failed);
         assert_eq!(
             assessment.scan_definitions[0].standing,
@@ -1904,7 +2037,7 @@ mod tests {
 
         let mut empty_history = passing_inputs();
         empty_history.scan_definitions[0].history = Vec::new();
-        let assessment_empty = assert_replay_matches(&empty_history, &default_test_settings());
+        let assessment_empty = assert_replay_matches(&empty_history, &settings_with_require(true));
         assert_eq!(assessment_empty.outcome, Outcome::Failed);
 
         let mut failed_only = passing_inputs();
@@ -1912,7 +2045,8 @@ mod tests {
             Some(observed - Duration::hours(2)),
             Some("Failed"),
         )];
-        let assessment_failed_only = assert_replay_matches(&failed_only, &default_test_settings());
+        let assessment_failed_only =
+            assert_replay_matches(&failed_only, &settings_with_require(true));
         assert_eq!(assessment_failed_only.outcome, Outcome::Failed);
     }
 
@@ -2118,16 +2252,17 @@ mod tests {
     #[test]
     fn insufficient_evidence_on_unknown_fields_and_unparseable_timestamps() {
         let observed = now();
+        let required = settings_with_require(true);
 
         let mut unknown_last_seen = passing_inputs();
         unknown_last_seen.machines = vec![machine("m1", Some("Onboarded"), None)];
-        let assessment = assert_replay_matches(&unknown_last_seen, &default_test_settings());
+        let assessment = assert_replay_matches(&unknown_last_seen, &required);
         assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
 
         let mut invalid_interval = passing_inputs();
         invalid_interval.scan_definitions[0].interval_in_hours_invalid = true;
         assert_eq!(
-            assert_replay_matches(&invalid_interval, &default_test_settings()).outcome,
+            assert_replay_matches(&invalid_interval, &required).outcome,
             Outcome::InsufficientEvidence
         );
 
@@ -2138,7 +2273,7 @@ mod tests {
             scan_status: Some("Completed".to_owned()),
         }];
         assert_eq!(
-            assert_replay_matches(&unparseable_scan_time, &default_test_settings()).outcome,
+            assert_replay_matches(&unparseable_scan_time, &required).outcome,
             Outcome::InsufficientEvidence
         );
 
@@ -2148,7 +2283,7 @@ mod tests {
             Some("UnexpectedCustomState"),
         )];
         assert_eq!(
-            assert_replay_matches(&unknown_status, &default_test_settings()).outcome,
+            assert_replay_matches(&unknown_status, &required).outcome,
             Outcome::InsufficientEvidence
         );
     }
@@ -2228,7 +2363,7 @@ mod tests {
             zero_interval_scan_definitions: 1,
             ..JudgedInputs::default()
         };
-        assert!(!tampered_overflow.consistent());
+        assert!(!tampered_overflow.consistent(inputs.observed_at));
         assert_eq!(
             (JUDGE.judge)(&Judged {
                 settings: default_test_settings(),
@@ -2245,7 +2380,7 @@ mod tests {
             unknown_last_seen_machines: 2,
             ..JudgedInputs::default()
         };
-        assert!(!tampered_counts.consistent());
+        assert!(!tampered_counts.consistent(inputs.observed_at));
 
         // Tampered JudgedInputs where unmanaged timestamp is newer than overall newest is rejected.
         let tampered_timestamps = JudgedInputs {
@@ -2255,7 +2390,7 @@ mod tests {
             newest_unmanaged_last_seen: Some(inputs.observed_at),
             ..JudgedInputs::default()
         };
-        assert!(!tampered_timestamps.consistent());
+        assert!(!tampered_timestamps.consistent(inputs.observed_at));
 
         // Portable export rejects tampering settings after export.
         let check = result(
@@ -2338,5 +2473,371 @@ mod tests {
             dirty_assessment.scan_definitions[0].target_type.as_deref(),
             Some("IP Address")
         );
+    }
+
+    #[test]
+    fn partial_success_and_fail_scan_statuses_fail_check() {
+        let observed = now();
+        let required = settings_with_require(true);
+
+        for status in [
+            "Fail",
+            "Partial Success",
+            "partial_success",
+            "PartialSuccess",
+            "Partially Completed",
+            "partially_completed",
+        ] {
+            let mut inputs = passing_inputs();
+            inputs.scan_definitions[0].history = vec![history_entry(
+                Some(observed - Duration::hours(2)),
+                Some(status),
+            )];
+            let assessment = assert_replay_matches(&inputs, &required);
+            assert_eq!(
+                assessment.outcome,
+                Outcome::Failed,
+                "documented non-completed ScanStatus `{status}` must fail"
+            );
+            assert_eq!(
+                assessment.scan_definitions[0].standing,
+                ScanDefinitionStanding::StaleOrUncompleted
+            );
+        }
+    }
+
+    #[test]
+    fn require_authenticated_network_scans_unset_true_and_false_matrix() {
+        let observed = now();
+
+        // 1. Onboarded-only tenant (0 unmanaged devices) with 1 healthy active scan:
+        //    - None (unset): InsufficientEvidence + SettingNotSet + blocking_settings.
+        //    - Some(true): Passed.
+        //    - Some(false): Passed (aligns with passes_when because configured scans are healthy).
+        let mut onboarded_with_healthy_scan = passing_inputs();
+        onboarded_with_healthy_scan.machines = vec![machine(
+            "m1",
+            Some("Onboarded"),
+            Some(observed - Duration::hours(4)),
+        )];
+
+        let unset = assert_replay_matches(&onboarded_with_healthy_scan, &default_test_settings());
+        assert_eq!(unset.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(unset.coverage, CoverageState::Partial);
+        assert_eq!(unset.coverage_reasons, vec![CoverageReason::SettingNotSet]);
+        assert_eq!(
+            unset.missing_parameters,
+            vec![REQUIRE_AUTHENTICATED_NETWORK_SCANS_PARAMETER_NAME.to_owned()]
+        );
+        let unset_check = result(
+            "ws-test",
+            "11111111-1111-1111-1111-111111111111",
+            &onboarded_with_healthy_scan,
+            &unset,
+            &default_test_settings(),
+            observed,
+        );
+        assert_eq!(
+            unset_check.blocking_settings(),
+            &[REQUIRE_AUTHENTICATED_NETWORK_SCANS.key.to_owned()]
+        );
+
+        assert_eq!(
+            assert_replay_matches(&onboarded_with_healthy_scan, &settings_with_require(true))
+                .outcome,
+            Outcome::Passed
+        );
+        assert_eq!(
+            assert_replay_matches(&onboarded_with_healthy_scan, &settings_with_require(false))
+                .outcome,
+            Outcome::Passed
+        );
+
+        // 2. Preview 404 with recent unmanaged devices:
+        //    - None (unset): InsufficientEvidence preserving BOTH SourceUnavailable and SettingNotSet.
+        //    - Some(false): Passed (unmanaged discovery confirmed).
+        let mut preview_404 = passing_inputs();
+        preview_404.scan_definitions.clear();
+        preview_404.scan_definitions_error = Some(SourceError::EndpointNotFound);
+        let unset_404 = assert_replay_matches(&preview_404, &default_test_settings());
+        assert_eq!(unset_404.outcome, Outcome::InsufficientEvidence);
+        assert!(
+            unset_404
+                .coverage_reasons
+                .contains(&CoverageReason::SourceUnavailable)
+        );
+        assert!(
+            unset_404
+                .coverage_reasons
+                .contains(&CoverageReason::SettingNotSet)
+        );
+        assert_eq!(
+            assert_replay_matches(&preview_404, &settings_with_require(false)).outcome,
+            Outcome::Passed
+        );
+
+        // 3. Inactive scan with recent unmanaged devices:
+        //    - None (unset): InsufficientEvidence + SettingNotSet (does not silently default to true).
+        //    - Some(true): Failed.
+        //    - Some(false): Passed (unmanaged discovery confirmed).
+        let mut inactive_scan = passing_inputs();
+        inactive_scan.scan_definitions[0].is_active = Some(false);
+        let unset_inactive = assert_replay_matches(&inactive_scan, &default_test_settings());
+        assert_eq!(unset_inactive.outcome, Outcome::InsufficientEvidence);
+        assert!(
+            unset_inactive
+                .coverage_reasons
+                .contains(&CoverageReason::SettingNotSet)
+        );
+        assert_eq!(
+            assert_replay_matches(&inactive_scan, &settings_with_require(true)).outcome,
+            Outcome::Failed
+        );
+        assert_eq!(
+            assert_replay_matches(&inactive_scan, &settings_with_require(false)).outcome,
+            Outcome::Passed
+        );
+    }
+
+    #[test]
+    fn offline_replay_tightening_discovery_age_does_not_pass_on_stale_unmanaged_hunting() {
+        let observed = now();
+        let inputs = Inputs {
+            observed_at: observed,
+            machines: vec![machine(
+                "m-onboarded",
+                Some("Onboarded"),
+                Some(observed - Duration::hours(1)),
+            )],
+            machines_error: None,
+            scan_definitions: Vec::new(),
+            scan_definitions_error: None,
+            hunting_device_info: Some(DeviceInfoHuntingSummary {
+                total_devices: 2,
+                unmanaged_devices: 1,
+                newest_timestamp: Some(observed - Duration::days(10)),
+            }),
+            missing_permissions: Vec::new(),
+        };
+
+        // 14-day window confirms 10-day-old unmanaged hunting telemetry -> Passed.
+        let lenient_ts = settings_with_require(false);
+        let lenient = Settings::from_test_settings(&lenient_ts).unwrap();
+        let receipt = Receipt::new(inputs.clone(), lenient);
+        assert_eq!(receipt.assessment.outcome, Outcome::Passed);
+        assert_eq!(
+            assert_replay_matches(&inputs, &lenient_ts).outcome,
+            Outcome::Passed
+        );
+
+        // Tightening max_discovery_age_days to 7 must NOT pass on the 10-day-old unmanaged device.
+        let tightened_ts = settings_with_require(false).with_for(
+            PARAMETERS.parameters,
+            MAX_DISCOVERY_AGE_DAYS.key,
+            TestParameterValue::Days { days: 7 },
+        );
+        let tightened = Settings::from_test_settings(&tightened_ts).unwrap();
+        let replayed = receipt.replay(&tightened);
+        assert_eq!(replayed.outcome, Outcome::InsufficientEvidence);
+        assert!(!replayed.unmanaged_discovery_confirmed);
+        assert_eq!(
+            assert_replay_matches(&inputs, &tightened_ts).outcome,
+            Outcome::InsufficientEvidence
+        );
+    }
+
+    #[test]
+    fn mixed_failing_scan_and_history_error_preserves_coverage_gap() {
+        let mut inputs = passing_inputs();
+        inputs.scan_definitions = vec![
+            scan_definition("scan-inactive", Some(false), Some(168), Vec::new()),
+            AuthenticatedScanDefinition {
+                id: "scan-throttled".to_owned(),
+                scan_type: Some("Network".to_owned()),
+                is_active: Some(true),
+                interval_in_hours: Some(168),
+                interval_in_hours_invalid: false,
+                target_type: Some("IP Address".to_owned()),
+                history: Vec::new(),
+                history_error: Some(SourceError::RateLimited),
+            },
+            AuthenticatedScanDefinition {
+                id: "scan-gap".to_owned(),
+                scan_type: Some("Network".to_owned()),
+                is_active: Some(true),
+                interval_in_hours: Some(168),
+                interval_in_hours_invalid: false,
+                target_type: Some("IP Address".to_owned()),
+                history: Vec::new(),
+                history_error: Some(SourceError::PaginationGap),
+            },
+        ];
+
+        let assessment = assert_replay_matches(&inputs, &settings_with_require(true));
+        assert_eq!(assessment.outcome, Outcome::Failed);
+        assert_eq!(assessment.coverage, CoverageState::Partial);
+        assert!(
+            assessment
+                .coverage_reasons
+                .contains(&CoverageReason::RateLimit)
+        );
+        assert!(
+            assessment
+                .coverage_reasons
+                .contains(&CoverageReason::PaginationGap)
+        );
+    }
+
+    #[test]
+    fn unknown_or_missing_onboarding_status_fails_closed() {
+        let observed = now();
+
+        // 1. Healthy tenant plus one machine omitting or carrying an unrecognized onboardingStatus
+        //    must fail closed under both require=true and require=false.
+        for bad_status in [None, Some(""), Some("FutureOnboardingEnum")] {
+            let mut inputs = passing_inputs();
+            inputs.machines.push(machine(
+                "m-unknown",
+                bad_status,
+                Some(observed - Duration::hours(1)),
+            ));
+            for test_settings in [settings_with_require(true), settings_with_require(false)] {
+                let assessment = assert_replay_matches(&inputs, &test_settings);
+                assert_eq!(
+                    assessment.outcome,
+                    Outcome::InsufficientEvidence,
+                    "onboardingStatus {bad_status:?} must fail closed"
+                );
+                assert_eq!(assessment.unknown_onboarding_machines, 1);
+            }
+        }
+
+        // 2. 100% unknown onboardingStatus machines with recent lastSeen still yield
+        //    InsufficientEvidence (never Passed and never Failed).
+        let mut all_unknown = passing_inputs();
+        all_unknown.machines = vec![machine(
+            "m-only-unknown",
+            None,
+            Some(observed - Duration::hours(1)),
+        )];
+        let assessment = assert_replay_matches(&all_unknown, &settings_with_require(true));
+        assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(assessment.recent_machines, 0);
+        assert_eq!(assessment.unknown_onboarding_machines, 1);
+        assert_eq!(assessment.unknown_last_seen_machines, 0);
+
+        // 3. Tampered JudgedInputs with unknown_onboarding + unknown_last_seen > total is rejected.
+        let tampered = JudgedInputs {
+            judged: true,
+            total_machines: 1,
+            unknown_onboarding_machines: 1,
+            unknown_last_seen_machines: 1,
+            ..JudgedInputs::default()
+        };
+        assert!(!tampered.consistent(observed));
+        assert_eq!(
+            (JUDGE.judge)(&Judged {
+                settings: settings_with_require(true),
+                judged: &serde_json::to_value(&tampered).unwrap(),
+                finished_at: observed,
+            }),
+            None
+        );
+    }
+
+    #[test]
+    fn future_timestamps_fail_closed_never_pass_as_fresh() {
+        let observed = now();
+        let future = Utc.with_ymd_and_hms(2099, 1, 1, 0, 0, 0).unwrap();
+
+        // 1. Machine with future lastSeen cannot count as fresh.
+        let mut future_machine = passing_inputs();
+        future_machine.machines = vec![machine("m-future", Some("Onboarded"), Some(future))];
+        let machine_assessment =
+            assert_replay_matches(&future_machine, &settings_with_require(true));
+        assert_eq!(machine_assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(machine_assessment.recent_machines, 0);
+        assert_eq!(machine_assessment.unknown_last_seen_machines, 1);
+
+        // 2. Future hunting newestTimestamp cannot confirm unmanaged discovery.
+        let future_hunting = Inputs {
+            observed_at: observed,
+            machines: vec![machine(
+                "m-onboarded",
+                Some("Onboarded"),
+                Some(observed - Duration::hours(1)),
+            )],
+            machines_error: None,
+            scan_definitions: Vec::new(),
+            scan_definitions_error: None,
+            hunting_device_info: Some(DeviceInfoHuntingSummary {
+                total_devices: 2,
+                unmanaged_devices: 1,
+                newest_timestamp: Some(future),
+            }),
+            missing_permissions: Vec::new(),
+        };
+        let hunting_assessment =
+            assert_replay_matches(&future_hunting, &settings_with_require(false));
+        assert_eq!(hunting_assessment.outcome, Outcome::InsufficientEvidence);
+        assert!(!hunting_assessment.unmanaged_discovery_confirmed);
+
+        // 3. Future scan history LastScanned cannot pass as fresh completed scan.
+        let mut future_scan = passing_inputs();
+        future_scan.scan_definitions[0].history =
+            vec![history_entry(Some(future), Some("Completed"))];
+        let scan_assessment = assert_replay_matches(&future_scan, &settings_with_require(true));
+        assert_eq!(scan_assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(
+            scan_assessment.scan_definitions[0].standing,
+            ScanDefinitionStanding::HistoryUnknown
+        );
+
+        // 4. Tampered JudgedInputs carrying any future timestamp > finished_at is rejected.
+        for tampered in [
+            JudgedInputs {
+                judged: true,
+                total_machines: 1,
+                newest_device_last_seen: Some(future),
+                ..JudgedInputs::default()
+            },
+            JudgedInputs {
+                judged: true,
+                total_machines: 1,
+                newest_device_last_seen: Some(observed),
+                hunting_unmanaged_newest: Some(future),
+                ..JudgedInputs::default()
+            },
+            JudgedInputs {
+                judged: true,
+                total_machines: 1,
+                newest_device_last_seen: Some(observed),
+                total_scan_definitions: 1,
+                max_scan_interval_hours: Some(168),
+                completed_clean_scans: 1,
+                oldest_clean_completed_scan: Some(future),
+                ..JudgedInputs::default()
+            },
+            JudgedInputs {
+                judged: true,
+                total_machines: 1,
+                newest_device_last_seen: Some(observed),
+                total_scan_definitions: 1,
+                max_scan_interval_hours: Some(168),
+                completed_with_unknown_scans: 1,
+                oldest_ambiguous_completed_scan: Some(future),
+                ..JudgedInputs::default()
+            },
+        ] {
+            assert!(!tampered.consistent(observed));
+            assert_eq!(
+                (JUDGE.judge)(&Judged {
+                    settings: settings_with_require(true),
+                    judged: &serde_json::to_value(&tampered).unwrap(),
+                    finished_at: observed,
+                }),
+                None
+            );
+        }
     }
 }

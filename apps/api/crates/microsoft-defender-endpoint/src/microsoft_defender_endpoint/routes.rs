@@ -92,6 +92,9 @@ pub struct Schedule {
 pub struct Permission {
     permission: &'static str,
     purpose: &'static str,
+    /// Whether this permission is optional; an ungranted optional permission never degrades
+    /// connection health or blocks checks.
+    optional: bool,
     /// Whether the latest run was allowed under this permission; null before Defender has answered.
     #[schema(required = true)]
     granted: Option<bool>,
@@ -105,9 +108,15 @@ pub struct Run {
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
     outcome: Outcome,
-    /// Why token acquisition failed before Defender could be called; null once a token was issued.
+    /// Why WindowsDefenderATP token acquisition failed before Defender could be called; null once a token was issued.
     #[schema(required = true)]
     failure: Option<Failure>,
+    /// Why Microsoft Graph token acquisition failed before Graph Security endpoints could be called; null once a Graph token was issued or when Graph was not requested.
+    #[schema(required = true)]
+    graph_failure: Option<Failure>,
+    /// Why `GET /api/machines` failed, if it did; null when machines were read cleanly (including when the device roster is missing or incomplete).
+    #[schema(required = true)]
+    machines_error: Option<rules::SourceError>,
     check_id: String,
     assessment: Assessment,
 }
@@ -167,9 +176,21 @@ fn unread_permissions() -> Vec<Permission> {
         .map(|(permission, purpose)| Permission {
             permission,
             purpose,
+            optional: *permission == rules::THREAT_HUNTING_READ_ALL_PERMISSION,
             granted: None,
         })
         .collect()
+}
+
+fn is_permission_error(error: Option<rules::SourceError>) -> bool {
+    matches!(
+        error,
+        Some(
+            rules::SourceError::ConsentMissing
+                | rules::SourceError::PermissionDenied
+                | rules::SourceError::WrongAudience
+        )
+    )
 }
 
 fn endpoint_permission_granted(error: Option<rules::SourceError>) -> Option<bool> {
@@ -186,43 +207,61 @@ fn endpoint_permission_granted(error: Option<rules::SourceError>) -> Option<bool
 
 fn rules_permissions_granted(
     receipt: &Receipt,
-    _failure: Option<Failure>,
+    defender_failure: Option<Failure>,
 ) -> [(&'static str, Option<bool>); 5] {
-    let machine = rules::permission_granted(&receipt.inputs, None);
-    let vulnerability = receipt.vuln_freshness.as_ref().and_then(|sub| {
-        let perm_denied = matches!(
-            sub.inputs.software_vulnerabilities_error,
-            Some(
-                rules::SourceError::ConsentMissing
-                    | rules::SourceError::PermissionDenied
-                    | rules::SourceError::WrongAudience
-            )
-        ) || matches!(
-            sub.inputs.vulnerabilities_error,
-            Some(
-                rules::SourceError::ConsentMissing
-                    | rules::SourceError::PermissionDenied
-                    | rules::SourceError::WrongAudience
-            )
-        );
-        if perm_denied {
-            Some(false)
-        } else if sub.inputs.software_vulnerabilities_error.is_none()
-            && sub.inputs.software_vulnerabilities.is_some()
-        {
-            Some(true)
-        } else {
-            None
+    let mut machine = rules::permission_granted(&receipt.inputs, defender_failure);
+    if let Some(sub) = receipt.asset_discovery.as_ref()
+        && sub.settings.require_authenticated_network_scans != Some(false)
+    {
+        let asset_perm_denied = is_permission_error(sub.inputs.scan_definitions_error)
+            || sub
+                .inputs
+                .scan_definitions
+                .iter()
+                .any(|def| is_permission_error(def.history_error));
+        if asset_perm_denied {
+            machine = Some(false);
         }
-    });
-    let security_alert = receipt
-        .alerts_triaged
-        .as_ref()
-        .and_then(|sub| endpoint_permission_granted(sub.inputs.alerts_error));
-    let security_incident = receipt
-        .incidents_handled
-        .as_ref()
-        .and_then(|sub| endpoint_permission_granted(sub.inputs.incidents_error));
+    }
+    let vulnerability = if defender_failure == Some(Failure::ConsentMissing) {
+        Some(false)
+    } else if defender_failure.is_some() {
+        None
+    } else {
+        receipt.vuln_freshness.as_ref().and_then(|sub| {
+            let perm_denied = is_permission_error(sub.inputs.software_vulnerabilities_error)
+                || is_permission_error(sub.inputs.vulnerabilities_error);
+            if perm_denied {
+                Some(false)
+            } else if sub.inputs.software_vulnerabilities_error.is_none()
+                && sub.inputs.software_vulnerabilities.is_some()
+            {
+                Some(true)
+            } else {
+                None
+            }
+        })
+    };
+    let security_alert = if receipt.graph_failure == Some(Failure::ConsentMissing) {
+        Some(false)
+    } else if receipt.graph_failure.is_some() {
+        None
+    } else {
+        receipt
+            .alerts_triaged
+            .as_ref()
+            .and_then(|sub| endpoint_permission_granted(sub.inputs.alerts_error))
+    };
+    let security_incident = if receipt.graph_failure == Some(Failure::ConsentMissing) {
+        Some(false)
+    } else if receipt.graph_failure.is_some() {
+        None
+    } else {
+        receipt
+            .incidents_handled
+            .as_ref()
+            .and_then(|sub| endpoint_permission_granted(sub.inputs.incidents_error))
+    };
     let threat_hunting = receipt.hunting_permission_granted;
     [
         (rules::MACHINE_READ_ALL_PERMISSION, machine),
@@ -319,6 +358,8 @@ async fn read_connection(
         let failure: Option<Failure> = row
             .failure
             .and_then(|value| serde_json::from_value(serde_json::Value::String(value)).ok());
+        let graph_failure = receipt.graph_failure;
+        let machines_error = receipt.inputs.machines_error;
         let granted_map = rules_permissions_granted(&receipt, failure);
         for permission in &mut permissions {
             if let Some((_, granted)) = granted_map
@@ -338,6 +379,8 @@ async fn read_connection(
             finished_at: row.finished_at,
             outcome: receipt.assessment.outcome,
             failure,
+            graph_failure,
+            machines_error,
             check_id: row.check_id,
             assessment: receipt.assessment,
         }

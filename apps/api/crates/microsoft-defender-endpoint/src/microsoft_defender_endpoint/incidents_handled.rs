@@ -33,8 +33,8 @@ use serde::{Deserialize, Serialize};
 
 use super::rules::{
     COLLECTOR_VERSION, GRAPH_SOURCE, Outcome, PROVIDER, SECURITY_INCIDENT_READ_ALL_PERMISSION,
-    SecurityIncident, SourceError, coverage_reason, fit_check_result, rebuilt_coverage_parts,
-    sanitize_text, when,
+    SecurityIncident, ServiceSourceClass, SourceError, classify_service_source, coverage_reason,
+    fit_check_result, rebuilt_coverage_parts, sanitize_text, when,
 };
 use crate::{
     connector_contract::{
@@ -169,10 +169,7 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
         key: MAX_INITIAL_RESPONSE_HOURS.key,
         input: ParameterInput {
             control: Control::Hours,
-            bounds: Some(Bounds {
-                min: 1,
-                max: Some(u32::MAX),
-            }),
+            bounds: Some(Bounds { min: 1, max: None }),
             options: &[],
         },
     },
@@ -181,10 +178,7 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
         key: MAX_RESOLUTION_HOURS.key,
         input: ParameterInput {
             control: Control::Hours,
-            bounds: Some(Bounds {
-                min: 1,
-                max: Some(u32::MAX),
-            }),
+            bounds: Some(Bounds { min: 1, max: None }),
             options: &[],
         },
     },
@@ -204,12 +198,6 @@ pub const JUDGE: Judge = Judge {
     rule_version: RULE.version,
     judge: judge_incidents,
 };
-
-/// Returns whether the collector should request `$expand=alerts` (reading only alert
-/// `serviceSource` enum strings) for the resolved workspace settings.
-pub fn expand_alerts(settings: &TestSettings) -> bool {
-    test_settings::parse_bool_setting(settings, MDE_ONLY_INCIDENTS.key).unwrap_or(false)
-}
 
 /// Ordered canonical severity levels for Microsoft Graph `security.incident`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -514,9 +502,10 @@ pub enum MdeScopeBucket {
     All,
     /// Expanded alerts include `microsoftDefenderForEndpoint`.
     Mde,
-    /// Expanded alerts contain only known non-MDE sources (or empty alert array).
+    /// Expanded alerts contain only known non-MDE sources (non-empty and not truncated).
     NonMde,
-    /// `$expand=alerts` was enabled, but alert sources were missing or contained an unknown value.
+    /// `$expand=alerts` was enabled, but alert sources were missing, empty, truncated, or
+    /// contained an unrecognized value.
     UnknownSource,
 }
 
@@ -603,7 +592,13 @@ impl SeverityScopeSummary {
             self.newest_active_unassigned_created_at,
         ) {
             (Some(oldest_u), Some(newest_u), Some(oldest_a), Some(newest_a)) => {
-                oldest_u <= oldest_a && newest_a <= newest_u
+                if self.active_unassigned_count == self.unresolved_count
+                    && self.unresolved_count > 0
+                {
+                    oldest_u == oldest_a && newest_a == newest_u
+                } else {
+                    oldest_u <= oldest_a && newest_a <= newest_u
+                }
             }
             (_, _, None, None) => true,
             _ => false,
@@ -940,20 +935,21 @@ fn classify_mde_scope(incident: &SecurityIncident, alerts_expanded: bool) -> Mde
     if !alerts_expanded {
         return MdeScopeBucket::All;
     }
+    if incident.alerts_truncated {
+        return MdeScopeBucket::UnknownSource;
+    }
     let Some(sources) = incident.alert_service_sources.as_ref() else {
         return MdeScopeBucket::UnknownSource;
     };
+    if sources.is_empty() {
+        return MdeScopeBucket::UnknownSource;
+    }
     let mut saw_unknown = false;
     for raw in sources {
-        let cleaned = sanitize_text(raw);
-        if cleaned.eq_ignore_ascii_case(MDE_SERVICE_SOURCE) {
-            return MdeScopeBucket::Mde;
-        }
-        if cleaned.is_empty()
-            || cleaned.eq_ignore_ascii_case("unknown")
-            || cleaned.eq_ignore_ascii_case("unknownFutureValue")
-        {
-            saw_unknown = true;
+        match classify_service_source(Some(raw.as_str())) {
+            ServiceSourceClass::Mde => return MdeScopeBucket::Mde,
+            ServiceSourceClass::NonMde => {}
+            ServiceSourceClass::Unknown => saw_unknown = true,
         }
     }
     if saw_unknown {
@@ -1224,7 +1220,7 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
                                 incident,
                                 "",
                                 IncidentStanding::Undecided,
-                                "MDE-only filtering is enabled, but expanded alert service sources were missing or unknown for this incident.".to_owned(),
+                                "MDE-only filtering is enabled, but expanded alert service sources were missing, empty, truncated, or unknown for this incident.".to_owned(),
                             ));
                             continue;
                         }
@@ -1840,6 +1836,7 @@ mod tests {
             last_update_date_time: Some(observed - ChronoDuration::minutes(15)),
             incident_web_url: Some(format!("https://security.microsoft.com/incidents/{id}")),
             alert_service_sources: None,
+            alerts_truncated: false,
         }
     }
 
@@ -2329,10 +2326,6 @@ mod tests {
     #[test]
     fn mde_only_filter_fails_closed_when_alerts_not_expanded_or_unknown_source() {
         let s_mde = configured_test_settings("high", "4", "24", Some("true"));
-        assert!(expand_alerts(&s_mde));
-        assert!(!expand_alerts(&TestSettings::defaults(
-            PARAMETERS.parameters
-        )));
 
         // Unexpanded capture -> insufficient_evidence even with 0 incidents.
         let unexpanded = Inputs {
@@ -2523,17 +2516,87 @@ mod tests {
         };
         assert!(!future_bucket.consistent(finished_at));
 
+        // Equal-count active-unassigned and unresolved subsets must share exact min/max bounds.
+        let equal_subset_narrower_oldest = JudgedInputs {
+            listed: true,
+            alerts_expanded: false,
+            total_non_redirected: 2,
+            buckets: vec![SeverityScopeSummary {
+                severity: IncidentSeverity::High,
+                mde_scope: MdeScopeBucket::All,
+                active_unassigned_count: 2,
+                oldest_active_unassigned_created_at: Some(finished_at - ChronoDuration::hours(2)),
+                newest_active_unassigned_created_at: Some(finished_at - ChronoDuration::hours(1)),
+                unresolved_count: 2,
+                oldest_unresolved_created_at: Some(finished_at - ChronoDuration::hours(10)),
+                newest_unresolved_created_at: Some(finished_at - ChronoDuration::hours(1)),
+                resolved_count: 0,
+                unknown_status_count: 0,
+                corrupt_timestamp_count: 0,
+            }],
+            ..JudgedInputs::default()
+        };
+        assert!(!equal_subset_narrower_oldest.consistent(finished_at));
+
+        let equal_subset_narrower_newest = JudgedInputs {
+            listed: true,
+            alerts_expanded: false,
+            total_non_redirected: 2,
+            buckets: vec![SeverityScopeSummary {
+                severity: IncidentSeverity::High,
+                mde_scope: MdeScopeBucket::All,
+                active_unassigned_count: 2,
+                oldest_active_unassigned_created_at: Some(finished_at - ChronoDuration::hours(10)),
+                newest_active_unassigned_created_at: Some(finished_at - ChronoDuration::hours(2)),
+                unresolved_count: 2,
+                oldest_unresolved_created_at: Some(finished_at - ChronoDuration::hours(10)),
+                newest_unresolved_created_at: Some(finished_at - ChronoDuration::hours(1)),
+                resolved_count: 0,
+                unknown_status_count: 0,
+                corrupt_timestamp_count: 0,
+            }],
+            ..JudgedInputs::default()
+        };
+        assert!(!equal_subset_narrower_newest.consistent(finished_at));
+
+        let proper_subset_narrower = JudgedInputs {
+            listed: true,
+            alerts_expanded: false,
+            total_non_redirected: 2,
+            buckets: vec![SeverityScopeSummary {
+                severity: IncidentSeverity::High,
+                mde_scope: MdeScopeBucket::All,
+                active_unassigned_count: 1,
+                oldest_active_unassigned_created_at: Some(finished_at - ChronoDuration::hours(2)),
+                newest_active_unassigned_created_at: Some(finished_at - ChronoDuration::hours(2)),
+                unresolved_count: 2,
+                oldest_unresolved_created_at: Some(finished_at - ChronoDuration::hours(10)),
+                newest_unresolved_created_at: Some(finished_at - ChronoDuration::hours(1)),
+                resolved_count: 0,
+                unknown_status_count: 0,
+                corrupt_timestamp_count: 0,
+            }],
+            ..JudgedInputs::default()
+        };
+        assert!(proper_subset_narrower.consistent(finished_at));
+
         // JUDGE rejects tampered judged JSON and non-conforming settings.
         let valid_settings = configured_test_settings("high", "4", "24", None);
-        let tampered_json = serde_json::to_value(&overflowed).unwrap();
-        assert!(
-            (JUDGE.judge)(&Judged {
-                settings: valid_settings,
-                judged: &tampered_json,
-                finished_at,
-            })
-            .is_none()
-        );
+        for tampered in [
+            &overflowed,
+            &equal_subset_narrower_oldest,
+            &equal_subset_narrower_newest,
+        ] {
+            let tampered_json = serde_json::to_value(tampered).unwrap();
+            assert!(
+                (JUDGE.judge)(&Judged {
+                    settings: valid_settings.clone(),
+                    judged: &tampered_json,
+                    finished_at,
+                })
+                .is_none()
+            );
+        }
     }
 
     #[test]
@@ -2591,13 +2654,18 @@ mod tests {
             label: "maybe".to_owned(),
         }));
 
-        // Strictly read-only permission check.
+        // Strictly read-only permission check and unbounded Control::Hours max.
         assert_eq!(RULE.permissions, &["SecurityIncident.Read.All"]);
         assert!(
             RULE.permissions
                 .iter()
                 .all(|perm| !perm.contains("ReadWrite"))
         );
+        for entry in PARAMETER_INPUTS {
+            if entry.input.control == Control::Hours {
+                assert_eq!(entry.input.bounds, Some(Bounds { min: 1, max: None }));
+            }
+        }
     }
 
     #[test]
@@ -2725,5 +2793,129 @@ mod tests {
                 "forbidden field {forbidden_field} found in receipt"
             );
         }
+    }
+
+    #[test]
+    fn unknown_future_expanded_service_source_fails_closed() {
+        let s_mde = configured_test_settings("high", "4", "24", Some("true"));
+
+        // Unrecognized future serviceSource under Prefer: include-unknown-enum-members must fail
+        // closed as InsufficientEvidence instead of being ignored as NonMde.
+        for unrecognized in [
+            "microsoftDefenderForEndpointV2",
+            "futureDefenderWorkload",
+            "customSecurityProduct",
+        ] {
+            let mut inc = incident("inc-future-src", Some("high"), Some("active"), None, Some(20));
+            inc.alert_service_sources = Some(vec![unrecognized.to_owned()]);
+            let inputs = Inputs {
+                observed_at: now(),
+                incidents: vec![inc],
+                incidents_error: None,
+                alerts_expanded: true,
+                missing_permissions: Vec::new(),
+            };
+            let (assessment, _, _) = verify_replay(&inputs, &s_mde, Outcome::InsufficientEvidence);
+            assert_eq!(assessment.undecided, 1);
+            assert_eq!(assessment.out_of_scope_non_mde, 0);
+        }
+
+        // Verified Microsoft Learn non-MDE serviceSource members are filtered out cleanly.
+        let mut non_mde_incidents = Vec::new();
+        for (index, source) in super::super::rules::KNOWN_NON_MDE_SERVICE_SOURCES
+            .iter()
+            .enumerate()
+        {
+            let mut inc = incident(
+                &format!("inc-non-mde-{index}"),
+                Some("high"),
+                Some("active"),
+                None,
+                Some(30),
+            );
+            inc.alert_service_sources = Some(vec![(*source).to_owned()]);
+            non_mde_incidents.push(inc);
+        }
+        let non_mde_inputs = Inputs {
+            observed_at: now(),
+            incidents: non_mde_incidents,
+            incidents_error: None,
+            alerts_expanded: true,
+            missing_permissions: Vec::new(),
+        };
+        let (assessment, _, _) = verify_replay(&non_mde_inputs, &s_mde, Outcome::Passed);
+        assert_eq!(assessment.out_of_scope_non_mde, 11);
+        assert_eq!(assessment.in_scope, 0);
+    }
+
+    #[test]
+    fn empty_expanded_alerts_and_next_link_fail_closed_under_mde_only() {
+        let s_mde = configured_test_settings("high", "4", "24", Some("true"));
+
+        // Empty expanded alerts (`alerts: []`) must fail closed as UnknownSource, never NonMde.
+        let mut empty_alerts =
+            incident("inc-empty-alerts", Some("high"), Some("active"), None, Some(20));
+        empty_alerts.alert_service_sources = Some(Vec::new());
+        let empty_inputs = Inputs {
+            observed_at: now(),
+            incidents: vec![empty_alerts],
+            incidents_error: None,
+            alerts_expanded: true,
+            missing_permissions: Vec::new(),
+        };
+        let (empty_assessment, _, _) =
+            verify_replay(&empty_inputs, &s_mde, Outcome::InsufficientEvidence);
+        assert_eq!(empty_assessment.undecided, 1);
+        assert_eq!(empty_assessment.out_of_scope_non_mde, 0);
+
+        // Truncated expanded alerts (`alerts@odata.nextLink` present -> `alerts_truncated: true`)
+        // with only non-MDE alerts on page 1 must fail closed as UnknownSource, never NonMde.
+        let mut truncated =
+            incident("inc-truncated-alerts", Some("high"), Some("active"), None, Some(20));
+        truncated.alert_service_sources = Some(vec!["microsoftDefenderForOffice365".to_owned()]);
+        truncated.alerts_truncated = true;
+        let truncated_inputs = Inputs {
+            observed_at: now(),
+            incidents: vec![truncated],
+            incidents_error: None,
+            alerts_expanded: true,
+            missing_permissions: Vec::new(),
+        };
+        let (truncated_assessment, _, _) =
+            verify_replay(&truncated_inputs, &s_mde, Outcome::InsufficientEvidence);
+        assert_eq!(truncated_assessment.undecided, 1);
+        assert_eq!(truncated_assessment.out_of_scope_non_mde, 0);
+    }
+
+    #[test]
+    fn security_incident_rejects_unknown_free_text_fields() {
+        for forbidden in [
+            "description",
+            "comments",
+            "evidence",
+            "recommendedActions",
+            "alerts",
+            "accessToken",
+            "clientSecret",
+        ] {
+            let payload = serde_json::json!({
+                "id": "inc-deny-unknown",
+                forbidden: "sensitive free-text payload"
+            });
+            assert!(
+                serde_json::from_value::<SecurityIncident>(payload).is_err(),
+                "SecurityIncident must reject unknown field `{forbidden}`"
+            );
+        }
+
+        // Legacy JSON omitting `alertsTruncated` still deserializes cleanly with false default.
+        let legacy = serde_json::json!({
+            "id": "inc-legacy",
+            "severity": "high",
+            "status": "active"
+        });
+        let parsed: SecurityIncident =
+            serde_json::from_value(legacy).expect("legacy SecurityIncident must deserialize");
+        assert!(!parsed.alerts_truncated);
     }
 }

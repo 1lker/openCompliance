@@ -400,6 +400,7 @@ pub struct Collected {
     pub rule_settings: RuleSettings,
     pub receipt: Receipt,
     pub failure: Option<Failure>,
+    pub graph_failure: Option<Failure>,
     pub health: HealthChange,
 }
 
@@ -524,6 +525,7 @@ fn run_health_all(
     receipt: &Receipt,
     defender_failure: Option<Failure>,
     graph_failure: Option<Failure>,
+    hunting_auth_error: Option<SourceError>,
     require_authenticated_network_scans: Option<bool>,
 ) -> HealthChange {
     let mut degraded_reason: Option<CoverageReason> = None;
@@ -550,6 +552,11 @@ fn run_health_all(
     }
 
     let mut endpoint_errors: Vec<SourceError> = Vec::new();
+    if let Some(err) = hunting_auth_error
+        && matches!(err, SourceError::Unauthorized | SourceError::Authentication)
+    {
+        endpoint_errors.push(err);
+    }
     if let Some(err) = receipt.inputs.machines_error {
         endpoint_errors.push(err);
     }
@@ -727,6 +734,7 @@ pub async fn observe_all(
     let mut hunting_device_info = None;
     let mut kb_last_modified = None;
     let mut hunting_permission_granted = None;
+    let mut hunting_auth_error: Option<SourceError> = None;
 
     // Only attempt a separate Graph token when Defender token succeeded OR failed solely due to
     // per-resource missing admin consent. Global credential / token-endpoint failures apply to
@@ -752,7 +760,8 @@ pub async fn observe_all(
                 incidents_error = incidents_listing.error;
 
                 // Optional advanced hunting telemetry (`ThreatHunting.Read.All`): best-effort
-                // enrichment; 403/404/5xx never degrades connector health or blocks any check.
+                // enrichment; 403/404/429/5xx never degrades connector health or blocks any check,
+                // while HTTP 401 (`Unauthorized`/`Authentication`) still surfaces as `Revoked`.
                 let device_hunting = config
                     .defender
                     .run_hunting_device_info(
@@ -767,6 +776,7 @@ pub async fn observe_all(
                     .await;
                 hunting_device_info = device_hunting.value;
                 kb_last_modified = tvm_hunting.value;
+                hunting_auth_error = device_hunting.auth_error.or(tvm_hunting.auth_error);
                 hunting_permission_granted = match (
                     device_hunting.permission_granted,
                     tvm_hunting.permission_granted,
@@ -824,8 +834,14 @@ pub async fn observe_all(
         missing_permissions: alerts_missing_permissions,
     };
 
+    let require_scans = asset_settings.require_authenticated_network_scans;
+    let scan_permission_denied = require_scans != Some(false)
+        && (is_permission_error(scan_definitions_error)
+            || scan_definitions
+                .iter()
+                .any(|def| is_permission_error(def.history_error)));
     let mut asset_missing_permissions = Vec::new();
-    if is_permission_error(machines_error) || is_permission_error(scan_definitions_error) {
+    if is_permission_error(machines_error) || scan_permission_denied {
         push_unique_permission(
             &mut asset_missing_permissions,
             rules::MACHINE_READ_ALL_PERMISSION,
@@ -899,7 +915,6 @@ pub async fn observe_all(
         missing_permissions: vuln_missing_permissions,
     };
 
-    let require_scans = asset_settings.require_authenticated_network_scans;
     let mut receipt = Receipt::new(sensor_inputs, sensor_settings);
     receipt.alerts_triaged = Some(alerts_triaged::Receipt::new(alerts_inputs, alerts_settings));
     receipt.asset_discovery = Some(asset_discovery::Receipt::new(asset_inputs, asset_settings));
@@ -913,9 +928,16 @@ pub async fn observe_all(
     ));
     receipt.vuln_freshness = Some(vuln_freshness::Receipt::new(vuln_inputs, vuln_settings));
     receipt.hunting_permission_granted = hunting_permission_granted;
+    receipt.graph_failure = graph_failure;
 
-    let failure = defender_failure.or(graph_failure);
-    let health = run_health_all(&receipt, defender_failure, graph_failure, require_scans);
+    let failure = defender_failure;
+    let health = run_health_all(
+        &receipt,
+        defender_failure,
+        graph_failure,
+        hunting_auth_error,
+        require_scans,
+    );
 
     Collected {
         started_at,
@@ -923,6 +945,7 @@ pub async fn observe_all(
         rule_settings: settings.clone(),
         receipt,
         failure,
+        graph_failure,
         health,
     }
 }
@@ -962,6 +985,7 @@ pub struct Claim {
 /// A check left undecided only by an unset test setting does not mark the run incomplete.
 pub(crate) fn run_complete(collected: &Collected, check_results: &[CheckResult]) -> bool {
     collected.failure.is_none()
+        && collected.graph_failure.is_none()
         && check_results
             .iter()
             .all(|result| result.collection().coverage.complete_for_connection())

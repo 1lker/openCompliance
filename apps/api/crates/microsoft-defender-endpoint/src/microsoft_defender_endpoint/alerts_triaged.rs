@@ -23,8 +23,9 @@ use serde::{Deserialize, Serialize};
 
 use super::rules::{
     COLLECTOR_VERSION, GRAPH_SOURCE, Outcome, PROVIDER, SECURITY_ALERT_READ_ALL_PERMISSION,
-    SECURITY_INCIDENT_READ_ALL_PERMISSION, SecurityAlert, SecurityIncident, SourceError,
-    coverage_reason, fit_check_result, rebuilt_coverage_parts, sanitize_text, when,
+    SECURITY_INCIDENT_READ_ALL_PERMISSION, SecurityAlert, SecurityIncident, ServiceSourceClass,
+    SourceError, classify_service_source, coverage_reason, fit_check_result, is_future_timestamp,
+    rebuilt_coverage_parts, sanitize_text, when,
 };
 use crate::{
     connector_contract::{
@@ -69,9 +70,9 @@ pub const CATALOG: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: RULE_VERSION,
         checks: "Lists unresolved Microsoft Defender for Endpoint security alerts from Microsoft Graph GET /v1.0/security/alerts_v2?$filter=serviceSource eq 'microsoftDefenderForEndpoint' and status ne 'resolved' (following @odata.nextLink until absent, with Prefer: include-unknown-enum-members and optional incident correlation when SecurityIncident.Read.All is granted), defensively filters out non-MDE serviceSource alerts, and compares each in-scope alert's createdDateTime against the operator's per-severity triage SLA (for status new) and optional investigation age limit (for status inProgress). Never requests legacy /api/alerts or Alert.ReadWrite.All.",
-        passes_when: "Alerts were read to the last page without error, minimum severity and all required per-severity triage SLAs are configured, no MDE alert has an unclassified status/severity/serviceSource or missing/unparseable/future createdDateTime, and every in-scope MDE alert is resolved or within its configured triage SLA (and within the optional inProgress investigation limit when set).",
-        fails_when: "Alerts were read to the last page without error, required SLA settings are configured, no MDE alert has a corrupt createdDateTime, and at least one in-scope MDE alert has status new older than its severity's triage SLA or status inProgress older than the configured optional maximum investigation hours.",
-        insufficient_when: "The app lacks SecurityAlert.Read.All or admin consent (403), the Graph token audience is wrong or unauthorized (401), the tenant lacks Defender XDR licensing, HTTP 429 persists beyond the retry budget, @odata.nextLink pagination is incomplete/cross-origin/repeating, any MDE alert carries an unparseable/missing/future createdDateTime or unknown status/severity/serviceSource, or minimum severity / required per-severity triage SLA settings are unset.",
+        passes_when: "Alerts were read to the last page without error, minimum severity and all required per-severity triage SLAs are configured, no MDE alert has an unclassified status/severity/serviceSource and no active in-scope MDE alert has a missing/unparseable/future createdDateTime, and every in-scope MDE alert is resolved or within its configured triage SLA (and within the optional inProgress investigation limit when set).",
+        fails_when: "Alerts were read to the last page without error, required SLA settings are configured, and at least one in-scope MDE alert has status new older than its severity's triage SLA or status inProgress older than the configured optional maximum investigation hours.",
+        insufficient_when: "The app lacks SecurityAlert.Read.All or admin consent (403), the Graph token audience is wrong or unauthorized (401), the tenant lacks Defender XDR licensing, HTTP 429 persists beyond the retry budget, @odata.nextLink pagination is incomplete/cross-origin/repeating, any active in-scope MDE alert carries an unparseable/missing/future createdDateTime or any MDE alert has an unknown status/severity/serviceSource, or minimum severity / required per-severity triage SLA settings are unset.",
     }],
 };
 
@@ -153,10 +154,7 @@ pub const PARAMETERS: RuleParameters = RuleParameters {
 
 const HOURS_INPUT: ParameterInput = ParameterInput {
     control: Control::Hours,
-    bounds: Some(Bounds {
-        min: 1,
-        max: Some(u32::MAX),
-    }),
+    bounds: Some(Bounds { min: 1, max: None }),
     options: &[],
 };
 
@@ -566,32 +564,13 @@ pub struct JudgedInputs {
     pub non_mde_alerts_ignored: u32,
     pub resolved_alerts: u32,
     pub unclassified_alerts: u32,
-    pub corrupt_timestamp_alerts: u32,
+    pub corrupt_timestamp_informational: u32,
+    pub corrupt_timestamp_low: u32,
+    pub corrupt_timestamp_medium: u32,
+    pub corrupt_timestamp_high: u32,
     /// Strictly sorted unique `(severity, status)` buckets for active (`new`/`inProgress`) MDE
     /// alerts; at most 8 entries (4 severities x 2 active statuses).
     pub active_buckets: Vec<AlertBucketSummary>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ServiceSourceKind {
-    Mde,
-    NonMde,
-    Unclassified,
-}
-
-fn classify_service_source(raw: Option<&str>) -> ServiceSourceKind {
-    let Some(cleaned) = sanitize_opt(raw) else {
-        return ServiceSourceKind::Unclassified;
-    };
-    if cleaned.eq_ignore_ascii_case(MDE_SERVICE_SOURCE) {
-        ServiceSourceKind::Mde
-    } else if cleaned.eq_ignore_ascii_case("unknown")
-        || cleaned.eq_ignore_ascii_case("unknownFutureValue")
-    {
-        ServiceSourceKind::Unclassified
-    } else {
-        ServiceSourceKind::NonMde
-    }
 }
 
 /// Returns `(whole_hours, exact_seconds, subsec_nanos)` when `created <= observed_at`, or `None`
@@ -676,7 +655,10 @@ enum ClassifiedAlert {
     NonMde,
     Resolved,
     Unclassified(String),
-    CorruptTimestamp(String),
+    CorruptTimestamp {
+        severity: AlertSeverity,
+        reason: String,
+    },
     Active {
         severity: AlertSeverity,
         status: AlertStatus,
@@ -686,25 +668,19 @@ enum ClassifiedAlert {
 
 fn classify_alert(alert: &SecurityAlert, observed_at: DateTime<Utc>) -> ClassifiedAlert {
     match classify_service_source(alert.service_source.as_deref()) {
-        ServiceSourceKind::NonMde => return ClassifiedAlert::NonMde,
-        ServiceSourceKind::Unclassified => {
+        ServiceSourceClass::NonMde => return ClassifiedAlert::NonMde,
+        ServiceSourceClass::Unknown => {
             return ClassifiedAlert::Unclassified(
                 "Alert omits serviceSource or reports an unknown serviceSource, so MDE scope cannot be confirmed."
                     .to_owned(),
             );
         }
-        ServiceSourceKind::Mde => {}
+        ServiceSourceClass::Mde => {}
     }
 
     if sanitize_text(&alert.id).is_empty() {
         return ClassifiedAlert::Unclassified(
             "Defender for Endpoint alert omits its id and cannot be uniquely tracked.".to_owned(),
-        );
-    }
-
-    if alert.created_date_time_unparseable {
-        return ClassifiedAlert::CorruptTimestamp(
-            "Defender for Endpoint alert has an unparseable createdDateTime timestamp.".to_owned(),
         );
     }
 
@@ -724,14 +700,26 @@ fn classify_alert(alert: &SecurityAlert, observed_at: DateTime<Utc>) -> Classifi
         );
     };
 
-    match alert.created_date_time {
-        None => ClassifiedAlert::CorruptTimestamp(
-            "Active Defender for Endpoint alert omits createdDateTime.".to_owned(),
-        ),
-        Some(created_at) if created_at > observed_at => ClassifiedAlert::CorruptTimestamp(
-            "Active Defender for Endpoint alert has a future createdDateTime after read time."
+    if alert.created_date_time_unparseable {
+        return ClassifiedAlert::CorruptTimestamp {
+            severity,
+            reason: "Active Defender for Endpoint alert has an unparseable createdDateTime timestamp."
                 .to_owned(),
-        ),
+        };
+    }
+
+    match alert.created_date_time {
+        None => ClassifiedAlert::CorruptTimestamp {
+            severity,
+            reason: "Active Defender for Endpoint alert omits createdDateTime.".to_owned(),
+        },
+        Some(created_at) if is_future_timestamp(created_at, observed_at) => {
+            ClassifiedAlert::CorruptTimestamp {
+                severity,
+                reason: "Active Defender for Endpoint alert has a future createdDateTime after read time."
+                    .to_owned(),
+            }
+        }
         Some(created_at) => ClassifiedAlert::Active {
             severity,
             status,
@@ -764,10 +752,26 @@ impl JudgedInputs {
                     judged.total_mde_alerts = judged.total_mde_alerts.saturating_add(1);
                     judged.unclassified_alerts = judged.unclassified_alerts.saturating_add(1);
                 }
-                ClassifiedAlert::CorruptTimestamp(_) => {
+                ClassifiedAlert::CorruptTimestamp { severity, .. } => {
                     judged.total_mde_alerts = judged.total_mde_alerts.saturating_add(1);
-                    judged.corrupt_timestamp_alerts =
-                        judged.corrupt_timestamp_alerts.saturating_add(1);
+                    match severity {
+                        AlertSeverity::Informational => {
+                            judged.corrupt_timestamp_informational =
+                                judged.corrupt_timestamp_informational.saturating_add(1);
+                        }
+                        AlertSeverity::Low => {
+                            judged.corrupt_timestamp_low =
+                                judged.corrupt_timestamp_low.saturating_add(1);
+                        }
+                        AlertSeverity::Medium => {
+                            judged.corrupt_timestamp_medium =
+                                judged.corrupt_timestamp_medium.saturating_add(1);
+                        }
+                        AlertSeverity::High => {
+                            judged.corrupt_timestamp_high =
+                                judged.corrupt_timestamp_high.saturating_add(1);
+                        }
+                    }
                 }
                 ClassifiedAlert::Active {
                     severity,
@@ -809,7 +813,10 @@ impl JudgedInputs {
                 && self.non_mde_alerts_ignored == 0
                 && self.resolved_alerts == 0
                 && self.unclassified_alerts == 0
-                && self.corrupt_timestamp_alerts == 0
+                && self.corrupt_timestamp_informational == 0
+                && self.corrupt_timestamp_low == 0
+                && self.corrupt_timestamp_medium == 0
+                && self.corrupt_timestamp_high == 0
                 && self.active_buckets.is_empty();
         }
         if self
@@ -834,13 +841,40 @@ impl JudgedInputs {
             return false;
         }
         let mut sum = Some(0u32);
-        sum = sum.and_then(|acc| acc.checked_add(self.resolved_alerts));
-        sum = sum.and_then(|acc| acc.checked_add(self.unclassified_alerts));
-        sum = sum.and_then(|acc| acc.checked_add(self.corrupt_timestamp_alerts));
+        for count in [
+            self.resolved_alerts,
+            self.unclassified_alerts,
+            self.corrupt_timestamp_informational,
+            self.corrupt_timestamp_low,
+            self.corrupt_timestamp_medium,
+            self.corrupt_timestamp_high,
+        ] {
+            sum = sum.and_then(|acc| acc.checked_add(count));
+        }
         for bucket in &self.active_buckets {
             sum = sum.and_then(|acc| acc.checked_add(bucket.count));
         }
         sum == Some(self.total_mde_alerts)
+    }
+
+    fn has_in_scope_corrupt_timestamp(&self, min_severity: AlertSeverity) -> bool {
+        match min_severity {
+            AlertSeverity::High => self.corrupt_timestamp_high > 0,
+            AlertSeverity::Medium => {
+                self.corrupt_timestamp_high > 0 || self.corrupt_timestamp_medium > 0
+            }
+            AlertSeverity::Low => {
+                self.corrupt_timestamp_high > 0
+                    || self.corrupt_timestamp_medium > 0
+                    || self.corrupt_timestamp_low > 0
+            }
+            AlertSeverity::Informational => {
+                self.corrupt_timestamp_high > 0
+                    || self.corrupt_timestamp_medium > 0
+                    || self.corrupt_timestamp_low > 0
+                    || self.corrupt_timestamp_informational > 0
+            }
+        }
     }
 
     /// Recomputes the contract outcome from compact judged inputs and recorded settings.
@@ -856,9 +890,6 @@ impl JudgedInputs {
             return Some(ContractOutcome::InsufficientEvidence);
         }
         let min_severity = settings.min_severity?.as_alert_severity();
-        if self.corrupt_timestamp_alerts > 0 {
-            return Some(ContractOutcome::InsufficientEvidence);
-        }
         for bucket in &self.active_buckets {
             if bucket.severity < min_severity {
                 continue;
@@ -881,7 +912,7 @@ impl JudgedInputs {
                 AlertStatus::Resolved => return None,
             }
         }
-        if self.unclassified_alerts > 0 {
+        if self.has_in_scope_corrupt_timestamp(min_severity) || self.unclassified_alerts > 0 {
             return Some(ContractOutcome::InsufficientEvidence);
         }
         Some(ContractOutcome::Passed)
@@ -1100,7 +1131,29 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
                 "Alert status is resolved.".to_owned(),
             ),
             ClassifiedAlert::Unclassified(reason) => (AlertStanding::Unclassified, reason),
-            ClassifiedAlert::CorruptTimestamp(reason) => (AlertStanding::CorruptTimestamp, reason),
+            ClassifiedAlert::CorruptTimestamp { severity, reason } => {
+                if let Some(min_severity) =
+                    settings.min_severity.map(MinSeverity::as_alert_severity)
+                    && severity < min_severity
+                {
+                    (
+                        AlertStanding::BelowThreshold,
+                        format!(
+                            "Alert severity {} is below the configured minimum severity threshold {}.",
+                            severity.as_str(),
+                            min_severity.as_str(),
+                        ),
+                    )
+                } else if severity == AlertSeverity::Informational {
+                    (
+                        AlertStanding::BelowThreshold,
+                        "Alert severity informational is always below the minimum triage severity threshold."
+                            .to_owned(),
+                    )
+                } else {
+                    (AlertStanding::CorruptTimestamp, reason)
+                }
+            }
             ClassifiedAlert::Active {
                 severity,
                 status,
@@ -1173,11 +1226,11 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
         .saturating_add(unclassified_alerts)
         .saturating_add(corrupt_timestamp_alerts);
 
-    let outcome = if !settings_ready || corrupt_timestamp_alerts > 0 {
+    let outcome = if !settings_ready {
         Outcome::InsufficientEvidence
     } else if overdue_triage_alerts > 0 || overdue_investigation_alerts > 0 {
         Outcome::Failed
-    } else if unclassified_alerts > 0 {
+    } else if corrupt_timestamp_alerts > 0 || unclassified_alerts > 0 {
         Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
@@ -1314,12 +1367,31 @@ fn summary_detail(inputs: &Inputs, assessment: &Assessment) -> String {
     )
 }
 
-fn alert_observation(alert: &AlertEvidence, index: usize) -> Observation {
-    let key = if alert.id.is_empty() {
+fn unique_alert_key(
+    alert: &AlertEvidence,
+    index: usize,
+    used_keys: &mut BTreeSet<String>,
+) -> String {
+    let key_suffix = sanitize_text(&alert.id).to_ascii_lowercase();
+    let base = if key_suffix.is_empty() {
         format!("alert-unnamed-{index}")
     } else {
-        format!("alert-{}", alert.id.to_ascii_lowercase())
+        format!("alert-{key_suffix}")
     };
+    if used_keys.insert(base.clone()) {
+        return base;
+    }
+    let mut attempt = index;
+    loop {
+        let candidate = format!("{base}-{attempt}");
+        if used_keys.insert(candidate.clone()) {
+            return candidate;
+        }
+        attempt = attempt.saturating_add(1);
+    }
+}
+
+fn alert_observation(alert: &AlertEvidence, key: String) -> Observation {
     let label = match &alert.title {
         Some(title) if !title.is_empty() => format!("Alert: {title}"),
         _ if !alert.id.is_empty() => format!("Alert {}", alert.id),
@@ -1461,23 +1533,28 @@ pub fn result(
         requested_scope.push("security_incidents".to_owned());
     }
     let blocking_settings = blocking_setting_keys(&assessment.missing_parameters);
-    let listed = &assessment.alerts;
+    let mut used_keys: BTreeSet<String> = facts.iter().map(|fact| fact.key.clone()).collect();
+    used_keys.insert("alerts-not-listed".to_owned());
+    let item_observations: Vec<Observation> = assessment
+        .alerts
+        .iter()
+        .enumerate()
+        .map(|(index, alert)| {
+            let key = unique_alert_key(alert, index, &mut used_keys);
+            alert_observation(alert, key)
+        })
+        .collect();
 
-    fit_check_result(workspace, listed.len(), |kept| {
+    fit_check_result(workspace, item_observations.len(), |kept| {
         let mut observations = facts.clone();
-        observations.extend(
-            listed[..kept]
-                .iter()
-                .enumerate()
-                .map(|(index, alert)| alert_observation(alert, index)),
-        );
-        if kept < listed.len() {
+        observations.extend(item_observations[..kept].iter().cloned());
+        if kept < item_observations.len() {
             observations.push(Observation {
                 key: "alerts-not-listed".to_owned(),
                 label: "Not listed".to_owned(),
                 detail: format!(
                     "{} more alerts are counted above and not listed here; the run's receipt holds each of them.",
-                    listed.len() - kept
+                    item_observations.len() - kept
                 ),
                 source: GRAPH_SOURCE.to_owned(),
                 observed_at: finished_at,
@@ -1999,8 +2076,8 @@ mod tests {
             }
         }
 
-        // Unparseable createdDateTime (even alongside an overdue alert or on a resolved alert) ->
-        // strictly insufficient_evidence.
+        // Unparseable, missing, or future createdDateTime on an active in-scope alert (with no
+        // confirmed SLA breach) yields insufficient_evidence.
         let mut unparseable = mde_alert("alert-bad-ts", "high", "new", 3600, observed);
         unparseable.created_date_time = None;
         unparseable.created_date_time_unparseable = true;
@@ -2026,14 +2103,7 @@ mod tests {
         );
 
         for (name, bad_alerts) in [
-            (
-                "unparseable_active_with_overdue",
-                vec![
-                    unparseable,
-                    mde_alert("alert-overdue", "high", "new", 20 * 3600, observed),
-                ],
-            ),
-            ("unparseable_resolved", vec![resolved_unparseable]),
+            ("unparseable_active", vec![unparseable.clone()]),
             ("missing_created_date_time", vec![missing_ts]),
             ("future_created_date_time", vec![future_ts]),
         ] {
@@ -2052,6 +2122,35 @@ mod tests {
             );
             assert_eq!(assessment.corrupt_timestamp_alerts, 1);
         }
+
+        // Confirmed SLA breach beats a corrupt timestamp on another alert -> Failed.
+        let breach_and_corrupt = Inputs {
+            observed_at: observed,
+            alerts: vec![
+                unparseable,
+                mde_alert("alert-overdue", "high", "new", 20 * 3600, observed),
+            ],
+            alerts_error: None,
+            incidents: None,
+            missing_permissions: Vec::new(),
+        };
+        let (breach_assessment, _) = run_and_verify(&breach_and_corrupt, &settings);
+        assert_eq!(breach_assessment.outcome, Outcome::Failed);
+        assert_eq!(breach_assessment.overdue_triage_alerts, 1);
+        assert_eq!(breach_assessment.corrupt_timestamp_alerts, 1);
+
+        // Resolved alerts bypass createdDateTime corruption -> Passed.
+        let resolved_inputs = Inputs {
+            observed_at: observed,
+            alerts: vec![resolved_unparseable],
+            alerts_error: None,
+            incidents: None,
+            missing_permissions: Vec::new(),
+        };
+        let (resolved_assessment, _) = run_and_verify(&resolved_inputs, &settings);
+        assert_eq!(resolved_assessment.outcome, Outcome::Passed);
+        assert_eq!(resolved_assessment.resolved_alerts, 1);
+        assert_eq!(resolved_assessment.corrupt_timestamp_alerts, 0);
 
         // Unknown / future-enum status or severity fails closed (never pass).
         for (status, severity) in [
@@ -2168,7 +2267,10 @@ mod tests {
             non_mde_alerts_ignored: 0,
             resolved_alerts: 0,
             unclassified_alerts: 0,
-            corrupt_timestamp_alerts: 0,
+            corrupt_timestamp_informational: 0,
+            corrupt_timestamp_low: 0,
+            corrupt_timestamp_medium: 0,
+            corrupt_timestamp_high: 0,
             active_buckets: vec![AlertBucketSummary {
                 severity: AlertSeverity::High,
                 status: AlertStatus::New,
@@ -2228,7 +2330,10 @@ mod tests {
                 "nonMdeAlertsIgnored": 1,
                 "resolvedAlerts": u32::MAX,
                 "unclassifiedAlerts": 0,
-                "corruptTimestampAlerts": 0,
+                "corruptTimestampInformational": 0,
+                "corruptTimestampLow": 0,
+                "corruptTimestampMedium": 0,
+                "corruptTimestampHigh": 0,
                 "activeBuckets": []
             }),
             json!({
@@ -2237,7 +2342,10 @@ mod tests {
                 "nonMdeAlertsIgnored": 0,
                 "resolvedAlerts": 0,
                 "unclassifiedAlerts": 0,
-                "corruptTimestampAlerts": 0,
+                "corruptTimestampInformational": 0,
+                "corruptTimestampLow": 0,
+                "corruptTimestampMedium": 0,
+                "corruptTimestampHigh": 0,
                 "activeBuckets": [{
                     "severity": "high",
                     "status": "new",
@@ -2252,7 +2360,10 @@ mod tests {
                 "nonMdeAlertsIgnored": 0,
                 "resolvedAlerts": 0,
                 "unclassifiedAlerts": 0,
-                "corruptTimestampAlerts": 0,
+                "corruptTimestampInformational": 0,
+                "corruptTimestampLow": 0,
+                "corruptTimestampMedium": 0,
+                "corruptTimestampHigh": 0,
                 "activeBuckets": [{
                     "severity": "high",
                     "status": "new",
@@ -2267,7 +2378,10 @@ mod tests {
                 "nonMdeAlertsIgnored": 0,
                 "resolvedAlerts": 0,
                 "unclassifiedAlerts": 0,
-                "corruptTimestampAlerts": 0,
+                "corruptTimestampInformational": 0,
+                "corruptTimestampLow": 0,
+                "corruptTimestampMedium": 0,
+                "corruptTimestampHigh": 0,
                 "activeBuckets": [{
                     "severity": "high",
                     "status": "resolved",
@@ -2282,7 +2396,10 @@ mod tests {
                 "nonMdeAlertsIgnored": 0,
                 "resolvedAlerts": 0,
                 "unclassifiedAlerts": 0,
-                "corruptTimestampAlerts": 0,
+                "corruptTimestampInformational": 0,
+                "corruptTimestampLow": 0,
+                "corruptTimestampMedium": 0,
+                "corruptTimestampHigh": 0,
                 "activeBuckets": [{
                     "severity": "high",
                     "status": "new",
@@ -2297,7 +2414,10 @@ mod tests {
                 "nonMdeAlertsIgnored": 0,
                 "resolvedAlerts": 0,
                 "unclassifiedAlerts": 0,
-                "corruptTimestampAlerts": 0,
+                "corruptTimestampInformational": 0,
+                "corruptTimestampLow": 0,
+                "corruptTimestampMedium": 0,
+                "corruptTimestampHigh": 0,
                 "activeBuckets": [
                     {
                         "severity": "high",
@@ -2321,7 +2441,34 @@ mod tests {
                 "nonMdeAlertsIgnored": 0,
                 "resolvedAlerts": 1,
                 "unclassifiedAlerts": 0,
-                "corruptTimestampAlerts": 0,
+                "corruptTimestampInformational": 0,
+                "corruptTimestampLow": 0,
+                "corruptTimestampMedium": 0,
+                "corruptTimestampHigh": 0,
+                "activeBuckets": []
+            }),
+            json!({
+                "judged": false,
+                "totalMdeAlerts": 0,
+                "nonMdeAlertsIgnored": 0,
+                "resolvedAlerts": 0,
+                "unclassifiedAlerts": 0,
+                "corruptTimestampInformational": 1,
+                "corruptTimestampLow": 0,
+                "corruptTimestampMedium": 0,
+                "corruptTimestampHigh": 0,
+                "activeBuckets": []
+            }),
+            json!({
+                "judged": true,
+                "totalMdeAlerts": 1,
+                "nonMdeAlertsIgnored": 0,
+                "resolvedAlerts": 1,
+                "unclassifiedAlerts": 0,
+                "corruptTimestampInformational": 1,
+                "corruptTimestampLow": 0,
+                "corruptTimestampMedium": 0,
+                "corruptTimestampHigh": 0,
                 "activeBuckets": []
             }),
         ];
@@ -2377,6 +2524,7 @@ mod tests {
                 last_update_date_time: Some(observed - ChronoDuration::hours(1)),
                 incident_web_url: None,
                 alert_service_sources: None,
+                alerts_truncated: false,
             }]),
             missing_permissions: Vec::new(),
         };
@@ -2463,13 +2611,7 @@ mod tests {
                 }
                 Control::Hours => {
                     assert!(entry.input.options.is_empty());
-                    assert_eq!(
-                        entry.input.bounds,
-                        Some(Bounds {
-                            min: 1,
-                            max: Some(u32::MAX),
-                        })
-                    );
+                    assert_eq!(entry.input.bounds, Some(Bounds { min: 1, max: None }));
                     assert!(param.accepts(&SettingValue::Label {
                         label: "1".to_owned(),
                     }));
@@ -2486,5 +2628,185 @@ mod tests {
                 other => panic!("unexpected control {other:?}"),
             }
         }
+    }
+
+    #[test]
+    fn unknown_future_service_source_fails_closed() {
+        let observed = now();
+        let settings = configured_test_settings(Some("high"), Some(4), None, None, None);
+
+        // Newly added or unrecognized serviceSource under Prefer: include-unknown-enum-members
+        // must fail closed as InsufficientEvidence rather than being skipped as NonMde.
+        for unrecognized in [
+            "microsoftDefenderForEndpointV2",
+            "microsoftDefenderFutureService",
+            "customVendorXdr",
+        ] {
+            let inputs = Inputs {
+                observed_at: observed,
+                alerts: vec![alert(
+                    "alert-future-source",
+                    Some(unrecognized),
+                    Some("high"),
+                    Some("new"),
+                    Some(observed - ChronoDuration::hours(24)),
+                )],
+                alerts_error: None,
+                incidents: None,
+                missing_permissions: Vec::new(),
+            };
+            let (assessment, _) = run_and_verify(&inputs, &settings);
+            assert_eq!(
+                assessment.outcome,
+                Outcome::InsufficientEvidence,
+                "unrecognized serviceSource `{unrecognized}` must fail closed"
+            );
+            assert_eq!(assessment.unclassified_alerts, 1);
+            assert_eq!(assessment.non_mde_alerts_ignored, 0);
+        }
+
+        // All 11 verified Microsoft Learn non-MDE serviceSource members are ignored cleanly.
+        let non_mde_alerts: Vec<SecurityAlert> =
+            super::super::rules::KNOWN_NON_MDE_SERVICE_SOURCES
+                .iter()
+                .enumerate()
+                .map(|(index, source)| {
+                    alert(
+                        &format!("alert-non-mde-{index}"),
+                        Some(source),
+                        Some("high"),
+                        Some("new"),
+                        Some(observed - ChronoDuration::hours(100)),
+                    )
+                })
+                .collect();
+        let non_mde_inputs = Inputs {
+            observed_at: observed,
+            alerts: non_mde_alerts,
+            alerts_error: None,
+            incidents: None,
+            missing_permissions: Vec::new(),
+        };
+        let (non_mde_assessment, _) = run_and_verify(&non_mde_inputs, &settings);
+        assert_eq!(non_mde_assessment.outcome, Outcome::Passed);
+        assert_eq!(non_mde_assessment.non_mde_alerts_ignored, 11);
+        assert_eq!(non_mde_assessment.total_mde_alerts, 0);
+    }
+
+    #[test]
+    fn out_of_scope_corrupt_timestamp_does_not_taint_and_sla_breach_beats_corrupt_timestamp() {
+        let observed = now();
+        let high_only = configured_test_settings(Some("high"), Some(4), None, None, None);
+        let all_severities =
+            configured_test_settings(Some("low"), Some(4), Some(24), Some(72), None);
+
+        let future_info = alert(
+            "alert-info-future",
+            Some(MDE_SERVICE_SOURCE),
+            Some("informational"),
+            Some("new"),
+            Some(observed + ChronoDuration::milliseconds(100)),
+        );
+        let mut unparseable_low = mde_alert("alert-low-bad-ts", "low", "new", 3600, observed);
+        unparseable_low.created_date_time = None;
+        unparseable_low.created_date_time_unparseable = true;
+        let missing_medium = alert(
+            "alert-med-missing-ts",
+            Some(MDE_SERVICE_SOURCE),
+            Some("medium"),
+            Some("inProgress"),
+            None,
+        );
+        let mut resolved_bad = mde_alert("alert-resolved-bad", "high", "resolved", 3600, observed);
+        resolved_bad.created_date_time = None;
+        resolved_bad.created_date_time_unparseable = true;
+
+        // 1. Out-of-scope (< min_severity), informational, and resolved corrupt alerts do NOT taint
+        //    a passing high-severity evaluation.
+        let clean_high_inputs = Inputs {
+            observed_at: observed,
+            alerts: vec![
+                mde_alert("alert-high-ok", "high", "new", 2 * 3600, observed),
+                future_info.clone(),
+                unparseable_low,
+                missing_medium,
+                resolved_bad,
+            ],
+            alerts_error: None,
+            incidents: None,
+            missing_permissions: Vec::new(),
+        };
+        let (high_assessment, _) = run_and_verify(&clean_high_inputs, &high_only);
+        assert_eq!(high_assessment.outcome, Outcome::Passed);
+        assert_eq!(high_assessment.corrupt_timestamp_alerts, 0);
+        assert_eq!(high_assessment.below_threshold_alerts, 3);
+        assert_eq!(high_assessment.resolved_alerts, 1);
+
+        // 2. Replaying the exact same capture with min_severity = low brings the medium & low
+        //    corrupt alerts into scope -> InsufficientEvidence.
+        let (low_assessment, _) = run_and_verify(&clean_high_inputs, &all_severities);
+        assert_eq!(low_assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(low_assessment.corrupt_timestamp_alerts, 2);
+
+        // 3. Confirmed SLA breach beats both an out-of-scope corrupt alert AND an in-scope corrupt
+        //    alert -> Failed.
+        let mut unparseable_high = mde_alert("alert-high-bad-ts", "high", "new", 3600, observed);
+        unparseable_high.created_date_time = None;
+        unparseable_high.created_date_time_unparseable = true;
+        let breach_inputs = Inputs {
+            observed_at: observed,
+            alerts: vec![
+                mde_alert("alert-high-overdue", "high", "new", 48 * 3600, observed),
+                future_info,
+                unparseable_high,
+            ],
+            alerts_error: None,
+            incidents: None,
+            missing_permissions: Vec::new(),
+        };
+        let (breach_assessment, _) = run_and_verify(&breach_inputs, &high_only);
+        assert_eq!(breach_assessment.outcome, Outcome::Failed);
+        assert_eq!(breach_assessment.overdue_triage_alerts, 1);
+        assert_eq!(breach_assessment.corrupt_timestamp_alerts, 1);
+    }
+
+    #[test]
+    fn blank_and_colliding_alert_ids_produce_unique_observation_keys() {
+        let observed = now();
+        let settings = configured_test_settings(Some("high"), Some(4), None, None, None);
+
+        // Control-char-only ID ("\u{0007}") sanitizes to "" (priority 1, index 0 -> alert-unnamed-0),
+        // colliding with literal ID "unnamed-0" (priority 3 -> alert-unnamed-0); plus a second
+        // blank ID and case-insensitive duplicate IDs.
+        let inputs = Inputs {
+            observed_at: observed,
+            alerts: vec![
+                mde_alert("\u{0007}", "high", "new", 3600, observed),
+                mde_alert("   ", "high", "new", 3600, observed),
+                mde_alert("unnamed-0", "high", "new", 3600, observed),
+                mde_alert("unnamed-1", "high", "new", 3600, observed),
+                mde_alert("DUP-ALERT", "high", "new", 20 * 3600, observed),
+                mde_alert("dup-alert", "high", "resolved", 20 * 3600, observed),
+            ],
+            alerts_error: None,
+            incidents: None,
+            missing_permissions: Vec::new(),
+        };
+
+        // deduplicate_alerts keeps both blank IDs and keeps the latest case-insensitive duplicate.
+        let deduped = deduplicate_alerts(&inputs.alerts);
+        assert_eq!(deduped.len(), 5);
+
+        // run_and_verify exercises portable::verify_judged (which enforces unique observation keys).
+        let (assessment, check) = run_and_verify(&inputs, &settings);
+        assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(assessment.unclassified_alerts, 2);
+        assert_eq!(assessment.resolved_alerts, 1);
+        let keys: BTreeSet<&str> = check
+            .observations()
+            .iter()
+            .map(|obs| obs.key.as_str())
+            .collect();
+        assert_eq!(keys.len(), check.observations().len());
     }
 }

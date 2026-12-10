@@ -28,20 +28,20 @@ use super::{
         self, AccessToken, AuthError, CredentialSource, Credentials, DEFENDER_SCOPE, GRAPH_SCOPE,
     },
     client::{
-        API_ORIGIN, DefenderClient, PAGE_SIZE, VULNERABILITIES_EXPORT_PAGE_SIZE, resolve_next_link,
-        retry_after,
+        API_ORIGIN, DefenderClient, PAGE_SIZE, SCAN_HISTORY_PAGE_SIZE,
+        VULNERABILITIES_EXPORT_PAGE_SIZE, resolve_next_link, retry_after,
     },
     deadline, edr_telemetry, incidents_handled, observe, observe_all,
     rules::{
         self, ALL_JUDGES, ALL_RULES, DEFAULT_MAX_DAYS_SINCE_LAST_SEEN, DEFAULT_MAX_DAYS_URL,
-        EXCLUDED_DEVICE_NAMES, EXCLUDED_DEVICE_NAMES_PARAMETER_NAME, Inputs, JUDGE, JudgedInputs,
-        MACHINE_READ_ALL_PERMISSION, MAX_DAYS_SINCE_LAST_SEEN, Machine, MatchedBy, Outcome,
-        PARAMETERS, RULE, Receipt, SECURITY_ALERT_READ_ALL_PERMISSION,
-        SECURITY_INCIDENT_READ_ALL_PERMISSION, Settings, SourceError, Standing,
-        VULNERABILITY_READ_ALL_PERMISSION, assess,
+        DeviceInfoHuntingSummary, EXCLUDED_DEVICE_NAMES, EXCLUDED_DEVICE_NAMES_PARAMETER_NAME,
+        Inputs, JUDGE, JudgedInputs, MACHINE_READ_ALL_PERMISSION, MAX_DAYS_SINCE_LAST_SEEN,
+        Machine, MatchedBy, Outcome, PARAMETERS, RULE, RULE_VERSION, Receipt,
+        SECURITY_ALERT_READ_ALL_PERMISSION, SECURITY_INCIDENT_READ_ALL_PERMISSION, Settings,
+        SourceError, Standing, VULNERABILITY_READ_ALL_PERMISSION, assess,
     },
     test_support::{
-        AAD_NOT_ONBOARDED, AAD_ONBOARDED, AAD_STALE, CLIENT_ID, CLIENT_SECRET,
+        AAD_NOT_ONBOARDED, AAD_ONBOARDED, AAD_STALE, ACCESS_TOKEN_PREFIX, CLIENT_ID, CLIENT_SECRET,
         DEV_INSUFFICIENT_INFO, DEV_NOT_ONBOARDED, DEV_ONBOARDED_AAD, DEV_ONBOARDED_HOST, DEV_PHONE,
         DEV_STALE, DEV_UNMATCHED, DEV_UNSUPPORTED, FakeDefender, MDE_ONBOARDED_AAD,
         MDE_ONBOARDED_HOST, MDE_UNMATCHED_EXTRA, Page, TENANT_ID, TokenBehavior,
@@ -3238,7 +3238,7 @@ async fn graph_and_mde_companion_endpoints_honor_headers_pagination_wire_scrubbi
         }))],
     );
 
-    // 3. Paginated SoftwareVulnerabilitiesByMachine using pageSize=200000 and no $top.
+    // 3. Paginated SoftwareVulnerabilitiesByMachine using pageSize=50000 and no $top.
     let sw_p1 = format!(
         "/api/machines/SoftwareVulnerabilitiesByMachine?pageSize={VULNERABILITIES_EXPORT_PAGE_SIZE}"
     );
@@ -3441,7 +3441,12 @@ async fn graph_token_errors_and_optional_hunting_403_and_preview_404_classify_he
         deadline(),
     )
     .await;
-    assert_eq!(graph_refused.failure, Some(Failure::TokenRefused));
+    assert_eq!(graph_refused.failure, None);
+    assert_eq!(graph_refused.graph_failure, Some(Failure::TokenRefused));
+    assert_eq!(
+        graph_refused.receipt.graph_failure,
+        Some(Failure::TokenRefused)
+    );
     assert_eq!(graph_refused.health.state, HealthState::Revoked);
     assert_eq!(graph_refused.health.reason, None);
     assert_eq!(
@@ -3603,10 +3608,6 @@ async fn graph_token_errors_and_optional_hunting_403_and_preview_404_classify_he
             .missing_permissions,
         vec![VULNERABILITY_READ_ALL_PERMISSION.to_owned()]
     );
-    assert_eq!(
-        SECURITY_INCIDENT_READ_ALL_PERMISSION,
-        "SecurityIncident.Read.All"
-    );
 
     // 7. Expanded incident with missing/null/blank alert serviceSource never fails open as NonMde.
     let now = Utc::now();
@@ -3671,4 +3672,1535 @@ async fn graph_token_errors_and_optional_hunting_403_and_preview_404_classify_he
         inc_receipt.assessment.outcome,
         Outcome::InsufficientEvidence
     );
+}
+
+async fn fixture_client_and_tokens(
+    fake: &FakeDefender,
+    secret_path: PathBuf,
+) -> (DefenderClient, AccessToken, AccessToken) {
+    let client = DefenderClient::new(fake.origin.clone(), fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(1));
+    let credentials = Credentials::ClientSecret {
+        client_id: CLIENT_ID.to_owned(),
+        file: secret_path,
+    };
+    let defender_token = client
+        .token(TENANT_ID, &credentials, deadline())
+        .await
+        .unwrap();
+    let graph_token = client
+        .graph_token(TENANT_ID, &credentials, deadline())
+        .await
+        .unwrap();
+    (client, defender_token, graph_token)
+}
+
+#[tokio::test]
+async fn scan_history_sends_scan_definition_ids_array_and_enforces_contract() {
+    let (_dir, secret) = secret_file();
+    let fake = FakeDefender::start().await;
+    fake.all_onboarded();
+
+    // 1. Live client sends {"ScanDefinitionIds": ["scan-def-001"]} with $top=10000.
+    let history_path = format!(
+        "/api/DeviceAuthenticatedScanDefinitions/GetScanHistoryByScanDefinitionId?$top={SCAN_HISTORY_PAGE_SIZE}"
+    );
+    let collected = observe_all(
+        &secret_config(&fake, secret.clone()),
+        Some(healthy_roster()),
+        &RuleSettings::defaults(),
+        deadline(),
+    )
+    .await;
+    assert_eq!(fake.hits(&history_path), 1);
+    assert_eq!(
+        fake.scan_history_requests(),
+        vec![json!({ "ScanDefinitionIds": ["scan-def-001"] })]
+    );
+    let asset = collected.receipt.asset_discovery.as_ref().unwrap();
+    assert_eq!(asset.inputs.scan_definitions.len(), 1);
+    assert_eq!(asset.inputs.scan_definitions[0].history_error, None);
+    assert_eq!(asset.inputs.scan_definitions[0].history.len(), 1);
+
+    // 2. FakeDefender rejects singular scanDefinitionId, malformed bodies, and bad $top with 400.
+    let bearer = fake
+        .observed_secrets()
+        .into_iter()
+        .find(|secret| secret.starts_with(ACCESS_TOKEN_PREFIX) && !secret.contains("graph-"))
+        .unwrap();
+    let raw_http = reqwest::Client::new();
+    let history_url = fake.origin.join(&history_path).unwrap();
+    for bad_body in [
+        json!({ "scanDefinitionId": "scan-def-001" }),
+        json!({ "scanDefinitionId": "scan-def-001", "ScanDefinitionIds": ["scan-def-001"] }),
+        json!({ "ScanDefinitionIds": "scan-def-001" }),
+        json!({ "ScanDefinitionIds": [] }),
+        json!({ "ScanDefinitionIds": [123] }),
+        json!({ "ScanDefinitionIds": ["   "] }),
+        json!(["scan-def-001"]),
+    ] {
+        let resp = raw_http
+            .post(history_url.clone())
+            .bearer_auth(&bearer)
+            .json(&bad_body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            resp.status(),
+            reqwest::StatusCode::BAD_REQUEST,
+            "expected HTTP 400 for body {bad_body}"
+        );
+    }
+    for bad_query in [
+        "/api/DeviceAuthenticatedScanDefinitions/GetScanHistoryByScanDefinitionId?$top=0",
+        "/api/DeviceAuthenticatedScanDefinitions/GetScanHistoryByScanDefinitionId?$top=10001",
+    ] {
+        let resp = raw_http
+            .post(fake.origin.join(bad_query).unwrap())
+            .bearer_auth(&bearer)
+            .json(&json!({ "ScanDefinitionIds": ["scan-def-001"] }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            resp.status(),
+            reqwest::StatusCode::BAD_REQUEST,
+            "expected HTTP 400 for query {bad_query}"
+        );
+    }
+    let valid_resp = raw_http
+        .post(history_url)
+        .bearer_auth(&bearer)
+        .json(&json!({ "ScanDefinitionIds": ["SCAN-DEF-001"] }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(valid_resp.status(), reqwest::StatusCode::OK);
+    let valid_json: Value = valid_resp.json().await.unwrap();
+    assert_eq!(
+        valid_json["value"][0]["ScanDefinitionIds"],
+        json!("scan-def-001")
+    );
+
+    // 3. Row ID correlation: case-insensitive match across documented keys, skips mismatched IDs,
+    //    accepts omitted/null on single-ID request, and rejects non-string IDs as InvalidResponse.
+    let now = Utc::now();
+    let recent = (now - ChronoDuration::hours(2)).to_rfc3339();
+    let fake = FakeDefender::start().await;
+    fake.set_scan_definitions(
+        vec![json!({
+            "id": "scan-def-001",
+            "scanType": "SNMPv3",
+            "isActive": true,
+            "intervalInHours": 168
+        })],
+        HashMap::new(),
+    );
+    fake.set(
+        &history_path,
+        vec![Page::ok(json!({
+            "value": [
+                {
+                    "ScanDefinitionIds": "SCAN-DEF-001",
+                    "LastScanned": recent,
+                    "ScanStatus": "Completed"
+                },
+                {
+                    "scanDefinitionId": "scan-def-001",
+                    "LastScanned": recent,
+                    "ScanStatus": "Partial Success"
+                },
+                {
+                    "ScanDefinitionIds": "other-def-999",
+                    "LastScanned": recent,
+                    "ScanStatus": "Fail"
+                },
+                {
+                    "LastScanned": recent,
+                    "ScanStatus": "Completed"
+                },
+                {
+                    "ScanDefinitionIds": null,
+                    "LastScanned": recent,
+                    "ScanStatus": "Completed"
+                }
+            ]
+        }))],
+    );
+    let (client, token, _) = fixture_client_and_tokens(&fake, secret.clone()).await;
+    let correlated = client
+        .authenticated_scan_definitions(&token, deadline())
+        .await;
+    assert_eq!(correlated.error, None);
+    assert_eq!(correlated.items[0].history_error, None);
+    assert_eq!(correlated.items[0].history.len(), 4);
+    assert!(
+        correlated.items[0]
+            .history
+            .iter()
+            .all(|entry| entry.scan_status.as_deref() != Some("Fail"))
+    );
+
+    for bad_id in [json!(["scan-def-001"]), json!(42)] {
+        fake.set(
+            &history_path,
+            vec![Page::ok(json!({
+                "value": [{
+                    "ScanDefinitionIds": bad_id,
+                    "LastScanned": recent,
+                    "ScanStatus": "Completed"
+                }]
+            }))],
+        );
+        let invalid = client
+            .authenticated_scan_definitions(&token, deadline())
+            .await;
+        assert_eq!(
+            invalid.items[0].history_error,
+            Some(SourceError::InvalidResponse),
+            "non-string row ID {bad_id} must fail closed"
+        );
+    }
+
+    // 4. Pre-filter page_len pagination: a full 10,000-row page containing only mismatched IDs
+    //    must still advance to $skip=10000 and read matching rows on page 2.
+    let history_skip = format!(
+        "/api/DeviceAuthenticatedScanDefinitions/GetScanHistoryByScanDefinitionId?$top={SCAN_HISTORY_PAGE_SIZE}&$skip={SCAN_HISTORY_PAGE_SIZE}"
+    );
+    let mismatched_page: Vec<Value> = (0..SCAN_HISTORY_PAGE_SIZE)
+        .map(|_| {
+            json!({
+                "ScanDefinitionIds": "other-def",
+                "LastScanned": recent,
+                "ScanStatus": "Completed"
+            })
+        })
+        .collect();
+    let fake = FakeDefender::start().await;
+    fake.set_scan_definitions(
+        vec![json!({
+            "id": "scan-def-001",
+            "scanType": "SNMPv3",
+            "isActive": true,
+            "intervalInHours": 168
+        })],
+        HashMap::new(),
+    );
+    fake.set(
+        &history_path,
+        vec![Page::ok(json!({ "value": mismatched_page }))],
+    );
+    fake.set(
+        &history_skip,
+        vec![Page::ok(json!({
+            "value": [{
+                "ScanDefinitionIds": "scan-def-001",
+                "LastScanned": recent,
+                "ScanStatus": "Completed"
+            }]
+        }))],
+    );
+    let (client, token, _) = fixture_client_and_tokens(&fake, secret.clone()).await;
+    let skipped = client
+        .authenticated_scan_definitions(&token, deadline())
+        .await;
+    assert_eq!(fake.hits(&history_path), 1);
+    assert_eq!(fake.hits(&history_skip), 1);
+    assert_eq!(skipped.error, None);
+    assert_eq!(skipped.items[0].history_error, None);
+    assert_eq!(skipped.items[0].history.len(), 1);
+
+    // 5. @odata.nextLink pagination on scan history.
+    let next_path =
+        "/api/DeviceAuthenticatedScanDefinitions/GetScanHistoryByScanDefinitionId?$skiptoken=p2";
+    let fake = FakeDefender::start().await;
+    fake.set_scan_definitions(
+        vec![json!({
+            "id": "scan-def-001",
+            "scanType": "SNMPv3",
+            "isActive": true,
+            "intervalInHours": 168
+        })],
+        HashMap::new(),
+    );
+    fake.set(
+        &history_path,
+        vec![Page::ok(json!({
+            "value": [{
+                "ScanDefinitionIds": "scan-def-001",
+                "LastScanned": recent,
+                "ScanStatus": "Completed"
+            }],
+            "@odata.nextLink": fake.link(next_path)
+        }))],
+    );
+    fake.set(
+        next_path,
+        vec![Page::ok(json!({
+            "value": [{
+                "ScanDefinitionIds": "scan-def-001",
+                "LastScanned": recent,
+                "ScanStatus": "Completed"
+            }]
+        }))],
+    );
+    let (client, token, _) = fixture_client_and_tokens(&fake, secret).await;
+    let next_linked = client
+        .authenticated_scan_definitions(&token, deadline())
+        .await;
+    assert_eq!(fake.hits(next_path), 1);
+    assert_eq!(next_linked.items[0].history_error, None);
+    assert_eq!(next_linked.items[0].history.len(), 2);
+}
+
+#[tokio::test]
+async fn graph_only_token_failure_preserves_defender_run_failure_null() {
+    let (_dir, secret) = secret_file();
+
+    for (behavior, expected_graph_failure, expected_health, expected_reason) in [
+        (
+            TokenBehavior::ConsentMissing,
+            Failure::ConsentMissing,
+            HealthState::Degraded,
+            Some(CoverageReason::MissingPermission),
+        ),
+        (
+            TokenBehavior::InvalidClient,
+            Failure::TokenRefused,
+            HealthState::Revoked,
+            None,
+        ),
+        (
+            TokenBehavior::TemporarilyUnavailable,
+            Failure::TokenUnavailable,
+            HealthState::Degraded,
+            Some(CoverageReason::SourceUnavailable),
+        ),
+    ] {
+        let fake = FakeDefender::start().await;
+        fake.all_onboarded();
+        fake.set_graph_token_behavior(Some(behavior));
+        let collected = observe_all(
+            &secret_config(&fake, secret.clone()),
+            Some(healthy_roster()),
+            &RuleSettings::with_sensor_coverage(confirmed_no_exclusions_settings()),
+            deadline(),
+        )
+        .await;
+        assert_eq!(collected.failure, None);
+        assert_eq!(collected.graph_failure, Some(expected_graph_failure));
+        assert_eq!(
+            collected.receipt.graph_failure,
+            Some(expected_graph_failure)
+        );
+        assert_eq!(collected.receipt.inputs.machines_error, None);
+        assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+        assert_eq!(collected.health.state, expected_health);
+        assert_eq!(collected.health.reason, expected_reason);
+        assert!(!super::run_complete(
+            &collected,
+            &collected.check_results(WORKSPACE, TENANT_ID)
+        ));
+    }
+
+    // Global Defender token failure sets failure and leaves graph_failure None (Graph not called).
+    let fake = FakeDefender::start().await;
+    fake.set_token_behavior(TokenBehavior::InvalidClient);
+    let defender_refused = observe_all(
+        &secret_config(&fake, secret),
+        Some(healthy_roster()),
+        &RuleSettings::defaults(),
+        deadline(),
+    )
+    .await;
+    assert_eq!(defender_refused.failure, Some(Failure::TokenRefused));
+    assert_eq!(defender_refused.graph_failure, None);
+    assert_eq!(defender_refused.receipt.graph_failure, None);
+    assert_eq!(defender_refused.health.state, HealthState::Revoked);
+    assert_eq!(defender_refused.health.reason, None);
+}
+
+#[tokio::test]
+async fn hunting_query_401_sets_health_revoked_while_403_and_500_stay_verified() {
+    let (_dir, secret) = secret_file();
+    let unauthorized_page = Page::json(
+        StatusCode::UNAUTHORIZED,
+        json!({
+            "error": {
+                "code": "Unauthorized",
+                "message": "The bearer token has expired."
+            }
+        }),
+    );
+
+    // 1. HTTP 401 on first hunting query -> Revoked (reason: None) and auth_error populated.
+    let fake = FakeDefender::start().await;
+    fake.all_onboarded();
+    fake.set(
+        "/v1.0/security/runHuntingQuery",
+        vec![unauthorized_page.clone()],
+    );
+    let run_401 = observe_all(
+        &secret_config(&fake, secret.clone()),
+        Some(healthy_roster()),
+        &RuleSettings::defaults(),
+        deadline(),
+    )
+    .await;
+    assert_eq!(run_401.health.state, HealthState::Revoked);
+    assert_eq!(run_401.health.reason, None);
+    assert_eq!(run_401.receipt.hunting_permission_granted, None);
+
+    let (client, _, graph_token) = fixture_client_and_tokens(&fake, secret.clone()).await;
+    let dev_hunting = client
+        .run_hunting_device_info(&graph_token, 14, deadline())
+        .await;
+    assert_eq!(dev_hunting.auth_error, Some(SourceError::Unauthorized));
+    assert_eq!(dev_hunting.permission_granted, None);
+    let kb_hunting = client.run_hunting_tvm_kb(&graph_token, deadline()).await;
+    assert_eq!(kb_hunting.auth_error, Some(SourceError::Unauthorized));
+    assert_eq!(kb_hunting.permission_granted, None);
+
+    // 2. HTTP 403 on first hunting query and HTTP 401 on second hunting query -> Revoked.
+    let fake = FakeDefender::start().await;
+    fake.all_onboarded();
+    fake.set(
+        "/v1.0/security/runHuntingQuery",
+        vec![
+            Page::status(StatusCode::FORBIDDEN),
+            unauthorized_page.clone(),
+        ],
+    );
+    let second_401 = observe_all(
+        &secret_config(&fake, secret.clone()),
+        Some(healthy_roster()),
+        &RuleSettings::defaults(),
+        deadline(),
+    )
+    .await;
+    assert_eq!(second_401.health.state, HealthState::Revoked);
+    assert_eq!(second_401.health.reason, None);
+
+    // 3. HTTP 403 on alerts_v2 + HTTP 401 on runHuntingQuery -> Revoked overrides MissingPermission.
+    let fake = FakeDefender::start().await;
+    fake.all_onboarded();
+    fake.set(
+        "/v1.0/security/alerts_v2?$filter=serviceSource%20eq%20%27microsoftDefenderForEndpoint%27%20and%20status%20ne%20%27resolved%27",
+        vec![Page::status(StatusCode::FORBIDDEN)],
+    );
+    fake.set(
+        "/v1.0/security/runHuntingQuery",
+        vec![unauthorized_page.clone()],
+    );
+    let mixed = observe_all(
+        &secret_config(&fake, secret.clone()),
+        Some(healthy_roster()),
+        &RuleSettings::defaults(),
+        deadline(),
+    )
+    .await;
+    assert_eq!(mixed.health.state, HealthState::Revoked);
+    assert_eq!(mixed.health.reason, None);
+
+    // 4. HTTP 403, 404, 429, and 500 on optional runHuntingQuery keep health Verified.
+    for (status, expected_granted) in [
+        (StatusCode::FORBIDDEN, Some(false)),
+        (StatusCode::NOT_FOUND, None),
+        (StatusCode::TOO_MANY_REQUESTS, None),
+        (StatusCode::INTERNAL_SERVER_ERROR, None),
+    ] {
+        let fake = FakeDefender::start().await;
+        fake.all_onboarded();
+        fake.set("/v1.0/security/runHuntingQuery", vec![Page::status(status)]);
+        let run = observe_all(
+            &secret_config(&fake, secret.clone()),
+            Some(healthy_roster()),
+            &RuleSettings::defaults(),
+            deadline(),
+        )
+        .await;
+        assert_eq!(run.health.state, HealthState::Verified, "status {status}");
+        assert_eq!(run.health.reason, None, "status {status}");
+        assert_eq!(
+            run.receipt.hunting_permission_granted, expected_granted,
+            "status {status}"
+        );
+    }
+
+    // 5. Graph alerts_v2 and incidents: HTTP 401 -> Revoked, HTTP 500 -> Degraded(SourceUnavailable).
+    for (path, is_alerts) in [
+        (
+            "/v1.0/security/alerts_v2?$filter=serviceSource%20eq%20%27microsoftDefenderForEndpoint%27%20and%20status%20ne%20%27resolved%27",
+            true,
+        ),
+        (
+            "/v1.0/security/incidents?$filter=status%20ne%20%27redirected%27",
+            false,
+        ),
+    ] {
+        let fake = FakeDefender::start().await;
+        fake.all_onboarded();
+        fake.set(path, vec![unauthorized_page.clone()]);
+        let run_unauth = observe_all(
+            &secret_config(&fake, secret.clone()),
+            Some(healthy_roster()),
+            &RuleSettings::defaults(),
+            deadline(),
+        )
+        .await;
+        assert_eq!(run_unauth.health.state, HealthState::Revoked, "{path}");
+        assert_eq!(run_unauth.health.reason, None, "{path}");
+        if is_alerts {
+            assert_eq!(
+                run_unauth
+                    .receipt
+                    .alerts_triaged
+                    .as_ref()
+                    .unwrap()
+                    .inputs
+                    .alerts_error,
+                Some(SourceError::Unauthorized)
+            );
+        } else {
+            assert_eq!(
+                run_unauth
+                    .receipt
+                    .incidents_handled
+                    .as_ref()
+                    .unwrap()
+                    .inputs
+                    .incidents_error,
+                Some(SourceError::Unauthorized)
+            );
+        }
+
+        let fake = FakeDefender::start().await;
+        fake.all_onboarded();
+        fake.set(path, vec![Page::status(StatusCode::INTERNAL_SERVER_ERROR)]);
+        let run_500 = observe_all(
+            &secret_config(&fake, secret.clone()),
+            Some(healthy_roster()),
+            &RuleSettings::defaults(),
+            deadline(),
+        )
+        .await;
+        assert_eq!(run_500.health.state, HealthState::Degraded, "{path}");
+        assert_eq!(
+            run_500.health.reason,
+            Some(CoverageReason::SourceUnavailable),
+            "{path}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn page_two_auth_permission_and_licence_errors_are_preserved_across_all_listings() {
+    let (_dir, secret) = secret_file();
+    let recent = (Utc::now() - ChronoDuration::hours(1)).to_rfc3339();
+    let cases = [
+        (
+            "401_unauthorized",
+            Page::json(
+                StatusCode::UNAUTHORIZED,
+                json!({ "error": { "code": "Unauthorized", "message": "Token expired." } }),
+            ),
+            SourceError::Unauthorized,
+        ),
+        (
+            "401_wrong_audience",
+            Page::json(
+                StatusCode::UNAUTHORIZED,
+                json!({ "error": { "code": "InvalidAudience", "message": "Wrong audience." } }),
+            ),
+            SourceError::WrongAudience,
+        ),
+        (
+            "403_permission_denied",
+            Page::json(
+                StatusCode::FORBIDDEN,
+                json!({ "error": { "code": "Forbidden", "message": "Missing role." } }),
+            ),
+            SourceError::PermissionDenied,
+        ),
+        (
+            "403_out_of_licence",
+            Page::json(
+                StatusCode::FORBIDDEN,
+                json!({ "error": { "code": "Forbidden", "message": "No valid license." } }),
+            ),
+            SourceError::OutOfLicence,
+        ),
+        (
+            "429_rate_limited",
+            Page::status(StatusCode::TOO_MANY_REQUESTS),
+            SourceError::RateLimited,
+        ),
+        (
+            "500_pagination_gap",
+            Page::status(StatusCode::INTERNAL_SERVER_ERROR),
+            SourceError::PaginationGap,
+        ),
+    ];
+
+    for (label, page2_response, expected) in cases {
+        let fake = FakeDefender::start().await;
+        let (client, defender_token, graph_token) =
+            fixture_client_and_tokens(&fake, secret.clone()).await;
+
+        // 1. machines
+        let m_p2 = "/api/machines?$skiptoken=m-p2";
+        fake.set(
+            &format!("/api/machines?$top={PAGE_SIZE}"),
+            vec![Page::ok(machines_page(
+                vec![defender_onboarded_aad()],
+                Some(fake.link(m_p2)),
+            ))],
+        );
+        fake.set(m_p2, vec![page2_response.clone()]);
+        assert_eq!(
+            client.machines(&defender_token, deadline()).await.error,
+            Some(expected),
+            "machines {label}"
+        );
+
+        // 2. alerts_v2
+        let a_p1 = "/v1.0/security/alerts_v2?$filter=serviceSource%20eq%20%27microsoftDefenderForEndpoint%27%20and%20status%20ne%20%27resolved%27";
+        let a_p2 = "/v1.0/security/alerts_v2?$skiptoken=a-p2";
+        fake.set(
+            a_p1,
+            vec![Page::ok(json!({
+                "value": [{
+                    "id": "alert-p1",
+                    "serviceSource": "microsoftDefenderForEndpoint",
+                    "severity": "high",
+                    "status": "new",
+                    "createdDateTime": recent
+                }],
+                "@odata.nextLink": fake.link(a_p2)
+            }))],
+        );
+        fake.set(a_p2, vec![page2_response.clone()]);
+        assert_eq!(
+            client.alerts_v2(&graph_token, deadline()).await.error,
+            Some(expected),
+            "alerts_v2 {label}"
+        );
+
+        // 3. incidents
+        let i_p1 = "/v1.0/security/incidents?$filter=status%20ne%20%27redirected%27";
+        let i_p2 = "/v1.0/security/incidents?$skiptoken=i-p2";
+        fake.set(
+            i_p1,
+            vec![Page::ok(json!({
+                "value": [{
+                    "id": "inc-p1",
+                    "severity": "high",
+                    "status": "active",
+                    "createdDateTime": recent
+                }],
+                "@odata.nextLink": fake.link(i_p2)
+            }))],
+        );
+        fake.set(i_p2, vec![page2_response.clone()]);
+        assert_eq!(
+            client
+                .incidents(&graph_token, false, deadline())
+                .await
+                .error,
+            Some(expected),
+            "incidents {label}"
+        );
+
+        // 4. authenticated_scan_definitions
+        let d_p2 = "/api/DeviceAuthenticatedScanDefinitions?$skiptoken=d-p2";
+        fake.set(
+            "/api/DeviceAuthenticatedScanDefinitions",
+            vec![Page::ok(json!({
+                "value": [{
+                    "id": "scan-def-001",
+                    "isActive": true,
+                    "intervalInHours": 168
+                }],
+                "@odata.nextLink": fake.link(d_p2)
+            }))],
+        );
+        fake.set(d_p2, vec![page2_response.clone()]);
+        assert_eq!(
+            client
+                .authenticated_scan_definitions(&defender_token, deadline())
+                .await
+                .error,
+            Some(expected),
+            "scan_definitions {label}"
+        );
+
+        // 5. scan_history_by_definition
+        let h_base = "/api/DeviceAuthenticatedScanDefinitions/GetScanHistoryByScanDefinitionId";
+        let h_p1 = format!("{h_base}?$top={SCAN_HISTORY_PAGE_SIZE}");
+        let h_p2 = format!("{h_base}?$skiptoken=h-p2");
+        fake.remove("/api/DeviceAuthenticatedScanDefinitions");
+        fake.set(
+            &h_p1,
+            vec![Page::ok(json!({
+                "value": [{
+                    "ScanDefinitionIds": "scan-def-001",
+                    "LastScanned": recent,
+                    "ScanStatus": "Completed"
+                }],
+                "@odata.nextLink": fake.link(&h_p2)
+            }))],
+        );
+        fake.set(&h_p2, vec![page2_response.clone()]);
+        let defs = client
+            .authenticated_scan_definitions(&defender_token, deadline())
+            .await;
+        assert_eq!(defs.error, None, "scan_history parent {label}");
+        assert_eq!(
+            defs.items[0].history_error,
+            Some(expected),
+            "scan_history {label}"
+        );
+
+        // 6. software_vulnerabilities_by_machine
+        let sw_p1 = format!(
+            "/api/machines/SoftwareVulnerabilitiesByMachine?pageSize={VULNERABILITIES_EXPORT_PAGE_SIZE}"
+        );
+        let sw_p2 = "/api/machines/SoftwareVulnerabilitiesByMachine?$skiptoken=sw-p2";
+        fake.set(
+            &sw_p1,
+            vec![Page::ok(json!({
+                "value": [{
+                    "DeviceId": MDE_ONBOARDED_AAD,
+                    "LastSeenTimestamp": "2026-12-06 10:00:00.0000000"
+                }],
+                "@odata.nextLink": fake.link(sw_p2)
+            }))],
+        );
+        fake.set(sw_p2, vec![page2_response]);
+        assert_eq!(
+            client
+                .software_vulnerabilities_by_machine(&defender_token, deadline())
+                .await
+                .error,
+            Some(expected),
+            "software_vulnerabilities {label}"
+        );
+    }
+
+    // End-to-end observe_all: page-2 HTTP 401 on alerts_v2 records Revoked (not PaginationGap).
+    let fake = FakeDefender::start().await;
+    fake.all_onboarded();
+    let alerts_p1 = "/v1.0/security/alerts_v2?$filter=serviceSource%20eq%20%27microsoftDefenderForEndpoint%27%20and%20status%20ne%20%27resolved%27";
+    let alerts_p2 = "/v1.0/security/alerts_v2?$skiptoken=revoked-p2";
+    fake.set(
+        alerts_p1,
+        vec![Page::ok(json!({
+            "value": [{
+                "id": "alert-ok-p1",
+                "serviceSource": "microsoftDefenderForEndpoint",
+                "severity": "high",
+                "status": "new",
+                "createdDateTime": recent
+            }],
+            "@odata.nextLink": fake.link(alerts_p2)
+        }))],
+    );
+    fake.set(
+        alerts_p2,
+        vec![Page::json(
+            StatusCode::UNAUTHORIZED,
+            json!({ "error": { "code": "Unauthorized", "message": "Token revoked." } }),
+        )],
+    );
+    let collected = observe_all(
+        &secret_config(&fake, secret),
+        Some(healthy_roster()),
+        &RuleSettings::defaults(),
+        deadline(),
+    )
+    .await;
+    assert_eq!(
+        collected
+            .receipt
+            .alerts_triaged
+            .as_ref()
+            .unwrap()
+            .inputs
+            .alerts_error,
+        Some(SourceError::Unauthorized)
+    );
+    assert_eq!(collected.health.state, HealthState::Revoked);
+    assert_eq!(collected.health.reason, None);
+}
+
+#[tokio::test]
+async fn software_vulnerabilities_export_uses_50k_page_size_and_enforces_page_bounds() {
+    assert_eq!(VULNERABILITIES_EXPORT_PAGE_SIZE, 50_000);
+    let (_dir, secret) = secret_file();
+    let sw_p1 = format!(
+        "/api/machines/SoftwareVulnerabilitiesByMachine?pageSize={VULNERABILITIES_EXPORT_PAGE_SIZE}"
+    );
+    let sw_p2 = "/api/machines/SoftwareVulnerabilitiesByMachine?$skiptoken=sw-p2";
+    let sw_p3 = "/api/machines/SoftwareVulnerabilitiesByMachine?$skiptoken=sw-p3";
+
+    // 1. Sends pageSize=50000 without $top and ignores extra unknown columns during deserialization.
+    let fake = FakeDefender::start().await;
+    fake.set(
+        &sw_p1,
+        vec![Page::ok(json!({
+            "value": [{
+                "id": "sv-extra",
+                "DeviceId": MDE_ONBOARDED_AAD,
+                "FirstSeenTimestamp": "2026-12-01 08:00:00.0000000",
+                "LastSeenTimestamp": "2026-12-07 09:15:30.1234560",
+                "softwareVendor": "contoso",
+                "softwareName": "agent",
+                "cvssScore": 9.8,
+                "unusedNested": { "a": [1, 2, 3] }
+            }]
+        }))],
+    );
+    let (client, token, _) = fixture_client_and_tokens(&fake, secret.clone()).await;
+    let res = client
+        .software_vulnerabilities_by_machine(&token, deadline())
+        .await;
+    assert_eq!(fake.hits(&sw_p1), 1);
+    assert_eq!(
+        fake.hits("/api/machines/SoftwareVulnerabilitiesByMachine?pageSize=200000"),
+        0
+    );
+    assert_eq!(res.error, None);
+    let summary = res.summary.unwrap();
+    assert_eq!(summary.pages_read, 1);
+    assert_eq!(summary.record_count, 1);
+    assert_eq!(summary.distinct_device_count, 1);
+
+    // 2. Oversized page 1 (> max_page_bytes via Content-Length) fails closed as Unavailable.
+    let capped_p1 = DefenderClient::new(fake.origin.clone(), fake.origin.clone())
+        .unwrap()
+        .with_vulnerabilities_export_limits(64, 10);
+    let over_p1 = capped_p1
+        .software_vulnerabilities_by_machine(&token, deadline())
+        .await;
+    assert_eq!(over_p1.error, Some(SourceError::Unavailable));
+    assert_eq!(over_p1.summary, None);
+
+    // 3. Oversized page 2 (> max_page_bytes) fails closed as PaginationGap with page-1 summary.
+    let fake = FakeDefender::start().await;
+    fake.set(
+        &sw_p1,
+        vec![Page::ok(json!({
+            "value": [{"DeviceId": "d1"}],
+            "@odata.nextLink": fake.link(sw_p2)
+        }))],
+    );
+    fake.set(
+        sw_p2,
+        vec![Page::ok(json!({
+            "value": [{
+                "DeviceId": "d2",
+                "padding": "x".repeat(512)
+            }]
+        }))],
+    );
+    let (_, token, _) = fixture_client_and_tokens(&fake, secret.clone()).await;
+    let capped_p2 = DefenderClient::new(fake.origin.clone(), fake.origin.clone())
+        .unwrap()
+        .with_vulnerabilities_export_limits(256, 10);
+    let over_p2 = capped_p2
+        .software_vulnerabilities_by_machine(&token, deadline())
+        .await;
+    assert_eq!(over_p2.error, Some(SourceError::PaginationGap));
+    assert_eq!(over_p2.summary.as_ref().unwrap().pages_read, 1);
+
+    // 4. Chunked response (no Content-Length) exceeding max_page_bytes aborts streaming cleanly.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server_handle = std::thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            let mut req_buf = [0u8; 1024];
+            let _ = io::Read::read(&mut stream, &mut req_buf);
+            let head = concat!(
+                "HTTP/1.1 200 OK\r\n",
+                "Content-Type: application/json\r\n",
+                "Transfer-Encoding: chunked\r\n",
+                "Connection: close\r\n\r\n",
+            );
+            let _ = io::Write::write_all(&mut stream, head.as_bytes());
+            let chunk = vec![b' '; 256];
+            let chunk_head = format!("{:x}\r\n", chunk.len());
+            let _ = io::Write::write_all(&mut stream, chunk_head.as_bytes());
+            let _ = io::Write::write_all(&mut stream, &chunk);
+            let _ = io::Write::write_all(&mut stream, b"\r\n0\r\n\r\n");
+            let _ = io::Write::flush(&mut stream);
+        }
+    });
+    let chunked_origin = Url::parse(&format!("http://{addr}")).unwrap();
+    let chunked_client = DefenderClient::new(chunked_origin.clone(), chunked_origin)
+        .unwrap()
+        .with_vulnerabilities_export_limits(128, 10);
+    let chunked_token = AccessToken::new("chunked-test-token").unwrap();
+    let chunked_res = chunked_client
+        .software_vulnerabilities_by_machine(&chunked_token, deadline())
+        .await;
+    server_handle.join().unwrap();
+    assert_eq!(chunked_res.error, Some(SourceError::Unavailable));
+    assert_eq!(chunked_res.summary, None);
+
+    // 5. Max-pages cap: @odata.nextLink on page == max_pages stops without requesting page 3.
+    let fake = FakeDefender::start().await;
+    fake.set(
+        &sw_p1,
+        vec![Page::ok(json!({
+            "value": [{"DeviceId": "d1"}],
+            "@odata.nextLink": fake.link(sw_p2)
+        }))],
+    );
+    fake.set(
+        sw_p2,
+        vec![Page::ok(json!({
+            "value": [{"DeviceId": "d2"}],
+            "@odata.nextLink": fake.link(sw_p3)
+        }))],
+    );
+    fake.set(
+        sw_p3,
+        vec![Page::ok(json!({ "value": [{"DeviceId": "d3"}] }))],
+    );
+    let (_, token, _) = fixture_client_and_tokens(&fake, secret).await;
+    let capped_pages = DefenderClient::new(fake.origin.clone(), fake.origin.clone())
+        .unwrap()
+        .with_vulnerabilities_export_limits(64 * 1024, 2);
+    let truncated = capped_pages
+        .software_vulnerabilities_by_machine(&token, deadline())
+        .await;
+    assert_eq!(truncated.error, Some(SourceError::PaginationGap));
+    assert_eq!(truncated.summary.as_ref().unwrap().pages_read, 2);
+    assert_eq!(fake.hits(sw_p3), 0);
+
+    // Exactly max_pages with no further @odata.nextLink succeeds cleanly.
+    fake.set(
+        sw_p2,
+        vec![Page::ok(json!({ "value": [{"DeviceId": "d2"}] }))],
+    );
+    let exact = capped_pages
+        .software_vulnerabilities_by_machine(&token, deadline())
+        .await;
+    assert_eq!(exact.error, None);
+    assert_eq!(exact.summary.as_ref().unwrap().pages_read, 2);
+}
+
+#[tokio::test]
+async fn software_vulnerabilities_parses_microsoft_space_separated_timestamps() {
+    let (_dir, secret) = secret_file();
+    let fake = FakeDefender::start().await;
+
+    // 1. Default FakeDefender fixture uses DeviceId + FirstSeenTimestamp + LastSeenTimestamp
+    //    in space-separated UTC format and populates latest_seen_at cleanly.
+    let (client, token, _) = fixture_client_and_tokens(&fake, secret).await;
+    let default_res = client
+        .software_vulnerabilities_by_machine(&token, deadline())
+        .await;
+    assert_eq!(default_res.error, None);
+    let default_summary = default_res.summary.unwrap();
+    assert_eq!(default_summary.distinct_device_count, 1);
+    assert!(default_summary.latest_seen_at.is_some());
+
+    // 2. Microsoft Learn exact 7-fractional-digit space-separated UTC timestamp on a row carrying
+    //    both FirstSeenTimestamp and LastSeenTimestamp (no serde duplicate-field failure).
+    fake.set_software_vulnerabilities(vec![json!({
+        "DeviceId": "dev-exact",
+        "FirstSeenTimestamp": "2020-11-01 08:00:00.0000000",
+        "LastSeenTimestamp": "2020-11-03 10:13:34.8476880"
+    })]);
+    let exact = client
+        .software_vulnerabilities_by_machine(&token, deadline())
+        .await;
+    assert_eq!(exact.error, None);
+    assert_eq!(
+        exact.summary.unwrap().latest_seen_at,
+        Some(
+            Utc.with_ymd_and_hms(2020, 11, 3, 10, 13, 34).unwrap()
+                + ChronoDuration::nanoseconds(847_688_000)
+        )
+    );
+
+    // 3. Mix of PascalCase, camelCase, whole-second space-separated UTC, and RFC 3339 fallbacks.
+    fake.set_software_vulnerabilities(vec![
+        json!({
+            "DeviceId": "dev-a",
+            "FirstSeenTimestamp": "2020-11-01 08:00:00.0000000",
+            "LastSeenTimestamp": "2020-11-03 10:13:34.8476880"
+        }),
+        json!({
+            "deviceId": "dev-b",
+            "firstSeenTimestamp": "2020-11-02 09:00:00",
+            "lastSeenTimestamp": "2020-11-04 12:30:45"
+        }),
+        json!({
+            "MachineId": "dev-a",
+            "lastSeen": "2020-10-15T00:00:00Z"
+        }),
+    ]);
+    let mixed = client
+        .software_vulnerabilities_by_machine(&token, deadline())
+        .await;
+    assert_eq!(mixed.error, None);
+    let summary = mixed.summary.unwrap();
+    assert_eq!(summary.record_count, 3);
+    assert_eq!(summary.distinct_device_count, 2);
+    assert_eq!(
+        summary.latest_seen_at,
+        Some(Utc.with_ymd_and_hms(2020, 11, 4, 12, 30, 45).unwrap())
+    );
+}
+
+#[tokio::test]
+async fn scan_history_403_populates_asset_missing_permissions() {
+    let (_dir, secret) = secret_file();
+    let history_path = format!(
+        "/api/DeviceAuthenticatedScanDefinitions/GetScanHistoryByScanDefinitionId?$top={SCAN_HISTORY_PAGE_SIZE}"
+    );
+
+    // 1. Scan-history 403 and 401 WrongAudience populate asset_missing_permissions when
+    //    require_authenticated_network_scans is true or unset.
+    for (page, expected_err) in [
+        (
+            Page::status(StatusCode::FORBIDDEN),
+            SourceError::PermissionDenied,
+        ),
+        (
+            Page::json(
+                StatusCode::UNAUTHORIZED,
+                json!({ "error": { "code": "InvalidAudience", "message": "Invalid audience." } }),
+            ),
+            SourceError::WrongAudience,
+        ),
+    ] {
+        for require_setting in [None, Some("true")] {
+            let fake = FakeDefender::start().await;
+            fake.all_onboarded();
+            fake.set(&history_path, vec![page.clone()]);
+            let mut settings = RuleSettings::defaults();
+            if let Some(label) = require_setting {
+                settings.asset_discovery =
+                    TestSettings::defaults(asset_discovery::PARAMETERS.parameters).with(
+                        asset_discovery::REQUIRE_AUTHENTICATED_NETWORK_SCANS.key,
+                        SettingValue::Label {
+                            label: label.to_owned(),
+                        },
+                    );
+            }
+            let collected = observe_all(
+                &secret_config(&fake, secret.clone()),
+                Some(healthy_roster()),
+                &settings,
+                deadline(),
+            )
+            .await;
+            let asset = collected.receipt.asset_discovery.as_ref().unwrap();
+            assert_eq!(
+                asset.inputs.scan_definitions[0].history_error,
+                Some(expected_err)
+            );
+            assert_eq!(
+                asset.inputs.missing_permissions,
+                vec![MACHINE_READ_ALL_PERMISSION.to_owned()],
+                "require={require_setting:?} err={expected_err:?}"
+            );
+            assert_eq!(collected.health.state, HealthState::Degraded);
+            assert_eq!(
+                collected.health.reason,
+                Some(CoverageReason::MissingPermission)
+            );
+            let asset_check = collected
+                .check_results(WORKSPACE, TENANT_ID)
+                .into_iter()
+                .find(|check| check.collection().rule.id == asset_discovery::RULE.id)
+                .unwrap();
+            assert!(
+                asset_check
+                    .observations()
+                    .iter()
+                    .any(|obs| obs.key == format!("permission-{MACHINE_READ_ALL_PERMISSION}"))
+            );
+        }
+    }
+
+    // 2. When require_authenticated_network_scans is false, scan-history 403 does not populate
+    //    asset_missing_permissions or degrade health.
+    let fake = FakeDefender::start().await;
+    fake.all_onboarded();
+    fake.set(&history_path, vec![Page::status(StatusCode::FORBIDDEN)]);
+    let mut opt_out = RuleSettings::defaults();
+    opt_out.asset_discovery = TestSettings::defaults(asset_discovery::PARAMETERS.parameters).with(
+        asset_discovery::REQUIRE_AUTHENTICATED_NETWORK_SCANS.key,
+        SettingValue::Label {
+            label: "false".to_owned(),
+        },
+    );
+    let collected = observe_all(
+        &secret_config(&fake, secret),
+        Some(healthy_roster()),
+        &opt_out,
+        deadline(),
+    )
+    .await;
+    let asset = collected.receipt.asset_discovery.as_ref().unwrap();
+    assert!(asset.inputs.missing_permissions.is_empty());
+    assert_eq!(collected.health.state, HealthState::Verified);
+}
+
+#[tokio::test]
+async fn expanded_alerts_next_link_sets_alerts_truncated() {
+    let (_dir, secret) = secret_file();
+    let recent = (Utc::now() - ChronoDuration::hours(1)).to_rfc3339();
+    let fake = FakeDefender::start().await;
+    let expanded_path =
+        "/v1.0/security/incidents?$filter=status%20ne%20%27redirected%27&$expand=alerts";
+    let unexpanded_path = "/v1.0/security/incidents?$filter=status%20ne%20%27redirected%27";
+    let payload = json!({
+        "value": [
+            {
+                "id": "inc-truncated",
+                "severity": "high",
+                "status": "active",
+                "createdDateTime": recent,
+                "alerts": [{ "serviceSource": "microsoftDefenderForOffice365" }],
+                "alerts@odata.nextLink": "https://graph.microsoft.com/v1.0/security/incidents/inc-truncated/alerts?$skiptoken=2"
+            },
+            {
+                "id": "inc-null-next",
+                "severity": "high",
+                "status": "active",
+                "createdDateTime": recent,
+                "alerts": [{ "serviceSource": "microsoftDefenderForEndpoint" }],
+                "alerts@odata.nextLink": null
+            },
+            {
+                "id": "inc-complete",
+                "severity": "high",
+                "status": "active",
+                "createdDateTime": recent,
+                "alerts": [{ "serviceSource": "microsoftDefenderForEndpoint" }]
+            }
+        ]
+    });
+    fake.set(expanded_path, vec![Page::ok(payload.clone())]);
+    fake.set(unexpanded_path, vec![Page::ok(payload)]);
+
+    let (client, _, graph_token) = fixture_client_and_tokens(&fake, secret).await;
+    let expanded = client.incidents(&graph_token, true, deadline()).await;
+    assert_eq!(expanded.error, None);
+    assert_eq!(expanded.items.len(), 3);
+    assert!(expanded.items[0].alerts_truncated);
+    assert!(!expanded.items[1].alerts_truncated);
+    assert!(!expanded.items[2].alerts_truncated);
+
+    let unexpanded = client.incidents(&graph_token, false, deadline()).await;
+    assert_eq!(unexpanded.error, None);
+    assert!(unexpanded.items.iter().all(|item| !item.alerts_truncated));
+}
+
+#[tokio::test]
+async fn control_char_only_id_is_rejected_by_wire_parser() {
+    let (_dir, secret) = secret_file();
+    let recent = (Utc::now() - ChronoDuration::hours(1)).to_rfc3339();
+    let fake = FakeDefender::start().await;
+    let (client, defender_token, graph_token) = fixture_client_and_tokens(&fake, secret).await;
+
+    // 1. machines: control-char-only ID rejected on page 1 as InvalidResponse and page 2 as PaginationGap.
+    let machines_p1 = format!("/api/machines?$top={PAGE_SIZE}");
+    fake.set(
+        &machines_p1,
+        vec![Page::ok(machines_page(
+            vec![machine(
+                "\u{0007}\u{0000}",
+                Some("ctrl.corp.example"),
+                None,
+                "Windows11",
+                "Onboarded",
+                "Active",
+                Some(1),
+            )],
+            None,
+        ))],
+    );
+    let m1 = client.machines(&defender_token, deadline()).await;
+    assert_eq!(m1.error, Some(SourceError::InvalidResponse));
+    assert!(m1.items.is_empty());
+
+    let machines_p2 = "/api/machines?$skiptoken=ctrl-p2";
+    fake.set(
+        &machines_p1,
+        vec![Page::ok(machines_page(
+            vec![machine(
+                " \u{0007}mde-clean\u{0000} ",
+                Some("ok.corp.example"),
+                None,
+                "Windows11",
+                "Onboarded",
+                "Active",
+                Some(1),
+            )],
+            Some(fake.link(machines_p2)),
+        ))],
+    );
+    fake.set(
+        machines_p2,
+        vec![Page::ok(machines_page(
+            vec![machine(
+                "\u{001f}",
+                Some("bad.corp.example"),
+                None,
+                "Windows11",
+                "Onboarded",
+                "Active",
+                Some(1),
+            )],
+            None,
+        ))],
+    );
+    let m2 = client.machines(&defender_token, deadline()).await;
+    assert_eq!(m2.error, Some(SourceError::PaginationGap));
+    assert_eq!(m2.items.len(), 1);
+    assert_eq!(m2.items[0].id, "mde-clean");
+
+    // 2. alerts_v2, incidents, authenticated_scan_definitions, and recent_vulnerabilities reject control-char-only IDs.
+    fake.set(
+        "/v1.0/security/alerts_v2?$filter=serviceSource%20eq%20%27microsoftDefenderForEndpoint%27%20and%20status%20ne%20%27resolved%27",
+        vec![Page::ok(json!({
+            "value": [{
+                "id": "\u{0007}",
+                "serviceSource": "microsoftDefenderForEndpoint",
+                "severity": "high",
+                "status": "new",
+                "createdDateTime": recent
+            }]
+        }))],
+    );
+    assert_eq!(
+        client.alerts_v2(&graph_token, deadline()).await.error,
+        Some(SourceError::InvalidResponse)
+    );
+
+    fake.set(
+        "/v1.0/security/incidents?$filter=status%20ne%20%27redirected%27",
+        vec![Page::ok(json!({
+            "value": [{
+                "id": "\u{0000}\u{001b}",
+                "severity": "high",
+                "status": "active",
+                "createdDateTime": recent
+            }]
+        }))],
+    );
+    assert_eq!(
+        client
+            .incidents(&graph_token, false, deadline())
+            .await
+            .error,
+        Some(SourceError::InvalidResponse)
+    );
+
+    fake.set(
+        "/api/DeviceAuthenticatedScanDefinitions",
+        vec![Page::ok(json!({
+            "value": [{ "id": "\u{0007}", "isActive": true, "intervalInHours": 168 }]
+        }))],
+    );
+    assert_eq!(
+        client
+            .authenticated_scan_definitions(&defender_token, deadline())
+            .await
+            .error,
+        Some(SourceError::InvalidResponse)
+    );
+
+    fake.set_vulnerabilities(vec![json!({
+        "id": "\u{0007}",
+        "updatedOn": recent
+    })]);
+    let cutoff = Utc::now() - ChronoDuration::days(7);
+    assert_eq!(
+        client
+            .recent_vulnerabilities(&defender_token, cutoff, deadline())
+            .await
+            .error,
+        Some(SourceError::InvalidResponse)
+    );
+}
+
+#[tokio::test]
+async fn hunting_device_info_kql_scopes_unmanaged_count_and_maxif_timestamp() {
+    let (_dir, secret) = secret_file();
+    let fake = FakeDefender::start().await;
+    fake.set_hunting_enabled(true);
+    let expected_ts = Utc.with_ymd_and_hms(2026, 12, 6, 10, 0, 0).unwrap();
+    fake.set(
+        "/v1.0/security/runHuntingQuery",
+        vec![
+            Page::ok(json!({
+                "results": [{
+                    "totalDevices": 5,
+                    "unmanagedDevices": 2,
+                    "newestTimestamp": expected_ts.to_rfc3339()
+                }]
+            })),
+            Page::ok(json!({
+                "results": [{
+                    "totalDevices": 3,
+                    "unmanagedDevices": 0,
+                    "newestTimestamp": null
+                }]
+            })),
+        ],
+    );
+    let (client, _, graph_token) = fixture_client_and_tokens(&fake, secret).await;
+
+    let first = client
+        .run_hunting_device_info(&graph_token, 14, deadline())
+        .await;
+    assert_eq!(first.permission_granted, Some(true));
+    assert_eq!(first.auth_error, None);
+    assert_eq!(
+        first.value,
+        Some(DeviceInfoHuntingSummary {
+            total_devices: 5,
+            unmanaged_devices: 2,
+            newest_timestamp: Some(expected_ts),
+        })
+    );
+
+    let queries = fake.hunting_queries();
+    assert_eq!(queries.len(), 1);
+    let kql = &queries[0];
+    assert!(kql.contains("DeviceInfo | where Timestamp >= ago(14d)"));
+    assert!(kql.contains(
+        "unmanagedDevices=dcountif(DeviceId, OnboardingStatus in ('Can be onboarded', 'Unsupported', 'Insufficient info'))"
+    ));
+    assert!(kql.contains(
+        "newestTimestamp=maxif(Timestamp, OnboardingStatus in ('Can be onboarded', 'Unsupported', 'Insufficient info'))"
+    ));
+    assert!(!kql.contains("OnboardingStatus != 'Onboarded'"));
+    assert!(!kql.contains("max(Timestamp)"));
+
+    let empty_unmanaged = client
+        .run_hunting_device_info(&graph_token, 14, deadline())
+        .await;
+    assert_eq!(empty_unmanaged.permission_granted, Some(true));
+    assert_eq!(empty_unmanaged.auth_error, None);
+    assert_eq!(
+        empty_unmanaged.value,
+        Some(DeviceInfoHuntingSummary {
+            total_devices: 3,
+            unmanaged_devices: 0,
+            newest_timestamp: None,
+        })
+    );
+}
+
+#[tokio::test]
+async fn graph_incidents_403_degrades_health_and_records_missing_permission() {
+    let (_dir, secret) = secret_file();
+
+    for (expand_label, incidents_path) in [
+        (
+            None,
+            "/v1.0/security/incidents?$filter=status%20ne%20%27redirected%27",
+        ),
+        (
+            Some("true"),
+            "/v1.0/security/incidents?$filter=status%20ne%20%27redirected%27&$expand=alerts",
+        ),
+    ] {
+        let fake = FakeDefender::start().await;
+        fake.all_onboarded();
+        fake.set(
+            incidents_path,
+            vec![Page::json(
+                StatusCode::FORBIDDEN,
+                json!({
+                    "error": {
+                        "code": "Forbidden",
+                        "message": "Missing SecurityIncident.Read.All application permission."
+                    }
+                }),
+            )],
+        );
+        let mut settings = RuleSettings::defaults();
+        if let Some(label) = expand_label {
+            settings.incidents_handled =
+                TestSettings::defaults(incidents_handled::PARAMETERS.parameters).with(
+                    incidents_handled::MDE_ONLY_INCIDENTS.key,
+                    SettingValue::Label {
+                        label: label.to_owned(),
+                    },
+                );
+        }
+        let collected = observe_all(
+            &secret_config(&fake, secret.clone()),
+            Some(healthy_roster()),
+            &settings,
+            deadline(),
+        )
+        .await;
+
+        assert_eq!(collected.failure, None);
+        assert_eq!(collected.graph_failure, None);
+        assert_eq!(collected.health.state, HealthState::Degraded);
+        assert_eq!(
+            collected.health.reason,
+            Some(CoverageReason::MissingPermission)
+        );
+        let inc = collected.receipt.incidents_handled.as_ref().unwrap();
+        assert_eq!(
+            inc.inputs.incidents_error,
+            Some(SourceError::PermissionDenied)
+        );
+        assert_eq!(
+            inc.inputs.missing_permissions,
+            vec![SECURITY_INCIDENT_READ_ALL_PERMISSION.to_owned()]
+        );
+        assert_eq!(inc.assessment.outcome, Outcome::InsufficientEvidence);
+        assert!(
+            collected
+                .receipt
+                .alerts_triaged
+                .as_ref()
+                .unwrap()
+                .inputs
+                .missing_permissions
+                .is_empty()
+        );
+
+        let inc_check = collected
+            .check_results(WORKSPACE, TENANT_ID)
+            .into_iter()
+            .find(|check| check.collection().rule.id == incidents_handled::RULE.id)
+            .unwrap();
+        assert!(
+            inc_check
+                .observations()
+                .iter()
+                .any(|obs| obs.key == format!("permission-{SECURITY_INCIDENT_READ_ALL_PERMISSION}"))
+        );
+        let bundle = portable::export(WORKSPACE, &inc_check).unwrap();
+        let bytes = serde_json::to_vec(&bundle).unwrap();
+        let expected = digest(&bytes);
+        let verified =
+            portable::verify_judged(bytes.as_slice(), &expected, ALL_RULES, &ALL_JUDGES).unwrap();
+        assert_eq!(verified.outcome, ContractOutcome::InsufficientEvidence);
+    }
+}
+
+#[test]
+fn legacy_single_rule_receipt_json_deserializes_and_replays_without_new_fields() {
+    let legacy_json = json!({
+        "ruleVersion": RULE_VERSION,
+        "settings": {
+            "maxDaysSinceLastSeen": 7,
+            "excludedDeviceNames": []
+        },
+        "inputs": {
+            "observedAt": "2026-12-07T12:00:00Z",
+            "roster": {
+                "provider": "rippling",
+                "roster": {
+                    "asOf": "2026-12-07T11:55:00Z",
+                    "complete": true,
+                    "devices": [{
+                        "id": "dev-legacy-1",
+                        "serialNumber": "SN-LEGACY-01",
+                        "hostname": "legacy-mac.corp.example",
+                        "entraDeviceId": null,
+                        "platform": "macos",
+                        "sourcePlatform": "Macos"
+                    }]
+                }
+            },
+            "machines": [{
+                "id": "mde-legacy-1",
+                "computerDnsName": "legacy-mac.corp.example",
+                "aadDeviceId": null,
+                "osPlatform": "macOS",
+                "version": "15.1",
+                "onboardingStatus": "Onboarded",
+                "healthStatus": "Active",
+                "lastSeen": "2026-12-07T11:00:00Z"
+            }],
+            "machinesError": null,
+            "missingPermissions": []
+        },
+        "assessment": {
+            "outcome": "passed",
+            "coverage": "complete",
+            "coverageReasons": [],
+            "missingParameters": [],
+            "rosterSource": "Rippling",
+            "rosterAsOf": "2026-12-07T11:55:00Z",
+            "inScope": 1,
+            "onboarded": 1,
+            "notOnboarded": 0,
+            "stale": 0,
+            "unmatched": 0,
+            "undecided": 0,
+            "excluded": 0,
+            "computers": [{
+                "deviceId": "dev-legacy-1",
+                "name": "legacy-mac.corp.example",
+                "serialNumber": "SN-LEGACY-01",
+                "entraDeviceId": null,
+                "platform": "macos",
+                "matchedMachineId": "mde-legacy-1",
+                "matchedBy": "hostname",
+                "onboardingStatus": "Onboarded",
+                "healthStatus": "Active",
+                "lastSeen": "2026-12-07T11:00:00Z",
+                "standing": "onboarded",
+                "reason": "Onboarded and last seen within window."
+            }],
+            "unmatchedComputers": [],
+            "unmatchedMachines": []
+        }
+    });
+
+    let root = legacy_json.as_object().unwrap();
+    for omitted in [
+        "alertsTriaged",
+        "assetDiscovery",
+        "incidentsHandled",
+        "edrTelemetry",
+        "vulnFreshness",
+        "huntingPermissionGranted",
+        "graphFailure",
+    ] {
+        assert!(!root.contains_key(omitted), "unexpected field {omitted}");
+    }
+    let machine_obj = legacy_json["inputs"]["machines"][0].as_object().unwrap();
+    for omitted in ["exposureLevel", "deviceValue", "machineTags"] {
+        assert!(
+            !machine_obj.contains_key(omitted),
+            "unexpected machine field {omitted}"
+        );
+    }
+
+    let receipt: Receipt = serde_json::from_value(legacy_json).unwrap();
+    assert!(receipt.alerts_triaged.is_none());
+    assert!(receipt.asset_discovery.is_none());
+    assert!(receipt.incidents_handled.is_none());
+    assert!(receipt.edr_telemetry.is_none());
+    assert!(receipt.vuln_freshness.is_none());
+    assert!(receipt.hunting_permission_granted.is_none());
+    assert!(receipt.graph_failure.is_none());
+    assert_eq!(receipt.inputs.machines[0].exposure_level, None);
+    assert_eq!(receipt.inputs.machines[0].device_value, None);
+    assert!(receipt.inputs.machines[0].machine_tags.is_empty());
+
+    let replayed = receipt.replay(&receipt.settings);
+    assert_eq!(replayed.outcome, Outcome::Passed);
+    assert_eq!(replayed.roster_source.as_deref(), Some("Rippling"));
+    assert_eq!(receipt.replay_versioned(&receipt.settings), Some(replayed));
 }

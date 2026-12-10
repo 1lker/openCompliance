@@ -4,8 +4,9 @@
 //! - `GET /api/machines` (`$top=10000`, `$skip`, same-origin `@odata.nextLink`)
 //! - `GET /api/DeviceAuthenticatedScanDefinitions` (preview API, discards SNMP auth payloads at
 //!   the wire boundary) and `POST /api/DeviceAuthenticatedScanDefinitions/GetScanHistoryByScanDefinitionId`
-//! - `GET /api/machines/SoftwareVulnerabilitiesByMachine` (`pageSize=200000`, no `$top`,
-//!   same-origin `@odata.nextLink`)
+//!   (`{"ScanDefinitionIds": [...]}`, `$top=10000`, `$skip`, same-origin `@odata.nextLink`)
+//! - `GET /api/machines/SoftwareVulnerabilitiesByMachine` (`pageSize=50000`, no `$top`,
+//!   same-origin `@odata.nextLink`, bounded per-page streaming and page count)
 //! - `GET /api/vulnerabilities` (`$filter=updatedOn ge <cutoff>&$top=10`)
 //! - `GET /v1.0/security/alerts_v2` (Graph, `Prefer: include-unknown-enum-members`, `@odata.nextLink`)
 //! - `GET /v1.0/security/incidents` (Graph, `Prefer: include-unknown-enum-members`, optional
@@ -47,11 +48,28 @@ pub const GRAPH_ORIGIN: &str = "https://graph.microsoft.com";
 /// (<https://learn.microsoft.com/en-us/defender-endpoint/api/get-machines>;
 /// rate limit: 100 calls/min and 1,500 calls/hr).
 pub const PAGE_SIZE: usize = 10_000;
-/// Maximum `pageSize` documented by Microsoft's Defender "Export assessment of software
+/// Maximum `$top` page size documented by Microsoft's Defender "Get scan history by definition"
+/// reference (<https://learn.microsoft.com/en-us/defender-endpoint/api/get-scan-history-by-definition>;
+/// rate limit: 100 calls/min and 1,500 calls/hr).
+pub const SCAN_HISTORY_PAGE_SIZE: usize = 10_000;
+/// Default `pageSize` documented by Microsoft's Defender "Export assessment of software
 /// vulnerabilities per device" reference
 /// (<https://learn.microsoft.com/en-us/defender-endpoint/api/get-assessment-software-vulnerabilities>;
-/// default 50,000, maximum 200,000; rate limit: 30 calls/min and 1,000 calls/hr).
-pub const VULNERABILITIES_EXPORT_PAGE_SIZE: usize = 200_000;
+/// default 50,000, maximum 200,000; Microsoft notes each record is ~1 KB; rate limit: 30
+/// calls/min and 1,000 calls/hr).
+pub const VULNERABILITIES_EXPORT_PAGE_SIZE: usize = 50_000;
+/// Per-request HTTP timeout for paginated `SoftwareVulnerabilitiesByMachine` exports, bounded by
+/// the overall run deadline.
+const VULNERABILITIES_EXPORT_TIMEOUT: Duration = Duration::from_secs(60);
+/// Maximum response body size accepted for a single `SoftwareVulnerabilitiesByMachine` page
+/// (128 MiB accommodates Microsoft's ~1 KB/record + extra columns on full 50,000-row pages).
+const VULNERABILITIES_EXPORT_MAX_PAGE_BYTES: usize = 128 * 1024 * 1024;
+/// Maximum number of `SoftwareVulnerabilitiesByMachine` export pages read in a single run.
+const VULNERABILITIES_EXPORT_MAX_PAGES: u32 = 200;
+/// Maximum response body size accepted for standard non-export JSON responses.
+const DEFAULT_MAX_BODY_BYTES: usize = 128 * 1024 * 1024;
+/// Maximum response body size read when classifying non-200 error responses.
+const ERROR_MAX_BODY_BYTES: usize = 64 * 1024;
 /// Page limit requested from `GET /api/vulnerabilities` (maximum documented `$top` is 8,000 at
 /// <https://learn.microsoft.com/en-us/defender-endpoint/api/get-all-vulnerabilities>; only 10
 /// entries are needed for database-freshness evidence).
@@ -77,6 +95,8 @@ pub struct HuntingResult<T> {
     pub value: Option<T>,
     /// `Some(true)` on HTTP 200, `Some(false)` on explicit 403/missing permission, `None` otherwise.
     pub permission_granted: Option<bool>,
+    /// Set only on `Unauthorized` or `Authentication` so HTTP 401 surfaces as `Revoked`.
+    pub auth_error: Option<SourceError>,
 }
 
 /// Parses an HTTP `Retry-After` header value: delay-seconds or an RFC 9110 HTTP-date
@@ -145,14 +165,44 @@ struct ValuePage {
     next_link: Option<Value>,
 }
 
+#[derive(Deserialize)]
+struct SoftwareVulnerabilitiesPage {
+    value: Vec<RawSoftwareVulnerability>,
+    #[serde(default, rename = "@odata.nextLink")]
+    next_link: Option<Value>,
+}
+
+#[derive(Deserialize)]
+struct RawSoftwareVulnerability {
+    #[serde(default, rename = "deviceId", alias = "DeviceId")]
+    device_id: Option<String>,
+    #[serde(default, rename = "machineId", alias = "MachineId")]
+    machine_id: Option<String>,
+    #[serde(default, rename = "lastSeenTimestamp", alias = "LastSeenTimestamp")]
+    last_seen_timestamp: Option<String>,
+    #[serde(default, rename = "firstSeenTimestamp", alias = "FirstSeenTimestamp")]
+    first_seen_timestamp: Option<String>,
+    #[serde(default, rename = "lastSeen", alias = "LastSeen")]
+    last_seen: Option<String>,
+    #[serde(default, rename = "firstSeen", alias = "FirstSeen")]
+    first_seen: Option<String>,
+    #[serde(default, rename = "timestamp", alias = "Timestamp")]
+    timestamp: Option<String>,
+    #[serde(default, rename = "updatedOn", alias = "UpdatedOn")]
+    updated_on: Option<String>,
+}
+
 fn parse_timestamp_str(raw: &str) -> Option<DateTime<Utc>> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return None;
     }
-    DateTime::parse_from_rfc3339(trimmed)
+    if let Ok(parsed) = DateTime::parse_from_rfc3339(trimmed) {
+        return Some(parsed.with_timezone(&Utc));
+    }
+    NaiveDateTime::parse_from_str(trimmed, "%Y-%m-%d %H:%M:%S%.f")
         .ok()
-        .map(|parsed| parsed.with_timezone(&Utc))
+        .map(|naive| naive.and_utc())
 }
 
 fn parse_timestamp(value: Option<String>) -> Option<DateTime<Utc>> {
@@ -217,8 +267,8 @@ fn parse_required_id(item: &Value, keys: &[&str]) -> Option<String> {
         if let Some(value) = item.get(*key) {
             return match value {
                 Value::String(raw) => {
-                    let trimmed = raw.trim();
-                    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+                    let cleaned = sanitize_text(raw);
+                    (!cleaned.is_empty()).then_some(cleaned)
                 }
                 Value::Number(num) => Some(num.to_string()),
                 _ => None,
@@ -306,6 +356,28 @@ fn classify_forbidden(bytes: &[u8]) -> SourceError {
     }
 }
 
+/// Preserves authentication, permission, audience, licensing, and rate-limit errors across later
+/// pages instead of collapsing them into `PaginationGap`.
+fn map_paginated_error(error: SourceError, first: bool) -> SourceError {
+    if first {
+        return error;
+    }
+    match error {
+        SourceError::Unauthorized
+        | SourceError::Authentication
+        | SourceError::PermissionDenied
+        | SourceError::ConsentMissing
+        | SourceError::WrongAudience
+        | SourceError::OutOfLicence
+        | SourceError::RateLimited => error,
+        SourceError::NoMachinesInRetention
+        | SourceError::EndpointNotFound
+        | SourceError::PaginationGap
+        | SourceError::Unavailable
+        | SourceError::InvalidResponse => SourceError::PaginationGap,
+    }
+}
+
 /// Validates and normalizes an OData `@odata.nextLink` against `origin` and the set of
 /// already-visited page URLs. Strips any `#fragment` before cycle detection so `#1`/`#2`
 /// fragments cannot bypass loop rejection, and rejects cross-origin, different-port, HTTP
@@ -338,6 +410,8 @@ pub struct DefenderClient {
     api_origin: Url,
     graph_origin: Url,
     backoff_unit: Duration,
+    vulnerabilities_export_max_page_bytes: usize,
+    vulnerabilities_export_max_pages: u32,
 }
 
 impl fmt::Debug for DefenderClient {
@@ -384,6 +458,8 @@ impl DefenderClient {
             api_origin,
             graph_origin,
             backoff_unit: BACKOFF_UNIT,
+            vulnerabilities_export_max_page_bytes: VULNERABILITIES_EXPORT_MAX_PAGE_BYTES,
+            vulnerabilities_export_max_pages: VULNERABILITIES_EXPORT_MAX_PAGES,
         })
     }
 
@@ -398,6 +474,19 @@ impl DefenderClient {
     #[cfg(any(test, feature = "test-support"))]
     pub fn with_graph_origin(mut self, graph_origin: Url) -> Self {
         self.graph_origin = graph_origin;
+        self
+    }
+
+    /// Overrides per-page byte and page-count caps for `SoftwareVulnerabilitiesByMachine` exports
+    /// in synthetic HTTP tests.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_vulnerabilities_export_limits(
+        mut self,
+        max_page_bytes: usize,
+        max_pages: u32,
+    ) -> Self {
+        self.vulnerabilities_export_max_page_bytes = max_page_bytes;
+        self.vulnerabilities_export_max_pages = max_pages;
         self
     }
 
@@ -449,6 +538,8 @@ impl DefenderClient {
         prefer_unknown_enum: bool,
         first: bool,
         first_not_found: SourceError,
+        request_timeout: Duration,
+        max_body_bytes: usize,
         deadline: Instant,
     ) -> Result<Vec<u8>, SourceError> {
         let mut rate_limited = false;
@@ -457,6 +548,7 @@ impl DefenderClient {
             let mut request = self
                 .client
                 .request(method.clone(), url.clone())
+                .timeout(request_timeout)
                 .header(header::ACCEPT, "application/json")
                 .header(header::AUTHORIZATION, token.header_value());
             if prefer_unknown_enum {
@@ -465,7 +557,7 @@ impl DefenderClient {
             if let Some(payload) = body {
                 request = request.json(payload);
             }
-            let response = match tokio::time::timeout_at(deadline, request.send()).await {
+            let mut response = match tokio::time::timeout_at(deadline, request.send()).await {
                 Ok(Ok(response)) => response,
                 Ok(Err(_)) => return Err(SourceError::Unavailable),
                 Err(_) if rate_limited => return Err(SourceError::RateLimited),
@@ -491,12 +583,40 @@ impl DefenderClient {
                 retries += 1;
                 continue;
             }
-            let bytes = match tokio::time::timeout_at(deadline, response.bytes()).await {
-                Ok(Ok(bytes)) => bytes.to_vec(),
-                Ok(Err(_)) => return Err(SourceError::Unavailable),
-                Err(_) if rate_limited => return Err(SourceError::RateLimited),
-                Err(_) => return Err(SourceError::Unavailable),
+            let body_cap = if status == StatusCode::OK {
+                max_body_bytes
+            } else {
+                ERROR_MAX_BODY_BYTES
             };
+            if response
+                .content_length()
+                .is_some_and(|len| u64::try_from(body_cap).is_ok_and(|cap| len > cap))
+            {
+                return Err(SourceError::Unavailable);
+            }
+            let mut bytes = Vec::new();
+            loop {
+                if deadline <= Instant::now() {
+                    return Err(if rate_limited {
+                        SourceError::RateLimited
+                    } else {
+                        SourceError::Unavailable
+                    });
+                }
+                let chunk = match tokio::time::timeout_at(deadline, response.chunk()).await {
+                    Ok(Ok(chunk)) => chunk,
+                    Ok(Err(_)) => return Err(SourceError::Unavailable),
+                    Err(_) if rate_limited => return Err(SourceError::RateLimited),
+                    Err(_) => return Err(SourceError::Unavailable),
+                };
+                let Some(chunk) = chunk else {
+                    break;
+                };
+                if bytes.len().saturating_add(chunk.len()) > body_cap {
+                    return Err(SourceError::Unavailable);
+                }
+                bytes.extend_from_slice(&chunk);
+            }
             match status {
                 StatusCode::OK => return Ok(bytes),
                 StatusCode::NOT_FOUND if first => return Err(first_not_found),
@@ -542,26 +662,30 @@ impl DefenderClient {
                     false,
                     first,
                     SourceError::NoMachinesInRetention,
+                    REQUEST_TIMEOUT,
+                    DEFAULT_MAX_BODY_BYTES,
                     deadline,
                 )
                 .await
             {
                 Ok(bytes) => match serde_json::from_slice::<MachinesPage>(&bytes) {
                     Ok(page) => {
-                        if page.value.iter().any(|raw| raw.id.trim().is_empty()) {
-                            return Listing {
-                                items,
-                                error: Some(if first {
-                                    SourceError::InvalidResponse
-                                } else {
-                                    SourceError::PaginationGap
-                                }),
-                            };
-                        }
                         let page_len = page.value.len();
-                        items.extend(page.value.into_iter().map(|raw| {
-                            Machine {
-                                id: raw.id,
+                        let mut parsed = Vec::with_capacity(page_len);
+                        for raw in page.value {
+                            let id = sanitize_text(&raw.id);
+                            if id.is_empty() {
+                                return Listing {
+                                    items,
+                                    error: Some(if first {
+                                        SourceError::InvalidResponse
+                                    } else {
+                                        SourceError::PaginationGap
+                                    }),
+                                };
+                            }
+                            parsed.push(Machine {
+                                id,
                                 computer_dns_name: raw.computer_dns_name,
                                 aad_device_id: raw.aad_device_id,
                                 os_platform: raw.os_platform,
@@ -578,8 +702,9 @@ impl DefenderClient {
                                     .map(|tag| sanitize_text(&tag))
                                     .filter(|tag| !tag.is_empty())
                                     .collect(),
-                            }
-                        }));
+                            });
+                        }
+                        items.extend(parsed);
                         match page.next_link {
                             Some(Value::String(next)) => {
                                 if let Some(next_url) =
@@ -617,9 +742,7 @@ impl DefenderClient {
                     Err(_) if first => SourceError::InvalidResponse,
                     Err(_) => SourceError::PaginationGap,
                 },
-                Err(error) if first => error,
-                Err(SourceError::RateLimited) => SourceError::RateLimited,
-                Err(_) => SourceError::PaginationGap,
+                Err(error) => map_paginated_error(error, first),
             };
             return Listing {
                 items,
@@ -662,6 +785,8 @@ impl DefenderClient {
                     true,
                     first,
                     SourceError::OutOfLicence,
+                    REQUEST_TIMEOUT,
+                    DEFAULT_MAX_BODY_BYTES,
                     deadline,
                 )
                 .await
@@ -699,9 +824,7 @@ impl DefenderClient {
                     Err(_) if first => SourceError::InvalidResponse,
                     Err(_) => SourceError::PaginationGap,
                 },
-                Err(error) if first => error,
-                Err(SourceError::RateLimited) => SourceError::RateLimited,
-                Err(_) => SourceError::PaginationGap,
+                Err(error) => map_paginated_error(error, first),
             };
             return Listing {
                 items,
@@ -745,6 +868,8 @@ impl DefenderClient {
                     true,
                     first,
                     SourceError::OutOfLicence,
+                    REQUEST_TIMEOUT,
+                    DEFAULT_MAX_BODY_BYTES,
                     deadline,
                 )
                 .await
@@ -782,9 +907,7 @@ impl DefenderClient {
                     Err(_) if first => SourceError::InvalidResponse,
                     Err(_) => SourceError::PaginationGap,
                 },
-                Err(error) if first => error,
-                Err(SourceError::RateLimited) => SourceError::RateLimited,
-                Err(_) => SourceError::PaginationGap,
+                Err(error) => map_paginated_error(error, first),
             };
             return Listing {
                 items,
@@ -822,6 +945,8 @@ impl DefenderClient {
                     false,
                     first,
                     SourceError::EndpointNotFound,
+                    REQUEST_TIMEOUT,
+                    DEFAULT_MAX_BODY_BYTES,
                     deadline,
                 )
                 .await
@@ -859,9 +984,7 @@ impl DefenderClient {
                     Err(_) if first => SourceError::InvalidResponse,
                     Err(_) => SourceError::PaginationGap,
                 },
-                Err(error) if first => error,
-                Err(SourceError::RateLimited) => SourceError::RateLimited,
-                Err(_) => SourceError::PaginationGap,
+                Err(error) => map_paginated_error(error, first),
             };
             return Listing {
                 items,
@@ -880,21 +1003,33 @@ impl DefenderClient {
         Listing { items, error: None }
     }
 
+    fn scan_history_page_url(&self, skip: usize) -> Url {
+        let mut url = self.api_origin.clone();
+        url.set_path("/api/DeviceAuthenticatedScanDefinitions/GetScanHistoryByScanDefinitionId");
+        if skip == 0 {
+            url.set_query(Some(&format!("$top={SCAN_HISTORY_PAGE_SIZE}")));
+        } else {
+            url.set_query(Some(&format!(
+                "$top={SCAN_HISTORY_PAGE_SIZE}&$skip={skip}"
+            )));
+        }
+        url.set_fragment(None);
+        url
+    }
+
     async fn scan_history_by_definition(
         &self,
         token: &AccessToken,
         definition_id: &str,
         deadline: Instant,
     ) -> Listing<AuthenticatedScanHistoryEntry> {
-        let mut url = self.api_origin.clone();
-        url.set_path("/api/DeviceAuthenticatedScanDefinitions/GetScanHistoryByScanDefinitionId");
-        url.set_query(None);
-        url.set_fragment(None);
-
-        let body = json!({ "scanDefinitionId": definition_id });
+        let mut url = self.scan_history_page_url(0);
+        let body = json!({ "ScanDefinitionIds": [definition_id] });
         let mut seen = BTreeSet::from([url.to_string()]);
         let mut items = Vec::new();
         let mut page_index = 0usize;
+        let mut skip = 0usize;
+        let mut followed_next_link = false;
 
         loop {
             let first = page_index == 0;
@@ -907,13 +1042,16 @@ impl DefenderClient {
                     false,
                     first,
                     SourceError::EndpointNotFound,
+                    REQUEST_TIMEOUT,
+                    DEFAULT_MAX_BODY_BYTES,
                     deadline,
                 )
                 .await
             {
                 Ok(bytes) => match serde_json::from_slice::<ValuePage>(&bytes) {
                     Ok(page) => {
-                        match parse_scan_history(&page.value) {
+                        let page_len = page.value.len();
+                        match parse_scan_history(&page.value, definition_id) {
                             Ok(parsed) => items.extend(parsed),
                             Err(_) => {
                                 return Listing {
@@ -932,21 +1070,38 @@ impl DefenderClient {
                                     resolve_next_link(&self.api_origin, &mut seen, &next)
                                 {
                                     url = next_url;
+                                    followed_next_link = true;
                                     page_index += 1;
                                     continue;
                                 }
                                 SourceError::PaginationGap
                             }
-                            None | Some(Value::Null) => return Listing { items, error: None },
+                            None | Some(Value::Null) => {
+                                if page_len < SCAN_HISTORY_PAGE_SIZE {
+                                    return Listing { items, error: None };
+                                }
+                                if followed_next_link || page_len > SCAN_HISTORY_PAGE_SIZE {
+                                    SourceError::PaginationGap
+                                } else if let Some(next_skip) = skip.checked_add(page_len) {
+                                    let next_url = self.scan_history_page_url(next_skip);
+                                    if seen.insert(next_url.to_string()) {
+                                        skip = next_skip;
+                                        url = next_url;
+                                        page_index += 1;
+                                        continue;
+                                    }
+                                    SourceError::PaginationGap
+                                } else {
+                                    SourceError::PaginationGap
+                                }
+                            }
                             Some(_) => SourceError::PaginationGap,
                         }
                     }
                     Err(_) if first => SourceError::InvalidResponse,
                     Err(_) => SourceError::PaginationGap,
                 },
-                Err(error) if first => error,
-                Err(SourceError::RateLimited) => SourceError::RateLimited,
-                Err(_) => SourceError::PaginationGap,
+                Err(error) => map_paginated_error(error, first),
             };
             return Listing {
                 items,
@@ -956,9 +1111,9 @@ impl DefenderClient {
     }
 
     /// Reads paginated per-device software vulnerability assessment exports from
-    /// `GET /api/machines/SoftwareVulnerabilitiesByMachine?pageSize=200000` (never passing `$top`
-    /// while paging) and follows same-origin `@odata.nextLink` until absent, aggregating into a
-    /// compact summary so receipts stay bounded.
+    /// `GET /api/machines/SoftwareVulnerabilitiesByMachine?pageSize=50000` (never passing `$top`
+    /// while paging) and follows same-origin `@odata.nextLink` until absent (bounded by per-page
+    /// byte cap and max page count), aggregating into a compact summary so receipts stay bounded.
     pub async fn software_vulnerabilities_by_machine(
         &self,
         token: &AccessToken,
@@ -989,58 +1144,56 @@ impl DefenderClient {
                     false,
                     first,
                     SourceError::EndpointNotFound,
+                    VULNERABILITIES_EXPORT_TIMEOUT,
+                    self.vulnerabilities_export_max_page_bytes,
                     deadline,
                 )
                 .await
             {
-                Ok(bytes) => match serde_json::from_slice::<ValuePage>(&bytes) {
+                Ok(bytes) => match serde_json::from_slice::<SoftwareVulnerabilitiesPage>(&bytes) {
                     Ok(page) => {
-                        if page.value.iter().any(|item| !item.is_object()) {
-                            return SoftwareVulnerabilitiesListing {
-                                summary: (!first).then(|| SoftwareVulnerabilitiesSummary {
-                                    pages_read,
-                                    record_count,
-                                    distinct_device_count: u32::try_from(devices.len())
-                                        .unwrap_or(u32::MAX),
-                                    latest_seen_at,
-                                }),
-                                error: Some(if first {
-                                    SourceError::InvalidResponse
-                                } else {
-                                    SourceError::PaginationGap
-                                }),
-                            };
-                        }
                         pages_read = pages_read.saturating_add(1);
                         record_count = record_count
                             .saturating_add(u64::try_from(page.value.len()).unwrap_or(u64::MAX));
                         for item in &page.value {
                             if let Some(device_id) =
-                                parse_required_id(item, &["deviceId", "machineId", "DeviceId"])
+                                [item.device_id.as_deref(), item.machine_id.as_deref()]
+                                    .into_iter()
+                                    .flatten()
+                                    .map(sanitize_text)
+                                    .find(|id| !id.is_empty())
                             {
                                 devices.insert(device_id);
                             }
-                            for key in ["lastSeen", "timestamp", "updatedOn", "firstSeen"] {
-                                if let Some(ts) = item
-                                    .get(key)
-                                    .and_then(Value::as_str)
-                                    .and_then(parse_timestamp_str)
-                                {
-                                    latest_seen_at =
-                                        Some(latest_seen_at.map_or(ts, |current| current.max(ts)));
-                                }
+                            for ts in [
+                                item.last_seen_timestamp.as_deref(),
+                                item.first_seen_timestamp.as_deref(),
+                                item.last_seen.as_deref(),
+                                item.first_seen.as_deref(),
+                                item.timestamp.as_deref(),
+                                item.updated_on.as_deref(),
+                            ]
+                            .into_iter()
+                            .flatten()
+                            .filter_map(parse_timestamp_str)
+                            {
+                                latest_seen_at =
+                                    Some(latest_seen_at.map_or(ts, |current| current.max(ts)));
                             }
                         }
                         match page.next_link {
                             Some(Value::String(next)) => {
-                                if let Some(next_url) =
+                                if pages_read >= self.vulnerabilities_export_max_pages {
+                                    SourceError::PaginationGap
+                                } else if let Some(next_url) =
                                     resolve_next_link(&self.api_origin, &mut seen, &next)
                                 {
                                     url = next_url;
                                     page_index += 1;
                                     continue;
+                                } else {
+                                    SourceError::PaginationGap
                                 }
-                                SourceError::PaginationGap
                             }
                             None | Some(Value::Null) => {
                                 return SoftwareVulnerabilitiesListing {
@@ -1060,12 +1213,10 @@ impl DefenderClient {
                     Err(_) if first => SourceError::InvalidResponse,
                     Err(_) => SourceError::PaginationGap,
                 },
-                Err(error) if first => error,
-                Err(SourceError::RateLimited) => SourceError::RateLimited,
-                Err(_) => SourceError::PaginationGap,
+                Err(error) => map_paginated_error(error, first),
             };
             return SoftwareVulnerabilitiesListing {
-                summary: (!first).then(|| SoftwareVulnerabilitiesSummary {
+                summary: (pages_read > 0).then(|| SoftwareVulnerabilitiesSummary {
                     pages_read,
                     record_count,
                     distinct_device_count: u32::try_from(devices.len()).unwrap_or(u32::MAX),
@@ -1101,6 +1252,8 @@ impl DefenderClient {
                 false,
                 true,
                 SourceError::EndpointNotFound,
+                REQUEST_TIMEOUT,
+                DEFAULT_MAX_BODY_BYTES,
                 deadline,
             )
             .await
@@ -1126,7 +1279,8 @@ impl DefenderClient {
     }
 
     /// Optional best-effort Microsoft Graph hunting query (`ThreatHunting.Read.All`) summarizing
-    /// `DeviceInfo` discovery telemetry. Never degrades connector health if ungranted or unavailable.
+    /// `DeviceInfo` discovery telemetry. 403/404/429/5xx never degrade connector health, while
+    /// HTTP 401 (`Unauthorized`/`Authentication`) is propagated via `auth_error`.
     pub async fn run_hunting_device_info(
         &self,
         graph_token: &AccessToken,
@@ -1139,7 +1293,7 @@ impl DefenderClient {
         url.set_fragment(None);
         let body = json!({
             "Query": format!(
-                "DeviceInfo | where Timestamp >= ago({max_age_days}d) | summarize totalDevices=dcount(DeviceId), unmanagedDevices=dcountif(DeviceId, OnboardingStatus != 'Onboarded'), newestTimestamp=max(Timestamp)"
+                "DeviceInfo | where Timestamp >= ago({max_age_days}d) | summarize totalDevices=dcount(DeviceId), unmanagedDevices=dcountif(DeviceId, OnboardingStatus in ('Can be onboarded', 'Unsupported', 'Insufficient info')), newestTimestamp=maxif(Timestamp, OnboardingStatus in ('Can be onboarded', 'Unsupported', 'Insufficient info'))"
             )
         });
         let bytes = match self
@@ -1151,11 +1305,20 @@ impl DefenderClient {
                 false,
                 true,
                 SourceError::EndpointNotFound,
+                REQUEST_TIMEOUT,
+                DEFAULT_MAX_BODY_BYTES,
                 deadline,
             )
             .await
         {
             Ok(bytes) => bytes,
+            Err(error @ (SourceError::Unauthorized | SourceError::Authentication)) => {
+                return HuntingResult {
+                    value: None,
+                    permission_granted: None,
+                    auth_error: Some(error),
+                };
+            }
             Err(
                 SourceError::PermissionDenied
                 | SourceError::ConsentMissing
@@ -1164,12 +1327,14 @@ impl DefenderClient {
                 return HuntingResult {
                     value: None,
                     permission_granted: Some(false),
+                    auth_error: None,
                 };
             }
             Err(_) => {
                 return HuntingResult {
                     value: None,
                     permission_granted: None,
+                    auth_error: None,
                 };
             }
         };
@@ -1198,12 +1363,14 @@ impl DefenderClient {
         HuntingResult {
             value,
             permission_granted: Some(true),
+            auth_error: None,
         }
     }
 
     /// Optional best-effort Microsoft Graph hunting query (`ThreatHunting.Read.All`) reading the
-    /// newest `LastModifiedTime` from `DeviceTvmSoftwareVulnerabilitiesKB`. Never degrades
-    /// connector health if ungranted or unavailable.
+    /// newest `LastModifiedTime` from `DeviceTvmSoftwareVulnerabilitiesKB`. 403/404/429/5xx never
+    /// degrade connector health, while HTTP 401 (`Unauthorized`/`Authentication`) is propagated via
+    /// `auth_error`.
     pub async fn run_hunting_tvm_kb(
         &self,
         graph_token: &AccessToken,
@@ -1225,11 +1392,20 @@ impl DefenderClient {
                 false,
                 true,
                 SourceError::EndpointNotFound,
+                REQUEST_TIMEOUT,
+                DEFAULT_MAX_BODY_BYTES,
                 deadline,
             )
             .await
         {
             Ok(bytes) => bytes,
+            Err(error @ (SourceError::Unauthorized | SourceError::Authentication)) => {
+                return HuntingResult {
+                    value: None,
+                    permission_granted: None,
+                    auth_error: Some(error),
+                };
+            }
             Err(
                 SourceError::PermissionDenied
                 | SourceError::ConsentMissing
@@ -1238,12 +1414,14 @@ impl DefenderClient {
                 return HuntingResult {
                     value: None,
                     permission_granted: Some(false),
+                    auth_error: None,
                 };
             }
             Err(_) => {
                 return HuntingResult {
                     value: None,
                     permission_granted: None,
+                    auth_error: None,
                 };
             }
         };
@@ -1259,6 +1437,7 @@ impl DefenderClient {
         HuntingResult {
             value,
             permission_granted: Some(true),
+            auth_error: None,
         }
     }
 }
@@ -1341,6 +1520,10 @@ fn parse_security_incidents(
         } else {
             None
         };
+        let alerts_truncated = expand_alerts
+            && item
+                .get("alerts@odata.nextLink")
+                .is_some_and(|value| !value.is_null());
         incidents.push(SecurityIncident {
             id,
             display_name,
@@ -1354,6 +1537,7 @@ fn parse_security_incidents(
             last_update_date_time,
             incident_web_url,
             alert_service_sources,
+            alerts_truncated,
         });
     }
     Ok(incidents)
@@ -1402,11 +1586,27 @@ fn parse_scan_definitions(
     Ok(definitions)
 }
 
-fn parse_scan_history(items: &[Value]) -> Result<Vec<AuthenticatedScanHistoryEntry>, SourceError> {
+fn parse_scan_history(
+    items: &[Value],
+    definition_id: &str,
+) -> Result<Vec<AuthenticatedScanHistoryEntry>, SourceError> {
+    let expected_id = definition_id.trim();
     let mut entries = Vec::with_capacity(items.len());
     for item in items {
         if !item.is_object() {
             return Err(SourceError::InvalidResponse);
+        }
+        if let Some(row_id) = parse_optional_string(
+            item,
+            &[
+                "ScanDefinitionIds",
+                "scanDefinitionIds",
+                "ScanDefinitionId",
+                "scanDefinitionId",
+            ],
+        )? && !row_id.trim().eq_ignore_ascii_case(expected_id)
+        {
+            continue;
         }
         let (last_scanned, last_scanned_unparseable) = parse_optional_timestamp_field(
             item.get("LastScanned").or_else(|| item.get("lastScanned")),

@@ -18,7 +18,6 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
-        health::{HealthChange, HealthState},
         portable::{self, Judge, Judged},
     },
     device_roster::{
@@ -179,51 +178,6 @@ pub fn coverage_reason(error: SourceError) -> CoverageReason {
     }
 }
 
-/// Computes connection health for one run.
-///
-/// Expired or refused credentials classify as `Revoked` with `reason: None` (never
-/// `MissingPermission`), missing consent/permission/audience classify as `Degraded` with
-/// `Some(MissingPermission)`, transient failures and page-1 404 classify as `Degraded`, and a
-/// missing or incomplete device roster leaves Defender itself `Verified`.
-pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
-    if let Some(failure) = failure {
-        return match failure {
-            Failure::CredentialUnreadable | Failure::NotRsaKey | Failure::TokenRefused => {
-                HealthChange {
-                    state: HealthState::Revoked,
-                    reason: None,
-                }
-            }
-            Failure::ConsentMissing => HealthChange {
-                state: HealthState::Degraded,
-                reason: Some(CoverageReason::MissingPermission),
-            },
-            Failure::RateLimited => HealthChange {
-                state: HealthState::Degraded,
-                reason: Some(CoverageReason::RateLimit),
-            },
-            Failure::TokenUnavailable => HealthChange {
-                state: HealthState::Degraded,
-                reason: Some(CoverageReason::SourceUnavailable),
-            },
-        };
-    }
-    match inputs.machines_error {
-        Some(SourceError::Unauthorized | SourceError::Authentication) => HealthChange {
-            state: HealthState::Revoked,
-            reason: None,
-        },
-        Some(error) => HealthChange {
-            state: HealthState::Degraded,
-            reason: Some(coverage_reason(error)),
-        },
-        None => HealthChange {
-            state: HealthState::Verified,
-            reason: None,
-        },
-    }
-}
-
 /// Whether `Machine.Read.All` was accepted on the latest run (`None` before Defender answered).
 pub fn permission_granted(inputs: &Inputs, failure: Option<Failure>) -> Option<bool> {
     if failure == Some(Failure::ConsentMissing) {
@@ -366,6 +320,8 @@ pub struct SecurityIncident {
     pub incident_web_url: Option<String>,
     #[serde(default)]
     pub alert_service_sources: Option<Vec<String>>,
+    #[serde(default)]
+    pub alerts_truncated: bool,
 }
 
 /// One scan history record from `POST /api/DeviceAuthenticatedScanDefinitions/GetScanHistoryByScanDefinitionId`.
@@ -1404,6 +1360,8 @@ pub struct Receipt {
     pub vuln_freshness: Option<super::vuln_freshness::Receipt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hunting_permission_granted: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graph_failure: Option<Failure>,
 }
 
 impl Receipt {
@@ -1420,6 +1378,7 @@ impl Receipt {
             edr_telemetry: None,
             vuln_freshness: None,
             hunting_permission_granted: None,
+            graph_failure: None,
         }
     }
 
@@ -1521,6 +1480,58 @@ pub(crate) fn sanitize_text(raw: &str) -> String {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Classification of a Microsoft Graph `security.serviceSource` enum string.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ServiceSourceClass {
+    Mde,
+    NonMde,
+    Unknown,
+}
+
+/// Complete allowlist of Microsoft Learn documented non-MDE `security.serviceSource` members
+/// (`https://learn.microsoft.com/en-us/graph/api/resources/enums-security?view=graph-rest-1.0`).
+pub(crate) const KNOWN_NON_MDE_SERVICE_SOURCES: [&str; 11] = [
+    "microsoftDefenderForIdentity",
+    "microsoftDefenderForCloudApps",
+    "microsoftDefenderForOffice365",
+    "microsoft365Defender",
+    "azureAdIdentityProtection",
+    "microsoftAppGovernance",
+    "dataLossPrevention",
+    "microsoftDefenderForCloud",
+    "microsoftSentinel",
+    "microsoftThreatIntelligence",
+    "microsoftSecurityForAI",
+];
+
+/// Classifies a Microsoft Graph `security.serviceSource` value against the documented non-MDE
+/// allowlist. Under `Prefer: include-unknown-enum-members`, any missing, blank, or unrecognized
+/// string fails closed as [`ServiceSourceClass::Unknown`].
+pub(crate) fn classify_service_source(raw: Option<&str>) -> ServiceSourceClass {
+    let Some(raw) = raw else {
+        return ServiceSourceClass::Unknown;
+    };
+    let cleaned = sanitize_text(raw);
+    if cleaned.is_empty() {
+        return ServiceSourceClass::Unknown;
+    }
+    if cleaned.eq_ignore_ascii_case("microsoftDefenderForEndpoint") {
+        ServiceSourceClass::Mde
+    } else if KNOWN_NON_MDE_SERVICE_SOURCES
+        .iter()
+        .any(|known| cleaned.eq_ignore_ascii_case(known))
+    {
+        ServiceSourceClass::NonMde
+    } else {
+        ServiceSourceClass::Unknown
+    }
+}
+
+/// Whether `timestamp` lies strictly after `observed_at` (corrupt future timestamp).
+pub(crate) fn is_future_timestamp(timestamp: DateTime<Utc>, observed_at: DateTime<Utc>) -> bool {
+    timestamp > observed_at
 }
 
 fn blocking_setting_keys(missing_parameters: &[String]) -> Vec<&'static str> {
@@ -1795,18 +1806,5 @@ pub fn result(
         .with_blocking_settings(blocking_settings.iter().copied())
     };
 
-    let whole = keeping(listed.len());
-    if listed.is_empty() || portable::fits(workspace, &whole) {
-        return whole;
-    }
-    let (mut fitting, mut over) = (0, listed.len());
-    while over - fitting > 1 {
-        let middle = fitting + (over - fitting) / 2;
-        if portable::fits(workspace, &keeping(middle)) {
-            fitting = middle;
-        } else {
-            over = middle;
-        }
-    }
-    keeping(fitting)
+    fit_check_result(workspace, listed.len(), keeping)
 }

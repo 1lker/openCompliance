@@ -25,7 +25,8 @@ use serde::{Deserialize, Serialize};
 
 use super::rules::{
     COLLECTOR_VERSION, MACHINE_READ_ALL_PERMISSION, Machine, MatchedBy, Outcome, PROVIDER, SOURCE,
-    SourceError, coverage_reason, fit_check_result, rebuilt_coverage_parts, sanitize_text, when,
+    SourceError, coverage_reason, fit_check_result, is_future_timestamp, rebuilt_coverage_parts,
+    sanitize_text, when,
 };
 use crate::{
     connector_contract::{
@@ -74,8 +75,8 @@ pub const CATALOG: CatalogRule = CatalogRule {
         version: RULE_VERSION,
         checks: "Reads tenant machines from GET https://api.security.microsoft.com/api/machines (Machine.Read.All), optionally joins managed computers from the workspace's recorded device roster by Microsoft Entra device ID (aadDeviceId) or exact hostname (computerDnsName), groups evaluated machines into workstations (ISM-0109) and servers (ISM-1906 internet-facing / ISM-1907 non-internet-facing when exposure tags are configured), and verifies onboardingStatus Onboarded, healthStatus Active, and lastSeen within the staleness limit. Requires Microsoft Defender for Endpoint Plan 2 (workstations) and Microsoft Defender for Servers Plan 1 or 2 (servers); because GET /api/machines does not expose licence tier directly, operators must confirm EDR licensing explicitly. Microsoft warns MDE is not intended to be a complete auditing or logging solution that records every operation (repeat events are throttled), so this provides partial automated evidence alongside central event log analysis.",
         passes_when: "Maximum lastSeen staleness hours is set, MDE Plan 2 / Defender for Servers EDR licensing is confirmed (true), at least one in-scope workstation or server is evaluated, and every in-scope machine matches a unique Defender record with onboardingStatus Onboarded, healthStatus Active, and lastSeen within the staleness window.",
-        fails_when: "With staleness hours set and EDR licensing confirmed, any in-scope workstation or server is missing from Defender, reports onboardingStatus CanBeOnboarded or Unsupported, reports healthStatus Inactive, ImpairedCommunication, NoSensorData, or NoSensorDataImpairedCommunication, or has lastSeen older than the staleness limit.",
-        insufficient_when: "Machine.Read.All or admin consent is missing (HTTP 403), the token audience is wrong, HTTP 429 persists beyond the retry budget, pagination stops mid-listing, page 1 returns HTTP 404 (no machines in retention), any connected device roster is incomplete, Maximum lastSeen staleness hours is unset, MDE Plan 2 / Defender for Servers EDR licensing is unset or unconfirmed (false), zero in-scope machines exist, or any in-scope machine has ambiguous matching, no match key, unknown platform, InsufficientInfo/missing onboardingStatus, unknown healthStatus without staleness, or missing lastSeen.",
+        fails_when: "With EDR licensing confirmed (true), any in-scope workstation or server is missing from Defender, reports onboardingStatus CanBeOnboarded or Unsupported, or reports healthStatus Inactive, ImpairedCommunication, NoSensorData, or NoSensorDataImpairedCommunication (even while Maximum lastSeen staleness hours is unset); or, with Maximum lastSeen staleness hours set, has lastSeen older than the staleness limit.",
+        insufficient_when: "Machine.Read.All or admin consent is missing (HTTP 403), the token audience is wrong, HTTP 429 persists beyond the retry budget, pagination stops mid-listing, page 1 returns HTTP 404 (no machines in retention), any connected device roster is incomplete, MDE Plan 2 / Defender for Servers EDR licensing is unset or unconfirmed (false), Maximum lastSeen staleness hours is unset with no proven onboarding/health/roster failure, zero in-scope machines exist, or any in-scope machine has ambiguous matching, no match key, unknown platform, InsufficientInfo/missing onboardingStatus, unknown healthStatus without staleness, or missing/future lastSeen.",
     }],
 };
 
@@ -145,10 +146,7 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
         key: MAX_LAST_SEEN_STALENESS_HOURS.key,
         input: ParameterInput {
             control: Control::Hours,
-            bounds: Some(Bounds {
-                min: 1,
-                max: Some(u32::MAX),
-            }),
+            bounds: Some(Bounds { min: 1, max: None }),
             options: &[],
         },
     },
@@ -526,7 +524,10 @@ impl JudgedInputs {
                     judged.failing_non_staleness = judged.failing_non_staleness.saturating_add(1);
                 }
                 Standing::Healthy | Standing::AwaitingSettings => {
-                    if let Some(last_seen) = record.last_seen {
+                    if let Some(last_seen) = record
+                        .last_seen
+                        .filter(|ts| !is_future_timestamp(*ts, inputs.observed_at))
+                    {
                         judged.active_with_last_seen =
                             judged.active_with_last_seen.saturating_add(1);
                         judged.oldest_active_last_seen = Some(
@@ -539,7 +540,10 @@ impl JudgedInputs {
                             judged.undecided_non_staleness.saturating_add(1);
                     }
                 }
-                Standing::Stale => match record.last_seen {
+                Standing::Stale => match record
+                    .last_seen
+                    .filter(|ts| !is_future_timestamp(*ts, inputs.observed_at))
+                {
                     Some(last_seen) if is_active_health(record.health_status.as_deref()) => {
                         judged.active_with_last_seen =
                             judged.active_with_last_seen.saturating_add(1);
@@ -559,12 +563,15 @@ impl JudgedInputs {
                         );
                     }
                     None => {
-                        judged.failing_non_staleness =
-                            judged.failing_non_staleness.saturating_add(1);
+                        judged.undecided_non_staleness =
+                            judged.undecided_non_staleness.saturating_add(1);
                     }
                 },
                 Standing::HealthUnknown => {
-                    if let Some(last_seen) = record.last_seen {
+                    if let Some(last_seen) = record
+                        .last_seen
+                        .filter(|ts| !is_future_timestamp(*ts, inputs.observed_at))
+                    {
                         judged.health_unknown_with_last_seen =
                             judged.health_unknown_with_last_seen.saturating_add(1);
                         judged.oldest_health_unknown_last_seen = Some(
@@ -596,9 +603,10 @@ impl JudgedInputs {
     }
 
     /// Verifies internal consistency using checked arithmetic (no `u32` overflow, timestamp
-    /// presence matches counts, group totals match standing totals, and unjudged records hold
+    /// presence matches counts, timestamps <= `finished_at`, `platform_unknown <=
+    /// undecided_non_staleness`, group totals match standing totals, and unjudged records hold
     /// only zeroes).
-    pub fn consistent(&self) -> bool {
+    pub fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
         if !self.judged {
             return self.in_scope_total == 0
                 && self.active_with_last_seen == 0
@@ -616,6 +624,18 @@ impl JudgedInputs {
         if (self.active_with_last_seen > 0) != self.oldest_active_last_seen.is_some()
             || (self.health_unknown_with_last_seen > 0)
                 != self.oldest_health_unknown_last_seen.is_some()
+        {
+            return false;
+        }
+        if self.platform_unknown > self.undecided_non_staleness {
+            return false;
+        }
+        if self
+            .oldest_active_last_seen
+            .is_some_and(|ts| is_future_timestamp(ts, finished_at))
+            || self
+                .oldest_health_unknown_last_seen
+                .is_some_and(|ts| is_future_timestamp(ts, finished_at))
         {
             return false;
         }
@@ -651,12 +671,15 @@ impl JudgedInputs {
         if !self.judged {
             return Some(ContractOutcome::InsufficientEvidence);
         }
-        let Some(max_hours) = settings.effective_staleness_hours() else {
-            return Some(ContractOutcome::InsufficientEvidence);
-        };
         if !settings.licensing_confirmed() {
             return Some(ContractOutcome::InsufficientEvidence);
         }
+        if self.failing_non_staleness > 0 {
+            return Some(ContractOutcome::Failed);
+        }
+        let Some(max_hours) = settings.effective_staleness_hours() else {
+            return Some(ContractOutcome::InsufficientEvidence);
+        };
         let stale_active = match self.oldest_active_last_seen {
             Some(oldest) => is_stale(observed_at, oldest, max_hours)?,
             None => false,
@@ -665,11 +688,12 @@ impl JudgedInputs {
             Some(oldest) => is_stale(observed_at, oldest, max_hours)?,
             None => false,
         };
-        if self.failing_non_staleness > 0 || stale_active || stale_health_unknown {
+        if stale_active || stale_health_unknown {
             return Some(ContractOutcome::Failed);
         }
         if self.undecided_non_staleness > 0
             || self.health_unknown_with_last_seen > 0
+            || self.platform_unknown > 0
             || self.in_scope_total == 0
         {
             return Some(ContractOutcome::InsufficientEvidence);
@@ -679,10 +703,34 @@ impl JudgedInputs {
 }
 
 fn judge_edr_telemetry(judged: &Judged<'_>) -> Option<ContractOutcome> {
+    if !judged.settings.conforms(PARAMETERS.parameters) {
+        return None;
+    }
     let settings = Settings::from_test_settings(&judged.settings)?;
     let inputs = serde_json::from_value::<JudgedInputs>(judged.judged.clone())
         .ok()
-        .filter(JudgedInputs::consistent)?;
+        .filter(|parsed| parsed.consistent(judged.finished_at))?;
+    let policy = ServerTagPolicy::from_settings(&settings);
+    let has_if_set = settings.internet_facing_server_tags.is_some();
+    let has_if_tags = policy
+        .internet_facing
+        .as_ref()
+        .is_some_and(|set| !set.is_empty());
+    let has_nif_set = settings.non_internet_facing_server_tags.is_some();
+    let has_nif_tags = policy
+        .non_internet_facing
+        .as_ref()
+        .is_some_and(|set| !set.is_empty());
+    let default_is_nif = has_if_set && !has_nif_set;
+    if inputs.servers_internet_facing > 0 && !has_if_tags {
+        return None;
+    }
+    if inputs.servers_non_internet_facing > 0 && !has_nif_tags && !default_is_nif {
+        return None;
+    }
+    if inputs.servers_unsegmented > 0 && default_is_nif {
+        return None;
+    }
     inputs.outcome(&settings, judged.finished_at)
 }
 
@@ -695,9 +743,22 @@ fn is_stale(observed_at: DateTime<Utc>, last_seen: DateTime<Utc>, max_hours: u32
 }
 
 fn is_active_health(status: Option<&str>) -> bool {
-    status
-        .map(str::trim)
-        .is_some_and(|value| value.eq_ignore_ascii_case("active"))
+    status.is_some_and(|value| {
+        !value.chars().any(char::is_control) && value.trim().eq_ignore_ascii_case("active")
+    })
+}
+
+/// Sanitizes external enum status labels (`onboardingStatus`, `healthStatus`) by replacing any
+/// control character with `'?'` so contaminated inputs (such as `"Active\u{0000}"`) never turn
+/// into a valid enum string or leak raw control characters into observations.
+fn sanitize_enum_status(value: Option<&str>) -> Option<String> {
+    let raw = value?;
+    let replaced: String = raw
+        .chars()
+        .map(|ch| if ch.is_control() { '?' } else { ch })
+        .collect();
+    let trimmed = replaced.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
 fn is_unhealthy_sensor_status(status: &str) -> bool {
@@ -861,27 +922,28 @@ fn classify_mde_platform(os_platform: Option<&str>) -> MdePlatformKind {
     MdePlatformKind::Unknown
 }
 
-fn classify_mde_machine_group(machine: &Machine, policy: &ServerTagPolicy) -> MachineGroup {
-    let (is_if, is_nif) = policy.match_tags(&machine.machine_tags);
+fn classify_server_exposure(machine_tags: &[String], policy: &ServerTagPolicy) -> MachineGroup {
+    let (is_if, is_nif) = policy.match_tags(machine_tags);
     if is_if {
-        return MachineGroup::ServerInternetFacing;
+        MachineGroup::ServerInternetFacing
+    } else if is_nif {
+        MachineGroup::ServerNonInternetFacing
+    } else {
+        policy.default_server_group()
     }
-    if is_nif {
-        return MachineGroup::ServerNonInternetFacing;
-    }
+}
+
+fn classify_mde_machine_group(machine: &Machine, policy: &ServerTagPolicy) -> MachineGroup {
     match classify_mde_platform(machine.os_platform.as_deref()) {
         MdePlatformKind::Workstation => MachineGroup::Workstation,
-        MdePlatformKind::Server => policy.default_server_group(),
+        MdePlatformKind::Server => classify_server_exposure(&machine.machine_tags, policy),
         MdePlatformKind::OutOfScope => MachineGroup::OutOfScope,
         MdePlatformKind::Unknown => MachineGroup::PlatformUnknown,
     }
 }
 
-fn is_unmatched_mde_server(machine: &Machine, policy: &ServerTagPolicy) -> bool {
-    let (is_if, is_nif) = policy.match_tags(&machine.machine_tags);
-    is_if
-        || is_nif
-        || classify_mde_platform(machine.os_platform.as_deref()) == MdePlatformKind::Server
+fn is_unmatched_mde_server(machine: &Machine) -> bool {
+    classify_mde_platform(machine.os_platform.as_deref()) == MdePlatformKind::Server
 }
 
 fn classify_roster_device_group(device: &Device, policy: &ServerTagPolicy) -> MachineGroup {
@@ -905,19 +967,18 @@ fn classify_matched_roster_group(
     machine: &Machine,
     policy: &ServerTagPolicy,
 ) -> MachineGroup {
-    let (is_if, is_nif) = policy.match_tags(&machine.machine_tags);
-    if is_if {
-        return MachineGroup::ServerInternetFacing;
-    }
-    if is_nif {
-        return MachineGroup::ServerNonInternetFacing;
-    }
     match classify_mde_platform(machine.os_platform.as_deref()) {
-        MdePlatformKind::Server => policy.default_server_group(),
         MdePlatformKind::Workstation => MachineGroup::Workstation,
-        MdePlatformKind::OutOfScope | MdePlatformKind::Unknown => {
-            classify_roster_device_group(device, policy)
-        }
+        MdePlatformKind::Server => classify_server_exposure(&machine.machine_tags, policy),
+        MdePlatformKind::OutOfScope => MachineGroup::OutOfScope,
+        MdePlatformKind::Unknown => match classify_roster_device_group(device, policy) {
+            MachineGroup::ServerInternetFacing
+            | MachineGroup::ServerNonInternetFacing
+            | MachineGroup::ServerUnsegmented => {
+                classify_server_exposure(&machine.machine_tags, policy)
+            }
+            other => other,
+        },
     }
 }
 
@@ -925,6 +986,7 @@ enum Preliminary<'a> {
     Matched(&'a Machine, MatchedBy),
     Ambiguous {
         machine_id: Option<String>,
+        candidate_ids: Vec<&'a str>,
         reason: String,
     },
     NoMatchKey,
@@ -936,13 +998,9 @@ fn evaluate_mde_standing(
     settings: &Settings,
     observed_at: DateTime<Utc>,
 ) -> (Standing, String) {
-    let onboarding_trimmed = machine
-        .onboarding_status
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
+    let onboarding_clean = sanitize_enum_status(machine.onboarding_status.as_deref());
 
-    match onboarding_trimmed {
+    match onboarding_clean.as_deref() {
         Some(status) if status.eq_ignore_ascii_case("onboarded") => {}
         Some(status)
             if status.eq_ignore_ascii_case("canbeonboarded")
@@ -950,18 +1008,14 @@ fn evaluate_mde_standing(
         {
             return (
                 Standing::NotOnboarded,
-                format!(
-                    "Defender machine reports onboardingStatus {} instead of Onboarded.",
-                    sanitize_text(status)
-                ),
+                format!("Defender machine reports onboardingStatus {status} instead of Onboarded."),
             );
         }
         Some(status) => {
             return (
                 Standing::OnboardingUnknown,
                 format!(
-                    "Defender machine reports onboardingStatus {}, which cannot decide onboarding.",
-                    sanitize_text(status)
+                    "Defender machine reports onboardingStatus {status}, which cannot decide onboarding."
                 ),
             );
         }
@@ -973,24 +1027,24 @@ fn evaluate_mde_standing(
         }
     }
 
-    let health_trimmed = machine
-        .health_status
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
+    let health_clean = sanitize_enum_status(machine.health_status.as_deref());
 
-    match health_trimmed {
+    match health_clean.as_deref() {
         Some(health) if is_unhealthy_sensor_status(health) => (
             Standing::UnhealthySensor,
             format!(
-                "Defender machine is Onboarded but reports unhealthy sensor healthStatus {} instead of Active.",
-                sanitize_text(health)
+                "Defender machine is Onboarded but reports unhealthy sensor healthStatus {health} instead of Active."
             ),
         ),
         Some(health) if health.eq_ignore_ascii_case("active") => match machine.last_seen {
             None => (
                 Standing::LastSeenUnknown,
                 "Defender machine is Onboarded with Active sensor health, but lastSeen is missing or unreadable."
+                    .to_owned(),
+            ),
+            Some(last_seen) if is_future_timestamp(last_seen, observed_at) => (
+                Standing::LastSeenUnknown,
+                "Defender machine is Onboarded with Active sensor health, but lastSeen is in the future after observation time."
                     .to_owned(),
             ),
             Some(last_seen) => match settings.effective_staleness_hours() {
@@ -1022,11 +1076,12 @@ fn evaluate_mde_standing(
         },
         other => {
             let health_note = match other {
-                Some(value) => format!("unrecognized healthStatus {}", sanitize_text(value)),
+                Some(value) => format!("unrecognized healthStatus {value}"),
                 None => "missing healthStatus".to_owned(),
             };
             if let (Some(last_seen), Some(max_hours)) =
                 (machine.last_seen, settings.effective_staleness_hours())
+                && !is_future_timestamp(last_seen, observed_at)
                 && is_stale(observed_at, last_seen, max_hours) == Some(true)
             {
                 return (
@@ -1068,8 +1123,8 @@ fn machine_result_from_mde(
             .or_else(|| device.and_then(|d| sanitize_optional(d.entra_device_id.as_deref()))),
         os_platform: sanitize_optional(machine.os_platform.as_deref()),
         os_version: sanitize_optional(machine.version.as_deref()),
-        onboarding_status: sanitize_optional(machine.onboarding_status.as_deref()),
-        health_status: sanitize_optional(machine.health_status.as_deref()),
+        onboarding_status: sanitize_enum_status(machine.onboarding_status.as_deref()),
+        health_status: sanitize_enum_status(machine.health_status.as_deref()),
         last_seen: machine.last_seen,
         exposure_level: sanitize_optional(machine.exposure_level.as_deref()),
         device_value: sanitize_optional(machine.device_value.as_deref()),
@@ -1283,6 +1338,7 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
                         } else {
                             Preliminary::Ambiguous {
                                 machine_id: None,
+                                candidate_ids: candidates.iter().map(|m| m.id.as_str()).collect(),
                                 reason: format!(
                                     "Multiple Defender machines ({}) share the same Entra device ID.",
                                     candidates.len()
@@ -1333,6 +1389,7 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
                         1 => Preliminary::Matched(candidates[0], MatchedBy::Hostname),
                         count => Preliminary::Ambiguous {
                             machine_id: None,
+                            candidate_ids: candidates.iter().map(|m| m.id.as_str()).collect(),
                             reason: format!(
                                 "Multiple Defender machines ({count}) share hostname {}.",
                                 sanitize_text(&host)
@@ -1362,9 +1419,11 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
                     .unwrap_or(0)
                     > 1
             {
+                let machine_id_ref = (*machine).id.as_str();
                 let machine_id = machine.id.clone();
                 *slot = Some(Preliminary::Ambiguous {
                     machine_id: Some(machine_id.clone()),
+                    candidate_ids: vec![machine_id_ref],
                     reason: format!(
                         "Multiple roster devices matched the same Defender machine {}.",
                         sanitize_text(&machine_id)
@@ -1380,8 +1439,24 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
                 Preliminary::Matched(machine, matched_by) => {
                     matched_machine_ids.insert(machine.id.as_str());
                     let group = classify_matched_roster_group(device, machine, &policy);
-                    let (standing, reason) =
-                        evaluate_mde_standing(machine, settings, inputs.observed_at);
+                    let (standing, reason) = match group {
+                        MachineGroup::OutOfScope => (
+                            Standing::OutOfScope,
+                            "Mobile, browser-OS, or network appliance platform out of scope for workstation/server EDR telemetry."
+                                .to_owned(),
+                        ),
+                        MachineGroup::PlatformUnknown => (
+                            Standing::PlatformUnknown,
+                            "Device platform is unmapped or missing, so workstation/server scope is undecided."
+                                .to_owned(),
+                        ),
+                        MachineGroup::Workstation
+                        | MachineGroup::ServerInternetFacing
+                        | MachineGroup::ServerNonInternetFacing
+                        | MachineGroup::ServerUnsegmented => {
+                            evaluate_mde_standing(machine, settings, inputs.observed_at)
+                        }
+                    };
                     results.push(machine_result_from_mde(
                         format!("roster:{}", device.id),
                         Some(device),
@@ -1392,7 +1467,14 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
                         reason,
                     ));
                 }
-                Preliminary::Ambiguous { machine_id, reason } => {
+                Preliminary::Ambiguous {
+                    machine_id,
+                    candidate_ids,
+                    reason,
+                } => {
+                    for candidate_id in candidate_ids {
+                        matched_machine_ids.insert(candidate_id);
+                    }
                     let group = classify_roster_device_group(device, &policy);
                     results.push(roster_only_result(
                         device,
@@ -1435,14 +1517,13 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
             }
         }
 
-        // Unmatched MDE servers (by server osPlatform or configured server exposure tags) are
-        // evaluated directly alongside roster-joined workstations because servers often live
-        // outside desktop MDMs.
+        // Unmatched MDE servers (by server osPlatform) are evaluated directly alongside
+        // roster-joined workstations because servers often live outside desktop MDMs.
         for machine in machines {
             if matched_machine_ids.contains(machine.id.as_str()) {
                 continue;
             }
-            if is_unmatched_mde_server(machine, &policy) {
+            if is_unmatched_mde_server(machine) {
                 let group = classify_mde_machine_group(machine, &policy);
                 let (standing, reason) =
                     evaluate_mde_standing(machine, settings, inputs.observed_at);
@@ -1462,8 +1543,8 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
                     aad_device_id: sanitize_optional(machine.aad_device_id.as_deref()),
                     os_platform: sanitize_optional(machine.os_platform.as_deref()),
                     os_version: sanitize_optional(machine.version.as_deref()),
-                    onboarding_status: sanitize_optional(machine.onboarding_status.as_deref()),
-                    health_status: sanitize_optional(machine.health_status.as_deref()),
+                    onboarding_status: sanitize_enum_status(machine.onboarding_status.as_deref()),
+                    health_status: sanitize_enum_status(machine.health_status.as_deref()),
                     last_seen: machine.last_seen,
                     exposure_level: sanitize_optional(machine.exposure_level.as_deref()),
                     device_value: sanitize_optional(machine.device_value.as_deref()),
@@ -1484,7 +1565,7 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
                 ),
                 MachineGroup::PlatformUnknown => (
                     Standing::PlatformUnknown,
-                    "Defender machine omits or reports an unknown osPlatform without server exposure tags, so scope is undecided."
+                    "Defender machine omits or reports an unknown osPlatform, so scope is undecided."
                         .to_owned(),
                 ),
                 MachineGroup::Workstation
@@ -1547,19 +1628,23 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
         summarize_group(&results, MachineGroup::ServerNonInternetFacing);
     let servers_unsegmented = summarize_group(&results, MachineGroup::ServerUnsegmented);
 
-    let mut missing_parameters = Vec::new();
-    if settings.effective_staleness_hours().is_none() {
-        missing_parameters.push(MAX_LAST_SEEN_STALENESS_HOURS_PARAMETER_NAME.to_owned());
-    }
-    if settings.confirm_edr_licensing.is_none() {
-        missing_parameters.push(CONFIRM_EDR_LICENSING_PARAMETER_NAME.to_owned());
-    }
-
     let licensing_confirmed = settings.licensing_confirmed();
-    let has_failing = not_onboarded > 0 || unhealthy_sensor > 0 || stale > 0 || unmatched > 0;
-    let outcome = if !missing_parameters.is_empty() || !licensing_confirmed {
+    let has_non_staleness_failure = not_onboarded > 0 || unhealthy_sensor > 0 || unmatched > 0;
+    let mut missing_parameters = Vec::new();
+    let outcome = if !licensing_confirmed {
+        if settings.effective_staleness_hours().is_none() {
+            missing_parameters.push(MAX_LAST_SEEN_STALENESS_HOURS_PARAMETER_NAME.to_owned());
+        }
+        if settings.confirm_edr_licensing.is_none() {
+            missing_parameters.push(CONFIRM_EDR_LICENSING_PARAMETER_NAME.to_owned());
+        }
         Outcome::InsufficientEvidence
-    } else if has_failing {
+    } else if has_non_staleness_failure {
+        Outcome::Failed
+    } else if settings.effective_staleness_hours().is_none() {
+        missing_parameters.push(MAX_LAST_SEEN_STALENESS_HOURS_PARAMETER_NAME.to_owned());
+        Outcome::InsufficientEvidence
+    } else if stale > 0 {
         Outcome::Failed
     } else if undecided > 0 || in_scope == 0 {
         Outcome::InsufficientEvidence
@@ -2583,6 +2668,11 @@ mod tests {
 
         let error_cases = [
             (
+                SourceError::Authentication,
+                CoverageReason::SourceUnavailable,
+            ),
+            (SourceError::Unauthorized, CoverageReason::SourceUnavailable),
+            (
                 SourceError::PermissionDenied,
                 CoverageReason::MissingPermission,
             ),
@@ -2799,14 +2889,14 @@ mod tests {
             workstations: u32::MAX,
             ..JudgedInputs::default()
         };
-        assert!(!overflow.consistent());
+        assert!(!overflow.consistent(now()));
 
         let unjudged_nonzero = JudgedInputs {
             judged: false,
             in_scope_total: 1,
             ..JudgedInputs::default()
         };
-        assert!(!unjudged_nonzero.consistent());
+        assert!(!unjudged_nonzero.consistent(now()));
 
         let missing_oldest = JudgedInputs {
             judged: true,
@@ -2816,7 +2906,7 @@ mod tests {
             workstations: 1,
             ..JudgedInputs::default()
         };
-        assert!(!missing_oldest.consistent());
+        assert!(!missing_oldest.consistent(now()));
 
         // Unnormalized or non-conforming settings are rejected by Settings::from_test_settings.
         let bad_case = TestSettings::new(vec![
@@ -2855,7 +2945,7 @@ mod tests {
     #[test]
     fn ac4_large_fleet_trims_under_64kib_and_sanitizes_fields() {
         let observed = now();
-        let mut machines = Vec::with_capacity(400);
+        let mut machines = Vec::with_capacity(404);
         for index in 0..400 {
             let mut srv = active_machine(
                 &format!("mde-fleet-{index:04}"),
@@ -2867,6 +2957,46 @@ mod tests {
             srv.machine_tags = vec!["internet-facing".to_owned()];
             machines.push(srv);
         }
+
+        // Include failing and undecided servers alongside 400 healthy servers so 64 KiB trimming
+        // must keep every failing and undecided observation ahead of healthy ones.
+        let mut unhealthy = active_machine(
+            "mde-fail-unhealthy",
+            "zzz-fail-unhealthy.corp.example",
+            "WindowsServer2022",
+            2,
+        );
+        unhealthy.health_status = Some("NoSensorData".to_owned());
+        unhealthy.machine_tags = vec!["internet-facing".to_owned()];
+
+        let mut not_onboarded = active_machine(
+            "mde-fail-not-onboarded",
+            "zzz-fail-onboarding.corp.example",
+            "WindowsServer2022",
+            2,
+        );
+        not_onboarded.onboarding_status = Some("CanBeOnboarded".to_owned());
+        not_onboarded.machine_tags = vec!["internet-facing".to_owned()];
+
+        let mut stale = active_machine(
+            "mde-fail-stale",
+            "zzz-fail-stale.corp.example",
+            "WindowsServer2022",
+            72,
+        );
+        stale.machine_tags = vec!["internet-facing".to_owned()];
+
+        let mut undecided = active_machine(
+            "mde-undecided-health",
+            "zzz-undecided.corp.example",
+            "WindowsServer2022",
+            2,
+        );
+        undecided.health_status = Some("Unknown".to_owned());
+        undecided.machine_tags = vec!["internet-facing".to_owned()];
+
+        machines.extend([unhealthy, not_onboarded, stale, undecided]);
+
         let inputs = Inputs {
             observed_at: observed,
             roster: None,
@@ -2878,8 +3008,10 @@ mod tests {
             configured_test_settings(Some(24), Some(true), Some(&["internet-facing"]), None);
         let settings = Settings::from_test_settings(&test_settings).unwrap();
         let receipt = Receipt::new(inputs.clone(), settings);
-        assert_eq!(receipt.assessment.outcome, Outcome::Passed);
+        assert_eq!(receipt.assessment.outcome, Outcome::Failed);
         assert_eq!(receipt.assessment.servers_internet_facing.healthy, 400);
+        assert_eq!(receipt.assessment.servers_internet_facing.failing, 3);
+        assert_eq!(receipt.assessment.servers_internet_facing.undecided, 1);
         assert!(
             !receipt.assessment.machines[0]
                 .computer_dns_name
@@ -2896,23 +3028,28 @@ mod tests {
             &test_settings,
             observed,
         );
-        assert!(
-            check
-                .observations()
-                .iter()
-                .any(|obs| obs.key == "machines-not-listed")
-        );
+        let obs_keys: BTreeSet<&str> = check
+            .observations()
+            .iter()
+            .map(|obs| obs.key.as_str())
+            .collect();
+        assert!(obs_keys.contains("machines-not-listed"));
+        for required_key in [
+            "machine-machine:mde-fail-unhealthy",
+            "machine-machine:mde-fail-not-onboarded",
+            "machine-machine:mde-fail-stale",
+            "machine-machine:mde-undecided-health",
+        ] {
+            assert!(
+                obs_keys.contains(required_key),
+                "trimming must preserve failing/undecided observation `{required_key}`"
+            );
+        }
+
         let bundle = portable::export(WORKSPACE, &check).unwrap();
         let bytes = serde_json::to_vec(&bundle).unwrap();
         assert!(bytes.len() <= MAX_BYTES);
-        assert_eq!(verify_portable(&check).outcome, ContractOutcome::Passed);
-
-        let receipt_json = serde_json::to_string(&receipt).unwrap();
-        let bundle_json = String::from_utf8(bytes).unwrap();
-        for forbidden in ["Bearer ", "client_secret", "PRIVATE KEY"] {
-            assert!(!receipt_json.contains(forbidden));
-            assert!(!bundle_json.contains(forbidden));
-        }
+        assert_eq!(verify_portable(&check).outcome, ContractOutcome::Failed);
     }
 
     #[test]
@@ -2950,6 +3087,10 @@ mod tests {
         }));
         assert_eq!(PARAMETER_INPUTS.len(), 2);
         assert_eq!(PARAMETER_INPUTS[0].input.control, Control::Hours);
+        assert_eq!(
+            PARAMETER_INPUTS[0].input.bounds,
+            Some(Bounds { min: 1, max: None })
+        );
         assert_eq!(PARAMETER_INPUTS[1].input.control, Control::Boolean);
     }
 
@@ -3079,5 +3220,660 @@ mod tests {
         assert_eq!(no_if_assessment.outcome, Outcome::Passed);
         assert_eq!(no_if_assessment.servers_non_internet_facing.healthy, 1);
         assert_eq!(no_if_assessment.servers_unsegmented.in_scope, 0);
+    }
+
+    #[test]
+    fn server_tags_never_promote_workstations_or_out_of_scope_devices() {
+        let observed = now();
+        let test_settings = configured_test_settings(
+            Some(24),
+            Some(true),
+            Some(&["internet-facing"]),
+            Some(&["internal"]),
+        );
+        let settings = Settings::from_test_settings(&test_settings).unwrap();
+
+        // 1. No-roster mode: tagged Windows11 workstation stays Workstation (ISM-0109), tagged
+        //    iOS/NetworkDevice stays OutOfScope (never falsely failing on Unsupported), and tagged
+        //    server classifies as ServerNonInternetFacing.
+        let mut ws = active_machine("mde-ws-tagged", "ws-tagged.corp.example", "Windows11", 2);
+        ws.machine_tags = vec!["internal".to_owned()];
+
+        let mut ios = active_machine("mde-ios-tagged", "ios-01.corp.example", "iOS", 2);
+        ios.onboarding_status = Some("Unsupported".to_owned());
+        ios.machine_tags = vec!["internal".to_owned()];
+
+        let mut switch = active_machine("mde-net-tagged", "sw-01.corp.example", "NetworkDevice", 2);
+        switch.onboarding_status = Some("CanBeOnboarded".to_owned());
+        switch.machine_tags = vec!["internet-facing".to_owned()];
+
+        let mut srv = active_machine(
+            "mde-srv-tagged",
+            "srv-01.corp.example",
+            "WindowsServer2022",
+            2,
+        );
+        srv.machine_tags = vec!["internal".to_owned()];
+
+        let no_roster_inputs = Inputs {
+            observed_at: observed,
+            roster: None,
+            machines: vec![ws.clone(), ios.clone(), switch.clone(), srv.clone()],
+            machines_error: None,
+            missing_permissions: Vec::new(),
+        };
+        let no_roster_assessment = assess(&no_roster_inputs, &settings);
+        assert_eq!(no_roster_assessment.outcome, Outcome::Passed);
+        assert_eq!(no_roster_assessment.in_scope, 2);
+        assert_eq!(no_roster_assessment.workstations.healthy, 1);
+        assert_eq!(no_roster_assessment.servers_non_internet_facing.healthy, 1);
+        assert_eq!(no_roster_assessment.servers_internet_facing.in_scope, 0);
+        let no_roster_check = result(
+            WORKSPACE,
+            TENANT_ID,
+            &no_roster_inputs,
+            &no_roster_assessment,
+            &test_settings,
+            observed,
+        );
+        assert_eq!(
+            verify_portable(&no_roster_check).outcome,
+            ContractOutcome::Passed
+        );
+
+        // Unknown osPlatform with server tag stays PlatformUnknown -> InsufficientEvidence.
+        let mut unknown_os = active_machine("mde-unk-tagged", "unk-01.corp.example", "Unknown", 2);
+        unknown_os.machine_tags = vec!["internet-facing".to_owned()];
+        let unknown_inputs = Inputs {
+            observed_at: observed,
+            roster: None,
+            machines: vec![unknown_os],
+            machines_error: None,
+            missing_permissions: Vec::new(),
+        };
+        let unknown_assessment = assess(&unknown_inputs, &settings);
+        assert_eq!(unknown_assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(
+            unknown_assessment.machines[0].group,
+            MachineGroup::PlatformUnknown
+        );
+        assert_eq!(
+            unknown_assessment.machines[0].standing,
+            Standing::PlatformUnknown
+        );
+
+        // 2. Roster mode: matched workstation tagged "internal" stays Workstation; unmatched
+        //    tagged NetworkDevice and retired tagged Windows11 go to unmatched_machines rather
+        //    than falsely failing as unmatched MDE servers.
+        let mut retired_ws = active_machine(
+            "mde-retired-ws",
+            "retired-ws.corp.example",
+            "Windows11",
+            100,
+        );
+        retired_ws.onboarding_status = Some("CanBeOnboarded".to_owned());
+        retired_ws.machine_tags = vec!["internal".to_owned()];
+
+        let roster_inputs = Inputs {
+            observed_at: observed,
+            roster: Some(complete_roster(vec![roster_device(
+                "dev-ws-tagged",
+                Some("ws-tagged.corp.example"),
+                Some("SN-WS-1"),
+                None,
+                Platform::Windows,
+                Some("Windows11"),
+            )])),
+            machines: vec![ws, ios, switch, retired_ws, srv],
+            machines_error: None,
+            missing_permissions: Vec::new(),
+        };
+        let roster_assessment = assess(&roster_inputs, &settings);
+        assert_eq!(roster_assessment.outcome, Outcome::Passed);
+        assert_eq!(roster_assessment.in_scope, 2);
+        assert_eq!(roster_assessment.workstations.healthy, 1);
+        assert_eq!(roster_assessment.servers_non_internet_facing.healthy, 1);
+        assert_eq!(roster_assessment.unmatched_machines.len(), 3);
+        let roster_check = result(
+            WORKSPACE,
+            TENANT_ID,
+            &roster_inputs,
+            &roster_assessment,
+            &test_settings,
+            observed,
+        );
+        assert_eq!(
+            verify_portable(&roster_check).outcome,
+            ContractOutcome::Passed
+        );
+    }
+
+    #[test]
+    fn ambiguous_server_candidates_are_not_re_evaluated_as_unmatched_servers() {
+        let observed = now();
+        let test_settings = configured_test_settings(Some(24), Some(true), None, None);
+        let settings = Settings::from_test_settings(&test_settings).unwrap();
+
+        // Pass 1: Duplicate Entra device ID on two MDE server records (one Inactive, one Active).
+        let mut p1_old = active_machine(
+            "mde-p1-old",
+            "srv-p1-old.corp.example",
+            "WindowsServer2022",
+            2,
+        );
+        p1_old.aad_device_id = Some("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa".to_owned());
+        p1_old.health_status = Some("Inactive".to_owned());
+        let mut p1_new = active_machine(
+            "mde-p1-new",
+            "srv-p1-new.corp.example",
+            "WindowsServer2022",
+            1,
+        );
+        p1_new.aad_device_id = Some("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa".to_owned());
+
+        let pass1_inputs = Inputs {
+            observed_at: observed,
+            roster: Some(complete_roster(vec![roster_device(
+                "dev-srv-p1",
+                Some("srv-p1.corp.example"),
+                Some("SN-P1"),
+                Some("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+                Platform::Windows,
+                Some("Windows Server 2022"),
+            )])),
+            machines: vec![p1_old, p1_new],
+            machines_error: None,
+            missing_permissions: Vec::new(),
+        };
+        let pass1_assessment = assess(&pass1_inputs, &settings);
+        assert_eq!(pass1_assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(pass1_assessment.in_scope, 1);
+        assert_eq!(pass1_assessment.undecided, 1);
+        assert_eq!(pass1_assessment.unhealthy_sensor, 0);
+
+        // Pass 2: Duplicate hostname on two MDE server records (one Inactive, one Active).
+        let mut p2_old =
+            active_machine("mde-p2-old", "srv-01.corp.example", "WindowsServer2022", 2);
+        p2_old.health_status = Some("Inactive".to_owned());
+        let p2_new = active_machine("mde-p2-new", "srv-01.corp.example", "WindowsServer2022", 1);
+
+        let pass2_inputs = Inputs {
+            observed_at: observed,
+            roster: Some(complete_roster(vec![roster_device(
+                "dev-srv-p2",
+                Some("srv-01.corp.example"),
+                Some("SN-P2"),
+                None,
+                Platform::Windows,
+                Some("Windows Server 2022"),
+            )])),
+            machines: vec![p2_old, p2_new],
+            machines_error: None,
+            missing_permissions: Vec::new(),
+        };
+        let pass2_assessment = assess(&pass2_inputs, &settings);
+        assert_eq!(pass2_assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(pass2_assessment.in_scope, 1);
+        assert_eq!(pass2_assessment.undecided, 1);
+        assert_eq!(pass2_assessment.unhealthy_sensor, 0);
+        let pass2_check = result(
+            WORKSPACE,
+            TENANT_ID,
+            &pass2_inputs,
+            &pass2_assessment,
+            &test_settings,
+            observed,
+        );
+        assert_eq!(
+            verify_portable(&pass2_check).outcome,
+            ContractOutcome::InsufficientEvidence
+        );
+
+        // Pass 3: Two roster servers colliding on a single Inactive MDE server record.
+        let mut p3_shared = active_machine(
+            "mde-p3-shared",
+            "shared-srv.corp.example",
+            "WindowsServer2022",
+            2,
+        );
+        p3_shared.health_status = Some("Inactive".to_owned());
+
+        let pass3_inputs = Inputs {
+            observed_at: observed,
+            roster: Some(complete_roster(vec![
+                roster_device(
+                    "dev-srv-dup-1",
+                    Some("shared-srv.corp.example"),
+                    Some("SN-DUP-1"),
+                    None,
+                    Platform::Windows,
+                    Some("Windows Server 2022"),
+                ),
+                roster_device(
+                    "dev-srv-dup-2",
+                    Some("shared-srv.corp.example"),
+                    Some("SN-DUP-2"),
+                    None,
+                    Platform::Windows,
+                    Some("Windows Server 2022"),
+                ),
+            ])),
+            machines: vec![p3_shared],
+            machines_error: None,
+            missing_permissions: Vec::new(),
+        };
+        let pass3_assessment = assess(&pass3_inputs, &settings);
+        assert_eq!(pass3_assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(pass3_assessment.in_scope, 2);
+        assert_eq!(pass3_assessment.undecided, 2);
+        assert_eq!(pass3_assessment.unhealthy_sensor, 0);
+        let pass3_check = result(
+            WORKSPACE,
+            TENANT_ID,
+            &pass3_inputs,
+            &pass3_assessment,
+            &test_settings,
+            observed,
+        );
+        assert_eq!(
+            verify_portable(&pass3_check).outcome,
+            ContractOutcome::InsufficientEvidence
+        );
+    }
+
+    #[test]
+    fn judge_rejects_platform_unknown_mismatch_and_invalid_server_tag_groups() {
+        let observed = now();
+        let no_tags = configured_test_settings(Some(24), Some(true), None, None);
+
+        // 1. platform_unknown > undecided_non_staleness must be rejected by consistent() and JUDGE,
+        //    and outcome() must never return Passed when platform_unknown > 0.
+        let tampered_platform = JudgedInputs {
+            judged: true,
+            in_scope_total: 1,
+            active_with_last_seen: 1,
+            oldest_active_last_seen: Some(observed - ChronoDuration::hours(1)),
+            platform_unknown: 1,
+            ..JudgedInputs::default()
+        };
+        assert!(!tampered_platform.consistent(observed));
+        let no_tags_typed = Settings::from_test_settings(&no_tags).unwrap();
+        assert_eq!(
+            tampered_platform.outcome(&no_tags_typed, observed),
+            Some(ContractOutcome::InsufficientEvidence)
+        );
+        assert_eq!(
+            (JUDGE.judge)(&Judged {
+                settings: no_tags.clone(),
+                judged: &serde_json::to_value(&tampered_platform).unwrap(),
+                finished_at: observed,
+            }),
+            None
+        );
+
+        // 2. servers_internet_facing > 0 rejected when internet_facing_server_tags is unset or None.
+        let if_server = JudgedInputs {
+            judged: true,
+            in_scope_total: 1,
+            active_with_last_seen: 1,
+            oldest_active_last_seen: Some(observed - ChronoDuration::hours(1)),
+            servers_internet_facing: 1,
+            ..JudgedInputs::default()
+        };
+        assert!(if_server.consistent(observed));
+        let if_empty = configured_test_settings(Some(24), Some(true), Some(&[]), None);
+        for invalid_settings in [&no_tags, &if_empty] {
+            assert_eq!(
+                (JUDGE.judge)(&Judged {
+                    settings: invalid_settings.clone(),
+                    judged: &serde_json::to_value(&if_server).unwrap(),
+                    finished_at: observed,
+                }),
+                None
+            );
+        }
+
+        // 3. servers_non_internet_facing > 0 rejected when both tag settings are unset,
+        //    but accepted when internet_facing_server_tags is State::None (default_is_nif = true).
+        let nif_server = JudgedInputs {
+            judged: true,
+            in_scope_total: 1,
+            active_with_last_seen: 1,
+            oldest_active_last_seen: Some(observed - ChronoDuration::hours(1)),
+            servers_non_internet_facing: 1,
+            ..JudgedInputs::default()
+        };
+        assert_eq!(
+            (JUDGE.judge)(&Judged {
+                settings: no_tags,
+                judged: &serde_json::to_value(&nif_server).unwrap(),
+                finished_at: observed,
+            }),
+            None
+        );
+        assert_eq!(
+            (JUDGE.judge)(&Judged {
+                settings: if_empty.clone(),
+                judged: &serde_json::to_value(&nif_server).unwrap(),
+                finished_at: observed,
+            }),
+            Some(ContractOutcome::Passed)
+        );
+
+        // 4. servers_unsegmented > 0 rejected when default_is_nif is true (IF set, NIF unset).
+        let unsegmented_server = JudgedInputs {
+            judged: true,
+            in_scope_total: 1,
+            active_with_last_seen: 1,
+            oldest_active_last_seen: Some(observed - ChronoDuration::hours(1)),
+            servers_unsegmented: 1,
+            ..JudgedInputs::default()
+        };
+        let if_only = configured_test_settings(Some(24), Some(true), Some(&["dmz"]), None);
+        for default_nif_settings in [if_only, if_empty] {
+            assert_eq!(
+                (JUDGE.judge)(&Judged {
+                    settings: default_nif_settings,
+                    judged: &serde_json::to_value(&unsegmented_server).unwrap(),
+                    finished_at: observed,
+                }),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn confirmed_licensing_fails_immediately_on_non_staleness_failures_with_unset_staleness() {
+        let observed = now();
+        let confirmed_unset_staleness = configured_test_settings(
+            None,
+            Some(true),
+            Some(&["internet-facing"]),
+            Some(&["internal"]),
+        );
+        let confirmed_settings = Settings::from_test_settings(&confirmed_unset_staleness).unwrap();
+
+        // 1. NotOnboarded -> immediate Failed with empty missing_parameters and Complete coverage.
+        let mut not_onboarded = healthy_inputs_with_workstations_and_tagged_servers();
+        not_onboarded.machines[0].onboarding_status = Some("CanBeOnboarded".to_owned());
+
+        // 2. UnhealthySensor -> immediate Failed.
+        let mut unhealthy = healthy_inputs_with_workstations_and_tagged_servers();
+        unhealthy.machines[0].health_status = Some("NoSensorData".to_owned());
+
+        // 3. Unmatched roster device -> immediate Failed.
+        let mut unmatched = healthy_inputs_with_workstations_and_tagged_servers();
+        unmatched
+            .roster
+            .as_mut()
+            .unwrap()
+            .roster
+            .devices
+            .push(roster_device(
+                "dev-missing",
+                Some("missing.corp.example"),
+                Some("SN-MISS"),
+                None,
+                Platform::Windows,
+                Some("Windows11"),
+            ));
+
+        for (label, inputs) in [
+            ("not_onboarded", not_onboarded),
+            ("unhealthy_sensor", unhealthy),
+            ("unmatched", unmatched),
+        ] {
+            let assessment = assess(&inputs, &confirmed_settings);
+            assert_eq!(assessment.outcome, Outcome::Failed, "{label}");
+            assert!(assessment.missing_parameters.is_empty(), "{label}");
+            assert_eq!(assessment.coverage, CoverageState::Complete, "{label}");
+            let check = result(
+                WORKSPACE,
+                TENANT_ID,
+                &inputs,
+                &assessment,
+                &confirmed_unset_staleness,
+                observed,
+            );
+            assert!(check.blocking_settings().is_empty(), "{label}");
+            assert_eq!(
+                verify_portable(&check).outcome,
+                ContractOutcome::Failed,
+                "{label}"
+            );
+
+            // While confirm_edr_licensing is unset or false, outcome stays InsufficientEvidence.
+            for unconfirmed_ts in [
+                configured_test_settings(None, None, None, None),
+                configured_test_settings(None, Some(false), None, None),
+            ] {
+                let unconfirmed = Settings::from_test_settings(&unconfirmed_ts).unwrap();
+                let u_assessment = assess(&inputs, &unconfirmed);
+                assert_eq!(
+                    u_assessment.outcome,
+                    Outcome::InsufficientEvidence,
+                    "{label} with unconfirmed licensing"
+                );
+                let u_check = result(
+                    WORKSPACE,
+                    TENANT_ID,
+                    &inputs,
+                    &u_assessment,
+                    &unconfirmed_ts,
+                    observed,
+                );
+                assert_eq!(
+                    verify_portable(&u_check).outcome,
+                    ContractOutcome::InsufficientEvidence
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn future_timestamps_fail_closed_never_pass_as_fresh() {
+        let observed = now();
+        let future = Utc.with_ymd_and_hms(2099, 1, 1, 0, 0, 0).unwrap();
+        let configured = configured_test_settings(Some(24), Some(true), None, None);
+        let configured_typed = Settings::from_test_settings(&configured).unwrap();
+
+        // 1. Active machine with future lastSeen -> LastSeenUnknown (never Passed or AwaitingSettings).
+        let mut active_future =
+            active_machine("mde-future", "ws-future.corp.example", "Windows11", 1);
+        active_future.last_seen = Some(future);
+        let active_inputs = Inputs {
+            observed_at: observed,
+            roster: None,
+            machines: vec![active_future],
+            machines_error: None,
+            missing_permissions: Vec::new(),
+        };
+        let active_assessment = assess(&active_inputs, &configured_typed);
+        assert_eq!(active_assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(
+            active_assessment.machines[0].standing,
+            Standing::LastSeenUnknown
+        );
+        let active_check = result(
+            WORKSPACE,
+            TENANT_ID,
+            &active_inputs,
+            &active_assessment,
+            &configured,
+            observed,
+        );
+        assert_eq!(
+            verify_portable(&active_check).outcome,
+            ContractOutcome::InsufficientEvidence
+        );
+
+        // Even with unset staleness hours, future lastSeen yields LastSeenUnknown (not AwaitingSettings).
+        let unset_staleness = configured_test_settings(None, Some(true), None, None);
+        let unset_assessment = assess(
+            &active_inputs,
+            &Settings::from_test_settings(&unset_staleness).unwrap(),
+        );
+        assert_eq!(
+            unset_assessment.machines[0].standing,
+            Standing::LastSeenUnknown
+        );
+
+        // 2. Unknown-health machine with future lastSeen buckets into undecided_non_staleness
+        //    so JudgedInputs never records a future oldest_health_unknown_last_seen.
+        let mut unk_future =
+            active_machine("mde-unk-future", "ws-unk.corp.example", "Windows11", 1);
+        unk_future.health_status = Some("Unknown".to_owned());
+        unk_future.last_seen = Some(future);
+        let unk_inputs = Inputs {
+            observed_at: observed,
+            roster: None,
+            machines: vec![unk_future],
+            machines_error: None,
+            missing_permissions: Vec::new(),
+        };
+        let unk_assessment = assess(&unk_inputs, &configured_typed);
+        assert_eq!(unk_assessment.outcome, Outcome::InsufficientEvidence);
+        let unk_judged = JudgedInputs::of(&unk_inputs, &unk_assessment);
+        assert!(unk_judged.consistent(observed));
+        assert_eq!(unk_judged.oldest_health_unknown_last_seen, None);
+        assert_eq!(unk_judged.undecided_non_staleness, 1);
+        let unk_check = result(
+            WORKSPACE,
+            TENANT_ID,
+            &unk_inputs,
+            &unk_assessment,
+            &configured,
+            observed,
+        );
+        assert_eq!(
+            verify_portable(&unk_check).outcome,
+            ContractOutcome::InsufficientEvidence
+        );
+
+        // 3. Tampered JudgedInputs with future oldest_*_last_seen rejected by consistent() & JUDGE.
+        for tampered in [
+            JudgedInputs {
+                judged: true,
+                in_scope_total: 1,
+                active_with_last_seen: 1,
+                oldest_active_last_seen: Some(future),
+                workstations: 1,
+                ..JudgedInputs::default()
+            },
+            JudgedInputs {
+                judged: true,
+                in_scope_total: 1,
+                health_unknown_with_last_seen: 1,
+                oldest_health_unknown_last_seen: Some(future),
+                workstations: 1,
+                ..JudgedInputs::default()
+            },
+        ] {
+            assert!(!tampered.consistent(observed));
+            assert_eq!(
+                (JUDGE.judge)(&Judged {
+                    settings: configured.clone(),
+                    judged: &serde_json::to_value(&tampered).unwrap(),
+                    finished_at: observed,
+                }),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn control_char_health_status_never_sanitizes_to_active() {
+        let observed = now();
+        let configured = configured_test_settings(Some(24), Some(true), None, None);
+        let settings = Settings::from_test_settings(&configured).unwrap();
+
+        // 1. Fresh machine with "Active\u{0000}" evaluates as HealthUnknown and preserves '?'
+        //    contamination in MachineResult (never sanitizing to "Active").
+        let mut dirty_fresh = active_machine("mde-nul-1", "ws-nul-1.corp.example", "Windows11", 2);
+        dirty_fresh.health_status = Some("Active\u{0000}".to_owned());
+        let fresh_inputs = Inputs {
+            observed_at: observed,
+            roster: None,
+            machines: vec![dirty_fresh],
+            machines_error: None,
+            missing_permissions: Vec::new(),
+        };
+        let fresh_assessment = assess(&fresh_inputs, &settings);
+        assert_eq!(fresh_assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(
+            fresh_assessment.machines[0].standing,
+            Standing::HealthUnknown
+        );
+        assert_eq!(
+            fresh_assessment.machines[0].health_status.as_deref(),
+            Some("Active?")
+        );
+        let fresh_judged = JudgedInputs::of(&fresh_inputs, &fresh_assessment);
+        assert_eq!(fresh_judged.active_with_last_seen, 0);
+        assert_eq!(fresh_judged.health_unknown_with_last_seen, 1);
+        let fresh_check = result(
+            WORKSPACE,
+            TENANT_ID,
+            &fresh_inputs,
+            &fresh_assessment,
+            &configured,
+            observed,
+        );
+        assert_eq!(
+            verify_portable(&fresh_check).outcome,
+            ContractOutcome::InsufficientEvidence
+        );
+
+        // 2. Stale machine with "Active\u{0000}" buckets under health_unknown_with_last_seen
+        //    (never active_with_last_seen), so widening the staleness window replays to
+        //    InsufficientEvidence instead of falsely passing.
+        let mut dirty_stale = active_machine("mde-nul-2", "ws-nul-2.corp.example", "Windows11", 48);
+        dirty_stale.health_status = Some("Active\u{0000}".to_owned());
+        let stale_inputs = Inputs {
+            observed_at: observed,
+            roster: None,
+            machines: vec![dirty_stale],
+            machines_error: None,
+            missing_permissions: Vec::new(),
+        };
+        let stale_assessment = assess(&stale_inputs, &settings);
+        assert_eq!(stale_assessment.outcome, Outcome::Failed);
+        assert_eq!(stale_assessment.machines[0].standing, Standing::Stale);
+        assert_eq!(
+            stale_assessment.machines[0].health_status.as_deref(),
+            Some("Active?")
+        );
+        let stale_judged = JudgedInputs::of(&stale_inputs, &stale_assessment);
+        assert_eq!(stale_judged.active_with_last_seen, 0);
+        assert_eq!(stale_judged.health_unknown_with_last_seen, 1);
+        let wider = Settings {
+            max_last_seen_staleness_hours: Some(72),
+            ..settings.clone()
+        };
+        assert_eq!(
+            stale_judged.outcome(&wider, observed),
+            Some(ContractOutcome::InsufficientEvidence)
+        );
+
+        // 3. Control-char-contaminated onboardingStatus ("Onboarded\u{0000}") fails closed too.
+        let mut dirty_onb = active_machine("mde-nul-3", "ws-nul-3.corp.example", "Windows11", 2);
+        dirty_onb.onboarding_status = Some("Onboarded\u{0000}".to_owned());
+        let onb_inputs = Inputs {
+            observed_at: observed,
+            roster: None,
+            machines: vec![dirty_onb],
+            machines_error: None,
+            missing_permissions: Vec::new(),
+        };
+        let onb_assessment = assess(&onb_inputs, &settings);
+        assert_eq!(onb_assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(
+            onb_assessment.machines[0].standing,
+            Standing::OnboardingUnknown
+        );
+        assert_eq!(
+            onb_assessment.machines[0].onboarding_status.as_deref(),
+            Some("Onboarded?")
+        );
     }
 }

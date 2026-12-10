@@ -21,7 +21,7 @@ use url::Url;
 
 use super::{
     auth::{DEFENDER_SCOPE, GRAPH_SCOPE},
-    client::PAGE_SIZE,
+    client::{PAGE_SIZE, SCAN_HISTORY_PAGE_SIZE},
     rules::{EXCLUDED_DEVICE_NAMES, MAX_DAYS_SINCE_LAST_SEEN, PARAMETERS},
 };
 use crate::{
@@ -124,6 +124,8 @@ struct Inner {
     issued_graph_tokens: BTreeSet<String>,
     observed_secrets: Vec<String>,
     prefer_headers: HashMap<String, Vec<Option<String>>>,
+    scan_history_requests: Vec<Value>,
+    hunting_queries: Vec<String>,
     fleet: Option<Vec<Value>>,
     scan_definitions: Vec<Value>,
     scan_history: HashMap<String, Vec<Value>>,
@@ -139,8 +141,12 @@ struct Inner {
 
 impl Default for Inner {
     fn default() -> Self {
-        let recent = (Utc::now() - Duration::hours(12)).to_rfc3339();
-        let published = (Utc::now() - Duration::days(3)).to_rfc3339();
+        let recent_dt = Utc::now() - Duration::hours(12);
+        let published_dt = Utc::now() - Duration::days(3);
+        let recent = recent_dt.to_rfc3339();
+        let published = published_dt.to_rfc3339();
+        let recent_space_utc = format!("{}0", recent_dt.format("%Y-%m-%d %H:%M:%S%.6f"));
+        let published_space_utc = format!("{}0", published_dt.format("%Y-%m-%d %H:%M:%S%.6f"));
         Self {
             token_behavior: TokenBehavior::Accept,
             graph_token_behavior: None,
@@ -152,6 +158,8 @@ impl Default for Inner {
             issued_graph_tokens: BTreeSet::new(),
             observed_secrets: Vec::new(),
             prefer_headers: HashMap::new(),
+            scan_history_requests: Vec::new(),
+            hunting_queries: Vec::new(),
             fleet: None,
             scan_definitions: vec![json!({
                 "id": "scan-def-001",
@@ -166,15 +174,17 @@ impl Default for Inner {
             scan_history: HashMap::from([(
                 "scan-def-001".to_owned(),
                 vec![json!({
+                    "ScanDefinitionIds": "scan-def-001",
                     "LastScanned": recent,
                     "ScanStatus": "Completed"
                 })],
             )]),
             software_vulnerabilities: vec![json!({
                 "id": "sv-001",
-                "deviceId": MDE_ONBOARDED_AAD,
+                "DeviceId": MDE_ONBOARDED_AAD,
                 "cveId": "CVE-2026-0001",
-                "lastSeen": recent
+                "FirstSeenTimestamp": published_space_utc,
+                "LastSeenTimestamp": recent_space_utc
             })],
             vulnerabilities: vec![json!({
                 "id": "CVE-2026-0001",
@@ -324,6 +334,14 @@ impl FakeDefender {
             .get(path_and_query)
             .cloned()
             .unwrap_or_default()
+    }
+
+    pub fn scan_history_requests(&self) -> Vec<Value> {
+        self.inner.lock().unwrap().scan_history_requests.clone()
+    }
+
+    pub fn hunting_queries(&self) -> Vec<String> {
+        self.inner.lock().unwrap().hunting_queries.clone()
     }
 
     /// Every secret, JWT assertion, and issued bearer token observed by the synthetic server.
@@ -925,6 +943,19 @@ async fn handle(
         *hits += 1;
         *hits
     };
+    if method == Method::POST
+        && uri.path() == "/api/DeviceAuthenticatedScanDefinitions/GetScanHistoryByScanDefinitionId"
+        && let Ok(parsed) = serde_json::from_slice::<Value>(&body)
+    {
+        inner.scan_history_requests.push(parsed);
+    }
+    if method == Method::POST
+        && uri.path() == "/v1.0/security/runHuntingQuery"
+        && let Ok(parsed) = serde_json::from_slice::<Value>(&body)
+        && let Some(query) = parsed.get("Query").and_then(Value::as_str)
+    {
+        inner.hunting_queries.push(query.to_owned());
+    }
     if let Some(pages) = inner.pages.get(&key) {
         let page = pages[(hit - 1).min(pages.len() - 1)].clone();
         return build_response(page);
@@ -973,17 +1004,81 @@ async fn handle(
     if method == Method::POST
         && uri.path() == "/api/DeviceAuthenticatedScanDefinitions/GetScanHistoryByScanDefinitionId"
     {
-        let def_id = serde_json::from_slice::<Value>(&body)
-            .ok()
-            .and_then(|value| {
-                value
-                    .get("scanDefinitionId")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
-            })
-            .unwrap_or_default();
-        let rows = inner.scan_history.get(&def_id).cloned().unwrap_or_default();
-        return build_response(Page::ok(json!({ "value": rows })));
+        let Ok(parsed) = serde_json::from_slice::<Value>(&body) else {
+            return build_response(Page::status(StatusCode::BAD_REQUEST));
+        };
+        let Some(object) = parsed.as_object() else {
+            return build_response(Page::status(StatusCode::BAD_REQUEST));
+        };
+        if object.contains_key("scanDefinitionId") {
+            return build_response(Page::status(StatusCode::BAD_REQUEST));
+        }
+        let Some(raw_ids) = object.get("ScanDefinitionIds").and_then(Value::as_array) else {
+            return build_response(Page::status(StatusCode::BAD_REQUEST));
+        };
+        if raw_ids.is_empty() {
+            return build_response(Page::status(StatusCode::BAD_REQUEST));
+        }
+        let mut requested_ids = Vec::with_capacity(raw_ids.len());
+        for raw_id in raw_ids {
+            let Some(id) = raw_id.as_str().map(str::trim).filter(|id| !id.is_empty()) else {
+                return build_response(Page::status(StatusCode::BAD_REQUEST));
+            };
+            requested_ids.push(id.to_owned());
+        }
+        let mut top = SCAN_HISTORY_PAGE_SIZE;
+        let mut skip = 0usize;
+        for (name, value) in url::form_urlencoded::parse(uri.query().unwrap_or("").as_bytes()) {
+            match name.as_ref() {
+                "$top" => {
+                    let Ok(parsed) = value.parse::<usize>() else {
+                        return build_response(Page::status(StatusCode::BAD_REQUEST));
+                    };
+                    if parsed == 0 || parsed > SCAN_HISTORY_PAGE_SIZE {
+                        return build_response(Page::status(StatusCode::BAD_REQUEST));
+                    }
+                    top = parsed;
+                }
+                "$skip" => {
+                    let Ok(parsed) = value.parse::<usize>() else {
+                        return build_response(Page::status(StatusCode::BAD_REQUEST));
+                    };
+                    skip = parsed;
+                }
+                _ => {
+                    return build_response(Page::status(StatusCode::BAD_REQUEST));
+                }
+            }
+        }
+        let mut matched_rows = Vec::new();
+        for requested_id in &requested_ids {
+            for (stored_id, rows) in &inner.scan_history {
+                if stored_id.trim().eq_ignore_ascii_case(requested_id) {
+                    for row in rows {
+                        let mut tagged = row.clone();
+                        if let Some(map) = tagged.as_object_mut() {
+                            let has_id = [
+                                "ScanDefinitionIds",
+                                "scanDefinitionIds",
+                                "ScanDefinitionId",
+                                "scanDefinitionId",
+                            ]
+                            .iter()
+                            .any(|key| map.contains_key(*key));
+                            if !has_id {
+                                map.insert(
+                                    "ScanDefinitionIds".to_owned(),
+                                    Value::String(stored_id.clone()),
+                                );
+                            }
+                        }
+                        matched_rows.push(tagged);
+                    }
+                }
+            }
+        }
+        let slice: Vec<Value> = matched_rows.into_iter().skip(skip).take(top).collect();
+        return build_response(Page::ok(json!({ "value": slice })));
     }
     if uri.path() == "/api/machines/SoftwareVulnerabilitiesByMachine" {
         return build_response(Page::ok(json!({ "value": inner.software_vulnerabilities })));

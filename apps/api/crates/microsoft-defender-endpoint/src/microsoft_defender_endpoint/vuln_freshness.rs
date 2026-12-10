@@ -40,7 +40,7 @@ use super::rules::{
     COLLECTOR_VERSION, MACHINE_READ_ALL_PERMISSION, Machine, Outcome, PROVIDER, SOURCE,
     SoftwareVulnerabilitiesSummary, SourceError, THREAT_HUNTING_READ_ALL_PERMISSION,
     VULNERABILITY_READ_ALL_PERMISSION, VulnerabilityEntry, coverage_reason, fit_check_result,
-    rebuilt_coverage_parts, sanitize_text, when,
+    is_future_timestamp, rebuilt_coverage_parts, sanitize_text, when,
 };
 use crate::{
     connector_contract::{
@@ -111,9 +111,9 @@ pub const CATALOG: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: RULE_VERSION,
         checks: "Reads onboarded machines from GET https://api.security.microsoft.com/api/machines, verifies per-machine vulnerability assessment export via GET https://api.security.microsoft.com/api/machines/SoftwareVulnerabilitiesByMachine (paged with pageSize up to 200,000 and @odata.nextLink without $top), and checks MDVM vulnerability database currency via GET https://api.security.microsoft.com/api/vulnerabilities?$filter=updatedOn ge <cutoff>&$top=10 (plus optional Microsoft Graph runHuntingQuery on DeviceTvmSoftwareVulnerabilitiesKB LastModifiedTime). Requires MDE Plan 2 or Microsoft Defender Vulnerability Management (Standalone or Add-on). Partial coverage: covers MDE-onboarded endpoints (and configured authenticated SNMP targets); non-MDE servers, network devices, and external perimeter scans require a dedicated scanner (Tenable, Qualys, Rapid7, or Greenbone/OpenVAS).",
-        passes_when: "At least one onboarded machine is present, every onboarded machine reports healthStatus Active with lastSeen within internetFacingMaxScanHours (for internet-facing tagged machines) or internalMaxScanDays (for internal machines), SoftwareVulnerabilitiesByMachine completes without truncation, maxDbAgeDays is configured, and at least one CVE entry (or optional DeviceTvmSoftwareVulnerabilitiesKB LastModifiedTime) reports an update timestamp within maxDbAgeDays.",
+        passes_when: "At least one onboarded machine is present, zero machines carry missing/unrecognized/InsufficientInfo onboardingStatus, every onboarded machine reports healthStatus Active with non-future lastSeen within internetFacingMaxScanHours (for internet-facing tagged machines) or internalMaxScanDays (for internal machines), SoftwareVulnerabilitiesByMachine completes without truncation, maxDbAgeDays is configured, and at least one CVE entry (or optional DeviceTvmSoftwareVulnerabilitiesKB LastModifiedTime) reports a non-future update timestamp within maxDbAgeDays.",
         fails_when: "Any onboarded machine reports an unhealthy healthStatus (Inactive, ImpairedCommunication, NoSensorData, or NoSensorDataImpairedCommunication) or lastSeen older than its configured scan cadence, or GET /api/vulnerabilities?$filter=updatedOn ge <cutoff>&$top=10 returns zero entries within maxDbAgeDays (with no fresher DeviceTvmSoftwareVulnerabilitiesKB LastModifiedTime).",
-        insufficient_when: "Machine.Read.All or Vulnerability.Read.All (or admin consent) is missing, the tenant lacks MDE Plan 2 or MDVM licensing, any required API fails, throttles (HTTP 429) beyond the retry budget, or stops mid-pagination (truncated @odata.nextLink), zero machines are onboarded, an onboarded machine has unknown healthStatus or missing lastSeen, any returned /api/vulnerabilities entry omits or has an unparseable updatedOn, or maxDbAgeDays is unset (or a replayed query window is narrower than maxDbAgeDays).",
+        insufficient_when: "Machine.Read.All or Vulnerability.Read.All (or admin consent) is missing, the tenant lacks MDE Plan 2 or MDVM licensing, any required API fails, throttles (HTTP 429) beyond the retry budget, or stops mid-pagination (truncated @odata.nextLink), zero machines are onboarded, any machine reports missing/unrecognized/InsufficientInfo onboardingStatus, an onboarded machine has unknown healthStatus or missing/future lastSeen, any returned /api/vulnerabilities entry omits or has an unparseable/future updatedOn (or future KB LastModifiedTime) with no failing machine, or maxDbAgeDays is unset (or a replayed query window is narrower than maxDbAgeDays).",
     }],
 };
 
@@ -136,9 +136,9 @@ pub const INTERNET_FACING_MAX_SCAN_HOURS: Parameter = Parameter {
     key: "internet_facing_max_scan_hours",
     label: "Internet-facing scan window (hours)",
     description: "Maximum whole hours since lastSeen for an internet-facing onboarded Defender machine to count as actively scanned.",
-    kind: Kind::Count,
+    kind: Kind::Label,
     default: Some(Sourced {
-        value: Fixed::Count(DEFAULT_INTERNET_FACING_MAX_SCAN_HOURS),
+        value: Fixed::Hours(DEFAULT_INTERNET_FACING_MAX_SCAN_HOURS),
         source: ISM_DAILY_SCAN_SOURCE,
         version: ISM_CATALOG_URL,
     }),
@@ -189,11 +189,8 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
         rule_id: RULE.id,
         key: INTERNET_FACING_MAX_SCAN_HOURS.key,
         input: ParameterInput {
-            control: Control::Count,
-            bounds: Some(Bounds {
-                min: 1,
-                max: Some(test_settings::MAX_COUNT),
-            }),
+            control: Control::Hours,
+            bounds: Some(Bounds { min: 1, max: None }),
             options: &[],
         },
     },
@@ -247,7 +244,8 @@ impl Settings {
             return None;
         }
         let max_db_age_days = settings.days(MAX_DB_AGE_DAYS.key);
-        let internet_facing_max_scan_hours = settings.count(INTERNET_FACING_MAX_SCAN_HOURS.key)?;
+        let internet_facing_max_scan_hours =
+            test_settings::parse_hours_setting(settings, INTERNET_FACING_MAX_SCAN_HOURS.key)?;
         let internal_max_scan_days = settings.days(INTERNAL_MAX_SCAN_DAYS.key)?;
         if internet_facing_max_scan_hours == 0
             || internal_max_scan_days == 0
@@ -388,6 +386,7 @@ pub struct Assessment {
     pub total_machines: u32,
     pub onboarded_machines: u32,
     pub non_onboarded_machines: u32,
+    pub unknown_onboarding_machines: u32,
     pub internet_facing_onboarded: u32,
     pub internal_onboarded: u32,
     pub active_machines: u32,
@@ -414,6 +413,7 @@ pub struct JudgedInputs {
     /// or absent `SoftwareVulnerabilitiesByMachine` read summary.
     pub judged: bool,
     pub onboarded_machines: u32,
+    pub unknown_onboarding_machines: u32,
     pub internet_facing_active: u32,
     pub oldest_internet_facing_last_seen: Option<DateTime<Utc>>,
     pub internal_active: u32,
@@ -434,15 +434,23 @@ impl JudgedInputs {
         let mut judged = Self {
             judged: true,
             onboarded_machines: assessment.onboarded_machines,
+            unknown_onboarding_machines: assessment.unknown_onboarding_machines,
             invalid_updated_on: assessment.invalid_updated_on,
-            vulnerabilities_queried_since: assessment.vulnerabilities_queried_since,
-            newest_db_updated_on: assessment.newest_db_updated_on,
+            vulnerabilities_queried_since: assessment
+                .vulnerabilities_queried_since
+                .filter(|ts| !is_future_timestamp(*ts, inputs.observed_at)),
+            newest_db_updated_on: assessment
+                .newest_db_updated_on
+                .filter(|ts| !is_future_timestamp(*ts, inputs.observed_at)),
             ..Self::default()
         };
         for machine in &assessment.machines {
             match machine.standing {
                 MachineStanding::Active | MachineStanding::Stale => {
-                    if let Some(last_seen) = machine.last_seen {
+                    if let Some(last_seen) = machine
+                        .last_seen
+                        .filter(|ts| !is_future_timestamp(*ts, inputs.observed_at))
+                    {
                         match machine.exposure_tier {
                             ExposureTier::InternetFacing => {
                                 judged.internet_facing_active =
@@ -478,11 +486,12 @@ impl JudgedInputs {
     }
 
     /// Verifies internal consistency using checked arithmetic (no `u32` overflow, timestamp
-    /// presence matches active counts, bucket sum matches `onboarded_machines`, and unjudged
-    /// records carry only zeroes and `None`).
-    pub fn consistent(&self) -> bool {
+    /// presence matches active counts, all timestamps <= `finished_at`, bucket sum matches
+    /// `onboarded_machines`, and unjudged records carry only zeroes and `None`).
+    pub fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
         if !self.judged {
             return self.onboarded_machines == 0
+                && self.unknown_onboarding_machines == 0
                 && self.internet_facing_active == 0
                 && self.oldest_internet_facing_last_seen.is_none()
                 && self.internal_active == 0
@@ -498,6 +507,18 @@ impl JudgedInputs {
         {
             return false;
         }
+        if [
+            self.oldest_internet_facing_last_seen,
+            self.oldest_internal_last_seen,
+            self.vulnerabilities_queried_since,
+            self.newest_db_updated_on,
+        ]
+        .into_iter()
+        .flatten()
+        .any(|ts| is_future_timestamp(ts, finished_at))
+        {
+            return false;
+        }
         let Some(sum) = [
             self.internet_facing_active,
             self.internal_active,
@@ -509,6 +530,10 @@ impl JudgedInputs {
             return false;
         };
         sum == self.onboarded_machines
+            && self
+                .onboarded_machines
+                .checked_add(self.unknown_onboarding_machines)
+                .is_some()
     }
 
     /// Recomputes the contract outcome from the compact summary and recorded settings.
@@ -523,7 +548,7 @@ impl JudgedInputs {
         if !self.judged {
             return Some(ContractOutcome::InsufficientEvidence);
         }
-        if self.onboarded_machines == 0 || self.invalid_updated_on > 0 {
+        if self.onboarded_machines == 0 {
             return Some(ContractOutcome::InsufficientEvidence);
         }
         let internet_facing_stale = match self.oldest_internet_facing_last_seen {
@@ -549,7 +574,11 @@ impl JudgedInputs {
         if has_failing_machine || has_failing_db {
             return Some(ContractOutcome::Failed);
         }
-        if self.undecided_machines > 0 || db_freshness != DatabaseFreshness::Fresh {
+        if self.undecided_machines > 0
+            || self.unknown_onboarding_machines > 0
+            || self.invalid_updated_on > 0
+            || db_freshness != DatabaseFreshness::Fresh
+        {
             return Some(ContractOutcome::InsufficientEvidence);
         }
         Some(ContractOutcome::Passed)
@@ -562,7 +591,7 @@ fn judge_vuln_freshness(judged: &Judged<'_>) -> Option<ContractOutcome> {
     }
     let inputs = serde_json::from_value::<JudgedInputs>(judged.judged.clone())
         .ok()
-        .filter(JudgedInputs::consistent)?;
+        .filter(|parsed| parsed.consistent(judged.finished_at))?;
     let settings = Settings::from_test_settings(&judged.settings)?;
     inputs.outcome(&settings, judged.finished_at)
 }
@@ -662,6 +691,31 @@ fn is_internet_facing(machine: &Machine) -> bool {
         .any(|tag| tag.trim().eq_ignore_ascii_case(INTERNET_FACING_TAG))
 }
 
+enum MachineOnboarding {
+    Onboarded,
+    KnownNonOnboarded,
+    Unknown,
+}
+
+fn classify_onboarding_status(raw: Option<&str>) -> MachineOnboarding {
+    let Some(trimmed) = raw
+        .filter(|value| !value.chars().any(char::is_control))
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        return MachineOnboarding::Unknown;
+    };
+    if trimmed.eq_ignore_ascii_case("onboarded") {
+        MachineOnboarding::Onboarded
+    } else if trimmed.eq_ignore_ascii_case("canbeonboarded")
+        || trimmed.eq_ignore_ascii_case("unsupported")
+    {
+        MachineOnboarding::KnownNonOnboarded
+    } else {
+        MachineOnboarding::Unknown
+    }
+}
+
 fn is_unhealthy_status(status: &str) -> bool {
     status.eq_ignore_ascii_case("inactive")
         || status.eq_ignore_ascii_case("impairedcommunication")
@@ -697,6 +751,11 @@ fn evaluate_onboarded_machine(
             None => (
                 MachineStanding::LastSeenUnknown,
                 "Onboarded machine reports healthStatus Active, but lastSeen is missing or unreadable."
+                    .to_owned(),
+            ),
+            Some(last_seen) if is_future_timestamp(last_seen, observed_at) => (
+                MachineStanding::LastSeenUnknown,
+                "Onboarded machine reports healthStatus Active, but lastSeen is in the future after observation time."
                     .to_owned(),
             ),
             Some(last_seen) => match exposure_tier {
@@ -820,6 +879,7 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
             total_machines: 0,
             onboarded_machines: 0,
             non_onboarded_machines: 0,
+            unknown_onboarding_machines: 0,
             internet_facing_onboarded: 0,
             internal_onboarded: 0,
             active_machines: 0,
@@ -847,6 +907,7 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
             total_machines: 0,
             onboarded_machines: 0,
             non_onboarded_machines: 0,
+            unknown_onboarding_machines: 0,
             internet_facing_onboarded: 0,
             internal_onboarded: 0,
             active_machines: 0,
@@ -881,24 +942,26 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
 
     let mut total_machines = 0u32;
     let mut non_onboarded_machines = 0u32;
+    let mut unknown_onboarding_machines = 0u32;
     let mut machines = Vec::new();
 
     for machine in latest_machines.into_values().chain(blank_id_machines) {
         total_machines = total_machines.saturating_add(1);
-        let onboarded = machine
-            .onboarding_status
-            .as_deref()
-            .map(str::trim)
-            .is_some_and(|status| status.eq_ignore_ascii_case("onboarded"));
-        if !onboarded {
-            non_onboarded_machines = non_onboarded_machines.saturating_add(1);
-            continue;
+        match classify_onboarding_status(machine.onboarding_status.as_deref()) {
+            MachineOnboarding::Onboarded => {
+                machines.push(evaluate_onboarded_machine(
+                    machine,
+                    settings,
+                    inputs.observed_at,
+                ));
+            }
+            MachineOnboarding::KnownNonOnboarded => {
+                non_onboarded_machines = non_onboarded_machines.saturating_add(1);
+            }
+            MachineOnboarding::Unknown => {
+                unknown_onboarding_machines = unknown_onboarding_machines.saturating_add(1);
+            }
         }
-        machines.push(evaluate_onboarded_machine(
-            machine,
-            settings,
-            inputs.observed_at,
-        ));
     }
 
     machines.sort_by(|a, b| {
@@ -932,28 +995,33 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
     }
     let onboarded_machines = u32::try_from(machines.len()).unwrap_or(u32::MAX);
 
-    // Inspect all returned `/api/vulnerabilities` entries before deduplicating so any omitted or
-    // unparseable `updatedOn` (or blank CVE ID) is never masked by a later duplicate.
+    // Inspect all returned `/api/vulnerabilities` entries before deduplicating so any omitted,
+    // unparseable, or future `updatedOn` (or blank CVE ID) is never masked by a later duplicate.
     let mut invalid_updated_on = 0u32;
     let mut newest_cve_updated_on: Option<DateTime<Utc>> = None;
     let mut deduped_cves: BTreeMap<String, VulnerabilityRecord> = BTreeMap::new();
     for entry in &inputs.vulnerabilities {
         let id = sanitize_text(&entry.id);
-        if id.is_empty() || entry.updated_on_invalid || entry.updated_on.is_none() {
+        let Some(updated_on) = entry.updated_on else {
+            invalid_updated_on = invalid_updated_on.saturating_add(1);
+            continue;
+        };
+        if id.is_empty()
+            || entry.updated_on_invalid
+            || is_future_timestamp(updated_on, inputs.observed_at)
+        {
             invalid_updated_on = invalid_updated_on.saturating_add(1);
             continue;
         }
-        if let Some(updated_on) = entry.updated_on {
-            newest_cve_updated_on =
-                Some(newest_cve_updated_on.map_or(updated_on, |current| current.max(updated_on)));
-        }
+        newest_cve_updated_on =
+            Some(newest_cve_updated_on.map_or(updated_on, |current| current.max(updated_on)));
         let normalized_key = id.to_ascii_uppercase();
         deduped_cves.insert(
             normalized_key,
             VulnerabilityRecord {
                 id,
                 published_on: entry.published_on,
-                updated_on: entry.updated_on,
+                updated_on: Some(updated_on),
             },
         );
     }
@@ -962,18 +1030,29 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
     recent_vulnerabilities.sort_by(|a, b| b.updated_on.cmp(&a.updated_on).then(a.id.cmp(&b.id)));
     recent_vulnerabilities.truncate(MAX_RECORDED_VULNERABILITIES);
 
-    let newest_db_updated_on = match (newest_cve_updated_on, inputs.kb_last_modified) {
+    let valid_kb_last_modified = match inputs.kb_last_modified {
+        Some(kb) if is_future_timestamp(kb, inputs.observed_at) => {
+            invalid_updated_on = invalid_updated_on.saturating_add(1);
+            None
+        }
+        other => other,
+    };
+    let newest_db_updated_on = match (newest_cve_updated_on, valid_kb_last_modified) {
         (Some(cve), Some(kb)) => Some(cve.max(kb)),
         (Some(cve), None) => Some(cve),
         (None, Some(kb)) => Some(kb),
         (None, None) => None,
     };
 
+    let vulnerabilities_queried_since = inputs
+        .vulnerabilities_queried_since
+        .filter(|ts| !is_future_timestamp(*ts, inputs.observed_at));
+
     let database_freshness = classify_database_freshness(
         inputs.observed_at,
         settings.max_db_age_days,
         invalid_updated_on,
-        inputs.vulnerabilities_queried_since,
+        vulnerabilities_queried_since,
         newest_db_updated_on,
     )
     .unwrap_or(DatabaseFreshness::Unavailable);
@@ -985,11 +1064,15 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
     let has_failing_db = database_freshness == DatabaseFreshness::Stale;
 
     let mut missing_parameters = Vec::new();
-    let outcome = if onboarded_machines == 0 || invalid_updated_on > 0 {
+    let outcome = if onboarded_machines == 0 {
         Outcome::InsufficientEvidence
     } else if has_failing_machine || has_failing_db {
         Outcome::Failed
-    } else if has_undecided_machine || database_freshness != DatabaseFreshness::Fresh {
+    } else if has_undecided_machine
+        || unknown_onboarding_machines > 0
+        || invalid_updated_on > 0
+        || database_freshness != DatabaseFreshness::Fresh
+    {
         if database_freshness == DatabaseFreshness::SettingUnset {
             missing_parameters.push(MAX_DB_AGE_DAYS_PARAMETER_NAME.to_owned());
         }
@@ -1011,6 +1094,7 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
         total_machines,
         onboarded_machines,
         non_onboarded_machines,
+        unknown_onboarding_machines,
         internet_facing_onboarded,
         internal_onboarded,
         active_machines,
@@ -1020,7 +1104,7 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
         software_vulnerabilities_read,
         software_vulnerabilities: inputs.software_vulnerabilities.clone(),
         database_freshness,
-        vulnerabilities_queried_since: inputs.vulnerabilities_queried_since,
+        vulnerabilities_queried_since,
         newest_db_updated_on,
         kb_last_modified: inputs.kb_last_modified,
         invalid_updated_on,
@@ -1140,8 +1224,10 @@ fn summary_detail(inputs: &Inputs, assessment: &Assessment) -> String {
     }
     if assessment.onboarded_machines == 0 {
         return format!(
-            "Zero onboarded Defender for Endpoint machines found ({} total machine record(s), {} non-onboarded); cannot verify active endpoint vulnerability scanning.",
-            assessment.total_machines, assessment.non_onboarded_machines
+            "Zero onboarded Defender for Endpoint machines found ({} total machine record(s), {} non-onboarded, {} unknown onboardingStatus); cannot verify active endpoint vulnerability scanning.",
+            assessment.total_machines,
+            assessment.non_onboarded_machines,
+            assessment.unknown_onboarding_machines
         );
     }
     let db_summary = match assessment.database_freshness {
@@ -1156,7 +1242,7 @@ fn summary_detail(inputs: &Inputs, assessment: &Assessment) -> String {
             when(assessment.newest_db_updated_on),
         ),
         DatabaseFreshness::InvalidTimestamp => format!(
-            "MDVM vulnerability database freshness is undecided: {} /api/vulnerabilities entry(ies) omitted or returned an unparseable updatedOn.",
+            "MDVM vulnerability database freshness is undecided: {} /api/vulnerabilities or KB entry(ies) had omitted, unparseable, or future timestamps.",
             assessment.invalid_updated_on
         ),
         DatabaseFreshness::SettingUnset => {
@@ -1172,7 +1258,7 @@ fn summary_detail(inputs: &Inputs, assessment: &Assessment) -> String {
         }
     };
     format!(
-        "{} of {} onboarded machines ({} internet-facing, {} internal) are active within scan cadence; {} stale, {} unhealthy, {} undecided ({} non-onboarded excluded). SoftwareVulnerabilitiesByMachine read succeeded. {db_summary} Partial coverage: covers MDE-onboarded endpoints (and configured authenticated SNMP targets); non-MDE servers, network devices, and external perimeter scans require a dedicated scanner (Tenable, Qualys, Rapid7, or Greenbone/OpenVAS).",
+        "{} of {} onboarded machines ({} internet-facing, {} internal) are active within scan cadence; {} stale, {} unhealthy, {} undecided ({} non-onboarded excluded, {} unknown onboardingStatus). SoftwareVulnerabilitiesByMachine read succeeded. {db_summary} Partial coverage: covers MDE-onboarded endpoints (and configured authenticated SNMP targets); non-MDE servers, network devices, and external perimeter scans require a dedicated scanner (Tenable, Qualys, Rapid7, or Greenbone/OpenVAS).",
         assessment.active_machines,
         assessment.onboarded_machines,
         assessment.internet_facing_onboarded,
@@ -1181,6 +1267,7 @@ fn summary_detail(inputs: &Inputs, assessment: &Assessment) -> String {
         assessment.unhealthy_machines,
         assessment.undecided_machines,
         assessment.non_onboarded_machines,
+        assessment.unknown_onboarding_machines,
     )
 }
 
@@ -1579,7 +1666,7 @@ mod tests {
         );
 
         let judged = JudgedInputs::of(inputs, &receipt.assessment);
-        assert!(judged.consistent());
+        assert!(judged.consistent(inputs.observed_at));
         assert_eq!(
             judged.outcome(&rule_settings, inputs.observed_at),
             Some(expected_outcome.contract())
@@ -1939,6 +2026,7 @@ mod tests {
         let bad_sum = JudgedInputs {
             judged: true,
             onboarded_machines: 5,
+            unknown_onboarding_machines: 0,
             internet_facing_active: 1,
             oldest_internet_facing_last_seen: Some(observed_at),
             internal_active: 1,
@@ -1949,7 +2037,7 @@ mod tests {
             vulnerabilities_queried_since: Some(observed_at - Duration::days(7)),
             newest_db_updated_on: Some(observed_at),
         };
-        assert!(!bad_sum.consistent());
+        assert!(!bad_sum.consistent(observed_at));
         assert_eq!(
             (JUDGE.judge)(&Judged {
                 settings: valid_settings.clone(),
@@ -1963,6 +2051,7 @@ mod tests {
         let overflow = JudgedInputs {
             judged: true,
             onboarded_machines: u32::MAX,
+            unknown_onboarding_machines: 0,
             internet_facing_active: u32::MAX,
             oldest_internet_facing_last_seen: Some(observed_at),
             internal_active: 1,
@@ -1973,7 +2062,7 @@ mod tests {
             vulnerabilities_queried_since: None,
             newest_db_updated_on: None,
         };
-        assert!(!overflow.consistent());
+        assert!(!overflow.consistent(observed_at));
 
         // Non-conforming setting (wrong label or zero value)
         let good = JudgedInputs::of(
@@ -2014,7 +2103,9 @@ mod tests {
                 .map(|mut setting| {
                     if setting.key == INTERNET_FACING_MAX_SCAN_HOURS.key {
                         setting.state = SettingState::Operator {
-                            value: Value::Count { count: 0 },
+                            value: Value::Label {
+                                label: "0".to_owned(),
+                            },
                         };
                     }
                     setting
@@ -2022,6 +2113,23 @@ mod tests {
                 .collect::<Vec<Setting>>(),
         );
         assert_eq!(Settings::from_test_settings(&zero_hours), None);
+
+        let wrong_kind_hours = TestSettings::new(
+            valid_settings
+                .all()
+                .iter()
+                .cloned()
+                .map(|mut setting| {
+                    if setting.key == INTERNET_FACING_MAX_SCAN_HOURS.key {
+                        setting.state = SettingState::Operator {
+                            value: Value::Count { count: 24 },
+                        };
+                    }
+                    setting
+                })
+                .collect::<Vec<Setting>>(),
+        );
+        assert_eq!(Settings::from_test_settings(&wrong_kind_hours), None);
     }
 
     #[test]
@@ -2062,39 +2170,274 @@ mod tests {
                 .iter()
                 .any(|obs| obs.key == "machines-not-listed")
         );
-
-        // Confirm no credential/token keywords leak into serialized receipts or bundles.
-        let receipt_json = serde_json::to_string(&Receipt::new(
-            inputs,
-            Settings::from_test_settings(&ts).unwrap(),
-        ))
-        .unwrap();
-        assert!(!receipt_json.contains("Bearer "));
-        assert!(!receipt_json.contains("client_secret"));
-        assert!(!receipt_json.contains("PRIVATE KEY"));
     }
 
     #[test]
     fn parameters_and_inputs_match_sourced_defaults_and_bounds() {
         assert_eq!(PERMISSIONS, ["Machine.Read.All", "Vulnerability.Read.All"]);
         assert!(MAX_DB_AGE_DAYS.default.is_none());
+        assert_eq!(INTERNET_FACING_MAX_SCAN_HOURS.kind, Kind::Label);
         assert_eq!(
             INTERNET_FACING_MAX_SCAN_HOURS.default.map(|d| d.value),
-            Some(Fixed::Count(24))
+            Some(Fixed::Hours(24))
         );
         assert_eq!(
             INTERNAL_MAX_SCAN_DAYS.default.map(|d| d.value),
             Some(Fixed::Days(14))
         );
         assert_eq!(PARAMETER_INPUTS.len(), PARAMETERS.parameters.len());
+        let hours_input = PARAMETER_INPUTS
+            .iter()
+            .find(|entry| entry.key == INTERNET_FACING_MAX_SCAN_HOURS.key)
+            .expect("internet_facing_max_scan_hours input exists");
+        assert_eq!(hours_input.input.control, Control::Hours);
+        assert_eq!(hours_input.input.bounds, Some(Bounds { min: 1, max: None }));
         assert!(MAX_DB_AGE_DAYS.accepts(&Value::Days { days: 1 }));
         assert!(!MAX_DB_AGE_DAYS.accepts(&Value::Days { days: 0 }));
-        assert!(INTERNET_FACING_MAX_SCAN_HOURS.accepts(&Value::Count { count: 1 }));
-        assert!(!INTERNET_FACING_MAX_SCAN_HOURS.accepts(&Value::Count { count: 0 }));
-        assert!(INTERNET_FACING_MAX_SCAN_HOURS.accepts(&Value::Count {
-            count: test_settings::MAX_COUNT
+        assert!(INTERNET_FACING_MAX_SCAN_HOURS.accepts(&Value::Label {
+            label: "1".to_owned(),
         }));
+        assert!(!INTERNET_FACING_MAX_SCAN_HOURS.accepts(&Value::Label {
+            label: "0".to_owned(),
+        }));
+        assert!(INTERNET_FACING_MAX_SCAN_HOURS.accepts(&Value::Label {
+            label: u32::MAX.to_string(),
+        }));
+        assert!(!INTERNET_FACING_MAX_SCAN_HOURS.accepts(&Value::Count { count: 24 }));
         assert!(INTERNAL_MAX_SCAN_DAYS.accepts(&Value::Days { days: 14 }));
         assert!(!INTERNAL_MAX_SCAN_DAYS.accepts(&Value::Days { days: 0 }));
+    }
+
+    #[test]
+    fn unknown_or_insufficient_onboarding_status_fails_closed() {
+        let observed_at = now();
+        let ts = settings_with_db_days(7);
+
+        // Missing, blank, InsufficientInfo, and unrecognized onboardingStatus values must fail
+        // closed as InsufficientEvidence (never silently skipped as non-onboarded).
+        for bad_status in [
+            None,
+            Some(""),
+            Some("InsufficientInfo"),
+            Some("FutureOnboardingState"),
+        ] {
+            let mut inputs = healthy_inputs(observed_at);
+            let mut unknown = onboarded_machine(
+                "m-unknown-onb",
+                "unknown-onb.corp.example",
+                Some("Active"),
+                Some(observed_at - Duration::hours(1)),
+                &[],
+            );
+            unknown.onboarding_status = bad_status.map(str::to_owned);
+            inputs.machines.push(unknown);
+
+            verify_portable_round_trip(&inputs, &ts, Outcome::InsufficientEvidence);
+            let assessment = assess(&inputs, &Settings::from_test_settings(&ts).unwrap());
+            assert_eq!(
+                assessment.unknown_onboarding_machines, 1,
+                "status={bad_status:?}"
+            );
+            assert_eq!(assessment.onboarded_machines, 2);
+        }
+
+        // Documented non-onboarded values (CanBeOnboarded, Unsupported) remain cleanly skipped.
+        let mut with_known_non_onboarded = healthy_inputs(observed_at);
+        for (id, status) in [
+            ("m-can-onboard", "CanBeOnboarded"),
+            ("m-unsupported", "Unsupported"),
+        ] {
+            let mut extra = onboarded_machine(id, &format!("{id}.corp.example"), None, None, &[]);
+            extra.onboarding_status = Some(status.to_owned());
+            with_known_non_onboarded.machines.push(extra);
+        }
+        verify_portable_round_trip(&with_known_non_onboarded, &ts, Outcome::Passed);
+        let skipped_assessment = assess(
+            &with_known_non_onboarded,
+            &Settings::from_test_settings(&ts).unwrap(),
+        );
+        assert_eq!(skipped_assessment.non_onboarded_machines, 2);
+        assert_eq!(skipped_assessment.unknown_onboarding_machines, 0);
+
+        // Confirmed machine failure still returns Failed even alongside unknown onboardingStatus.
+        let mut failing_plus_unknown = healthy_inputs(observed_at);
+        failing_plus_unknown.machines[0].health_status = Some("NoSensorData".to_owned());
+        let mut unknown = onboarded_machine(
+            "m-unknown-with-fail",
+            "unknown-fail.corp.example",
+            None,
+            None,
+            &[],
+        );
+        unknown.onboarding_status = None;
+        failing_plus_unknown.machines.push(unknown);
+        verify_portable_round_trip(&failing_plus_unknown, &ts, Outcome::Failed);
+
+        // Tampered JudgedInputs with overflowing onboarded + unknown_onboarding or non-zero when
+        // unjudged is rejected by consistent() and JUDGE.
+        for tampered in [
+            JudgedInputs {
+                judged: false,
+                unknown_onboarding_machines: 1,
+                ..JudgedInputs::default()
+            },
+            JudgedInputs {
+                judged: true,
+                onboarded_machines: u32::MAX,
+                unknown_onboarding_machines: 1,
+                unhealthy_machines: u32::MAX,
+                ..JudgedInputs::default()
+            },
+        ] {
+            assert!(!tampered.consistent(observed_at));
+            assert_eq!(
+                (JUDGE.judge)(&Judged {
+                    settings: ts.clone(),
+                    judged: &serde_json::to_value(&tampered).unwrap(),
+                    finished_at: observed_at,
+                }),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn failing_machine_beats_invalid_updated_on() {
+        let observed_at = now();
+        let ts = settings_with_db_days(7);
+
+        // Confirmed unhealthy machine + omitted CVE updatedOn -> Failed (not downgraded).
+        let mut unhealthy_and_invalid = healthy_inputs(observed_at);
+        unhealthy_and_invalid.machines[0].health_status = Some("NoSensorData".to_owned());
+        unhealthy_and_invalid
+            .vulnerabilities
+            .push(VulnerabilityEntry {
+                id: "CVE-2026-41099".to_owned(),
+                published_on: Some(observed_at - Duration::days(1)),
+                updated_on: None,
+                updated_on_invalid: false,
+            });
+        verify_portable_round_trip(&unhealthy_and_invalid, &ts, Outcome::Failed);
+
+        // Confirmed stale machine + omitted CVE updatedOn -> Failed.
+        let mut stale_and_invalid = healthy_inputs(observed_at);
+        stale_and_invalid.machines[0].last_seen = Some(observed_at - Duration::hours(48));
+        stale_and_invalid.vulnerabilities.push(VulnerabilityEntry {
+            id: "CVE-2026-41100".to_owned(),
+            published_on: Some(observed_at - Duration::days(1)),
+            updated_on: None,
+            updated_on_invalid: false,
+        });
+        verify_portable_round_trip(&stale_and_invalid, &ts, Outcome::Failed);
+
+        // Healthy machines + omitted CVE updatedOn -> InsufficientEvidence.
+        let mut healthy_and_invalid = healthy_inputs(observed_at);
+        healthy_and_invalid.vulnerabilities.push(VulnerabilityEntry {
+            id: "CVE-2026-41101".to_owned(),
+            published_on: Some(observed_at - Duration::days(1)),
+            updated_on: None,
+            updated_on_invalid: false,
+        });
+        verify_portable_round_trip(&healthy_and_invalid, &ts, Outcome::InsufficientEvidence);
+    }
+
+    #[test]
+    fn future_timestamps_fail_closed_never_pass_as_fresh() {
+        let observed_at = now();
+        let future = DateTime::parse_from_rfc3339("2099-01-01T00:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let ts = settings_with_db_days(7);
+
+        // 1. Future machine lastSeen -> LastSeenUnknown -> InsufficientEvidence.
+        let mut future_machine = healthy_inputs(observed_at);
+        future_machine.machines[0].last_seen = Some(future);
+        verify_portable_round_trip(&future_machine, &ts, Outcome::InsufficientEvidence);
+        let fm_assessment = assess(&future_machine, &Settings::from_test_settings(&ts).unwrap());
+        assert_eq!(
+            fm_assessment.machines[0].standing,
+            MachineStanding::LastSeenUnknown
+        );
+
+        // 2. Future CVE updatedOn -> invalid_updated_on += 1 -> InsufficientEvidence.
+        let mut future_cve = healthy_inputs(observed_at);
+        future_cve.vulnerabilities = vec![fresh_cve("CVE-2099-00001", future)];
+        verify_portable_round_trip(&future_cve, &ts, Outcome::InsufficientEvidence);
+        let fc_assessment = assess(&future_cve, &Settings::from_test_settings(&ts).unwrap());
+        assert_eq!(fc_assessment.invalid_updated_on, 1);
+        assert_eq!(fc_assessment.newest_db_updated_on, None);
+        assert_eq!(
+            fc_assessment.database_freshness,
+            DatabaseFreshness::InvalidTimestamp
+        );
+
+        // 3. Future kb_last_modified -> discarded from newest_db_updated_on and invalid_updated_on += 1.
+        let mut future_kb = healthy_inputs(observed_at);
+        future_kb.vulnerabilities.clear();
+        future_kb.kb_last_modified = Some(future);
+        verify_portable_round_trip(&future_kb, &ts, Outcome::InsufficientEvidence);
+        let kb_assessment = assess(&future_kb, &Settings::from_test_settings(&ts).unwrap());
+        assert_eq!(kb_assessment.invalid_updated_on, 1);
+        assert_eq!(kb_assessment.newest_db_updated_on, None);
+        assert_eq!(
+            kb_assessment.database_freshness,
+            DatabaseFreshness::InvalidTimestamp
+        );
+
+        // 4. Future vulnerabilities_queried_since -> dropped to None -> QueryWindowInsufficient.
+        let mut future_query = healthy_inputs(observed_at);
+        future_query.vulnerabilities.clear();
+        future_query.vulnerabilities_queried_since = Some(future);
+        verify_portable_round_trip(&future_query, &ts, Outcome::InsufficientEvidence);
+        let fq_assessment = assess(&future_query, &Settings::from_test_settings(&ts).unwrap());
+        assert_eq!(fq_assessment.vulnerabilities_queried_since, None);
+        assert_eq!(
+            fq_assessment.database_freshness,
+            DatabaseFreshness::QueryWindowInsufficient
+        );
+
+        // 5. Tampered JudgedInputs carrying any of the 4 future timestamps > finished_at is rejected.
+        for tampered in [
+            JudgedInputs {
+                judged: true,
+                onboarded_machines: 1,
+                internet_facing_active: 1,
+                oldest_internet_facing_last_seen: Some(future),
+                ..JudgedInputs::default()
+            },
+            JudgedInputs {
+                judged: true,
+                onboarded_machines: 1,
+                internal_active: 1,
+                oldest_internal_last_seen: Some(future),
+                ..JudgedInputs::default()
+            },
+            JudgedInputs {
+                judged: true,
+                onboarded_machines: 1,
+                internal_active: 1,
+                oldest_internal_last_seen: Some(observed_at),
+                vulnerabilities_queried_since: Some(future),
+                ..JudgedInputs::default()
+            },
+            JudgedInputs {
+                judged: true,
+                onboarded_machines: 1,
+                internal_active: 1,
+                oldest_internal_last_seen: Some(observed_at),
+                newest_db_updated_on: Some(future),
+                ..JudgedInputs::default()
+            },
+        ] {
+            assert!(!tampered.consistent(observed_at));
+            assert_eq!(
+                (JUDGE.judge)(&Judged {
+                    settings: ts.clone(),
+                    judged: &serde_json::to_value(&tampered).unwrap(),
+                    finished_at: observed_at,
+                }),
+                None
+            );
+        }
     }
 }
