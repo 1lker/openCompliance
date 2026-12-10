@@ -155,6 +155,38 @@ function makeRosterPreview(revision: number, asOfOn: string, access: WorkspaceAc
   };
 }
 
+function makeApprovedSoaHeader(id: "1" | "2"): Schemas["Iso27001SoaHeader"] {
+  const actor = person(operator.memberId, "Ilker Yoru");
+  return {
+    id,
+    versionNumber: Number(id),
+    status: "approved",
+    title: `ISO/IEC 27001:2022 SoA v${id}`,
+    edition: "2022",
+    revision: 2,
+    applicableCount: 93,
+    excludedCount: 0,
+    missingJustificationCount: 0,
+    implementedCount: 93,
+    inProgressCount: 0,
+    notImplementedCount: 0,
+    unlinkedApplicableCount: 0,
+    createdAt: "2025-04-01T10:00:00Z",
+    createdByMemberId: operator.memberId,
+    createdBy: actor,
+    updatedAt: "2025-04-02T10:00:00Z",
+    updatedByMemberId: operator.memberId,
+    updatedBy: actor,
+    approvedAt: "2025-04-03T10:00:00Z",
+    approvedByMemberId: operator.memberId,
+    approvedBy: actor,
+    singleOperator: false,
+    approvalNote: `Approved v${id} for audit.`,
+    contentDigest: id === "1" ? "a".repeat(64) : "b".repeat(64),
+    seededFromAdopted: id === "1",
+  };
+}
+
 const tray = (scope: Locator) => scope.getByLabel("Selected items", { exact: true });
 const trayItems = (scope: Locator) => tray(scope).getByRole("listitem");
 const disabledStatus = (scope: Locator) => scope.locator("form").getByRole("status").filter({ hasText: /\S/ });
@@ -210,12 +242,31 @@ async function expectNoHorizontalOverflow(page: Page) {
         const style = window.getComputedStyle(node);
         if (style.display === "none" || style.visibility === "hidden") continue;
         const isScrollableX = style.overflowX === "auto" || style.overflowX === "scroll";
-        const isLayoutRegion = node.classList.contains("astryx-layout-content")
+        const isLayoutRegion = node.tagName === "HEADER"
+          || node.tagName === "FOOTER"
+          || node.classList.contains("astryx-layout-header")
+          || node.classList.contains("astryx-layout-content")
           || node.classList.contains("astryx-layout-footer");
         if (!isScrollableX && !isLayoutRegion) continue;
         if (node.scrollWidth > node.clientWidth + 1) {
           issues.push(
             `${dialogName} descendant ${describeElement(node)} overflow: scrollWidth=${node.scrollWidth} > clientWidth=${node.clientWidth}`,
+          );
+        }
+      }
+
+      const dialogBoundsLeft = Math.max(contentLeft(dialog), 0);
+      const dialogBoundsRight = Math.min(contentRight(dialog), window.innerWidth);
+      for (const button of dialog.querySelectorAll<HTMLButtonElement>("button")) {
+        if (button.closest(".oc-tray-folded")) continue;
+        const btnStyle = window.getComputedStyle(button);
+        if (btnStyle.display === "none" || btnStyle.visibility === "hidden") continue;
+        const btnRect = button.getBoundingClientRect();
+        if (btnRect.width <= 1 || btnRect.height <= 1) continue;
+        if (btnRect.left < dialogBoundsLeft - 1 || btnRect.right > dialogBoundsRight + 1) {
+          const btnLabel = button.getAttribute("aria-label") ?? (button.textContent ?? "").trim().slice(0, 40);
+          issues.push(
+            `${dialogName} button "${btnLabel}" clipped: left=${Math.round(btnRect.left)} right=${Math.round(btnRect.right)} bounds=[${Math.round(dialogBoundsLeft)}, ${Math.round(dialogBoundsRight)}]`,
           );
         }
       }
@@ -433,11 +484,25 @@ test("add evidence on a draft offers every type Create offers, disables held ite
     accessEndsOn: "2026-07-05",
   });
 
+  const soaV1 = makeApprovedSoaHeader("1");
+  const soaV2 = makeApprovedSoaHeader("2");
+  const draftSoaFull = engagementRecord({
+    id: "eng-soa-limit",
+    title: "Draft near limit with ISO 27001 SoA",
+    periodFrom: "2025-01-01",
+    periodUntil: "2025-07-01",
+    state: "draft",
+    accessStartsOn: "2025-07-05",
+    accessEndsOn: "2026-07-05",
+  });
+
   const addWrites: Array<Record<string, unknown>> = [];
   let engHeldGets = 0;
   let engAddGets = 0;
+  let engSoaGets = 0;
   let engAddMissing = false;
   let engAddVendorIds: string[] = [];
+  let engSoaVendorIds = Array.from({ length: 47 }, (_, index) => String(index + 1));
   let nextAddEvidenceAction:
     | "ok"
     | "statement_404"
@@ -538,8 +603,28 @@ test("add evidence on a draft offers every type Create offers, disables held ite
     }),
   ]);
   await page.route("**/api/audit-engagements", (route) => route.fulfill({
-    json: { access: operator, engagements: [draftHeld, draftAdd], nextAfter: null },
+    json: { access: operator, engagements: [draftHeld, draftAdd, draftSoaFull], nextAfter: null },
   }));
+  await page.route(/\/api\/iso-27001\/soa-versions(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, versions: [soaV2, soaV1], nextBefore: null },
+  }));
+  await page.route(/\/api\/audit-engagements\/eng-soa-limit$/, (route) => {
+    engSoaGets += 1;
+    return route.fulfill({
+      json: {
+        access: operator,
+        engagement: draftSoaFull,
+        reviewers: [reviewerRecord(priya.memberId, "Priya Shah", { lead: true })],
+        selections: [{ kind: "check", checkId: "check-held", evidenceRevisionDigest: DIGEST_HELD, title: heldCheck.title }],
+        vendorIds: engSoaVendorIds,
+        iso27001Soa: soaV1,
+      },
+    });
+  });
+  await page.route("**/api/audit-engagements/eng-soa-limit/evidence", (route) => {
+    engSoaVendorIds = Array.from({ length: 48 }, (_, index) => String(index + 1));
+    return route.fulfill({ status: 409, json: { error: "audit_selection_limit" } });
+  });
   await page.route(/\/api\/audit-engagements\/eng-held$/, (route) => {
     engHeldGets += 1;
     return route.fulfill({
@@ -808,6 +893,41 @@ test("add evidence on a draft offers every type Create offers, disables held ite
   await expect(heldDrawer).toHaveCount(0);
   await expect(detail.locator('time[datetime="2025-07-11T12:00:00Z"]').first()).toBeVisible();
   await expect(detail.getByRole("button", { name: "Add evidence", exact: true })).toHaveCount(0);
+
+  // 49->50 audit_selection_limit with an existing ISO 27001 SoA clears stale non-SoA selections, suppresses the duplicate
+  // 50-record info banner beneath the error alert, keeps SoA replacement submittable, and closes cleanly once cleared.
+  await page.goto("/?view=engagements&engagement=eng-soa-limit");
+  await detail.getByRole("button", { name: "Add evidence", exact: true }).click();
+  const soaDrawer = page.getByRole("dialog", { name: "Add evidence" });
+  await expect(soaDrawer).toBeVisible();
+  const soaTable = soaDrawer.getByRole("table", { name: "Evidence records", exact: true });
+  await soaTable.getByRole("checkbox", { name: newCheck.title, exact: true }).check();
+  await expect(trayCount(soaDrawer)).toHaveText("1 of 1 selected");
+  await expect(soaDrawer.getByRole("button", { name: "Add evidence", exact: true })).toBeEnabled();
+  const soaGetsBefore = engSoaGets;
+  await soaDrawer.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await expect.poll(() => engSoaGets).toBeGreaterThan(soaGetsBefore);
+  await expect(soaDrawer).toBeVisible();
+  await expect(soaDrawer.locator("form").getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(trayCount(soaDrawer)).toHaveText("0 of 1 selected");
+  await expect(tray(soaDrawer)).toContainText("50 already in this engagement");
+  await expect(soaDrawer.locator("form").getByText("This engagement already holds 50 records", { exact: true })).toHaveCount(0);
+  await expect(soaDrawer.getByRole("button", { name: "Add evidence", exact: true })).toBeDisabled();
+
+  const soaReplaceCombo = soaDrawer.getByRole("combobox", { name: /^Approved ISO 27001 Statement of Applicability/ });
+  await expect(soaReplaceCombo).toBeEnabled();
+  await soaReplaceCombo.click();
+  await page.getByRole("option", { name: /Version 2/ }).click();
+  await expect(trayCount(soaDrawer)).toHaveText("1 of 1 selected");
+  await expect(soaDrawer.getByRole("button", { name: "Add evidence", exact: true })).toBeEnabled();
+
+  await showTrayItems(soaDrawer);
+  await trayItems(soaDrawer).filter({ hasText: /Version 2/ }).getByRole("button").click();
+  await expect(trayCount(soaDrawer)).toHaveText("0 of 1 selected");
+  await expect(soaDrawer.getByRole("button", { name: "Add evidence", exact: true })).toBeDisabled();
+  await soaDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("alertdialog", { name: "Discard changes?" })).toHaveCount(0);
+  await expect(soaDrawer).toHaveCount(0);
 });
 
 test("completed and revoked engagements make follow-up threads read-only for operators and reviewers and show closed access status", async ({ page }) => {
@@ -1079,7 +1199,7 @@ test("signed-in reviewers show signed-in status on the team, and ReviewerStartLi
     invitedByDisplayName: "Ilker Yoru",
     reviewItems: 3,
     itemsToReview: 0,
-    openFollowUps: 0,
+    openFollowUps: 1,
     accessStartsOn: "2026-10-01",
     accessEndsOn: "2027-06-30",
   });
