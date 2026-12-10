@@ -5,6 +5,7 @@
 pub mod access;
 pub mod api_core;
 pub mod api_tokens;
+pub mod attachment;
 pub mod canonical_json;
 pub mod capabilities;
 pub mod config;
@@ -21,6 +22,7 @@ pub mod request_id;
 pub mod route_guard;
 #[cfg(any(test, feature = "test-support"))]
 pub mod scratch_database;
+pub mod security_headers;
 pub mod server_secret;
 pub mod signin_throttle;
 #[cfg(any(test, feature = "test-support"))]

@@ -23,7 +23,7 @@ use crate::{
     errors::{self, database_input, database_unavailable, forbidden, invalid, not_found},
     evidence_store::{self, EvidenceStore},
     valid_id,
-    validation::{positive_id, text},
+    validation::positive_id,
 };
 
 /// The document and version an earlier upload with this request ID and credential created.
@@ -78,10 +78,7 @@ pub async fn receive(
     declared: Option<&str>,
     body: Body,
 ) -> Result<Received, AppError> {
-    let file_name = text(file_name, FILE_NAME_LIMIT)?;
-    if file_name.chars().any(file_type::unsafe_name_character) {
-        return Err(invalid());
-    }
+    let file_name = validate_file_name(file_name).map_err(|_| invalid())?;
     let declared = declared
         .map(|declared| {
             declared
@@ -197,21 +194,32 @@ pub(super) async fn store_and_finish(
     outcome
 }
 
+/// Validates an uploaded or imported file name: trims whitespace and rejects empty names, names
+/// longer than [`FILE_NAME_LIMIT`] characters, path separators (`/` or `\`), control or Unicode
+/// bidirectional characters, and names made only of `.` (such as `.` or `..`).
+pub fn validate_file_name(file_name: &str) -> Result<String, ImportFileError> {
+    let trimmed = file_name.trim();
+    if trimmed.is_empty()
+        || trimmed.chars().count() > FILE_NAME_LIMIT
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed
+            .chars()
+            .all(|character| character == '.' || character.is_whitespace())
+        || trimmed.chars().any(file_type::unsafe_name_character)
+    {
+        return Err(ImportFileError::UnsafeFileName);
+    }
+    Ok(trimmed.to_owned())
+}
+
 /// Checks a file name and raw bytes against the same rules as `POST /api/documents`.
 pub fn verify_import_file(
     limits: &DocumentLimits,
     file_name: &str,
     bytes: &[u8],
 ) -> Result<VerifiedImportFile, ImportFileError> {
-    let trimmed = file_name.trim();
-    if trimmed.is_empty()
-        || trimmed.chars().count() > FILE_NAME_LIMIT
-        || trimmed.contains('/')
-        || trimmed.contains('\\')
-        || trimmed.chars().any(file_type::unsafe_name_character)
-    {
-        return Err(ImportFileError::UnsafeFileName);
-    }
+    let trimmed = validate_file_name(file_name)?;
     if bytes.is_empty() {
         return Err(ImportFileError::Empty);
     }
@@ -219,13 +227,13 @@ pub fn verify_import_file(
         return Err(ImportFileError::TooLarge);
     }
     let Some(content_type) = limits.content_types().iter().find(|media_type| {
-        file_type::name_matches(media_type, trimmed)
+        file_type::name_matches(media_type, &trimmed)
             && file_type::content_matches(media_type, bytes)
     }) else {
         return Err(ImportFileError::UnsupportedType);
     };
     Ok(VerifiedImportFile {
-        file_name: trimmed.to_owned(),
+        file_name: trimmed,
         content_type: content_type.clone(),
         digest: evidence_store::sha256(bytes),
     })

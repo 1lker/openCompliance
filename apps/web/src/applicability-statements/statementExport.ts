@@ -54,7 +54,9 @@ export async function exportStatement(access: WorkspaceAccess, statement: Statem
   const mime = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
   const disposition = response.headers.get("content-disposition");
   if (response.status !== 200 || mime !== "application/json" || (
-    disposition !== `attachment; filename=${filename}` && disposition !== `attachment; filename="${filename}"`
+    disposition !== `attachment; filename=${filename}`
+    && disposition !== `attachment; filename="${filename}"`
+    && disposition !== `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`
   )) throw new ControlScopeError();
   const blob = await readArtifact(response);
   const bytes = await blob.arrayBuffer();

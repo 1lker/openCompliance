@@ -30,17 +30,23 @@ fn lazy_pool() -> PgPool {
 
 fn assert_base_security_headers(headers: &HeaderMap, label: &str) {
     assert_eq!(
-        headers.get(header::X_CONTENT_TYPE_OPTIONS).and_then(|v| v.to_str().ok()),
+        headers
+            .get(header::X_CONTENT_TYPE_OPTIONS)
+            .and_then(|v| v.to_str().ok()),
         Some("nosniff"),
         "{label}: missing X-Content-Type-Options: nosniff"
     );
     assert_eq!(
-        headers.get(header::X_FRAME_OPTIONS).and_then(|v| v.to_str().ok()),
+        headers
+            .get(header::X_FRAME_OPTIONS)
+            .and_then(|v| v.to_str().ok()),
         Some("DENY"),
         "{label}: missing X-Frame-Options: DENY"
     );
     assert_eq!(
-        headers.get(header::REFERRER_POLICY).and_then(|v| v.to_str().ok()),
+        headers
+            .get(header::REFERRER_POLICY)
+            .and_then(|v| v.to_str().ok()),
         Some("no-referrer"),
         "{label}: missing Referrer-Policy: no-referrer"
     );
@@ -137,19 +143,12 @@ async fn call_json(
     let response = send(app, method, path, cookie, body).await;
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-    let parsed = serde_json::from_slice(&bytes).unwrap_or_else(|_| {
-        json!({ "raw": String::from_utf8_lossy(&bytes).into_owned() })
-    });
+    let parsed = serde_json::from_slice(&bytes)
+        .unwrap_or_else(|_| json!({ "raw": String::from_utf8_lossy(&bytes).into_owned() }));
     (status, parsed)
 }
 
-async fn sign_in(
-    app: &Router,
-    pool: &PgPool,
-    workspace: &str,
-    member: &str,
-    role: Role,
-) -> String {
+async fn sign_in(app: &Router, pool: &PgPool, workspace: &str, member: &str, role: Role) -> String {
     let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
         .await
         .unwrap();
@@ -186,7 +185,11 @@ fn percent_encode_query(value: &str) -> String {
 #[tokio::test]
 async fn security_headers_on_app_page_assets_and_api_responses() {
     let dist = tempfile::tempdir().unwrap();
-    fs::write(dist.path().join("index.html"), "<!doctype html><div id=root></div>").unwrap();
+    fs::write(
+        dist.path().join("index.html"),
+        "<!doctype html><div id=root></div>",
+    )
+    .unwrap();
     fs::create_dir(dist.path().join("assets")).unwrap();
     fs::write(dist.path().join("assets/app.js"), "console.log('ok');").unwrap();
 
@@ -251,7 +254,10 @@ async fn security_headers_on_app_page_assets_and_api_responses() {
             Some("DENY"),
             "{path}"
         );
-        assert!(response.headers().contains_key(&PERMISSIONS_POLICY), "{path}");
+        assert!(
+            response.headers().contains_key(&PERMISSIONS_POLICY),
+            "{path}"
+        );
     }
 }
 
@@ -300,8 +306,8 @@ async fn upload_refuses_path_like_file_names_and_download_keeps_stricter_csp() {
     ];
     for (index, bad_name) in refused_names.iter().enumerate() {
         assert_eq!(
-            verify_import_file(&limits, bad_name, &pdf_bytes).unwrap_err(),
-            ImportFileError::UnsafeFileName,
+            verify_import_file(&limits, bad_name, &pdf_bytes).err(),
+            Some(ImportFileError::UnsafeFileName),
             "verify_import_file should refuse {bad_name:?}"
         );
         let uri = format!(
@@ -321,13 +327,15 @@ async fn upload_refuses_path_like_file_names_and_download_keeps_stricter_csp() {
             .await
             .unwrap();
         let status = response.status();
-        let body: Value = serde_json::from_slice(
-            &to_bytes(response.into_body(), 64 * 1024).await.unwrap(),
-        )
-        .unwrap();
+        let body: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 64 * 1024).await.unwrap())
+                .unwrap();
         assert_eq!(
             (status, body),
-            (StatusCode::BAD_REQUEST, json!({ "error": "invalid_request" })),
+            (
+                StatusCode::BAD_REQUEST,
+                json!({ "error": "invalid_request" })
+            ),
             "POST /api/documents should refuse {bad_name:?}"
         );
     }
@@ -349,10 +357,8 @@ async fn upload_refuses_path_like_file_names_and_download_keeps_stricter_csp() {
         .await
         .unwrap();
     assert_eq!(uploaded.status(), StatusCode::CREATED);
-    let uploaded_json: Value = serde_json::from_slice(
-        &to_bytes(uploaded.into_body(), 64 * 1024).await.unwrap(),
-    )
-    .unwrap();
+    let uploaded_json: Value =
+        serde_json::from_slice(&to_bytes(uploaded.into_body(), 64 * 1024).await.unwrap()).unwrap();
     let doc_id = uploaded_json["document"]["id"].as_str().unwrap().to_owned();
     let download_path = format!("/api/documents/{doc_id}/versions/1/download");
 
@@ -432,7 +438,11 @@ async fn every_export_route_sets_attachment_nosniff_and_sandbox_csp() {
     )
     .await;
     assert_eq!(resp.status(), StatusCode::OK);
-    assert_attachment_headers(resp.headers(), "workspace-activity", "workspace activity export");
+    assert_attachment_headers(
+        resp.headers(),
+        "workspace-activity",
+        "workspace activity export",
+    );
 
     // 2. Data subject requests export
     let resp = send(
@@ -790,7 +800,9 @@ async fn every_export_route_sets_attachment_nosniff_and_sandbox_csp() {
     let resp = send(
         &app,
         Method::GET,
-        &format!("/api/program/policies/{policy_id}/distribution/rounds/{round_id}/export?format=csv"),
+        &format!(
+            "/api/program/policies/{policy_id}/distribution/rounds/{round_id}/export?format=csv"
+        ),
         Some(&operator),
         None,
     )
@@ -846,7 +858,9 @@ async fn every_export_route_sets_attachment_nosniff_and_sandbox_csp() {
     let resp = send(
         &app,
         Method::GET,
-        &format!("/api/audit-engagements/{eng_id}/processing-activity-exports/{pa_export_id}/download"),
+        &format!(
+            "/api/audit-engagements/{eng_id}/processing-activity-exports/{pa_export_id}/download"
+        ),
         Some(&operator),
         None,
     )

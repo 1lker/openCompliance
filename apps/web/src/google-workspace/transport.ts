@@ -679,7 +679,8 @@ export async function exportGoogleDirectoryRun(
     || !SHA256_HEADER_PATTERN.test(expectedSha256)
     || (disposition !== null
       && disposition !== `attachment; filename="${GOOGLE_DIRECTORY_EXPORT_FILENAME}"`
-      && disposition !== `attachment; filename=${GOOGLE_DIRECTORY_EXPORT_FILENAME}`)
+      && disposition !== `attachment; filename=${GOOGLE_DIRECTORY_EXPORT_FILENAME}`
+      && disposition !== `attachment; filename="${GOOGLE_DIRECTORY_EXPORT_FILENAME}"; filename*=UTF-8''${encodeURIComponent(GOOGLE_DIRECTORY_EXPORT_FILENAME)}`)
   ) {
     throw new GoogleExportIntegrityError("Missing or invalid Google Directory export headers");
   }

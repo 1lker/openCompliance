@@ -821,19 +821,14 @@ pub async fn export(
     .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     let hash = portable::digest(&bytes);
-    Ok((
-        [
-            (header::CONTENT_TYPE, "application/json"),
-            (
-                header::CONTENT_DISPOSITION,
-                "attachment; filename=\"google-directory-run.json\"",
-            ),
-            (
-                header::HeaderName::from_static("x-content-sha256"),
-                hash.as_str(),
-            ),
-        ],
+    let digest_header = axum::http::HeaderValue::from_str(&hash).map_err(|_| refused())?;
+    Ok(open_compliance_core::attachment::response_with_headers(
+        "application/json",
+        "google-directory-run.json",
         bytes,
-    )
-        .into_response())
+        [(
+            header::HeaderName::from_static("x-content-sha256"),
+            digest_header,
+        )],
+    ))
 }
