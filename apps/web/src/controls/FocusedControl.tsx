@@ -242,6 +242,18 @@ export default function FocusedControl({
     }
   }, [editing, control, receiptRefresh]);
 
+  const refreshControlQuietly = useCallback(async () => {
+    const signal = lifetime.current?.signal;
+    if (!controlId || !signal || signal.aborted) return;
+    try {
+      const latest = await readCurrent(controlId, signal);
+      if (signal.aborted) return;
+      setControl((shown) => (shown && shown.id === latest.id ? latest : shown));
+    } catch {
+      // Quiet freshness refresh after an evidence change must never clear the open control.
+    }
+  }, [controlId, readCurrent]);
+
   async function reloadSelectedControl(signal: AbortSignal) {
     if (!control) return undefined;
     const nextLatest = await readCurrent(control.id, signal);
@@ -458,6 +470,7 @@ export default function FocusedControl({
           stalePins={stalePins}
           onAccessError={handleAccessError}
           onReloadControl={reloadSelectedControl}
+          onRefreshEvidence={() => void refreshControlQuietly()}
           onControlChange={(change) => {
             setControl((current) => current && { ...current, ...change });
             if ("revision" in change) follow(change.revision);

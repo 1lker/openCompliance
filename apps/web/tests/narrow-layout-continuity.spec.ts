@@ -97,7 +97,25 @@ async function mockSession(page: Page) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
 }
 
-async function mockControlWorkspace(page: Page, options?: { prowlerAccountId?: string | null }) {
+const offeredLibraryChange: components["schemas"]["EvidenceItemLibraryChange"] = {
+  libraryItemId: "access-review/review-schedule",
+  change: "added",
+  itemId: null,
+  adopted: null,
+  shipped: {
+    name: "Review schedule naming each in-scope system and its owner",
+    description: "Which systems are reviewed, by whom and how often.",
+    type: "document",
+    cadence: "kept_current",
+    interval: null,
+    providingRole: "IT",
+    need: "suggested",
+    requiredWhen: null,
+    rule: null,
+  },
+};
+
+async function mockControlWorkspace(page: Page, options?: { prowlerAccountId?: string | null; withLibraryChanges?: boolean }) {
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await mockSession(page);
   await page.route(/\/api\/controls(?:\?|$)/, (route) => {
@@ -115,7 +133,7 @@ async function mockControlWorkspace(page: Page, options?: { prowlerAccountId?: s
   await page.route("**/api/controls/12/evidence-items*", (route) =>
     route.fulfill({ json: { access: operator, items: [], nextAfter: null } }));
   await page.route("**/api/controls/12/evidence-items/library-changes*", (route) =>
-    route.fulfill({ json: { access: operator, version: 1, changes: [] } }));
+    route.fulfill({ json: { access: operator, version: 1, changes: options?.withLibraryChanges ? [offeredLibraryChange] : [] } }));
   await page.route("**/api/controls/12/evidence-links*", (route) =>
     route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
   await page.route("**/api/controls/12/evidence-requests*", (route) =>
@@ -253,7 +271,7 @@ async function mockEvidenceWorkspace(page: Page, options?: { pendingException?: 
 }
 
 test("focused Region actions keep focus and DOM identity across 640 px, with and without a description", { tag: "@webkit" }, async ({ page }) => {
-  await mockControlWorkspace(page);
+  await mockControlWorkspace(page, { withLibraryChanges: true });
   await setViewportAcross640(page, 768);
   await page.goto("/controls/12");
 
@@ -279,29 +297,29 @@ test("focused Region actions keep focus and DOM identity across 640 px, with and
   expect(await page.evaluate((orig) => document.activeElement === orig, pinHandle!)).toBe(true);
   await pinHandle!.dispose();
 
-  // 2. Region with actions and a description (Prowler scanner results).
-  const prowlerRegion = page.getByRole("region", { name: "Prowler scanner results", exact: true });
-  const importButton = prowlerRegion.getByRole("link", { name: "Import Prowler scan", exact: true });
-  await expect(importButton).toBeVisible();
-  await importButton.focus();
-  await expect(importButton).toBeFocused();
-  const importHandle = await importButton.elementHandle();
-  expect(importHandle).not.toBeNull();
+  // 2. Region with actions and a description (Evidence items with starter library updates offered).
+  const itemsRegion = page.getByRole("region", { name: "Evidence items", exact: true });
+  const reviewItemsButton = itemsRegion.getByRole("button", { name: "Review items", exact: true });
+  await expect(reviewItemsButton).toBeVisible();
+  await reviewItemsButton.focus();
+  await expect(reviewItemsButton).toBeFocused();
+  const reviewHandle = await reviewItemsButton.elementHandle();
+  expect(reviewHandle).not.toBeNull();
 
   await setViewportAcross640(page, 360);
-  await expect(prowlerRegion.locator(".oc-actions-stretched")).toHaveCount(1);
-  await expect(importButton, "Import Prowler scan keeps focus when shrinking below 640 px").toBeFocused();
-  expect(await importButton.evaluate((node, orig) => node === orig, importHandle!)).toBe(true);
-  expect(await page.evaluate((orig) => document.activeElement === orig, importHandle!)).toBe(true);
+  await expect(itemsRegion.locator(".oc-actions-stretched")).toHaveCount(1);
+  await expect(reviewItemsButton, "Review items keeps focus when shrinking below 640 px").toBeFocused();
+  expect(await reviewItemsButton.evaluate((node, orig) => node === orig, reviewHandle!)).toBe(true);
+  expect(await page.evaluate((orig) => document.activeElement === orig, reviewHandle!)).toBe(true);
 
   await setViewportAcross640(page, 768);
-  await expect(prowlerRegion.locator(".oc-actions-stretched")).toHaveCount(0);
-  await expect(importButton, "Import Prowler scan keeps focus when widening past 640 px").toBeFocused();
-  expect(await importButton.evaluate((node, orig) => node === orig, importHandle!)).toBe(true);
-  expect(await page.evaluate((orig) => document.activeElement === orig, importHandle!)).toBe(true);
-  await importHandle!.dispose();
+  await expect(itemsRegion.locator(".oc-actions-stretched")).toHaveCount(0);
+  await expect(reviewItemsButton, "Review items keeps focus when widening past 640 px").toBeFocused();
+  expect(await reviewItemsButton.evaluate((node, orig) => node === orig, reviewHandle!)).toBe(true);
+  expect(await page.evaluate((orig) => document.activeElement === orig, reviewHandle!)).toBe(true);
+  await reviewHandle!.dispose();
 
-  // 3. Region with both actions and an overflow menu (Reviews on Details tab).
+  // 3. Region with multiple actions (Reviews on Details tab).
   await page.goto("/controls/12?tab=details");
   const reviewsRegion = page.getByRole("region", { name: "Reviews", exact: true });
   const recordButton = reviewsRegion.getByRole("button", { name: "Record review", exact: true });
@@ -326,36 +344,55 @@ test("focused Region actions keep focus and DOM identity across 640 px, with and
 });
 
 test("an open menu in a Region stays open and interactive across 640 px", { tag: "@webkit" }, async ({ page }) => {
-  await mockControlWorkspace(page);
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await mockSession(page);
+  await page.route(/\/api\/trust-center(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        documentStorageAvailable: true,
+        settings: {
+          slug: operator.workspaceId,
+          title: "Trust Center",
+          summary: null,
+          subprocessorsEnabled: true,
+          updatedAt: null,
+          updatedBy: null,
+        },
+        documents: [],
+        publishedCount: 0,
+        withdrawnCount: 0,
+        subprocessors: [],
+      },
+    }),
+  );
   await setViewportAcross640(page, 768);
-  await page.goto("/controls/12?tab=details");
+  await page.goto("/trust-center");
 
-  const reviewsRegion = page.getByRole("region", { name: "Reviews", exact: true });
-  const menuTrigger = reviewsRegion.getByRole("button", { name: "More review actions", exact: true });
+  const subprocessorRegion = page.getByRole("region", { name: "Subprocessor list", exact: true });
+  const menuTrigger = subprocessorRegion.getByRole("button", { name: "Subprocessor list actions", exact: true });
   await expect(menuTrigger).toBeVisible();
   const triggerHandle = await menuTrigger.elementHandle();
   expect(triggerHandle).not.toBeNull();
 
   await menuTrigger.click();
-  const setIntervalItem = page.getByRole("menuitem", { name: "Set interval", exact: true });
-  await expect(setIntervalItem).toBeVisible();
+  const turnOffItem = page.getByRole("menuitem", { name: "Turn off", exact: true });
+  await expect(turnOffItem).toBeVisible();
   await expect(menuTrigger).toHaveAttribute("aria-expanded", "true");
 
   await setViewportAcross640(page, 360);
-  await expect(reviewsRegion.locator(".oc-actions-stretched")).toHaveCount(1);
   expect(await menuTrigger.evaluate((node, orig) => node === orig, triggerHandle!)).toBe(true);
   await expect(menuTrigger).toHaveAttribute("aria-expanded", "true");
-  await expect(setIntervalItem, "Region menu stays open when shrinking below 640 px").toBeVisible();
+  await expect(turnOffItem, "Region menu stays open when shrinking below 640 px").toBeVisible();
 
   await setViewportAcross640(page, 768);
-  await expect(reviewsRegion.locator(".oc-actions-stretched")).toHaveCount(0);
   expect(await menuTrigger.evaluate((node, orig) => node === orig, triggerHandle!)).toBe(true);
   await expect(menuTrigger).toHaveAttribute("aria-expanded", "true");
-  await expect(setIntervalItem, "Region menu stays open when widening past 640 px").toBeVisible();
+  await expect(turnOffItem, "Region menu stays open when widening past 640 px").toBeVisible();
 
-  // Clicking the surviving menu item still opens its dialog.
-  await setIntervalItem.click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  // Clicking the surviving menu item still opens its confirmation dialog.
+  await turnOffItem.click();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
   await triggerHandle!.dispose();
 });
 
@@ -551,60 +588,60 @@ test("a Region at 640 px or wider wraps actions under the heading when space is 
   //    keeping the heading/description width floor, stay mounted across 640 px, and return beside the
   //    heading when space allows at 1440 px.
   await page.unrouteAll({ behavior: "ignoreErrors" });
-  await mockControlWorkspace(page, { prowlerAccountId: "123456789012" });
+  await mockControlWorkspace(page, { withLibraryChanges: true });
   await setViewportAcross640(page, 640);
   await page.goto("/controls/12");
 
-  const prowlerRegion = page.getByRole("region", { name: "Prowler scanner results", exact: true });
-  const prowlerHeading = prowlerRegion.getByRole("heading", { name: "Prowler scanner results", exact: true });
-  const prowlerDesc = prowlerRegion.locator(".oc-region-description");
-  const attachButton = prowlerRegion.getByRole("button", { name: "Attach Prowler report", exact: true });
-  const importLink = prowlerRegion.getByRole("link", { name: "Import Prowler scan", exact: true });
-  await expect(attachButton).toBeVisible();
-  await expect(importLink).toBeVisible();
+  const itemsRegion = page.getByRole("region", { name: "Evidence items", exact: true });
+  const itemsHeading = itemsRegion.getByRole("heading", { name: "Evidence items", exact: true });
+  const itemsDesc = itemsRegion.locator(".oc-region-description");
+  const reviewButton = itemsRegion.getByRole("button", { name: "Review items", exact: true });
+  const addButton = itemsRegion.getByRole("button", { name: "Add item", exact: true });
+  await expect(reviewButton).toBeVisible();
+  await expect(addButton).toBeVisible();
 
-  const prowlerRegionBox = await prowlerRegion.boundingBox();
-  const prowlerDescBox = await prowlerDesc.boundingBox();
-  const attachBox640 = await attachButton.boundingBox();
-  const importBox640 = await importLink.boundingBox();
-  expect(prowlerRegionBox).not.toBeNull();
-  expect(prowlerDescBox).not.toBeNull();
-  expect(attachBox640).not.toBeNull();
-  expect(importBox640).not.toBeNull();
-  expect(attachBox640!.y, "Multi-action Region wraps actions below description at 640 px")
-    .toBeGreaterThanOrEqual(prowlerDescBox!.y + prowlerDescBox!.height - 2);
-  expect(importBox640!.y, "Second Region action wraps below description at 640 px")
-    .toBeGreaterThanOrEqual(prowlerDescBox!.y + prowlerDescBox!.height - 2);
-  expect(prowlerDescBox!.width, "Region heading/description keeps full width when actions wrap at 640 px")
-    .toBeGreaterThanOrEqual(prowlerRegionBox!.width - 4);
+  const itemsRegionBox = await itemsRegion.boundingBox();
+  const itemsDescBox = await itemsDesc.boundingBox();
+  const reviewBox640 = await reviewButton.boundingBox();
+  const addBox640 = await addButton.boundingBox();
+  expect(itemsRegionBox).not.toBeNull();
+  expect(itemsDescBox).not.toBeNull();
+  expect(reviewBox640).not.toBeNull();
+  expect(addBox640).not.toBeNull();
+  expect(reviewBox640!.y, "Multi-action Region wraps actions below description at 640 px")
+    .toBeGreaterThanOrEqual(itemsDescBox!.y + itemsDescBox!.height - 2);
+  expect(addBox640!.y, "Second Region action wraps below description at 640 px")
+    .toBeGreaterThanOrEqual(itemsDescBox!.y + itemsDescBox!.height - 2);
+  expect(itemsDescBox!.width, "Region heading/description keeps full width when actions wrap at 640 px")
+    .toBeGreaterThanOrEqual(itemsRegionBox!.width - 4);
 
   // Crossing 640 px still keeps the focused action button mounted and focused.
-  await attachButton.focus();
-  await expect(attachButton).toBeFocused();
-  const attachHandle = await attachButton.elementHandle();
-  expect(attachHandle).not.toBeNull();
+  await reviewButton.focus();
+  await expect(reviewButton).toBeFocused();
+  const reviewHandle = await reviewButton.elementHandle();
+  expect(reviewHandle).not.toBeNull();
 
   await setViewportAcross640(page, 360);
-  await expect(prowlerRegion.locator(".oc-actions-stretched")).toHaveCount(1);
-  await expect(attachButton).toBeFocused();
-  expect(await attachButton.evaluate((node, orig) => node === orig, attachHandle!)).toBe(true);
+  await expect(itemsRegion.locator(".oc-actions-stretched")).toHaveCount(1);
+  await expect(reviewButton).toBeFocused();
+  expect(await reviewButton.evaluate((node, orig) => node === orig, reviewHandle!)).toBe(true);
 
   await setViewportAcross640(page, 640);
-  await expect(prowlerRegion.locator(".oc-actions-stretched")).toHaveCount(0);
-  await expect(attachButton).toBeFocused();
-  expect(await attachButton.evaluate((node, orig) => node === orig, attachHandle!)).toBe(true);
+  await expect(itemsRegion.locator(".oc-actions-stretched")).toHaveCount(0);
+  await expect(reviewButton).toBeFocused();
+  expect(await reviewButton.evaluate((node, orig) => node === orig, reviewHandle!)).toBe(true);
 
   // Widening to 1440 px brings the actions back beside the heading on the top row.
   await setViewportAcross640(page, 1440);
-  const prowlerHeadingBox1440 = await prowlerHeading.boundingBox();
-  const prowlerDescBox1440 = await prowlerDesc.boundingBox();
-  const attachBox1440 = await attachButton.boundingBox();
-  expect(prowlerHeadingBox1440).not.toBeNull();
-  expect(prowlerDescBox1440).not.toBeNull();
-  expect(attachBox1440).not.toBeNull();
-  expect(Math.abs(attachBox1440!.y - prowlerHeadingBox1440!.y), "Actions sit beside heading again at 1440 px")
+  const itemsHeadingBox1440 = await itemsHeading.boundingBox();
+  const itemsDescBox1440 = await itemsDesc.boundingBox();
+  const reviewBox1440 = await reviewButton.boundingBox();
+  expect(itemsHeadingBox1440).not.toBeNull();
+  expect(itemsDescBox1440).not.toBeNull();
+  expect(reviewBox1440).not.toBeNull();
+  expect(Math.abs(reviewBox1440!.y - itemsHeadingBox1440!.y), "Actions sit beside heading again at 1440 px")
     .toBeLessThanOrEqual(12);
-  expect(attachBox1440!.x).toBeGreaterThan(prowlerHeadingBox1440!.x);
-  expect(prowlerDescBox1440!.width).toBeGreaterThanOrEqual(288);
-  await attachHandle!.dispose();
+  expect(reviewBox1440!.x).toBeGreaterThan(itemsHeadingBox1440!.x);
+  expect(itemsDescBox1440!.width).toBeGreaterThanOrEqual(288);
+  await reviewHandle!.dispose();
 });

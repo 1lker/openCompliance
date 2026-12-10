@@ -1413,16 +1413,15 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     await expect(editDrawer).toHaveCount(0);
     await expect(recordReviewButton).toBeFocused();
 
-    // 2. MoreMenu -> ReviewIntervalDialog -> Cancel restores More review actions
-    const moreReviewButton = reviews.getByRole("button", { name: "More review actions", exact: true });
-    await moreReviewButton.click();
-    await page.getByRole("menuitem", { name: "Set interval", exact: true }).click();
+    // 2. Set review interval -> ReviewIntervalDialog -> Cancel restores Set review interval
+    const intervalButton = reviews.getByRole("button", { name: "Set review interval", exact: true });
+    await intervalButton.click();
     const intervalDialog = page.getByRole("dialog", { name: "Set review interval" });
     await expect(intervalDialog).toBeVisible();
     await waitForFiniteAnimations(page);
     await intervalDialog.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(intervalDialog).toHaveCount(0);
-    await expect(moreReviewButton).toBeFocused();
+    await expect(intervalButton).toBeFocused();
   });
 
   test("deferred post-close focus lands on Reload control revision after a 409 conflict closes ManualEvidenceForm", async ({ page }) => {
@@ -1446,8 +1445,8 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
 
     await form.getByLabel("Evidence title").fill("December access register");
     await form.getByLabel("Evidence date").fill("2026-11-30");
-    await form.getByLabel("Custodian document reference").fill("REG-2026-11.pdf");
-    await form.getByLabel("SHA-256 checksum").fill("c".repeat(64));
+    await form.getByLabel("Document reference").fill("REG-2026-11.pdf");
+    await form.getByLabel("File checksum").fill("c".repeat(64));
     await form.getByRole("button", { name: "Save manual evidence", exact: true }).click();
 
     await expect(form).toHaveCount(0);

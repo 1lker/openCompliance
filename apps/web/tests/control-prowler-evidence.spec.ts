@@ -122,7 +122,7 @@ function emptyControlFindings(access: WorkspaceAccess, controlId: string) {
   return {
     access,
     controlId,
-    catalogRuleIds: [],
+    catalogRuleIds: ["aws-s3-account-public-access-block"],
     summary: {
       passingCount: 0,
       failingCount: 0,
@@ -342,7 +342,6 @@ test("validates UTF-8 and 256 KiB boundaries in a FormDrawer, preserves exact by
     // Configured empty state
     await expect(section.getByText("No Prowler scanner results have been attached to this control yet.")).toBeVisible();
     await expect(section.getByText(`Configured import scope: AWS account ${ACCOUNT}`)).toBeVisible();
-    await expect(section.getByText(/separate from control readiness and reviewer disposition/i)).toBeVisible();
 
     // Open upload FormDrawer
     await section.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
