@@ -366,7 +366,7 @@ test("Step 2 with no remaining starter controls hides selection controls, never 
   // Unchosen frameworks remain: ?starter=owner redirects to Step 2 with Choose frameworks as the main action.
   await page.goto("/controls?starter=owner");
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
-  const footer = drawer.locator("footer");
+  const closeButton = drawer.getByRole("button", { name: "Close", exact: true }).filter({ hasText: "Close" });
   await expect(drawer).toBeVisible();
   await expect(drawer.getByRole("heading", { name: "Nothing left to add" })).toBeVisible();
   await expect(drawer.getByRole("button", { name: /^Create 0 controls/ })).toHaveCount(0);
@@ -375,12 +375,12 @@ test("Step 2 with no remaining starter controls hides selection controls, never 
   await expect(drawer.getByText(/\d+ of \d+ selected/)).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Continue", exact: true })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
-  await expect(footer.getByRole("button")).toHaveCount(2);
-  await expect(footer.getByRole("button", { name: "Close", exact: true })).toBeEnabled();
-  await expect(footer.getByRole("button", { name: "Choose frameworks", exact: true })).toBeEnabled();
+  await expect(drawer.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
+  await expect(closeButton).toBeEnabled();
+  await expect(drawer.getByRole("button", { name: "Choose frameworks", exact: true })).toBeEnabled();
   expect(writes).toHaveLength(0);
 
-  await footer.getByRole("button", { name: "Choose frameworks", exact: true }).click();
+  await drawer.getByRole("button", { name: "Choose frameworks", exact: true }).click();
   await expect(drawer.getByRole("group", { name: "Frameworks" })).toBeVisible();
 
   // Every framework is already chosen: ?starter=controls shows Close as the only footer action.
@@ -395,8 +395,7 @@ test("Step 2 with no remaining starter controls hides selection controls, never 
   await expect(drawer.getByRole("button", { name: "Choose frameworks", exact: true })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
-  await expect(footer.getByRole("button")).toHaveCount(1);
-  await footer.getByRole("button", { name: "Close", exact: true }).click();
+  await closeButton.click();
   await expect(drawer).toBeHidden();
   await expect(page.getByRole("alertdialog", { name: "Discard changes?" })).toHaveCount(0);
   expect(writes).toHaveLength(0);

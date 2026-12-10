@@ -370,11 +370,10 @@ test("a row whose starter control is no longer offered says so and offers nothin
   await expect(drawer.getByRole("button", { name: "Clear", exact: true })).toHaveCount(0);
   await expect(drawer.getByText(/\d+ of \d+ selected/)).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Continue", exact: true })).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Choose frameworks", exact: true })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
-  const footer = drawer.locator("footer");
-  await expect(footer.getByRole("button")).toHaveCount(1);
-  await footer.getByRole("button", { name: "Close", exact: true }).click();
+  await drawer.getByRole("button", { name: "Close", exact: true }).filter({ hasText: "Close" }).click();
   await expect(drawer).toHaveCount(0);
   await expect(page.getByRole("alertdialog", { name: "Discard changes?" })).toHaveCount(0);
   await expect(add).toBeFocused();
