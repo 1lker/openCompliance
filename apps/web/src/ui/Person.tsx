@@ -76,7 +76,7 @@ export function Person({
         <Avatar name={displayName || undefined} size="xsm" tooltip={false} aria-hidden />
         {supporting.length > 0 ? (
           <Text type={size} className="oc-person-text oc-facts-line oc-person-inline">
-            <span className="oc-fact">{name}</span>
+            {name}
             {supporting.map((part, index) => (
               <Fragment key={index}>
                 {" "}
