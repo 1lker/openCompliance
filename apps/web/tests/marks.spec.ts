@@ -512,7 +512,7 @@ test("an unbroken framework name beside a heading's mark wraps inside the page a
   await mockPacks(page);
   await mockRequirements(page, name);
   await setAppearance(page, "light");
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
   const heading = page.getByRole("heading", { level: 1, name });
   await expect(heading).toBeVisible();
   await expect(markOf(heading)).toHaveAttribute("data-mark", manifestForm("framework", "iso-iec-27001"));
