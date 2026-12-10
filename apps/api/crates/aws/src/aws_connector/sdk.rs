@@ -35,30 +35,41 @@ use aws_smithy_http_client::{
 
 use super::{
     Config,
+    essential_eight_constants::GUARDDUTY_LIST_MAX_RESULTS,
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
         BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError,
-        ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
-        DbInstance, DbResource, Domain, Ec2Instance, FileSystem, FunctionUrl,
+        CloudWatchMetricAlarm, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport,
+        CredentialRow, DaxCluster, DbInstance, DbResource, Domain, Ec2Instance, FileSystem,
+        FunctionUrl, GuardDutyCoverageResource, GuardDutyDetector, GuardDutyFinding,
         IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup,
         IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceDetails,
         IdentityCenterManagedPolicy, IdentityCenterPermissionSet, IdentityCenterUser, InlinePolicy,
         InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
-        LogEventsPage, LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents,
-        NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
-        ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster,
-        ReplicationGroup, RestoreJob, S3Bucket, S3ObjectLockRead, SecurityGroupRule,
-        SecurityHubControlStatus, SecurityHubRuntimeFinding, Snapshots, Source, SsmAssociation,
+        LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter, ManagedInstance,
+        ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy, PolicyRead,
+        PolicyResource, Principal, ProtectedResource, PublicAccessBlock, RecorderLastStatus,
+        RecoveryPoint, RedshiftCluster, ReplicationGroup, RestoreJob, S3Bucket, S3BucketPolicyRead,
+        S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead, S3BucketVersioningRead,
+        S3ObjectLockRead, SecurityAlternateContact, SecurityGroupRule, SecurityHubControlStatus,
+        SecurityHubRuntimeFinding, SecurityHubThreatFinding, Snapshots, Source, SsmAssociation,
         SsmComplianceItem, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
     },
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
 
+mod account;
+mod cloudwatch_server_logs;
 mod essential_eight;
 mod identity_center;
+mod log_protection;
 mod resources;
 mod sigv4;
 mod storage;
+mod threat_detection;
+
+#[cfg(test)]
+pub(crate) use threat_detection::{parse_guardduty_finding, parse_security_hub_threat_finding};
 
 const DENIED: &[&str] = &[
     "AccessDenied",
@@ -508,6 +519,33 @@ impl Session {
             Probe::Resource(probe) => resources::probe(self, probe, region).await,
             Probe::Storage(probe) => storage::probe(self, probe, region).await,
             Probe::EssentialEight(probe) => essential_eight::probe(self, probe, region).await,
+            Probe::AccountAlternateContact => account::probe_security_alternate_contact(self).await,
+            Probe::S3BucketVersioning => {
+                log_protection::probe_s3_bucket_versioning(self, region).await
+            }
+            Probe::S3BucketPublicAccessBlock => {
+                log_protection::probe_s3_bucket_public_access_block(self, region).await
+            }
+            Probe::S3BucketPolicyStatus => {
+                log_protection::probe_s3_bucket_policy_status(self, region).await
+            }
+            Probe::S3BucketPolicy => log_protection::probe_s3_bucket_policy(self, region).await,
+            Probe::LogMetricFilters => {
+                cloudwatch_server_logs::probe_log_metric_filters(self, region).await
+            }
+            Probe::LogSubscriptionFilters => {
+                cloudwatch_server_logs::probe_log_subscription_filters(self, region).await
+            }
+            Probe::CloudWatchAlarms => {
+                cloudwatch_server_logs::probe_cloudwatch_metric_alarms(self, region).await
+            }
+            Probe::GuardDutyCoverage => threat_detection::probe_guardduty_coverage(&config).await,
+            Probe::GuardDutyListFindings => {
+                threat_detection::probe_guardduty_list_findings(&config).await
+            }
+            Probe::GuardDutyGetFindings => {
+                threat_detection::probe_guardduty_get_findings(&config).await
+            }
             Probe::IdentityCenter(probe) => identity_center::probe(self, probe, region).await,
         };
         result.err()
@@ -580,6 +618,17 @@ enum Probe {
     Storage(storage::StorageProbe),
     /// A read of the Essential Eight tests.
     EssentialEight(essential_eight::EssentialEightProbe),
+    AccountAlternateContact,
+    S3BucketVersioning,
+    S3BucketPublicAccessBlock,
+    S3BucketPolicyStatus,
+    S3BucketPolicy,
+    LogMetricFilters,
+    LogSubscriptionFilters,
+    CloudWatchAlarms,
+    GuardDutyCoverage,
+    GuardDutyListFindings,
+    GuardDutyGetFindings,
     /// A read of the IAM Identity Center tests.
     IdentityCenter(identity_center::IdentityCenterProbe),
 }
@@ -621,6 +670,17 @@ impl Probe {
             "rds:DescribeDBSnapshotAttributes" => Self::DbSnapshotAttributes,
             "rds:DescribeDBClusterSnapshots" => Self::DbClusterSnapshots,
             "rds:DescribeDBClusterSnapshotAttributes" => Self::DbClusterSnapshotAttributes,
+            "account:GetAlternateContact" => Self::AccountAlternateContact,
+            "s3:GetBucketVersioning" => Self::S3BucketVersioning,
+            "s3:GetBucketPublicAccessBlock" => Self::S3BucketPublicAccessBlock,
+            "s3:GetBucketPolicyStatus" => Self::S3BucketPolicyStatus,
+            "s3:GetBucketPolicy" => Self::S3BucketPolicy,
+            "logs:DescribeMetricFilters" => Self::LogMetricFilters,
+            "logs:DescribeSubscriptionFilters" => Self::LogSubscriptionFilters,
+            "cloudwatch:DescribeAlarms" => Self::CloudWatchAlarms,
+            "guardduty:ListCoverage" => Self::GuardDutyCoverage,
+            "guardduty:ListFindings" => Self::GuardDutyListFindings,
+            "guardduty:GetFindings" => Self::GuardDutyGetFindings,
             _ => {
                 return resources::ResourceProbe::of(action)
                     .map(Self::Resource)
@@ -791,6 +851,9 @@ fn listed_trail(
             .is_multi_region_trail()
             .ok_or(CallError::Unavailable)?,
         organization: trail.is_organization_trail().unwrap_or(false),
+        log_file_validation_enabled: trail.log_file_validation_enabled(),
+        s3_bucket_name: reported(trail.s3_bucket_name()),
+        cloudwatch_logs_log_group_arn: reported(trail.cloud_watch_logs_log_group_arn()),
     })
 }
 
@@ -1507,6 +1570,7 @@ impl Source for Session {
     ) -> Result<Page<String>, CallError> {
         let output = aws_sdk_guardduty::Client::new(&self.regional(region))
             .list_detectors()
+            .max_results(GUARDDUTY_LIST_MAX_RESULTS)
             .set_next_token(token)
             .send()
             .await
@@ -1518,21 +1582,6 @@ impl Source for Session {
                 .filter(|token| !token.is_empty())
                 .map(str::to_owned),
         })
-    }
-
-    async fn guardduty_detector_enabled(
-        &self,
-        region: &str,
-        detector: &str,
-    ) -> Result<bool, CallError> {
-        use aws_sdk_guardduty::types::DetectorStatus;
-        let output = aws_sdk_guardduty::Client::new(&self.regional(region))
-            .get_detector()
-            .detector_id(detector)
-            .send()
-            .await
-            .map_err(|error| classify(&error))?;
-        Ok(output.status() == Some(&DetectorStatus::Enabled))
     }
 
     async fn ebs_encryption_by_default(&self, region: &str) -> Result<bool, CallError> {
@@ -2238,7 +2287,146 @@ impl Source for Session {
         region: &str,
         token: Option<String>,
     ) -> Result<Page<SecurityHubRuntimeFinding>, CallError> {
-        essential_eight::security_hub_runtime_findings(&self.regional(region), token).await
+        essential_eight::security_hub_runtime_findings(
+            &self.regional(region),
+            self.account(),
+            region,
+            token,
+        )
+        .await
+    }
+
+    async fn security_alternate_contact(
+        &self,
+    ) -> Result<Option<SecurityAlternateContact>, CallError> {
+        account::security_alternate_contact(self).await
+    }
+
+    async fn s3_bucket_versioning(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> Result<S3BucketVersioningRead, CallError> {
+        log_protection::s3_bucket_versioning(self, bucket, bucket_region).await
+    }
+
+    async fn s3_bucket_public_access_block(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> Result<S3BucketPublicAccessBlockRead, CallError> {
+        log_protection::s3_bucket_public_access_block(self, bucket, bucket_region).await
+    }
+
+    async fn s3_bucket_policy_status(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> Result<S3BucketPolicyStatusRead, CallError> {
+        log_protection::s3_bucket_policy_status(self, bucket, bucket_region).await
+    }
+
+    async fn s3_bucket_policy(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> Result<S3BucketPolicyRead, CallError> {
+        log_protection::s3_bucket_policy(self, bucket, bucket_region).await
+    }
+
+    async fn log_metric_filters(
+        &self,
+        region: &str,
+        log_group: &str,
+        token: Option<String>,
+    ) -> Result<Page<LogMetricFilter>, CallError> {
+        cloudwatch_server_logs::log_metric_filters(self, region, log_group, token).await
+    }
+
+    async fn log_subscription_filters(
+        &self,
+        region: &str,
+        log_group: &str,
+        token: Option<String>,
+    ) -> Result<Page<LogSubscriptionFilter>, CallError> {
+        cloudwatch_server_logs::log_subscription_filters(self, region, log_group, token).await
+    }
+
+    async fn cloudwatch_metric_alarms(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<CloudWatchMetricAlarm>, CallError> {
+        cloudwatch_server_logs::cloudwatch_metric_alarms(self, region, token).await
+    }
+
+    async fn guardduty_detector(
+        &self,
+        region: &str,
+        detector: &str,
+    ) -> Result<GuardDutyDetector, CallError> {
+        threat_detection::guardduty_detector(&self.regional(region), detector).await
+    }
+
+    async fn guardduty_coverage(
+        &self,
+        region: &str,
+        detector: &str,
+        token: Option<String>,
+    ) -> Result<Page<GuardDutyCoverageResource>, CallError> {
+        threat_detection::guardduty_coverage(
+            &self.regional(region),
+            self.account(),
+            detector,
+            token,
+        )
+        .await
+    }
+
+    async fn guardduty_finding_ids(
+        &self,
+        region: &str,
+        detector: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        threat_detection::guardduty_finding_ids(
+            &self.regional(region),
+            self.account(),
+            detector,
+            token,
+        )
+        .await
+    }
+
+    async fn guardduty_findings(
+        &self,
+        region: &str,
+        detector: &str,
+        finding_ids: &[String],
+    ) -> Result<Vec<GuardDutyFinding>, CallError> {
+        threat_detection::guardduty_findings(
+            &self.regional(region),
+            self.account(),
+            detector,
+            finding_ids,
+        )
+        .await
+    }
+
+    async fn security_hub_threat_findings(
+        &self,
+        region: &str,
+        products: &[String],
+        token: Option<String>,
+    ) -> Result<Page<SecurityHubThreatFinding>, CallError> {
+        threat_detection::security_hub_threat_findings(
+            &self.regional(region),
+            self.account(),
+            region,
+            products,
+            token,
+        )
+        .await
     }
 
     async fn sso_instances(
@@ -2382,7 +2570,6 @@ impl Source for Session {
         )
         .await
     }
-
     fn account_id(&self) -> &str {
         &self.account
     }

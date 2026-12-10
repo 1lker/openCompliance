@@ -927,6 +927,38 @@ async fn policy_in(pool: &PgPool, workspace: &str, request: &str, effective_from
     id.to_string()
 }
 
+async fn assert_foreign_refused(
+    f: &Fixture,
+    path: &str,
+    foreign: Value,
+    absent_body: Value,
+    replacements: &[(&str, &str)],
+) {
+    let mut named = f.actor("operator");
+    named
+        .as_object_mut()
+        .unwrap()
+        .extend(foreign.as_object().unwrap().clone());
+    let mut unknown = f.actor("operator");
+    unknown
+        .as_object_mut()
+        .unwrap()
+        .extend(absent_body.as_object().unwrap().clone());
+    let (status, body) = post_bytes(&f.app, path, &f.operator, &named).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{foreign}");
+    let parsed: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(parsed["error"], "selection_unavailable", "{parsed}");
+    let (status, missing) = post_bytes(&f.app, path, &f.operator, &unknown).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{foreign}");
+    let mut expected = String::from_utf8(missing).unwrap();
+    for &(needle, replacement) in replacements {
+        let from = format!("\"{needle}\"");
+        let to = format!("\"{replacement}\"");
+        expected = expected.replace(&from, &to);
+    }
+    assert_eq!(String::from_utf8(body).unwrap(), expected, "{foreign}");
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn an_operator_adds_a_policy_and_a_document_after_release_and_the_reviewer_reads_both_pinned()
@@ -1052,47 +1084,232 @@ async fn an_operator_adds_a_policy_and_a_document_after_release_and_the_reviewer
     .await;
     assert_eq!(refused.0, StatusCode::NOT_FOUND);
     assert_eq!(refused, missing);
-    // Another workspace's policy or document pin answers exactly as one that does not exist.
+    // Another workspace's evidence answers identically to records that do not exist.
     let foreign_policy =
         policy_in(&f.pool, &f.other_workspace, "foreign-policy", "2026-01-01").await;
     let foreign_pin = f.foreign_pin().await;
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, 'foreign-check', 'Foreign check', 'Fixture', 'manual/case', '2026-01-12T12:00:00Z', 'passed', 'Fixture')",
+    )
+    .bind(&f.other_workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let foreign_check = check_selection(&f.app, &f.foreign, "foreign-check").await;
+
+    let foreign_tester = sign_in(
+        &f.app,
+        &f.pool,
+        &f.other_workspace,
+        "tester",
+        Role::Tester,
+        None,
+    )
+    .await;
+    let (status, foreign_finding) = call(
+        &f.app,
+        FINDINGS,
+        &f.foreign,
+        Some(json!({
+            "workspaceId": f.other_workspace,
+            "memberId": "operator",
+            "requestId": "foreign-finding",
+            "title": "Foreign external assessment",
+            "scope": "Fixture",
+            "testerMemberId": "tester",
+            "remediationOwnerMemberId": "operator",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{foreign_finding}");
+    let foreign_finding_id = foreign_finding["id"].as_str().unwrap().to_owned();
+    let (status, foreign_report) = call(
+        &f.app,
+        &format!("{FINDINGS}/{foreign_finding_id}/reports"),
+        &foreign_tester,
+        Some(json!({
+            "workspaceId": f.other_workspace,
+            "memberId": "tester",
+            "requestId": "foreign-report",
+            "assessedOn": "2026-01-15",
+            "outcome": "finding_confirmed",
+            "documentReference": "foreign-report.pdf",
+            "documentDigest": format!("sha256:{}", "e".repeat(64)),
+            "summary": "Foreign report",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{foreign_report}");
+    let foreign_report_id = foreign_report["id"].as_str().unwrap().to_owned();
+
+    let (status, manual) = call(
+        &f.app,
+        &format!("/api/controls/{}/manual-evidence", f.foreign_control),
+        &f.foreign,
+        Some(json!({
+            "workspaceId": f.other_workspace,
+            "memberId": "operator",
+            "requestId": "foreign-manual",
+            "expectedRevision": 1,
+            "title": "Foreign custodian sign-off",
+            "documentReference": "foreign-manual.pdf",
+            "documentDigest": format!("sha256:{}", "f".repeat(64)),
+            "evidenceOn": "2026-01-14",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{manual}");
+    let foreign_manual_id = manual["evidence"]["id"].as_str().unwrap().to_owned();
+
+    let foreign_control_id: i64 = f.foreign_control.parse().unwrap();
+    let foreign_prowler_id: String = sqlx::query_scalar(
+        "INSERT INTO control_prowler_evidence
+            (workspace_id, control_id, control_revision, scanner_version, account_id,
+             check_id, resource_id, observed_at, source_digest, reported_verdict,
+             reported_coverage, submitted_by_member_id, request_id)
+         VALUES ($1, $2, 1, '5.53.0', '111122223333',
+                 's3_account_level_public_access_blocks',
+                 'arn:aws:s3:us-east-1:111122223333:account', '2026-01-13T12:00:00Z'::timestamptz,
+                 'sha256:' || repeat('9', 64), 'pass', 'partial', 'operator', 'foreign-prowler')
+         RETURNING id::text",
+    )
+    .bind(&f.other_workspace)
+    .bind(foreign_control_id)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+
+    let (status, saved) = call(
+        &f.app,
+        "/api/program/applicability-statements",
+        &f.foreign,
+        Some(json!({
+            "workspaceId": f.other_workspace,
+            "memberId": "operator",
+            "requestId": "foreign-statement",
+            "title": "Foreign Statement",
+            "entries": [{"controlId": f.foreign_control, "controlRevision": 1}],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    let foreign_statement_id = saved["statement"]["id"].as_str().unwrap().to_owned();
+
     let absent = i64::MAX.to_string();
-    for (foreign, id, absent_body) in [
-        (
-            json!({"policyIds":[foreign_policy]}),
-            &foreign_policy,
-            json!({"policyIds":[absent]}),
-        ),
-        (
-            json!({"documentVersionSelections":[{"controlId":f.foreign_control,"pinId":foreign_pin}]}),
-            &foreign_pin,
-            json!({"documentVersionSelections":[{"controlId":f.foreign_control,"pinId":absent}]}),
-        ),
-    ] {
-        let mut named = f.actor("operator");
-        named
-            .as_object_mut()
-            .unwrap()
-            .extend(foreign.as_object().unwrap().clone());
-        let mut unknown = f.actor("operator");
-        unknown
-            .as_object_mut()
-            .unwrap()
-            .extend(absent_body.as_object().unwrap().clone());
-        let (status, body) = post_bytes(&f.app, &path, &f.operator, &named).await;
-        assert_eq!(status, StatusCode::CONFLICT, "{foreign}");
-        let parsed: Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(parsed["error"], "selection_unavailable", "{parsed}");
-        let (status, missing) = post_bytes(&f.app, &path, &f.operator, &unknown).await;
-        assert_eq!(status, StatusCode::CONFLICT, "{foreign}");
-        assert_eq!(
-            String::from_utf8(body).unwrap(),
-            String::from_utf8(missing)
-                .unwrap()
-                .replace(&format!("\"{absent}\""), &format!("\"{id}\"")),
-            "{foreign}"
-        );
-    }
+    assert_foreign_refused(
+        &f,
+        &path,
+        json!({"policyIds": [foreign_policy]}),
+        json!({"policyIds": [absent]}),
+        &[(absent.as_str(), foreign_policy.as_str())],
+    )
+    .await;
+    assert_foreign_refused(
+        &f,
+        &path,
+        json!({
+            "documentVersionSelections": [{
+                "controlId": f.foreign_control,
+                "pinId": foreign_pin,
+            }],
+        }),
+        json!({
+            "documentVersionSelections": [{
+                "controlId": f.foreign_control,
+                "pinId": absent,
+            }],
+        }),
+        &[(absent.as_str(), foreign_pin.as_str())],
+    )
+    .await;
+    assert_foreign_refused(
+        &f,
+        &path,
+        json!({"selections": [foreign_check]}),
+        json!({
+            "selections": [{
+                "kind": "check",
+                "checkId": "absent-check",
+                "evidenceRevisionDigest": foreign_check["evidenceRevisionDigest"],
+            }],
+        }),
+        &[("absent-check", "foreign-check")],
+    )
+    .await;
+    assert_foreign_refused(
+        &f,
+        &path,
+        json!({
+            "selections": [{
+                "kind": "report",
+                "findingId": foreign_finding_id,
+                "reportId": foreign_report_id,
+            }],
+        }),
+        json!({
+            "selections": [{
+                "kind": "report",
+                "findingId": "absent-finding",
+                "reportId": "absent-report",
+            }],
+        }),
+        &[
+            ("absent-finding", foreign_finding_id.as_str()),
+            ("absent-report", foreign_report_id.as_str()),
+        ],
+    )
+    .await;
+    assert_foreign_refused(
+        &f,
+        &path,
+        json!({
+            "manualEvidenceSelections": [{
+                "controlId": f.foreign_control,
+                "manualEvidenceId": foreign_manual_id,
+            }],
+        }),
+        json!({
+            "manualEvidenceSelections": [{
+                "controlId": f.foreign_control,
+                "manualEvidenceId": absent,
+            }],
+        }),
+        &[(absent.as_str(), foreign_manual_id.as_str())],
+    )
+    .await;
+    assert_foreign_refused(
+        &f,
+        &path,
+        json!({
+            "prowlerEvidenceSelections": [{
+                "controlId": f.foreign_control,
+                "controlRevision": 1,
+                "prowlerEvidenceId": foreign_prowler_id,
+            }],
+        }),
+        json!({
+            "prowlerEvidenceSelections": [{
+                "controlId": f.foreign_control,
+                "controlRevision": 1,
+                "prowlerEvidenceId": absent,
+            }],
+        }),
+        &[(absent.as_str(), foreign_prowler_id.as_str())],
+    )
+    .await;
+
+    // Another workspace's applicability statement answers identically to one that does not exist.
+    let mut foreign_stmt = f.actor("operator");
+    foreign_stmt["applicabilityStatementId"] = json!(foreign_statement_id);
+    let mut absent_stmt = f.actor("operator");
+    absent_stmt["applicabilityStatementId"] = json!(absent);
+    let foreign_stmt_res = post_bytes(&f.app, &path, &f.operator, &foreign_stmt).await;
+    let absent_stmt_res = post_bytes(&f.app, &path, &f.operator, &absent_stmt).await;
+    assert_eq!(foreign_stmt_res.0, StatusCode::NOT_FOUND);
+    let parsed: Value = serde_json::from_slice(&foreign_stmt_res.1).unwrap();
+    assert_eq!(parsed, json!({"error": "not_found"}));
+    assert_eq!(foreign_stmt_res, absent_stmt_res);
 }
 
 #[tokio::test]
@@ -1217,4 +1434,491 @@ async fn adding_evidence_is_refused_whole_when_the_engagement_is_closed_full_or_
         .unwrap();
         assert_eq!(held_policies, 0, "{command}");
     }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn adding_evidence_supports_checks_reports_manual_prowler_and_applicability_statement() {
+    let f = fixture().await;
+    let path = format!("{ENGAGEMENTS}/{}/evidence", f.engagement);
+    let detail_path = format!("{ENGAGEMENTS}/{}", f.engagement);
+
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES
+             ($1, 'check-in-period', 'Approved change', 'Fixture', 'manual/case', '2026-01-12T12:00:00Z', 'passed', 'Fixture'),
+             ($1, 'check-late', 'Late change', 'Fixture', 'manual/case', '2026-01-20T00:00:00Z', 'passed', 'Fixture'),
+             ($1, 'check-tombstoned', 'Tombstoned check', 'Fixture', 'manual/case', '2026-01-12T12:00:00Z', 'passed', 'Fixture'),
+             ($1, 'check-cap-1', 'Cap check one', 'Fixture', 'manual/case', '2026-01-13T12:00:00Z', 'passed', 'Fixture'),
+             ($1, 'check-cap-2', 'Cap check two', 'Fixture', 'manual/case', '2026-01-14T12:00:00Z', 'passed', 'Fixture')",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let check_in = check_selection(&f.app, &f.operator, "check-in-period").await;
+    let check_late = check_selection(&f.app, &f.operator, "check-late").await;
+    let check_tombstoned = check_selection(&f.app, &f.operator, "check-tombstoned").await;
+    let check_cap_1 = check_selection(&f.app, &f.operator, "check-cap-1").await;
+    let check_cap_2 = check_selection(&f.app, &f.operator, "check-cap-2").await;
+
+    let (status, finding) = call(
+        &f.app,
+        FINDINGS,
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "add-evidence-finding",
+            "title": "Synthetic external assessment",
+            "scope": "Fixture",
+            "testerMemberId": "tester",
+            "remediationOwnerMemberId": "operator",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{finding}");
+    let finding_id = finding["id"].as_str().unwrap().to_owned();
+    let (status, report_in) = call(
+        &f.app,
+        &format!("{FINDINGS}/{finding_id}/reports"),
+        &f.tester,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "tester",
+            "requestId": "add-report-in",
+            "assessedOn": "2026-01-15",
+            "outcome": "finding_confirmed",
+            "documentReference": "report-in.pdf",
+            "documentDigest": format!("sha256:{}", "a".repeat(64)),
+            "summary": "In-period report",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{report_in}");
+    let report_in_id = report_in["id"].as_str().unwrap().to_owned();
+    let report_in_sel =
+        json!({"kind": "report", "findingId": finding_id, "reportId": report_in_id});
+    let (status, report_late) = call(
+        &f.app,
+        &format!("{FINDINGS}/{finding_id}/reports"),
+        &f.tester,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "tester",
+            "requestId": "add-report-late",
+            "assessedOn": "2026-01-20",
+            "outcome": "still_open",
+            "documentReference": "report-late.pdf",
+            "documentDigest": format!("sha256:{}", "d".repeat(64)),
+            "summary": "Late report",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{report_late}");
+    let report_late_id = report_late["id"].as_str().unwrap().to_owned();
+    let report_late_sel =
+        json!({"kind": "report", "findingId": finding_id, "reportId": report_late_id});
+
+    let (status, manual_in) = call(
+        &f.app,
+        &format!("/api/controls/{}/manual-evidence", f.control),
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "add-manual-in",
+            "expectedRevision": 1,
+            "title": "Custodian quarterly sign-off",
+            "documentReference": "manual-in.pdf",
+            "documentDigest": format!("sha256:{}", "b".repeat(64)),
+            "evidenceOn": "2026-01-14",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{manual_in}");
+    let manual_in_id = manual_in["evidence"]["id"].as_str().unwrap().to_owned();
+    let manual_in_sel = json!({"controlId": f.control, "manualEvidenceId": manual_in_id});
+    let (status, manual_late) = call(
+        &f.app,
+        &format!("/api/controls/{}/manual-evidence", f.control),
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "add-manual-late",
+            "expectedRevision": 1,
+            "title": "Late custodian sign-off",
+            "documentReference": "manual-late.pdf",
+            "documentDigest": format!("sha256:{}", "c".repeat(64)),
+            "evidenceOn": "2026-01-25",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{manual_late}");
+    let manual_late_id = manual_late["evidence"]["id"].as_str().unwrap().to_owned();
+    let manual_late_sel = json!({"controlId": f.control, "manualEvidenceId": manual_late_id});
+
+    let insert_prowler = |observed: &'static str, req: &'static str| {
+        let pool = f.pool.clone();
+        let workspace = f.workspace.clone();
+        let control_id: i64 = f.control.parse().unwrap();
+        async move {
+            sqlx::query_scalar::<_, String>(
+                "INSERT INTO control_prowler_evidence
+                    (workspace_id, control_id, control_revision, scanner_version, account_id,
+                     check_id, resource_id, observed_at, source_digest, reported_verdict,
+                     reported_coverage, submitted_by_member_id, request_id)
+                 VALUES ($1, $2, 1, '5.53.0', '111122223333',
+                         's3_account_level_public_access_blocks',
+                         'arn:aws:s3:us-east-1:111122223333:account', $3::text::timestamptz,
+                         'sha256:' || md5($4) || md5($3), 'pass', 'partial', 'operator', $4)
+                 RETURNING id::text",
+            )
+            .bind(&workspace)
+            .bind(control_id)
+            .bind(observed)
+            .bind(req)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let prowler_in_id = insert_prowler("2026-01-13T12:00:00Z", "add-prowler-in").await;
+    let prowler_late_id = insert_prowler("2026-01-25T12:00:00Z", "add-prowler-late").await;
+    let prowler_in_sel = json!({
+        "controlId": f.control,
+        "controlRevision": 1,
+        "prowlerEvidenceId": prowler_in_id,
+    });
+    let prowler_late_sel = json!({
+        "controlId": f.control,
+        "controlRevision": 1,
+        "prowlerEvidenceId": prowler_late_id,
+    });
+
+    let save_statement = |req: &str, title: &str| {
+        let app = f.app.clone();
+        let operator = f.operator.clone();
+        let workspace = f.workspace.clone();
+        let control = f.control.clone();
+        let req = req.to_owned();
+        let title = title.to_owned();
+        async move {
+            let (status, saved) = call(
+                &app,
+                "/api/program/applicability-statements",
+                &operator,
+                Some(json!({
+                    "workspaceId": workspace,
+                    "memberId": "operator",
+                    "requestId": req,
+                    "title": title,
+                    "entries": [{"controlId": control, "controlRevision": 1}],
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CREATED, "{saved}");
+            saved["statement"]["id"].as_str().unwrap().to_owned()
+        }
+    };
+    let statement_id = save_statement("add-stmt-1", "First Statement").await;
+    let second_statement_id = save_statement("add-stmt-2", "Second Statement").await;
+
+    // Adding all 5 new evidence types pins them (201) and makes them readable to the reviewer.
+    let all_five = json!({
+        "workspaceId": f.workspace,
+        "memberId": "operator",
+        "selections": [check_in, report_in_sel],
+        "manualEvidenceSelections": [manual_in_sel],
+        "prowlerEvidenceSelections": [prowler_in_sel],
+        "applicabilityStatementId": statement_id,
+    });
+    let (status, added) = call(&f.app, &path, &f.operator, Some(all_five.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{added}");
+    assert_eq!(added["id"], f.engagement);
+    assert_eq!(added["reviewItems"], 2, "{added}");
+
+    let (status, detail) = call(&f.app, &detail_path, &f.auditor, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let selections = detail["selections"].as_array().unwrap();
+    assert_eq!(selections.len(), 2, "{detail}");
+    assert!(selections.iter().any(|item| {
+        item["kind"] == "check"
+            && item["checkId"] == "check-in-period"
+            && item["evidenceRevisionDigest"] == check_in["evidenceRevisionDigest"]
+    }));
+    assert!(selections.iter().any(|item| {
+        item["kind"] == "report"
+            && item["findingId"] == finding_id
+            && item["reportId"] == report_in_id
+    }));
+    let manual_items = detail["manualEvidenceSelections"].as_array().unwrap();
+    assert_eq!(manual_items.len(), 1, "{detail}");
+    assert_eq!(manual_items[0]["controlId"], f.control);
+    assert_eq!(manual_items[0]["manualEvidenceId"], manual_in_id);
+    let prowler_items = detail["prowlerEvidence"].as_array().unwrap();
+    assert_eq!(prowler_items.len(), 1, "{detail}");
+    assert_eq!(prowler_items[0]["controlId"], f.control);
+    assert_eq!(prowler_items[0]["evidence"]["id"], prowler_in_id);
+    assert_eq!(prowler_items[0]["evidence"]["controlRevision"], 1);
+    assert_eq!(detail["applicabilityStatement"]["id"], statement_id);
+
+    for direct_read in [
+        format!(
+            "{detail_path}/checks/check-in-period/revisions/{}",
+            check_in["evidenceRevisionDigest"].as_str().unwrap()
+        ),
+        format!("{detail_path}/findings/{finding_id}/reports/{report_in_id}"),
+        format!(
+            "{detail_path}/controls/{}/manual-evidence/{manual_in_id}",
+            f.control
+        ),
+        format!("{detail_path}/applicability-statement"),
+    ] {
+        let (status, body) = call(&f.app, &direct_read, &f.auditor, None).await;
+        assert_eq!(status, StatusCode::OK, "{direct_read}: {body}");
+    }
+
+    // Repeating the same request is idempotent (200) and logs no extra event.
+    let (status, again) = call(&f.app, &path, &f.operator, Some(all_five)).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    let events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND audit_engagement_id = $2 AND kind = 'audit_engagement_evidence_added'",
+    )
+    .bind(&f.workspace)
+    .bind(&f.engagement)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(events, 1);
+
+    // Out-of-period check, report, manual evidence, and Prowler result return 409 selection_unavailable.
+    for (label, extra, expected_record) in [
+        (
+            "late check",
+            json!({"selections": [check_late]}),
+            named("check", &check_late),
+        ),
+        (
+            "late report",
+            json!({"selections": [report_late_sel]}),
+            named("report", &report_late_sel),
+        ),
+        (
+            "late manual evidence",
+            json!({"manualEvidenceSelections": [manual_late_sel]}),
+            named("manual_evidence", &manual_late_sel),
+        ),
+        (
+            "late prowler evidence",
+            json!({"prowlerEvidenceSelections": [prowler_late_sel]}),
+            named("prowler", &prowler_late_sel),
+        ),
+    ] {
+        let mut body = f.actor("operator");
+        body.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        let (status, refused) = call(&f.app, &path, &f.operator, Some(body)).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{label}: {refused}");
+        assert_eq!(
+            refused["error"], "selection_unavailable",
+            "{label}: {refused}"
+        );
+        let refused_items = refused["refused"].as_array().unwrap();
+        assert_eq!(refused_items.len(), 1, "{label}: {refused}");
+        assert_eq!(
+            refused_items[0]["status"], "outside_period",
+            "{label}: {refused}"
+        );
+        assert_eq!(
+            refused_items[0]["record"], expected_record,
+            "{label}: {refused}"
+        );
+    }
+
+    // Attempting to attach a second distinct applicability statement returns 409 and keeps the first.
+    let (status, second_stmt_refused) = call(
+        &f.app,
+        &path,
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "applicabilityStatementId": second_statement_id,
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, second_stmt_refused["error"].clone()),
+        (StatusCode::CONFLICT, json!("selection_unavailable")),
+        "{second_stmt_refused}"
+    );
+    let (status, detail_after) = call(&f.app, &detail_path, &f.operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail_after}");
+    assert_eq!(detail_after["applicabilityStatement"]["id"], statement_id);
+
+    // Mismatched Prowler controlRevision for an already-held record returns 409 selection_unavailable.
+    let (status, revision_mismatch) = call(
+        &f.app,
+        &path,
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "prowlerEvidenceSelections": [{
+                "controlId": f.control,
+                "controlRevision": 2,
+                "prowlerEvidenceId": prowler_in_id,
+            }],
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, revision_mismatch["error"].clone()),
+        (StatusCode::CONFLICT, json!("selection_unavailable")),
+        "{revision_mismatch}"
+    );
+
+    // An applicability statement referencing a tombstoned receipt returns 409 evidence_tombstoned,
+    // and an unknown statement returns 404 not_found.
+    let (status, linked) = call(
+        &f.app,
+        &format!("/api/controls/{}/evidence-links", f.control),
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "expectedRevision": 1,
+            "checkId": check_tombstoned["checkId"],
+            "evidenceRevisionDigest": check_tombstoned["evidenceRevisionDigest"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    let tomb_statement_id = save_statement("add-stmt-tomb", "Tombstoned Receipt Statement").await;
+    sqlx::query(
+        "UPDATE checks SET tombstoned_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = 'check-tombstoned'",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let second_engagement = f.engagement_selecting("tombstone-target", &[&f.pin]).await;
+    let second_path = format!("{ENGAGEMENTS}/{second_engagement}/evidence");
+    let (status, tomb_refused) = call(
+        &f.app,
+        &second_path,
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "applicabilityStatementId": tomb_statement_id,
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, tomb_refused["error"].clone()),
+        (StatusCode::CONFLICT, json!("evidence_tombstoned")),
+        "{tomb_refused}"
+    );
+    let (status, missing_stmt) = call(
+        &f.app,
+        &second_path,
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "applicabilityStatementId": i64::MAX.to_string(),
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, missing_stmt["error"].clone()),
+        (StatusCode::NOT_FOUND, json!("not_found")),
+        "{missing_stmt}"
+    );
+
+    // 50-record limit is enforced across all types combined (6 currently held: 1 document + 5 added).
+    let mut filler_policies = Vec::new();
+    for index in 0..(crate::audit_engagement::MAX_SELECTIONS - 7) {
+        let policy = policy_in_force(&f, &format!("mixed-cap-{index}"), "2026-01-01").await;
+        filler_policies.push(policy);
+    }
+    let (status, filled_to_49) = call(
+        &f.app,
+        &path,
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "policyIds": filler_policies,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{filled_to_49}");
+    assert_eq!(
+        call(
+            &f.app,
+            &path,
+            &f.operator,
+            Some(json!({
+                "workspaceId": f.workspace,
+                "memberId": "operator",
+                "selections": [check_cap_1, check_cap_2],
+            })),
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "audit_selection_limit"})
+        )
+    );
+    // Already-held items sent alongside a new item filter idempotently without double-counting
+    // toward the 50-record cap.
+    let (status, at_50) = call(
+        &f.app,
+        &path,
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "selections": [check_in, check_cap_1],
+            "applicabilityStatementId": statement_id,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{at_50}");
+    let (status, detail_at_50) = call(&f.app, &detail_path, &f.operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail_at_50}");
+    let held_total = detail_at_50["selections"].as_array().unwrap().len()
+        + detail_at_50["manualEvidenceSelections"]
+            .as_array()
+            .unwrap()
+            .len()
+        + detail_at_50["prowlerEvidence"].as_array().unwrap().len()
+        + usize::from(detail_at_50["applicabilityStatement"].is_object())
+        + detail_at_50["documentVersions"].as_array().unwrap().len()
+        + detail_at_50["policies"].as_array().unwrap().len();
+    assert_eq!(held_total, crate::audit_engagement::MAX_SELECTIONS);
+    assert_eq!(
+        call(
+            &f.app,
+            &path,
+            &f.operator,
+            Some(json!({
+                "workspaceId": f.workspace,
+                "memberId": "operator",
+                "selections": [check_cap_2],
+            })),
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "audit_selection_limit"})
+        )
+    );
 }

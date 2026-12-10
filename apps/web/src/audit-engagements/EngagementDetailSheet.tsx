@@ -916,7 +916,7 @@ export function EngagementDetailSheet({
         />
       )}
 
-      {operator && !locked && addingEvidence && (
+      {operator && addingEvidence && (
         <AddEvidenceDrawer
           access={access}
           engagement={engagement}
@@ -948,7 +948,7 @@ export function EngagementDetailSheet({
             setAddingEvidence(false);
             refreshDetail();
             toast.done(added ? "Evidence added to the engagement" : "The engagement already held this evidence");
-            window.requestAnimationFrame(() => addEvidenceButton.current?.focus());
+            window.requestAnimationFrame(() => (addEvidenceButton.current ?? headingRef.current)?.focus());
           }}
           onPartialCommit={refreshDetail}
           onEngagementMissing={() => {
@@ -957,7 +957,7 @@ export function EngagementDetailSheet({
           }}
           onClose={() => {
             setAddingEvidence(false);
-            window.requestAnimationFrame(() => addEvidenceButton.current?.focus());
+            window.requestAnimationFrame(() => (addEvidenceButton.current ?? headingRef.current)?.focus());
           }}
           onAuthFailure={onAuthFailure}
         />

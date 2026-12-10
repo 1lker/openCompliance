@@ -24,8 +24,25 @@ function reviewerSupport(reviewer: EngagementReviewer, currentMemberId: string) 
   return [
     reviewer.memberId === currentMemberId ? "You" : null,
     reviewer.lead ? "Lead" : null,
-    reviewer.signedIn ? null : "Invited, not signed in yet",
-  ].filter(Boolean).join(" · ") || undefined;
+    reviewer.signedIn ? "Signed in" : "Invited, not signed in yet",
+  ].filter(Boolean).join(" · ");
+}
+
+function teamAccessDescription(engagement: AuditEngagement) {
+  if (engagement.revokedAt) return <>Access closed · revoked <DateText value={engagement.revokedAt} /></>;
+  if (engagement.completedAt) return <>Access closed · completed <DateText value={engagement.completedAt} /></>;
+  if (engagement.state === "completed") return "Access closed";
+  if (engagement.state === "access_ended") {
+    return engagement.accessEndsOn && !isOpenEnded(engagement.accessEndsOn)
+      ? <>Access closed · ended <DateText value={engagement.accessEndsOn} /></>
+      : "Access closed";
+  }
+  if (engagement.accessStartsOn && engagement.accessEndsOn) {
+    return isOpenEnded(engagement.accessEndsOn)
+      ? <>Access from <DateText value={engagement.accessStartsOn} /> · {NO_END_DATE}</>
+      : <>Access <DateText value={engagement.accessStartsOn} /> – <DateText value={engagement.accessEndsOn} /></>;
+  }
+  return "No access window";
 }
 
 /** The audit team: one row per reviewer with inline relationship labels, and operator actions on the heading row and row menu. */
@@ -54,11 +71,7 @@ export function EngagementTeamSection({
     || Number(right.lead) - Number(left.lead)
     || memberLabel(left).localeCompare(memberLabel(right)));
 
-  const accessDescription = engagement.accessStartsOn && engagement.accessEndsOn
-    ? isOpenEnded(engagement.accessEndsOn)
-      ? <>Access from <DateText value={engagement.accessStartsOn} /> · {NO_END_DATE}</>
-      : <>Access <DateText value={engagement.accessStartsOn} /> – <DateText value={engagement.accessEndsOn} /></>
-    : "No access window";
+  const accessDescription = teamAccessDescription(engagement);
 
   const inviteAction = canManage && onInvite ? (
     <Button

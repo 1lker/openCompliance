@@ -1,8 +1,7 @@
-//! Policies and document versions the operator adds to an engagement after creating it. Each is
-//! pinned exactly as a selection made at creation: a policy at the revisions in force in the
-//! period, a document at the version and digest pinned to its control.
+//! Evidence the operator adds to an engagement after creating it. Each item is pinned exactly
+//! as a selection made at creation.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use axum::{
     Json,
@@ -14,13 +13,16 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{
-    AuditEngagement, AuditTarget, EngagementActor, MAX_SELECTIONS,
+    AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
+    applicability_statement,
     document_versions::{self, DocumentVersionSelection},
     engagement_in_scope, event, governance_records,
+    manual_evidence::{self, ManualEvidenceSelection},
     period::{self, PeriodRecord},
     pinned_records,
     policies::{self, PolicyVersionSelection},
     policy_rosters::{self, PolicyRosterSelection},
+    prowler::{self, ProwlerEvidenceSelection},
     risks, selection_unavailable, team,
 };
 use crate::{
@@ -35,6 +37,19 @@ use crate::{
 pub struct AddEngagementEvidence {
     #[serde(flatten)]
     actor: EngagementActor,
+    /// Selected check revisions and external reports, dated inside the engagement's period.
+    #[serde(default)]
+    selections: Vec<AuditSelection>,
+    /// Manual metadata selections dated inside the engagement's period.
+    #[serde(default)]
+    manual_evidence_selections: Vec<ManualEvidenceSelection>,
+    /// Retained Prowler results, selected by exact control revision and dated inside the
+    /// engagement's period.
+    #[serde(default)]
+    prowler_evidence_selections: Vec<ProwlerEvidenceSelection>,
+    /// Optional saved applicability statement, counted as one selection.
+    #[serde(default)]
+    applicability_statement_id: Option<String>,
     /// Policies with a published revision in force in the engagement's period or on its as-of date.
     #[serde(default)]
     policy_ids: Vec<String>,
@@ -80,10 +95,20 @@ impl AddEngagementEvidence {
         let management_review_ids =
             governance_records::normalize_ids(&mut self.management_review_ids)?;
         let nonconformity_ids = governance_records::normalize_ids(&mut self.nonconformity_ids)?;
+        if let Some(statement_id) = self.applicability_statement_id.as_deref() {
+            self.applicability_statement_id = Some(positive_id(statement_id)?.to_string());
+        }
+        self.selections.sort();
+        self.manual_evidence_selections.sort();
+        self.prowler_evidence_selections.sort();
         self.document_version_selections.sort();
         self.policy_version_selections.sort();
         self.policy_roster_selections.sort();
-        let total = policy_ids.len()
+        let total = self.selections.len()
+            + self.manual_evidence_selections.len()
+            + self.prowler_evidence_selections.len()
+            + usize::from(self.applicability_statement_id.is_some())
+            + policy_ids.len()
             + self.policy_version_selections.len()
             + self.policy_roster_selections.len()
             + self.document_version_selections.len()
@@ -93,6 +118,24 @@ impl AddEngagementEvidence {
             + nonconformity_ids.len();
         if total == 0
             || total > MAX_SELECTIONS
+            || self.selections.iter().any(|selection| !selection.valid())
+            || self.selections.windows(2).any(|pair| pair[0] == pair[1])
+            || self
+                .manual_evidence_selections
+                .iter()
+                .any(|selection| !selection.valid())
+            || self
+                .manual_evidence_selections
+                .windows(2)
+                .any(|pair| pair[0] == pair[1])
+            || self
+                .prowler_evidence_selections
+                .iter()
+                .any(|selection| !selection.valid())
+            || self
+                .prowler_evidence_selections
+                .windows(2)
+                .any(|pair| pair[0] == pair[1])
             || policy_ids.windows(2).any(|pair| pair[0] == pair[1])
             || risk_ids.windows(2).any(|pair| pair[0] == pair[1])
             || self
@@ -162,8 +205,8 @@ async fn holds_document(
         (status = 400, description = "Invalid input: nothing to add, a repeated item or an invalid ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, role or actor binding refused", body = ApiError),
-        (status = 404, description = "The engagement is unavailable in this scope", body = ApiError),
-        (status = 409, description = "An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), the engagement is completed or revoked, or it would hold more than 50 records", body = period::CreateConflict),
+        (status = 404, description = "The engagement or selected applicability statement is unavailable in this scope", body = ApiError),
+        (status = 409, description = "An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), an item was tombstoned under retention (evidence_tombstoned), the engagement is completed or revoked, or it would hold more than 50 records", body = period::CreateConflict),
         (status = 500, description = "The evidence could not be added", body = ApiError)
     )
 )]
@@ -179,6 +222,95 @@ pub async fn add(
     input.normalize()?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     team::require_changeable(&engagement)?;
+    let held_checks: HashSet<(String, String)> = sqlx::query_as(
+        "SELECT check_id, evidence_revision_digest FROM audit_engagement_checks
+         WHERE workspace_id = $1 AND engagement_id = $2",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .into_iter()
+    .collect();
+    let held_reports: HashSet<(String, String)> = sqlx::query_as(
+        "SELECT finding_id, report_id FROM audit_engagement_reports
+         WHERE workspace_id = $1 AND engagement_id = $2",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .into_iter()
+    .collect();
+    let selections: Vec<&AuditSelection> = input
+        .selections
+        .iter()
+        .filter(|selection| match selection {
+            AuditSelection::Check {
+                check_id,
+                evidence_revision_digest,
+            } => !held_checks.contains(&(check_id.clone(), evidence_revision_digest.clone())),
+            AuditSelection::Report {
+                finding_id,
+                report_id,
+            } => !held_reports.contains(&(finding_id.clone(), report_id.clone())),
+        })
+        .collect();
+    let held_manual: HashSet<(String, String)> = manual_evidence::selections(&mut tx, &engagement)
+        .await?
+        .into_iter()
+        .map(|selection| (selection.control_id, selection.manual_evidence_id))
+        .collect();
+    let manual_evidence: Vec<&ManualEvidenceSelection> = input
+        .manual_evidence_selections
+        .iter()
+        .filter(|selection| {
+            !held_manual.contains(&(
+                selection.control_id.clone(),
+                selection.manual_evidence_id.clone(),
+            ))
+        })
+        .collect();
+    let held_prowler: HashMap<(String, String), i32> = sqlx::query_as::<_, (String, String, i32)>(
+        "SELECT control_id::text, prowler_evidence_id::text, control_revision
+         FROM audit_engagement_prowler_evidence
+         WHERE workspace_id = $1 AND engagement_id = $2",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .into_iter()
+    .map(|(control_id, prowler_evidence_id, control_revision)| {
+        ((control_id, prowler_evidence_id), control_revision)
+    })
+    .collect();
+    let mut prowler_evidence = Vec::new();
+    for selection in &input.prowler_evidence_selections {
+        match held_prowler.get(&(
+            selection.control_id.clone(),
+            selection.prowler_evidence_id.clone(),
+        )) {
+            Some(&held_revision) if held_revision == selection.control_revision => {}
+            Some(_) => return Err(selection_unavailable()),
+            None => prowler_evidence.push(selection),
+        }
+    }
+    let requested_statement = input
+        .applicability_statement_id
+        .as_deref()
+        .map(positive_id)
+        .transpose()?;
+    let held_statement = applicability_statement::selection_id(&mut tx, &engagement).await?;
+    let statement_to_add = match (requested_statement, held_statement) {
+        (Some(req_id), Some(held_id)) if req_id == held_id => None,
+        (Some(_), Some(_)) => return Err(selection_unavailable()),
+        (Some(req_id), None) => Some(req_id),
+        (None, _) => None,
+    };
     let held = policies::selected_ids(&mut tx, &engagement).await?;
     let policy_ids: Vec<&String> = input
         .policy_ids
@@ -267,7 +399,11 @@ pub async fn add(
         .into_iter()
         .filter(|nc_id| !held_nonconformities.contains(nc_id))
         .collect();
-    if policy_ids.is_empty()
+    if selections.is_empty()
+        && manual_evidence.is_empty()
+        && prowler_evidence.is_empty()
+        && statement_to_add.is_none()
+        && policy_ids.is_empty()
         && policy_versions.is_empty()
         && policy_rosters_to_add.is_empty()
         && documents.is_empty()
@@ -279,7 +415,10 @@ pub async fn add(
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((StatusCode::OK, Json(engagement)));
     }
-    if pinned_records(&mut tx, &engagement).await?
+    let new_total = selections.len()
+        + manual_evidence.len()
+        + prowler_evidence.len()
+        + usize::from(statement_to_add.is_some())
         + policy_ids.len()
         + policy_versions.len()
         + policy_rosters_to_add.len()
@@ -287,14 +426,28 @@ pub async fn add(
         + risk_ids.len()
         + internal_audit_ids.len()
         + management_review_ids.len()
-        + nonconformity_ids.len()
-        > MAX_SELECTIONS
-    {
+        + nonconformity_ids.len();
+    if pinned_records(&mut tx, &engagement).await? + new_total > MAX_SELECTIONS {
         return Err(conflict(ErrorCode::AuditSelectionLimit));
     }
-    let records = documents
+    let records = selections
         .iter()
         .map(|selection| PeriodRecord::from(*selection))
+        .chain(
+            manual_evidence
+                .iter()
+                .map(|selection| PeriodRecord::from(*selection)),
+        )
+        .chain(
+            prowler_evidence
+                .iter()
+                .map(|selection| PeriodRecord::from(*selection)),
+        )
+        .chain(
+            documents
+                .iter()
+                .map(|selection| PeriodRecord::from(*selection)),
+        )
         .chain(policy_ids.iter().map(|policy_id| PeriodRecord::Policy {
             policy_id: (*policy_id).clone(),
         }))
@@ -326,30 +479,28 @@ pub async fn add(
     .await
     .map_err(errors::database_unavailable)?;
     // Global canonical L4 pre-lock passes (CR.0 -> UD.0) per `evidence_retention::engine`,
-    // strictly BEFORE `period::refusals`, so nonconformity checks and pinned/review document
-    // versions are locked once in ascending primary-key order.
+    // strictly BEFORE `period::refusals`, so direct checks, statement receipt links, nonconformity
+    // checks, and pinned/review document versions are locked once in ascending primary-key order.
+    let direct_check_ids: Vec<String> = selections
+        .iter()
+        .filter_map(|selection| match selection {
+            AuditSelection::Check { check_id, .. } => Some(check_id.clone()),
+            AuditSelection::Report { .. } => None,
+        })
+        .collect();
     let doc_pin_ids = documents
         .iter()
         .map(|selection| positive_id(&selection.pin_id))
         .collect::<Result<Vec<_>, _>>()?;
-    if !nonconformity_ids.is_empty() {
-        sqlx::query(
-            "SELECT c.id
-             FROM checks c
-             WHERE c.workspace_id = $1
-               AND c.id IN (
-                   SELECT nc.check_id FROM nonconformities nc
-                   WHERE nc.workspace_id = $1 AND nc.id = ANY($2::bigint[]) AND nc.check_id IS NOT NULL
-               )
-             ORDER BY c.id COLLATE \"C\" ASC
-             FOR SHARE OF c",
-        )
-        .bind(&member.workspace_id)
-        .bind(&nonconformity_ids)
-        .execute(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
-    }
+    super::prelock_checks_for_share(
+        &mut tx,
+        &member.workspace_id,
+        &direct_check_ids,
+        statement_to_add,
+        &nonconformity_ids,
+        None,
+    )
+    .await?;
     if !doc_pin_ids.is_empty() || !nonconformity_ids.is_empty() {
         sqlx::query(
             "SELECT v.document_id, v.version
@@ -377,6 +528,18 @@ pub async fn add(
         .map_err(errors::database_unavailable)?;
     }
     period::refusals(&state, &mut tx, &member, records, engagement.window()).await?;
+    for selection in selections {
+        super::attach(&state, &mut tx, &member, &engagement, selection).await?;
+    }
+    for selection in manual_evidence {
+        manual_evidence::attach(&mut tx, &engagement, selection).await?;
+    }
+    for selection in prowler_evidence {
+        prowler::attach(&mut tx, &engagement, selection).await?;
+    }
+    if let Some(statement_id) = statement_to_add {
+        applicability_statement::attach(&mut tx, &member, &engagement, statement_id).await?;
+    }
     for selection in documents {
         document_versions::attach(&mut tx, &engagement, selection).await?;
     }

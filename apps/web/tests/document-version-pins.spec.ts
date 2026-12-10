@@ -1083,13 +1083,12 @@ test("Add evidence uses the unified record picker with type filter, held-item pr
   await expect(drawer.getByRole("button", { name: "Browse governance records" })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: /Load older/ })).toHaveCount(0);
 
-  // Add evidence uses Status for its second column and omits repository from the search hint.
+  // Add evidence uses Status for its second column.
   const headers = (await pickerTable.getByRole("columnheader").allInnerTexts()).map((text) => text.trim());
   const isNarrow = page.viewportSize()!.width < 640;
   expect(headers).toEqual(isNarrow ? ["Record"] : ["Record", "Status", "Date"]);
   const search = drawer.getByRole("searchbox", { name: "Search evidence", exact: true });
   await expect(search).toHaveAccessibleDescription(/Matches title/);
-  await expect(search).not.toHaveAccessibleDescription(/repository/i);
   const tray = drawer.getByLabel("Selected items", { exact: true });
   await expect(trayCount(drawer)).toHaveText("0 of 47 selected");
   await expect(tray).toContainText("3 already in this engagement");
