@@ -12,7 +12,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { clearToasts } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { Actions, Facts, InlineFacts, Rows, TightStack } from "../ui/layout";
+import { Facts, InlineFacts, Rows, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -165,7 +165,7 @@ export default function PolicyInspectDrawer({
     : undefined;
   const feedbackLabel = policy ? pinnedPolicyLabel(policy) : title;
   const footer = canReview && feedbackTarget ? (
-    <Actions align="end" stretchBelow="narrow">
+    <>
       <Button
         label="Open follow-up"
         variant="secondary"
@@ -176,7 +176,7 @@ export default function PolicyInspectDrawer({
         variant="primary"
         onClick={() => onRecordDisposition(feedbackTarget, feedbackLabel)}
       />
-    </Actions>
+    </>
   ) : undefined;
 
   return (
