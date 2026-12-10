@@ -11,9 +11,11 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { createRequestId } from "../shared/requestId";
+import { useIsCompact } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import {
   FilterBar,
+  InlineFacts,
   InlineRow,
   ItemLines,
   Page,
@@ -107,14 +109,18 @@ function activityCountText(
   return `${base} · newest first`;
 }
 
-function activitySupportingLine(activity: ProcessingActivity): string {
+function activitySupportingFacts(activity: ProcessingActivity, includeRoleAndOwner: boolean): string[] {
   const parts: string[] = [];
+  if (includeRoleAndOwner) {
+    parts.push(processingRoleLabels[activity.role]);
+    parts.push(activity.ownerActive ? personName(activity.owner) : NO_OWNER_LABEL);
+  }
   if (activity.legalBasis) parts.push(legalBasisLabels[activity.legalBasis]);
   else if (activity.role === "controller") parts.push("No legal basis");
-  if (activity.specialCategories) parts.push("Special category");
+  if (activity.specialCategories) parts.push("Sensitive data");
   if (activity.largeScale) parts.push("Large scale");
   if (activity.status === "retired") parts.push("Retired");
-  return parts.join(" · ");
+  return parts;
 }
 
 /**
@@ -133,6 +139,7 @@ export default function ProcessingActivitiesPage({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const compact = useIsCompact();
   const toast = useActionToast();
   const route = useMemo(() => parseProcessingActivitiesRoute(search), [search]);
   const filters = useMemo(() => filtersFromRoute(route), [route]);
@@ -284,13 +291,13 @@ export default function ProcessingActivitiesPage({
           >
             {activity.name}
           </Link>
-          <Text type="supporting" color="secondary">
-            {[
+          <InlineFacts
+            items={[
               processingRoleLabels[activity.role],
               activity.ownerActive ? personName(activity.owner) : NO_OWNER_LABEL,
-              ...(activity.status === "retired" ? ["Retired"] : []),
-            ].join(" · ")}
-          </Text>
+              activity.status === "retired" ? "Retired" : null,
+            ]}
+          />
           <InlineRow>
             <DpiaStatusText status={activity.dpiaStatus} stale={activity.dpiaScreeningStale} />
             <ActivityReviewText activity={activity} />
@@ -304,10 +311,10 @@ export default function ProcessingActivitiesPage({
     {
       key: "activity",
       header: "Activity",
-      width: proportional(2.8, { minWidth: 0 }),
+      width: proportional(compact ? 2.6 : 2.65, { minWidth: 0 }),
       renderCell: (activity) => {
         const href = processingActivitiesHref({ ...route, peekId: activity.id });
-        const supporting = activitySupportingLine(activity);
+        const supporting = activitySupportingFacts(activity, compact);
         return (
           <ItemLines>
             <Link
@@ -321,31 +328,31 @@ export default function ProcessingActivitiesPage({
             >
               {activity.name}
             </Link>
-            {supporting && (
-              <Text type="supporting" color="secondary">
-                {supporting}
-              </Text>
-            )}
+            {supporting.length > 0 && <InlineFacts items={supporting} />}
           </ItemLines>
         );
       },
     },
-    {
-      key: "role",
-      header: "Role",
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: (activity) => <Text>{processingRoleLabels[activity.role]}</Text>,
-    },
-    {
-      key: "owner",
-      header: "Owner",
-      width: proportional(1.4, { minWidth: 0 }),
-      renderCell: (activity) => <Person person={activity.ownerActive ? activity.owner : null} />,
-    },
+    ...(!compact
+      ? [
+          {
+            key: "role",
+            header: "Role",
+            width: proportional(1.15, { minWidth: 0 }),
+            renderCell: (activity: ProcessingActivity) => <Text>{processingRoleLabels[activity.role]}</Text>,
+          },
+          {
+            key: "owner",
+            header: "Owner",
+            width: proportional(1.4, { minWidth: 0 }),
+            renderCell: (activity: ProcessingActivity) => <Person person={activity.ownerActive ? activity.owner : null} />,
+          },
+        ]
+      : []),
     {
       key: "dpia",
       header: "DPIA",
-      width: proportional(1.5, { minWidth: 0 }),
+      width: proportional(compact ? 1.3 : 1.5, { minWidth: 0 }),
       renderCell: (activity) => (
         <DpiaStatusText status={activity.dpiaStatus} stale={activity.dpiaScreeningStale} />
       ),
@@ -353,7 +360,7 @@ export default function ProcessingActivitiesPage({
     {
       key: "review",
       header: "Next review",
-      width: proportional(1.7, { minWidth: 0 }),
+      width: proportional(compact ? 1.5 : 1.7, { minWidth: 0 }),
       renderCell: (activity) => <ActivityReviewText activity={activity} />,
     },
     {
@@ -369,6 +376,14 @@ export default function ProcessingActivitiesPage({
       ),
     },
   ];
+
+  const isEmptyRegister =
+    hasLoaded
+    && !isFiltered
+    && !route.before
+    && activities.length === 0
+    && (query.summary?.totalActive ?? 0) === 0;
+  const showToolbar = isFiltered || Boolean(route.before) || (hasLoaded && !isEmptyRegister);
 
   const showPeek = route.peekId !== null && !isDrawerOverlay(overlay);
   const activePeek = useMemo(
@@ -643,7 +658,7 @@ export default function ProcessingActivitiesPage({
           />
         </>
       )}
-      toolbar={toolbar}
+      toolbar={showToolbar ? toolbar : undefined}
       notice={query.status === "error" ? (
         <PageFailure
           kind={hasLoaded ? "refresh" : "load"}
@@ -708,14 +723,7 @@ export default function ProcessingActivitiesPage({
         <EmptyState
           headingLevel={2}
           title="No processing activities yet"
-          description="Add the first processing activity to start your GDPR Article 30 register."
-          actions={(
-            <Button
-              label="New processing activity"
-              variant="secondary"
-              onClick={() => setOverlay({ kind: "create" })}
-            />
-          )}
+          description="Add your first processing activity to start the GDPR Article 30 register."
         />
       ) : null}
     </Page>

@@ -279,12 +279,12 @@ export const dpiaScreeningQuestionLabels: Record<keyof DpiaScreeningAnswers, str
   systematicEvaluationOrProfiling: "Evaluation, scoring or profiling",
   automatedDecisionMaking: "Automated decision-making with legal or similar effect",
   systematicMonitoring: "Systematic monitoring of a publicly accessible area or individuals",
-  sensitiveOrSpecialCategoryData: "Special categories or highly personal data",
+  sensitiveOrSpecialCategoryData: "Sensitive or highly personal data",
   largeScaleProcessing: "Data processed on a large scale",
   matchingOrCombiningDatasets: "Matching or combining datasets",
-  vulnerableDataSubjects: "Data concerning vulnerable data subjects",
-  innovativeTechnology: "Innovative use or new technological or organisational solutions",
-  preventsExercisingRightOrService: "Prevents data subjects from exercising a right or using a service",
+  vulnerableDataSubjects: "Data about vulnerable people",
+  innovativeTechnology: "Innovative use or new technological or organizational solutions",
+  preventsExercisingRightOrService: "Prevents people from exercising a right or using a service",
 };
 
 const changeLabelsMap: Record<ProcessingActivityChange, string> = {
@@ -305,13 +305,13 @@ export function processingActivityChangeLabel(change: ProcessingActivityChange |
 
 export const processingActivityErrorMessages: Record<string, string> = {
   invalid_request: "Check the entered values and try again.",
-  transfer_safeguard_requires_transfers: "Record third-country transfers before adding a transfer safeguard.",
+  transfer_safeguard_requires_transfers: "Record transfers outside the EU/EEA before adding a transfer safeguard.",
   reviewed_on_in_future: "The review date cannot be after today (UTC).",
   revision_changed: "The record changed since you opened it. Reload it and try again.",
   request_id_reused: "This request was already submitted with different values. Try again.",
   dpia_not_required: "Complete DPIA screening with an outcome of DPIA required before recording a DPIA.",
   dpia_override_requires_reason_and_approver:
-    "Activities flagged as special category and large scale require both a recorded reason and an approver to mark no DPIA needed.",
+    "Activities flagged as sensitive and large-scale require both a recorded reason and an approver to mark no DPIA needed.",
   independent_approver_required: "Choose another active operator; you cannot approve your own submission.",
   engagement_closed: "This audit engagement is closed and can no longer be changed.",
   role_not_allowed: "Your role does not permit this action.",

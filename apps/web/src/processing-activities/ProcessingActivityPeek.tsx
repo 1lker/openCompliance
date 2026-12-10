@@ -171,12 +171,12 @@ export default function ProcessingActivityPeek({
               <MetadataListItem label="Legal basis">
                 {activity.legalBasis
                   ? <Text>{legalBasisLabels[activity.legalBasis]}</Text>
-                  : <Text color="secondary">Not recorded</Text>}
+                  : <Text color="secondary">Not set</Text>}
               </MetadataListItem>
               <MetadataListItem label="Retention">
                 {activity.retentionPeriod
                   ? <Text>{activity.retentionPeriod}</Text>
-                  : <Text color="secondary">Not recorded</Text>}
+                  : <Text color="secondary">Not set</Text>}
               </MetadataListItem>
             </Facts>
           </ContentStack>

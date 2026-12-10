@@ -230,7 +230,7 @@ export default function ProcessingActivityExportDialog({
       isOpen={isOpen}
       onClose={onClose}
       title="Export processing register"
-      subtitle="Deterministic GDPR Article 30 register view"
+      subtitle="GDPR Article 30 register export"
       onSubmit={() => void runExport()}
       submitLabel={engagementId ? "Save and select export" : "Download export"}
       cancelLabel="Close"
@@ -249,13 +249,13 @@ export default function ProcessingActivityExportDialog({
           <RadioListItem
             value="controller"
             label={processingRoleArticleLabels.controller}
-            description="Includes controller activities with legal basis, data categories, recipients, transfers, retention and security measures."
+            description="Controller activities with legal basis, data categories, recipients, transfers, retention, and security measures."
             align="first-line"
           />
           <RadioListItem
             value="processor"
             label={processingRoleArticleLabels.processor}
-            description="Includes processor activities only, limited to Article 30(2) fields."
+            description="Processor activities with Article 30(2) fields."
             align="first-line"
           />
         </RadioList>
@@ -273,7 +273,7 @@ export default function ProcessingActivityExportDialog({
 
         <DateField
           label="As-of date (UTC)"
-          description="Leave empty for the current register state. Earlier dates export the revisions active at that point in time."
+          description="Leave blank for the current register. An earlier date exports revisions active on that date."
           isOptional
           value={asOfDate}
           onChange={(value) => {
@@ -303,7 +303,7 @@ export default function ProcessingActivityExportDialog({
         {asOfDate && (
           <TextInput
             label="As-of time (UTC)"
-            description="Optional 24-hour UTC time (HH:MM or HH:MM:SS). Defaults to end of day UTC."
+            description="24-hour UTC time (HH:MM or HH:MM:SS). Defaults to end of day UTC."
             placeholder="23:59:59"
             isOptional
             value={asOfTime}
@@ -316,7 +316,7 @@ export default function ProcessingActivityExportDialog({
         {openEngagements.length > 0 && (
           <Selector
             label="Audit engagement"
-            description="Saves a snapshot and selects it so the engagement's reviewer can download this export."
+            description="Saves a snapshot and attaches it for the engagement reviewer."
             placeholder="Download only"
             isOptional
             hasClear
@@ -332,7 +332,7 @@ export default function ProcessingActivityExportDialog({
       </FormLayout>
 
       <Text color="secondary">
-        This export organises recorded processing activities for review and does not determine legal compliance.
+        This export organizes recorded processing activities for review and does not determine legal compliance.
       </Text>
 
       {receipt && (
