@@ -59,6 +59,10 @@
   padding-inline: var(--spacing-6);
 }
 
+.oc-split-embedded .oc-split-compact-divider {
+  padding-inline: 0;
+}
+
 .oc-split-embedded .oc-split-panes {
   block-size: auto;
   overflow: visible;

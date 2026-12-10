@@ -122,13 +122,9 @@ export function SplitView({
         {detail && (
           <>
             {isCompact ? (
-              embedded ? (
+              <div className="oc-split-compact-divider">
                 <Divider />
-              ) : (
-                <div className="oc-split-compact-divider">
-                  <Divider />
-                </div>
-              )
+              </div>
             ) : (
               <ResizeHandle
                 direction="horizontal"
