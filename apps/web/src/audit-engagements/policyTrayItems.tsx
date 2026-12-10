@@ -73,14 +73,6 @@ export function rosterOutsideWindowDate(
   return null;
 }
 
-/** Whether a dated acknowledgement roster falls outside the engagement's current UTC dates. */
-export function isRosterOutsideWindow(
-  item: Pick<SelectedPolicyRosterPin, "asOfOn" | "effectiveFrom" | "supersededOn">,
-  window: PolicyWindowDates,
-): boolean {
-  return rosterOutsideWindowDate(item, window) !== null;
-}
-
 /**
  * Builds `SelectionTray` items for frozen policy versions and dated acknowledgement rosters,
  * preserving both live pre-submit outside-window warnings and post-submit server refusals.

@@ -11,7 +11,28 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 import { ASSURANCE_TYPES, isPointInTime } from "./assurance";
 import { REASON_DESCRIPTION } from "./EngagementCommandDialogs";
 import { setAuditType } from "./teamTransport";
-import type { AuditEngagement } from "./types";
+import { EngagementApiError, type AuditEngagement } from "./types";
+
+function failureMessage(failure: unknown): string {
+  if (!(failure instanceof EngagementApiError)) return "The audit type could not be saved. Try again.";
+  switch (failure.code) {
+    case "engagement_completed":
+    case "engagement_revoked":
+      return "This engagement is closed, so its audit type cannot be changed.";
+    case "reason_required":
+      return "Enter the reason.";
+    case "assurance_type_dates_mismatch":
+      return "This audit type does not match the engagement's dates.";
+    case "scope_entry_not_in_scope":
+      return "A selected scope entry is not in scope for the engagement's dates.";
+    case "audit_selection_limit":
+      return "This engagement has reached its record limit.";
+    default:
+      return failure.status === 409
+        ? "The engagement changed since you opened it. Close this dialog and try again."
+        : "The audit type could not be saved. Try again.";
+  }
+}
 
 /**
  * States the audit type of an engagement created without one. Only the types that fit its dates are offered: a
@@ -74,7 +95,7 @@ export default function SetAuditTypeDialog({ access, engagement, onSaved, onCanc
         onAuthFailure(failure);
         return;
       }
-      setError("The audit type could not be saved. Try again.");
+      setError(failureMessage(failure));
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }

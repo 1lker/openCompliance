@@ -10,10 +10,18 @@ import { AccessEndText } from "./EngagementList";
 import { engagementHref } from "./helpers";
 import type { AuditEngagement } from "./types";
 
-export function itemsToReviewText({ itemsToReview, reviewItems }: AuditEngagement): string {
+export function itemsToReviewText({ itemsToReview, reviewItems, openFollowUps }: AuditEngagement): string {
+  const openCount = openFollowUps ?? 0;
+  const remaining: string[] = [];
+  if (itemsToReview > 0) {
+    remaining.push(`${itemsToReview} ${itemsToReview === 1 ? "item" : "items"} to review`);
+  }
+  if (openCount > 0) {
+    remaining.push(`${openCount} open ${openCount === 1 ? "follow-up" : "follow-ups"}`);
+  }
+  if (remaining.length > 0) return remaining.join(" · ");
   if (reviewItems === 0) return "Nothing to review yet";
-  if (itemsToReview === 0) return `All ${reviewItems} items dispositioned`;
-  return `${itemsToReview} ${itemsToReview === 1 ? "item" : "items"} to review`;
+  return reviewItems === 1 ? "1 item dispositioned" : `All ${reviewItems} items dispositioned`;
 }
 
 /** A reviewer's start screen when they are on more than one engagement: real links showing period and what needs them. */

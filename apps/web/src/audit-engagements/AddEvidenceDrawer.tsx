@@ -326,7 +326,7 @@ export default function AddEvidenceDrawer({
   heldCount: number;
   /** `added` is false when the engagement already held every chosen item. */
   onAdded: (added: boolean) => void;
-  /** Called when one or more selections committed before a subsequent step failed. */
+  /** Called when the server engagement detail should refresh while keeping the drawer open (partial commit or 409 state/capacity conflict). */
   onPartialCommit?: () => void;
   onClose: () => void;
   onEngagementMissing: () => void;
@@ -376,11 +376,13 @@ export default function AddEvidenceDrawer({
   const effectiveCount = committedCount + pendingCheckCount;
   const remainingCapacity = Math.max(MAX_ENGAGEMENT_SELECTIONS - heldCount, 0);
   const pickerRemainingCapacity = Math.max(MAX_ENGAGEMENT_SELECTIONS - effectiveCount, 0);
+  const engagementClosed = Boolean(engagement.revokedAt || engagement.completedAt || engagement.state === "completed");
   const canAddNewRecords = remainingCapacity > 0;
   const canReplaceIsoSoa = heldIsoSoaVersionId !== null;
   const engagementFull = !canAddNewRecords && !canReplaceIsoSoa;
   const fits = (count: number) => heldCount + count + pendingCheckCount <= MAX_ENGAGEMENT_SELECTIONS;
-  const canSubmit = !engagementFull
+  const canSubmit = !engagementClosed
+    && !engagementFull
     && hasAnySelection
     && pendingCheckCount === 0
     && effectiveCount <= MAX_ENGAGEMENT_SELECTIONS;
@@ -625,7 +627,11 @@ export default function AddEvidenceDrawer({
       if (committedIso) {
         void invalidateIso27001ReadinessForEngagement(queryClient, access);
       }
-      if (committedSteps > 0) {
+      const refreshOnConflict = failure instanceof EngagementApiError
+        && (failure.code === "engagement_completed"
+          || failure.code === "engagement_revoked"
+          || failure.code === "audit_selection_limit");
+      if (committedSteps > 0 || refreshOnConflict) {
         onPartialCommit?.();
       }
       if (isAuthError(failure) || failure instanceof ControlScopeError) {
@@ -709,7 +715,7 @@ export default function AddEvidenceDrawer({
         variant="secondary"
         aria-expanded={browsingIso27001}
         aria-controls={browsingIso27001 ? "add-evidence-iso27001-selectors" : undefined}
-        isDisabled={busy}
+        isDisabled={busy || engagementClosed}
         onClick={() => setBrowsingIso27001((open) => !open)}
       />
     </Actions>
@@ -725,30 +731,41 @@ export default function AddEvidenceDrawer({
       submitLabel="Add evidence"
       isSubmitting={busy}
       isSubmitDisabled={!canSubmit}
-      isDirty={!engagementFull && (hasAnySelection || pendingCheckCount > 0)}
+      isDirty={!engagementFull && !engagementClosed && (hasAnySelection || pendingCheckCount > 0)}
       error={error || undefined}
       disabledReason={
-        engagementFull
-          ? `This engagement already holds ${MAX_ENGAGEMENT_SELECTIONS} records, the most it can hold.`
-          : !hasAnySelection && pendingCheckCount === 0
-            ? (canAddNewRecords
-              ? "Choose at least one record to add."
-              : "Choose an approved ISO 27001 Statement of Applicability version to replace the current one.")
-            : effectiveCount > MAX_ENGAGEMENT_SELECTIONS
-              ? `An engagement can hold at most ${MAX_ENGAGEMENT_SELECTIONS} records.`
-              : pendingCheckCount > 0
-                ? "Waiting for selected checks to finish loading."
-                : undefined
+        engagementClosed
+          ? (error ? undefined : "This engagement is closed, so nothing can be added to it.")
+          : engagementFull
+            ? (error ? undefined : `This engagement already holds ${MAX_ENGAGEMENT_SELECTIONS} records, the most it can hold.`)
+            : !hasAnySelection && pendingCheckCount === 0
+              ? (canAddNewRecords
+                ? "Choose at least one record to add."
+                : "Choose an approved ISO 27001 Statement of Applicability version to replace the current one.")
+              : effectiveCount > MAX_ENGAGEMENT_SELECTIONS
+                ? `An engagement can hold at most ${MAX_ENGAGEMENT_SELECTIONS} records.`
+                : pendingCheckCount > 0
+                  ? "Waiting for selected checks to finish loading."
+                  : undefined
       }
       formRef={formRef}
     >
       {engagementFull ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title={`This engagement already holds ${MAX_ENGAGEMENT_SELECTIONS} records`}
-          description={`An engagement can hold at most ${MAX_ENGAGEMENT_SELECTIONS} records.`}
-        />
+        engagementClosed ? (
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="This engagement is closed"
+            description="Close this drawer to return to the updated engagement."
+          />
+        ) : (
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title={`This engagement already holds ${MAX_ENGAGEMENT_SELECTIONS} records`}
+            description={`An engagement can hold at most ${MAX_ENGAGEMENT_SELECTIONS} records.`}
+          />
+        )
       ) : (
         <>
           {refused.length > 0 && (
@@ -796,7 +813,7 @@ export default function AddEvidenceDrawer({
                     heldRosters={heldPolicyRosters}
                     remainingCapacity={pickerRemainingCapacity}
                     atLimit={effectiveCount >= MAX_ENGAGEMENT_SELECTIONS}
-                    disabled={busy}
+                    disabled={busy || engagementClosed}
                     inDrawer
                     embedded
                     refusals={refusals}
@@ -834,7 +851,7 @@ export default function AddEvidenceDrawer({
                     onAuthFailure={onAuthFailure}
                   />
                 )}
-                submitting={busy}
+                submitting={busy || engagementClosed}
                 onChangeBundle={setBundle}
                 onAddSelection={addSelection}
                 onRemoveSelection={removeSelection}
@@ -859,7 +876,7 @@ export default function AddEvidenceDrawer({
                       ? `${heldCount} already in this engagement · replacing existing SoA`
                       : `${heldCount} already in this engagement`
                   }
-                  isDisabled={busy}
+                  isDisabled={busy || engagementClosed}
                 />
               </FormDrawerFooterContent>
             </>
@@ -896,7 +913,7 @@ export default function AddEvidenceDrawer({
                     ? selectedRiskSnapshots
                     : next,
                 )}
-                busy={busy}
+                busy={busy || engagementClosed}
               />
             )}
           </ContentStack>

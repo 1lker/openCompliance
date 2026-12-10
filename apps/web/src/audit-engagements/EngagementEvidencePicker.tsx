@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
@@ -1418,9 +1419,7 @@ export function EngagementEvidencePicker({
         search={search}
         onSearch={setSearch}
         searchLabel="Search evidence"
-        searchDescription={mode === "add"
-          ? "Matches title, control, file, or ID. Press Enter to search."
-          : "Matches title, control, repository, file, or ID. Press Enter to search."}
+        searchDescription="Matches title, control, repository, file, or ID. Press Enter to search."
         filters={filters}
         loading={candidates.loading}
         error={candidates.error}
@@ -1434,8 +1433,6 @@ export function EngagementEvidencePicker({
           : "No workspace evidence is available yet."}
         noMatchText="No evidence matches this search."
       />
-
-      {policyVersionsSlot}
 
       {mode === "create" && (
         <ContentStack>
@@ -1513,6 +1510,13 @@ export function EngagementEvidencePicker({
             </ContentStack>
           )}
         </ContentStack>
+      )}
+
+      {policyVersionsSlot && (
+        <>
+          <Divider />
+          {policyVersionsSlot}
+        </>
       )}
 
       <FormDrawerFooterContent>

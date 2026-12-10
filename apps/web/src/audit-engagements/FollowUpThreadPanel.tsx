@@ -97,7 +97,8 @@ export function FollowUpThreadPanel({
   const isCompleted = isCompletedOnServer || completedLocally;
   const isActiveEngagement = !isRevoked && !isCompleted;
 
-  const prevLifecycleRef = useRef({
+  const prevSnapshotRef = useRef({
+    engagement,
     engagementId: engagement.id,
     followUpId,
     isRevoked,
@@ -105,8 +106,9 @@ export function FollowUpThreadPanel({
   });
 
   useEffect(() => {
-    const prev = prevLifecycleRef.current;
-    prevLifecycleRef.current = {
+    const prev = prevSnapshotRef.current;
+    prevSnapshotRef.current = {
+      engagement,
       engagementId: engagement.id,
       followUpId,
       isRevoked,
@@ -123,19 +125,26 @@ export function FollowUpThreadPanel({
       return;
     }
 
-    if (prev.isRevoked === isRevoked && prev.isCompletedOnServer === isCompletedOnServer) {
+    const engagementRefreshed = prev.engagement !== engagement;
+    const lifecycleChanged = prev.isRevoked !== isRevoked || prev.isCompletedOnServer !== isCompletedOnServer;
+    if (!engagementRefreshed && !lifecycleChanged) {
+      return;
+    }
+
+    const wasCompletedLocally = completedLocallyRef.current;
+    if (!lifecycleChanged && !wasCompletedLocally) {
       return;
     }
 
     const confirmedLocalCompletion =
-      !isRevoked && !prev.isCompletedOnServer && isCompletedOnServer && completedLocallyRef.current;
+      !isRevoked && !prev.isCompletedOnServer && isCompletedOnServer && wasCompletedLocally;
     completedLocallyRef.current = false;
     setCompletedLocally(false);
     if (!confirmedLocalCompletion) {
       setReplyError("");
       setResolveError("");
     }
-  }, [engagement.id, followUpId, isCompletedOnServer, isRevoked]);
+  }, [engagement, followUpId, isCompletedOnServer, isRevoked]);
 
   const replyKey = useMemo(
     () =>
