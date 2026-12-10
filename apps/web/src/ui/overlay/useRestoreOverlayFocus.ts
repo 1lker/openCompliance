@@ -6,7 +6,7 @@ const TRANSIENT_OPENER_SELECTOR =
 function isElementVisible(element: HTMLElement): boolean {
   const rect = element.getBoundingClientRect();
   if (rect.width === 0 && rect.height === 0) return true;
-  if (rect.bottom <= 0 || rect.top >= window.innerHeight || rect.right <= 0 || rect.left >= window.innerWidth) {
+  if (rect.top < 0 || rect.bottom > window.innerHeight || rect.left < 0 || rect.right > window.innerWidth) {
     return false;
   }
   let parent = element.parentElement;
@@ -16,8 +16,8 @@ function isElementVisible(element: HTMLElement): boolean {
     const clipsX = /(auto|scroll|hidden|clip)/.test(style.overflowX);
     if (clipsY || clipsX) {
       const bounds = parent.getBoundingClientRect();
-      if (clipsY && (rect.bottom <= bounds.top || rect.top >= bounds.bottom)) return false;
-      if (clipsX && (rect.right <= bounds.left || rect.left >= bounds.right)) return false;
+      if (clipsY && (rect.top < bounds.top || rect.bottom > bounds.bottom)) return false;
+      if (clipsX && (rect.left < bounds.left || rect.right > bounds.right)) return false;
     }
     parent = parent.parentElement;
   }
@@ -75,6 +75,12 @@ export function useRestoreOverlayFocus(
     // AlertDialog or a chained modal dialog) is open.
     if (document.querySelector('dialog[aria-modal="true"][open]')) return;
     const active = document.activeElement;
+    if (opener?.isConnected && active === opener) {
+      if (!isElementVisible(opener)) {
+        opener.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+      return;
+    }
     const focusIsOrphaned =
       !active
       || active === document.body
