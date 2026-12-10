@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -6,7 +5,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { LoadedAt, metaLine, useHomeRead } from "../home/homeReads";
-import { Actions, ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, Region, TightStack } from "../ui/layout";
+import { Actions, ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, PageFailure, Region, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { evidenceHref } from "../WorkspaceOverview";
@@ -38,6 +37,7 @@ export function OverviewRemediationSection({
     refreshFailed,
     loadedAt,
     busyPage,
+    pageRetryDirection,
     feedback,
     showAssignForm,
     activeVerifyTaskId,
@@ -73,6 +73,27 @@ export function OverviewRemediationSection({
     && Boolean(ready?.page.tasks.some((task) => task.id === activeVerifyTaskId && task.proof == null));
   const showFeedback = Boolean(feedback)
     && !(feedback?.source === "runs" && proofPanelHandlesRunsError);
+  const feedbackAction = feedback?.source === "runs" ? (
+    <Button
+      label="Retry"
+      variant="secondary"
+      isDisabled={busyAction !== undefined || reloading || loadingRuns || loadingOlderRuns}
+      onClick={() => void fetchScheduleRuns(
+        runsRetryMode === "older" && runsNextBefore
+          ? { startBefore: runsNextBefore, append: true }
+          : { append: false },
+      )}
+    />
+  ) : feedback?.source === "remediations"
+    && pageRetryDirection !== null
+    && (pageRetryDirection === "latest" || Boolean(ready?.page.nextBefore)) ? (
+      <Button
+        label="Retry"
+        variant="secondary"
+        isDisabled={busyAction !== undefined || busyPage !== undefined || reloading}
+        onClick={() => void changePage(pageRetryDirection)}
+      />
+    ) : undefined;
 
   if (state.kind === "unavailable") return null;
 
@@ -112,11 +133,12 @@ export function OverviewRemediationSection({
       )}
 
       {showFeedback && feedback && (
-        <Banner
-          status={feedback.status}
-          role="alert"
+        <PageFailure
+          kind={feedback.status === "error" ? "load" : "refresh"}
+          announcement="alert"
           title={feedback.title}
           description={feedback.description}
+          action={feedbackAction}
         />
       )}
 

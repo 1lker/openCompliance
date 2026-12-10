@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { memberRow, mockOperatorWorld, northwindWorld, operator } from "./support/auditTeamMocks";
 import { person } from "./support/people";
+import { memberPage } from "./support/personPicker";
 
 type PolicySummary = components["schemas"]["PolicySummary"];
 type Assignment = components["schemas"]["PolicyAcknowledgementAssignment"];
@@ -282,4 +283,100 @@ test("AssignedPolicies hides duplicate Retry on older-page failure and recovers 
   await expect(main.getByRole("button", { name: firstItem.title, exact: true })).toBeVisible();
   await expect(main.getByRole("button", { name: secondItem.title, exact: true })).toBeVisible();
   expect(olderAttempts).toBe(2);
+});
+
+test("OverviewRemediationSection renders PageFailure with Retry on scheduled-runs load failure and recovers on Retry", async ({ page }) => {
+  let failSchedule = true;
+  let scheduleReadsAfterFlip = 0;
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: {
+      access: operator,
+      total: 1,
+      passed: 0,
+      failed: 1,
+      insufficientEvidence: 0,
+      tenantCount: 0,
+      repositoryCount: 1,
+      latestCheckedAt: "2026-12-07T14:05:00Z",
+      recentChecks: [
+        {
+          id: "check-45",
+          title: "Service change approval",
+          repository: "northwind/billing-api",
+          checkedAt: "2026-12-07T14:05:00Z",
+          status: "failed",
+        },
+      ],
+    },
+  }));
+  await page.route(/\/api\/remediations\/github(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      workspaceId: operator.workspaceId,
+      memberId: operator.memberId,
+      tasks: [],
+      nextBefore: null,
+    },
+  }));
+  await page.route(/\/api\/connectors\/github\/schedule(?:\?|$)/, (route) => {
+    if (failSchedule) {
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    scheduleReadsAfterFlip += 1;
+    return route.fulfill({
+      json: {
+        configured: true,
+        requiresScopeRefresh: false,
+        workspaceId: operator.workspaceId,
+        memberId: operator.memberId,
+        nextBefore: null,
+        runs: [
+          {
+            id: "run-902",
+            dueAt: "2026-12-07T14:00:00Z",
+            observedAt: "2026-12-07T14:05:00Z",
+            windowFrom: "2026-12-06T14:00:00Z",
+            windowUntil: "2026-12-07T14:00:00Z",
+            ruleVersion: "github.change-approval@1",
+            complete: true,
+            result: "failed",
+            reason: null,
+            sourceScope: { installationId: "inst-1", repositoryId: "repo-1" },
+            checkIds: ["check-45"],
+            checks: [
+              {
+                id: "check-45",
+                title: "Service change approval",
+                repository: "northwind/billing-api",
+                checkedAt: "2026-12-07T14:05:00Z",
+                status: "failed",
+              },
+            ],
+          },
+        ],
+      },
+    });
+  });
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({
+    json: memberPage(operator, [[operator.memberId, "Ilker Yoru"]]),
+  }));
+
+  await page.goto("/");
+  const region = page.getByRole("region", { name: "GitHub remediations" });
+  await expect(region).toBeVisible();
+  await region.getByRole("button", { name: "Assign failed run" }).click();
+
+  const alert = region.getByRole("alert").filter({ hasText: /Could not load scheduled runs/i });
+  await expect(alert).toBeVisible();
+  const retry = region.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+
+  failSchedule = false;
+  await retry.click();
+
+  await expect(alert).toHaveCount(0);
+  await expect(region.getByRole("form", { name: "Assign failed scheduled run" })).toBeVisible();
+  expect(scheduleReadsAfterFlip).toBeGreaterThanOrEqual(1);
 });

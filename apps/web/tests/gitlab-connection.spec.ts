@@ -985,4 +985,5 @@ test("omits server environment variable names across connected mode, verify draw
     await expect(drawer).not.toContainText(/OPEN_COMPLIANCE_[A-Z0-9_]+/);
     await expect(drawer).not.toContainText(connectErrorCodes[index]!);
   }
+  expect(connectAttempt).toBe(connectErrorCodes.length);
 });
