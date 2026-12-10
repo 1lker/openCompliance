@@ -999,8 +999,10 @@ pub fn evaluate_with_roster(
                 }),
         );
     }
-    let order = |d: &Difference| (d.user_id.as_str(), matches!(d.kind, DifferenceKind::Removed));
-    differences.sort_by(|a, b| order(a).cmp(&order(b)));
+    fn difference_key(d: &Difference) -> (&str, bool) {
+        (d.user_id.as_str(), matches!(d.kind, DifferenceKind::Removed))
+    }
+    differences.sort_by(|a, b| difference_key(a).cmp(&difference_key(b)));
     differences.dedup();
     let observed = snapshot_observed(snapshot);
     let mut coverage = Coverage::complete();
