@@ -570,8 +570,9 @@ mod tests {
 
     #[test]
     fn gdpr_article_32_and_kvkk_article_12_follow_one_rule_across_shipped_tests() {
-        const ARTICLE_32_1_D_ONLY: [&str; 2] = [
+        const ARTICLE_32_1_D_ONLY: [&str; 3] = [
             "aws-securityhub-enabled",
+            "microsoft-entra-id-m365-secure-score-controls",
             "supabase-security-advisor-no-critical-findings",
         ];
         let art_32 = ("eu-gdpr".to_owned(), "ART-32".to_owned());
@@ -620,9 +621,10 @@ mod tests {
         let shipped_ids: BTreeSet<&str> = SHIPPED.iter().map(|rule| rule.rule.id).collect();
 
         // Peer groups included by the rule: managed database public exposure, Lambda public
-        // endpoints, all shipped MFA / 2SV checks, repository credential-leakage checks, and AWS,
+        // endpoints, all shipped MFA / 2SV checks, repository credential-leakage checks, AWS,
         // Google Cloud, Azure and Microsoft Entra ID backup coverage, restore-testing,
-        // access-protection, immutability, and encryption/resilience checks.
+        // access-protection, immutability, and encryption/resilience checks, and Microsoft 365
+        // SharePoint external-sharing and audit-log activity checks.
         let required_peers = [
             "aws-rds-not-public",
             "azure-sql-public-network",
@@ -669,6 +671,8 @@ mod tests {
             "microsoft-entra-id-backup-role-assignment-controls",
             "microsoft-entra-id-m365-backup-policies",
             "microsoft-entra-id-m365-backup-restore-sessions",
+            "microsoft-entra-id-m365-sharepoint-external-sharing",
+            "microsoft-entra-id-m365-audit-log-activity",
         ];
         let mut missing_required = Vec::new();
         for rule in required_peers {
@@ -687,7 +691,8 @@ mod tests {
         );
 
         // Peer groups excluded by the rule: generic network-perimeter firewall and default-VPC
-        // checks, and development-time GitHub SAST and Dependabot checks.
+        // checks, development-time GitHub SAST and Dependabot checks, and Microsoft 365 security
+        // alert-triage checks.
         let excluded_peers = [
             "aws-ec2-no-admin-ports-open",
             "aws-ec2-no-high-risk-ports-open",
@@ -702,6 +707,7 @@ mod tests {
             "github.dependabot-critical-within-sla",
             "github.dependabot-high-within-sla",
             "github.dependabot-medium-low-within-sla",
+            "microsoft-entra-id-m365-security-alerts-triage",
         ];
         let mut unexpected_excluded = Vec::new();
         for rule in excluded_peers {
@@ -771,13 +777,13 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 182);
+        assert_eq!(count, 187);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
-        // 32(1)(d), so Security Hub and Supabase Security Advisor carry uk-gdpr ART-32, and all
-        // twenty AWS, Google Cloud, Azure and Microsoft Entra ID backup checks meet the ART-32
-        // backup, protection and
-        // recovery rule.
+        // 32(1)(d), so Security Hub, Microsoft 365 Secure Score and Supabase Security Advisor
+        // carry uk-gdpr ART-32, and all twenty AWS, Google Cloud, Azure and Microsoft Entra ID
+        // backup checks meet the ART-32 backup, protection and recovery rule.
         assert!(direct_codes("aws-securityhub-enabled").contains(&uk_art_32));
+        assert!(direct_codes("microsoft-entra-id-m365-secure-score-controls").contains(&uk_art_32));
         assert!(
             direct_codes("supabase-security-advisor-no-critical-findings").contains(&uk_art_32)
         );
@@ -821,6 +827,7 @@ mod tests {
             "azure-vm-os-version-and-eol",
             "google-workspace.chrome-browser-policies",
             "microsoft-entra-id-device-os-version-inventory",
+            "microsoft-entra-id-m365-security-alerts-triage",
         ] {
             assert!(codes_in(excluded, "uk-gdpr").is_empty(), "{excluded}");
         }
@@ -899,6 +906,7 @@ mod tests {
             rules_with("uk-cyber-essentials", "CE-4.3"),
             rule_set(&[
                 "ado-users-linked-to-current-people",
+                "aws-identity-center-leavers-deactivated",
                 "bitbucket-accounts-linked-to-current-people",
                 "github.accounts-linked-to-current-people",
                 "google-workspace.leavers-suspended",
@@ -1006,6 +1014,7 @@ mod tests {
     #[test]
     fn eu_nis2_follows_one_rule_across_shipped_tests() {
         let allowed: BTreeSet<String> = [
+            "ART-21(2)(g)",
             "ART-21(2)(j)",
             "CIR-1.2.5",
             "CIR-3.2.1",
@@ -1039,6 +1048,11 @@ mod tests {
                 rule.rule.id
             );
         }
+
+        assert_eq!(
+            rules_with("eu-nis2", "ART-21(2)(g)"),
+            rule_set(&["knowbe4-training-completion"])
+        );
 
         // MFA checks carry both Directive ART-21(2)(j) and CIR-11.7.1.
         let mfa = rules_with("uk-cyber-essentials", "CE-4.4");
@@ -1090,6 +1104,8 @@ mod tests {
                 "digitalocean-database-logsink-and-audit-logging",
                 "mongodb-atlas-control-plane-events-no-unremediated-weakening",
                 "datadog-log-retention-archives-and-detection-rules",
+                "okta.log-streaming-enabled",
+                "microsoft-entra-id-m365-audit-log-activity",
             ])
         );
         assert_eq!(
@@ -1219,6 +1235,7 @@ mod tests {
             rules_with("eu-nis2", "CIR-11.5.4"),
             rule_set(&[
                 "ado-users-linked-to-current-people",
+                "aws-identity-center-leavers-deactivated",
                 "bitbucket-accounts-linked-to-current-people",
                 "github.accounts-linked-to-current-people",
                 "google-workspace.leavers-suspended",
@@ -1549,6 +1566,7 @@ mod tests {
             rules_with("eu-dora", "RTS-1774-ART-20"),
             rule_set(&[
                 "ado-users-linked-to-current-people",
+                "aws-identity-center-leavers-deactivated",
                 "bitbucket-accounts-linked-to-current-people",
                 "github.accounts-linked-to-current-people",
                 "google-workspace.leavers-suspended",
@@ -1859,6 +1877,15 @@ mod tests {
             ("azure-backup-vault-immutability-lock", &["ISM-1708"]),
             ("azure-backup-vault-security-and-resilience", &["ISM-1811"]),
             ("azure-unsupported-online-service-runtimes", &["ISM-1905"]),
+            ("azure-defender-alerts-timely-triage", &["ISM-1228"]),
+            (
+                "azure-event-log-immutability-and-access-protection",
+                &["ISM-1815"],
+            ),
+            (
+                "azure-monitor-server-log-collection-and-alerts",
+                &["ISM-1906", "ISM-1907"],
+            ),
             (
                 "microsoft-entra-id-backup-role-assignment-controls",
                 &[
@@ -1902,16 +1929,29 @@ mod tests {
             let want: BTreeSet<&str> = ism_codes.iter().copied().collect();
             assert_eq!(actual, want, "{rule}");
         }
+        assert_eq!(
+            direct_codes("azure-defender-alerts-timely-triage"),
+            codes(&[("au-essential-eight", "ISM-1228")])
+        );
+        assert!(
+            !direct_codes("azure-defender-alerts-timely-triage")
+                .contains(&("aicpa-soc2-security".to_owned(), "CC7.3".to_owned()))
+        );
 
-        // Excluded manual/non-automatable ISM controls and E8-CC cross-cutting controls must not
-        // be directly mapped by any shipped test.
+        // Excluded manual/non-automatable ISM controls and unautomated E8-CC cross-cutting
+        // controls must not be directly mapped by any shipped test.
         let pack = catalogue::find("au-essential-eight", "2023-11-ism-2026.09.4").unwrap();
+        let automated_e8_cc: BTreeSet<&str> = ["ISM-1228", "ISM-1815", "ISM-1906", "ISM-1907"]
+            .into_iter()
+            .collect();
         let mut forbidden: BTreeSet<&str> =
             ["ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703"]
                 .into_iter()
                 .collect();
         for requirement in &pack.file.requirements {
-            if requirement.parent.as_deref() == Some("E8-CC") {
+            if requirement.parent.as_deref() == Some("E8-CC")
+                && !automated_e8_cc.contains(requirement.identifier.as_str())
+            {
                 forbidden.insert(requirement.identifier.as_str());
             }
         }
@@ -1929,7 +1969,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(e8_covered.len(), 43, "{e8_covered:?}");
+        assert_eq!(e8_covered.len(), 47, "{e8_covered:?}");
 
         // Keep requirements.json strictly ordered by rule identifier so each connector's entries
         // remain within its own block for clean merges.
@@ -2055,21 +2095,20 @@ mod tests {
         );
 
         // Total tested Essential Eight requirements across AWS, Google Cloud, Azure, Entra ID,
-        // Google Workspace, and existing MFA checks reaches 41.
+        // Google Workspace, and existing MFA checks reaches 47.
         let tested_e8: BTreeSet<String> = SHIPPED
             .iter()
             .flat_map(|rule| mappings().of(rule.rule.id))
             .filter(|supported| supported.framework == E8)
             .map(|supported| supported.identifier.to_owned())
             .collect();
-        assert_eq!(tested_e8.len(), 43, "{tested_e8:?}");
+        assert_eq!(tested_e8.len(), 47, "{tested_e8:?}");
 
         // Manual-only and out-of-scope controls (ISM-1810, ISM-1582, ISM-1676, ISM-1890,
-        // ISM-1703, and E8-CC) remain unmapped.
+        // ISM-1703, and unautomated E8-CC) remain unmapped.
         for excluded in [
             "ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703", "ISM-0109", "ISM-0123",
-            "ISM-0140", "ISM-1228", "ISM-1807", "ISM-1808", "ISM-1815", "ISM-1819", "ISM-1906",
-            "ISM-1907",
+            "ISM-0140", "ISM-1807", "ISM-1808", "ISM-1819",
         ] {
             assert!(!tested_e8.contains(excluded), "{excluded} must stay manual");
         }
@@ -2102,10 +2141,10 @@ mod tests {
     }
 
     #[test]
-    fn no_test_supports_a_requirement_of_the_us_packs_yet() {
-        // Direct test mappings for the ten US packs ship in a dedicated follow-up after
-        // test-by-test review; starter controls that name shipped tests do not make those tests
-        // count directly for the US packs.
+    fn us_packs_carry_only_reviewed_direct_mappings() {
+        // Direct test mappings for the ten US packs are added only after test-by-test review;
+        // starter controls that name shipped tests do not make those tests count directly for
+        // the US packs.
         let us_packs = [
             "nist-csf",
             "nist-sp-800-53",
@@ -2126,12 +2165,51 @@ mod tests {
                 "{framework}: no starter control of a test maps to it"
             );
         }
+        let expected_knowbe4_us = [
+            ("nist-csf", "PR.AT-01"),
+            ("nist-sp-800-53", "AT-2"),
+            ("nist-sp-800-171", "03.02.01"),
+            ("cmmc", "AT.L2-3.2.1"),
+            ("hipaa-security-rule", "164.308(a)(5)(i)"),
+        ];
+        let expected_knowbe4_set = codes(&expected_knowbe4_us);
         for rule in SHIPPED {
-            let mapped: Vec<_> = direct_codes(rule.rule.id)
+            let mapped: BTreeSet<(String, String)> = direct_codes(rule.rule.id)
                 .into_iter()
                 .filter(|(framework, _)| us_packs.contains(&framework.as_str()))
                 .collect();
-            assert!(mapped.is_empty(), "{}: {mapped:?}", rule.rule.id);
+            if rule.rule.id == "knowbe4-training-completion" {
+                assert_eq!(mapped, expected_knowbe4_set, "{}", rule.rule.id);
+            } else {
+                assert!(mapped.is_empty(), "{}: {mapped:?}", rule.rule.id);
+            }
+        }
+        for (framework, code) in expected_knowbe4_us {
+            assert_eq!(
+                rules_with(framework, code),
+                rule_set(&["knowbe4-training-completion"]),
+                "{framework} {code}"
+            );
+        }
+        let mapped_us_packs: BTreeSet<&str> = expected_knowbe4_us
+            .iter()
+            .map(|(framework, _)| *framework)
+            .collect();
+        for unmapped in [
+            "fedramp",
+            "nist-ai-rmf",
+            "ccpa-cpra",
+            "nydfs-500",
+            "ftc-safeguards",
+        ] {
+            assert!(
+                us_packs.contains(&unmapped),
+                "{unmapped} missing from us_packs"
+            );
+            assert!(
+                !mapped_us_packs.contains(unmapped),
+                "{unmapped} must stay unmapped across shipped tests"
+            );
         }
     }
 
@@ -2209,12 +2287,26 @@ mod tests {
                 ("aicpa-soc2-security", "CC1.4"),
                 ("iso-iec-27001", "A.6.3"),
                 ("tr-big-rehberi", "3.5.2.1"),
+                ("eu-nis2", "ART-21(2)(g)"),
+                ("nist-csf", "PR.AT-01"),
+                ("nist-sp-800-53", "AT-2"),
+                ("nist-sp-800-171", "03.02.01"),
+                ("cmmc", "AT.L2-3.2.1"),
+                ("hipaa-security-rule", "164.308(a)(5)(i)"),
             ])
         );
         for omitted in [
             ("aicpa-soc2-security", "CC2.2"),
             ("iso-iec-27001", "7"),
             ("eu-gdpr", "ART-39"),
+            ("eu-nis2", "ART-20(2)"),
+            ("eu-nis2", "CIR-8.1"),
+            ("eu-nis2", "CIR-8.2"),
+            ("nist-sp-800-53", "AT-4"),
+            ("fedramp", "KSI-CED-RAT"),
+            ("ccpa-cpra", "CCR-7100"),
+            ("nydfs-500", "500.14(a)(3)"),
+            ("ftc-safeguards", "314.4(e)(1)"),
         ] {
             let pair = (omitted.0.to_owned(), omitted.1.to_owned());
             assert!(
@@ -2226,6 +2318,109 @@ mod tests {
                 "knowbe4-training-completion must not inherit {pair:?}"
             );
         }
+        for excluded_us in [
+            ("nist-csf", "PR.AT-02"),
+            ("nist-sp-800-53", "AT-3"),
+            ("nist-sp-800-171", "03.02.02"),
+            ("cmmc", "AT.L2-3.2.2"),
+            ("cmmc", "AT.L2-3.2.3"),
+            ("hipaa-security-rule", "164.308(a)(5)(ii)(A)"),
+        ] {
+            let pair = (excluded_us.0.to_owned(), excluded_us.1.to_owned());
+            assert!(
+                !direct_codes(rule.rule.id).contains(&pair),
+                "knowbe4-training-completion must not map role-based or topic-specific {pair:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn m365_checks_carry_their_direct_gdpr_uk_gdpr_kvkk_and_nis2_mappings() {
+        assert_eq!(
+            direct_codes("microsoft-entra-id-m365-sharepoint-external-sharing"),
+            codes(&[
+                ("aicpa-soc2-security", "CC6.1"),
+                ("aicpa-soc2-security", "CC6.7"),
+                ("iso-iec-27001", "A.8.3"),
+                ("iso-iec-27001", "A.8.12"),
+                ("eu-gdpr", "ART-32"),
+                ("tr-kvkk", "MADDE-12-1"),
+                ("eu-nis2", "CIR-11.2.2"),
+                ("eu-dora", "RTS-1774-ART-11"),
+                ("eu-dora", "RTS-1774-ART-21"),
+                ("eu-dora", "RTS-1774-ART-33"),
+                ("eu-dora", "RTS-1774-ART-35"),
+                ("uk-gdpr", "ART-32"),
+            ])
+        );
+        assert_eq!(
+            direct_codes("microsoft-entra-id-m365-audit-log-activity"),
+            codes(&[
+                ("iso-iec-27001", "A.8.15"),
+                ("eu-gdpr", "ART-32"),
+                ("tr-kvkk", "MADDE-12-1"),
+                ("eu-nis2", "CIR-3.2.1"),
+                ("eu-dora", "RTS-1774-ART-12"),
+                ("eu-dora", "RTS-1774-ART-34"),
+                ("uk-gdpr", "ART-32"),
+            ])
+        );
+        assert_eq!(
+            direct_codes("microsoft-entra-id-m365-secure-score-controls"),
+            codes(&[
+                ("aicpa-soc2-security", "CC7.1"),
+                ("iso-iec-27001", "A.8.9"),
+                ("eu-gdpr", "ART-32"),
+                ("eu-nis2", "CIR-6.3.1"),
+                ("uk-gdpr", "ART-32"),
+            ])
+        );
+        assert_eq!(
+            direct_codes("microsoft-entra-id-m365-security-alerts-triage"),
+            codes(&[("aicpa-soc2-security", "CC7.3")])
+        );
+
+        let alerts_triage = SHIPPED
+            .iter()
+            .find(|rule| rule.rule.id == "microsoft-entra-id-m365-security-alerts-triage")
+            .expect("microsoft-entra-id-m365-security-alerts-triage missing from SHIPPED");
+        for omitted in [
+            ("eu-gdpr", "ART-32"),
+            ("uk-gdpr", "ART-32"),
+            ("tr-kvkk", "MADDE-12-1"),
+            ("eu-nis2", "CIR-3.2.1"),
+        ] {
+            let pair = (omitted.0.to_owned(), omitted.1.to_owned());
+            assert!(
+                inherited(alerts_triage).contains(&pair),
+                "expected logging-and-monitoring starter control to inherit {pair:?}"
+            );
+            assert!(
+                !direct_codes(alerts_triage.rule.id).contains(&pair),
+                "microsoft-entra-id-m365-security-alerts-triage must not inherit {pair:?}"
+            );
+        }
+
+        let secure_score = SHIPPED
+            .iter()
+            .find(|rule| rule.rule.id == "microsoft-entra-id-m365-secure-score-controls")
+            .expect("microsoft-entra-id-m365-secure-score-controls missing from SHIPPED");
+        for omitted in [("tr-kvkk", "MADDE-12-1"), ("eu-nis2", "CIR-3.2.1")] {
+            let pair = (omitted.0.to_owned(), omitted.1.to_owned());
+            assert!(
+                inherited(secure_score).contains(&pair),
+                "expected logging-and-monitoring starter control to inherit {pair:?}"
+            );
+            assert!(
+                !direct_codes(secure_score.rule.id).contains(&pair),
+                "microsoft-entra-id-m365-secure-score-controls must not inherit {pair:?}"
+            );
+        }
+        let madde_12_3 = ("tr-kvkk".to_owned(), "MADDE-12-3".to_owned());
+        assert!(
+            !direct_codes(secure_score.rule.id).contains(&madde_12_3),
+            "microsoft-entra-id-m365-secure-score-controls must not carry tr-kvkk MADDE-12-3"
+        );
     }
 
     #[test]

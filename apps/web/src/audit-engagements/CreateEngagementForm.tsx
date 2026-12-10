@@ -113,7 +113,6 @@ function CreateEngagementIso27001Choices({
   canFitSnapshots,
   onChangeSoa,
   onChangeSnapshots,
-  onAuthFailure,
 }: {
   access: WorkspaceAccess;
   selectedIsoSoa: LabeledSelection | null;
@@ -123,16 +122,12 @@ function CreateEngagementIso27001Choices({
   canFitSnapshots: (nextCount: number) => boolean;
   onChangeSoa: (next: LabeledSelection | null) => void;
   onChangeSnapshots: (next: LabeledSelection[]) => void;
-  onAuthFailure: (error?: ApiError) => void;
 }) {
   const iso27001SoaVersionId = selectedIsoSoa?.id ?? null;
   const riskSnapshotIds = useMemo(
     () => selectedRiskSnapshots.map((item) => item.id),
     [selectedRiskSnapshots],
   );
-  const onAccessError = useCallback((failure: unknown) => {
-    if (isAuthError(failure)) onAuthFailure(failure);
-  }, [onAuthFailure]);
 
   const readSoa = useCallback(
     (before: string | null, signal: AbortSignal) => listApprovedIso27001SoaVersions(access, before, signal),
@@ -143,8 +138,8 @@ function CreateEngagementIso27001Choices({
     [access],
   );
 
-  const soaVersions = usePagedRecordsQuery(assuranceChoiceKeys.iso27001SoaVersions(access), readSoa, onAccessError);
-  const snapshots = usePagedRecordsQuery(assuranceChoiceKeys.riskSnapshots(access), readSnapshots, onAccessError);
+  const soaVersions = usePagedRecordsQuery(assuranceChoiceKeys.iso27001SoaVersions(access), readSoa);
+  const snapshots = usePagedRecordsQuery(assuranceChoiceKeys.riskSnapshots(access), readSnapshots);
 
   const soaCursor = soaVersions.page?.nextBefore ?? null;
   const loadSoa = useRef(soaVersions.load);
@@ -449,7 +444,7 @@ function CreateEngagementForm({
     () => (periodValid ? { from: periodFrom, until: periodUntil } : undefined),
     [periodFrom, periodUntil, periodValid],
   );
-  const choices = useAssuranceChoices(access, onAuthFailure);
+  const choices = useAssuranceChoices(access);
   const firm = assurance.firm.trim();
   const assuranceValid = assurance.type !== undefined && firm.length <= TITLE_MAX;
   const pack = parsePackKey(assurance.pack ?? null);
@@ -759,7 +754,7 @@ function CreateEngagementForm({
         } else if (error.code === "invalid_access_window") {
           setSubmitError("The access window must start on or before its last day, and the last day cannot be in the past.");
         } else if (error.code === "access_window_too_long") {
-          setSubmitError("This access window is longer than this deployment allows. Choose an earlier last day.");
+          setSubmitError("This access window is longer than this server allows. Choose an earlier last day.");
         } else if (error.status === 404) {
           setSubmitError("The reviewer, framework pack, a scope entry or a selected record is unavailable in this workspace.");
         } else if (error.status === 400) {
@@ -1009,7 +1004,6 @@ function CreateEngagementForm({
               canFitSnapshots={(nextCount) => effectiveCount - riskSnapshotIds.length + nextCount <= MAX_ENGAGEMENT_SELECTIONS}
               onChangeSoa={setSelectedIsoSoa}
               onChangeSnapshots={setSelectedRiskSnapshots}
-              onAuthFailure={guardAccess}
             />
           )}
         </ContentStack>

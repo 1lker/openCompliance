@@ -678,7 +678,6 @@ function DetailsTab({
                         <MoreMenu
                           label={`More actions for ${pin.title}`}
                           alignment="end"
-                          size="sm"
                           isDisabled={unpinningId === pin.engagementId}
                           items={[
                             {
@@ -798,7 +797,6 @@ function DetailsTab({
                           <MoreMenu
                             label={`More actions for ${item.title}`}
                             alignment="end"
-                            size="sm"
                             items={[
                               {
                                 id: "complete",
@@ -986,10 +984,7 @@ export default function IncidentDetailPage({
     },
     onError: (failure) => {
       setUnpinningId(null);
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        onAccessChange(failure);
-        return;
-      }
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) return;
       toast.failed("Could not remove incident from engagement.");
     },
   });

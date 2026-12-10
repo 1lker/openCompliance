@@ -691,6 +691,137 @@ pub(crate) struct SecurityHubControlStatus {
     pub(crate) update_status: Option<String>,
 }
 
+/// Lifecycle status of an AWS IAM Identity Center instance (`sso:ListInstances`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum IdentityCenterInstanceStatus {
+    Active,
+    CreateInProgress,
+    CreateFailed,
+    DeleteInProgress,
+    /// A status value AWS adds later or does not document as active.
+    Other(String),
+}
+
+/// One AWS Region entry reported on an IAM Identity Center instance
+/// (`InstanceMetadata.Regions[]` / `DescribeInstance.Regions[]`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct IdentityCenterInstanceRegion {
+    pub(crate) region_name: String,
+    pub(crate) is_primary_region: bool,
+    /// Per-Region status (`ACTIVE`, `ADDING`, `REMOVING`, etc.) when reported by AWS.
+    pub(crate) status: Option<String>,
+}
+
+/// One AWS IAM Identity Center instance listed by `sso:ListInstances`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct IdentityCenterInstance {
+    pub(crate) arn: String,
+    pub(crate) identity_store_id: String,
+    pub(crate) name: Option<String>,
+    pub(crate) status: IdentityCenterInstanceStatus,
+    /// Primary AWS Region of the instance (`InstanceMetadata.PrimaryRegion`), or inferred from
+    /// `Regions[]` where `IsPrimaryRegion == true` when omitted.
+    pub(crate) primary_region: Option<String>,
+    /// Multi-Region replication entries (`InstanceMetadata.Regions[]`) when reported by AWS.
+    pub(crate) regions: Vec<IdentityCenterInstanceRegion>,
+}
+
+/// Details of one AWS IAM Identity Center instance (`sso:DescribeInstance`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct IdentityCenterInstanceDetails {
+    pub(crate) arn: String,
+    pub(crate) identity_store_id: String,
+    pub(crate) status: IdentityCenterInstanceStatus,
+    /// Whether permission sets are enabled (`DescribeInstance.PermissionSetsEnabled`).
+    /// `Some(false)` identifies an Account Instance (or instance without permission sets);
+    /// `Some(true)` confirms permission sets are enabled; `None` means AWS omitted the field.
+    pub(crate) permission_sets_enabled: Option<bool>,
+    pub(crate) primary_region: Option<String>,
+    pub(crate) regions: Vec<IdentityCenterInstanceRegion>,
+}
+
+/// Metadata of one AWS IAM Identity Center permission set (`sso:DescribePermissionSet`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct IdentityCenterPermissionSet {
+    pub(crate) arn: String,
+    pub(crate) name: Option<String>,
+    /// ISO-8601 duration string such as `PT1H`, `PT8H`, or `PT12H`; None when AWS omitted it.
+    pub(crate) session_duration: Option<String>,
+}
+
+/// One AWS managed policy attached to an IAM Identity Center permission set
+/// (`sso:ListManagedPoliciesInPermissionSet`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct IdentityCenterManagedPolicy {
+    pub(crate) arn: String,
+    pub(crate) name: Option<String>,
+}
+
+/// One customer-managed policy reference attached to an IAM Identity Center permission set
+/// (`sso:ListCustomerManagedPolicyReferencesInPermissionSet`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct IdentityCenterCustomerManagedPolicyRef {
+    pub(crate) name: String,
+    /// IAM path in target accounts; defaults to `"/"` when AWS omits `Path`.
+    pub(crate) path: String,
+}
+
+/// Kind of principal named by an IAM Identity Center account assignment
+/// (`sso:ListAccountAssignments`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum IdentityCenterPrincipalType {
+    User,
+    Group,
+    /// A principal type AWS adds later.
+    Unknown(String),
+}
+
+/// One principal assignment for a permission set in an AWS account
+/// (`sso:ListAccountAssignments`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct IdentityCenterAssignment {
+    pub(crate) account_id: String,
+    pub(crate) permission_set_arn: String,
+    pub(crate) principal_id: String,
+    pub(crate) principal_type: IdentityCenterPrincipalType,
+}
+
+/// Account status of an AWS Identity Store user (`identitystore:ListUsers`).
+/// `UserStatus` is optional in the Identity Store API; missing or undocumented values stay
+/// [`IdentityCenterUserStatus::Unknown`] and never default to enabled or disabled.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum IdentityCenterUserStatus {
+    Enabled,
+    Disabled,
+    /// Missing (`None`) or an undocumented `UserStatus` value (`Some(raw)`).
+    Unknown(Option<String>),
+}
+
+/// One user in an AWS Identity Store directory (`identitystore:ListUsers`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct IdentityCenterUser {
+    pub(crate) user_id: String,
+    pub(crate) user_name: Option<String>,
+    pub(crate) display_name: Option<String>,
+    /// Non-empty `Emails[].Value` strings reported for the user.
+    pub(crate) emails: Vec<String>,
+    pub(crate) status: IdentityCenterUserStatus,
+}
+
+/// One group in an AWS Identity Store directory (`identitystore:ListGroups`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct IdentityCenterGroup {
+    pub(crate) group_id: String,
+    pub(crate) display_name: Option<String>,
+}
+
+/// One user membership in an AWS Identity Store group (`identitystore:ListGroupMemberships`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct IdentityCenterGroupMembership {
+    pub(crate) user_id: String,
+    pub(crate) membership_id: Option<String>,
+}
+
 /// Every read the shipped AWS tests make. Methods named per Region take that Region.
 pub(crate) trait Source: Sync {
     fn public_access_block(
@@ -1097,6 +1228,102 @@ pub(crate) trait Source: Sync {
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<SecurityHubRuntimeFinding>, CallError>> + Send;
+    /// One page of AWS IAM Identity Center instances in a Region (`sso:ListInstances`).
+    fn sso_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<IdentityCenterInstance>, CallError>> + Send;
+    /// Details of one AWS IAM Identity Center instance (`sso:DescribeInstance`), including
+    /// `PermissionSetsEnabled` to distinguish Account Instances from Organization Instances.
+    fn sso_describe_instance(
+        &self,
+        region: &str,
+        instance_arn: &str,
+    ) -> impl Future<Output = Result<IdentityCenterInstanceDetails, CallError>> + Send;
+    /// One page of permission set ARNs in an IAM Identity Center instance
+    /// (`sso:ListPermissionSets`).
+    fn sso_permission_sets(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// Details of one IAM Identity Center permission set (`sso:DescribePermissionSet`).
+    fn sso_permission_set(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+    ) -> impl Future<Output = Result<IdentityCenterPermissionSet, CallError>> + Send;
+    /// One page of AWS managed policies attached to a permission set
+    /// (`sso:ListManagedPoliciesInPermissionSet`).
+    fn sso_managed_policies(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<IdentityCenterManagedPolicy>, CallError>> + Send;
+    /// Inline IAM policy document attached to a permission set, if any
+    /// (`sso:GetInlinePolicyForPermissionSet`).
+    fn sso_inline_policy(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+    ) -> impl Future<Output = Result<Option<String>, CallError>> + Send;
+    /// One page of customer-managed policy references attached to a permission set
+    /// (`sso:ListCustomerManagedPolicyReferencesInPermissionSet`).
+    fn sso_customer_managed_policy_refs(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<IdentityCenterCustomerManagedPolicyRef>, CallError>> + Send;
+    /// One page of AWS account IDs where a permission set is provisioned
+    /// (`sso:ListAccountsForProvisionedPermissionSet`).
+    fn sso_provisioned_accounts(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// One page of principal assignments for a permission set in one AWS account
+    /// (`sso:ListAccountAssignments`).
+    fn sso_account_assignments(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        account_id: &str,
+        permission_set_arn: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<IdentityCenterAssignment>, CallError>> + Send;
+    /// One page of users in an AWS Identity Store directory (`identitystore:ListUsers`).
+    fn identity_store_users(
+        &self,
+        region: &str,
+        identity_store_id: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<IdentityCenterUser>, CallError>> + Send;
+    /// One page of groups in an AWS Identity Store directory (`identitystore:ListGroups`).
+    fn identity_store_groups(
+        &self,
+        region: &str,
+        identity_store_id: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<IdentityCenterGroup>, CallError>> + Send;
+    /// One page of user memberships in an AWS Identity Store group
+    /// (`identitystore:ListGroupMemberships`).
+    fn identity_store_group_memberships(
+        &self,
+        region: &str,
+        identity_store_id: &str,
+        group_id: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<IdentityCenterGroupMembership>, CallError>> + Send;
     /// The connected AWS account ID, used when inspecting cross-account Backup CopyActions.
     fn account_id(&self) -> &str;
     /// Wall-clock UTC time used for SLA, scan-recency, and lock-expiry comparisons.

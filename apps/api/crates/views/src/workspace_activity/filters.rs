@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, QueryBuilder};
 use utoipa::{IntoParams, ToSchema};
 
-use super::labels::{EVENT_LABELS, VIEWED_EVENT_KINDS, is_known_kind};
+use super::labels::{EVENT_LABELS, EXCEPTION_REASON_LABELS, VIEWED_EVENT_KINDS, is_known_kind};
 
 /// Whether read/"viewed" events are excluded (default), included, or shown exclusively.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -67,6 +67,7 @@ pub enum ActivityRecordType {
     Engagement,
     Finding,
     Statement,
+    ScopeEntry,
     Risk,
     Incident,
     Vulnerability,
@@ -96,6 +97,7 @@ impl ActivityRecordType {
             "engagement" => Some(Self::Engagement),
             "finding" => Some(Self::Finding),
             "statement" => Some(Self::Statement),
+            "scope_entry" => Some(Self::ScopeEntry),
             "risk" => Some(Self::Risk),
             "incident" => Some(Self::Incident),
             "vulnerability" => Some(Self::Vulnerability),
@@ -126,6 +128,7 @@ impl ActivityRecordType {
             Self::Engagement => "engagement",
             Self::Finding => "finding",
             Self::Statement => "statement",
+            Self::ScopeEntry => "scope_entry",
             Self::Risk => "risk",
             Self::Incident => "incident",
             Self::Vulnerability => "vulnerability",
@@ -155,6 +158,7 @@ impl ActivityRecordType {
             Self::Engagement => "a.audit_engagement_id IS NOT NULL",
             Self::Finding => "a.external_finding_id IS NOT NULL",
             Self::Statement => "a.applicability_statement_id IS NOT NULL",
+            Self::ScopeEntry => "a.scope_entry_id IS NOT NULL",
             Self::Risk => "a.risk_id IS NOT NULL",
             Self::Incident => "a.incident_id IS NOT NULL",
             Self::Vulnerability => {
@@ -460,6 +464,11 @@ impl ParsedActivityFilters {
                     }
                 }
             }
+            let matching_exception_reason_codes: Vec<String> = EXCEPTION_REASON_LABELS
+                .iter()
+                .filter(|(_, label)| label.to_lowercase().contains(&search_lower))
+                .map(|(code, _)| (*code).to_owned())
+                .collect();
             let matches_system = "system".contains(&search_lower);
             let matches_retention_scheduler = "retention scheduler".contains(&search_lower)
                 || SYSTEM_RETENTION_ACTOR.contains(&search_lower);
@@ -480,6 +489,13 @@ impl ParsedActivityFilters {
             if !matching_test_settings.is_empty() {
                 qb.push(" OR (a.test_rule_id || ':' || a.test_setting) = ANY(");
                 qb.push_bind(matching_test_settings);
+                qb.push(")");
+            }
+            if !matching_exception_reason_codes.is_empty() {
+                qb.push(
+                    " OR COALESCE(exception_proposal.reason_code, proposed_exception.reason_code) = ANY(",
+                );
+                qb.push_bind(matching_exception_reason_codes);
                 qb.push(")");
             }
             if matches_system {
@@ -517,6 +533,7 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "a.policy_id::text",
     "a.document_id::text",
     "a.applicability_statement_id::text",
+    "a.scope_entry_id::text",
     "a.risk_id::text",
     "a.incident_id::text",
     "a.vulnerability_id::text",
@@ -532,6 +549,7 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "policy_revision.title",
     "COALESCE(tc_doc.public_title, document.title)",
     "statement.title",
+    "scope_entry.name",
     "engagement.title",
     "custom_rule.title",
     "api_token.name",
@@ -552,8 +570,14 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "a.sign_in_throttle_source",
     "COALESCE(change.reason, assurance_change.reason)",
     "due_change.reason",
+    "scope_correction.reason",
+    "COALESCE(exception_decision.reason, proposed_exception.reason)",
+    "COALESCE(exception_proposal.reason_code, proposed_exception.reason_code)",
     "COALESCE(google_account.primary_email, roster_decision.user_id)",
     "roster_decision.reason",
+    "COALESCE(okta_account.login, okta_decision.user_id)",
+    "okta_decision.user_id",
+    "okta_decision.reason",
     "restore_drill.notes",
 ];
 
@@ -583,6 +607,10 @@ fn push_record_id_predicate<'a>(
         }
         (ActivityRecordType::Statement, RecordIdFilter::BigInt(v)) => {
             qb.push(" AND a.applicability_statement_id = ");
+            qb.push_bind(*v);
+        }
+        (ActivityRecordType::ScopeEntry, RecordIdFilter::BigInt(v)) => {
+            qb.push(" AND a.scope_entry_id = ");
             qb.push_bind(*v);
         }
         (ActivityRecordType::Risk, RecordIdFilter::BigInt(v)) => {
@@ -662,6 +690,7 @@ fn parse_record_id(record_type: ActivityRecordType, raw: &str) -> Result<RecordI
         | ActivityRecordType::Policy
         | ActivityRecordType::Document
         | ActivityRecordType::Statement
+        | ActivityRecordType::ScopeEntry
         | ActivityRecordType::Risk
         | ActivityRecordType::Incident
         | ActivityRecordType::Vulnerability

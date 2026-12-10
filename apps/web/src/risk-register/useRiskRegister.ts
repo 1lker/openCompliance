@@ -1,14 +1,16 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useRef, useState } from "react";
+import { useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
+import { myWorkKeys } from "../my-work/queries";
+import type { ScopePage } from "../program-scope/transport";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { invalidateIso27001Readiness, riskRegisterKeys } from "./queries";
 import { riskRecordHref } from "./route";
-import { createRisk, listRiskRevisions, listRisks, reviseRisk, type Risk, type RiskDefinition } from "./transport";
+import { createRisk, listRisks, readRisk, reviseRisk, sameRiskOrigin, type Risk, type RiskDefinition } from "./transport";
 
 type Receipt = { risk: Risk; confirmation: string; href?: string; state: "loading" | "error" };
 
@@ -23,10 +25,14 @@ function keepListedExceptions(latest: Risk, listed?: Risk): Risk {
 
 export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
   const read = useCallback((before: string | null, signal: AbortSignal) => listRisks(access, before, signal), [access]);
-  const accessFailure = useCallback((failure: unknown) => {
+  const paged = usePagedRecordsQuery(riskRegisterKeys.risks(access), read);
+  const { rejectScope: withdrawScope } = paged;
+  const rejectScope = useCallback((failure: unknown) => {
+    if (!withdrawScope(failure)) return false;
     if (isAuthError(failure)) onAccessChange(failure);
-  }, [onAccessChange]);
-  const records = usePagedRecordsQuery(riskRegisterKeys.risks(access), read, accessFailure);
+    return true;
+  }, [onAccessChange, withdrawScope]);
+  const records = useMemo(() => ({ ...paged, withdrawScope, rejectScope }), [paged, withdrawScope, rejectScope]);
   const queryClient = useQueryClient();
   const saveRisk = useMutation({
     mutationFn: ({ reference, input, requestId, signal }: {
@@ -36,6 +42,7 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
       : createRisk(access, input, requestId, signal),
     onSuccess: ({ risk }) => {
       void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.revisions(access, risk.id), exact: true });
+      void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
       void invalidateIso27001Readiness(queryClient, access);
     },
   });
@@ -58,7 +65,27 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
     }
   }
 
-  async function act(run: (signal: AbortSignal) => Promise<unknown>, onFailure: (failure: unknown) => void) {
+  function forget(id: string) {
+    queryClient.setQueryData<InfiniteData<ScopePage<Risk>, string | null>>(
+      riskRegisterKeys.risks(access),
+      (current) => current && {
+        ...current,
+        pages: current.pages.map((entry) => ({
+          ...entry,
+          items: entry.items.filter((item) => item.id !== id),
+        })),
+      },
+    );
+    queryClient.removeQueries({ queryKey: riskRegisterKeys.detail(access, id), exact: true });
+    void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.risks(access), exact: true });
+    void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
+  }
+
+  async function act(
+    run: (signal: AbortSignal) => Promise<unknown>,
+    onFailure: (failure: unknown) => void,
+    handleScope: (failure: unknown) => boolean = records.rejectScope,
+  ) {
     const signal = records.mutationSignal();
     if (!signal || signal.aborted || pending.current) return;
     pending.current = true;
@@ -67,7 +94,7 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
     try {
       await run(signal);
     } catch (failure) {
-      if (!signal.aborted && !records.rejectScope(failure)) onFailure(failure);
+      if (!signal.aborted && !handleScope(failure)) onFailure(failure);
     } finally {
       if (!signal.aborted) {
         pending.current = false;
@@ -77,9 +104,10 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
   }
 
   async function readLatest(reference: Risk, minimum: number, signal: AbortSignal) {
-    const { revisions } = await listRiskRevisions(access, reference, null, withRequestTimeout(signal));
-    const latest = revisions[0];
-    if (!latest || latest.revision < minimum) throw new Error("Current risk revision unavailable");
+    const latest = await readRisk(access, reference.id, withRequestTimeout(signal));
+    if (!sameRiskOrigin(reference, latest) || latest.revision < minimum) {
+      throw new Error("Current risk revision unavailable");
+    }
     return latest;
   }
 
@@ -135,7 +163,7 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
       } else {
         setError("Could not save the risk. Try again.");
       }
-    });
+    }, records.withdrawScope);
   }
 
   function reload() {
@@ -150,7 +178,7 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
   }
 
   return {
-    records, form, initial, busy, error, conflict, receipt, save, reload, reloadRisk, remember,
+    records, form, initial, busy, error, conflict, receipt, save, reload, reloadRisk, remember, forget,
     retryReceipt: () => { if (receipt) void act((signal) => confirmReceipt(receipt, signal), () => undefined); },
     openForm: (risk: "new" | Risk) => {
       setError("");

@@ -11,14 +11,14 @@ import { controlHref } from "../controls/links";
 import type { Control } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { personInSentence, ScopePageActions } from "../program-scope/ScopeRecords";
-import { ApiError } from "../shared/apiError";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { InlineFact, InlineFacts, Region, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
-import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
+import { lacksViewCapability, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { riskRegisterKeys } from "./queries";
 import TreatmentControlForm from "./TreatmentControlForm";
 import {
@@ -37,9 +37,13 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
   const id = risk.id;
   const queryClient = useQueryClient();
   const canManage = meets(access, MANAGE_CONTROL_REQUIRES);
+  const canOpenControls = !lacksViewCapability(access, "controls");
   const queryKey = riskRegisterKeys.treatmentControls(access, id);
   const read = useCallback((before: string | null, signal: AbortSignal) => listTreatmentControls(access, id, before, signal), [access, id]);
-  const links = usePagedRecordsQuery(queryKey, read, onAccessError);
+  const onNonAuthScopeError = useCallback((failure: unknown) => {
+    if (!isAuthError(failure)) onAccessError(failure);
+  }, [onAccessError]);
+  const links = usePagedRecordsQuery(queryKey, read, onNonAuthScopeError);
   const attach = useMutation({
     mutationFn: ({ control, signal }: { control: Control; signal: AbortSignal }) =>
       attachTreatmentControl(access, risk, control, signal),
@@ -72,7 +76,7 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
     hadForm.current = formOpen;
   }, [formOpen, needsReload]);
 
-  async function act(run: (signal: AbortSignal) => Promise<unknown>, onFailure: (failure: unknown) => void) {
+  async function act(run: (signal: AbortSignal) => Promise<unknown>, onFailure: (failure: unknown) => void, forwardAuth = false) {
     const signal = links.mutationSignal();
     if (!signal || signal.aborted || pending.current) return;
     pending.current = true;
@@ -81,7 +85,10 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
     try {
       await run(signal);
     } catch (failure) {
-      if (!signal.aborted && !links.rejectScope(failure)) onFailure(failure);
+      if (!signal.aborted) {
+        if (forwardAuth && isAuthError(failure)) onAccessError(failure);
+        if (!links.rejectScope(failure)) onFailure(failure);
+      }
     } finally {
       if (!signal.aborted) {
         pending.current = false;
@@ -156,7 +163,7 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
             description={error || "Reload the current risk revision, then select a control again."}
             endContent={(
               <Button ref={reloadButton} label="Reload risk revision" variant="secondary" isLoading={busy} isDisabled={loading}
-                onClick={() => void act(onReloadRisk, () => setError("Could not load the current risk revision."))} />
+                onClick={() => void act(onReloadRisk, () => setError("Could not load the current risk revision."), true)} />
             )} />
         )}
         {active.length > 0 ? (
@@ -164,11 +171,11 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
             {active.map((link) => (
               <ListItem
                 key={link.id}
-                label={(
+                label={canOpenControls ? (
                   <Link href={controlHref(link.controlId, link.controlRevision)} hasUnderline>
                     {link.controlTitle}
                   </Link>
-                )}
+                ) : link.controlTitle}
                 description={(
                   <InlineFacts>
                     <InlineFact>Control revision {link.controlRevision}</InlineFact>
@@ -194,12 +201,18 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
             ))}
           </Rows>
         ) : links.page && (
-          <EmptyState isCompact headingLevel={3} title="No treatment controls linked"
-            description="Link a control that mitigates or monitors this risk." />
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="No treatment controls linked"
+            description={canManage
+              ? "Link a control that mitigates or monitors this risk."
+              : "No controls are linked to treat or monitor this risk."}
+          />
         )}
         <ScopePageActions label="treatment controls" status={links.status} hasOlder={cursor !== null}
           disabled={busy || formOpen} load={() => void links.load(cursor)} />
-        {!needsReload && formOpen && (
+        {canManage && !needsReload && formOpen && (
           <TreatmentControlForm
             access={access}
             riskRevision={risk.revision}
@@ -210,7 +223,7 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
             cancel={() => setFormOpen(false)}
           />
         )}
-        {unlinking && (
+        {canManage && unlinking && (
           <ConfirmDialog
             isOpen
             onClose={() => { if (!busy) { setUnlinking(undefined); setUnlinkError(""); } }}
@@ -231,11 +244,11 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
             {ended.map((link) => (
               <ListItem
                 key={link.id}
-                label={(
+                label={canOpenControls ? (
                   <Link href={controlHref(link.controlId, link.controlRevision)} hasUnderline>
                     {link.controlTitle}
                   </Link>
-                )}
+                ) : link.controlTitle}
                 description={(
                   <InlineFacts>
                     <InlineFact>

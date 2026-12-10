@@ -9,7 +9,9 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadAuthentication, type WorkspaceAccess } from "./api";
 import { BODY_LIMIT_1K } from "./shared/limits";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
-import { Actions, ContentStack, Region, TightStack } from "./ui/layout";
+import { useActionToast } from "./ui/feedback";
+import { Actions, ContentStack, PageHeaderMenu, Region, TightStack } from "./ui/layout";
+import { signInErrorNotice, type SignInErrorNotice } from "./workspace-session/signInError";
 
 export function EvidenceSignIn({
   onSuccess,
@@ -116,27 +118,26 @@ function OidcSignIn({ headingLevel, returnTo }: { headingLevel: 2 | 3; returnTo?
 
 function AccessCodeSignIn({ headingLevel, onSuccess }: { headingLevel: 2 | 3; onSuccess: () => void }) {
   const [code, setCode] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<SignInErrorNotice | null>(null);
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
   const blockedId = useId();
-  const blocked = !code.trim() && !busy;
+  const throttled = error?.kind === "throttled";
+  const blocked = !code.trim() && !busy && !throttled;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting.current) return;
     submitting.current = true;
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       await changeSession(code.trim());
       setCode("");
       onSuccess();
     } catch (failure) {
       setCode("");
-      setError(failure instanceof ApiError && failure.status === 401
-        ? "This access code is invalid or expired. Ask your operator for a new one."
-        : "Could not sign in. Try again.");
+      setError(signInErrorNotice(failure));
     } finally {
       submitting.current = false;
       setBusy(false);
@@ -148,7 +149,7 @@ function AccessCodeSignIn({ headingLevel, onSuccess }: { headingLevel: 2 | 3; on
       <form onSubmit={(event) => void submit(event)}>
         <ContentStack>
           <Text as="p" color="secondary">
-            Operators of your workspace issue one-time access codes. Ask one of them for a code, then enter it here.
+            Operators of your workspace issue one-time access codes. Ask one of them for a code.
           </Text>
           <FormLayout defaultOptionality="required">
             <TextInput
@@ -161,7 +162,13 @@ function AccessCodeSignIn({ headingLevel, onSuccess }: { headingLevel: 2 | 3; on
               onChange={setCode}
             />
           </FormLayout>
-          {error && <Banner status="error" role="alert" title={error} />}
+          {error && (
+            <Banner
+              status={throttled ? "warning" : "error"}
+              role={throttled ? "status" : "alert"}
+              title={error.title}
+            />
+          )}
           <TightStack>
             {blocked && <SignInBlocked id={blockedId}>Enter your access code to sign in.</SignInBlocked>}
             <Actions>
@@ -194,7 +201,7 @@ export function EvidenceExportAction({
   onEnd: () => void;
 }) {
   const [busy, setBusy] = useState<ExportAction>();
-  const [error, setError] = useState("");
+  const toast = useActionToast();
   const pending = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => pending.current?.abort(), []);
 
@@ -203,7 +210,6 @@ export function EvidenceExportAction({
     const controller = new AbortController();
     pending.current = controller;
     setBusy(action);
-    setError("");
     try {
       const bundle = action === "bundle";
       const fetchArtifact = bundle ? downloadVerificationBundle : exportCheck;
@@ -220,7 +226,7 @@ export function EvidenceExportAction({
       if (failure instanceof ApiError && failure.status === 401) {
         onEnd();
       } else {
-        setError(exportErrors[action]);
+        toast.failed(exportErrors[action]);
       }
     } finally {
       pending.current = undefined;
@@ -229,27 +235,28 @@ export function EvidenceExportAction({
   }
 
   return (
-    <TightStack>
-      <Actions stretchBelow="narrow">
-        <Button
-          label="Download evidence"
-          variant="secondary"
-          isLoading={busy === "export"}
+    <Actions stretchBelow="narrow">
+      <Button
+        label="Download evidence"
+        variant="secondary"
+        isLoading={busy === "export"}
+        isDisabled={busy !== undefined}
+        onClick={() => void download("export")}
+      />
+      {bundleAvailable && (
+        <PageHeaderMenu
+          label="More evidence actions"
           isDisabled={busy !== undefined}
-          onClick={() => void download("export")}
+          items={[
+            {
+              label: "Download verification bundle",
+              isDisabled: busy !== undefined,
+              onClick: () => void download("bundle"),
+            },
+          ]}
         />
-        {bundleAvailable && (
-          <Button
-            label="Download verification bundle"
-            variant="secondary"
-            isLoading={busy === "bundle"}
-            isDisabled={busy !== undefined}
-            onClick={() => void download("bundle")}
-          />
-        )}
-      </Actions>
-      {error && <Banner status="error" role="alert" title={error} />}
-    </TightStack>
+      )}
+    </Actions>
   );
 }
 

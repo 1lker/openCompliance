@@ -34,6 +34,8 @@ export function useOverviewRemediations({
   const [state, setState] = useState<OverviewLoadState>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [loadingPrimary, setLoadingPrimary] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
+  const [loadedAt, setLoadedAt] = useState<string>();
   const [busyPage, setBusyPage] = useState<"older" | "latest">();
 
   const stateKindRef = useRef<OverviewLoadState["kind"]>(state.kind);
@@ -44,6 +46,7 @@ export function useOverviewRemediations({
   const [activeVerifyTaskId, setActiveVerifyTaskId] = useState<string | null>(null);
   const [runs, setRuns] = useState<ScheduleRun[] | null>(null);
   const [runsError, setRunsError] = useState<RunsFetchErrorKind>(null);
+  const [runsRetryMode, setRunsRetryMode] = useState<"older" | "fresh">("fresh");
   const [runsComplete, setRunsComplete] = useState(true);
   const [runsNextBefore, setRunsNextBefore] = useState<string | null>(null);
   const [loadingRuns, setLoadingRuns] = useState(false);
@@ -59,8 +62,10 @@ export function useOverviewRemediations({
 
   const onPermissionDenied = useCallback(() => {
     setState((previous) => (previous.kind === "ready" ? previous : { kind: "denied" }));
+    setRunsError("error");
     setFeedback({
       status: "warning",
+      source: "permission",
       title: "Operator access required",
       description: "Only workspace operators can manage GitHub remediations.",
     });
@@ -87,7 +92,6 @@ export function useOverviewRemediations({
     handleAuthError,
     setFeedback,
     assignErrorTitle: "Could not assign remediation",
-    assignTimeoutDescription: "Saving remediation ownership timed out. Submit again to reuse the idempotent request.",
     verifyErrorTitle: "Could not verify remediation",
     verifyFallbackDescription: "The verification proof could not be recorded.",
   });
@@ -100,6 +104,7 @@ export function useOverviewRemediations({
     if (resetData) {
       setRuns(null);
       setRunsError(null);
+      setRunsRetryMode("fresh");
       setRunsComplete(true);
       setRunsNextBefore(null);
     }
@@ -120,6 +125,7 @@ export function useOverviewRemediations({
 
     setLoadingOlderRuns(append);
     setLoadingRuns(!append);
+    setFeedback(undefined);
     if (!append) setRunsError(null);
 
     try {
@@ -138,24 +144,27 @@ export function useOverviewRemediations({
       if (result.status === "unavailable") {
         setRuns([]);
         setRunsError(null);
+        setRunsRetryMode("fresh");
         setRunsComplete(true);
         setRunsNextBefore(null);
         return;
       }
       setRuns((current) => (append && current ? mergeScheduleRuns(current, result.runs) : result.runs));
       setRunsError(null);
+      setRunsRetryMode("fresh");
       setRunsComplete(result.complete);
       setRunsNextBefore(result.nextBefore);
     } catch (failure) {
       if (baseSignal.aborted || runController.signal.aborted || reqId !== runsSeqRef.current) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        setRunsError("error");
         void handleAuthError(failure, reqSignal, isCurrent);
       } else {
         const timedOut = failure instanceof RemediationTimeoutError;
         setRunsError(timedOut ? "timeout" : "error");
+        setRunsRetryMode(append ? "older" : "fresh");
         setFeedback({
           status: "error",
+          source: "runs",
           title: timedOut ? "Scheduled run lookup timed out" : "Could not load scheduled runs",
           description: timedOut
             ? "Scheduled GitHub runs did not respond before the timeout. Refresh or try again."
@@ -210,6 +219,7 @@ export function useOverviewRemediations({
 
     setBusyPage(undefined);
     setFeedback(undefined);
+    setRefreshFailed(false);
     setLoadingPrimary(true);
     setState((previous) => (previous.kind === "ready" ? previous : { kind: "loading" }));
 
@@ -227,6 +237,8 @@ export function useOverviewRemediations({
           return;
         }
         recordConfirmedSuccess(startedGen);
+        setRefreshFailed(false);
+        setLoadedAt(new Date().toISOString());
         setState({ kind: "ready", page, older: false });
       },
       (failure: unknown) => {
@@ -238,13 +250,7 @@ export function useOverviewRemediations({
         }
         const timedOut = failure instanceof RemediationTimeoutError;
         if (stateKindRef.current === "ready") {
-          setFeedback({
-            status: "error",
-            title: timedOut ? "Remediation refresh timed out" : "Could not load GitHub remediations",
-            description: timedOut
-              ? "GitHub remediation tasks did not respond before the timeout. Showing the last recorded tasks; use Refresh to try again."
-              : "Remediation tasks could not be refreshed. Try again.",
-          });
+          setRefreshFailed(true);
           return;
         }
         setState({ kind: "error", timedOut });
@@ -278,6 +284,7 @@ export function useOverviewRemediations({
       if (baseSignal.aborted || pageController.signal.aborted || reqId !== pageSeqRef.current) return;
       if (next === null) {
         recordConfirmedSuccess(startedGen);
+        setRefreshFailed(false);
         setState({ kind: "unavailable" });
         return;
       }
@@ -286,6 +293,8 @@ export function useOverviewRemediations({
         return;
       }
       recordConfirmedSuccess(startedGen);
+      setRefreshFailed(false);
+      setLoadedAt(new Date().toISOString());
       setState({ kind: "ready", page: next, older: direction === "older" });
     } catch (failure) {
       if (baseSignal.aborted || pageController.signal.aborted || reqId !== pageSeqRef.current) return;
@@ -320,7 +329,10 @@ export function useOverviewRemediations({
 
   async function handleCreateAssignment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!ready || !selectedFailure || !selectedOwner) return;
+    if (!ready || !selectedFailure || !selectedOwner || busyAction !== undefined) return;
+    pageControllerRef.current?.abort();
+    pageSeqRef.current += 1;
+    setLoadingPrimary(false);
     await executeAssign(selectedFailure.runId, selectedFailure.checkId, selectedOwner, (saved) => {
       setState((current) => {
         if (current.kind !== "ready") return current;
@@ -336,7 +348,10 @@ export function useOverviewRemediations({
   }
 
   async function handleVerifyTask(task: RemediationTask, candidate: EligibleProofCandidate) {
-    if (!ready) return;
+    if (!ready || busyAction !== undefined) return;
+    pageControllerRef.current?.abort();
+    pageSeqRef.current += 1;
+    setLoadingPrimary(false);
     await executeVerify(task.id, candidate, (verified) => {
       setState((current) => (current.kind === "ready"
         ? {
@@ -372,12 +387,15 @@ export function useOverviewRemediations({
     state,
     ready,
     reloading,
+    refreshFailed,
+    loadedAt,
     busyPage,
     feedback,
     showAssignForm,
     activeVerifyTaskId,
     runs,
     runsError,
+    runsRetryMode,
     runsComplete,
     runsNextBefore,
     loadingRuns,

@@ -165,15 +165,8 @@ test("Home loads and lists email_domain and google_cloud checks", async ({ page 
 
   await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
   await expect(page.getByText("Could not load evidence")).toHaveCount(0);
-  const recent = page.getByRole("region", { name: "Recent checks", exact: true });
-  await expect(recent.getByRole("link", {
-    name: `${emailDomainCheck.title} ${emailDomainCheck.repository}`,
-    exact: true,
-  })).toHaveAttribute("href", `/evidence?check=${emailDomainCheck.id}`);
-  await expect(recent.getByRole("link", {
-    name: `${googleCloudCheck.title} ${googleCloudCheck.repository}`,
-    exact: true,
-  })).toHaveAttribute("href", `/evidence?check=${googleCloudCheck.id}`);
+  const results = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results");
+  await expect(results.getByText(/^\d+ of 2 checks$/)).toHaveText(["1 of 2 checks", "0 of 2 checks", "1 of 2 checks"]);
 });
 
 test("Evidence list and check detail load email_domain and google_cloud checks", async ({ page }) => {
@@ -190,11 +183,11 @@ test("Evidence list and check detail load email_domain and google_cloud checks",
   await expect(page.getByRole("heading", { level: 1, name: "Evidence", exact: true })).toBeVisible();
   await expect(page.getByText("Could not load evidence")).toHaveCount(0);
   const table = page.getByRole("table", { name: "Checks", exact: true });
-  const emailRow = table.getByRole("button", {
+  const emailRow = table.getByRole("link", {
     name: `${emailDomainCheck.title} ${emailDomainCheck.repository}`,
     exact: true,
   });
-  const gcpRow = table.getByRole("button", {
+  const gcpRow = table.getByRole("link", {
     name: `${googleCloudCheck.title} ${googleCloudCheck.repository}`,
     exact: true,
   });

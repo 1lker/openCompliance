@@ -57,13 +57,11 @@ function InternalAuditHistory({
   audit,
   pinned,
   revisionCount,
-  onAccessChange,
 }: {
   access: WorkspaceAccess;
   audit: InternalAudit;
   pinned?: PinnedGovernanceRead;
   revisionCount: number;
-  onAccessChange: (error?: ApiError) => void;
 }) {
   const [page, setPage] = useState(1);
   const pinnedRevision = pinned?.revision;
@@ -90,7 +88,6 @@ function InternalAuditHistory({
     readRevisions,
     totalCount: revisionCount,
     pageNumber: page,
-    onAccessChange,
   });
 
   return (
@@ -173,7 +170,6 @@ export default function InternalAuditRecord({
   onRevise,
   onAddFinding,
   onRaiseNonconformity,
-  onAccessChange,
 }: {
   access: WorkspaceAccess;
   auditId: string;
@@ -186,7 +182,6 @@ export default function InternalAuditRecord({
   onRevise: (detail: InternalAuditDetail) => void;
   onAddFinding: (detail: InternalAuditDetail) => void;
   onRaiseNonconformity: (detail: InternalAuditDetail, finding: InternalAuditFinding) => void;
-  onAccessChange: (error?: ApiError) => void;
 }) {
   const tab = resolveTab(rawTab);
   const pinnedEngagementId = pinned?.engagementId;
@@ -194,11 +189,6 @@ export default function InternalAuditRecord({
   const canMutate = operator && !isPinned;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const detailQuery = useQuery(internalAuditDetailQuery(access, auditId, pinned));
-
-  useEffect(() => {
-    const err = detailQuery.error;
-    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onAccessChange(err);
-  }, [detailQuery.error, onAccessChange]);
 
   const detail = detailQuery.data;
   const audit = detail?.audit;
@@ -516,7 +506,6 @@ export default function InternalAuditRecord({
                         <Button
                           label="Raise nonconformity"
                           variant="ghost"
-                          size="sm"
                           onClick={() => onRaiseNonconformity(detail, finding)}
                         />
                       ) : undefined}
@@ -536,7 +525,6 @@ export default function InternalAuditRecord({
           audit={audit}
           pinned={pinned}
           revisionCount={detail.revisionCount}
-          onAccessChange={onAccessChange}
         />
       )}
     </Page>

@@ -9,8 +9,8 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import { useCallback, useMemo } from "react";
+import type { WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import {
@@ -62,7 +62,6 @@ function AuditPeek({
   onClose,
   onOpenFull,
   onRevise,
-  onAccessChange,
 }: {
   access: WorkspaceAccess;
   auditId: string;
@@ -73,13 +72,8 @@ function AuditPeek({
   onClose: () => void;
   onOpenFull: (id: string) => void;
   onRevise: (id: string) => void;
-  onAccessChange: (error?: ApiError) => void;
 }) {
   const detailQuery = useQuery(internalAuditDetailQuery(access, auditId));
-  useEffect(() => {
-    const err = detailQuery.error;
-    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onAccessChange(err);
-  }, [detailQuery.error, onAccessChange]);
 
   const detail = detailQuery.data;
   const audit = detail?.audit;
@@ -196,7 +190,6 @@ export default function InternalAuditsSection({
   onNavigate,
   onPlanAudit,
   onReviseAudit,
-  onAccessChange,
 }: {
   access: WorkspaceAccess;
   route: GovernanceRoute;
@@ -205,7 +198,6 @@ export default function InternalAuditsSection({
   onNavigate: (next: Partial<GovernanceRoute>, options?: boolean | NavigateSearchOptions) => void;
   onPlanAudit: () => void;
   onReviseAudit: (id: string) => void;
-  onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
   const queryKey = useMemo(() => governanceKeys.auditList(access, route.status), [access, route.status]);
@@ -224,7 +216,6 @@ export default function InternalAuditsSection({
     pageNumber: route.page,
     searchTerm: route.q,
     matches: matchesAudit,
-    onAccessChange,
   });
 
   const peekId = route.peek?.kind === "audit" ? route.peek.id : null;
@@ -481,7 +472,6 @@ export default function InternalAuditsSection({
             onNavigate({ peek: null }, { unwindPeek: true, settled: true });
             onReviseAudit(id);
           }}
-          onAccessChange={onAccessChange}
         />
       )}
     </ContentStack>

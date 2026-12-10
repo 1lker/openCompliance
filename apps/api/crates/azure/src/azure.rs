@@ -4,6 +4,7 @@
 
 pub mod auth;
 pub mod collect;
+pub mod collect_immutability;
 pub mod constants;
 pub mod groups;
 pub mod routes;

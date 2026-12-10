@@ -11,7 +11,7 @@ const REFUSALS: Record<string, string> = {
   engagement_completed: "This engagement is completed. Reopen it before changing it.",
   lead_reviewer_required: "Only the lead reviewer or an operator can complete this engagement.",
   reason_required: "Enter the reason.",
-  access_window_too_long: "This end date is past the longest access this deployment allows.",
+  access_window_too_long: "This end date is past the longest access this server allows.",
   request_id_reused: "This request conflicts with one already saved. Review the details and try again.",
   member_exists: "This person is already a member of this workspace. Choose them from existing reviewers.",
   identity_linked: "This identity is already linked to another member.",

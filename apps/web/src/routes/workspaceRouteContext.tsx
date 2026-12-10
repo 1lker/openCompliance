@@ -18,15 +18,15 @@ const ActivitySessionContext = createContext<ActivitySessionState | null>(null);
 export function WorkspaceSessionProvider({ children }: { children: ReactNode }) {
   const session = useWorkspaceSession();
   const [lastActivitySessionKey, setLastActivitySessionKey] = useState<string | null>(null);
-  if (session.view !== "activity" && lastActivitySessionKey !== null) {
+  if ((session.notFound || session.view !== "activity") && lastActivitySessionKey !== null) {
     setLastActivitySessionKey(null);
   }
   const activitySession = useMemo<ActivitySessionState>(
     () => ({
-      lastSessionKey: session.view === "activity" ? lastActivitySessionKey : null,
+      lastSessionKey: !session.notFound && session.view === "activity" ? lastActivitySessionKey : null,
       recordSessionKey: setLastActivitySessionKey,
     }),
-    [lastActivitySessionKey, session.view],
+    [lastActivitySessionKey, session.notFound, session.view],
   );
   return (
     <WorkspaceRouteContext.Provider value={session}>
@@ -63,14 +63,30 @@ export type ShellActions = {
   apiTokenCreateRequest: number;
   /** The API tokens screen says whether its create action can open: the header button waits for it. */
   onApiTokenCreateReady: (ready: boolean) => void;
-  controlCreateRequest: number;
+  /**
+   * A control create press the screen has not handled yet. It waits for the screen, so a press
+   * before the screen has mounted still opens the drawer, and the screen clears it once handled.
+   */
+  controlCreateRequested: boolean;
+  onControlCreateHandled: () => void;
   /**
    * An engagement create press the screen has not handled yet. It waits for the screen, so a press
    * before the screen has mounted still opens the drawer, and the screen clears it once handled.
    */
   engagementCreateRequested: boolean;
   onEngagementCreateHandled: () => void;
-  starterRequest: number;
+  /**
+   * A custom pack import press the Frameworks screen has not handled yet. It waits for the screen
+   * and clears once handled, so loading never unmounts or drops the drawer.
+   */
+  packImportRequested: boolean;
+  onPackImportHandled: () => void;
+  /**
+   * A starter controls press the Frameworks screen has not handled yet. It waits for the screen,
+   * so a press before the screen has mounted still opens the flow, and the screen clears it once handled.
+   */
+  starterRequested: boolean;
+  onStarterHandled: () => void;
   setupCheck: ReturnType<typeof useSetupCheck>;
   notifications: NotificationsController;
   onGoogleHeaderAction: (action: ReactNode) => void;

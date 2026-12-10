@@ -548,12 +548,17 @@ test("reuses stable requestId across retries, rotates on target/success, separat
 
   const timelineItems = remediation.getByRole("list", { name: "Remediation timeline" }).getByRole("listitem");
   await expect(timelineItems).toHaveCount(4);
-  await expect(timelineItems.nth(0)).toContainText("Failed scheduled run recorded");
-  await expect(timelineItems.nth(1)).toContainText("Remediation opened and owner assigned");
-  await expect(timelineItems.nth(1)).toContainText("Priya Shah");
-  await expect(timelineItems.nth(2)).toContainText("Remediation owner assigned");
-  await expect(timelineItems.nth(2)).toContainText("Marco Alvarez");
-  await expect(timelineItems.nth(3)).toContainText("Later passing verification proof attached");
+  await expect(timelineItems.nth(0)).toContainText("Later passing verification proof attached");
+  await expect(timelineItems.nth(0)).toContainText("26 Nov 2026, 09:10 UTC");
+  await expect(timelineItems.nth(1)).toContainText("Remediation owner assigned");
+  await expect(timelineItems.nth(1)).toContainText("Marco Alvarez");
+  await expect(timelineItems.nth(1)).toContainText("25 Nov 2026, 03:00 UTC");
+  await expect(timelineItems.nth(1)).not.toContainText(/opened/i);
+  await expect(timelineItems.nth(2)).toContainText("Remediation opened and owner assigned");
+  await expect(timelineItems.nth(2)).toContainText("Priya Shah");
+  await expect(timelineItems.nth(2)).toContainText("25 Nov 2026, 02:15 UTC");
+  await expect(timelineItems.nth(3)).toContainText("Failed scheduled run recorded");
+  await expect(timelineItems.nth(3)).toContainText("25 Nov 2026, 01:03 UTC");
 
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
@@ -692,13 +697,18 @@ test("renders truncated history notice, retains history after owner removal, and
   await expect(owner.filter({ hasNotText: "Left the workspace" })).toHaveCount(0);
   // Nobody owns the task now: the Owner slot says so, and the timeline keeps naming Dana.
   await expect(remediation.getByText("No owner", { exact: true })).toHaveCount(1);
-  await expect(remediation.getByText(/no longer owns this task/)).toBeVisible();
   await expect(remediation.getByText("Latest 30 entries shown", { exact: true })).toBeVisible();
-  await expect(remediation.getByText("Showing the latest 30 remediation history entries")).toBeVisible();
   await expect(remediation.getByText("Dana Okafor").first()).toBeVisible();
+  const truncatedTimeline = remediation.getByRole("list", { name: "Remediation timeline" });
+  const truncatedItems = truncatedTimeline.getByRole("listitem");
+  await expect(truncatedItems).toHaveCount(31);
+  await expect(truncatedItems.nth(0)).toContainText("26 Nov 2026, 09:10 UTC");
+  await expect(truncatedItems.nth(30)).toContainText("25 Nov 2026, 01:03 UTC");
+  await expect(truncatedTimeline).not.toContainText(/opened/i);
 
   const proofLink = remediation.getByRole("group", { name: "Failure and verification comparison" })
-    .getByRole("link", { name: laterPassedCheckId });
+    .getByRole("link");
+  await expect(proofLink).toHaveAttribute("href", new RegExp(laterPassedCheckId));
   const focusNext = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
   const shiftBack = browserName === "webkit" && process.platform === "darwin" ? "Shift+Alt+Tab" : "Shift+Tab";
   await proofLink.focus();
@@ -783,7 +793,7 @@ test("uses recorded checks outside the five recent checks and excludes unknown o
   } }));
 
   await page.goto("/");
-  await expect(page.getByText("Showing 5 of 8", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results").getByText(/\d+ of 8 checks/).first()).toBeVisible();
   const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
   await section.getByRole("button", { name: "Assign failed run" }).click();
   await section.getByRole("combobox", { name: "Failed scheduled run check" }).click();
@@ -824,8 +834,8 @@ test("keeps remediation read-only for reviewers without calling operator-only AP
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   const remediation = page.getByRole("region", { name: "Remediation", exact: true });
   await expect(remediation.getByText("Read-only", { exact: true })).toBeVisible();
-  await expect(remediation.getByText("Operator-managed remediation")).toBeVisible();
   await expect(remediation.getByRole("form")).toHaveCount(0);
+  await expect(remediation.getByRole("button")).toHaveCount(0);
   expect(remediationRequests).toBe(0);
   expect(scheduleRequests).toBe(0);
   await expectNoHorizontalOverflow(page);
@@ -912,19 +922,26 @@ test("handles 404 unavailable, 500 retry, 409 invalid proof conflict, empty proo
 
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   const remediation = page.getByRole("region", { name: "Remediation", exact: true });
-  await expect(remediation.getByText("Remediation tracking unavailable")).toBeVisible();
+  await expect(remediation).toBeVisible();
   await expect(remediation.getByRole("alert")).toHaveCount(0);
+  await expect(remediation.getByRole("button", { name: "Refresh" })).toHaveCount(0);
+  await expect(remediation.getByRole("region", { name: "Ownership", exact: true })).toHaveCount(0);
   await expect(page.getByText(failedCheck.observations[0].source)).toBeVisible();
   await expectAccessible(page);
 
   mode = "500";
   await page.reload();
-  await expect(remediation.locator('.astryx-banner-message[role="alert"]'))
-    .toContainText("Could not load remediation workflow");
+  const errorBanner = remediation.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
+  await expect(errorBanner).toBeVisible();
   mode = "ready";
-  await remediation.getByRole("button", { name: "Retry" }).click();
+  await errorBanner.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(remediation.getByRole("alert")).toHaveCount(0);
   await expect(remediation.getByText("Priya Shah").first()).toBeVisible();
-  await expect(remediation.getByText(/No later complete passing scheduled run is available/)).toBeVisible();
+  const proof = remediation.getByRole("region", { name: "Verification proof", exact: true });
+  await expect(proof).toBeVisible();
+  await expect(proof.getByRole("combobox", { name: "Later passing run check" })).toHaveCount(0);
+  await expect(proof.getByRole("button", { name: "Check for new runs" })).toBeEnabled();
+  await expect(proof.getByRole("button", { name: "Load older runs" })).toHaveCount(0);
 
   mode = "409-proof";
   await page.reload();
@@ -932,8 +949,10 @@ test("handles 404 unavailable, 500 retry, 409 invalid proof conflict, empty proo
   await proofForm.getByRole("combobox", { name: "Later passing run check" }).click();
   await page.getByRole("option").first().click();
   await proofForm.getByRole("button", { name: "Attach proof and verify" }).click();
-  const alertBanner = remediation.locator('.astryx-banner-message[role="alert"]');
-  await expect(alertBanner).toContainText("Proof must come from a later complete passing scheduled run with the same GitHub installation, repository ID");
+  const alertBanner = remediation.getByRole("alert");
+  await expect(alertBanner).toBeVisible();
+  await expect(remediation.getByText("Verified", { exact: true })).toHaveCount(0);
+  await expect(proofForm).toBeVisible();
   await remediation.getByRole("button", { name: "Refresh" }).click();
   await expect(alertBanner).toHaveCount(0);
 
@@ -1036,7 +1055,9 @@ test("fetches fresh scheduled runs on both reopening proof selection and clickin
   // 0. Verify Evidence `Check for new runs` fetches fresh scheduled runs without remounting `RemediationWorkflow`.
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   const evidenceRemediation = page.getByRole("region", { name: "Remediation", exact: true });
-  await expect(evidenceRemediation.getByText(/No later complete passing scheduled run is available/)).toBeVisible();
+  const evidenceProof = evidenceRemediation.getByRole("region", { name: "Verification proof", exact: true });
+  await expect(evidenceProof).toBeVisible();
+  await expect(evidenceProof.getByRole("combobox", { name: "Later passing run check" })).toHaveCount(0);
   await evidenceRemediation.evaluate((el) => {
     (el as HTMLElement & { __ocIdentity?: string }).__ocIdentity = "evidence-remediation-mounted";
   });
@@ -1059,7 +1080,9 @@ test("fetches fresh scheduled runs on both reopening proof selection and clickin
 
   // 1. Open proof verification BEFORE any passing scheduled run exists.
   await section.getByRole("button", { name: "Verify with passing run" }).click();
-  await expect(section.getByText(/No later complete passing scheduled run is available/)).toBeVisible();
+  const overviewProof = section.getByRole("region", { name: "Verification proof", exact: true });
+  await expect(overviewProof).toBeVisible();
+  await expect(overviewProof.getByRole("combobox", { name: "Later passing run check" })).toHaveCount(0);
 
   // 2. Expose new passing run and REOPEN proof selection without remounting -> sees fresh passing run!
   await section.getByRole("button", { name: "Hide proof picker" }).click();
@@ -1070,7 +1093,10 @@ test("fetches fresh scheduled runs on both reopening proof selection and clickin
   // 3. Reset to empty while open, click `Refresh` in section header, then expose passing run and click `Refresh` again!
   exposeLaterPassingRun = false;
   await section.getByRole("button", { name: "Refresh", exact: true }).click();
-  await expect(section.getByText(/No later complete passing scheduled run is available/)).toBeVisible();
+  await expect(overviewProof).toBeVisible();
+  await expect(overviewProof.getByRole("alert")).toHaveCount(0);
+  await expect(overviewProof.locator(`p time[datetime="${failedAt}"]`)).toHaveCount(1);
+  await expect(overviewProof.getByRole("combobox", { name: "Later passing run check" })).toHaveCount(0);
 
   exposeLaterPassingRun = true;
   await section.getByRole("button", { name: "Refresh", exact: true }).click();
@@ -1130,6 +1156,9 @@ test("distinguishes 5-page capped incomplete remediation and scheduled-run looku
 
   let remediationScenario: "task-on-page-6" | "absent-after-page-6" | "absent-immediately" = "task-on-page-6";
   let scheduleScenario: "complete-with-failure" | "failure-on-page-6" | "proof-on-page-6" = "complete-with-failure";
+  let failSchedulePage6Once = false;
+  const remediationCursors: Array<string | null> = [];
+  const scheduleCursors: Array<string | null> = [];
 
   await page.route("**/api/overview", (route) => route.fulfill({
     json: toOverview([failedCheck, laterPassedCheck], { ...scope, role: "operator" }),
@@ -1143,6 +1172,7 @@ test("distinguishes 5-page capped incomplete remediation and scheduled-run looku
 
   await page.route("**/api/remediations/github*", (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
+    remediationCursors.push(before);
     if (remediationScenario === "absent-immediately") {
       return route.fulfill({
         json: { ...scope, tasks: [], nextBefore: null } satisfies RemediationPage,
@@ -1175,6 +1205,7 @@ test("distinguishes 5-page capped incomplete remediation and scheduled-run looku
 
   await page.route("**/api/connectors/github/schedule*", (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
+    scheduleCursors.push(before);
     if (scheduleScenario === "complete-with-failure") {
       return route.fulfill({
         json: {
@@ -1188,6 +1219,10 @@ test("distinguishes 5-page capped incomplete remediation and scheduled-run looku
       });
     }
     const pageIndex = before === null ? 1 : Number(before.replace("sched-cursor-", ""));
+    if (pageIndex === 6 && failSchedulePage6Once) {
+      failSchedulePage6Once = false;
+      return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    }
     const fillerRun: ScheduleRun = {
       id: String(800 - pageIndex),
       sourceScope: primarySourceScope,
@@ -1226,46 +1261,67 @@ test("distinguishes 5-page capped incomplete remediation and scheduled-run looku
   });
 
   // 1. Target remediation on page 6 (5 pages capped with `nextBefore !== null`):
-  //    MUST suppress `Unassigned` and `Assign owner` and show `Remediation lookup incomplete`.
+  //    MUST suppress `Unassigned` and `Assign owner` and offer `Search older pages`.
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   const remediation = page.getByRole("region", { name: "Remediation", exact: true });
   await expect(remediation.getByText("History scan incomplete", { exact: true })).toBeVisible();
-  await expect(remediation.getByText("Remediation lookup incomplete")).toBeVisible();
+  const searchOlder = remediation.getByRole("button", { name: "Search older pages" });
+  await expect(searchOlder).toBeVisible();
   await expect(remediation.getByText("Unassigned", { exact: true })).toHaveCount(0);
   await expect(remediation.getByRole("form", { name: "Remediation ownership" })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
 
   // Continuing search to page 6 finds `targetTaskOnPage6` (owned by Marco Alvarez).
-  await remediation.getByRole("button", { name: "Search older pages" }).click();
+  await searchOlder.click();
+  await expect(searchOlder).toHaveCount(0);
   await expect(remediation.getByText("Marco Alvarez").first()).toBeVisible();
   await expect(remediation.getByText("Open", { exact: true }).first()).toBeVisible();
 
   // 2. When page 6 reaches `nextBefore: null` with 0 matches, absence IS confirmed -> `Unassigned` + `Assign` appear!
   remediationScenario = "absent-after-page-6";
   await page.reload();
-  await expect(remediation.getByText("Remediation lookup incomplete")).toBeVisible();
+  await expect(searchOlder).toBeVisible();
   await expect(remediation.getByText("Unassigned", { exact: true })).toHaveCount(0);
-  await remediation.getByRole("button", { name: "Search older pages" }).click();
+  await searchOlder.click();
+  await expect(searchOlder).toHaveCount(0);
   await expect(remediation.getByText("Unassigned", { exact: true })).toBeVisible();
   await expect(remediation.getByRole("form", { name: "Remediation ownership" })).toBeVisible();
 
   // 3. Capped 5-page `/api/connectors/github/schedule` lookup on Evidence (`failureRun` on page 6):
-  //    Suppresses `Unassigned` and `Assign owner` until `Load older runs` resolves page 6!
+  //    Suppresses `Unassigned` and `Assign owner` until `Load older runs` resolves page 6,
+  //    and when `Load older runs` fails, replaces the warning banner with one alert whose `Retry`
+  //    requests only the failed cursor (`sched-cursor-6`) without re-fetching remediations.
   remediationScenario = "absent-immediately";
   scheduleScenario = "failure-on-page-6";
   await page.reload();
   await expect(remediation.getByText("Run lookup incomplete", { exact: true })).toBeVisible();
-  await expect(remediation.getByText("Scheduled run lookup incomplete")).toBeVisible();
+  const loadOlderRuns = remediation.getByRole("button", { name: "Load older runs" });
+  await expect(loadOlderRuns).toBeVisible();
   await expect(remediation.getByText("Unassigned", { exact: true })).toHaveCount(0);
   await expect(remediation.getByRole("form", { name: "Remediation ownership" })).toHaveCount(0);
 
-  await remediation.getByRole("button", { name: "Load older runs" }).click();
+  failSchedulePage6Once = true;
+  await loadOlderRuns.click();
+  const olderRunsErrorBanner = remediation.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
+  await expect(olderRunsErrorBanner).toBeVisible();
+  await expect(remediation.getByRole("alert")).toHaveCount(1);
+  await expect(loadOlderRuns).toHaveCount(0);
+  const olderRunsRetry = olderRunsErrorBanner.getByRole("button", { name: "Retry", exact: true });
+  await expect(olderRunsRetry).toBeEnabled();
+
+  remediationCursors.length = 0;
+  scheduleCursors.length = 0;
+  await olderRunsRetry.click();
+  await expect(remediation.getByRole("alert")).toHaveCount(0);
+  await expect(loadOlderRuns).toHaveCount(0);
+  expect(remediationCursors).toEqual([]);
+  expect(scheduleCursors).toEqual(["sched-cursor-6"]);
   await expect(remediation.getByText("Unassigned", { exact: true })).toBeVisible();
   await expect(remediation.getByRole("form", { name: "Remediation ownership" })).toBeVisible();
 
   // 4. Capped 5-page `/api/connectors/github/schedule` proof scan on Overview (`laterPassedRun` on page 6):
-  //    Distinguishes incomplete scan from confirmed absence, and `Load older runs` reveals the passing proof!
+  //    Suppresses the confirmed-empty cutoff notice while incomplete, and `Load older runs` reveals the passing proof!
   remediationScenario = "task-on-page-6";
   scheduleScenario = "proof-on-page-6";
   await page.unroute("**/api/remediations/github*");
@@ -1280,12 +1336,15 @@ test("distinguishes 5-page capped incomplete remediation and scheduled-run looku
   await page.goto("/");
   const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
   await section.getByRole("button", { name: "Verify with passing run" }).click();
-  await expect(section.getByText("Scheduled run scan incomplete")).toBeVisible();
-  await expect(section.getByText(/No eligible passing run was found in the scanned pages/)).toBeVisible();
-  await expect(section.getByText(/No later complete passing scheduled run is available/)).toHaveCount(0);
+  const overviewProof = section.getByRole("region", { name: "Verification proof", exact: true });
+  const overviewLoadOlder = overviewProof.getByRole("button", { name: "Load older runs" });
+  await expect(overviewProof).toBeVisible();
+  await expect(overviewLoadOlder).toBeVisible();
+  await expect(overviewProof.getByRole("combobox", { name: "Later passing run check" })).toHaveCount(0);
+  await expect(overviewProof.locator(`p time[datetime="${failedAt}"]`)).toHaveCount(0);
 
-  await section.getByRole("button", { name: "Load older runs" }).click();
-  await expect(section.getByText("Scheduled run scan incomplete")).toHaveCount(0);
+  await overviewLoadOlder.click();
+  await expect(overviewLoadOlder).toHaveCount(0);
   const overviewSelector = section.getByRole("combobox", { name: "Later passing run check" });
   await overviewSelector.click();
   await expect(page.getByRole("option")).toHaveCount(1);
@@ -1332,6 +1391,8 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
   let stallOlderSchedulePage = false;
   let remediationMode: "single-task" | "capped-6-pages" = "single-task";
   let scheduleMode: "capped-6-pages" | "complete-with-proof" = "capped-6-pages";
+  const remediationCursors: Array<string | null> = [];
+  const scheduleCursors: Array<string | null> = [];
 
   const stallUntilTimeout = () => new Promise<void>((resolve) => {
     setTimeout(resolve, 450);
@@ -1349,11 +1410,12 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
 
   await page.route("**/api/remediations/github*", async (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
+    remediationCursors.push(before);
     if (before === null && stallInitialRemediations) {
       await stallUntilTimeout();
       return route.fulfill({
         json: { ...scope, tasks: [task201], nextBefore: null } satisfies RemediationPage,
-      });
+      }).catch(() => undefined);
     }
     if (before !== null && stallOlderRemediationPage) {
       await stallUntilTimeout();
@@ -1361,7 +1423,7 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
     if (remediationMode === "single-task") {
       return route.fulfill({
         json: { ...scope, tasks: [task201], nextBefore: null } satisfies RemediationPage,
-      });
+      }).catch(() => undefined);
     }
     const pageIndex = before === null ? 1 : Number(before.replace("rem-cursor-", ""));
     const unrelatedTask: RemediationTask = {
@@ -1377,15 +1439,16 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
           tasks: [unrelatedTask],
           nextBefore: `rem-cursor-${pageIndex + 1}`,
         } satisfies RemediationPage,
-      });
+      }).catch(() => undefined);
     }
     return route.fulfill({
       json: { ...scope, tasks: [task201], nextBefore: null } satisfies RemediationPage,
-    });
+    }).catch(() => undefined);
   });
 
   await page.route("**/api/connectors/github/schedule*", async (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
+    scheduleCursors.push(before);
     if (scheduleMode === "complete-with-proof") {
       return route.fulfill({
         json: {
@@ -1396,7 +1459,7 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
           runs: [laterPassedRun, failedRun],
           nextBefore: null,
         },
-      });
+      }).catch(() => undefined);
     }
     const pageIndex = before === null ? 1 : Number(before.replace("sched-cursor-", ""));
     if (pageIndex === 6 && stallOlderSchedulePage) {
@@ -1425,7 +1488,7 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
           runs: pageIndex === 1 ? [failedRun] : [fillerRun],
           nextBefore: `sched-cursor-${pageIndex + 1}`,
         },
-      });
+      }).catch(() => undefined);
     }
     return route.fulfill({
       json: {
@@ -1436,14 +1499,16 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
         runs: [laterPassedRun],
         nextBefore: null,
       },
-    });
+    }).catch(() => undefined);
   });
 
-  // 1. Overview initial lookup timeout -> spinner clears, timeout message renders, `Refresh` is enabled and recovers!
+  // 1. Overview initial lookup timeout -> skeleton clears, shared Home banner reports it with Retry, `Refresh` is enabled and recovers!
   await page.goto("/");
   const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
-  await expect(section.locator('.astryx-banner-message[role="alert"]'))
-    .toContainText("Remediation lookup timed out");
+  const overviewFailure = page.getByRole("alert").filter({ hasText: /GitHub remediations/ });
+  await expect(overviewFailure).toBeVisible();
+  await expect(section.getByRole("alert")).toHaveCount(0);
+  await expect(section.getByText("Not available", { exact: true })).toBeVisible();
   await expect(section.getByRole("status").filter({ hasText: "Loading GitHub remediations" })).toHaveCount(0);
   const overviewRefresh = section.getByRole("button", { name: "Refresh", exact: true });
   await expect(overviewRefresh).toBeEnabled();
@@ -1453,12 +1518,15 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
   });
   stallInitialRemediations = false;
   await overviewRefresh.click();
+  await expect(overviewFailure).toHaveCount(0);
   await expect(section.getByText("Task 201")).toBeVisible();
   await expect(overviewRefresh).toBeEnabled();
 
-  // 2. Overview `Load older runs` timeout -> `loadingOlderRuns` clears, timeout alert renders, `Refresh` is enabled and recovers!
+  // 2. Overview `Load older runs` timeout -> replaces warning banner with a single alert + Retry;
+  //    clicking Retry requests only `sched-cursor-6` without dropping page-1 `failedRun`, revealing the passing proof!
   await section.getByRole("button", { name: "Verify with passing run" }).click();
-  const overviewLoadOlder = section.getByRole("button", { name: "Load older runs" });
+  const overviewProof = section.getByRole("region", { name: "Verification proof", exact: true });
+  const overviewLoadOlder = overviewProof.getByRole("button", { name: "Load older runs" });
   await expect(overviewLoadOlder).toBeEnabled();
 
   stallOlderSchedulePage = true;
@@ -1466,30 +1534,38 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
     window.__OPEN_COMPLIANCE_REMEDIATION_TIMEOUT_MS__ = 80;
   });
   await overviewLoadOlder.click();
-  await expect(section.locator('.astryx-banner-message[role="alert"]'))
-    .toContainText("Scheduled run lookup timed out");
-  await expect(overviewLoadOlder).toBeEnabled();
-  await expect(overviewLoadOlder).not.toHaveAttribute("aria-busy", "true");
+  const overviewProofBanner = overviewProof.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
+  await expect(overviewProofBanner).toBeVisible();
+  await expect(section.getByRole("alert")).toHaveCount(1);
+  await expect(overviewLoadOlder).toHaveCount(0);
+  const overviewProofRetry = overviewProofBanner.getByRole("button", { name: "Retry", exact: true });
+  await expect(overviewProofRetry).toBeEnabled();
+  await expect(overviewProofRetry).not.toHaveAttribute("aria-busy", "true");
   await expect(overviewRefresh).toBeEnabled();
 
   stallOlderSchedulePage = false;
-  scheduleMode = "complete-with-proof";
   await page.evaluate(() => {
     window.__OPEN_COMPLIANCE_REMEDIATION_TIMEOUT_MS__ = 5_000;
   });
-  await overviewRefresh.click();
-  await expect(section.locator('.astryx-banner-message[role="alert"]')).toHaveCount(0);
-  await expect(section.getByRole("combobox", { name: "Later passing run check" })).toBeVisible();
+  remediationCursors.length = 0;
+  scheduleCursors.length = 0;
+  await overviewProofRetry.click();
+  await expect(section.getByRole("alert")).toHaveCount(0);
+  await expect(overviewLoadOlder).toHaveCount(0);
+  expect(remediationCursors).toEqual([]);
+  expect(scheduleCursors).toEqual(["sched-cursor-6"]);
+  await expect(overviewProof.getByRole("combobox", { name: "Later passing run check" })).toBeVisible();
   await expect(overviewRefresh).toBeEnabled();
 
-  // 3. Evidence initial lookup timeout -> spinner clears, timeout alert renders, `Refresh` is enabled and recovers!
+  // 3. Evidence initial lookup timeout -> spinner clears, timeout alert renders with Retry, `Refresh` is enabled and recovers!
   stallInitialRemediations = true;
   remediationMode = "capped-6-pages";
   scheduleMode = "capped-6-pages";
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   const remediation = page.getByRole("region", { name: "Remediation", exact: true });
-  await expect(remediation.locator('.astryx-banner-message[role="alert"]'))
-    .toContainText("Remediation lookup timed out");
+  const initialBanner = remediation.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
+  await expect(initialBanner).toBeVisible();
+  await expect(initialBanner.getByRole("button", { name: "Retry", exact: true })).toBeEnabled();
   await expect(remediation.getByRole("status").filter({ hasText: "Loading remediation workflow" })).toHaveCount(0);
   await expect(remediation.getByText("Unassigned", { exact: true })).toHaveCount(0);
   const evidenceRefresh = remediation.getByRole("button", { name: "Refresh", exact: true });
@@ -1499,52 +1575,67 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
   await page.evaluate(() => {
     window.__OPEN_COMPLIANCE_REMEDIATION_TIMEOUT_MS__ = 5_000;
   });
-  await evidenceRefresh.click();
+  await initialBanner.getByRole("button", { name: "Retry", exact: true }).click();
   const searchOlderButton = remediation.getByRole("button", { name: "Search older pages" });
   await expect(searchOlderButton).toBeEnabled();
   await expect(evidenceRefresh).toBeEnabled();
 
-  // 4. Evidence `Search older pages` & `Load older runs` timeouts -> busy flags clear, `Refresh` is enabled and recovers!
+  // 4. Evidence `Search older pages` & `Load older runs` timeouts -> each replaces its warning banner with one error
+  //    alert whose Retry requests only the failed cursor without dropping loaded rows!
   stallOlderRemediationPage = true;
   await page.evaluate(() => {
     window.__OPEN_COMPLIANCE_REMEDIATION_TIMEOUT_MS__ = 80;
   });
   await searchOlderButton.click();
-  await expect(remediation.locator('.astryx-banner-message[role="alert"]'))
-    .toContainText("Remediation search timed out");
-  await expect(searchOlderButton).toBeEnabled();
-  await expect(searchOlderButton).not.toHaveAttribute("aria-busy", "true");
+  const searchBanner = remediation.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
+  await expect(searchBanner).toBeVisible();
+  await expect(remediation.getByRole("alert")).toHaveCount(1);
+  await expect(searchOlderButton).toHaveCount(0);
+  const searchRetry = searchBanner.getByRole("button", { name: "Retry", exact: true });
+  await expect(searchRetry).toBeEnabled();
   await expect(evidenceRefresh).toBeEnabled();
 
   stallOlderRemediationPage = false;
   await page.evaluate(() => {
     window.__OPEN_COMPLIANCE_REMEDIATION_TIMEOUT_MS__ = 5_000;
   });
-  await searchOlderButton.click();
+  remediationCursors.length = 0;
+  scheduleCursors.length = 0;
+  await searchRetry.click();
+  await expect(remediation.getByRole("alert")).toHaveCount(0);
+  expect(remediationCursors).toEqual(["rem-cursor-6"]);
+  expect(scheduleCursors).toEqual([]);
   await expect(remediation.getByText("Priya Shah").first()).toBeVisible();
 
-  const evidenceLoadOlder = remediation.getByRole("button", { name: "Load older runs" });
+  const evidenceProof = remediation.getByRole("region", { name: "Verification proof", exact: true });
+  const evidenceLoadOlder = evidenceProof.getByRole("button", { name: "Load older runs" });
   await expect(evidenceLoadOlder).toBeEnabled();
+  await expect(evidenceProof.locator(`p time[datetime="${failedAt}"]`)).toHaveCount(0);
   stallOlderSchedulePage = true;
   await page.evaluate(() => {
     window.__OPEN_COMPLIANCE_REMEDIATION_TIMEOUT_MS__ = 80;
   });
   await evidenceLoadOlder.click();
-  await expect(remediation.locator('.astryx-banner-message[role="alert"]'))
-    .toContainText("Scheduled run lookup timed out");
-  await expect(evidenceLoadOlder).toBeEnabled();
-  await expect(evidenceLoadOlder).not.toHaveAttribute("aria-busy", "true");
+  const proofBanner = evidenceProof.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
+  await expect(proofBanner).toBeVisible();
+  await expect(remediation.getByRole("alert")).toHaveCount(1);
+  await expect(evidenceLoadOlder).toHaveCount(0);
+  const proofRetry = proofBanner.getByRole("button", { name: "Retry", exact: true });
+  await expect(proofRetry).toBeEnabled();
   await expect(evidenceRefresh).toBeEnabled();
 
   stallOlderSchedulePage = false;
-  remediationMode = "single-task";
-  scheduleMode = "complete-with-proof";
   await page.evaluate(() => {
     window.__OPEN_COMPLIANCE_REMEDIATION_TIMEOUT_MS__ = 5_000;
   });
-  await evidenceRefresh.click();
-  await expect(remediation.locator('.astryx-banner-message[role="alert"]')).toHaveCount(0);
-  await expect(remediation.getByRole("combobox", { name: "Later passing run check" })).toBeVisible();
+  remediationCursors.length = 0;
+  scheduleCursors.length = 0;
+  await proofRetry.click();
+  await expect(remediation.getByRole("alert")).toHaveCount(0);
+  await expect(evidenceLoadOlder).toHaveCount(0);
+  expect(remediationCursors).toEqual([]);
+  expect(scheduleCursors).toEqual(["sched-cursor-6"]);
+  await expect(evidenceProof.getByRole("combobox", { name: "Later passing run check" })).toBeVisible();
   await expect(evidenceRefresh).toBeEnabled();
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
@@ -1578,18 +1669,28 @@ test("cancels in-flight pagination and lookup requests cleanly on replacement wi
   };
 
   let remediationMode: "single-task" | "capped-6-pages" = "single-task";
-  let scheduleMode: "capped-6-pages" | "complete-with-proof" = "capped-6-pages";
+  let scheduleMode: "capped-6-pages" | "complete-with-proof" | "empty" = "capped-6-pages";
+  let taskOwnerId: "operator-1" | "operator-2" = "operator-1";
+  let failFreshSchedule503 = false;
 
   const gates: {
     holdSchedule: boolean;
     notifyScheduleStarted?: () => void;
     releaseSchedule?: () => void;
+    holdFreshSchedule: boolean;
+    notifyFreshScheduleStarted?: () => void;
+    releaseFreshSchedule?: () => void;
     holdRemediation: boolean;
     notifyRemediationStarted?: () => void;
     releaseRemediation?: () => void;
+    holdReload: boolean;
+    notifyReloadStarted?: () => void;
+    releaseReload?: () => void;
   } = {
     holdSchedule: false,
+    holdFreshSchedule: false,
     holdRemediation: false,
+    holdReload: false,
   };
 
   await page.route("**/api/overview", (route) => route.fulfill({
@@ -1605,9 +1706,22 @@ test("cancels in-flight pagination and lookup requests cleanly on replacement wi
   await page.route("**/api/remediations/github*", async (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
     if (remediationMode === "single-task") {
+      let replyOwnerId = taskOwnerId;
+      if (before === null && gates.holdReload) {
+        replyOwnerId = taskOwnerId;
+        gates.notifyReloadStarted?.();
+        await new Promise<void>((resolve) => {
+          gates.releaseReload = resolve;
+        });
+      }
+      const taskForReply: RemediationTask = {
+        ...task201,
+        ownerMemberId: replyOwnerId,
+        owner: named(replyOwnerId),
+      };
       return route.fulfill({
-        json: { ...scope, tasks: [task201], nextBefore: null } satisfies RemediationPage,
-      });
+        json: { ...scope, tasks: [taskForReply], nextBefore: null } satisfies RemediationPage,
+      }).catch(() => undefined);
     }
     const pageIndex = before === null ? 1 : Number(before.replace("rem-cursor-", ""));
     if (pageIndex === 6 && gates.holdRemediation) {
@@ -1629,15 +1743,50 @@ test("cancels in-flight pagination and lookup requests cleanly on replacement wi
           tasks: [unrelatedTask],
           nextBefore: `rem-cursor-${pageIndex + 1}`,
         } satisfies RemediationPage,
-      });
+      }).catch(() => undefined);
     }
     return route.fulfill({
       json: { ...scope, tasks: [task201], nextBefore: null } satisfies RemediationPage,
-    });
+    }).catch(() => undefined);
   });
 
   await page.route("**/api/connectors/github/schedule*", async (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
+    if (before === null && gates.holdFreshSchedule) {
+      const replyFail = failFreshSchedule503;
+      gates.notifyFreshScheduleStarted?.();
+      await new Promise<void>((resolve) => {
+        gates.releaseFreshSchedule = resolve;
+      });
+      if (replyFail) {
+        return route.fulfill({ status: 503, json: { error: "unavailable" } }).catch(() => undefined);
+      }
+      return route.fulfill({
+        json: {
+          ...scope,
+          configured: true,
+          requiresScopeRefresh: false,
+          schedule: null,
+          runs: [],
+          nextBefore: null,
+        },
+      }).catch(() => undefined);
+    }
+    if (before === null && failFreshSchedule503) {
+      return route.fulfill({ status: 503, json: { error: "unavailable" } }).catch(() => undefined);
+    }
+    if (scheduleMode === "empty" && before === null) {
+      return route.fulfill({
+        json: {
+          ...scope,
+          configured: true,
+          requiresScopeRefresh: false,
+          schedule: null,
+          runs: [],
+          nextBefore: null,
+        },
+      }).catch(() => undefined);
+    }
     if (scheduleMode === "complete-with-proof" && before === null) {
       return route.fulfill({
         json: {
@@ -1648,7 +1797,7 @@ test("cancels in-flight pagination and lookup requests cleanly on replacement wi
           runs: [laterPassedRun, failedRun],
           nextBefore: null,
         },
-      });
+      }).catch(() => undefined);
     }
     const pageIndex = before === null ? 1 : Number(before.replace("sched-cursor-", ""));
     if (pageIndex === 6 && gates.holdSchedule) {
@@ -1766,14 +1915,98 @@ test("cancels in-flight pagination and lookup requests cleanly on replacement wi
   gates.releaseSchedule?.();
   gates.holdSchedule = false;
 
-  const evidenceProofCombo = remediation.getByRole("combobox", { name: "Later passing run check" });
+  const evidenceProof = remediation.getByRole("region", { name: "Verification proof", exact: true });
+  const evidenceProofCombo = evidenceProof.getByRole("combobox", { name: "Later passing run check" });
   await expect(evidenceProofCombo).toBeVisible();
   await expect(evidenceProofCombo).toBeEnabled();
   await expect(remediation.getByRole("button", { name: "Load older runs" })).toHaveCount(0);
-  await expect(remediation.getByRole("button", { name: "Check for new runs" })).toBeEnabled();
+  await expect(evidenceProof.getByRole("button", { name: "Check for new runs" })).toBeEnabled();
   await expect(evidenceRefresh).toBeEnabled();
   await expect(evidenceRefresh).not.toHaveAttribute("aria-busy", "true");
   await expect(remediation.locator('.astryx-banner-message[role="alert"]')).toHaveCount(0);
+
+  // 3a. While `reload()` is in flight, every control inside `Verification proof` (`Retry`, `Check for new runs`,
+  //     selector, and `Attach proof and verify`) is disabled so no duplicate or racing request can start.
+  await evidenceProofCombo.click();
+  await page.getByRole("option").first().click();
+  const attachProofButton = evidenceProof.getByRole("button", { name: "Attach proof and verify" });
+  await expect(attachProofButton).toBeEnabled();
+
+  failFreshSchedule503 = true;
+  await evidenceProof.getByRole("button", { name: "Check for new runs" }).click();
+  const proofRetryButton = evidenceProof.getByRole("button", { name: "Retry", exact: true });
+  await expect(proofRetryButton).toBeEnabled();
+  await expect(attachProofButton).toBeEnabled();
+
+  failFreshSchedule503 = false;
+  taskOwnerId = "operator-2";
+  gates.holdReload = true;
+  const reload1Started = new Promise<void>((resolve) => {
+    gates.notifyReloadStarted = resolve;
+  });
+  await evidenceRefresh.click();
+  await reload1Started;
+  await expect(evidenceRefresh).toBeDisabled();
+  await expect(proofRetryButton).toBeDisabled();
+  await expect(evidenceProof.getByRole("button", { name: "Check for new runs" })).toBeDisabled();
+  await expect(evidenceProofCombo).toBeDisabled();
+  await expect(attachProofButton).toBeDisabled();
+
+  gates.releaseReload?.();
+  gates.holdReload = false;
+  await expect(remediation.getByText("Marco Alvarez").first()).toBeVisible();
+  await expect(remediation.getByRole("alert")).toHaveCount(0);
+  await expect(evidenceProofCombo).toBeEnabled();
+  await expect(evidenceProof.getByRole("button", { name: "Check for new runs" })).toBeEnabled();
+
+  // 3b. A stale in-flight `Check for new runs` or stale timed-out `reload()` never overwrites newer state!
+  failFreshSchedule503 = true;
+  gates.holdFreshSchedule = true;
+  const staleFreshStarted = new Promise<void>((resolve) => {
+    gates.notifyFreshScheduleStarted = resolve;
+  });
+  await evidenceProof.getByRole("button", { name: "Check for new runs" }).click();
+  await staleFreshStarted;
+  const releaseStaleFresh = gates.releaseFreshSchedule;
+  gates.holdFreshSchedule = false;
+  failFreshSchedule503 = false;
+  await evidenceRefresh.click();
+  await expect(evidenceProofCombo).toBeVisible();
+  releaseStaleFresh?.();
+  await page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 40)));
+  await expect(remediation.getByRole("alert")).toHaveCount(0);
+  await expect(evidenceProofCombo).toBeVisible();
+
+  await page.evaluate(() => {
+    window.__OPEN_COMPLIANCE_REMEDIATION_TIMEOUT_MS__ = 80;
+  });
+  taskOwnerId = "operator-1";
+  gates.holdReload = true;
+  const staleReloadStarted = new Promise<void>((resolve) => {
+    gates.notifyReloadStarted = resolve;
+  });
+  await evidenceRefresh.click();
+  await staleReloadStarted;
+  const releaseStaleReload = gates.releaseReload;
+  const timedOutRefreshBanner = remediation.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
+  await expect(timedOutRefreshBanner).toBeVisible();
+
+  gates.holdReload = false;
+  taskOwnerId = "operator-2";
+  scheduleMode = "complete-with-proof";
+  await page.evaluate(() => {
+    window.__OPEN_COMPLIANCE_REMEDIATION_TIMEOUT_MS__ = 5_000;
+  });
+  await timedOutRefreshBanner.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(remediation.getByRole("alert")).toHaveCount(0);
+  await expect(remediation.getByText("Marco Alvarez").first()).toBeVisible();
+  await expect(evidenceProofCombo).toBeVisible();
+
+  releaseStaleReload?.();
+  await page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 40)));
+  await expect(remediation.getByRole("alert")).toHaveCount(0);
+  await expect(remediation.getByText("Marco Alvarez").first()).toBeVisible();
+  await expect(evidenceProofCombo).toBeVisible();
 
   await switchAppearance(page, "Dark");
   await expectNoHorizontalOverflow(page);
@@ -2007,7 +2240,18 @@ test("distinguishes cached empty scheduled-run snapshots from confirmed-empty re
     historyTruncated: false,
   };
 
-  let scheduleBehavior: "empty-ok" | "fail-503" | "proof-ok" = "empty-ok";
+  const task201Marco: RemediationTask = {
+    ...task201,
+    ownerMemberId: "operator-2",
+    owner: named("operator-2"),
+  };
+
+  let remediationBehavior: "task-priya" | "task-marco" | "fail-503" | "fail-403" | "empty" = "task-priya";
+  let scheduleBehavior: "empty-ok" | "fail-503" | "fail-403" | "proof-ok" | "hold-fail-503" = "empty-ok";
+  let remediationGetCount = 0;
+  const scheduleCursors: Array<string | null> = [];
+  let notifyHeldScheduleStarted: (() => void) | undefined;
+  let releaseHeldSchedule: (() => void) | undefined;
 
   await page.route("**/api/overview", (route) => route.fulfill({
     json: toOverview([failedCheck, laterPassedCheck], { ...scope, role: "operator" }),
@@ -2018,16 +2262,42 @@ test("distinguishes cached empty scheduled-run snapshots from confirmed-empty re
   await page.route("**/api/session", (route) => route.fulfill({
     json: { ...scope, role: "operator" },
   }));
-  await page.route("**/api/remediations/github*", (route) => route.fulfill({
-    json: {
-      ...scope,
-      tasks: [task201],
-      nextBefore: null,
-    } satisfies RemediationPage,
-  }));
-  await page.route("**/api/connectors/github/schedule*", (route) => {
+  await page.route("**/api/remediations/github*", (route) => {
+    if (route.request().url().includes("/verify")) {
+      return route.fulfill({ status: 409, json: { error: "invalid_remediation_proof" } });
+    }
+    remediationGetCount += 1;
+    if (remediationBehavior === "fail-503") {
+      return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    }
+    if (remediationBehavior === "fail-403") {
+      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    }
+    return route.fulfill({
+      json: {
+        ...scope,
+        tasks: remediationBehavior === "empty"
+          ? []
+          : [remediationBehavior === "task-marco" ? task201Marco : task201],
+        nextBefore: null,
+      } satisfies RemediationPage,
+    });
+  });
+  await page.route("**/api/connectors/github/schedule*", async (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    scheduleCursors.push(before);
+    if (scheduleBehavior === "hold-fail-503") {
+      notifyHeldScheduleStarted?.();
+      await new Promise<void>((resolve) => {
+        releaseHeldSchedule = resolve;
+      });
+      return route.fulfill({ status: 503, json: { error: "unavailable" } }).catch(() => undefined);
+    }
     if (scheduleBehavior === "fail-503") {
       return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    }
+    if (scheduleBehavior === "fail-403") {
+      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
     }
     return route.fulfill({
       json: {
@@ -2041,7 +2311,7 @@ test("distinguishes cached empty scheduled-run snapshots from confirmed-empty re
     });
   });
 
-  // 1. Overview `Assign failed run` & `Verify with passing run`: cached `runs: []` + fresh `503` MUST suppress confirmed-empty copy!
+  // 1. Overview `Assign failed run` & `Verify with passing run`: cached `runs: []` + fresh `503` MUST suppress confirmed-empty!
   await page.goto("/");
   const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
 
@@ -2056,36 +2326,146 @@ test("distinguishes cached empty scheduled-run snapshots from confirmed-empty re
 
   scheduleBehavior = "empty-ok";
   await section.getByRole("button", { name: "Verify with passing run" }).click();
-  await expect(section.getByText(/No later complete passing scheduled run is available/)).toBeVisible();
+  const overviewProof = section.getByRole("region", { name: "Verification proof", exact: true });
+  await expect(overviewProof).toBeVisible();
+  await expect(overviewProof.getByRole("alert")).toHaveCount(0);
+  await expect(overviewProof.locator(`p time[datetime="${failedAt}"]`)).toHaveCount(1);
+  await expect(overviewProof.getByRole("combobox", { name: "Later passing run check" })).toHaveCount(0);
+  await expect(overviewProof.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
 
   scheduleBehavior = "fail-503";
   await section.getByRole("button", { name: "Check for new runs" }).click();
-  await expect(section.getByText(/No later complete passing scheduled run is available/)).toHaveCount(0);
-  await expect(section.getByText(/Latest scheduled GitHub runs could not be confirmed because the refresh failed/)).toBeVisible();
+  await expect(overviewProof.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(overviewProof.locator(`p time[datetime="${failedAt}"]`)).toHaveCount(0);
+  await expect(section.getByRole("alert")).toHaveCount(1);
 
-  // 2. Evidence `RemediationProofPanel`: cached `runs: []` + fresh `503` (both `Check for new runs` & `Refresh`) MUST suppress confirmed-empty copy!
+  // 2. Evidence `RemediationProofPanel`: confirmed-empty suppression, exact-operation Retry, candidate retention,
+  //    single `role="alert"` invariant (verify error, open owner dialog, 403), and non-scheduled Refresh Retry.
   scheduleBehavior = "empty-ok";
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   const remediation = page.getByRole("region", { name: "Remediation", exact: true });
-  await expect(remediation.getByText(/No later complete passing scheduled run is available/)).toBeVisible();
+  const ownership = remediation.getByRole("region", { name: "Ownership", exact: true });
+  const proof = remediation.getByRole("region", { name: "Verification proof", exact: true });
+  const proofBanner = proof.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
+  await expect(proof).toBeVisible();
+  await expect(proof.getByRole("alert")).toHaveCount(0);
+  await expect(proof.locator(`p time[datetime="${failedAt}"]`)).toHaveCount(1);
+  await expect(proof.getByRole("combobox", { name: "Later passing run check" })).toHaveCount(0);
 
+  // 2a. Cached empty + failed `Check for new runs` suppresses confirmed-empty; Retry fetches ONLY schedule (`before=null`).
   scheduleBehavior = "fail-503";
   await remediation.getByRole("button", { name: "Check for new runs" }).click();
-  await expect(remediation.getByText(/No later complete passing scheduled run is available/)).toHaveCount(0);
-  await expect(remediation.getByText(/Latest scheduled GitHub runs could not be confirmed because the refresh failed/)).toBeVisible();
+  await expect(proofBanner).toBeVisible();
+  await expect(remediation.getByRole("alert")).toHaveCount(1);
+  await expect(proof.locator(`p time[datetime="${failedAt}"]`)).toHaveCount(0);
+  const proofRetry = proofBanner.getByRole("button", { name: "Retry", exact: true });
+  await expect(proofRetry).toBeEnabled();
 
+  remediationGetCount = 0;
+  scheduleCursors.length = 0;
   scheduleBehavior = "empty-ok";
-  await remediation.getByRole("button", { name: "Check for new runs" }).click();
-  await expect(remediation.getByText(/No later complete passing scheduled run is available/)).toBeVisible();
+  await proofRetry.click();
+  await expect(proof.getByRole("alert")).toHaveCount(0);
+  await expect(proof.locator(`p time[datetime="${failedAt}"]`)).toHaveCount(1);
+  await expect(proof.getByRole("combobox", { name: "Later passing run check" })).toHaveCount(0);
+  expect(remediationGetCount).toBe(0);
+  expect(scheduleCursors).toEqual([null]);
 
-  scheduleBehavior = "fail-503";
+  // 2b. Failed top-level `Refresh` (remediations 503) suppresses confirmed-empty; Retry calls `reload()` (both endpoints)
+  //     and updates the displayed task owner and proof candidates.
+  remediationBehavior = "fail-503";
   await remediation.getByRole("button", { name: "Refresh", exact: true }).click();
-  await expect(remediation.getByText(/No later complete passing scheduled run is available/)).toHaveCount(0);
-  await expect(remediation.getByText(/Latest scheduled GitHub runs could not be confirmed because the refresh failed/)).toBeVisible();
+  const refreshBanner = remediation.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
+  await expect(refreshBanner).toBeVisible();
+  await expect(remediation.getByRole("alert")).toHaveCount(1);
+  await expect(proof.locator(`p time[datetime="${failedAt}"]`)).toHaveCount(0);
+  const refreshRetry = refreshBanner.getByRole("button", { name: "Retry", exact: true });
+  await expect(refreshRetry).toBeEnabled();
 
+  remediationGetCount = 0;
+  scheduleCursors.length = 0;
+  remediationBehavior = "task-marco";
   scheduleBehavior = "proof-ok";
+  await refreshRetry.click();
+  await expect(remediation.getByRole("alert")).toHaveCount(0);
+  expect(remediationGetCount).toBeGreaterThanOrEqual(1);
+  expect(scheduleCursors).toEqual([null]);
+  await expect(ownership.getByText("Marco Alvarez")).toBeVisible();
+  const proofSelector = proof.getByRole("combobox", { name: "Later passing run check" });
+  await expect(proofSelector).toBeVisible();
+
+  // 2c. Failed `Check for new runs` with loaded candidates retains candidates and Retry requests ONLY schedule (`before=null`).
+  scheduleBehavior = "fail-503";
+  await proof.getByRole("button", { name: "Check for new runs" }).click();
+  await expect(proofBanner).toBeVisible();
+  await expect(remediation.getByRole("alert")).toHaveCount(1);
+  await expect(proofSelector).toBeVisible();
+
+  remediationGetCount = 0;
+  scheduleCursors.length = 0;
+  scheduleBehavior = "proof-ok";
+  await proofRetry.click();
+  await expect(remediation.getByRole("alert")).toHaveCount(0);
+  expect(remediationGetCount).toBe(0);
+  expect(scheduleCursors).toEqual([null]);
+  await expect(proofSelector).toBeVisible();
+
+  // 3a. Verify 409 while a stale `runsFetchError` is active keeps at most one `role="alert"` banner inside Remediation.
+  scheduleBehavior = "fail-503";
+  await proof.getByRole("button", { name: "Check for new runs" }).click();
+  await expect(proofBanner).toBeVisible();
+  await expect(remediation.getByRole("alert")).toHaveCount(1);
+  await proofSelector.click();
+  await page.getByRole("option").first().click();
+  await proof.getByRole("button", { name: "Attach proof and verify" }).click();
+  await expect(remediation.getByRole("alert")).toHaveCount(1);
+
+  // 3b. Opening Reassign owner while `Check for new runs` fails never leaks a runs alert into the owner dialog.
+  scheduleBehavior = "hold-fail-503";
+  const heldScheduleStarted = new Promise<void>((resolve) => {
+    notifyHeldScheduleStarted = resolve;
+  });
+  await proof.getByRole("button", { name: "Check for new runs" }).click();
+  await heldScheduleStarted;
+  await openOwnerChange(page, remediation);
+  const ownerDialog = page.getByRole("dialog", { name: "Reassign owner" });
+  releaseHeldSchedule?.();
+  await page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 40)));
+  await expect(ownerDialog.getByRole("alert")).toHaveCount(0);
+  await expect(remediation.getByRole("alert")).toHaveCount(0);
+  await ownerDialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(proofBanner).toBeVisible();
+  await expect(remediation.getByRole("alert")).toHaveCount(1);
+
+  // 3c. 403 with same session on `Check for new runs` renders one `role="alert"` banner and no scheduled-runs Retry button.
+  scheduleBehavior = "fail-403";
+  await proof.getByRole("button", { name: "Check for new runs" }).click();
+  await expect(remediation.getByRole("alert")).toHaveCount(1);
+  await expect(remediation.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+
+  // 4. Non-scheduled check failed Refresh -> single alert with Retry -> 403 on Retry clears Retry -> Refresh recovers.
+  remediationBehavior = "empty";
+  scheduleBehavior = "empty-ok";
   await remediation.getByRole("button", { name: "Refresh", exact: true }).click();
-  await expect(remediation.getByRole("combobox", { name: "Later passing run check" })).toBeVisible();
+  await expect(ownership).toHaveCount(0);
+  await expect(remediation.getByRole("alert")).toHaveCount(0);
+
+  remediationBehavior = "fail-503";
+  await remediation.getByRole("button", { name: "Refresh", exact: true }).click();
+  const nonSchedBanner = remediation.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
+  await expect(nonSchedBanner).toBeVisible();
+  await expect(remediation.getByRole("alert")).toHaveCount(1);
+  const nonSchedRetry = nonSchedBanner.getByRole("button", { name: "Retry", exact: true });
+  await expect(nonSchedRetry).toBeEnabled();
+
+  remediationBehavior = "fail-403";
+  await nonSchedRetry.click();
+  await expect(remediation.getByRole("alert")).toHaveCount(1);
+  await expect(remediation.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+
+  remediationBehavior = "empty";
+  await remediation.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(remediation.getByRole("alert")).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
 });
@@ -2163,7 +2543,8 @@ test("the Ownership card does not say a former owner who rejoined is out of the 
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   const ownership = page.getByRole("region", { name: "Remediation", exact: true })
     .getByRole("region", { name: "Ownership", exact: true });
-  await expect(ownership.getByText(/no longer owns this task/)).toBeVisible();
+  await expect(ownership.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
+  await expect(ownership.getByRole("button", { name: "Assign new owner" })).toBeVisible();
   // He is a member again; only the task has no owner.
   await expect(ownership).not.toContainText("no longer a workspace member");
   await expect(ownership).not.toContainText("Left the workspace");

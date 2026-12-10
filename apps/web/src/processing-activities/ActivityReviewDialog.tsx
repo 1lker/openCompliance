@@ -50,10 +50,9 @@ export function MarkReviewedDialog({
   activity,
   onClose,
   onSaved,
-  onAccessChange,
 }: ActivitySingleFactDialogProps) {
   const toast = useActionToast();
-  const reviewMutation = useRecordActivityReviewMutation(access, onAccessChange);
+  const reviewMutation = useRecordActivityReviewMutation(access);
 
   const [reviewedOn, setReviewedOn] = useState<DateInputProps["value"]>(() => todayUtc());
   const [dateRejected, setDateRejected] = useState(false);
@@ -239,7 +238,7 @@ export function ChangeOwnerDialog({
   onAccessChange,
 }: ActivitySingleFactDialogProps) {
   const toast = useActionToast();
-  const ownerMutation = useChangeActivityOwnerMutation(access, onAccessChange);
+  const ownerMutation = useChangeActivityOwnerMutation(access);
 
   const [ownerMemberId, setOwnerMemberId] = useState(activity.ownerMemberId);
   const [ownerError, setOwnerError] = useState<string>();
@@ -358,10 +357,9 @@ export function ChangeReviewIntervalDialog({
   activity,
   onClose,
   onSaved,
-  onAccessChange,
 }: ActivitySingleFactDialogProps) {
   const toast = useActionToast();
-  const intervalMutation = useChangeActivityReviewIntervalMutation(access, onAccessChange);
+  const intervalMutation = useChangeActivityReviewIntervalMutation(access);
 
   const [days, setDays] = useState<number | undefined>(activity.reviewIntervalDays);
   const [rejected, setRejected] = useState(false);

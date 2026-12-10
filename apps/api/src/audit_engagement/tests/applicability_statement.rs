@@ -327,18 +327,59 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
         exported["applicabilityStatement"]
     );
 
+    // More than 250 entries remain readable (paged) and exportable while under the 8 MiB budget.
     let statement_id = statement_id.parse::<i64>().unwrap();
     sqlx::query(
         "INSERT INTO applicability_statement_entries (workspace_id,statement_id,control_id,control_revision)
-         SELECT $1,$2,id,1 FROM unnest($3::bigint[]) id"
-    ).bind(&workspace).bind(statement_id).bind(&fixture_ids[92..]).execute(&pool).await.unwrap();
+         SELECT $1,$2,id,1 FROM unnest($3::bigint[]) id",
+    )
+    .bind(&workspace)
+    .bind(statement_id)
+    .bind(&fixture_ids[92..])
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, over_250_page) = call(&app, &read, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{over_250_page}");
+    assert_eq!(over_250_page["statement"]["entryCount"], 251);
+    assert_eq!(over_250_page["entries"].as_array().unwrap().len(), 30);
+    let (status, over_250_handoff) =
+        call(&app, &handoff, &operator, Some(operator_binding.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{over_250_handoff}");
     assert_eq!(
-        call(&app, &read, &operator, None).await,
-        (
-            StatusCode::UNPROCESSABLE_ENTITY,
-            json!({"error":"applicability_statement_too_large"})
-        )
+        over_250_handoff["applicabilityStatement"]["entries"]
+            .as_array()
+            .unwrap()
+            .len(),
+        251
     );
+
+    // Exceeding the 8 MiB serialized budget still allows paged reads while handoff refuses 422.
+    let heavy_ids = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO program_controls (workspace_id,title,objective,scope,owner_member_id,
+             applicability,applicability_rationale,next_review_on,created_by_member_id,request_id)
+         SELECT $1,'Heavy fixture ' || n,'Check readiness',repeat($2,2000),'operator','excluded',
+                repeat($2,2000),'2027-03-01','operator','audit-heavy-fixture-' || n
+         FROM generate_series(1,550) n RETURNING id",
+    )
+    .bind(&workspace)
+    .bind("\u{10437}")
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO applicability_statement_entries (workspace_id,statement_id,control_id,control_revision)
+         SELECT $1,$2,id,1 FROM unnest($3::bigint[]) id",
+    )
+    .bind(&workspace)
+    .bind(statement_id)
+    .bind(&heavy_ids)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, heavy_page) = call(&app, &read, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{heavy_page}");
+    assert_eq!(heavy_page["statement"]["entryCount"], 801);
     assert_eq!(
         call(&app, &handoff, &operator, Some(operator_binding.clone())).await,
         (
@@ -373,5 +414,5 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(counts, (4, 3));
+    assert_eq!(counts, (6, 4));
 }

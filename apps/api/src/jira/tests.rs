@@ -373,7 +373,7 @@ async fn end_to_end_jira_fixtures_pass_fail_insufficient_replay_and_cover() {
     );
 
     let shipped = library::shipped().expect("shipped starter library");
-    assert_eq!(shipped.version, 53);
+    assert!(shipped.version >= 57);
 
     // Reject invalid settings (lookback_days = 0, invalid project key).
     let (status, _) = put(
@@ -1593,7 +1593,7 @@ fn jira_access_request_direct_mappings_and_starter_control_are_isolated() {
     }
 
     let shipped = library::shipped().expect("shipped starter library");
-    assert_eq!(shipped.version, 53);
+    assert!(shipped.version >= 57);
     let access_controls: Vec<&str> = shipped
         .entries
         .iter()

@@ -586,14 +586,16 @@ export default function ControlProwlerEvidence({
               capability="Prowler report import"
               consequence="Single-check Prowler reports cannot be attached to this control yet. Results already kept stay readable below."
               access={access}
-              headingLevel={subsectionLevel}
+              headingLevel={3}
+              inSetupCheck={false}
             />
           )}
 
           {vm.attachAvailability?.kind === "read_only_history" && (
             <Banner
               status="info"
-              isDismissable
+              collapsible={false}
+              isDismissable={!vm.attachAvailability.canReturnToCurrent}
               role="status"
               title="Read-only scanner history"
               description={
@@ -713,7 +715,12 @@ export default function ControlProwlerEvidence({
               description={
                 vm.attachAvailability?.kind === "allowed"
                   ? "Attach a Prowler JSON-OCSF report file to keep scanner findings with this revision."
-                  : undefined
+                  : vm.attachAvailability?.kind === "revision_conflict"
+                    ? "Reload the current control revision before attaching a Prowler report."
+                    : vm.attachAvailability?.kind === "read_only_history"
+                      && vm.attachAvailability.reason === "older_revision"
+                      ? "Switch to the current control revision to attach a Prowler report."
+                      : "An operator can attach a Prowler JSON-OCSF report file to this control."
               }
             />
           ) : null}

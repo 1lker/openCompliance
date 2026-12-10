@@ -150,15 +150,17 @@ test("operators add an operator with the presets they choose", async ({ page }) 
   await dialog.getByRole("button", { name: "Add member" }).click();
   expect(writes).toHaveLength(0);
   await dialog.getByRole("checkbox", { name: /Control owner/ }).check();
+  await dialog.getByRole("checkbox", { name: /Approver/ }).check();
   await dialog.getByRole("button", { name: "Add member" }).click();
+  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Omar Haddad" });
+  await expect(codeDialog).toBeVisible();
   expect(writes[0]).toEqual({ path: "/api/members", body: {
     workspaceId: operator.workspaceId, memberId: operator.memberId, newMemberId: "omar",
-    displayName: "Omar Haddad", contactEmail: null, role: "operator", presets: ["control_owner"], oidcSubject: null, requestId,
+    displayName: "Omar Haddad", contactEmail: null, role: "operator", presets: ["control_owner", "approver"], oidcSubject: null, requestId,
   } });
-  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Omar Haddad" });
   await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
-  await expect(table.getByRole("row").filter({ hasText: "Omar Haddad" }).getByText("Control owner")).toBeVisible();
+  await expect(table.getByRole("row").filter({ hasText: "Omar Haddad" }).getByText("Control owner, Approver", { exact: true })).toBeVisible();
 });
 
 test("operators change an operator's presets from the row menu", async ({ page }) => {
@@ -174,13 +176,17 @@ test("operators change an operator's presets from the row menu", async ({ page }
   await dialog.getByRole("button", { name: "Change presets" }).click();
   expect(writes).toHaveLength(0);
   await dialog.getByRole("checkbox", { name: /Contributor/ }).check();
+  await dialog.getByRole("checkbox", { name: /Approver/ }).check();
   await dialog.getByRole("button", { name: "Change presets" }).click();
   await expect(dialog).toBeHidden();
   expect(writes.at(-1)).toEqual({ path: "/api/members/omar/role", body: {
     workspaceId: operator.workspaceId, memberId: operator.memberId, role: "operator",
-    presets: ["control_owner", "contributor"], requestId,
+    presets: ["control_owner", "contributor", "approver"], requestId,
   } });
   await expect(page.getByRole("button", { name: "Actions for Omar Haddad" })).toBeFocused();
+  await expect(page.getByRole("table", { name: "Workspace members" })
+    .getByRole("row").filter({ hasText: "Omar Haddad" })
+    .getByText("Control owner, Contributor, Approver", { exact: true })).toBeVisible();
 
   // An external member holds no presets.
   await openMenu(page, "Tess Tester");
@@ -356,6 +362,7 @@ test("a member list that cannot be found keeps the Members view unavailable", as
   await page.route(membersPath, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.goto("/?view=members");
   await expect(page.getByRole("heading", { name: "Members unavailable" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add member", exact: true })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Workspace members" })).toHaveCount(0);
 });
 
@@ -603,6 +610,7 @@ for (const { kind, reply } of outOfScopeMemberReplies) {
     const recheck = page.getByRole("button", { name: "Recheck access", exact: true });
     await expect(unavailable).toBeVisible();
     await expect(recheck).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add member", exact: true })).toHaveCount(0);
     await expect(page.getByRole("table", { name: "Workspace members" })).toHaveCount(0);
 
     await page.clock.fastForward(300);

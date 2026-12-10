@@ -2,16 +2,17 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import type { MemberViewer } from "../people/useMemberPeople";
 import { formatDateTime } from "../ui/format";
+import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, Facts, InlineRow, TightStack, TileGrid } from "../ui/layout";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { truncateMiddle } from "../ui/truncate";
 import { CheckTimestamp, evidenceHref } from "../WorkspaceOverview";
 import { RemediationPerson, TabularTimestamp } from "./RemediationPrimitives";
 import type {
@@ -32,13 +33,20 @@ export interface RemediationProofPanelProps {
   eligibleCandidates: readonly EligibleProofCandidate[];
   runsComplete?: boolean;
   runsFetchError?: RunsFetchErrorKind;
+  /** Announce scheduled-run fetch failures as an alert when no parent banner already does. */
+  announceRunsError?: boolean;
+  /** Hide the panel's runs error banner when a higher-priority parent or dialog alert is shown. */
+  suppressRunsError?: boolean;
+  reloading?: boolean;
   loadingOlderRuns?: boolean;
   refreshingRuns?: boolean;
   busy: boolean;
   linkFailureCheck?: boolean;
+  showCoverageWindow?: boolean;
   onAttachProof: (candidate: EligibleProofCandidate) => void;
   onLoadOlderRuns?: () => void;
   onRefreshRuns?: () => void;
+  onRetryRuns?: () => void;
 }
 
 export function RemediationProofPanel({
@@ -52,16 +60,23 @@ export function RemediationProofPanel({
   eligibleCandidates,
   runsComplete = true,
   runsFetchError = null,
+  announceRunsError = false,
+  suppressRunsError = false,
+  reloading = false,
   loadingOlderRuns = false,
   refreshingRuns = false,
   busy,
   linkFailureCheck = false,
+  showCoverageWindow = false,
   onAttachProof,
   onLoadOlderRuns,
   onRefreshRuns,
+  onRetryRuns,
 }: RemediationProofPanelProps) {
+  const headingId = useId();
   const attachedProof = task?.proof ?? null;
-  const controlsDisabled = busy || loadingOlderRuns || refreshingRuns;
+  const controlsDisabled = busy || reloading || loadingOlderRuns || refreshingRuns;
+  const showRunsErrorBanner = !attachedProof && task !== null && runsFetchError != null && !suppressRunsError;
   const [selectedKey, setSelectedKey] = useState("");
 
   useEffect(() => {
@@ -89,18 +104,19 @@ export function RemediationProofPanel({
   }
 
   return (
-    <ContentStack>
+    <ContentStack as="section" aria-labelledby={headingId}>
       <InlineRow justify="between">
-        <Heading level={4}>Verification proof</Heading>
+        <Text type="label" id={headingId}>Verification proof</Text>
         {!attachedProof && onRefreshRuns && (
-          <Button
-            label="Check for new runs"
-            variant="ghost"
-            size="sm"
-            isLoading={refreshingRuns}
-            isDisabled={controlsDisabled}
-            onClick={onRefreshRuns}
-          />
+          <Actions stretchBelow="narrow">
+            <Button
+              label="Check for new runs"
+              variant="secondary"
+              isLoading={refreshingRuns}
+              isDisabled={controlsDisabled}
+              onClick={onRefreshRuns}
+            />
+          </Actions>
         )}
       </InlineRow>
 
@@ -111,13 +127,13 @@ export function RemediationProofPanel({
             <CheckResultBadge result="failed" />
           </InlineRow>
           <Facts placement="peek">
-            <MetadataListItem label="Failed check ID">
+            <MetadataListItem label="Failed check">
               {linkFailureCheck ? (
                 <Link href={evidenceHref(failureCheckId)} hasUnderline>
-                  <Code>{failureCheckId}</Code>
+                  <Code>{truncateMiddle(failureCheckId)}</Code>
                 </Link>
               ) : (
-                <Code>{failureCheckId}</Code>
+                <Identifier value={failureCheckId} label="failed check" />
               )}
             </MetadataListItem>
             {repository && (
@@ -125,32 +141,15 @@ export function RemediationProofPanel({
                 <Code>{repository}</Code>
               </MetadataListItem>
             )}
-            {failureRun?.sourceScope && (
-              <MetadataListItem label="Source scope">
-                <InlineRow>
-                  <Text type="supporting" color="secondary">Installation</Text>
-                  <Code color="secondary">{failureRun.sourceScope.installationId}</Code>
-                  <Text type="supporting" color="secondary">Repo ID</Text>
-                  <Code color="secondary">{failureRun.sourceScope.repositoryId}</Code>
-                </InlineRow>
-              </MetadataListItem>
-            )}
             <MetadataListItem label="Observed">
               <TabularTimestamp value={observedAt} />
             </MetadataListItem>
             {(failureRunId || failureRun) && (
               <MetadataListItem label="Scheduled run">
-                <InlineRow>
-                  <Code>{failureRun?.id ?? failureRunId}</Code>
-                  {failureRun && (
-                    <Code color="secondary">
-                      {failureRun.ruleVersion}
-                    </Code>
-                  )}
-                </InlineRow>
+                <Code>{failureRun?.id ?? failureRunId}</Code>
               </MetadataListItem>
             )}
-            {failureRun && (
+            {showCoverageWindow && failureRun && (
               <MetadataListItem label="Coverage window">
                 <Text type="supporting" hasTabularNumbers>
                   <CheckTimestamp value={failureRun.windowFrom} /> to{" "}
@@ -168,9 +167,9 @@ export function RemediationProofPanel({
               <CheckResultBadge result="passed" />
             </InlineRow>
             <Facts placement="peek">
-              <MetadataListItem label="Passing check ID">
+              <MetadataListItem label="Passing check">
                 <Link href={evidenceHref(attachedProof.checkId)} hasUnderline>
-                  <Code>{attachedProof.checkId}</Code>
+                  <Code>{truncateMiddle(attachedProof.checkId)}</Code>
                 </Link>
               </MetadataListItem>
               <MetadataListItem label="Passing scheduled run">
@@ -196,55 +195,51 @@ export function RemediationProofPanel({
               <CheckResultBadge result="passed" />
             </InlineRow>
             <Facts placement="peek">
-              <MetadataListItem label="Passing check ID">
-                <Code>{selectedCandidate.checkId}</Code>
+              <MetadataListItem label="Passing check">
+                <Identifier value={selectedCandidate.checkId} label="passing check" />
               </MetadataListItem>
               <MetadataListItem label="Passing scheduled run">
-                <InlineRow>
-                  <Code>{selectedCandidate.runId}</Code>
-                  <Code color="secondary">
-                    {selectedCandidate.ruleVersion}
-                  </Code>
-                </InlineRow>
+                <Code>{selectedCandidate.runId}</Code>
               </MetadataListItem>
               <MetadataListItem label="Observed">
                 <TabularTimestamp value={selectedCandidate.observedAt} />
-              </MetadataListItem>
-              <MetadataListItem label="Chronology check">
-                <Text color="secondary">
-                  Complete passing run observed after original failure
-                </Text>
               </MetadataListItem>
             </Facts>
           </ContentStack>
         ) : (
           <TightStack>
             <Text type="label" weight="semibold">Later passing proof</Text>
-            <Text as="p" color="secondary">
-              No passing verification proof is attached yet. Verification requires a later complete passing scheduled run observed strictly after{" "}
-              <TabularTimestamp value={observedAt} />.
-            </Text>
+            <Text as="p" color="secondary">None attached.</Text>
           </TightStack>
         )}
       </TileGrid>
 
-      {!attachedProof && task !== null && runsFetchError != null && eligibleCandidates.length > 0 && (
+      {showRunsErrorBanner && (
         <Banner
-          status="warning"
-          title="Scheduled run list not refreshed"
-          description="Latest scheduled GitHub runs could not be confirmed; showing previously loaded candidates. Check for new runs or refresh to verify current runs."
+          status="error"
+          role={announceRunsError ? "alert" : undefined}
+          title={
+            runsFetchError === "timeout"
+              ? "Scheduled run lookup timed out."
+              : "Could not load scheduled runs."
+          }
+          endContent={
+            onRetryRuns ? (
+              <Button
+                label="Retry"
+                variant="secondary"
+                isDisabled={controlsDisabled}
+                onClick={onRetryRuns}
+              />
+            ) : undefined
+          }
         />
       )}
 
-      {!attachedProof && task !== null && !runsComplete && (
+      {!attachedProof && task !== null && !runsComplete && runsFetchError == null && (
         <Banner
           status="warning"
-          title="Scheduled run scan incomplete"
-          description={
-            failureRun
-              ? "Older scheduled runs remain beyond the scanned pages. Load older runs to inspect earlier passing checks."
-              : "The originating failed scheduled run was not located in the scanned pages yet. Load older runs to resolve its source scope and inspect eligible passing checks."
-          }
+          title={failureRun ? "Older runs not loaded yet." : "Failed run not found in recent runs."}
           endContent={
             onLoadOlderRuns ? (
               <Button
@@ -261,9 +256,7 @@ export function RemediationProofPanel({
 
       {!attachedProof && (
         task === null ? (
-          <Text as="p" color="secondary">
-            Assign a remediation owner above before attaching a later passing run check as verification proof.
-          </Text>
+          <Text as="p" color="secondary">Assign an owner before attaching proof.</Text>
         ) : eligibleCandidates.length > 0 ? (
           <form
             aria-label="Attach verification proof"
@@ -273,7 +266,6 @@ export function RemediationProofPanel({
               <FormLayout defaultOptionality="required">
                 <Selector
                   label="Later passing run check"
-                  description="Only complete Passed scheduled runs matching the original installation and repository ID after the failure are eligible."
                   placeholder="Select a later passing check"
                   options={selectorOptions}
                   value={selectedKey || undefined}
@@ -282,7 +274,7 @@ export function RemediationProofPanel({
                 />
               </FormLayout>
 
-              <Actions>
+              <Actions stretchBelow="narrow">
                 <Button
                   type="submit"
                   variant="primary"
@@ -293,19 +285,9 @@ export function RemediationProofPanel({
               </Actions>
             </ContentStack>
           </form>
-        ) : runsFetchError != null ? (
+        ) : runsFetchError != null || !runsComplete ? null : (
           <Text as="p" color="secondary">
-            {runsFetchError === "timeout"
-              ? "Latest scheduled GitHub runs could not be confirmed because the lookup timed out. Previously loaded run results may be out of date; check for new runs or refresh before concluding no passing run exists."
-              : "Latest scheduled GitHub runs could not be confirmed because the refresh failed. Previously loaded run results may be out of date; check for new runs or refresh before concluding no passing run exists."}
-          </Text>
-        ) : !runsComplete ? (
-          <Text as="p" color="secondary">
-            No eligible passing run was found in the scanned pages, and older scheduled runs remain uninspected. Load older runs or refresh runs to continue.
-          </Text>
-        ) : (
-          <Text as="p" color="secondary">
-            No later complete passing scheduled run is available after <TabularTimestamp value={observedAt} /> yet. Run a later passing scheduled check to attach proof.
+            No passing run after <TabularTimestamp value={observedAt} /> yet.
           </Text>
         )
       )}

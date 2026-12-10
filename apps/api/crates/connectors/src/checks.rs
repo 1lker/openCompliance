@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json};
 use utoipa::ToSchema;
@@ -32,24 +32,40 @@ pub fn follows_check(check: &str) -> String {
     )
 }
 
-/// SQL: whether the member `member`, a current internal member of the workspace `$1`, owns an open
-/// remediation task that names the check `check`: the only checks a member whose contribution
-/// reaches their assigned work reads.
+/// SQL: whether the member `member`, a current internal member of the workspace `$1` whose presets
+/// grant at least assigned work, owns an open remediation task that names the check `check`: the
+/// only checks a member whose contribution reaches their assigned work reads.
 pub fn open_task_names(member: &str, check: &str) -> String {
     format!(
         "(EXISTS (SELECT 1 FROM workspace_members assignee
-                  WHERE (assignee.workspace_id, assignee.member_id, assignee.role) = ($1, {member}, 'operator'))
+                  WHERE (assignee.workspace_id, assignee.member_id) = ($1, {member})
+                    AND {assigned})
           AND EXISTS (SELECT 1 FROM remediation_tasks task
                       WHERE task.workspace_id = $1 AND task.owner_member_id = {member}
                         AND {TASK_OPEN} AND {follows}))",
+        assigned = open_compliance_core::route_guard::ASSIGNED_WORK.member_sql("assignee"),
         follows = follows_check(check),
+    )
+}
+
+/// SQL: whether the member `member`, a current internal member of the workspace `$1` whose presets
+/// grant approval, is reading a check that has a recorded exception proposal (pending or decided).
+pub fn exception_proposal_check(member: &str, check: &str) -> String {
+    format!(
+        "(EXISTS (SELECT 1 FROM workspace_members approver
+                  WHERE (approver.workspace_id, approver.member_id) = ($1, {member})
+                    AND {approves})
+          AND EXISTS (SELECT 1 FROM check_exception_proposals proposal
+                      WHERE (proposal.workspace_id, proposal.check_id) = ($1, {check})))",
+        approves = open_compliance_core::route_guard::APPROVE.member_sql("approver"),
     )
 }
 
 /// The checks a member reads: every check of the workspace for an operator, those shared with a
 /// reviewer through a grant (failing closed once any released engagement selecting the check has
-/// restricted, withdrawn, or ended access without another unrestricted open engagement), and those
-/// an assignee's open tasks name. `$2` is the reviewer or the assignee, null for an operator.
+/// restricted, withdrawn, or ended access without another unrestricted open engagement), those an
+/// assignee's open tasks name, and for an approval-only member those with an exception proposal.
+/// `$2` is the reviewer, assignee or approver, null for a full-workspace operator.
 fn check_scope() -> String {
     let team_open = "e.completed_at IS NULL
          AND e.revoked_at IS NULL
@@ -64,7 +80,7 @@ fn check_scope() -> String {
          AND ($2::text IS NULL OR EXISTS (
              SELECT 1 FROM review_grants
              WHERE workspace_id = checks.workspace_id AND check_id = checks.id AND member_id = $2
-         ) OR {named})
+         ) OR {named} OR {exception_check})
          AND (
              $2::text IS NULL
              OR NOT EXISTS (
@@ -109,6 +125,7 @@ fn check_scope() -> String {
              )
          )",
         named = open_task_names("$2", "checks.id"),
+        exception_check = exception_proposal_check("$2", "checks.id"),
     )
 }
 
@@ -232,6 +249,49 @@ pub enum CheckStatus {
     NotApplicable,
 }
 
+/// What date on an open audit engagement the next audit milestone names.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AuditMilestoneKind {
+    /// Point-in-time engagement's as-of date (`as_of_on`).
+    AsOf,
+    /// First day of an operating period that has not started yet (`period_from`).
+    PeriodStarts,
+    /// End of an operating period that has not ended yet (`period_until`).
+    PeriodEnds,
+    /// First day of audit team access that has not started yet (`access_starts_on`).
+    AccessStarts,
+    /// Last day of audit team access (`access_ends_on`, excluding the open-ended `9999-12-31` sentinel).
+    AccessEnds,
+}
+
+impl TryFrom<String> for AuditMilestoneKind {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "as_of" => Ok(Self::AsOf),
+            "period_starts" => Ok(Self::PeriodStarts),
+            "period_ends" => Ok(Self::PeriodEnds),
+            "access_starts" => Ok(Self::AccessStarts),
+            "access_ends" => Ok(Self::AccessEnds),
+            _ => Err("unknown audit milestone kind"),
+        }
+    }
+}
+
+/// Nearest upcoming date of an open audit engagement visible to the caller, shown on Home's
+/// description line.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NextAuditMilestone {
+    pub engagement_id: String,
+    pub engagement_title: String,
+    #[sqlx(try_from = "String")]
+    pub kind: AuditMilestoneKind,
+    pub date: NaiveDate,
+}
+
 #[derive(Default, Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Overview {
@@ -248,6 +308,11 @@ pub struct Overview {
     latest_checked_at: Option<DateTime<Utc>>,
     #[sqlx(json)]
     recent_checks: Vec<CheckSummary>,
+    /// Nearest upcoming date of an open audit engagement visible to the caller; absent when no
+    /// open engagement has an upcoming date or the caller cannot read engagements.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_audit_milestone: Option<NextAuditMilestone>,
     #[sqlx(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub access: Option<Member>,
@@ -319,6 +384,11 @@ fn scope(member: Option<&Member>) -> Option<(&str, Option<&str>)> {
         Some(member) => member
             .reviewer_scope()
             .or(member.task_scope())
+            .or_else(|| {
+                member
+                    .exception_approval_scope()
+                    .then_some(member.member_id.as_str())
+            })
             .map(|reader| (member.workspace_id.as_str(), Some(reader))),
         None => Some((DEMO_WORKSPACE, None)),
     }

@@ -22,6 +22,7 @@ import type { Policy } from "./transport";
 type Props = {
   policies: Policy[];
   canOpen: boolean;
+  canManage?: boolean;
   onOpen: (policy: Policy) => void;
   rowRef: (id: string) => Ref<HTMLButtonElement>;
 };
@@ -98,7 +99,7 @@ function StackedPolicyRow({ policy, disabled, onOpen, buttonRef }: {
   );
 }
 
-export default function PolicyRegister({ policies, canOpen, onOpen, rowRef }: Props) {
+export default function PolicyRegister({ policies, canOpen, canManage = true, onOpen, rowRef }: Props) {
   const [query, setQuery] = useState("");
   const needle = query.trim().toLocaleLowerCase();
   const visible = useMemo(
@@ -141,7 +142,11 @@ export default function PolicyRegister({ policies, canOpen, onOpen, rowRef }: Pr
   if (policies.length === 0) {
     return (
       <EmptyState title="No policies yet" headingLevel={3}
-        description="Create a policy to record who owns it, when it takes effect and when it is next reviewed." />
+        description={
+          canManage
+            ? "Create a policy to record who owns it, when it takes effect and when it is next reviewed."
+            : "Policies added to the workspace appear here."
+        } />
     );
   }
 

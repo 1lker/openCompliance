@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "note": "Starter catalog of common SaaS vendors built from the 4 Dec 2026 audited sets, 5 Dec 2026 primary-source vendor research, the 7 Dec 2026 full-catalog vendor audit, and the 8 Dec 2026 live P1 re-read. Facts, links, and certifications are stated by each vendor on the linked source pages and are never independently verified. Workspace fields (data shared, processing role, tiering answers, and computed tier) are intentionally omitted so operators confirm each decision for their own deployment.",
+  "note": "Starter catalog of common SaaS vendors built from the 4 Dec 2026 audited sets, 5 Dec 2026 primary-source vendor research, the 7 Dec 2026 full-catalog vendor audit, the 8 Dec 2026 live P1 re-read, and the 9 Dec 2026 vendor certification audit. Facts, links, and certifications are stated by each vendor on the linked source pages and are never independently verified. Workspace fields (data shared, processing role, tiering answers, and computed tier) are intentionally omitted so operators confirm each decision for their own deployment.",
   "vendors": [
     {
       "id": "1password",
@@ -38,15 +38,15 @@
       "certifications": [
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "1Password",
-          "periodOrExpiry": "registry listing 05/19/2021 (MM/DD/YYYY); registry status Deprecated",
+          "scope": "1Password (AgileBits, Inc.; CAIQ Self-assessment v4.0.2; marked deprecated on the CSA STAR Registry)",
+          "periodOrExpiry": "Listed since 2021-05-19; created or renewed 2024-11-22 (deprecated)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=1password",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/agilebits-inc/services/1password",
+          "dateRead": "2026-12-09"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "ada",
@@ -1451,12 +1451,12 @@
         },
         {
           "type": "CSA STAR (Level 1 and Level 2)",
-          "scope": "AWS (Trusted Cloud Provider); services covered not specified on the registry page",
-          "periodOrExpiry": "registry listing 11/06/2020 (MM/DD/YYYY), 2 current listings",
+          "scope": "Amazon Web Services (AWS) (Trusted Cloud Provider; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.0.2 and STAR Level 2 STAR Certification v4.0; individual AWS services covered are not specified on the registry page)",
+          "periodOrExpiry": "Listed since 2020-11-06; Level 1 CAIQ v4.0.2 shown on registry as 2027-03-11 and Level 2 STAR Certification v4.0 created or renewed 2026-04-20 (2 of 2 listings current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=amazon",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/amazon/services/amazon-web-services",
+          "dateRead": "2026-12-10"
         },
         {
           "type": "C5",
@@ -1513,7 +1513,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "amplitude",
@@ -1740,13 +1740,13 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (Level 2)",
-          "scope": "Vendor page: STAR L2 is in the same document as the SOC 2 report. CSA registry: Anthropic, PBC listed as AI Solution (Partner Entries), covered standard ISO/IEC 42001, current, listed 10/21/2025; STAR level not specified on the registry page",
-          "periodOrExpiry": "registry listing 2025-10-21 (current)",
-          "access": "on-request",
+          "type": "CSA STAR",
+          "scope": "Anthropic, PBC (AI Solution; CSA STAR Registry Partner Entry for ISO/IEC 42001 v1.0; no CCM STAR Level 1 or Level 2 listing on the CSA STAR Registry)",
+          "periodOrExpiry": "Listed since 2025-10-21; ISO/IEC 42001 v1.0 Partner Entry created or renewed 2025-10-21 (current as of 2026-12-10)",
+          "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=anthropic",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/anthropic/services/anthropic",
+          "dateRead": "2026-12-10"
         },
         {
           "type": "HIPAA BAA offered",
@@ -1785,7 +1785,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "asana",
@@ -1885,12 +1885,12 @@
         },
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "Cloud controls self-assessment",
-          "periodOrExpiry": null,
+          "scope": "Asana (Asana, Inc.; CAIQ Self-assessment v4.0.2; marked deprecated on the CSA STAR Registry)",
+          "periodOrExpiry": "Listed since 2022-08-13; created or renewed 2025-09-03 (deprecated)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://asana.com/trust",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/asana-inc/services/asana",
+          "dateRead": "2026-12-09"
         },
         {
           "type": "HIPAA BAA offered",
@@ -1902,7 +1902,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "ashby",
@@ -3009,15 +3009,15 @@
       "certifications": [
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "Atlassian (registry entry); Bitbucket Cloud coverage not shown on the registry page",
-          "periodOrExpiry": "registry listing 03/19/2018 (MM/DD/YYYY); 2 current, 8 deprecated listings",
+          "scope": "Bitbucket (Atlassian; CAIQ Self-assessment v4.0.2; marked deprecated on the CSA STAR Registry)",
+          "periodOrExpiry": "Listed since 2019-10-08; created or renewed 2024-01-18 (deprecated)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=atlassian",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/atlassian/services/bitbucket",
+          "dateRead": "2026-12-09"
         }
       ],
-      "lastChecked": "2026-12-05"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "bitwarden",
@@ -3447,12 +3447,12 @@
         },
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "Bugcrowd (registry entry Bugcrowd Inc)",
-          "periodOrExpiry": "registry listing 06/20/2023 (MM/DD/YYYY), current",
+          "scope": "Bugcrowd Inc (Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.0.2)",
+          "periodOrExpiry": "Listed since 2023-06-20; CAIQ v4.0.2 created or renewed 2026-05-26 (current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=bugcrowd",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/bugcrowd-inc/services/bugcrowd-inc",
+          "dateRead": "2026-12-10"
         },
         {
           "type": "PCI DSS",
@@ -3482,7 +3482,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "buildkite",
@@ -3596,12 +3596,12 @@
         },
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "Level One self-assessment (badge alt text)",
-          "periodOrExpiry": null,
-          "access": null,
+          "scope": "Calendly (Calendly LLC; CAIQ Self-assessment v4.0.2; marked deprecated on the CSA STAR Registry)",
+          "periodOrExpiry": "Listed since 2022-08-19; created or renewed 2025-06-09 (deprecated)",
+          "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://calendly.com/security",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/calendly-llc/services/calendly",
+          "dateRead": "2026-12-09"
         },
         {
           "type": "PCI DSS",
@@ -3613,7 +3613,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-05"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "canva",
@@ -3876,9 +3876,18 @@
           "basis": "stated_by_vendor",
           "sourceUrl": "https://www.chargebee.com/security/pci-responsibility-matrix/",
           "dateRead": "2026-12-04"
+        },
+        {
+          "type": "CSA STAR (Level 1)",
+          "scope": "Chargebee (Chargebee Inc.; CAIQ Self-assessment v4.0.2; marked deprecated on the CSA STAR Registry)",
+          "periodOrExpiry": "Listed and last updated 2023-07-21 (deprecated)",
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/chargebee-inc/services/chargebee",
+          "dateRead": "2026-12-09"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "charliehr",
@@ -4535,30 +4544,39 @@
         },
         {
           "type": "ISO/IEC 27001",
-          "scope": "Cloudflare global cloud platform and subsidiary offices; ISO/IEC 27001:2022, certified since 2019 (Statement of Applicability requires NDA)",
-          "periodOrExpiry": "Certified since 2019 (exact certificate expiry gated in dashboard)",
-          "access": "trust-portal",
+          "scope": "ISMS supporting Cloudflare's global cloud platform (Cloudflare, Inc.; the only in-scope location listed is 101 Townsend St., San Francisco, CA, Corporate Headquarters and Main Location of the ISMS and PIMS); ISO/IEC 27001:2022 on joint certificate #1188448-7 (Version 7, Schellman Compliance, LLC; SoA v4.4 dated 2025-12-01)",
+          "periodOrExpiry": "2026-03-09 to 2028-04-09 (Certificate #1188448-7, Version 7; original registration 2019-04-12; annual surveillance audits)",
+          "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.cloudflare.com/trust-hub/compliance-resources/iso-certifications/",
-          "dateRead": "2026-12-06"
+          "sourceUrl": "https://integrator.schellman.com/public/v2/certificate/1188448-7/file",
+          "dateRead": "2026-12-09"
+        },
+        {
+          "type": "ISO/IEC 27017",
+          "scope": "ISMS supporting Cloudflare's global cloud platform (Cloudflare, Inc.; the only in-scope location listed is 101 Townsend St., San Francisco, CA, Corporate Headquarters and Main Location of the ISMS and PIMS), with the extended control set and implementation guidance from ISO/IEC 27017:2015 on joint ISO/IEC 27001:2022 certificate #1188448-7 (Version 7, Schellman Compliance, LLC; ISO 27001 SoA v4.4 dated 2025-12-01)",
+          "periodOrExpiry": "2026-03-09 to 2028-04-09 (Certificate #1188448-7, Version 7; original ISMS registration 2019-04-12; annual surveillance audits)",
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://integrator.schellman.com/public/v2/certificate/1188448-7/file",
+          "dateRead": "2026-12-09"
         },
         {
           "type": "ISO/IEC 27018",
-          "scope": "Cloudflare global cloud platform and subsidiary offices; ISO/IEC 27018:2019, certified since 2022",
-          "periodOrExpiry": "Certified since 2022 (exact certificate expiry gated in dashboard)",
-          "access": "trust-portal",
+          "scope": "ISMS supporting Cloudflare's global cloud platform (Cloudflare, Inc.; the only in-scope location listed is 101 Townsend St., San Francisco, CA, Corporate Headquarters and Main Location of the ISMS and PIMS); ISO/IEC 27018:2025 extended controls on joint ISO/IEC 27001:2022 certificate #1188448-7 (Version 7, Schellman Compliance, LLC; ISO 27001 SoA v4.4 dated 2025-12-01)",
+          "periodOrExpiry": "2026-03-09 to 2028-04-09 (Certificate #1188448-7, Version 7; annual surveillance audits)",
+          "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.cloudflare.com/trust-hub/compliance-resources/iso-certifications/",
-          "dateRead": "2026-12-06"
+          "sourceUrl": "https://integrator.schellman.com/public/v2/certificate/1188448-7/file",
+          "dateRead": "2026-12-09"
         },
         {
           "type": "ISO/IEC 27701",
-          "scope": "Cloudflare global cloud platform and subsidiary offices; ISO/IEC 27701:2019 as PII processor and controller, certified since 2021",
-          "periodOrExpiry": "Certified since 2021 (exact certificate expiry gated in dashboard)",
-          "access": "trust-portal",
+          "scope": "PIMS supporting Cloudflare's global cloud platform (Cloudflare, Inc.; the only in-scope location listed is 101 Townsend St., San Francisco, CA, Corporate Headquarters and Main Location of the ISMS and PIMS); ISO/IEC 27701:2019 as PII processor and PII controller on joint certificate #1188448-7 (Version 7, Schellman Compliance, LLC; ISO 27701 SoA v2.4 dated 2025-10-03)",
+          "periodOrExpiry": "2026-03-09 to 2028-04-09 (Certificate #1188448-7, Version 7; annual surveillance audits)",
+          "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.cloudflare.com/trust-hub/compliance-resources/iso-certifications/",
-          "dateRead": "2026-12-06"
+          "sourceUrl": "https://integrator.schellman.com/public/v2/certificate/1188448-7/file",
+          "dateRead": "2026-12-09"
         },
         {
           "type": "PCI DSS (Level 1 Service Provider)",
@@ -4651,6 +4669,15 @@
           "dateRead": "2026-12-07"
         },
         {
+          "type": "CSA STAR (Level 1)",
+          "scope": "Cloudflare, Inc. global network and developer platform (CAIQ Self-assessment v4.0.3; excludes Cloudflare Area 1, Cloudflare China Network, Kivera, and Outerbase per the public CAIQ; Listed Since 2022-12-28; marked deprecated on the CSA STAR Registry because it has not been updated within its validity period; registry page also shows current EU Cloud CoC Level 2 partner entry 2023LVL02SCOPE4316, no STAR Level 2 listing)",
+          "periodOrExpiry": "Listed since 2022-12-28; created or renewed 2025-07-09 (Deprecated on CSA STAR Registry as of 2026-12-09)",
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/cloudflare-inc/services/cloudflare-inc",
+          "dateRead": "2026-12-09"
+        },
+        {
           "type": "other",
           "scope": "South Korea ISMS certification under KISA's ISMS-P scheme (80 controls, on-site audit by KISA-appointed auditors) held by Cloudflare, Inc. and listed on KISA's public register; scoped as a service boundary (organizational/operational perimeter, infrastructure perimeter, and information assets/PII flows) rather than an enumerated product list; PIPA/local data residency controls (Data Localization Suite, Customer Metadata Boundary, Geo Key Manager, Keyless SSL) are separately licensed; KISA public register is public while non-public reports require Super Admin dashboard or account team under NDA",
           "periodOrExpiry": "3-year validity with annual maintenance audit (exact certificate dates not stated on page)",
@@ -4687,7 +4714,7 @@
           "dateRead": "2026-12-07"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "cohere",
@@ -5134,15 +5161,15 @@
         },
         {
           "type": "CSA STAR (Level 1 and Level 2)",
-          "scope": "CrowdStrike Falcon Platform (registry entry)",
-          "periodOrExpiry": "registry listing 02/28/2017 (MM/DD/YYYY); 2 listings, both current",
+          "scope": "Falcon Platform (CrowdStrike, Inc; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0 and STAR Level 2 STAR Certification v4.0)",
+          "periodOrExpiry": "Listed since 2017-02-28; Level 1 CAIQ v4.1.0 created or renewed 2026-05-07 and Level 2 STAR Certification v4.0 created or renewed 2026-12-09 (2 of 2 listings current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=crowdstrike",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/crowdstrike-inc/services/falcon-platform",
+          "dateRead": "2026-12-10"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "culture-amp",
@@ -6240,6 +6267,15 @@
       "securityContact": "https://www.deel.com/.well-known/security.txt",
       "certifications": [
         {
+          "type": "CSA STAR (Level 1)",
+          "scope": "Deel (CAIQ Self-assessment v4.0.3; marked deprecated on the CSA STAR Registry as not updated within its validity period)",
+          "periodOrExpiry": "Listed since 2024-09-17; created or renewed 2024-10-08 (deprecated on CSA STAR Registry)",
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/deel/services/deel",
+          "dateRead": "2026-12-09"
+        },
+        {
           "type": "other",
           "scope": "SOC 1 (report type not stated on this page)",
           "periodOrExpiry": null,
@@ -6276,7 +6312,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-05"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "digitalocean",
@@ -8983,15 +9019,15 @@
         },
         {
           "type": "CSA STAR (Level 1 and Level 2)",
-          "scope": "GitHub (Trusted Cloud Provider) - registry; trust page lists CSA STAR Level 2 certificate",
-          "periodOrExpiry": "registry listing 05/30/2018 (MM/DD/YYYY), 2 current listings",
+          "scope": "GitHub (GitHub, Inc.; Trusted Cloud Provider; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0 and STAR Level 2 STAR Certification v4.0)",
+          "periodOrExpiry": "Listed since 2018-05-30; Level 1 CAIQ v4.1.0 created or renewed 2026-02-26 and Level 2 STAR Certification v4.0 created or renewed 2026-05-13 (2 of 2 listings current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=github",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/github-inc/services/github",
+          "dateRead": "2026-12-10"
         }
       ],
-      "lastChecked": "2026-12-05"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "gitlab",
@@ -9093,15 +9129,15 @@
         },
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "GitLab.com and GitLab Dedicated (CAIQ v4.1.0 via the STAR registry)",
-          "periodOrExpiry": "registry listing 04/13/2020 (MM/DD/YYYY); 2 listings, both current",
+          "scope": "GitLab (Trusted Cloud Provider): GitLab.com (listed since 2020-04-13; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0 created or renewed 2026-10-08) and GitLab Dedicated (listed since 2023-01-23; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0 created or renewed 2026-10-08)",
+          "periodOrExpiry": "Listed since 2020-04-13 (GitLab.com) and 2023-01-23 (GitLab Dedicated); both CAIQ v4.1.0 listings created or renewed 2026-10-08 (2 of 2 listings current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=gitlab",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/gitlab",
+          "dateRead": "2026-12-10"
         }
       ],
-      "lastChecked": "2026-12-05"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "gong",
@@ -9328,15 +9364,15 @@
       "certifications": [
         {
           "type": "CSA STAR (Level 1 and Level 2)",
-          "scope": "Google Cloud Platform and 4 more services as shown on the registry",
-          "periodOrExpiry": "registry listing 02/21/2017 (MM/DD/YYYY); 4 current, 2 expired, 2 deprecated listings",
+          "scope": "Google Cloud Platform: active Level 1 ValidAIted CAIQ Self-assessment v4.1.0 and active Level 2 STAR Certification v4.0 (Level 2 STAR Attestation v4.0 marked deprecated on the CSA STAR Registry)",
+          "periodOrExpiry": "Listed since 2017-02-21; Level 1 renewed 2026-06-15; Level 2 Certification renewed 2025-09-21; Level 2 Attestation renewed 2025-09-17 (deprecated)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=google",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/google/services/google-cloud",
+          "dateRead": "2026-12-09"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "google-gemini-api-vertex-ai",
@@ -9795,15 +9831,15 @@
         },
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "HackerOne Inc. (registry entry)",
-          "periodOrExpiry": "registry listing 11/15/2020 (MM/DD/YYYY), status deprecated",
+          "scope": "HackerOne Inc. (CAIQ Self-assessment v4.0.2; marked deprecated on the CSA STAR Registry as not updated within its validity period)",
+          "periodOrExpiry": "Listed since 2020-11-15; created or renewed 2021-11-22 (deprecated on CSA STAR Registry)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=hackerone",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/hackerone-inc/services/hackerone-inc",
+          "dateRead": "2026-12-09"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "hcp-terraform",
@@ -9902,9 +9938,18 @@
           "basis": "stated_by_vendor",
           "sourceUrl": "https://www.hashicorp.com/trust/compliance",
           "dateRead": "2026-12-04"
+        },
+        {
+          "type": "CSA STAR (Level 1)",
+          "scope": "HashiCorp Inc. cloud services including Terraform Cloud (now HCP Terraform), HCP Consul, HCP Vault, and HCS (CAIQ Self-assessment v4.0.2; marked deprecated on the CSA STAR Registry as not updated within its validity period)",
+          "periodOrExpiry": "Listed since 2022-04-08; created or renewed 2022-04-08 (deprecated on CSA STAR Registry)",
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/hashicorp-inc/services/hashicorp-inc",
+          "dateRead": "2026-12-09"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "heap",
@@ -11900,13 +11945,13 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR",
-          "scope": "STAR Level One badge; public CAIQ on the CSA site",
-          "periodOrExpiry": null,
+          "type": "CSA STAR (Level 1)",
+          "scope": "Ironclad (CAIQ Self-assessment v4.0.1; marked deprecated on the CSA STAR Registry as not updated within its validity period)",
+          "periodOrExpiry": "Listed since 2021-09-10; created or renewed 2023-12-20 (deprecated on CSA STAR Registry)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://ironcladapp.com/security",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/ironclad-inc/services/ironclad",
+          "dateRead": "2026-12-09"
         },
         {
           "type": "other",
@@ -11918,7 +11963,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "iterable",
@@ -12124,15 +12169,15 @@
         },
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "Jamf (registry entry)",
-          "periodOrExpiry": "registry listing 05/06/2021 (MM/DD/YYYY), status deprecated",
+          "scope": "Jamf (CAIQ Self-assessment v4.0.3; marked deprecated on the CSA STAR Registry as not updated within its validity period)",
+          "periodOrExpiry": "Listed since 2021-05-06; created or renewed 2025-07-30 (deprecated on CSA STAR Registry)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=jamf",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/jamf/services/jamf",
+          "dateRead": "2026-12-09"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "jfrog",
@@ -12233,12 +12278,12 @@
         },
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "JFrog",
-          "periodOrExpiry": "registry listing 06/02/2024 (MM/DD/YYYY), current",
+          "scope": "JFrog (Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0)",
+          "periodOrExpiry": "Listed since 2024-06-02; CAIQ v4.1.0 created or renewed 2026-06-24 (current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=jfrog",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/jfrog/services/jfrog",
+          "dateRead": "2026-12-10"
         },
         {
           "type": "other",
@@ -12250,7 +12295,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-05"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "jobadder",
@@ -12493,6 +12538,15 @@
       "securityContact": "https://bugcrowd.com/engagements/keepersecurity",
       "certifications": [
         {
+          "type": "CSA STAR (Level 1)",
+          "scope": "Keeper Security, Inc. (CAIQ Self-assessment v3.1; marked deprecated on the CSA STAR Registry)",
+          "periodOrExpiry": "Listed since 2022-01-17; created or renewed 2022-01-17 (deprecated)",
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/keeper-security-inc/services/keeper-security-inc",
+          "dateRead": "2026-12-09"
+        },
+        {
           "type": "other",
           "scope": "TX-RAMP, GovRAMP High and FIPS 140-3 (certificate #4743) stated on the security page",
           "periodOrExpiry": null,
@@ -12502,7 +12556,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "keka",
@@ -12812,12 +12866,12 @@
       "certifications": [
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "KnowBe4 Platform (registry entry KnowBe4 Inc)",
-          "periodOrExpiry": "registry listing 12/11/2018 (MM/DD/YYYY), status nearing expiration",
+          "scope": "KnowBe4 Platform (KnowBe4 Inc; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0)",
+          "periodOrExpiry": "Listed since 2018-12-11; CAIQ v4.1.0 created or renewed 2026-12-09 (current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=knowbe4",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/knowbe4-inc/services/knowbe4-platform",
+          "dateRead": "2026-12-10"
         },
         {
           "type": "Cyber Essentials",
@@ -12829,7 +12883,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "lastpass",
@@ -12851,8 +12905,18 @@
       "subprocessorsUrl": "https://www.lastpass.com/-/media/50dd502f16c34e99ad3ba7ea031d55ab.pdf",
       "statusPageUrl": "https://status.lastpass.com/",
       "securityContact": "https://www.lastpass.com/trust-center/security/responsible-disclosure",
-      "certifications": [],
-      "lastChecked": "2026-12-07"
+      "certifications": [
+        {
+          "type": "CSA STAR (Level 1)",
+          "scope": "LogMeIn Portfolio of Solution under former parent LogMeIn, naming LastPass among in-scope services (CAIQ Self-assessment v3.1; marked deprecated on the CSA STAR Registry; no separate LastPass listing)",
+          "periodOrExpiry": "Listed since 2020-12-21; created or renewed 2020-12-21 (deprecated)",
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/logmein/services/logmein-portfolio-of-solution",
+          "dateRead": "2026-12-09"
+        }
+      ],
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "lattice",
@@ -13247,8 +13311,18 @@
       "subprocessorsUrl": "https://www.atlassian.com/legal/sub-processors",
       "statusPageUrl": "https://loom.status.atlassian.com/",
       "securityContact": "https://www.atlassian.com/.well-known/security.txt",
-      "certifications": [],
-      "lastChecked": "2026-12-07"
+      "certifications": [
+        {
+          "type": "CSA STAR (Level 1)",
+          "scope": "Loom under Atlassian (CAIQ Self-assessment v4.0.3; marked deprecated on the CSA STAR Registry)",
+          "periodOrExpiry": "Listed since 2024-06-06; created or renewed 2024-06-06 (deprecated)",
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/atlassian/services/loom",
+          "dateRead": "2026-12-09"
+        }
+      ],
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "lucca",
@@ -13384,8 +13458,17 @@
           "dateRead": "2026-12-04"
         },
         {
+          "type": "CSA STAR (Level 1)",
+          "scope": "Lucid Suite covering Lucidchart, Lucidspark and Lucidscale under Lucid Software Inc. (CAIQ Self-assessment v4.0.2; marked deprecated on the CSA STAR Registry)",
+          "periodOrExpiry": "Listed since 2021-08-30; created or renewed 2024-04-01 (deprecated)",
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/lucid-software-inc/services/lucidsuite",
+          "dateRead": "2026-12-09"
+        },
+        {
           "type": "other",
-          "scope": "Cloud Application Security Assessment (CASA); TX-RAMP and CSA badges on the trust center",
+          "scope": "Cloud Application Security Assessment (CASA); TX-RAMP badge on the trust center",
           "periodOrExpiry": null,
           "access": null,
           "basis": "stated_by_vendor",
@@ -13393,7 +13476,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "mailchimp",
@@ -13820,12 +13903,12 @@
         },
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "Microsoft 365 direct CSA STAR Registry listing: current STAR Level 1 CAIQ Self-assessment v4.0.3 (and STAR for AI Level 2)",
-          "periodOrExpiry": "Listed since 2020-06-15; STAR Level 1 CAIQ v4.0.3 renewed 2026-10-05",
+          "scope": "Microsoft 365 direct CSA STAR Registry listing: current STAR Level 1 CAIQ Self-assessment v4.0.3, STAR for AI Level 1 ValidAIted AI CAIQ Self-assessment v1.0.2 (marked deprecated on the CSA STAR Registry) and current STAR for AI Level 2 / ISO/IEC 42001 partner entry",
+          "periodOrExpiry": "Listed since 2020-06-15; STAR Level 1 CAIQ v4.0.3 renewed 2026-10-05 (current); STAR for AI Level 1 ValidAIted AI CAIQ v1.0.2 created or renewed 2025-11-18 (deprecated); ISO/IEC 42001 partner entry 2025-10-24 (current)",
           "access": "public",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://cloudsecurityalliance.org/star/registry/microsoft/services/microsoft-office-365",
-          "dateRead": "2026-12-06"
+          "dateRead": "2026-12-09"
         },
         {
           "type": "ISO 22301",
@@ -13864,7 +13947,7 @@
           "dateRead": "2026-12-06"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "microsoft-azure",
@@ -15676,12 +15759,12 @@
         },
         {
           "type": "CSA STAR (Level 1 and Level 2)",
-          "scope": "Okta (registry entry Okta Inc.; STAR Level 1 CAIQ, Level 2 Certification, EU Cloud CoC partner entry)",
-          "periodOrExpiry": "registry listing 03/28/2013 (MM/DD/YYYY); 2 current, 1 deprecated",
+          "scope": "Okta Inc. direct CSA STAR Registry listing: STAR Level 1 CAIQ Self-assessment v4.0.3 (marked deprecated on the CSA STAR Registry), current STAR Level 2 Certification v4.0 and current EU Cloud CoC Level 2 partner entry (2022LVL02SCOPE3112)",
+          "periodOrExpiry": "Listed since 2013-03-28; Level 1 CAIQ created or renewed 2025-05-28 (deprecated); Level 2 Certification renewed 2026-08-04 (current); EU Cloud CoC 2024-02-26 (current)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=okta",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/okta-inc/services/oktainc",
+          "dateRead": "2026-12-09"
         },
         {
           "type": "PCI DSS",
@@ -15702,7 +15785,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "omni-analytics",
@@ -15758,6 +15841,15 @@
           "dateRead": "2026-12-07"
         },
         {
+          "type": "CSA STAR (Level 1)",
+          "scope": "Omni (Analytics Platform) under Omni Analytics, Inc. (CAIQ Self-assessment v4.0.3; marked deprecated on the CSA STAR Registry)",
+          "periodOrExpiry": "Listed since 2025-10-09; created or renewed 2025-10-09 (deprecated)",
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/omni-analytics-inc/services/omni-analytics-platform",
+          "dateRead": "2026-12-09"
+        },
+        {
           "type": "other",
           "scope": "HIPAA: security page says independently audited for HIPAA compliance; no date, scope or BAA statement on public pages",
           "periodOrExpiry": null,
@@ -15767,7 +15859,7 @@
           "dateRead": "2026-12-07"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "onelogin",
@@ -15872,12 +15964,12 @@
         },
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "ChatGPT business services and API Platform",
-          "periodOrExpiry": "registry listing 04/09/2024 (MM/DD/YYYY as displayed); registry shows the listing as deprecated",
+          "scope": "OpenAI API, ChatGPT Enterprise, ChatGPT Teams and ChatGPT Edu (CAIQ Self-assessment v4.0.2; marked deprecated on the CSA STAR Registry)",
+          "periodOrExpiry": "Listed since 2024-04-09; created or renewed 2025-06-24 (deprecated)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=openai",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/openai/services/openai-api-chatgpt-enterprise-teams-dall-e",
+          "dateRead": "2026-12-09"
         },
         {
           "type": "PCI DSS",
@@ -15925,7 +16017,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "opsgenie",
@@ -16269,16 +16361,16 @@
           "dateRead": "2026-12-07"
         },
         {
-          "type": "CSA STAR",
-          "scope": "level not stated",
-          "periodOrExpiry": null,
-          "access": "gated",
+          "type": "CSA STAR (Level 1)",
+          "scope": "Outreach (CAIQ Self-assessment v3.1; marked deprecated on the CSA STAR Registry; Outreach trust page also lists CSA STAR without stating level)",
+          "periodOrExpiry": "Listed since 2016-08-13; created or renewed 2021-05-11 (deprecated)",
+          "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.outreach.ai/platform/trust",
-          "dateRead": "2026-12-07"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/outreach/services/outreach",
+          "dateRead": "2026-12-09"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "ovhcloud",
@@ -16324,12 +16416,12 @@
       "certifications": [
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "OVHcloud self-assessment (stated on US and global compliance pages)",
-          "periodOrExpiry": null,
-          "access": null,
+          "scope": "OVH US LLC dba OVHcloud on the CSA STAR Registry (CAIQ Self-assessment v4.0.2; marked deprecated on the CSA STAR Registry; OVHcloud US and global compliance pages also reference CSA STAR Level 1 self-assessment)",
+          "periodOrExpiry": "Service listed since 2022-07-23 (org listed 2018-05-01); created or renewed 2022-07-23 (deprecated)",
+          "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://us.ovhcloud.com/compliance/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/ovh-us/services/ovh-us-llc-dba-ovhcloud",
+          "dateRead": "2026-12-09"
         },
         {
           "type": "HDS",
@@ -16359,7 +16451,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "oyster",
@@ -17093,13 +17185,13 @@
       "securityContact": "mailto:security@pingidentity.com",
       "certifications": [
         {
-          "type": "CSA STAR (Level 2)",
-          "scope": "Ping Identity; docs: Advanced Identity Cloud STAR Level 2 (CCM v4). Registry: Ping Identity Platform STAR Level 1 (CAIQ) and Level 2 (Attestation) with no current listing",
-          "periodOrExpiry": "registry listing 12/28/2021 (MM/DD/YYYY); 2 listings, 1 expired and 1 deprecated",
+          "type": "CSA STAR (Level 1 and Level 2)",
+          "scope": "Ping Identity Platform covering PingOne, PingOne Advanced Services and PingOne Advanced Identity Cloud (STAR Level 1 CAIQ Self-assessment v4.0.3 and STAR Level 2 Attestation v4.0; both marked deprecated on the CSA STAR Registry, with Level 2 counted as expired in search summary; Ping docs reference STAR Level 2 CCM v4 and link to this listing)",
+          "periodOrExpiry": "Listed since 2021-12-28; Level 1 CAIQ created or renewed 2024-11-04 (deprecated); Level 2 Attestation created or renewed 2024-11-12 (expired/deprecated)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=ping",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/ping-identity/services/pingone-pingone-advanced-services",
+          "dateRead": "2026-12-09"
         },
         {
           "type": "FedRAMP (High)",
@@ -17111,7 +17203,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "pipedrive",
@@ -17531,15 +17623,15 @@
         },
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "Postman",
-          "periodOrExpiry": "registry listing 06/28/2022 (MM/DD/YYYY); registry status Deprecated",
+          "scope": "Postman, Inc. (CAIQ Self-assessment v4.0.2; marked deprecated on the CSA STAR Registry)",
+          "periodOrExpiry": "Listed since 2022-06-28; created or renewed 2023-06-15 (deprecated)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=postman",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/postman-inc/services/postman-inc",
+          "dateRead": "2026-12-09"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "postmark",
@@ -17713,15 +17805,15 @@
         },
         {
           "type": "CSA STAR (Level 1 and Level 2)",
-          "scope": "Qualys, Inc (Trusted Cloud Provider; entries not itemized)",
-          "periodOrExpiry": "registry listing 05/19/2019 (MM/DD/YYYY); 4 listings: 3 current, 1 deprecated",
+          "scope": "Qualys, Inc (Trusted Cloud Provider): Qualys, Inc (listed since 2019-05-19; Level 1 CAIQ Self-assessment v4.1.0 renewed 2026-10-08; Level 2 STAR Certification v4.0 renewed 2026-03-02) and Qualys Enterprise TruRisk Platform (listed since 2025-11-09; Level 2 STAR Certification v4.0 renewed 2026-04-08)",
+          "periodOrExpiry": "All 3 registry listings current as of 2026-12-09 (Level 1 CAIQ renewed 2026-10-08; Level 2 STAR Certifications renewed 2026-03-02 and 2026-04-08)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=qualys",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/qualys-inc",
+          "dateRead": "2026-12-09"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "quickbooks",
@@ -18028,15 +18120,15 @@
         },
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "Rapid7 Command Platform (registry entry)",
-          "periodOrExpiry": "registry listing 05/27/2026 (MM/DD/YYYY), current",
+          "scope": "The Command Platform (Rapid7; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0)",
+          "periodOrExpiry": "Listed since 2026-05-27; CAIQ v4.1.0 created or renewed 2026-05-27 (current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=rapid7",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/rapid7/services/the-command-platform",
+          "dateRead": "2026-12-10"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "recall-ai",
@@ -18325,16 +18417,16 @@
           "dateRead": "2026-12-08"
         },
         {
-          "type": "CSA STAR (Level 2)",
-          "scope": "Redis Cloud and Redis Enterprise Software ISMS/PIMS (STAR Certification v4.0, Cert #2024-062501, Coalfire Certification Inc., linked to ISO/IEC 27001 Cert #2022-071301; note Level 1 CAIQ v4.0.2 from 2023-09-07 is marked Deprecated on the CSA STAR Registry)",
-          "periodOrExpiry": "2026-07-09 to 2028-07-13 (original registration 2024-06-25; service listed since 2023-09-07)",
+          "type": "CSA STAR (Level 1 and Level 2)",
+          "scope": "Redis Cloud and Redis Enterprise Software ISMS/PIMS: current Level 2 STAR Certification v4.0 (Cert #2024-062501, Coalfire Certification Inc., linked to ISO/IEC 27001 Cert #2022-071301) and Level 1 CAIQ Self-assessment v4.0.2 (marked deprecated on the CSA STAR Registry)",
+          "periodOrExpiry": "Listed since 2023-09-07; Level 2 STAR Certification valid 2026-07-09 to 2028-07-13 (original registration 2024-06-25); Level 1 CAIQ v4.0.2 dated 2023-09-07 (deprecated)",
           "access": "public",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://cloudsecurityalliance.org/star/registry/redis/services/redis-cloud",
-          "dateRead": "2026-12-07"
+          "dateRead": "2026-12-09"
         }
       ],
-      "lastChecked": "2026-12-08"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "remote",
@@ -19044,15 +19136,15 @@
       "certifications": [
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "SentinelOne Singularity Platform (registry entry)",
-          "periodOrExpiry": "registry listing 12/21/2022 (MM/DD/YYYY), current",
+          "scope": "SentinelOne Singularity Platform (Trusted Cloud Provider; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.0.2)",
+          "periodOrExpiry": "Listed since 2022-12-21; CAIQ v4.0.2 created or renewed 2026-05-26 (current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=sentinelone",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/sentinelone/services/sentinelone-singularity-platform",
+          "dateRead": "2026-12-10"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "sentry",
@@ -20130,15 +20222,15 @@
       "certifications": [
         {
           "type": "CSA STAR (Level 1 and Level 2)",
-          "scope": "Sophos Central (registry entry)",
-          "periodOrExpiry": "registry listing 06/01/2026 (MM/DD/YYYY); 2 of 2 listings current",
+          "scope": "Sophos Central (Trusted Cloud Provider; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0 and STAR Level 2 STAR Certification v4.0)",
+          "periodOrExpiry": "Listed since 2026-06-01; Level 1 CAIQ v4.1.0 created or renewed 2026-06-01 and Level 2 STAR Certification v4.0 created or renewed 2026-10-23 (2 of 2 listings current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=sophos",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/sophos/services/sophos-central",
+          "dateRead": "2026-12-10"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "splunk",
@@ -20950,15 +21042,15 @@
       "certifications": [
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "Tenable, Inc. (registry entries Tenable Cloud Security and one more)",
-          "periodOrExpiry": "registry listing 05/20/2018 (MM/DD/YYYY), both listings current",
+          "scope": "Tenable, Inc. (Trusted Cloud Provider): Tenable Cloud Security (listed since 2026-04-16; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0 created or renewed 2026-04-16) and Tenable Vulnerability Management (listed since 2018-05-20; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0 created or renewed 2026-04-16)",
+          "periodOrExpiry": "Listed since 2018-05-20 (Tenable Vulnerability Management) and 2026-04-16 (Tenable Cloud Security); both CAIQ v4.1.0 listings created or renewed 2026-04-16 (2 of 2 listings current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=tenable",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/tenable-inc",
+          "dateRead": "2026-12-10"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "trello",
@@ -20981,8 +21073,18 @@
       "subprocessorsUrl": "https://www.atlassian.com/legal/sub-processors",
       "statusPageUrl": "https://trello.status.atlassian.com/",
       "securityContact": "https://www.atlassian.com/.well-known/security.txt",
-      "certifications": [],
-      "lastChecked": "2026-12-07"
+      "certifications": [
+        {
+          "type": "CSA STAR (Level 1)",
+          "scope": "Trello under Atlassian (CAIQ Self-assessment v4.0.2; marked deprecated on the CSA STAR Registry)",
+          "periodOrExpiry": "Listed since 2018-11-07; created or renewed 2024-01-18 (deprecated)",
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/atlassian/services/trello",
+          "dateRead": "2026-12-09"
+        }
+      ],
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "trinet",
@@ -21753,15 +21855,15 @@
         },
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "Wiz (registry entry)",
-          "periodOrExpiry": "registry listing 02/16/2024 (MM/DD/YYYY), status deprecated",
+          "scope": "Wiz (CAIQ Self-assessment v4.0.3; marked deprecated on the CSA STAR Registry)",
+          "periodOrExpiry": "Listed since 2024-02-16; created or renewed 2025-04-23 (deprecated)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=wiz",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/wiz/services/wiz",
+          "dateRead": "2026-12-09"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "workable",
@@ -22576,13 +22678,13 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR",
-          "scope": "STAR for AI Levels 1 and 2 (Level 2 described as third-party audited); CAIQ in the CSA STAR Registry",
-          "periodOrExpiry": null,
+          "type": "CSA STAR (Level 1)",
+          "scope": "Zendesk (Trusted Cloud Provider, AI Solution): current Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0; STAR for AI Level 1 ValidAIted AI CAIQ Self-assessment v1.0.2 (marked deprecated on the CSA STAR Registry); STAR for AI Level 2 (ValidAIted AI CAIQ + ISO/IEC 42001, with current ISO/IEC 42001 v1.0 Partner Entry)",
+          "periodOrExpiry": "Listed since 2014-03-25; CCM Level 1 CAIQ v4.1.0 renewed 2026-06-30 (current); STAR for AI Level 1 ValidAIted AI CAIQ v1.0.2 dated 2025-11-18 (deprecated); ISO/IEC 42001 Partner Entry dated 2025-10-22 (current)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.zendesk.com/trust-center/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/zendesk/services/zendesk",
+          "dateRead": "2026-12-09"
         },
         {
           "type": "Cyber Essentials Plus",
@@ -22612,7 +22714,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "zoom",
@@ -22700,13 +22802,13 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (Level 2)",
-          "scope": "Third-party attestation combining SOC 2 (security and availability criteria) with the CSA CCM; about 26 in-scope offerings",
-          "periodOrExpiry": "Audit period 16 Oct 2023 to 15 Oct 2024 (as stated)",
-          "access": "trust-portal",
+          "type": "CSA STAR (Level 1 and Level 2)",
+          "scope": "Zoom Video Communications, Inc.: Level 1 CAIQ Self-assessment v4.0.2 (marked deprecated on the CSA STAR Registry); Level 2 STAR Attestation v4.0 (2025-04-29) and v3.0 (2021-10-14) also marked expired/deprecated on the CSA STAR Registry (Zoom's CSA STAR page states a SOC 2 + CCM Level 2 attestation for about 26 offerings covering 2023-10-16 to 2024-10-15 via trust portal)",
+          "periodOrExpiry": "Listed since 2017-01-23; Level 1 CAIQ v4.0.2 created or renewed 2022-09-19 (deprecated); Level 2 STAR Attestation v4.0 dated 2025-04-29 and v3.0 dated 2021-10-14 (expired/deprecated on CSA STAR Registry)",
+          "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.zoom.com/en/trust/legal-compliance/csa-star/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/zoom-video-communications-inc/services/zoom-video-communications-inc",
+          "dateRead": "2026-12-09"
         },
         {
           "type": "Cyber Essentials Plus",
@@ -22781,7 +22883,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-09"
     },
     {
       "id": "zscaler",
@@ -22811,15 +22913,15 @@
       "certifications": [
         {
           "type": "CSA STAR (Level 1 and Level 2)",
-          "scope": "Zscaler (registry entry)",
-          "periodOrExpiry": "registry listing 06/18/2019 (MM/DD/YYYY); 2 listings: 1 current, 1 deprecated (which one is not shown)",
+          "scope": "Zscaler (Trusted Cloud Provider): Level 1 CAIQ Self-assessment v4.0.3 (marked deprecated on the CSA STAR Registry) and current Level 2 STAR Certification v4.0",
+          "periodOrExpiry": "Listed since 2019-06-18; Level 1 CAIQ v4.0.3 created or renewed 2025-02-25 (deprecated); Level 2 STAR Certification v4.0 created or renewed 2025-07-29 (current)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=zscaler",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/zscaler/services/zscaler",
+          "dateRead": "2026-12-09"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-09"
     }
   ]
 }

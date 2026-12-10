@@ -3,9 +3,9 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { LoadedAt, metaLine, useHomeRead } from "../home/homeReads";
 import { Actions, ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, Region, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -35,12 +35,15 @@ export function OverviewRemediationSection({
     state,
     ready,
     reloading,
+    refreshFailed,
+    loadedAt,
     busyPage,
     feedback,
     showAssignForm,
     activeVerifyTaskId,
     runs,
     runsError,
+    runsRetryMode,
     runsComplete,
     runsNextBefore,
     loadingRuns,
@@ -61,6 +64,16 @@ export function OverviewRemediationSection({
     handleVerifyTask,
   } = useOverviewRemediations({ access, checks, onAccessChange });
 
+  const readFailed = state.kind === "error" || (state.kind === "ready" && refreshFailed);
+  useHomeRead("remediations", { failed: readFailed, hasResult: Boolean(ready), retry: reload });
+  const proofPanelHandlesRunsError = activeVerifyTaskId !== null
+    && !showAssignForm
+    && !loadingRuns
+    && runsError !== null
+    && Boolean(ready?.page.tasks.some((task) => task.id === activeVerifyTaskId && task.proof == null));
+  const showFeedback = Boolean(feedback)
+    && !(feedback?.source === "runs" && proofPanelHandlesRunsError);
+
   if (state.kind === "unavailable") return null;
 
   return (
@@ -69,6 +82,7 @@ export function OverviewRemediationSection({
       mark={{ kind: "connector", id: "github" }}
       headingId="github-remediations-heading"
       isFocusTarget
+      meta={ready && metaLine([refreshFailed && loadedAt && <LoadedAt value={loadedAt} />])}
       actions={(
         <>
           <Button
@@ -94,26 +108,10 @@ export function OverviewRemediationSection({
       )}
 
       {state.kind === "error" && (
-        <Banner
-          status="error"
-          role="alert"
-          title={state.timedOut ? "Remediation lookup timed out" : "Could not load GitHub remediations"}
-          description={
-            state.timedOut
-              ? "GitHub remediation tasks did not respond before the timeout. Refresh or retry to load current tasks."
-              : "Remediation tasks could not be retrieved. Try again."
-          }
-          endContent={
-            <Button
-              label="Retry"
-              variant="secondary"
-              onClick={reload}
-            />
-          }
-        />
+        <Text color="secondary">Not available</Text>
       )}
 
-      {feedback && (
+      {showFeedback && feedback && (
         <Banner
           status={feedback.status}
           role="alert"
@@ -153,7 +151,7 @@ export function OverviewRemediationSection({
             isCompact
             headingLevel={3}
             title="No GitHub remediation tasks yet"
-            description="Choose Assign failed run to give a failed scheduled run an owner."
+            description="Tracked fixes for failed checks appear here."
           />
         ) : (
           <ContentStack>
@@ -238,7 +236,7 @@ export function OverviewRemediationSection({
                     {verifyingThis &&
                       !isVerified &&
                       (loadingRuns ? (
-                        <Spinner label="Loading passing scheduled runs" />
+                        <RegionSkeleton label="Loading passing scheduled runs" rows={2} />
                       ) : (
                         <RemediationProofPanel
                           viewer={access}
@@ -250,10 +248,14 @@ export function OverviewRemediationSection({
                           eligibleCandidates={proofCandidates}
                           runsComplete={runsComplete}
                           runsFetchError={runsError}
+                          announceRunsError={!showFeedback}
+                          suppressRunsError={showFeedback}
+                          reloading={reloading || busyAction === "assign"}
                           loadingOlderRuns={loadingOlderRuns}
                           refreshingRuns={loadingRuns}
                           busy={busyAction === "verify"}
                           linkFailureCheck
+                          showCoverageWindow
                           onAttachProof={(candidate) => void handleVerifyTask(task, candidate)}
                           onLoadOlderRuns={
                             runsNextBefore
@@ -261,6 +263,11 @@ export function OverviewRemediationSection({
                               : undefined
                           }
                           onRefreshRuns={() => void fetchScheduleRuns({ append: false })}
+                          onRetryRuns={
+                            runsRetryMode === "older" && runsNextBefore
+                              ? () => void fetchScheduleRuns({ startBefore: runsNextBefore, append: true })
+                              : () => void fetchScheduleRuns({ append: false })
+                          }
                         />
                       ))}
                   </ContentStack>

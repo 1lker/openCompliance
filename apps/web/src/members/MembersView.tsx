@@ -1,13 +1,10 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Page } from "../ui/layout";
+import { ContentStack, Page, PageFailure } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import AddMemberDialog from "./AddMemberDialog";
@@ -174,13 +171,13 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
 
   if (vm.status === "unavailable") {
     return (
-      <Page type="register">
-        <Banner
-          status="warning"
-          role="alert"
-          title={<Heading level={2}>Members unavailable</Heading>}
+      <Page type="register" actions={null}>
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          title="Members unavailable"
           description="Could not confirm that you have workspace administration here. An administrator of this workspace can grant it."
-          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       </Page>
     );
@@ -189,11 +186,12 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   if (!vm.directory) {
     return (
       <Page type="register">
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load members</Heading>}
-          endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={vm.retry} />}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load members"
+          isRetrying={vm.isFetching}
+          onRetry={vm.retry}
         />
       </Page>
     );
@@ -201,14 +199,15 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   const { directory } = vm;
   const count = directory.members.length;
   const notice = vm.status === "error" ? (
-    <Banner
-      status="error"
-      role="alert"
-      title={<Heading level={2}>{vm.current ? "Could not refresh members" : "Could not load that page of members"}</Heading>}
-      description={vm.loadedAt
-        ? <>Showing the last loaded list from <DateText value={new Date(vm.loadedAt).toISOString()} withTime />.</>
-        : "Showing the last loaded list."}
-      endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={vm.retry} />}
+    <PageFailure
+      kind="refresh"
+      headingLevel={2}
+      announcement="alert"
+      title={vm.current ? "Could not refresh members" : "Could not load that page of members"}
+      description={vm.loadedAt ? undefined : "Showing the last loaded list."}
+      loadedAt={vm.loadedAt || undefined}
+      isRetrying={vm.isFetching}
+      onRetry={vm.retry}
     />
   ) : undefined;
   const pagination = (vm.page > 1 || vm.hasMore) ? (

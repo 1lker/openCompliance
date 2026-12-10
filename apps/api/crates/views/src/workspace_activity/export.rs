@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 use super::{
     ActivityEvent,
     filters::{ActivityExportFormat, ParsedActivityFilters, RecordIdFilter},
-    labels::event_label,
+    labels::{event_label, exception_reason_label},
 };
 
 pub(crate) const AUDITOR_NOTICE: &str = "Recorded workspace activity for operator and auditor review. Open Compliance does not issue a compliance or certification verdict.";
@@ -457,6 +457,13 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
             event.statement_title.clone().unwrap_or_default(),
         );
     }
+    if let Some(id) = &event.scope_entry_id {
+        return (
+            "scope_entry",
+            id.clone(),
+            event.scope_entry_name.clone().unwrap_or_default(),
+        );
+    }
     if let Some(id) = &event.risk_id {
         return (
             "risk",
@@ -571,6 +578,9 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
     if let Some(repo) = &event.github_repository_name {
         return ("connector", String::new(), repo.clone());
     }
+    if let Some(admin) = &event.okta_administrator {
+        return ("connector", String::new(), admin.clone());
+    }
     if let Some(drill) = &event.restore_drill {
         return ("restore_drill", drill.id.clone(), String::new());
     }
@@ -618,6 +628,42 @@ fn event_summary(event: &ActivityEvent) -> String {
         parts.push(format!("Reason: {reason}"));
     }
     if let Some(reason) = &event.due_change_reason {
+        parts.push(format!("Reason: {reason}"));
+    }
+    if let (Some(previous), Some(current)) = (event.previous_in_scope_from, event.in_scope_from) {
+        parts.push(format!("In scope from {previous}, now {current}"));
+    }
+    if let Some(reason) = &event.scope_first_day_reason {
+        parts.push(format!("Reason: {reason}"));
+    }
+    match (event.exception_reason_code, &event.exception_reason) {
+        (Some(code), Some(reason)) => {
+            parts.push(format!(
+                "Reason: {} — {reason}",
+                exception_reason_label(code)
+            ));
+        }
+        (Some(code), None) => {
+            parts.push(format!("Reason: {}", exception_reason_label(code)));
+        }
+        (None, Some(reason)) => {
+            parts.push(format!("Reason: {reason}"));
+        }
+        (None, None) => {}
+    }
+    if let Some(decision) = &event.okta_roster_decision {
+        let label = match decision.as_str() {
+            "expected" => "Added to the roster",
+            "excluded" => "Excluded from the check",
+            "removed" => "Removed from the roster",
+            other => other,
+        };
+        parts.push(format!("Decision: {label}"));
+    }
+    if let Some(expires_on) = event.okta_roster_expires_on {
+        parts.push(format!("Excluded until {expires_on}"));
+    }
+    if let Some(reason) = &event.okta_roster_reason {
         parts.push(format!("Reason: {reason}"));
     }
     if let Some(refusal) = &event.api_token_refusal {
@@ -725,6 +771,10 @@ mod tests {
             google_administrator: None,
             google_roster_decision: None,
             google_roster_reason: None,
+            okta_administrator: None,
+            okta_roster_decision: None,
+            okta_roster_reason: None,
+            okta_roster_expires_on: None,
             check_title: None,
             external_finding_title: None,
             control_title: None,
@@ -747,6 +797,8 @@ mod tests {
             due_change_reason: None,
             evidence_request_prompt: None,
             exception_decision: None,
+            exception_reason_code: None,
+            exception_reason: None,
             risk_id: None,
             risk_title: None,
             risk_acceptance: None,
@@ -766,6 +818,11 @@ mod tests {
             risk_snapshot_title: None,
             risk_treatment_item_title: None,
             isms_objective_title: None,
+            scope_entry_id: None,
+            scope_entry_name: None,
+            previous_in_scope_from: None,
+            in_scope_from: None,
+            scope_first_day_reason: None,
         }
     }
 
@@ -982,5 +1039,57 @@ mod tests {
         assert_eq!(row3[5], "Retention scheduler");
         assert_eq!(row3[6], SYSTEM_RETENTION_ACTOR);
         assert_eq!(row3[7], "Retention scheduler");
+    }
+
+    #[test]
+    fn primary_record_and_summary_cover_scope_entry_first_day_corrected() {
+        let filters = ParsedActivityFilters::parse(RawActivityFilterParams::default()).unwrap();
+        let mut corrected = sample_event(
+            "21",
+            "scope_entry_first_day_corrected",
+            "owner",
+            "Priya Shah",
+        );
+        corrected.scope_entry_id = Some("42".to_owned());
+        corrected.scope_entry_name = Some("Payments API".to_owned());
+        corrected.previous_in_scope_from = chrono::NaiveDate::from_ymd_opt(2026, 6, 1);
+        corrected.in_scope_from = chrono::NaiveDate::from_ymd_opt(2025, 1, 1);
+        corrected.scope_first_day_reason =
+            Some("Recorded after FY25 audit period started.".to_owned());
+
+        assert_eq!(
+            primary_record(&corrected),
+            ("scope_entry", "42".to_owned(), "Payments API".to_owned())
+        );
+        assert_eq!(
+            event_summary(&corrected),
+            "In scope from 2026-06-01, now 2025-01-01; Reason: Recorded after FY25 audit period started."
+        );
+
+        let rendered = render_export_with_limit(
+            "ws-1",
+            ActivityExportFormat::Csv,
+            &filters,
+            &[corrected],
+            64 * 1024,
+        )
+        .unwrap();
+        let csv = String::from_utf8(rendered.bytes).unwrap();
+        let lines: Vec<&str> = csv.lines().collect();
+        assert_eq!(lines.len(), 2, "{csv}");
+        assert!(
+            lines[1].contains("Scope entry first day corrected"),
+            "{csv}"
+        );
+        assert!(
+            lines[1].contains(",scope_entry,42,Payments API,,,"),
+            "{csv}"
+        );
+        assert!(
+            lines[1].contains(
+                "\"In scope from 2026-06-01, now 2025-01-01; Reason: Recorded after FY25 audit period started.\""
+            ),
+            "{csv}"
+        );
     }
 }

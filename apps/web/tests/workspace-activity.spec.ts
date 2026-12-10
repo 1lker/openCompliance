@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { oktaRosterDecisionLabels, type OktaRosterDecisionRecord } from "../src/activity/transport";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
@@ -585,6 +586,19 @@ test("aborts a held page on actor change and clears history on a mismatched resp
     access, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, repositoryCount: 0,
     latestCheckedAt: null, recentChecks: [],
   } }));
+  await page.route("**/api/my-work", (route) => route.fulfill({ json: {
+    access,
+    asOf: "2026-12-03T09:15:00Z",
+    dueSoonDays: 7,
+    asked: [],
+    groups: {
+      overdue: { total: 0, items: [], nextCursor: null },
+      dueSoon: { total: 0, items: [], nextCursor: null },
+      upcoming: { total: 0, items: [], nextCursor: null },
+      waiting: { total: 0, items: [], nextCursor: null },
+      noDate: { total: 0, items: [], nextCursor: null },
+    },
+  } }));
   await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404 }));
   await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
   await page.route(activityPath, async (route) => {
@@ -684,14 +698,14 @@ test("aborts a held page on actor change and clears history on a mismatched resp
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`before=${deepLinkBefore}`));
-  await (await workspaceNavigation(page)).getByRole("link", { name: "Overview", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Overview", level: 1, exact: true })).toBeVisible();
-  const otherOverview = page.waitForResponse("**/api/overview");
+  await (await workspaceNavigation(page)).getByRole("link", { name: "My work", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "My work", level: 1, exact: true })).toBeVisible();
+  const otherWork = page.waitForResponse("**/api/my-work");
   nextStartsEmpty = false;
   access = other;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await otherOverview;
-  await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
+  await otherWork;
+  await expect(page.getByRole("heading", { name: "My work", level: 1, exact: true })).toBeVisible();
   const otherDeepLinkHref = `/activity?before=${deepLinkBefore}&peek=3`;
   await page.getByRole("main").evaluate((main, href) => {
     const link = document.createElement("a");
@@ -733,12 +747,12 @@ test("opens Activity through workspace navigation and ignores an older page afte
   await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
   const held = deferred();
   const settled = deferred();
-  let activityReads = 0;
+  let olderReads = 0;
   await page.route(activityPath, async (route) => {
-    activityReads += 1;
     if (!new URL(route.request().url()).searchParams.has("before")) {
       return route.fulfill({ json: { access: operator, events: [first], nextBefore: first.id } });
     }
+    olderReads += 1;
     try {
       await held.promise;
       await route.fulfill({ status: 401, json: { error: "sign_in_required" } });
@@ -751,13 +765,15 @@ test("opens Activity through workspace navigation and ignores an older page afte
 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
-  expect(activityReads).toBe(0);
+  await expect(page.getByRole("region", { name: "Recent activity", exact: true })).toBeVisible();
+  expect(olderReads).toBe(0);
   await (await workspaceNavigation(page)).getByRole("link", { name: "Activity", exact: true }).click();
   await expect(page).toHaveURL("/activity");
   await expect(activityTable(page)).toContainText("Access revoked");
   const olderRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.has("before"));
   await nextActivityPage(page).click();
   await olderRequest;
+  await expect.poll(() => olderReads).toBe(1);
   try {
     await (await workspaceNavigation(page)).getByRole("link", { name: "Home", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
@@ -1468,4 +1484,576 @@ test("rejects invalid targets on policy distribution and audit policy activity e
     await expect(rows).toHaveCount(1);
     await expect(table).not.toContainText("invalid-policy-event-member");
   }
+});
+
+test("a scope first-day correction names the entry, both dates, the reason, and links to the entry", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  const corrected = {
+    ...first,
+    id: "9007199254741020",
+    kind: "scope_entry_first_day_corrected",
+    memberId: operator.memberId,
+    member: person(operator.memberId, "Priya Shah"),
+    actor: null,
+    previousMember: null,
+    scopeEntryId: "22",
+    scopeEntryName: "Payments API",
+    previousInScopeFrom: "2026-12-01",
+    inScopeFrom: "2025-01-01",
+    scopeFirstDayReason: "Recorded after FY25 audit period started.",
+  };
+  await page.route(activityPath, (route) => route.fulfill({
+    json: { access: operator, events: [corrected], nextBefore: null },
+  }));
+  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, entries: [{ id: "22", name: "Payments API" }], nextBefore: null },
+  }));
+
+  await page.goto("/activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(1);
+  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
+  await expect(rows.getByText("scope_entry_first_day_corrected", { exact: true })).toHaveCount(0);
+  await expect(rows.getByText("Scope entry first day corrected")).toBeVisible();
+  await expect(rows.getByText("Priya Shah")).toBeVisible();
+  await expect(rows.getByRole("link", { name: "Payments API", exact: true })).toHaveAttribute(
+    "href",
+    "/program-scope?entry=22",
+  );
+  await expect(rows.locator('time[datetime="2026-12-01"]')).toHaveCount(1);
+  await expect(rows.locator('time[datetime="2025-01-01"]')).toHaveCount(1);
+  await expect(rows).toContainText("Recorded after FY25 audit period started.");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+  // Open the event peek and check both the deep link and the record filter action.
+  await rows.getByRole("link", { name: "Scope entry first day corrected" }).click();
+  const peek = page.getByRole("dialog", { name: "Scope entry first day corrected" });
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("link", { name: "Open scope entry", exact: true })).toHaveAttribute(
+    "href",
+    "/program-scope?entry=22",
+  );
+  await peek.getByRole("button", { name: "Filter by this scope entry", exact: true }).click();
+  await expect(page).toHaveURL(/recordType=scope_entry/);
+  await expect(page).toHaveURL(/recordId=22/);
+});
+
+test("shows a check exception's reason code beside its free text in Activity rows and peek", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  const checkBase = {
+    ...first,
+    checkId: "check-exception-reason-1",
+    checkTitle: "Production change approval",
+    memberId: proposer.id,
+    member: proposer,
+    actor: null,
+    previousMember: null,
+    reviewer: null,
+  };
+  const decisionDetail = { proposedBy: proposer, decidedAs: "operator", singleOperator: false };
+  const events = [
+    {
+      ...checkBase,
+      id: "9007199254741024",
+      kind: "check_exception_approved",
+      memberId: approver.id,
+      member: approver,
+      auditItemId: "42",
+      exceptionDecision: decisionDetail,
+      exceptionReasonCode: "PROPORTIONALITY_COST_VS_IMPACT",
+      exceptionReason: "Compensating weekly review documented.",
+    },
+    {
+      ...checkBase,
+      id: "9007199254741023",
+      kind: "check_exception_rejected",
+      memberId: approver.id,
+      member: approver,
+      auditItemId: "41",
+      exceptionDecision: decisionDetail,
+      exceptionReasonCode: "SHARED_CLOUD_PLATFORM_LIMITATION",
+      exceptionReason: "Confirm compensating control before renewal.",
+    },
+    {
+      ...checkBase,
+      id: "9007199254741022",
+      kind: "check_exception_proposed",
+      exceptionReasonCode: "PROPORTIONALITY_COST_VS_IMPACT",
+      exceptionReason: "Hardware rollout costs outweigh single-account impact.",
+    },
+    {
+      ...checkBase,
+      id: "9007199254741021",
+      kind: "check_exception_proposed",
+      checkId: "check-exception-reason-legacy",
+      checkTitle: "Legacy branch check",
+      exceptionReasonCode: null,
+      exceptionReason: "Legacy proposal written before reason codes.",
+    },
+  ];
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(4);
+
+  const approvedRow = rows.filter({ hasText: "Check exception approved" });
+  await expect(approvedRow).toContainText(riskAcceptanceReasons.PROPORTIONALITY_COST_VS_IMPACT.label);
+  await expect(approvedRow).toContainText("Compensating weekly review documented.");
+
+  const rejectedRow = rows.filter({ hasText: "Check exception rejected" });
+  await expect(rejectedRow).toContainText(riskAcceptanceReasons.SHARED_CLOUD_PLATFORM_LIMITATION.label);
+  await expect(rejectedRow).toContainText("Confirm compensating control before renewal.");
+
+  const proposedRow = rows.filter({ hasText: "Check exception proposed" }).filter({ hasText: "Production change approval" });
+  await expect(proposedRow).toContainText(riskAcceptanceReasons.PROPORTIONALITY_COST_VS_IMPACT.label);
+  await expect(proposedRow).toContainText("Hardware rollout costs outweigh single-account impact.");
+
+  const legacyRow = rows.filter({ hasText: "Legacy branch check" });
+  await expect(legacyRow).toContainText("Legacy proposal written before reason codes.");
+  await expect(activityAlert(page)).toHaveCount(0);
+
+  // Event peek also displays the reason code beside the free text for proposed and decided events.
+  await proposedRow.getByRole("link", { name: "Check exception proposed", exact: true }).click();
+  const proposedPeek = page.getByRole("dialog", { name: "Check exception proposed" });
+  await expect(proposedPeek).toBeVisible();
+  await expect(proposedPeek).toContainText(riskAcceptanceReasons.PROPORTIONALITY_COST_VS_IMPACT.label);
+  await expect(proposedPeek).toContainText("Hardware rollout costs outweigh single-account impact.");
+  await page.keyboard.press("Escape");
+  await expect(proposedPeek).toHaveCount(0);
+
+  await approvedRow.getByRole("link", { name: "Check exception approved", exact: true }).click();
+  const approvedPeek = page.getByRole("dialog", { name: "Check exception approved" });
+  await expect(approvedPeek).toBeVisible();
+  await expect(approvedPeek).toContainText(riskAcceptanceReasons.PROPORTIONALITY_COST_VS_IMPACT.label);
+  await expect(approvedPeek).toContainText("Compensating weekly review documented.");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("rejects check exception activity events with an unknown or misplaced reason code", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const base = {
+    ...first,
+    id: "9007199254740994",
+    kind: "check_exception_proposed",
+    memberId: "invalid-exception-reason-member",
+    checkId: "check-invalid-reason",
+  };
+  const invalidEvents: readonly Record<string, unknown>[] = [
+    { exceptionReasonCode: "NOT_A_REASON" },
+    { exceptionReason: "   " },
+    { kind: "signed_in", checkId: null, exceptionReasonCode: "RESIDUAL_RISK_WITHIN_APPETITE" },
+    { kind: "signed_in", checkId: null, exceptionReason: "Unexpected reason on sign-in" },
+  ];
+  let target: Record<string, unknown> = invalidEvents[0]!;
+  await page.route(activityPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    return route.fulfill({
+      json: before === first.id
+        ? { access: operator, events: [{ ...base, ...target }], nextBefore: null }
+        : { access: operator, events: [first], nextBefore: first.id },
+    });
+  });
+
+  await page.goto("/activity");
+  const table = activityTable(page);
+  const rows = activityRows(page);
+  await expect(table).toContainText("Access revoked");
+  for (const [index, invalidEvent] of invalidEvents.entries()) {
+    target = invalidEvent;
+    const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
+    await (index === 0 ? nextActivityPage(page) : page.getByRole("button", { name: "Retry", exact: true })).click();
+    expect((await response).status()).toBe(200);
+    await expect(activityAlert(page), JSON.stringify(invalidEvent)).toBeVisible();
+    await expect(rows).toHaveCount(1);
+    await expect(table).not.toContainText("invalid-exception-reason-member");
+  }
+});
+
+/** The row or peek reads its own roster decision and none of the other two. */
+async function expectOktaDecision(scope: Locator, decision: OktaRosterDecisionRecord) {
+  await expect(scope).toContainText(oktaRosterDecisionLabels[decision]);
+  for (const [other, label] of Object.entries(oktaRosterDecisionLabels)) {
+    if (other !== decision) await expect(scope).not.toContainText(label);
+  }
+}
+
+test("shows account, decision, reason and expiry on Okta roster events after change and removal", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  const priya = person("fixture-operator", "Priya Shah");
+  const omar = person("other-operator", "Omar Patel");
+  const oktaBase = {
+    ...first,
+    kind: "okta_roster_changed",
+    memberId: priya.id,
+    member: priya,
+    actor: null,
+    previousMember: null,
+    reviewer: null,
+  };
+  const events = [
+    {
+      ...oktaBase,
+      id: "9007199254741033",
+      memberId: omar.id,
+      member: omar,
+      auditItemId: "73",
+      oktaAdministrator: "lena.novak@northwind.example",
+      oktaRosterDecision: "removed",
+      oktaRosterReason: "Support handover finished",
+    },
+    {
+      ...oktaBase,
+      id: "9007199254741032",
+      memberId: omar.id,
+      member: omar,
+      auditItemId: "72",
+      oktaAdministrator: "lena.novak@northwind.example",
+      oktaRosterDecision: "excluded",
+      oktaRosterReason: "Extended while onboarding finishes",
+      oktaRosterExpiresOn: "2999-03-15",
+    },
+    {
+      ...oktaBase,
+      id: "9007199254741031",
+      auditItemId: "71",
+      oktaAdministrator: "lena.novak@northwind.example",
+      oktaRosterDecision: "excluded",
+      oktaRosterReason: "Covers support until the new hire starts",
+      oktaRosterExpiresOn: "2999-01-31",
+    },
+    {
+      ...oktaBase,
+      id: "9007199254741030",
+      auditItemId: "70",
+      oktaAdministrator: "priya.shah@northwind.example",
+      oktaRosterDecision: "expected",
+    },
+  ];
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(4);
+
+  // Newest first: removed, changed exclusion, initial exclusion, expected.
+  await expectOktaDecision(rows.nth(0), "removed");
+  await expect(rows.nth(0)).toContainText("lena.novak@northwind.example");
+  await expect(rows.nth(0)).toContainText("Omar Patel");
+  await expect(rows.nth(0)).toContainText("Support handover finished");
+  await expect(rows.nth(0)).not.toContainText("Audit item");
+
+  await expectOktaDecision(rows.nth(1), "excluded");
+  await expect(rows.nth(1)).toContainText("lena.novak@northwind.example");
+  await expect(rows.nth(1)).toContainText("Omar Patel");
+  await expect(rows.nth(1)).toContainText("Extended while onboarding finishes");
+  await expect(rows.nth(1)).toContainText("15 Mar 2999");
+  await expect(rows.nth(1)).not.toContainText("2999-03-15");
+  await expect(rows.nth(1)).not.toContainText("Audit item");
+
+  await expectOktaDecision(rows.nth(2), "excluded");
+  await expect(rows.nth(2)).toContainText("lena.novak@northwind.example");
+  await expect(rows.nth(2)).toContainText("Priya Shah");
+  await expect(rows.nth(2)).toContainText("Covers support until the new hire starts");
+  await expect(rows.nth(2)).toContainText("31 Jan 2999");
+  await expect(rows.nth(2)).not.toContainText("2999-01-31");
+  await expect(rows.nth(2)).not.toContainText("Audit item");
+
+  await expectOktaDecision(rows.nth(3), "expected");
+  await expect(rows.nth(3)).toContainText("priya.shah@northwind.example");
+  await expect(rows.nth(3)).not.toContainText("Audit item");
+  await expect(activityAlert(page)).toHaveCount(0);
+
+  // Opening an earlier replaced exclusion in Activity peek shows its own reason and formatted expiry.
+  await rows.nth(2).getByRole("link", { name: "Okta roster decision recorded", exact: true }).click();
+  const initialPeek = page.getByRole("dialog", { name: "Okta roster decision recorded" });
+  await expect(initialPeek).toBeVisible();
+  await expectOktaDecision(initialPeek, "excluded");
+  await expect(initialPeek).toContainText("lena.novak@northwind.example");
+  await expect(initialPeek).toContainText("Covers support until the new hire starts");
+  await expect(initialPeek).toContainText("31 Jan 2999");
+  await expect(initialPeek).not.toContainText("2999-01-31");
+  await expect(initialPeek).not.toContainText("Audit item");
+  await page.keyboard.press("Escape");
+  await expect(initialPeek).toHaveCount(0);
+
+  // Opening the removal event in Activity peek shows the account and removal reason.
+  await rows.nth(0).getByRole("link", { name: "Okta roster decision recorded", exact: true }).click();
+  const removedPeek = page.getByRole("dialog", { name: "Okta roster decision recorded" });
+  await expect(removedPeek).toBeVisible();
+  await expectOktaDecision(removedPeek, "removed");
+  await expect(removedPeek).toContainText("lena.novak@northwind.example");
+  await expect(removedPeek).toContainText("Support handover finished");
+  await expect(removedPeek).not.toContainText("Audit item");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("rejects Okta roster activity events with invalid decision, expiry or misplaced fields", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const base = {
+    ...first,
+    id: "9007199254740994",
+    kind: "okta_roster_changed",
+    memberId: "invalid-okta-roster-member",
+    auditItemId: "71",
+  };
+  const invalidEvents: readonly Record<string, unknown>[] = [
+    { oktaAdministrator: "lena.novak@northwind.example", oktaRosterDecision: "unknown" },
+    { oktaAdministrator: "lena.novak@northwind.example", oktaRosterDecision: "excluded", oktaRosterExpiresOn: "not-a-date" },
+    { oktaAdministrator: "lena.novak@northwind.example", oktaRosterDecision: "excluded", oktaRosterReason: "   " },
+    { oktaAdministrator: "lena.novak@northwind.example", oktaRosterDecision: "removed", oktaRosterExpiresOn: "2999-01-31" },
+    { kind: "signed_in", auditItemId: null, oktaAdministrator: "lena.novak@northwind.example" },
+  ];
+  let target: Record<string, unknown> = invalidEvents[0]!;
+  await page.route(activityPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    return route.fulfill({
+      json: before === first.id
+        ? { access: operator, events: [{ ...base, ...target }], nextBefore: null }
+        : { access: operator, events: [first], nextBefore: first.id },
+    });
+  });
+
+  await page.goto("/activity");
+  const table = activityTable(page);
+  const rows = activityRows(page);
+  await expect(table).toContainText("Access revoked");
+  for (const [index, invalidEvent] of invalidEvents.entries()) {
+    target = invalidEvent;
+    const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
+    await (index === 0 ? nextActivityPage(page) : page.getByRole("button", { name: "Retry", exact: true })).click();
+    expect((await response).status()).toBe(200);
+    await expect(activityAlert(page), JSON.stringify(invalidEvent)).toBeVisible();
+    await expect(rows).toHaveCount(1);
+    await expect(table).not.toContainText("invalid-okta-roster-member");
+  }
+});
+
+test("names events from all six registers without raw IDs or dead links, and hides duplicate Audit item on gone incident reads", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  const base = {
+    ...first,
+    memberId: operator.memberId,
+    member: person(operator.memberId, "Priya Shah"),
+    actor: null,
+    previousMember: null,
+    reviewer: null,
+  };
+  const events = [
+    { ...base, id: "512", kind: "processing_activity_created", auditItemId: "11" },
+    {
+      ...base,
+      id: "511",
+      kind: "processing_activity_revised",
+      auditItemId: "999",
+      retentionDueAt: "2027-12-03T09:10:00Z",
+    },
+    { ...base, id: "510", kind: "processing_register_exported", auditItemId: "7" },
+    { ...base, id: "509", kind: "dsr_created", auditItemId: "22", dsrRef: "DSR-2026-041" },
+    {
+      ...base,
+      id: "508",
+      kind: "vulnerability_created",
+      vulnerabilityId: "33",
+      vulnerabilityTitle: "Upgrade OpenSSL on billing gateway",
+    },
+    { ...base, id: "507", kind: "change_record_implemented" },
+    { ...base, id: "506", kind: "incident_created", incidentId: "55", incidentTitle: "Export leak" },
+    {
+      ...base,
+      id: "505",
+      kind: "audit_incident_read",
+      incidentId: "55",
+      incidentTitle: "Export leak",
+      auditEngagementId: "eng-1",
+      auditEngagementTitle: "2026 SOC 2",
+      auditItemId: "55",
+    },
+    {
+      ...base,
+      id: "504",
+      kind: "audit_incident_read",
+      incidentId: "55",
+      incidentTitle: null,
+      auditEngagementId: "eng-1",
+      auditEngagementTitle: "2026 SOC 2",
+      auditItemId: "55",
+    },
+    {
+      ...base,
+      id: "503",
+      kind: "internal_audit_created",
+      auditItemId: "61",
+      internalAuditTitle: "Q4 internal ISMS audit",
+    },
+    {
+      ...base,
+      id: "502",
+      kind: "management_review_completed",
+      auditItemId: "62",
+      managementReviewTitle: "Q4 management review",
+    },
+    {
+      ...base,
+      id: "501",
+      kind: "nonconformity_created",
+      auditItemId: "63",
+      nonconformityTitle: "Missing MFA on staging bastion",
+    },
+    {
+      ...base,
+      id: "500",
+      kind: "audit_processing_export_read",
+      auditEngagementId: "eng-gone",
+      auditEngagementTitle: null,
+      auditItemId: "7",
+    },
+  ];
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/activity?reads=include");
+
+  const table = activityTable(page);
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(events.length);
+
+  // Every event renders a plain label and never exposes raw slugs, generic Audit item, or raw numeric IDs.
+  await expect(table.getByText("Recorded activity")).toHaveCount(0);
+  await expect(table.getByText(/\bAudit item\b/)).toHaveCount(0);
+  for (const event of events) {
+    await expect(table.getByText(event.kind, { exact: true })).toHaveCount(0);
+  }
+  for (const rawIdText of [
+    "Processing activity 11",
+    "Processing activity 999",
+    "Processing register export 7",
+    "Audit item 11",
+    "Audit item 999",
+    "Audit item 7",
+  ]) {
+    await expect(table).not.toContainText(rawIdText);
+  }
+  await expect(table.locator('a[href="/processing-activities/11"]')).toHaveCount(0);
+  await expect(table.locator('a[href="/processing-activities/999"]')).toHaveCount(0);
+
+  const rowById = (id: string) => rows.filter({ has: page.locator(`a[href*="peek=${id}"]`) });
+
+  // Processing activities and exports link to /processing-activities (including with retentionDueAt set).
+  for (const id of ["512", "511", "510"] as const) {
+    await expect(rowById(id).getByRole("link", { name: "Processing activities", exact: true }))
+      .toHaveAttribute("href", "/processing-activities");
+  }
+  await expect(rowById("511").locator('time[datetime="2027-12-03T09:10:00Z"]')).toBeVisible();
+
+  // Change records link to /changes, and live named records link to their exact routes.
+  await expect(rowById("507").getByRole("link", { name: "Change records", exact: true }))
+    .toHaveAttribute("href", "/changes");
+  await expect(rowById("509").locator('a[href="/data-subject-requests?request=22"]')).toBeVisible();
+  await expect(rowById("508").locator('a[href="/vulnerabilities/33"]')).toBeVisible();
+  await expect(rowById("506").locator('a[href="/incidents/55"]')).toBeVisible();
+  await expect(rowById("505").locator('a[href="/incidents/55"]')).toBeVisible();
+  await expect(rowById("505").locator('a[href="/audit-engagements?engagement=eng-1"]')).toBeVisible();
+  await expect(rowById("505")).not.toContainText("Audit item");
+  await expect(rowById("503").locator('a[href="/internal-audits?section=audits&audit=61"]')).toBeVisible();
+  await expect(rowById("502").locator('a[href="/internal-audits?section=reviews&review=62"]')).toBeVisible();
+  await expect(rowById("501").locator('a[href="/internal-audits?section=corrective-actions&nonconformity=63"]'))
+    .toBeVisible();
+
+  // Gone-incident audit_incident_read renders unlinked Incident ID + No longer exists, zero Audit item, zero dead link.
+  const goneIncidentRow = rowById("504");
+  await expect(goneIncidentRow).toContainText("Audit engagement: 2026 SOC 2");
+  await expect(goneIncidentRow.locator('a[href="/audit-engagements?engagement=eng-1"]')).toBeVisible();
+  await expect(goneIncidentRow).toContainText("Incident");
+  await expect(goneIncidentRow).toContainText("55");
+  await expect(goneIncidentRow).toContainText("No longer exists");
+  await expect(goneIncidentRow.getByRole("button", { name: "Copy incident", exact: true })).toBeVisible();
+  await expect(goneIncidentRow.locator('a[href="/incidents/55"]')).toHaveCount(0);
+  await expect(goneIncidentRow).not.toContainText("Audit item");
+
+  // audit_processing_export_read with a deleted engagement renders unlinked Audit engagement + No longer exists,
+  // zero Audit item, zero duplicate Processing activities fallback, and no Open footer link in Peek.
+  const goneExportRow = rowById("500");
+  await expect(goneExportRow).toContainText("Audit engagement");
+  await expect(goneExportRow).toContainText("eng-gone");
+  await expect(goneExportRow).toContainText("No longer exists");
+  await expect(goneExportRow.getByRole("button", { name: "Copy audit engagement", exact: true })).toBeVisible();
+  await expect(goneExportRow.locator('a[href="/audit-engagements?engagement=eng-gone"]')).toHaveCount(0);
+  await expect(goneExportRow.getByRole("link", { name: "Processing activities" })).toHaveCount(0);
+  await expect(goneExportRow).not.toContainText("Audit item");
+  await expect(goneExportRow).not.toContainText("Processing register export 7");
+
+  // Peek on processing_activity_created opens /processing-activities with zero raw ID or unverified record link.
+  await table.locator('a[href*="peek=512"]').click();
+  const createdPeek = page.getByRole("dialog", { name: "Processing activity created" });
+  await expect(createdPeek).toBeVisible();
+  await expect(createdPeek.getByRole("link", { name: "Processing activities", exact: true }))
+    .toHaveAttribute("href", "/processing-activities");
+  await expect(createdPeek.getByRole("link", { name: "Open processing activities", exact: true }))
+    .toHaveAttribute("href", "/processing-activities");
+  await expect(createdPeek.locator('a[href="/processing-activities/11"]')).toHaveCount(0);
+  await expect(createdPeek).not.toContainText("Processing activity 11");
+  await expect(createdPeek).not.toContainText("Audit item");
+  await page.keyboard.press("Escape");
+  await expect(createdPeek).toHaveCount(0);
+
+  // Peek on processing_activity_revised (missing/unverified ID 999 + retentionDueAt) opens /processing-activities only.
+  await table.locator('a[href*="peek=511"]').click();
+  const revisedPeek = page.getByRole("dialog", { name: "Processing activity revised" });
+  await expect(revisedPeek).toBeVisible();
+  await expect(revisedPeek.getByRole("link", { name: "Processing activities", exact: true }))
+    .toHaveAttribute("href", "/processing-activities");
+  await expect(revisedPeek.getByRole("link", { name: "Open processing activities", exact: true }))
+    .toHaveAttribute("href", "/processing-activities");
+  await expect(revisedPeek.locator('a[href="/processing-activities/999"]')).toHaveCount(0);
+  await expect(revisedPeek).not.toContainText("Processing activity 999");
+  await expect(revisedPeek).not.toContainText("Audit item");
+  await page.keyboard.press("Escape");
+  await expect(revisedPeek).toHaveCount(0);
+
+  // Peek on change_record_implemented opens /changes.
+  await table.locator('a[href*="peek=507"]').click();
+  const changePeek = page.getByRole("dialog", { name: "Change record implemented" });
+  await expect(changePeek).toBeVisible();
+  await expect(changePeek.getByRole("link", { name: "Change records", exact: true }))
+    .toHaveAttribute("href", "/changes");
+  await expect(changePeek.getByRole("link", { name: "Open change records", exact: true }))
+    .toHaveAttribute("href", "/changes");
+  await page.keyboard.press("Escape");
+  await expect(changePeek).toHaveCount(0);
+
+  // Peek on gone-incident audit_incident_read renders unlinked gone incident, zero Audit item, and no Open incident link.
+  await table.locator('a[href*="peek=504"]').click();
+  const goneIncidentPeek = page.getByRole("dialog", { name: "Incident viewed" });
+  await expect(goneIncidentPeek).toBeVisible();
+  await expect(goneIncidentPeek).toContainText("Audit engagement: 2026 SOC 2");
+  await expect(goneIncidentPeek).toContainText("Incident");
+  await expect(goneIncidentPeek).toContainText("55");
+  await expect(goneIncidentPeek).toContainText("No longer exists");
+  await expect(goneIncidentPeek).not.toContainText("Audit item");
+  await expect(goneIncidentPeek.locator('a[href="/incidents/55"]')).toHaveCount(0);
+  await expect(goneIncidentPeek.getByRole("link", { name: "Open incident" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(goneIncidentPeek).toHaveCount(0);
+
+  // Peek on audit_processing_export_read for a deleted engagement has no Open footer link and no duplicate fallback.
+  await table.locator('a[href*="peek=500"]').click();
+  const goneExportPeek = page.getByRole("dialog", { name: "Processing register export viewed" });
+  await expect(goneExportPeek).toBeVisible();
+  await expect(goneExportPeek).toContainText("Audit engagement");
+  await expect(goneExportPeek).toContainText("eng-gone");
+  await expect(goneExportPeek).toContainText("No longer exists");
+  await expect(goneExportPeek).not.toContainText("Audit item");
+  await expect(goneExportPeek.getByRole("link", { name: "Processing activities" })).toHaveCount(0);
+  await expect(goneExportPeek.getByRole("link", { name: /^Open / })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(goneExportPeek).toHaveCount(0);
+
+  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]));
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });

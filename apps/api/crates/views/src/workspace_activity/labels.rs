@@ -638,6 +638,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("audit_record_withdrawn", "Shared audit record withdrawn"),
     ("audit_record_access_denied", "Audit record access refused"),
     ("dsr_erasure_executed", "DSR erasure executed"),
+    (
+        "scope_entry_first_day_corrected",
+        "Scope entry first day corrected",
+    ),
 ];
 
 /// Returns true when `kind` is a known `access_events.kind` value.
@@ -652,6 +656,48 @@ pub fn event_label(kind: &str) -> &'static str {
         .find(|(candidate, _)| *candidate == kind)
         .map(|(_, label)| *label)
         .unwrap_or("Recorded activity")
+}
+
+/// Plain-English labels for the four risk acceptance / check exception reason codes, matching
+/// `apps/web/src/risk-register/acceptance.ts`.
+pub const EXCEPTION_REASON_LABELS: &[(&str, &str)] = &[
+    (
+        "RESIDUAL_RISK_WITHIN_APPETITE",
+        "Residual risk within approved organizational risk appetite",
+    ),
+    (
+        "PROPORTIONALITY_COST_VS_IMPACT",
+        "Mitigation cost grossly disproportionate to low impact",
+    ),
+    (
+        "SHARED_CLOUD_PLATFORM_LIMITATION",
+        "Inherent third-party cloud/SaaS platform architecture limit",
+    ),
+    (
+        "INSURED_OR_CONTRACTUALLY_CAPPED",
+        "Residual financial impact partially transferred with documented acceptance of remainder",
+    ),
+];
+
+/// Returns the plain-English label for a check exception or risk acceptance reason code.
+pub fn exception_reason_label(
+    code: crate::control_register::program_risks::acceptances::RiskAcceptanceReason,
+) -> &'static str {
+    use crate::control_register::program_risks::acceptances::RiskAcceptanceReason;
+    match code {
+        RiskAcceptanceReason::ResidualRiskWithinAppetite => {
+            "Residual risk within approved organizational risk appetite"
+        }
+        RiskAcceptanceReason::ProportionalityCostVsImpact => {
+            "Mitigation cost grossly disproportionate to low impact"
+        }
+        RiskAcceptanceReason::SharedCloudPlatformLimitation => {
+            "Inherent third-party cloud/SaaS platform architecture limit"
+        }
+        RiskAcceptanceReason::InsuredOrContractuallyCapped => {
+            "Residual financial impact partially transferred with documented acceptance of remainder"
+        }
+    }
 }
 
 #[cfg(test)]
@@ -682,8 +728,7 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration =
-            include_str!("../../../../migrations/0178_evidence_retention_redaction.sql");
+        let migration = include_str!("../../../../migrations/0182_scope_first_day_corrections.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");

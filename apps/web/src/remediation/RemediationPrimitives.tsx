@@ -1,11 +1,9 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useMemo } from "react";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
-import { ContentStack, DividerRows, InlineRow, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, InlineFacts, InlineRow, TightStack } from "../ui/layout";
 import { Person, type PersonRecord } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -64,27 +62,18 @@ export function RemediationTimeline({
   const historyTruncated = task?.historyTruncated === true;
 
   return (
-    <ContentStack>
+    <ContentStack as="section" aria-labelledby={headingId}>
       <TightStack>
         <InlineRow justify="between">
-          <Heading level={4} id={headingId}>Remediation timeline</Heading>
+          <Text type="label" id={headingId}>Remediation timeline</Text>
           {historyTruncated && (
             <Text type="supporting" color="secondary">Latest 30 entries shown</Text>
           )}
         </InlineRow>
         <Text as="p" color="secondary">
-          Chronological audit history recorded from actual state changes (idempotent no-op retries do not duplicate entries).
+          Recorded state changes, newest first.
         </Text>
       </TightStack>
-
-      {historyTruncated && (
-        <Banner
-          status="info"
-          isDismissable
-          title="Showing the latest 30 remediation history entries"
-          description="Earlier assignment events remain retained in the workspace audit database."
-        />
-      )}
 
       <DividerRows as="ol" kind="log" aria-labelledby={headingId}>
         {entries.map((entry) => {
@@ -101,21 +90,27 @@ export function RemediationTimeline({
                 {isVerified && <RemediationStatusText status="verified" />}
               </InlineRow>
 
-              <Text type="supporting" color="secondary" hasTabularNumbers>
-                <CheckTimestamp value={entry.occurredAt} />
-                {isFailure && failureRun && (
-                  <>
-                    {" · "}Window <CheckTimestamp value={failureRun.windowFrom} /> to{" "}
-                    <CheckTimestamp value={failureRun.windowUntil} />
-                  </>
-                )}
-                {isVerified && entry.proofCheckId && (
-                  <>
-                    {" · "}<Link href={evidenceHref(entry.proofCheckId)} type="inherit" hasUnderline>Later passing check</Link>
-                    {entry.proofObservedAt && <> · observed <CheckTimestamp value={entry.proofObservedAt} /></>}
-                  </>
-                )}
-              </Text>
+              <InlineFacts
+                items={[
+                  <CheckTimestamp key="at" value={entry.occurredAt} />,
+                  isFailure && failureRun && (
+                    <>
+                      Window <CheckTimestamp value={failureRun.windowFrom} /> to{" "}
+                      <CheckTimestamp value={failureRun.windowUntil} />
+                    </>
+                  ),
+                  isVerified && entry.proofCheckId && (
+                    <Link key="proof" href={evidenceHref(entry.proofCheckId)} type="inherit" hasUnderline>
+                      Later passing check
+                    </Link>
+                  ),
+                  isVerified && entry.proofCheckId && entry.proofObservedAt && (
+                    <>
+                      observed <CheckTimestamp value={entry.proofObservedAt} />
+                    </>
+                  ),
+                ]}
+              />
 
               {isFailure && entry.detail && (
                 <WrittenText as="p">
@@ -123,11 +118,11 @@ export function RemediationTimeline({
                 </WrittenText>
               )}
 
-              {entry.kind === "assigned" && (
-                <TightStack>
+              {entry.kind === "assigned" && (entry.actor || entry.owner) && (
+                <InlineRow>
                   {entry.actor && people(entry.actor, "Assigned by")}
                   {entry.owner && people(entry.owner, "Owner")}
-                </TightStack>
+                </InlineRow>
               )}
 
               {isVerified && entry.actor && people(entry.actor, "Verified by")}

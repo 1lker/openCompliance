@@ -584,16 +584,6 @@
               }
             }
           },
-          "422": {
-            "description": "The selected statement exceeds 250 entries",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
           "500": {
             "description": "Engagement could not be recorded, or selected evidence could not be read",
             "content": {
@@ -1052,7 +1042,7 @@
             }
           },
           "422": {
-            "description": "The selected statement exceeds 250 entries or the engagement exceeds 50 selections",
+            "description": "The engagement exceeds 50 selections",
             "content": {
               "application/json": {
                 "schema": {
@@ -1246,16 +1236,6 @@
           },
           "404": {
             "description": "Engagement or selected statement unavailable in this scope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The selected statement exceeds 250 entries",
             "content": {
               "application/json": {
                 "schema": {
@@ -6582,7 +6562,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:assigned_work | reviewer | tester"
+        "x-required-capability": "contribution:assigned_work | approval:workspace | reviewer | tester"
       }
     },
     "/api/checks/{id}": {
@@ -6652,7 +6632,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:assigned_work | reviewer | tester"
+        "x-required-capability": "contribution:assigned_work | approval:workspace | reviewer | tester"
       }
     },
     "/api/checks/{id}/bundle": {
@@ -7261,7 +7241,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:assigned_work | reviewer"
+        "x-required-capability": "contribution:assigned_work | approval:workspace | reviewer"
       },
       "post": {
         "tags": [
@@ -7462,7 +7442,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:assigned_work | reviewer"
+        "x-required-capability": "contribution:assigned_work | approval:workspace | reviewer"
       }
     },
     "/api/checks/{id}/exceptions/{exception_id}/covered-runs": {
@@ -7562,7 +7542,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:assigned_work | reviewer"
+        "x-required-capability": "contribution:assigned_work | approval:workspace | reviewer"
       }
     },
     "/api/checks/{id}/exceptions/{exception_id}/decision": {
@@ -7956,7 +7936,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:assigned_work | reviewer"
+        "x-required-capability": "contribution:assigned_work | approval:workspace | reviewer"
       }
     },
     "/api/checks/{id}/review/disposition": {
@@ -8493,7 +8473,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:assigned_work | reviewer"
+        "x-required-capability": "contribution:assigned_work | approval:workspace | reviewer"
       }
     },
     "/api/checks/{id}/review/revisions/{digest}/control-links": {
@@ -24793,7 +24773,7 @@
         },
         "responses": {
           "200": {
-            "description": "Review interval saved; the schedule after it",
+            "description": "Review interval saved (recording a new revision when changed); the schedule after it",
             "content": {
               "application/json": {
                 "schema": {
@@ -24834,6 +24814,16 @@
           },
           "404": {
             "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Control reached the revision limit",
             "content": {
               "application/json": {
                 "schema": {
@@ -26287,7 +26277,7 @@
             }
           },
           "400": {
-            "description": "Invalid request fields",
+            "description": "Invalid request fields, or ownerMemberId is not admitted to own remediation tasks when adding affected systems to an accepted request (invalid_remediation_owner)",
             "content": {
               "application/json": {
                 "schema": {
@@ -26327,7 +26317,7 @@
             }
           },
           "409": {
-            "description": "Closed data subject requests cannot be edited",
+            "description": "Request already closed, or accepted request drops all erasure/rectification/restriction right types (dsr_not_actionable) or removes an affected system with a linked remediation task (dsr_system_has_task)",
             "content": {
               "application/json": {
                 "schema": {
@@ -26338,6 +26328,108 @@
           },
           "500": {
             "description": "Data subject request could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
+    "/api/data-subject-requests/{id}/accept": {
+      "post": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "acceptDataSubjectRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Data subject request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptDataSubjectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Erasure, rectification, or restriction request accepted and one remediation task opened per affected system (or idempotent replay for the same requestId)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequestDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, duplicate system assignment, or assignee not admitted to own remediation tasks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data subject request or assigned affected system not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request already accepted or closed, not erasure/rectification/restriction, clock paused, identity not verified, no affected systems linked, or requestId reused with different assignments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Data subject request could not be accepted",
             "content": {
               "application/json": {
                 "schema": {
@@ -27388,7 +27480,7 @@
             }
           },
           "409": {
-            "description": "Request already closed or clock still paused",
+            "description": "Request already closed, clock still paused, or linked system remediation tasks are still open",
             "content": {
               "application/json": {
                 "schema": {
@@ -27513,6 +27605,117 @@
         "x-required-capability": "privacy:workspace"
       }
     },
+    "/api/data-subject-requests/{id}/systems/{scopeEntryId}/owner": {
+      "post": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "reassignDataSubjectRequestSystemTaskOwner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Data subject request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scopeEntryId",
+            "in": "path",
+            "description": "Affected Program scope entry ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReassignDsrSystemTaskOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Linked system remediation task assignee updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequestDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or assignee not admitted to own remediation tasks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data subject request or linked system remediation task not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request or task already closed, or task has a recorded fix waiting for verification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "System task assignee could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
     "/api/data-subject-requests/{id}/workflow": {
       "post": {
         "tags": [
@@ -27592,7 +27795,7 @@
             }
           },
           "409": {
-            "description": "Request already closed",
+            "description": "Request already closed, or executionStatus cannot be changed manually for an affected system controlled by a linked remediation task (dsr_task_controls_system_status)",
             "content": {
               "application/json": {
                 "schema": {
@@ -38481,7 +38684,7 @@
         "operationId": "getWorkspaceOverview",
         "responses": {
           "200": {
-            "description": "Totals for all authorized checks and up to five recent check summaries",
+            "description": "Totals for all authorized checks, up to five recent check summaries, and the nearest open audit engagement milestone",
             "content": {
               "application/json": {
                 "schema": {
@@ -40693,7 +40896,7 @@
             }
           },
           "400": {
-            "description": "Invalid statement, entry limits or repeated control",
+            "description": "Invalid statement, missing entries or repeated control",
             "content": {
               "application/json": {
                 "schema": {
@@ -40944,7 +41147,7 @@
             }
           },
           "422": {
-            "description": "Statement exceeds 250 entries or 8 MiB of serialized JSON",
+            "description": "Statement exceeds 8 MiB of serialized JSON",
             "content": {
               "application/json": {
                 "schema": {
@@ -41046,7 +41249,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       },
       "post": {
         "tags": [
@@ -41442,7 +41645,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       }
     },
     "/api/program/policies/{id}/comparison": {
@@ -41542,7 +41745,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       }
     },
     "/api/program/policies/{id}/controls": {
@@ -41633,7 +41836,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       },
       "post": {
         "tags": [
@@ -41945,7 +42148,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       }
     },
     "/api/program/policies/{id}/distribution/rounds": {
@@ -42189,7 +42392,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       }
     },
     "/api/program/policies/{id}/distribution/rounds/{round_id}/export": {
@@ -42293,7 +42496,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       }
     },
     "/api/program/policies/{id}/distribution/rounds/{round_id}/recipients": {
@@ -43154,7 +43357,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       },
       "post": {
         "tags": [
@@ -43364,7 +43567,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       },
       "post": {
         "tags": [
@@ -43584,7 +43787,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       }
     },
     "/api/program/policies/{id}/revisions/{revision}/publish": {
@@ -43956,7 +44159,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       }
     },
     "/api/program/policies/{id}/revisions/{revision}/roster/export": {
@@ -44090,7 +44293,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       }
     },
     "/api/program/policies/{id}/revisions/{revision}/submit": {
@@ -44333,7 +44536,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       }
     },
     "/api/program/policy-audience/exclusions": {
@@ -45412,7 +45615,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 retained risks in the active operator workspace, newest first",
+            "description": "Up to 30 retained risks readable by the active member, newest first (all workspace risks with program management; owned risks and risks with acceptance proposals with approval; owned risks for other internal members)",
             "content": {
               "application/json": {
                 "schema": {
@@ -45442,7 +45645,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "Role not allowed; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -45472,7 +45675,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "any_internal_member"
       },
       "post": {
         "tags": [
@@ -46093,6 +46296,88 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/risks/{id}": {
+      "get": {
+        "tags": [
+          "control_register::program_risks"
+        ],
+        "operationId": "readProgramRisk",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Latest revision of one retained risk readable by the active member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramRiskResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid risk ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Program risk could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      }
+    },
     "/api/program/risks/{id}/acceptances": {
       "post": {
         "tags": [
@@ -46687,7 +46972,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "Role not allowed; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -46717,7 +47002,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "any_internal_member"
       },
       "post": {
         "tags": [
@@ -47029,7 +47314,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "any_internal_member"
       },
       "post": {
         "tags": [
@@ -47586,7 +47871,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Current definition, status and in-scope periods of one entry",
+            "description": "Current definition, status, in-scope periods and first-day corrections of one entry",
             "content": {
               "application/json": {
                 "schema": {
@@ -47739,6 +48024,118 @@
           },
           "500": {
             "description": "Scope coverage could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/scope/{id}/first-day": {
+      "post": {
+        "tags": [
+          "control_register::program_scope::periods"
+        ],
+        "operationId": "correctProgramScopeFirstDay",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Scope entry ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectScopeFirstDay"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The original correction for an identical request by this operator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeEntryResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "First in-scope day corrected; the previous day and reason stay recorded on the entry and in Activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeEntryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing reason, invalid date, unchanged first day, or a first day after the first period's retirement day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scope entry unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The first period changed or the request ID belongs to a different correction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The correction could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -54041,7 +54438,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace | reviewer"
+        "x-required-capability": "program_management:workspace | approval:workspace | reviewer"
       },
       "post": {
         "tags": [
@@ -54283,7 +54680,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace | reviewer"
+        "x-required-capability": "program_management:workspace | approval:workspace | reviewer"
       }
     },
     "/api/vendors/{id}/approval": {
@@ -54811,7 +55208,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace | reviewer"
+        "x-required-capability": "program_management:workspace | approval:workspace | reviewer"
       },
       "post": {
         "tags": [
@@ -58174,6 +58571,36 @@
   },
   "components": {
     "schemas": {
+      "AcceptDataSubjectRequest": {
+        "type": "object",
+        "description": "Request body for `POST /api/data-subject-requests/{id}/accept`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "systemAssignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DsrSystemAssignment"
+            }
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AcceptResidualRisk": {
         "type": "object",
         "required": [
@@ -58569,6 +58996,24 @@
               }
             ]
           },
+          "exceptionReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Free-text rationale recorded on a check exception proposal or decision."
+          },
+          "exceptionReasonCode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskAcceptanceReason",
+                "description": "Structured reason code of a check exception proposal or decision, when recorded."
+              }
+            ]
+          },
           "externalFindingId": {
             "type": [
               "string",
@@ -58612,6 +59057,14 @@
           },
           "id": {
             "type": "string"
+          },
+          "inScopeFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The corrected first in-scope UTC day."
           },
           "incidentId": {
             "type": [
@@ -58681,6 +59134,35 @@
               "null"
             ]
           },
+          "oktaAdministrator": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Okta administrator a roster decision is about: the login, else the user ID."
+          },
+          "oktaRosterDecision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Okta roster decision: expected, excluded or removed."
+          },
+          "oktaRosterExpiresOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last UTC date an Okta roster exclusion covers."
+          },
+          "oktaRosterReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reason the operator gave for the Okta roster decision."
+          },
           "policyId": {
             "type": [
               "string",
@@ -58708,6 +59190,14 @@
             ],
             "format": "date",
             "description": "The due date an evidence request had before a due date change."
+          },
+          "previousInScopeFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The first in-scope UTC day before a first-day correction."
           },
           "previousMember": {
             "oneOf": [
@@ -58826,6 +59316,26 @@
                 "$ref": "#/components/schemas/Role"
               }
             ]
+          },
+          "scopeEntryId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Program scope entry ID and current name when the event concerns a scope entry."
+          },
+          "scopeEntryName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scopeFirstDayReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The written reason recorded with a scope entry first-day correction."
           },
           "signInThrottle": {
             "oneOf": [
@@ -60890,6 +61400,13 @@
             ],
             "description": "The control an evidence request asks evidence for, or whose review opened a remediation\ntask."
           },
+          "dsrId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The data subject request a remediation task was opened for."
+          },
           "evidenceRevisionDigest": {
             "type": [
               "string",
@@ -61428,7 +61945,7 @@
             "items": {
               "$ref": "#/components/schemas/SelectedRisk"
             },
-            "description": "Risks at the revision pinned when each was added, with their acceptance, by risk ID."
+            "description": "Risks at the revision pinned when each was added, with their independent acceptance and\nowner residual-risk acceptance, by risk ID."
           },
           "selections": {
             "type": "array",
@@ -61747,6 +62264,17 @@
             "$ref": "#/components/schemas/ManualEvidence"
           }
         }
+      },
+      "AuditMilestoneKind": {
+        "type": "string",
+        "description": "What date on an open audit engagement the next audit milestone names.",
+        "enum": [
+          "as_of",
+          "period_starts",
+          "period_ends",
+          "access_starts",
+          "access_ends"
+        ]
       },
       "AuditPeriod": {
         "type": "object",
@@ -69008,7 +69536,7 @@
                   "null"
                 ],
                 "format": "int32",
-                "description": "Months between reviews; null when the control has none, and on an older revision."
+                "description": "Months between reviews recorded on this revision; null when the control has none or on an\nolder legacy revision written before review intervals were stored in each revision."
               },
               "reviewState": {
                 "oneOf": [
@@ -69476,6 +70004,36 @@
                 "type": "string",
                 "enum": [
                   "evidence_assignee"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              },
+              "before": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "review_interval_months"
                 ]
               }
             }
@@ -70203,6 +70761,51 @@
         },
         "additionalProperties": false
       },
+      "CorrectScopeFirstDay": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "periodId",
+          "expectedInScopeFrom",
+          "inScopeFrom",
+          "reason"
+        ],
+        "properties": {
+          "expectedInScopeFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "The first period's current `inScopeFrom` day as observed before the correction."
+          },
+          "inScopeFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "Corrected first UTC day in scope. Must differ from the current first day, and when the\nfirst period is retired must be on or before its retirement day."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "periodId": {
+            "type": "string",
+            "description": "The entry's first in-scope period ID."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Up to 2,000 characters after trimming."
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CoverageFreshness": {
         "type": "string",
         "enum": [
@@ -70489,7 +71092,6 @@
               "$ref": "#/components/schemas/ApplicabilityEntryInput"
             },
             "description": "Explicit selection of one revision per control.",
-            "maxItems": 250,
             "minItems": 1
           },
           "memberId": {
@@ -73791,6 +74393,23 @@
               "erasureRetainedItems"
             ],
             "properties": {
+              "acceptedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "acceptedBy": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PersonRef"
+                  }
+                ]
+              },
               "activePause": {
                 "oneOf": [
                   {
@@ -74046,6 +74665,41 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "DataSubjectRequestSource": {
+        "type": "object",
+        "description": "The data subject request and affected system a task was opened from (pseudonymous, non-PII).",
+        "required": [
+          "dsrId",
+          "requesterRef",
+          "requestTypes",
+          "scopeEntryId",
+          "systemName",
+          "systemKind"
+        ],
+        "properties": {
+          "dsrId": {
+            "type": "string"
+          },
+          "requestTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requesterRef": {
+            "type": "string"
+          },
+          "scopeEntryId": {
+            "type": "string"
+          },
+          "systemKind": {
+            "type": "string"
+          },
+          "systemName": {
+            "type": "string"
           }
         }
       },
@@ -79527,6 +80181,17 @@
               "null"
             ]
           },
+          "remediationTask": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FindingRemediation",
+                "description": "Remediation task opened when the request was accepted; omitted before acceptance or on\nrequest types that do not open system tasks."
+              }
+            ]
+          },
           "scopeEntryId": {
             "type": "string"
           }
@@ -79759,6 +80424,8 @@
           "clock_resumed",
           "deadline_extended",
           "workflow_updated",
+          "accepted",
+          "system_task_closed",
           "closed",
           "anonymised",
           "engagement_selected",
@@ -80175,6 +80842,23 @@
             "$ref": "#/components/schemas/DsrSettings"
           }
         }
+      },
+      "DsrSystemAssignment": {
+        "type": "object",
+        "description": "Optional per-system assignee override supplied when accepting an erasure, rectification, or\nrestriction data subject request.",
+        "required": [
+          "scopeEntryId",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "scopeEntryId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "DsrSystemExecutionStatus": {
         "type": "string",
@@ -81895,9 +82579,14 @@
           "drafting_not_configured",
           "drafting_timed_out",
           "drill_mode_permanent",
+          "dsr_affected_systems_required",
           "dsr_export_too_large",
           "dsr_export_unavailable",
+          "dsr_not_actionable",
           "dsr_not_erasure",
+          "dsr_open_remediation_tasks",
+          "dsr_system_has_task",
+          "dsr_task_controls_system_status",
           "dsr_unavailable",
           "due_date_fixed",
           "due_reason_required",
@@ -81997,8 +82686,11 @@
           "identity_already_verified",
           "identity_linked",
           "identity_sign_in_failed",
+          "identity_verification_required",
           "import_too_large",
+          "in_scope_from_after_retirement",
           "in_scope_from_before_retirement",
+          "in_scope_from_unchanged",
           "incident_already_closed",
           "incident_closed",
           "incidents_unavailable",
@@ -82332,7 +83024,6 @@
           "source_window_limit",
           "stale_revision",
           "statement_entries_required",
-          "statement_too_many_entries",
           "statement_too_many_framework_citations",
           "statement_too_many_receipt_links",
           "storage_unavailable",
@@ -85154,7 +85845,7 @@
       },
       "FindingRemediation": {
         "type": "object",
-        "description": "The task a vendor finding opened, as the finding shows it.",
+        "description": "The task a vendor finding or DSR affected system opened, as the parent record shows it.",
         "required": [
           "id",
           "status",
@@ -89015,7 +89706,7 @@
             "items": {
               "$ref": "#/components/schemas/SelectedRisk"
             },
-            "description": "Selected risks at their pinned revisions with their acceptance: proposer, reason code,\nrationale and review date, and once decided the approver and whether they approved it\nwithout an independent approver. People are named without their membership status."
+            "description": "Selected risks at their pinned revisions with their independent acceptance (proposer, reason\ncode, rationale, review date, and once decided the approver and whether they approved it\nwithout an independent approver) and the risk owner's residual-risk acceptance for that\npinned revision (who accepted it and when). People are named without their membership\nstatus."
           },
           "statementReceiptLinks": {
             "type": "array",
@@ -105074,6 +105765,31 @@
         },
         "additionalProperties": false
       },
+      "NextAuditMilestone": {
+        "type": "object",
+        "description": "Nearest upcoming date of an open audit engagement visible to the caller, shown on Home's\ndescription line.",
+        "required": [
+          "engagementId",
+          "engagementTitle",
+          "kind",
+          "date"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "engagementId": {
+            "type": "string"
+          },
+          "engagementTitle": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AuditMilestoneKind"
+          }
+        }
+      },
       "NextStep": {
         "type": "string",
         "description": "What the operator should do next to reach a first check result.",
@@ -106980,6 +107696,21 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "unmatchedActiveApproved": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unmatchedActiveUnapproved": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unmatchedWaitingApproval": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         },
         "additionalProperties": false
@@ -106998,6 +107729,7 @@
           "running",
           "scopes",
           "parameters",
+          "mfaParameters",
           "latestRun"
         ],
         "properties": {
@@ -107039,6 +107771,10 @@
               }
             ]
           },
+          "mfaParameters": {
+            "$ref": "#/components/schemas/OnepasswordMfaParameters",
+            "description": "Current operator parameters resolved from `onepassword-mfa-not-disabled` settings; null where unset."
+          },
           "nextRunAt": {
             "type": [
               "string",
@@ -107049,7 +107785,7 @@
           },
           "parameters": {
             "$ref": "#/components/schemas/OnepasswordParameters",
-            "description": "Current operator parameters resolved from the test's settings; null where unset."
+            "description": "Current operator parameters resolved from `onepassword-enrolment-and-leavers` settings; null where unset."
           },
           "running": {
             "type": "boolean",
@@ -107084,6 +107820,221 @@
           "token_unavailable"
         ]
       },
+      "OnepasswordMfaAccountResult": {
+        "type": "object",
+        "description": "Per-account MFA-disable evaluation result stored in [`MfaAssessment`].",
+        "required": [
+          "userId",
+          "email",
+          "displayName",
+          "state",
+          "rawState",
+          "standing",
+          "reason",
+          "mfaDisableCount",
+          "lastMfaDisableAt",
+          "mfaCreateCount",
+          "lastMfaCreateAt",
+          "accountMfaDisableApplied"
+        ],
+        "properties": {
+          "accountMfaDisableApplied": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": "string"
+          },
+          "lastMfaCreateAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastMfaDisableAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "mfaCreateCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "mfaDisableCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "rawState": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/OnepasswordMfaAccountStanding"
+          },
+          "state": {
+            "$ref": "#/components/schemas/OnepasswordVaultState"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OnepasswordMfaAccountStanding": {
+        "type": "string",
+        "description": "What [`MFA_RULE`] established for one 1Password user account.",
+        "enum": [
+          "no_disable_event",
+          "reenrolled",
+          "mfa_disabled",
+          "timestamp_ambiguous",
+          "vault_state_unknown",
+          "inactive_suspended",
+          "sso_enforced",
+          "sso_setting_not_set"
+        ]
+      },
+      "OnepasswordMfaAssessment": {
+        "type": "object",
+        "description": "Full assessment of [`MFA_RULE`] stored in the receipt and returned on the connection view.",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "scimUnsupported",
+          "lookbackDays",
+          "eventsScanned",
+          "mfaEventsTotal",
+          "accountMfaDisabledEvents",
+          "unattributedUserMfaDisableEvents",
+          "activeAccounts",
+          "suspendedAccounts",
+          "activeClean",
+          "activeReenrolled",
+          "activeMfaDisabled",
+          "undecided",
+          "accounts"
+        ],
+        "properties": {
+          "accountMfaDisabledEvents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnepasswordMfaAccountResult"
+            }
+          },
+          "activeAccounts": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "activeClean": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "activeMfaDisabled": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "activeReenrolled": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "eventsScanned": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "lookbackDays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "mfaEventsTotal": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "CamelCase names of unset parameters that block deciding (`[\"ssoEnforced\"]` while unset)."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/OnepasswordOutcome"
+          },
+          "scimUnsupported": {
+            "type": "boolean"
+          },
+          "suspendedAccounts": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unattributedUserMfaDisableEvents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "OnepasswordMfaParameters": {
+        "type": "object",
+        "description": "Operator settings resolved for [`MFA_PARAMETERS`]. Starts unset (`None`).",
+        "required": [
+          "ssoEnforced"
+        ],
+        "properties": {
+          "ssoEnforced": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether Unlock with SSO is enforced for this 1Password account; null while unset."
+          }
+        },
+        "additionalProperties": false
+      },
       "OnepasswordOperatorRequest": {
         "type": "object",
         "required": [
@@ -107105,16 +108056,28 @@
         "enum": [
           "passed",
           "failed",
+          "not_applicable",
           "insufficient_evidence"
         ]
       },
       "OnepasswordParameters": {
         "type": "object",
-        "description": "Operator settings resolved for [`PARAMETERS`]. Starts unset (`None`).",
+        "description": "Operator settings resolved for [`PARAMETERS`]. Both parameters start unset (`None`).",
         "required": [
-          "leaverGraceDays"
+          "leaverGraceDays",
+          "approvedUnmatchedAccounts"
         ],
         "properties": {
+          "approvedUnmatchedAccounts": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Approved unmatched 1Password account emails or user IDs (normalized lowercase); null while\nunset, empty array when operator confirmed none."
+          },
           "leaverGraceDays": {
             "type": [
               "integer",
@@ -107239,7 +108202,9 @@
           "outcome",
           "failure",
           "checkId",
-          "assessment"
+          "assessment",
+          "mfaCheckId",
+          "mfaAssessment"
         ],
         "properties": {
           "assessment": {
@@ -107262,6 +108227,24 @@
           "finishedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "mfaAssessment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OnepasswordMfaAssessment",
+                "description": "Full assessment for `onepassword-mfa-not-disabled@1`, or null for legacy `@1` runs."
+              }
+            ]
+          },
+          "mfaCheckId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Recorded check ID for `onepassword-mfa-not-disabled@1`, or null for legacy `@1` runs."
           },
           "outcome": {
             "$ref": "#/components/schemas/OnepasswordOutcome"
@@ -107387,6 +108370,12 @@
               "null"
             ]
           },
+          "reason": {
+            "type": "string"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/OnepasswordUnmatchedStanding"
+          },
           "state": {
             "$ref": "#/components/schemas/OnepasswordVaultState"
           },
@@ -107395,6 +108384,18 @@
           }
         },
         "additionalProperties": false
+      },
+      "OnepasswordUnmatchedStanding": {
+        "type": "string",
+        "description": "What `@2` established for an unmatched 1Password account (no HR roster email match).",
+        "enum": [
+          "approved",
+          "unapproved_active",
+          "approval_not_set",
+          "suspended",
+          "vault_state_unknown",
+          "recorded_only"
+        ]
       },
       "OnepasswordUserEventMetadata": {
         "type": "object",
@@ -107727,6 +108728,17 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "nextAuditMilestone": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NextAuditMilestone",
+                "description": "Nearest upcoming date of an open audit engagement visible to the caller; absent when no\nopen engagement has an upcoming date or the caller cannot read engagements."
+              }
+            ]
           },
           "passed": {
             "type": "integer",
@@ -112511,7 +113523,8 @@
           "administrator",
           "compliance_manager",
           "control_owner",
-          "contributor"
+          "contributor",
+          "approver"
         ]
       },
       "PreviewCsvImportRequest": {
@@ -115435,6 +116448,27 @@
           }
         }
       },
+      "ReassignDsrSystemTaskOwner": {
+        "type": "object",
+        "description": "Request body for `POST /api/data-subject-requests/{id}/systems/{scopeEntryId}/owner`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ReassignEvidenceRequest": {
         "type": "object",
         "required": [
@@ -117287,6 +118321,17 @@
             ],
             "format": "date-time",
             "description": "When the task's connector was disconnected; null while connected or for non-connector tasks."
+          },
+          "dataSubjectRequest": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DataSubjectRequestSource",
+                "description": "The data subject request and affected system a DSR task was opened from (strictly non-PII)."
+              }
+            ]
           },
           "defaultDueOn": {
             "type": [
@@ -124048,7 +125093,9 @@
         "required": [
           "access",
           "entry",
-          "periods"
+          "periods",
+          "firstPeriod",
+          "firstDayCorrections"
         ],
         "properties": {
           "access": {
@@ -124056,6 +125103,17 @@
           },
           "entry": {
             "$ref": "#/components/schemas/ScopeRegisterEntry"
+          },
+          "firstDayCorrections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScopeFirstDayCorrection"
+            },
+            "description": "Up to 30 corrections to the entry's first in-scope day, newest first."
+          },
+          "firstPeriod": {
+            "$ref": "#/components/schemas/ScopePeriod",
+            "description": "The entry's first in-scope period, even when more than 30 periods exist."
           },
           "periods": {
             "type": "array",
@@ -124297,6 +125355,48 @@
             "type": "integer",
             "format": "int64",
             "description": "Current applicable controls whose evidence on the current revision is stale."
+          }
+        }
+      },
+      "ScopeFirstDayCorrection": {
+        "type": "object",
+        "required": [
+          "id",
+          "periodId",
+          "previousInScopeFrom",
+          "inScopeFrom",
+          "reason",
+          "correctedAt",
+          "correctedByMemberId",
+          "correctedBy"
+        ],
+        "properties": {
+          "correctedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "correctedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "correctedByMemberId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inScopeFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "periodId": {
+            "type": "string"
+          },
+          "previousInScopeFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string"
           }
         }
       },
@@ -125552,7 +126652,7 @@
       },
       "SelectedRisk": {
         "type": "object",
-        "description": "A selected risk at its pinned revision, with the newest acceptance of that revision or an\nearlier one.",
+        "description": "A selected risk at its pinned revision, with the newest independent acceptance of that revision\nor an earlier one and the risk owner's residual-risk acceptance for that pinned revision.",
         "required": [
           "id",
           "title",
@@ -125563,7 +126663,8 @@
           "likelihood",
           "impact",
           "treatment",
-          "acceptance"
+          "acceptance",
+          "ownerAcceptance"
         ],
         "properties": {
           "acceptance": {
@@ -125601,6 +126702,17 @@
           },
           "owner": {
             "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerAcceptance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskOwnerAcceptance",
+                "description": "The risk owner's acceptance of this pinned revision's residual risk (ISO/IEC 27001:2022\n6.1.3 f); null until accepted by the risk owner."
+              }
+            ]
           },
           "ownerMemberId": {
             "type": "string"
@@ -126532,7 +127644,8 @@
           "external_finding",
           "vendor_finding",
           "control_review",
-          "nonconformity"
+          "nonconformity",
+          "data_subject_request"
         ]
       },
       "StartLogin": {
@@ -133687,13 +134800,20 @@
           "verify_fix",
           "decide_risk_acceptance",
           "review_risk_acceptance",
+          "accept_residual_risk",
           "open_management_review",
           "open_internal_audit",
           "open_corrective_action",
           "respond",
           "collect_evidence",
           "publish_policy",
-          "complete_setup"
+          "complete_setup",
+          "open_processing_activity",
+          "open_data_subject_request",
+          "open_vulnerability",
+          "open_change_record",
+          "open_incident",
+          "open_incident_follow_up"
         ]
       },
       "WorkGroup": {
@@ -133737,7 +134857,7 @@
         "properties": {
           "dueSoon": {
             "$ref": "#/components/schemas/WorkGroup",
-            "description": "Dated work due within the configured window, soonest first. Empty when no window is configured."
+            "description": "Dated work due within the configured due-soon window (deployment days window, or workspace breach warning hours for personal data breaches), soonest first. Empty when neither window applies."
           },
           "noDate": {
             "$ref": "#/components/schemas/WorkGroup",
@@ -133745,7 +134865,7 @@
           },
           "overdue": {
             "$ref": "#/components/schemas/WorkGroup",
-            "description": "Dated work whose date is before today in UTC, oldest first."
+            "description": "Dated work past its deadline in UTC (before today for date-based items, or past the UTC timestamp for sub-day clocks), oldest first."
           },
           "upcoming": {
             "$ref": "#/components/schemas/WorkGroup",
@@ -133830,7 +134950,7 @@
               "string",
               "null"
             ],
-            "description": "Control that holds an evidence request or whose review opened a remediation task; for a\nvendor finding's remediation task, its vendor."
+            "description": "Control that holds an evidence request or whose review opened a remediation task; for a vendor finding's remediation task, its vendor; for an incident closing follow-up, its parent incident."
           },
           "primaryAction": {
             "$ref": "#/components/schemas/WorkAction",
@@ -133842,7 +134962,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Control revision the link opens."
+            "description": "Control or processing activity revision the link opens."
           },
           "selfReported": {
             "type": "boolean",
@@ -133884,13 +135004,20 @@
           "connector_attention",
           "risk_acceptance_decision",
           "risk_acceptance_review",
+          "risk_owner_acceptance",
           "management_review",
           "internal_audit",
           "corrective_action",
           "review_follow_up",
           "setup_evidence",
           "setup_policy",
-          "setup_step"
+          "setup_step",
+          "processing_activity",
+          "data_subject_request",
+          "vulnerability",
+          "change_record",
+          "security_incident",
+          "incident_follow_up"
         ]
       },
       "WorkState": {
