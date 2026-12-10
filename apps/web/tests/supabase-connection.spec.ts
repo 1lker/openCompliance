@@ -78,7 +78,7 @@ const defaultChecks: SupabaseCheckSummary[] = [
   },
   {
     ruleId: "supabase-security-advisor-rls-protected",
-    title: "Row Level Security and Data API exposure checks have no ERROR findings",
+    title: "Row Level Security and Data API exposure checks have no ERROR or always-true policy findings",
     checkId: "chk-supa-rls",
     outcome: "passed",
     coverage: "complete",

@@ -14,7 +14,7 @@ use serde::Serialize;
 use tokio::time::Instant;
 use utoipa::ToSchema;
 
-use crate::config::setting;
+use crate::config::{invalid_setting, setting};
 
 /// Shortest part a refused window is cut down to, in whole seconds. The rest of the window after
 /// a cut may be shorter.
@@ -101,9 +101,7 @@ impl CatchUpSettings {
 }
 
 fn invalid(key: &str) -> io::Error {
-    io::Error::other(format!(
-        "{key} must be a whole number within its documented range"
-    ))
+    invalid_setting(key, "must be a whole number within its documented range")
 }
 
 /// What one attempt at a window produced.

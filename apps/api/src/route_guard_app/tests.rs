@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, btree_map::Entry},
     fs,
     path::{Path, PathBuf},
 };
@@ -52,19 +52,82 @@ fn unnamed_parameters(path: &str) -> String {
     with_parameters(path, "{}")
 }
 
-#[tokio::test]
-async fn every_registered_route_is_in_the_contract_and_every_contract_route_is_registered() {
-    let registered: BTreeSet<(String, String)> = declared(&state(lazy_pool()))
-        .into_iter()
-        .map(|route| {
-            (
-                route.method.to_string(),
-                unnamed_parameters(&format!("/api{}", route.path)),
-            )
-        })
-        .collect();
-    let mut documented = BTreeSet::new();
-    for (path, item) in crate::Api::openapi().paths.paths {
+fn route_contract_parity_failures(
+    registered: &[Declared],
+    documented: &[crate::openapi::DocumentedRoute],
+    assembled: &utoipa::openapi::OpenApi,
+) -> Vec<String> {
+    let mut failures = Vec::new();
+
+    let mut registered_by_key: BTreeMap<(String, String), &Declared> = BTreeMap::new();
+    for route in registered {
+        let key = (
+            route.method.to_string(),
+            unnamed_parameters(&format!("/api{}", route.path)),
+        );
+        match registered_by_key.entry(key) {
+            Entry::Occupied(existing) => failures.push(format!(
+                "duplicate registered route {} {} (handlers: `{}` and `{}`)",
+                existing.key().0,
+                existing.key().1,
+                existing.get().handler,
+                route.handler
+            )),
+            Entry::Vacant(slot) => {
+                slot.insert(route);
+            }
+        }
+    }
+
+    let mut documented_by_key: BTreeMap<(String, String), &crate::openapi::DocumentedRoute> =
+        BTreeMap::new();
+    let mut documented_by_handler: BTreeMap<&'static str, &crate::openapi::DocumentedRoute> =
+        BTreeMap::new();
+    for route in documented {
+        let key = (route.method.clone(), unnamed_parameters(&route.path));
+        match documented_by_key.entry(key) {
+            Entry::Occupied(existing) => {
+                let first = existing.get();
+                failures.push(format!(
+                    "duplicate OpenAPI route {} {}: {}:{} ({}) and {}:{} ({})",
+                    existing.key().0,
+                    existing.key().1,
+                    first.spec,
+                    first.entry,
+                    first.handler,
+                    route.spec,
+                    route.entry,
+                    route.handler
+                ));
+            }
+            Entry::Vacant(slot) => {
+                slot.insert(route);
+            }
+        }
+        match documented_by_handler.entry(route.handler) {
+            Entry::Occupied(existing) => {
+                let first = existing.get();
+                failures.push(format!(
+                    "duplicate OpenAPI handler `{}`: {}:{} ({} {}) and {}:{} ({} {})",
+                    route.handler,
+                    first.spec,
+                    first.entry,
+                    first.method,
+                    first.path,
+                    route.spec,
+                    route.entry,
+                    route.method,
+                    route.path
+                ));
+            }
+            Entry::Vacant(slot) => {
+                slot.insert(route);
+            }
+        }
+    }
+
+    let mut assembled_keys = BTreeSet::new();
+    for (path, item) in &assembled.paths.paths {
         for (method, operation) in [
             ("GET", &item.get),
             ("POST", &item.post),
@@ -73,15 +136,278 @@ async fn every_registered_route_is_in_the_contract_and_every_contract_route_is_r
             ("PATCH", &item.patch),
         ] {
             if operation.is_some() {
-                documented.insert((method.to_owned(), unnamed_parameters(&path)));
+                assembled_keys.insert((method.to_owned(), unnamed_parameters(path)));
             }
         }
     }
-    let undocumented: Vec<_> = registered.difference(&documented).collect();
-    let unregistered: Vec<_> = documented.difference(&registered).collect();
+    let documented_keys: BTreeSet<(String, String)> = documented_by_key.keys().cloned().collect();
+    for (method, path) in assembled_keys.difference(&documented_keys) {
+        failures.push(format!(
+            "assembled OpenAPI route {method} {path} is missing from documented_routes()"
+        ));
+    }
+    for (method, path) in documented_keys.difference(&assembled_keys) {
+        failures.push(format!(
+            "documented_routes() entry {method} {path} is missing from assembled Api::openapi()"
+        ));
+    }
+
+    for (key, reg) in &registered_by_key {
+        match documented_by_key.get(key) {
+            None => failures.push(format!(
+                "registered route {} {} ({}) is not in the OpenAPI contract",
+                key.0, key.1, reg.handler
+            )),
+            Some(doc) if reg.handler != doc.handler => failures.push(format!(
+                "handler mismatch on {} {}: registered `{}` but OpenAPI ({}:{}) documents `{}`",
+                key.0, key.1, reg.handler, doc.spec, doc.entry, doc.handler
+            )),
+            Some(_) => {}
+        }
+    }
+    for (key, doc) in &documented_by_key {
+        if !registered_by_key.contains_key(key) {
+            failures.push(format!(
+                "OpenAPI route {} {} ({}:{}, handler `{}`) is not registered",
+                key.0, key.1, doc.spec, doc.entry, doc.handler
+            ));
+        }
+    }
+
+    failures
+}
+
+#[tokio::test]
+async fn every_registered_route_is_in_the_contract_and_every_contract_route_is_registered() {
+    let registered = declared(&state(lazy_pool()));
+    let documented = crate::openapi::documented_routes();
+    let assembled = crate::Api::openapi();
+    let failures = route_contract_parity_failures(&registered, &documented, &assembled);
     assert!(
-        undocumented.is_empty() && unregistered.is_empty(),
-        "registered but not in the contract: {undocumented:?}; in the contract but not registered: {unregistered:?}"
+        failures.is_empty(),
+        "route/OpenAPI contract parity failed:\n{}",
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn route_contract_parity_catches_duplicates_and_mismatched_handlers() {
+    use utoipa::openapi::{
+        OpenApiBuilder, PathsBuilder,
+        path::{HttpMethod, OperationBuilder, PathItemBuilder},
+    };
+
+    fn reg(method: Method, path: &str, handler: &'static str) -> Declared {
+        Declared {
+            method,
+            path: path.to_owned(),
+            handler,
+            requirement: Requirement::Members(crate::route_guard::ANY_MEMBER),
+            refusal_answer: RefusalAnswer::Json,
+            require_active_collection: false,
+        }
+    }
+    fn doc(
+        spec: &'static str,
+        entry: &'static str,
+        handler: &'static str,
+        method: &str,
+        path: &str,
+    ) -> crate::openapi::DocumentedRoute {
+        crate::openapi::DocumentedRoute {
+            spec,
+            entry,
+            handler,
+            method: method.to_owned(),
+            path: path.to_owned(),
+        }
+    }
+    fn assembled(ops: Vec<(&str, HttpMethod)>) -> utoipa::openapi::OpenApi {
+        let mut paths = PathsBuilder::new();
+        for (path, method) in ops {
+            paths = paths.path(
+                path,
+                PathItemBuilder::new()
+                    .operation(method, OperationBuilder::new().build())
+                    .build(),
+            );
+        }
+        OpenApiBuilder::new().paths(paths.build()).build()
+    }
+    fn has_failure(failures: &[String], needles: &[&str]) -> bool {
+        failures
+            .iter()
+            .any(|msg| needles.iter().all(|needle| msg.contains(needle)))
+    }
+
+    let valid_reg = vec![
+        reg(Method::GET, "/a", "crate::a::get_a"),
+        reg(Method::GET, "/b", "crate::b::get_b"),
+    ];
+    let valid_doc = vec![
+        doc("audit", "a::get_a", "crate::a::get_a", "GET", "/api/a"),
+        doc(
+            "remediation",
+            "b::get_b",
+            "crate::b::get_b",
+            "GET",
+            "/api/b",
+        ),
+    ];
+    let valid_assembled = assembled(vec![
+        ("/api/a", HttpMethod::Get),
+        ("/api/b", HttpMethod::Get),
+    ]);
+    assert!(
+        route_contract_parity_failures(&valid_reg, &valid_doc, &valid_assembled).is_empty(),
+        "valid synthetic contract should pass"
+    );
+
+    // Duplicate registered route with the same (method, unnamed_path).
+    let dup_reg = vec![
+        reg(Method::GET, "/x/{id}", "crate::x::get_item_detail"),
+        reg(
+            Method::GET,
+            "/x/{other_id}",
+            "crate::x::get_item_detail_dup",
+        ),
+    ];
+    let dup_reg_doc = vec![doc(
+        "audit",
+        "x::get_item_detail",
+        "crate::x::get_item_detail",
+        "GET",
+        "/api/x/{id}",
+    )];
+    let dup_reg_assembled = assembled(vec![("/api/x/{id}", HttpMethod::Get)]);
+    let failures = route_contract_parity_failures(&dup_reg, &dup_reg_doc, &dup_reg_assembled);
+    assert!(
+        has_failure(&failures, &["duplicate registered route GET /api/x/{}"]),
+        "expected duplicate registered route failure, got: {failures:?}"
+    );
+
+    // (a) Duplicate route/handler listed across two sub-specs ("audit" and "remediation").
+    let mut dup_across = valid_doc.clone();
+    dup_across.push(doc(
+        "remediation",
+        "a::get_a",
+        "crate::a::get_a",
+        "GET",
+        "/api/a",
+    ));
+    let failures = route_contract_parity_failures(&valid_reg, &dup_across, &valid_assembled);
+    assert!(
+        has_failure(
+            &failures,
+            &[
+                "duplicate OpenAPI route GET /api/a",
+                "audit:",
+                "remediation:",
+            ],
+        ),
+        "expected cross-spec duplicate route failure, got: {failures:?}"
+    );
+    assert!(
+        has_failure(&failures, &["duplicate OpenAPI handler `crate::a::get_a`"]),
+        "expected cross-spec duplicate handler failure, got: {failures:?}"
+    );
+
+    // (b) Duplicate (method, path) listed twice within the same spec under different handlers.
+    let mut dup_within = valid_doc.clone();
+    dup_within.push(doc(
+        "audit",
+        "a::get_a_alt",
+        "crate::a::get_a_alt",
+        "GET",
+        "/api/a",
+    ));
+    let failures = route_contract_parity_failures(&valid_reg, &dup_within, &valid_assembled);
+    assert!(
+        has_failure(
+            &failures,
+            &[
+                "duplicate OpenAPI route GET /api/a",
+                "crate::a::get_a",
+                "crate::a::get_a_alt",
+            ],
+        ),
+        "expected same-spec duplicate route failure, got: {failures:?}"
+    );
+
+    // (c) Swapped handlers across two same-method routes (GET /a <-> GET /b).
+    let swapped_reg = vec![
+        reg(Method::GET, "/a", "crate::b::get_b"),
+        reg(Method::GET, "/b", "crate::a::get_a"),
+    ];
+    let failures = route_contract_parity_failures(&swapped_reg, &valid_doc, &valid_assembled);
+    assert!(
+        has_failure(
+            &failures,
+            &[
+                "handler mismatch on GET /api/a",
+                "crate::b::get_b",
+                "crate::a::get_a",
+            ],
+        ),
+        "expected swapped handler failure on /api/a, got: {failures:?}"
+    );
+    assert!(
+        has_failure(
+            &failures,
+            &[
+                "handler mismatch on GET /api/b",
+                "crate::a::get_a",
+                "crate::b::get_b",
+            ],
+        ),
+        "expected swapped handler failure on /api/b, got: {failures:?}"
+    );
+
+    // (d) Mismatched HTTP method on a handler (POST registered vs PUT documented).
+    let method_reg = vec![reg(Method::POST, "/items", "crate::items::save")];
+    let method_doc = vec![doc(
+        "controls",
+        "items::save",
+        "crate::items::save",
+        "PUT",
+        "/api/items",
+    )];
+    let method_assembled = assembled(vec![("/api/items", HttpMethod::Put)]);
+    let failures = route_contract_parity_failures(&method_reg, &method_doc, &method_assembled);
+    assert!(
+        has_failure(
+            &failures,
+            &[
+                "registered route POST /api/items",
+                "not in the OpenAPI contract",
+            ],
+        ),
+        "expected undocumented POST failure, got: {failures:?}"
+    );
+    assert!(
+        has_failure(
+            &failures,
+            &["OpenAPI route PUT /api/items", "is not registered"],
+        ),
+        "expected unregistered PUT failure, got: {failures:?}"
+    );
+
+    // (e) Assembled OpenAPI document contains a path missing from documented_routes().
+    let extra_assembled = assembled(vec![
+        ("/api/a", HttpMethod::Get),
+        ("/api/b", HttpMethod::Get),
+        ("/api/c", HttpMethod::Post),
+    ]);
+    let failures = route_contract_parity_failures(&valid_reg, &valid_doc, &extra_assembled);
+    assert!(
+        has_failure(
+            &failures,
+            &[
+                "assembled OpenAPI route POST /api/c",
+                "missing from documented_routes()",
+            ],
+        ),
+        "expected assembled parity failure, got: {failures:?}"
     );
 }
 
@@ -627,6 +953,7 @@ async fn the_vendor_register_refuses_a_role_it_does_not_expect() {
     let route = Declared {
         method: Method::GET,
         path: "/vendors".to_owned(),
+        handler: "",
         requirement: Requirement::Members(crate::route_guard::ANY_MEMBER),
         refusal_answer: RefusalAnswer::Json,
         require_active_collection: false,
@@ -1116,6 +1443,7 @@ async fn a_new_public_route_is_refused_until_it_is_reviewed() {
     routes.push(Declared {
         method: Method::GET,
         path: "/members/export".to_owned(),
+        handler: "",
         requirement: Requirement::Public("a reason no one reviewed"),
         refusal_answer: RefusalAnswer::Json,
         require_active_collection: false,

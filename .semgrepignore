@@ -1,0 +1,14 @@
+# Semgrep ignore list for Open Compliance (reviewed 2026-12-10).
+# Excludes build, vendor, and generated output directories only; handwritten source is always scanned.
+
+# Reason: Rust build artifacts (compiled crates and generated build outputs, not handwritten source).
+target/
+
+# Reason: Frontend Vite production bundle output (compiled from apps/web/src).
+apps/web/dist/
+
+# Reason: Third-party npm dependencies installed locally (audited via Area 1 lockfile scanners).
+apps/web/node_modules/
+
+# Reason: Generated OpenAPI TypeScript schema types (generated from apps/web/openapi.json, not handwritten source).
+apps/web/src/generated/

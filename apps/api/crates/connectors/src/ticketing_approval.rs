@@ -27,7 +27,9 @@ pub use self::{
         has_target_state_or_transition, target_state_entries, trimmed_actor_id,
     },
 };
-use crate::connector_contract::{CheckResult, Coverage, CoverageReason, CoverageState, portable};
+use crate::connector_contract::{
+    CheckResult, Coverage, CoverageReason, CoverageState, format_when, portable,
+};
 
 /// Operator setting key for the emergency retrospective approval label across ticketing rules.
 pub const EMERGENCY_LABEL_KEY: &str = "emergency_label";
@@ -110,10 +112,7 @@ pub fn checked_inc(counter: &mut u32) -> Result<(), TicketingOverflow> {
 
 /// Formats an optional UTC timestamp for human-readable observations and reasons.
 pub fn when(value: Option<DateTime<Utc>>) -> String {
-    value.map_or_else(
-        || "none".to_owned(),
-        |value| value.format("%-d %b %Y, %H:%M UTC").to_string(),
-    )
+    format_when(value, "none")
 }
 
 /// Trims `text` and truncates it to at most `max_chars` Unicode scalar values, appending `…` when
@@ -136,12 +135,7 @@ pub fn window_from_days(as_of: DateTime<Utc>, days: Option<u32>) -> Option<DateT
 
 /// Rebuilds a [`Coverage`] value from serialized coverage state and reasons.
 pub fn rebuilt_coverage(coverage_state: CoverageState, reasons: &[CoverageReason]) -> Coverage {
-    let observed_any = coverage_state == CoverageState::Partial;
-    reasons
-        .iter()
-        .fold(Coverage::complete(), |coverage, reason| {
-            coverage.and(observed_any, *reason)
-        })
+    crate::connector_contract::rebuilt_coverage(coverage_state, reasons)
 }
 
 /// How overlapping approval and implementation/grant settings map to [`CoverageReason`].

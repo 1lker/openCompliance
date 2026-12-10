@@ -11,21 +11,22 @@ use utoipa::ToSchema;
 use crate::connector_contract::CoverageReason;
 
 /// Snyk custom-role / Group Viewer permission required to read organizations (`GET /orgs`).
-pub const PERM_VIEW_ORG: &str = "View Organization (org.read)";
+pub(crate) const PERM_VIEW_ORG: &str = "View Organization (org.read)";
 
 /// Snyk permission required to read targets (`GET /orgs/{org_id}/targets`) and projects
 /// (`GET /orgs/{org_id}/projects`).
-pub const PERM_VIEW_PROJECTS: &str = "View Projects (org.project.read)";
+pub(crate) const PERM_VIEW_PROJECTS: &str = "View Projects (org.project.read)";
 
 /// Additional Snyk permission required alongside `org.read` and `org.project.read` to read
 /// issues (`GET /orgs/{org_id}/issues`).
-pub const PERM_VIEW_PROJECT_HISTORY: &str = "View Project history (org.project.snapshot.read)";
+pub(crate) const PERM_VIEW_PROJECT_HISTORY: &str =
+    "View Project history (org.project.snapshot.read)";
 
 /// Read-only permissions required for `snyk.repositories-monitored@1`.
-pub const MONITORED_PERMISSIONS: [&str; 2] = [PERM_VIEW_ORG, PERM_VIEW_PROJECTS];
+pub(crate) const MONITORED_PERMISSIONS: [&str; 2] = [PERM_VIEW_ORG, PERM_VIEW_PROJECTS];
 
 /// Read-only permissions required for `snyk.critical-high-within-sla@1`.
-pub const SLA_PERMISSIONS: [&str; 3] =
+pub(crate) const SLA_PERMISSIONS: [&str; 3] =
     [PERM_VIEW_ORG, PERM_VIEW_PROJECTS, PERM_VIEW_PROJECT_HISTORY];
 
 /// Official Snyk regional REST API deployments.
@@ -104,7 +105,7 @@ impl fmt::Display for Region {
 /// Validates that `url` targets one of the four official Snyk HTTPS regional REST API hosts with
 /// no userinfo, no explicit non-default port, no query, no fragment, and strictly the `/rest`
 /// base path.
-pub fn is_official_origin(url: &Url) -> bool {
+pub(crate) fn is_official_origin(url: &Url) -> bool {
     if url.scheme() != "https"
         || !url.username().is_empty()
         || url.password().is_some()
@@ -124,7 +125,7 @@ pub fn is_official_origin(url: &Url) -> bool {
 }
 
 /// Validates and canonicalizes a Snyk organization UUID (`8-4-4-4-12` hex, canonical lowercase).
-pub fn parse_org_id(value: &str) -> Option<String> {
+pub(crate) fn parse_org_id(value: &str) -> Option<String> {
     let trimmed = value.trim();
     let bytes = trimmed.as_bytes();
     if bytes.len() != 36 {

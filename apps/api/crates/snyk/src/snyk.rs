@@ -23,12 +23,15 @@ use url::Url;
 use utoipa::ToSchema;
 
 use self::client::{ApiToken, SnykClient};
+#[cfg(test)]
+pub(crate) use self::model::is_official_origin;
 pub use self::model::{
-    DisposedVulnerability, ExpectedRepository, Inputs, MONITORED_PERMISSIONS, MonitoredParameters,
-    OrgObservationError, PERM_VIEW_ORG, PERM_VIEW_PROJECT_HISTORY, PERM_VIEW_PROJECTS, Region,
-    SLA_PERMISSIONS, SlaParameters, SnykIssue, SnykOrg, SnykParameters, SnykProblem, SnykProject,
-    SnykSeverity, SnykTarget, SourceError, VulnerabilityDisposition, is_official_origin,
-    parse_org_id,
+    DisposedVulnerability, ExpectedRepository, Inputs, MonitoredParameters, OrgObservationError,
+    Region, SlaParameters, SnykIssue, SnykOrg, SnykParameters, SnykProblem, SnykProject,
+    SnykSeverity, SnykTarget, SourceError, VulnerabilityDisposition,
+};
+pub(crate) use self::model::{
+    PERM_VIEW_ORG, PERM_VIEW_PROJECT_HISTORY, PERM_VIEW_PROJECTS, parse_org_id,
 };
 pub use self::{
     rules::{
@@ -42,7 +45,7 @@ pub use self::{
 };
 use crate::{
     access,
-    config::setting,
+    config::{invalid_setting, setting},
     connector_contract::{
         CoverageReason,
         health::{HealthChange, HealthState},
@@ -82,10 +85,6 @@ impl fmt::Debug for Config {
             .field("org_id", &self.org_id)
             .finish_non_exhaustive()
     }
-}
-
-fn invalid(key: &str, problem: &str) -> io::Error {
-    io::Error::other(format!("{key} {problem}"))
 }
 
 impl Config {
@@ -155,12 +154,14 @@ impl Config {
         }
         let workspace = read(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
-            .ok_or_else(|| invalid(WORKSPACE, "must name the workspace that owns the connector"))?;
+            .ok_or_else(|| {
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
+            })?;
         let region = read(REGION)
             .as_deref()
             .and_then(Region::parse)
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     REGION,
                     "must be one of SNYK-US-01, SNYK-US-02, SNYK-EU-01, or SNYK-AU-01",
                 )
@@ -170,14 +171,14 @@ impl Config {
             .filter(|file| !file.is_empty())
             .map(PathBuf::from)
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     API_TOKEN_FILE,
                     "must name the Snyk API token file on the server",
                 )
             })?;
         let org_id = match read(ORG_ID) {
             Some(raw) => Some(parse_org_id(&raw).ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     ORG_ID,
                     "must be a Snyk organization UUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)",
                 )

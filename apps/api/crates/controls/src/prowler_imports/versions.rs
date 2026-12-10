@@ -19,10 +19,10 @@ use crate::limits::TEXT_MAX;
 pub const SUPPORTED_VERSION_RANGE: &str = "5.51.0..=5.54.0";
 
 /// OCSF Detection Finding schema version emitted by all releases in [`SUPPORTED_RELEASES`].
-pub const OCSF_SCHEMA_VERSION: &str = "1.5.0";
+pub(crate) const OCSF_SCHEMA_VERSION: &str = "1.5.0";
 
 /// Authoritative OCSF 1.5.0 Detection Finding class reference.
-pub const OCSF_DETECTION_FINDING_SCHEMA_URL: &str =
+pub(crate) const OCSF_DETECTION_FINDING_SCHEMA_URL: &str =
     "https://schema.ocsf.io/1.5.0/classes/detection_finding";
 
 /// Authoritative `py-ocsf-models` release pinned by Prowler `5.51.0..=5.54.0`.
@@ -35,7 +35,7 @@ pub const AWS_REGIONS_DOCS_URL: &str =
 
 /// Documented AWS regional endpoints across commercial, GovCloud, China, ISO, and European
 /// Sovereign Cloud partitions, sorted alphabetically for binary search.
-pub const DOCUMENTED_AWS_REGIONS: &[&str] = &[
+pub(crate) const DOCUMENTED_AWS_REGIONS: &[&str] = &[
     "af-south-1",
     "ap-east-1",
     "ap-east-2",
@@ -86,7 +86,7 @@ pub const DOCUMENTED_AWS_REGIONS: &[&str] = &[
 
 /// Returns `true` when `region` is one of the documented AWS regional endpoints in
 /// [`DOCUMENTED_AWS_REGIONS`].
-pub fn is_documented_aws_region(region: &str) -> bool {
+pub(crate) fn is_documented_aws_region(region: &str) -> bool {
     DOCUMENTED_AWS_REGIONS.binary_search(&region).is_ok()
 }
 
@@ -128,7 +128,7 @@ pub struct SupportedRelease {
 }
 
 /// Every supported Prowler release, ordered oldest to newest.
-pub const SUPPORTED_RELEASES: &[SupportedRelease] = &[
+pub(crate) const SUPPORTED_RELEASES: &[SupportedRelease] = &[
     SupportedRelease {
         version: "5.51.0",
         release_date: "2026-11-19",
@@ -172,7 +172,7 @@ pub const SUPPORTED_RELEASES: &[SupportedRelease] = &[
 ];
 
 /// Looks up one verified release by its exact version string.
-pub fn find_release(version: &str) -> Option<&'static SupportedRelease> {
+pub(crate) fn find_release(version: &str) -> Option<&'static SupportedRelease> {
     SUPPORTED_RELEASES
         .iter()
         .find(|release| release.version == version)
@@ -188,7 +188,7 @@ pub fn supported_versions() -> Vec<&'static str> {
 
 /// Returns `true` when both `version` and `min_version` are strict `major.minor.patch`
 /// triples and `version >= min_version`.
-pub fn version_gte(version: &str, min_version: &str) -> bool {
+pub(crate) fn version_gte(version: &str, min_version: &str) -> bool {
     let Some(lhs) = parse_semver_triple(version) else {
         return false;
     };

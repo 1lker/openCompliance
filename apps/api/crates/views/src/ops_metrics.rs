@@ -326,7 +326,7 @@ fn escape_help(text: &str) -> String {
 }
 
 /// Escapes a Prometheus label value (`\`, `"`, and newline) per the text exposition spec.
-pub fn escape_label_value(value: &str) -> String {
+pub(crate) fn escape_label_value(value: &str) -> String {
     let mut escaped = String::with_capacity(value.len());
     for ch in value.chars() {
         match ch {

@@ -55,18 +55,18 @@ use super::drata_snapshot::{
 };
 
 /// Documented Drata Public API v2 US base URL (`https://developers.drata.com/openapi/reference/v2/overview/`).
-pub const DRATA_API_BASE_US: &str = "https://public-api.drata.com/public/v2";
+pub(crate) const DRATA_API_BASE_US: &str = "https://public-api.drata.com/public/v2";
 /// Documented Drata Public API v2 EU base URL (`https://developers.drata.com/openapi/reference/v2/overview/`).
-pub const DRATA_API_BASE_EU: &str = "https://public-api.eu.drata.com/public/v2";
+pub(crate) const DRATA_API_BASE_EU: &str = "https://public-api.eu.drata.com/public/v2";
 /// Documented Drata Public API v2 APAC base URL (`https://developers.drata.com/openapi/reference/v2/overview/`).
-pub const DRATA_API_BASE_APAC: &str = "https://public-api.apac.drata.com/public/v2";
+pub(crate) const DRATA_API_BASE_APAC: &str = "https://public-api.apac.drata.com/public/v2";
 
 /// Documented maximum `size` query parameter on Drata Public API v2 core list endpoints
 /// (`min: 1`, `default: 50`, `max: 500`; `https://developers.drata.com/openapi/reference/v2/overview/`).
-pub const DRATA_MAX_PAGE_SIZE: u16 = 500;
+pub(crate) const DRATA_MAX_PAGE_SIZE: u16 = 500;
 
 /// Environment variable read by the operator CLI helper (`fetch-drata-snapshot`).
-pub const DRATA_API_TOKEN_ENV: &str = "DRATA_API_TOKEN";
+pub(crate) const DRATA_API_TOKEN_ENV: &str = "DRATA_API_TOKEN";
 
 /// Drata regional Public API v2 deployment.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

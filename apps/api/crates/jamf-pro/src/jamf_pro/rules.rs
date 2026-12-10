@@ -17,7 +17,9 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        format_when,
         portable::{self, Judge, Judged},
+        rebuilt_coverage,
     },
     test_settings::{self, Kind, Parameter, RuleParameters, Settings},
 };
@@ -26,10 +28,10 @@ use crate::{
 pub const READ_COMPUTERS_PRIVILEGE: &str = "Read Computers";
 
 /// Every Jamf Pro API privilege requested by the shipped critical tests; read-only only.
-pub const PRIVILEGES: [&str; 1] = [READ_COMPUTERS_PRIVILEGE];
+pub(crate) const PRIVILEGES: [&str; 1] = [READ_COMPUTERS_PRIVILEGE];
 
 pub const FILEVAULT_RULE_VERSION: &str = "jamf-pro.filevault-enabled@1";
-pub const ANTIMALWARE_RULE_VERSION: &str = "jamf-pro.antimalware-installed@1";
+pub(crate) const ANTIMALWARE_RULE_VERSION: &str = "jamf-pro.antimalware-installed@1";
 
 pub const FILEVAULT_RULE: RuleIdentity = RuleIdentity {
     id: "jamf-pro.filevault-enabled",
@@ -87,9 +89,8 @@ pub(crate) const SOURCE: &str = "Jamf Pro API v4 computers-inventory";
 pub(crate) const COLLECTOR_VERSION: &str = "jamf-pro-collector@1";
 
 /// Research parameter names reported when a required setting is unset.
-pub const EXCLUDED_GROUPS_PARAMETER: &str = "excludedComputerGroupIds";
-pub const INVENTORY_WINDOW_PARAMETER: &str = "maxDaysSinceInventoryReport";
-pub const APPROVED_APPS_PARAMETER: &str = "approvedAntimalwareApplications";
+pub(crate) const INVENTORY_WINDOW_PARAMETER: &str = "maxDaysSinceInventoryReport";
+pub(crate) const APPROVED_APPS_PARAMETER: &str = "approvedAntimalwareApplications";
 
 /// Maximum length of a single Jamf Pro computer group ID in operator settings.
 const MAX_GROUP_ID_LENGTH: usize = 64;
@@ -1114,22 +1115,6 @@ pub fn privilege_granted(inputs: &Inputs) -> Option<bool> {
     }
 }
 
-fn rebuilt_coverage(state: CoverageState, reasons: &[CoverageReason]) -> Coverage {
-    let observed_any = state == CoverageState::Partial;
-    reasons
-        .iter()
-        .fold(Coverage::complete(), |coverage, reason| {
-            coverage.and(observed_any, *reason)
-        })
-}
-
-fn when(value: Option<DateTime<Utc>>) -> String {
-    value.map_or_else(
-        || "never".to_owned(),
-        |value| value.format("%-d %b %Y, %H:%M UTC").to_string(),
-    )
-}
-
 fn filevault_observation(
     computer: &FileVaultComputerResult,
     observed_at: DateTime<Utc>,
@@ -1148,7 +1133,7 @@ fn filevault_observation(
             .encryption_configuration_name
             .as_deref()
             .unwrap_or("none"),
-        when(computer.report_date),
+        format_when(computer.report_date, "never"),
         computer.reason,
     );
     Observation {
@@ -1186,7 +1171,7 @@ fn antimalware_observation(
         computer.serial_number.as_deref().unwrap_or("unknown"),
         computer.user_email.as_deref().unwrap_or("unassigned"),
         app_text,
-        when(computer.report_date),
+        format_when(computer.report_date, "never"),
         computer.reason,
     );
     Observation {

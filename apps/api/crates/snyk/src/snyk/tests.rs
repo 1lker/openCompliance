@@ -5,9 +5,8 @@
 use std::{collections::HashMap, time::Duration};
 
 use chrono::{Duration as ChronoDuration, Utc};
-use open_compliance_core::access::AccessPolicy;
+use open_compliance_core::{access::AccessPolicy, canonical_json::sha256_hex};
 use serde_json::{Value as JsonValue, json};
-use sha2::{Digest, Sha256};
 use tokio::time::Instant;
 
 use super::{
@@ -119,8 +118,8 @@ fn readdressed_bundle(
     let mut bundle = portable::export(workspace, result).unwrap();
     edit(&mut bundle.record);
     bundle.record.sort_all_objects();
-    let digest = Sha256::digest(serde_json::to_vec(&bundle.record).unwrap());
-    bundle.check_id = format!("{}-{digest:x}", result.collection().rule.check_prefix);
+    let digest = sha256_hex(&serde_json::to_vec(&bundle.record).unwrap());
+    bundle.check_id = format!("{}-{digest}", result.collection().rule.check_prefix);
     bundle
 }
 

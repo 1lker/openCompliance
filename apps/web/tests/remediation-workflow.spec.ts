@@ -490,13 +490,14 @@ test("reuses stable requestId across retries, rotates on target/success, separat
   await assignButton.click();
   await expect(remediation.getByText("Priya Shah").first()).toBeVisible();
 
-  expect(assignRequests).toHaveLength(2);
+  await expect.poll(() => assignRequests).toHaveLength(2);
   expect(assignRequests[0]?.requestId).toBe(assignRequests[1]?.requestId);
 
   // 2. Idempotent no-op submission with the SAME already-assigned owner rotates to a fresh `requestId`
   //    (because the previous attempt succeeded) and records a receipt WITHOUT adding a history entry!
   await (await openOwnerChange(page, remediation)).getByRole("button", { name: "Save owner" }).click();
-  expect(assignRequests).toHaveLength(3);
+  await expect.poll(() => assignRequests).toHaveLength(3);
+  await expect(page.getByRole("form", { name: "Remediation ownership" })).toHaveCount(0);
   expect(assignRequests[2]?.requestId).not.toBe(assignRequests[1]?.requestId);
   const timelineAfterNoop = remediation.getByRole("list", { name: "Remediation timeline" }).getByRole("listitem");
   // Only origin failure + 1 initial assignment entry (no duplicate from no-op receipt!).
@@ -515,7 +516,7 @@ test("reuses stable requestId across retries, rotates on target/success, separat
   await page.getByRole("option", { name: /Oskar Lindqvist/ }).click();
   await editForm.getByRole("button", { name: "Save owner" }).click();
   await expect(remediation.getByText("Marco Alvarez").first()).toBeVisible();
-  expect(assignRequests).toHaveLength(5);
+  await expect.poll(() => assignRequests).toHaveLength(5);
   expect(assignRequests[4]?.requestId).not.toBe(failedOp1RequestId);
   expect(receipts.size).toBe(3);
 
@@ -537,7 +538,7 @@ test("reuses stable requestId across retries, rotates on target/success, separat
   await options.first().click();
   await proofForm.getByRole("button", { name: "Attach proof and verify" }).click();
 
-  expect(verifyRequests).toEqual([
+  await expect.poll(() => verifyRequests).toEqual([
     {
       workspaceId: scope.workspaceId,
       memberId: scope.memberId,
@@ -1114,7 +1115,7 @@ test("fetches fresh scheduled runs on both reopening proof selection and clickin
   await options.first().click();
   await section.getByRole("button", { name: "Attach proof and verify" }).click();
 
-  expect(verifyRequests).toEqual([
+  await expect.poll(() => verifyRequests).toEqual([
     {
       workspaceId: scope.workspaceId,
       memberId: scope.memberId,
@@ -1603,9 +1604,9 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
   scheduleCursors.length = 0;
   await searchRetry.click();
   await expect(remediation.getByRole("alert")).toHaveCount(0);
+  await expect(remediation.getByText("Priya Shah").first()).toBeVisible();
   expect(remediationCursors).toEqual(["rem-cursor-6"]);
   expect(scheduleCursors).toEqual([]);
-  await expect(remediation.getByText("Priya Shah").first()).toBeVisible();
 
   const evidenceProof = remediation.getByRole("region", { name: "Verification proof", exact: true });
   const evidenceLoadOlder = evidenceProof.getByRole("button", { name: "Load older runs" });
@@ -2388,11 +2389,11 @@ test("distinguishes cached empty scheduled-run snapshots from confirmed-empty re
   scheduleBehavior = "proof-ok";
   await refreshRetry.click();
   await expect(remediation.getByRole("alert")).toHaveCount(0);
-  expect(remediationGetCount).toBeGreaterThanOrEqual(1);
-  expect(scheduleCursors).toEqual([null]);
   await expect(ownership.getByText("Marco Alvarez")).toBeVisible();
   const proofSelector = proof.getByRole("combobox", { name: "Later passing run check" });
   await expect(proofSelector).toBeVisible();
+  expect(remediationGetCount).toBeGreaterThanOrEqual(1);
+  expect(scheduleCursors).toEqual([null]);
 
   // 2c. Failed `Check for new runs` with loaded candidates retains candidates and Retry requests ONLY schedule (`before=null`).
   scheduleBehavior = "fail-503";

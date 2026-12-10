@@ -33,7 +33,9 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        format_when,
         portable::{self, Judge, Judged},
+        rebuilt_coverage,
     },
     repository_scope,
     test_settings::{
@@ -110,7 +112,7 @@ pub const CATALOG: [CatalogRule; 2] = [MONITORED_CATALOG, SLA_CATALOG];
 
 /// Validates one entry of `in_scope_repositories`: no control characters, at most 256 characters,
 /// and normalizable to a canonical cross-SCM repository key.
-pub fn valid_in_scope_repository(value: &str) -> bool {
+pub(crate) fn valid_in_scope_repository(value: &str) -> bool {
     let trimmed = value.trim();
     !trimmed.is_empty()
         && trimmed.chars().count() <= MAX_REPOSITORY_ENTRY_LEN
@@ -2397,13 +2399,6 @@ fn target_for(inputs: &Inputs) -> Target {
     Target { id, name }
 }
 
-fn format_when(value: Option<DateTime<Utc>>) -> String {
-    value.map_or_else(
-        || "never".to_owned(),
-        |ts| ts.format("%-d %b %Y, %H:%M UTC").to_string(),
-    )
-}
-
 fn error_observations(
     inputs: &Inputs,
     include_issues: bool,
@@ -2553,7 +2548,7 @@ pub(crate) fn monitored_result_with_judged(
             let scan_text = if repo.active_projects > 0 && repo.last_scanned_at.is_none() {
                 "missing".to_owned()
             } else {
-                format_when(repo.last_scanned_at)
+                format_when(repo.last_scanned_at, "never")
             };
             observations.push(Observation {
                 key: format!("repo-{idx}"),
@@ -2594,10 +2589,7 @@ pub(crate) fn monitored_result_with_judged(
                     started_at,
                     finished_at,
                 },
-                coverage: portable::rebuilt_coverage(
-                    assessment.coverage,
-                    &assessment.coverage_reasons,
-                ),
+                coverage: rebuilt_coverage(assessment.coverage, &assessment.coverage_reasons),
             },
             assessment.outcome.contract(),
             observations,
@@ -2735,7 +2727,7 @@ pub(crate) fn sla_result_with_judged(
                 finding.title,
                 finding.key,
                 finding.project_name,
-                format_when(Some(finding.created_at)),
+                format_when(Some(finding.created_at), "never"),
                 finding.age_days,
                 deadline_note,
             ),
@@ -2768,7 +2760,7 @@ pub(crate) fn sla_result_with_judged(
                 ignored.title,
                 ignored.key,
                 ignored.project_name,
-                format_when(Some(ignored.created_at)),
+                format_when(Some(ignored.created_at), "never"),
             ),
             source: format!("{SOURCE}, issue {}", ignored.id),
             observed_at: finished_at,
@@ -2808,10 +2800,7 @@ pub(crate) fn sla_result_with_judged(
                     started_at,
                     finished_at,
                 },
-                coverage: portable::rebuilt_coverage(
-                    assessment.coverage,
-                    &assessment.coverage_reasons,
-                ),
+                coverage: rebuilt_coverage(assessment.coverage, &assessment.coverage_reasons),
             },
             assessment.outcome.contract(),
             observations,

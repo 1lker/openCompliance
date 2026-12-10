@@ -51,7 +51,7 @@ use self::{
 };
 use crate::{
     access::{self, AccessPolicy},
-    config,
+    config::{self, invalid_setting},
     connector_contract::{
         CheckResult, Coverage, CoverageReason, Observation, Outcome, Provider, Target, health,
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
@@ -213,9 +213,7 @@ impl Config {
             .map(|w| w.trim().to_owned())
             .filter(|w| valid_id(w) && w != access::DEMO_WORKSPACE)
         else {
-            return Err(io::Error::other(format!(
-                "{ENV_WORKSPACE} is missing or invalid"
-            )));
+            return Err(invalid_setting(ENV_WORKSPACE, "is missing or invalid"));
         };
 
         let managed_identity = match managed_identity_raw.as_deref().map(str::trim) {
@@ -223,9 +221,10 @@ impl Config {
             Some(raw) if raw.eq_ignore_ascii_case("true") || raw == "1" => true,
             Some(raw) if raw.eq_ignore_ascii_case("false") || raw == "0" => false,
             Some(_) => {
-                return Err(io::Error::other(format!(
-                    "{ENV_MANAGED_IDENTITY} must be true, false, 1, or 0"
-                )));
+                return Err(invalid_setting(
+                    ENV_MANAGED_IDENTITY,
+                    "must be true, false, 1, or 0",
+                ));
             }
         };
 
@@ -269,9 +268,10 @@ impl Config {
             Some(raw) => {
                 let trimmed = raw.trim().to_owned();
                 if auth_kind != AuthKind::EntraManagedIdentity || !auth::valid_guid(&trimmed) {
-                    return Err(io::Error::other(format!(
-                        "{ENV_CLIENT_ID} must be a valid GUID and may only be set when managed identity is enabled"
-                    )));
+                    return Err(invalid_setting(
+                        ENV_CLIENT_ID,
+                        "must be a valid GUID and may only be set when managed identity is enabled",
+                    ));
                 }
                 Some(trimmed)
             }
@@ -280,21 +280,19 @@ impl Config {
 
         if let Some(ref path) = secret_file {
             let buffer = secret_file::read_blocking(path).map_err(|_| {
-                io::Error::other(format!(
-                    "{source_env} could not be read or is not a valid regular file"
-                ))
+                invalid_setting(
+                    source_env,
+                    "could not be read or is not a valid regular file",
+                )
             })?;
             let Some(material) = SecretMaterial::parse_for(auth_kind, buffer.as_str()) else {
                 drop(buffer);
-                return Err(io::Error::other(
+                return Err(invalid_setting(
+                    source_env,
                     if auth_kind == AuthKind::EntraClientCertificate {
-                        format!(
-                            "{source_env} does not hold a valid RSA private key and X.509 certificate PEM"
-                        )
+                        "does not hold a valid RSA private key and X.509 certificate PEM"
                     } else {
-                        format!(
-                            "{source_env} is empty, contains control characters, or exceeds size limit"
-                        )
+                        "is empty, contains control characters, or exceeds size limit"
                     },
                 ));
             };
@@ -308,13 +306,15 @@ impl Config {
         } else {
             let encryption_secret = secret()
                 .map_err(|_| {
-                    io::Error::other(
-                        "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE could not be read or is invalid",
+                    invalid_setting(
+                        "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+                        "could not be read or is invalid",
                     )
                 })?
                 .ok_or_else(|| {
-                    io::Error::other(
-                        "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE is required for file-based Azure DevOps credentials",
+                    invalid_setting(
+                        "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+                        "is required for file-based Azure DevOps credentials",
                     )
                 })?;
             Some(Arc::new(TokenSeal::new(&encryption_secret)))

@@ -3,15 +3,16 @@
 
 use std::{fmt, time::Duration};
 
-use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
+use chrono::{DateTime, Utc};
 pub use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{
     Client, Response,
-    header::{self, HeaderMap, HeaderValue},
+    header::{HeaderMap, HeaderValue},
     redirect::Policy,
 };
 use tokio::time::Instant;
 
+pub use crate::http::{http_date, retry_after, retry_after_header};
 use crate::secret_file;
 
 /// Maximum response body bytes buffered from one connector HTTP response, reusing the repository's
@@ -149,32 +150,6 @@ pub async fn read_bounded_body(
     }
 }
 
-/// Parses an RFC 9110 HTTP-date (IMF-fixdate, ANSI C `asctime()`, or obsolete RFC 850).
-pub fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
-    if year > now.year() + 50 {
-        year -= 100;
-    }
-    at.with_year(year).map(|dt| dt.and_utc())
-}
-
-/// Parses a `Retry-After` header: delay-seconds or an RFC 9110 HTTP-date.
-pub fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let value = value.trim();
-    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return value.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
 /// Parses a `Ratelimit-Reset` / `X-RateLimit-Reset` integer header, distinguishing Unix epoch
 /// seconds (`value >= 1_000_000_000`) from relative delta seconds (`value < 1_000_000_000`).
 pub fn ratelimit_reset(value: &str, now_unix: i64) -> Option<Duration> {
@@ -197,11 +172,7 @@ pub fn ratelimit_reset(value: &str, now_unix: i64) -> Option<Duration> {
 /// durations independently so `Retry-After: 0` or a past HTTP-date falls through to
 /// `ratelimit-reset` / `x-ratelimit-reset` instead of suppressing them.
 pub fn rate_limit_wait(headers: &HeaderMap, now: DateTime<Utc>) -> Option<Duration> {
-    let retry_after_wait = headers
-        .get(header::RETRY_AFTER)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| retry_after(value, now))
-        .filter(|wait| !wait.is_zero());
+    let retry_after_wait = retry_after_header(headers, now).filter(|wait| !wait.is_zero());
     if retry_after_wait.is_some() {
         return retry_after_wait;
     }
@@ -227,6 +198,8 @@ pub fn backoff_delay(unit: Duration, retries: u32) -> Duration {
 
 #[cfg(test)]
 mod tests {
+    use reqwest::header;
+
     use super::*;
 
     fn fixed_now() -> DateTime<Utc> {

@@ -13,7 +13,10 @@ use crate::{
     },
 };
 
-use super::{ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace};
+use super::{
+    ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace,
+    has_setting_prefix,
+};
 
 const WORKSPACE: &str = SETTINGS[0];
 const SITE: &str = SETTINGS[1];
@@ -57,12 +60,6 @@ pub(crate) fn load_with(
             issue: classify(policy, shared_oidc, &error.to_string()),
         },
     }
-}
-
-fn has_setting_prefix(message: &str, key: &str) -> bool {
-    message
-        .strip_prefix(key)
-        .is_some_and(|rest| rest.starts_with(' '))
 }
 
 fn classify(policy: &AccessPolicy, shared_oidc: bool, message: &str) -> Issue {

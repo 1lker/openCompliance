@@ -23,18 +23,18 @@ use crate::{
 /// Fine-grained read-only Scoped PAT permissions (`x-fga-permissions`).
 /// Verified against https://api.supabase.com/api/v1-json, https://api.supabase.com/api/v2-json,
 /// and https://supabase.com/docs/guides/platform/personal-access-tokens.
-pub const MEMBERS_READ: &str = "members_read";
+pub(crate) const MEMBERS_READ: &str = "members_read";
 /// `GET /v1/organizations/{slug}` (`v1-get-an-organization`) requires `organization_admin_read`
 /// ("Organization settings (Read only)"), not `organizations_read` (which authorizes only
 /// `GET /v1/organizations`).
 pub const ORGANIZATION_ADMIN_READ: &str = "organization_admin_read";
-pub const ORGANIZATION_PROJECTS_READ: &str = "organization_projects_read";
-pub const NETWORK_RESTRICTIONS_READ: &str = "database_network_restrictions_read";
-pub const SSL_CONFIG_READ: &str = "database_ssl_config_read";
-pub const BACKUPS_READ: &str = "backups_read";
+pub(crate) const ORGANIZATION_PROJECTS_READ: &str = "organization_projects_read";
+pub(crate) const NETWORK_RESTRICTIONS_READ: &str = "database_network_restrictions_read";
+pub(crate) const SSL_CONFIG_READ: &str = "database_ssl_config_read";
+pub(crate) const BACKUPS_READ: &str = "backups_read";
 pub const ADVISORS_READ: &str = "advisors_read";
 pub const STORAGE_READ: &str = "storage_read";
-pub const AUTH_CONFIG_READ: &str = "auth_config_read";
+pub(crate) const AUTH_CONFIG_READ: &str = "auth_config_read";
 
 /// Every read-only permission the Supabase connector uses.
 pub const PERMISSIONS: [&str; 9] = [
@@ -207,12 +207,13 @@ pub const SECURITY_ADVISOR_RLS_PROTECTED: RuleIdentity = rule(
     "supabase-security-advisor-rls-protected@2",
     "supabase-advisor-rls",
     &[ORGANIZATION_PROJECTS_READ, ADVISORS_READ],
-    "Row Level Security and Data API exposure checks have no ERROR findings",
+    "Row Level Security and Data API exposure checks have no ERROR or always-true policy findings",
     "Every active non-branch Supabase project has zero ERROR-level Security Advisor findings for Row Level Security or exposed Data API objects, and zero WARN-level rls_policy_always_true findings.",
 );
 
 pub const SECURITY_ADVISOR_RLS_PROTECTED_V1: RuleIdentity = RuleIdentity {
     version: "supabase-security-advisor-rls-protected@1",
+    title: "Row Level Security and Data API exposure checks have no ERROR findings",
     statement: "Every active non-branch Supabase project has zero ERROR-level Security Advisor findings for Row Level Security or exposed Data API objects.",
     ..SECURITY_ADVISOR_RLS_PROTECTED
 };
@@ -444,7 +445,7 @@ pub const CATALOG: [CatalogRule; 11] = [
 
 /// Validates one entry in `intentionally_public_buckets`: `project_ref/bucket_name` or
 /// `bucket_name`, without whitespace, control characters or path traversal.
-pub fn valid_bucket_entry(value: &str) -> bool {
+pub(crate) fn valid_bucket_entry(value: &str) -> bool {
     let trimmed = value.trim();
     if trimmed.is_empty()
         || trimmed.len() > 256

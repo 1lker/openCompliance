@@ -8,7 +8,7 @@
 //! concurrent runs and connector disconnects.
 
 use chrono::{DateTime, Utc};
-use sha2::{Digest, Sha256};
+use open_compliance_core::canonical_json::sha256_hex;
 use sqlx::{PgConnection, PgPool, types::Json};
 
 use super::{
@@ -83,8 +83,7 @@ fn canonical_inputs_digest_hex(receipt: &Receipt) -> String {
     let mut value = serde_json::to_value(&receipt.inputs).unwrap_or(serde_json::Value::Null);
     value.sort_all_objects();
     let bytes = serde_json::to_vec(&value).unwrap_or_default();
-    let digest = Sha256::digest(&bytes);
-    format!("{digest:x}")
+    sha256_hex(&bytes)
 }
 
 /// Persists both contract checks, connection health, the `snyk_runs` receipt row, the IAN-121

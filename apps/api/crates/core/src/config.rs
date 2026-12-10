@@ -14,6 +14,10 @@ pub fn invalid(key: &str) -> io::Error {
     io::Error::other(format!("{key} is invalid"))
 }
 
+pub fn invalid_setting(key: &str, problem: &str) -> io::Error {
+    io::Error::other(format!("{key} {problem}"))
+}
+
 /// Reads a secret from the file a setting names; trailing line breaks are dropped and an empty
 /// file is invalid.
 pub fn secret_file(lookup: Lookup<'_>, key: &str) -> io::Result<String> {

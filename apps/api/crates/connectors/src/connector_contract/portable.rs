@@ -333,16 +333,7 @@ pub fn fits(workspace_id: &str, result: &CheckResult) -> bool {
         .is_ok_and(|bytes| bytes.len() <= MAX_BYTES)
 }
 
-/// Rebuilds a contract [`Coverage`] from its recorded [`CoverageState`] and [`CoverageReason`]
-/// slice.
-pub fn rebuilt_coverage(state: CoverageState, reasons: &[CoverageReason]) -> Coverage {
-    let observed_any = state == CoverageState::Partial;
-    reasons
-        .iter()
-        .fold(Coverage::complete(), |coverage, reason| {
-            coverage.and(observed_any, *reason)
-        })
-}
+pub use super::rebuilt_coverage;
 
 /// Builds a [`CheckResult`] whose portable export fits within [`MAX_BYTES`], binary-searching the
 /// largest prefix `0..=count` of variable observations that `keeping` may retain.

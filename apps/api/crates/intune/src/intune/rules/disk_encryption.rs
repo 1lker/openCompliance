@@ -16,14 +16,16 @@ use super::{
     INCLUDED_OWNER_TYPES_RESEARCH_NAME, INCLUDED_PLATFORMS, INCLUDED_PLATFORMS_RESEARCH_NAME,
     MAX_DAYS_SINCE_LAST_SYNC, MAX_DAYS_SINCE_LAST_SYNC_RESEARCH_NAME, Outcome, SOURCE,
     checked_increment, fit_check_result, is_within_window, missing_parameter_observation,
-    normalized_ids, rebuilt_coverage, source_error_observation, when,
+    normalized_ids, source_error_observation,
 };
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        format_when,
         portable::{Judge, Judged},
+        rebuilt_coverage,
     },
     intune::{
         collect::{ManagedDevice, Snapshot},
@@ -369,7 +371,7 @@ fn evaluate_device(
             DiskEncryptionStanding::SyncStale,
             format!(
                 "Device lastSyncDateTime ({}) is older than the {days}-day operator window.",
-                when(Some(synced))
+                format_when(Some(synced), "never")
             ),
         );
     }
@@ -744,7 +746,7 @@ fn device_observation(
             device
                 .is_encrypted
                 .map_or("null", |value| if value { "true" } else { "false" }),
-            when(device.last_sync_date_time),
+            format_when(device.last_sync_date_time, "never"),
             device.reason,
         ),
         source: format!("{SOURCE}, managedDevice {}", device.id),

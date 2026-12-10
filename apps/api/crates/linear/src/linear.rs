@@ -33,7 +33,7 @@ use self::{
 };
 use crate::{
     access,
-    config::setting,
+    config::{invalid_setting, setting},
     connector_contract::{
         CheckResult, Provider,
         health::{self, HealthChange, HealthState},
@@ -81,10 +81,6 @@ impl fmt::Debug for Config {
             .field("auth_mode", &self.credentials.mode())
             .finish_non_exhaustive()
     }
-}
-
-fn invalid(key: &str, problem: &str) -> io::Error {
-    io::Error::other(format!("{key} {problem}"))
 }
 
 impl Config {
@@ -149,12 +145,14 @@ impl Config {
         }
         let workspace = read(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
-            .ok_or_else(|| invalid(WORKSPACE, "must name the workspace that owns the connector"))?;
+            .ok_or_else(|| {
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
+            })?;
         let organization = read(ORGANIZATION)
             .as_deref()
             .and_then(client::parse_organization)
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     ORGANIZATION,
                     "must be the Linear organization urlKey slug (lowercase ASCII letters, digits, and hyphens, max 64 characters)",
                 )
@@ -181,7 +179,7 @@ impl Config {
         let credentials = if let Some(raw_file) = token_file_raw {
             let file = raw_file.trim().to_owned();
             if file.is_empty() {
-                return Err(invalid(
+                return Err(invalid_setting(
                     TOKEN_FILE,
                     "must name the Linear OAuth token file on the server",
                 ));
@@ -194,7 +192,7 @@ impl Config {
                 .map(|id| id.trim().to_owned())
                 .filter(|id| valid_client_id(id))
                 .ok_or_else(|| {
-                    invalid(
+                    invalid_setting(
                         CLIENT_ID,
                         "must be the Linear OAuth 2.0 app client ID with no whitespace",
                     )
@@ -204,7 +202,7 @@ impl Config {
                 .filter(|file| !file.is_empty())
                 .map(PathBuf::from)
                 .ok_or_else(|| {
-                    invalid(
+                    invalid_setting(
                         CLIENT_SECRET_FILE,
                         "must name the Linear OAuth 2.0 client secret file on the server",
                     )

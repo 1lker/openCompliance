@@ -11,6 +11,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_connectors::vulnerability_primitives::{
     closure_timeliness, compute_checked_due_date, format_human_date,
 };
+use open_compliance_core::canonical_json::sha256_hex;
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 
@@ -178,16 +179,6 @@ pub(crate) fn parse_csv(input: &str) -> Result<Vec<Vec<String>>, ErrorCode> {
     // Drop completely empty trailing/blank lines.
     rows.retain(|cells| !cells.iter().all(|cell| cell.trim().is_empty()));
     Ok(rows)
-}
-
-fn sha256_hex(data: &[u8]) -> String {
-    let digest: [u8; 32] = Sha256::digest(data).into();
-    let mut hex = String::with_capacity(64);
-    for byte in digest {
-        use std::fmt::Write as _;
-        let _ = write!(hex, "{byte:02x}");
-    }
-    hex
 }
 
 fn derive_external_key(

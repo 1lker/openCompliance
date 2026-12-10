@@ -590,6 +590,7 @@ pub enum RefusalAnswer {
 pub struct Declared {
     pub method: Method,
     pub path: String,
+    pub handler: &'static str,
     pub requirement: Requirement,
     pub refusal_answer: RefusalAnswer,
     pub require_active_collection: bool,
@@ -598,7 +599,7 @@ pub struct Declared {
 /// The methods of one path, each with its requirement.
 pub struct Endpoint {
     router: MethodRouter<AppState>,
-    methods: Vec<(Method, Requirement, bool)>,
+    methods: Vec<(Method, Requirement, bool, &'static str)>,
     refusal_answer: RefusalAnswer,
 }
 
@@ -614,13 +615,14 @@ where
 {
     let filter = routing::MethodFilter::try_from(method.clone())
         .expect("Guarded routes use standard methods");
+    let handler_name = std::any::type_name::<H>();
     Endpoint {
         router: routing::on(filter, handler).layer(middleware::from_fn(
             move |request: Request, next: Next| {
                 enforce(requirement, require_active_collection, request, next)
             },
         )),
-        methods: vec![(method, requirement, require_active_collection)],
+        methods: vec![(method, requirement, require_active_collection, handler_name)],
         refusal_answer: RefusalAnswer::Json,
     }
 }
@@ -779,9 +781,10 @@ impl ApiRoutes {
     pub fn route(mut self, path: &str, endpoint: Endpoint) -> Self {
         let refusal_answer = endpoint.refusal_answer;
         self.declared.extend(endpoint.methods.into_iter().map(
-            |(method, requirement, require_active_collection)| Declared {
+            |(method, requirement, require_active_collection, handler)| Declared {
                 method,
                 path: path.to_owned(),
+                handler,
                 requirement,
                 refusal_answer,
                 require_active_collection,
@@ -1155,6 +1158,7 @@ mod tests {
             Declared {
                 method: Method::POST,
                 path: "/collect/no-409".to_owned(),
+                handler: "",
                 requirement: Requirement::Members(ADMINISTER),
                 refusal_answer: RefusalAnswer::Json,
                 require_active_collection: true,
@@ -1162,6 +1166,7 @@ mod tests {
             Declared {
                 method: Method::POST,
                 path: "/collect/with-409".to_owned(),
+                handler: "",
                 requirement: Requirement::Members(ADMINISTER),
                 refusal_answer: RefusalAnswer::Json,
                 require_active_collection: true,
@@ -1169,6 +1174,7 @@ mod tests {
             Declared {
                 method: Method::POST,
                 path: "/collect/page".to_owned(),
+                handler: "",
                 requirement: Requirement::Members(ADMINISTER),
                 refusal_answer: RefusalAnswer::Page,
                 require_active_collection: true,
@@ -1176,6 +1182,7 @@ mod tests {
             Declared {
                 method: Method::POST,
                 path: "/non-collecting".to_owned(),
+                handler: "",
                 requirement: Requirement::Members(ADMINISTER),
                 refusal_answer: RefusalAnswer::Json,
                 require_active_collection: false,

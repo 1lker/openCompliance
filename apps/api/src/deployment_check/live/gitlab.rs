@@ -3,7 +3,6 @@
 
 use std::{io, path::Path, sync::Arc};
 
-use open_compliance_connectors::secret_file;
 use open_compliance_core::server_secret::{self, EncryptionSecret};
 
 use crate::{
@@ -11,7 +10,10 @@ use crate::{
     gitlab::{Config, client::AccessToken},
 };
 
-use super::{ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace};
+use super::{
+    ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace,
+    secret_file_parses,
+};
 
 /// Why the deployment's GitLab settings were refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,10 +102,7 @@ pub(super) async fn probes(
 /// Checks that the access token file is a readable regular file holding a valid GitLab token,
 /// without printing or logging its contents.
 pub(crate) async fn token_readable(path: &Path) -> bool {
-    let Ok(buffer) = secret_file::read(path).await else {
-        return false;
-    };
-    AccessToken::parse(buffer.as_str()).is_some()
+    secret_file_parses(path, AccessToken::parse).await
 }
 
 async fn check(config: &Config) -> Probe {

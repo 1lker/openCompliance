@@ -34,10 +34,10 @@ use crate::{
 
 /// Static non-secret display hint describing how the server loads the Snyk API token.
 /// Never contains a host filesystem path, environment variable name, or secret value.
-pub const CREDENTIAL_SOURCE_HINT: &str = "Snyk Enterprise Service Account API token";
+pub(crate) const CREDENTIAL_SOURCE_HINT: &str = "Snyk Enterprise Service Account API token";
 
 /// Each Snyk Enterprise read-only permission the connector requires and why.
-pub const PERMISSION_PURPOSES: [(&str, &str); 3] = [
+pub(crate) const PERMISSION_PURPOSES: [(&str, &str); 3] = [
     (
         PERM_VIEW_ORG,
         "List accessible Snyk organizations and confirm the configured organization exists.",

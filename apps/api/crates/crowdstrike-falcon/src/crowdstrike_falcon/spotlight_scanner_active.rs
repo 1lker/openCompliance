@@ -18,13 +18,13 @@ use super::rules::{
     COLLECTOR_VERSION, HOSTS_SCOPE, Host, Inputs, MAX_CLOCK_SKEW, Outcome, SOURCE, SourceError,
     SpotlightExposureClaim, SpotlightHostExposure, SpotlightSummary, VULNERABILITIES_SCOPE,
     coverage_reason, latest_by_id, rebuilt_coverage, source_error_detail, summarize_spotlight,
-    when,
 };
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        format_when,
         portable::{Judge, Judged},
     },
     device_roster,
@@ -1167,8 +1167,8 @@ fn spotlight_status_summary(assessment: &Assessment, inputs: &Inputs) -> String 
             "Spotlight vulnerabilities",
         );
     }
-    let newest_updated = when(assessment.newest_updated_timestamp);
-    let newest_created = when(assessment.newest_created_timestamp);
+    let newest_updated = format_when(assessment.newest_updated_timestamp, "never");
+    let newest_created = format_when(assessment.newest_created_timestamp, "never");
     match assessment.spotlight_api_status {
         SpotlightApiStatus::Active => format!(
             "Spotlight API active: {} evaluated vulnerability records ({} open/reopened); newest updated {newest_updated}; newest created {newest_created}.",
@@ -1232,7 +1232,7 @@ fn host_observation(host: &HostEvaluation, observed_at: DateTime<Utc>) -> Observ
                 .as_deref()
                 .filter(|s| !s.trim().is_empty())
                 .unwrap_or("unknown"),
-            when(host.last_seen),
+            format_when(host.last_seen, "never"),
             host.reason,
         ),
         source: format!("{SOURCE}, host {}", host.device_id),

@@ -4,6 +4,7 @@
 //! coverage and critical/high remediation SLA compliance, and stores receipts that replay
 //! offline. It uses `core` and `connectors`.
 
+mod routes;
 pub mod snyk;
 
 use open_compliance_connectors::{
@@ -13,3 +14,5 @@ use open_compliance_connectors::{
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, limits, valid_id,
 };
+
+pub use routes::routes;

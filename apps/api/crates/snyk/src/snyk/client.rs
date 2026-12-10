@@ -16,6 +16,8 @@
 use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{DateTime, Utc};
+#[cfg(test)]
+pub(crate) use open_compliance_connectors::http::retry_after;
 use reqwest::{Client, StatusCode, header};
 use serde::{Deserialize, Deserializer, de};
 use tokio::time::Instant;
@@ -27,9 +29,9 @@ use super::model::{
     SnykIssue, SnykOrg, SnykProblem, SnykProject, SnykSeverity, SnykTarget, SourceError,
     is_official_origin,
 };
-pub use crate::http_support::{MAX_PAGES, MAX_RESPONSE_BODY_BYTES};
 #[cfg(test)]
-pub(crate) use crate::http_support::{ratelimit_reset, retry_after};
+pub(crate) use crate::http_support::ratelimit_reset;
+pub use crate::http_support::{MAX_PAGES, MAX_RESPONSE_BODY_BYTES};
 use crate::{
     http_support::{
         self, BACKOFF_DOUBLINGS, BACKOFF_UNIT, BodyReadError, REQUEST_TIMEOUT, RedactedHeaderToken,
@@ -40,14 +42,14 @@ use crate::{
 
 /// Verified Snyk REST API version parameter required on every request.
 /// Source: <https://docs.snyk.io/developer-tools/snyk-api/rest-api/about-the-rest-api.md>
-pub const API_VERSION: &str = "2024-10-15";
+pub(crate) const API_VERSION: &str = "2024-10-15";
 
 /// Maximum documented page `limit` across `/orgs`, `/targets`, `/projects`, and `/issues`.
 /// Source: <https://api.snyk.io/rest/openapi/2024-10-15>
-pub const MAX_PAGE_LIMIT: usize = 100;
+pub(crate) const MAX_PAGE_LIMIT: usize = 100;
 
 /// JSON:API media type required by Snyk REST API endpoints.
-pub const ACCEPT_JSON_API: &str = "application/vnd.api+json";
+pub(crate) const ACCEPT_JSON_API: &str = "application/vnd.api+json";
 
 /// Snyk Service Account API token held in memory only for one run; formatted as
 /// `token <secret>`, redacted in `Debug`, marked sensitive on HTTP headers, and wiped on drop.

@@ -4,6 +4,7 @@
 pub mod bamboohr;
 pub mod deel;
 pub mod rippling;
+mod routes;
 
 use std::{collections::BTreeMap, io, sync::Arc};
 
@@ -15,6 +16,8 @@ use open_compliance_connectors::{
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, valid_id,
 };
+
+pub use routes::routes;
 
 /// Loaded HR connector configurations for a deployment (at most one per workspace).
 pub type LoadedHrConnectors = (

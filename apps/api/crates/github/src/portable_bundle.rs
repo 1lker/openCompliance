@@ -1,9 +1,9 @@
 use std::{fmt, io::Read, num::NonZeroU64};
 
 use chrono::{DateTime, Utc};
+use open_compliance_core::canonical_json::sha256_hex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 
 use crate::{
     checks::Check,
@@ -242,10 +242,10 @@ fn build_bundle(evidence: Evidence, capture: &Value) -> Result<Vec<u8>, BundleEr
         source,
         files: Files {
             capture: FileDigest {
-                sha256: sha256(&capture_bytes),
+                sha256: sha256_hex(&capture_bytes),
             },
             evidence: FileDigest {
-                sha256: sha256(&evidence_bytes),
+                sha256: sha256_hex(&evidence_bytes),
             },
         },
     };
@@ -265,8 +265,8 @@ pub fn verify(reader: impl Read) -> Result<Verification, BundleError> {
     {
         return Err(BundleError::UnsupportedFormat);
     }
-    if manifest.files.capture.sha256 != sha256(&capture)
-        || manifest.files.evidence.sha256 != sha256(&evidence)
+    if manifest.files.capture.sha256 != sha256_hex(&capture)
+        || manifest.files.evidence.sha256 != sha256_hex(&evidence)
     {
         return Err(BundleError::DigestMismatch);
     }
@@ -404,10 +404,6 @@ fn encode<T: Serialize>(value: &T, error: BundleError) -> Result<Vec<u8>, Bundle
     serde_json::to_vec(value).map_err(|_| error)
 }
 
-fn sha256(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
-}
-
 fn pack(contents: [&[u8]; 3]) -> Result<Vec<u8>, BundleError> {
     let mut archive = tar::Builder::new(Vec::new());
     for ((name, max_size), bytes) in MEMBERS.into_iter().zip(contents) {
@@ -503,6 +499,9 @@ fn unpack(reader: impl Read) -> Result<[Vec<u8>; 3], BundleError> {
     };
     Ok([manifest, capture, evidence])
 }
+
+#[cfg(test)]
+use open_compliance_core::canonical_json::sha256_hex as sha256;
 
 #[cfg(test)]
 mod tests;

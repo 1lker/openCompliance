@@ -498,7 +498,7 @@ fn install_refused(code: &str) -> Response {
 
 /// The guard's refusal of the install's completion, which the browser submits as a page: back to
 /// the Slack screen with what stopped it, as the handler's own refusals do.
-pub fn install_not_allowed(refusal: Refusal) -> Response {
+pub(crate) fn install_not_allowed(refusal: Refusal) -> Response {
     install_refused(match refusal.cause() {
         Cause::SessionEnded => "slack_session_ended",
         Cause::RoleNotAllowed => "slack_role_not_allowed",

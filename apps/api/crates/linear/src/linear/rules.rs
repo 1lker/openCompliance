@@ -15,6 +15,8 @@ mod receipt;
 mod result;
 mod types;
 
+#[cfg(test)]
+pub(crate) use self::catalog::valid_team_key;
 pub(crate) use self::result::{CheckTarget, access_result_with_judged, result_with_judged};
 pub use self::{
     catalog::{
@@ -24,7 +26,7 @@ pub use self::{
         GRANTED_STATES, IMPLEMENTED_STATES, JUDGE, JUDGE_V1, LOOKBACK_DAYS, PARAMETER_INPUTS,
         PARAMETERS, PARAMETERS_V1, READ_SCOPE, RETROSPECTIVE_APPROVAL_DAYS, RULE, RULE_ID, RULE_V1,
         RULE_VERSION, RULE_VERSION_V1, RULES, SCHEMA_VERSION, SCOPES, SOURCE, TEAM_KEYS,
-        TICKET_LABELS, valid_team_key,
+        TICKET_LABELS,
     },
     evaluate::{assess, assess_access},
     receipt::{AccessRequestReceipt, Receipt},

@@ -42,16 +42,16 @@ use super::{
 pub const DRATA_SNAPSHOT_JSON_NAME: &str = "drata-snapshot.json";
 
 /// Canonical directory prefix for bundled evidence and policy files inside a `.tar.gz` bundle.
-pub const DRATA_BUNDLE_FILES_PREFIX: &str = "files/";
+pub(crate) const DRATA_BUNDLE_FILES_PREFIX: &str = "files/";
 
 /// Current Drata snapshot bundle schema version.
-pub const DRATA_SNAPSHOT_SCHEMA_VERSION: u32 = 1;
+pub(crate) const DRATA_SNAPSHOT_SCHEMA_VERSION: u32 = 1;
 
 /// Documented Drata Public API v2 `expand[]` subcollection preview cap (`10` items).
 /// Source: Drata Public API v2 OpenAPI `3.0.0` specification
 /// (`https://developers.drata.com/page-data/openapi/reference/v2/overview/page-data.json`,
 /// `EvidenceResponsePublicV2Dto`, `ControlResponsePublicV2Dto`, `FrameworkRequirementPublicV2Dto`).
-pub const DRATA_EXPAND_CAP: usize = 10;
+pub(crate) const DRATA_EXPAND_CAP: usize = 10;
 
 /// One regular file bundled under `files/...` inside a Drata `.tar.gz` snapshot archive.
 #[derive(Clone, Debug)]
@@ -611,7 +611,7 @@ pub fn parse_drata_snapshot_file(path: &Path) -> Result<ParsedDrataSnapshot, Arc
 
 /// Parses a staged Drata API v2 snapshot from any `Read` stream (either `.tar.gz` bundle or plain
 /// `.json`), hashing raw input bytes while streaming under per-entry bounds.
-pub fn parse_drata_snapshot_reader<R: Read>(
+pub(crate) fn parse_drata_snapshot_reader<R: Read>(
     reader: R,
     total_bytes: u64,
 ) -> Result<ParsedDrataSnapshot, ArchiveError> {

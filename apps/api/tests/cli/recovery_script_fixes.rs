@@ -19,11 +19,11 @@ use std::{
 use futures_util::FutureExt;
 use open_compliance_core::{
     access,
+    canonical_json::sha256_hex as sha256_bytes,
     evidence_store::{EvidenceStore, MAX_OBJECT_BYTES},
     scratch_database::ScratchDatabase,
 };
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use url::Url;
 
 const TEST_DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
@@ -37,10 +37,6 @@ fn repo_root() -> PathBuf {
 
 fn recovery_script() -> PathBuf {
     repo_root().join("scripts/workspace-recovery.sh")
-}
-
-fn sha256_bytes(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
 }
 
 fn write_file_mode(path: &Path, content: &[u8], mode: u32) {

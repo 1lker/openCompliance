@@ -4,6 +4,7 @@
 //! schedule an operator enables. It uses `core` and `connectors`.
 
 pub mod onepassword;
+mod routes;
 
 use open_compliance_connectors::{
     connector_contract, connector_inventory, hr_roster, test_settings,
@@ -11,3 +12,5 @@ use open_compliance_connectors::{
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, valid_id,
 };
+
+pub use routes::routes;
