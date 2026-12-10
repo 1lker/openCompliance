@@ -6379,8 +6379,9 @@ async fn defender_rules_isolate_per_device_protection_state_errors_across_diverg
             .defender_tamper_protection
             .observations()
             .iter()
-            .any(|obs| obs.key == "source-windows-protection-state"
-                && obs.detail.contains(dev_corp))
+            .any(
+                |obs| obs.key == "source-windows-protection-state" && obs.detail.contains(dev_corp)
+            )
     );
     assert_all_replay("acme", &collected_4);
 }
@@ -6434,7 +6435,10 @@ async fn defender_tamper_protection_rejects_future_and_unparseable_sync_and_repo
     let receipt_exact = Receipt::new(snap_exact, params.clone());
     let tamper_exact = receipt_exact.defender_tamper_protection.as_ref().unwrap();
     assert_eq!(tamper_exact.outcome, Outcome::Passed);
-    assert_eq!(tamper_exact.devices[0].standing, DefenderStanding::Protected);
+    assert_eq!(
+        tamper_exact.devices[0].standing,
+        DefenderStanding::Protected
+    );
 
     // Future lastSyncDateTime (observed_at + 1s) -> ReportStale / InsufficientEvidence + replay.
     let mut snap_future_sync = base.receipt.inputs.clone();

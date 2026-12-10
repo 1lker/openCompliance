@@ -3027,7 +3027,14 @@ async fn risk_detections_403_degrades_only_this_rule_in_coverage_without_degradi
     let workspace_p1 = access::random_token().unwrap();
     let settings_p1 = settings_for(&workspace_p1);
     let deployment_p1 = app(&pool, None).layer(Extension(settings_p1.clone()));
-    let operator_p1 = sign_in(&pool, &deployment_p1, &workspace_p1, "priya", Role::Operator).await;
+    let operator_p1 = sign_in(
+        &pool,
+        &deployment_p1,
+        &workspace_p1,
+        "priya",
+        Role::Operator,
+    )
+    .await;
 
     let mut hidden_p1 = compliant();
     hidden_p1.risk_detections = observed(vec![RiskDetection {
