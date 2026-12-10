@@ -67,7 +67,9 @@ function ApplicabilityStatementsResolver({
       return `?${next}`;
     }
 
-    if (isoActive && !hasPeek) {
+    if (hasPeek) return null;
+
+    if (isoActive) {
       return `?${new URLSearchParams({
         view: "frameworks",
         pack: packKey(ISO27001_PACK_KEY),

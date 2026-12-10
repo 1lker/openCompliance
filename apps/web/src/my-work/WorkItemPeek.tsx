@@ -30,6 +30,7 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import {
   isGroupedRow,
@@ -81,9 +82,35 @@ export function workItemPeekKey(item: Pick<WorkItem, "kind" | "id">): string {
   return `${item.kind}:${item.id}`;
 }
 
-/** True when a work-list row represents one record that opens in a side peek over the list. */
-export function isPeekableWorkItem(item: WorkItem): boolean {
-  return !isGroupedRow(item) && item.kind !== "setup_step";
+/** The view a remediation task's record opens in: its check's, its control's (a control review names a revision), its vendor's or a finding's. */
+function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "findings" {
+  if (item.checkId) return "evidence";
+  if (!item.parentId) return "findings";
+  return item.revision !== null ? "controls" : "vendors";
+}
+
+/**
+ * The member's own task on a check, external finding, or vendor finding, or a recorded fix on one
+ * that waits for their verification, is done in a drawer over the queue: it shows the check or
+ * links to the finding or vendor, takes the assignee's fix (or replacement), and takes program
+ * management's verification or send-back. A task without an owner opens its record view, where it
+ * is reassigned. Any other task (such as a control review, which carries a non-null revision) opens
+ * its record, unless the member cannot open it.
+ */
+export function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess): boolean {
+  if (item.kind !== "remediation_task" || isGroupedRow(item)) return false;
+  const opensForFixFlow = Boolean(item.checkId) || !item.parentId || item.revision === null;
+  if (opensForFixFlow && (item.primaryAction === "open_check" || item.primaryAction === "verify_fix")) return true;
+  return lacksViewCapability(access, taskRecordView(item));
+}
+
+/**
+ * True when a work-list row represents one record that opens in a read-only side peek (`?peek=`)
+ * over the list. Grouped rows, setup steps, and remediation tasks handled directly in the
+ * transient `RemediationTaskDrawer` form are excluded from URL-backed peeks.
+ */
+export function isPeekableWorkItem(item: WorkItem, access: WorkspaceAccess): boolean {
+  return !isGroupedRow(item) && item.kind !== "setup_step" && !opensTaskInPlace(item, access);
 }
 
 /** Updates only the `?peek=` parameter on a canonical view search string. */
@@ -138,6 +165,7 @@ export function Why({ item, asOf }: { item: QueueRow; asOf: string }) {
 function ControlWorkItemPeek({
   access,
   controlId,
+  revision,
   originLabel,
   focusKey,
   onPrevious,
@@ -148,6 +176,7 @@ function ControlWorkItemPeek({
 }: {
   access: WorkspaceAccess;
   controlId: string;
+  revision?: number;
   originLabel?: string;
   focusKey?: string | null;
   onPrevious?: () => void;
@@ -194,6 +223,7 @@ function ControlWorkItemPeek({
     <ControlPeek
       access={access}
       peek={peekState}
+      revision={revision}
       originLabel={originLabel}
       focusKey={focusKey}
       onPrevious={onPrevious}
@@ -463,8 +493,8 @@ export default function WorkItemPeek({
   onMutated,
 }: WorkItemPeekProps) {
   const steppableRows = useMemo(
-    () => rows.filter((row) => isPeekableWorkItem(row) && row.kind !== "remediation_task"),
-    [rows],
+    () => rows.filter((row) => isPeekableWorkItem(row, access)),
+    [rows, access],
   );
 
   // Transient form-drawer actions (`Upload evidence`, `RemediationTaskDrawer`) replace any open peek (DESIGN.md §1.6).
@@ -505,10 +535,14 @@ export default function WorkItemPeek({
   if (!peekKey || !ready) return null;
 
   const peekItem = rows.find((row) => workItemPeekKey(row) === peekKey);
-  if (!peekItem) {
+  if (!peekItem || !isPeekableWorkItem(peekItem, access)) {
     return (
       <PeekPanel title="Item unavailable" isOpen onClose={onClosePeek}>
-        <Banner status="warning" role="alert" title="This item is no longer in your queue." />
+        <Banner
+          status="warning"
+          role="alert"
+          title={peekItem ? "Open this item directly from your queue." : "This item is no longer in your queue."}
+        />
       </PeekPanel>
     );
   }
@@ -533,6 +567,7 @@ export default function WorkItemPeek({
         <ControlWorkItemPeek
           access={access}
           controlId={controlId}
+          revision={peekItem.revision ?? undefined}
           originLabel={originLabel}
           focusKey={focusKey}
           onPrevious={onPrevious}
@@ -588,22 +623,6 @@ export default function WorkItemPeek({
         onClose={onClosePeek}
         onAccessError={onAccessError}
         onMutated={onMutated}
-      />
-    );
-  }
-
-  if (peekItem.kind === "remediation_task") {
-    return (
-      <RemediationTaskDrawer
-        access={access}
-        taskId={peekItem.id}
-        originLabel={originLabel}
-        onClose={onClosePeek}
-        onAccessError={onAccessError}
-        onFixed={(message) => {
-          onClosePeek();
-          onMutated(message, false);
-        }}
       />
     );
   }

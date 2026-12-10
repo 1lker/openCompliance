@@ -6,7 +6,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { workGroupKeys, workTotal, type MyWork, type WorkItem, type WorkKind } from "../my-work/transport";
 import { useMyWork } from "../my-work/useMyWork";
 import { askedDescription, queueRows, WorkTable } from "../my-work/MyWork";
-import WorkItemPeek, { workItemPeekKey, workPeekSearch, type OpenMode } from "../my-work/WorkItemPeek";
+import WorkItemPeek, { opensTaskInPlace, workItemPeekKey, workPeekSearch, type OpenMode } from "../my-work/WorkItemPeek";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { sessionScopeKey } from "../shared/access";
 import { useIsNarrow } from "../ui/breakpoints";
@@ -122,7 +122,7 @@ export default function HomeQueue({
   }, [onAccessChange]);
   const open = useCallback((item: WorkItem, mode: OpenMode = "peek") => {
     toast.clearFailures();
-    if (mode === "action") {
+    if (mode === "action" || opensTaskInPlace(item, access)) {
       setActionItem(item);
       return;
     }
@@ -131,7 +131,7 @@ export default function HomeQueue({
       replace: peekKey !== null,
       settled: true,
     });
-  }, [onNavigateSearch, peekKey, search, toast]);
+  }, [access, onNavigateSearch, peekKey, search, toast]);
 
   // A failed read is the page's one banner; this section keeps its earlier rows with the time they were loaded, or says it has none.
   const failed = status === "error";

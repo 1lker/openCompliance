@@ -309,7 +309,11 @@ export function WorkspaceShellFrame({
       if (!selected) return;
 
       let scroller: HTMLElement | null = null;
-      for (let node = selected.parentElement; node && node !== container; node = node.parentElement) {
+      for (
+        let node: HTMLElement | null = selected.parentElement;
+        node;
+        node = node === container ? null : node.parentElement
+      ) {
         const overflowY = window.getComputedStyle(node).overflowY;
         if (overflowY === "auto" || overflowY === "scroll") {
           scroller = node;

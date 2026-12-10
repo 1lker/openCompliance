@@ -5,8 +5,9 @@ import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { openCheckSearch } from "../evidence/route";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
-import { hrefForViewSearch, isUnknownWorkspaceLocation, viewSearchForLocation } from "../routes/paths";
+import { hrefForViewSearch, isUnknownWorkspaceLocation, viewSearchForLocation, workspaceHref } from "../routes/paths";
 import { captureCurrentScroll, readHistoryEntryKey, scheduleScrollRestore } from "../routes/scrollRestoration";
+import { firstAllowedSettingsHref } from "../settings/sections";
 import type { ArrivalBackLinkData } from "../ui/layout/PageHostContext";
 import {
   areaOfView,
@@ -30,10 +31,38 @@ import {
 import {
   isCheckView,
   isProtectedView,
+  isRoleRestricted,
   isSessionView,
   parseView,
   resolveInternalNavigationTarget,
 } from "./selectors";
+import type { WorkspaceView } from "./types";
+
+const PRIVACY_CHILD_VIEWS: readonly WorkspaceView[] = ["data-subject-requests", "processing-activities"];
+const AUDITS_CHILD_VIEWS: readonly WorkspaceView[] = ["engagements", "internal-audits", "findings"];
+
+/**
+ * Resolves a container rail view (`/settings`, `/privacy`, `/audits`) to the canonical child href
+ * its `beforeLoad` redirect lands on for the signed-in member, so clicking the already-active
+ * container link in the outer rail takes the fast-path and clears `arrivalOrigin` immediately.
+ */
+function resolveCanonicalRailHref(
+  targetHref: string,
+  targetView: WorkspaceView,
+  access: WorkspaceAccess | undefined,
+): string {
+  if (!access) return targetHref;
+  if (targetView === "settings") return firstAllowedSettingsHref(access) ?? targetHref;
+  if (targetView === "privacy") {
+    const first = PRIVACY_CHILD_VIEWS.find((child) => !isRoleRestricted(access, child));
+    return first ? workspaceHref(first) : targetHref;
+  }
+  if (targetView === "audits") {
+    const first = AUDITS_CHILD_VIEWS.find((child) => !isRoleRestricted(access, child));
+    return first ? workspaceHref(first) : targetHref;
+  }
+  return targetHref;
+}
 
 /**
  * What a role's access decides about a location: its view, and for Evidence whether it is the checks or the
@@ -236,6 +265,7 @@ export function useWorkspaceNavigation(
     committedRawSearch: string,
     committedSearch: string,
     committedNotFound: boolean,
+    resolved = false,
   ) => {
     const pending = pendingArrivalRef.current;
     if (pending === null || typeof window === "undefined") return;
@@ -248,12 +278,21 @@ export function useWorkspaceNavigation(
       state: window.history.state,
     });
     const currentWindowHref = `${window.location.pathname}${window.location.search}`;
-    if (!pending.replace && currentEntryKey === pending.fromEntryKey && currentWindowHref === pending.fromHref) {
-      return;
-    }
+    const stillAtOriginEntry =
+      !pending.replace
+      && currentEntryKey === pending.fromEntryKey
+      && currentWindowHref === pending.fromHref;
+
     if (pending.kind === "clear") {
+      if (stillAtOriginEntry && !resolved) return;
+      if (resolved) pendingArrivalRef.current = null;
       writeArrivalOriginState(null);
       updateArrivalOrigin(null);
+      return;
+    }
+
+    if (stillAtOriginEntry) {
+      if (resolved) pendingArrivalRef.current = null;
       return;
     }
     if (committedNotFound) {
@@ -263,7 +302,11 @@ export function useWorkspaceNavigation(
       return;
     }
     const committedArea = areaOfView(parseView(committedSearch));
-    if (committedArea !== pending.targetArea) return;
+    if (committedArea !== pending.targetArea) {
+      if (resolved) pendingArrivalRef.current = null;
+      return;
+    }
+    if (resolved) pendingArrivalRef.current = null;
     writeArrivalOriginState(pending.origin);
     updateArrivalOrigin(pending.origin);
   }, [updateArrivalOrigin]);
@@ -524,7 +567,7 @@ export function useWorkspaceNavigation(
       const resolvedSearch = locationViewSearch(loc);
       const resolvedNotFound = isUnknownWorkspaceLocation(loc.pathname, loc.search);
       stampPendingPeekOrigin(loc.pathname, resolvedSearch);
-      applyPendingArrival(loc.pathname, loc.search, resolvedSearch, resolvedNotFound);
+      applyPendingArrival(loc.pathname, loc.search, resolvedSearch, resolvedNotFound, true);
     }),
     [applyPendingArrival, router, stampPendingPeekOrigin],
   );
@@ -536,8 +579,21 @@ export function useWorkspaceNavigation(
     const isRailClick = target.link.closest('[data-oc-nav="rail"]') !== null;
     const currentHref = `${router.history.location.pathname}${router.history.location.search}`;
     const targetCanonical = canonicalViewSearch(target.search);
-    if (!notFoundRef.current && target.href === currentHref && targetCanonical === searchRef.current) {
-      if (isRailClick && arrivalOriginRef.current !== null) {
+    const targetView = parseView(targetCanonical);
+    const resolvedTargetHref = isRailClick
+      ? resolveCanonicalRailHref(target.href, targetView, accessRef.current)
+      : target.href;
+    const resolvedTargetUrl = new URL(resolvedTargetHref, window.location.origin);
+    const resolvedTargetCanonical =
+      resolvedTargetHref === target.href
+        ? targetCanonical
+        : canonicalViewSearch(viewSearchForLocation(resolvedTargetUrl.pathname, resolvedTargetUrl.search));
+    const matchesCurrentLocation =
+      samePathname(resolvedTargetUrl.pathname, router.history.location.pathname)
+      && resolvedTargetUrl.search === router.history.location.search
+      && resolvedTargetCanonical === searchRef.current;
+    if (!notFoundRef.current && matchesCurrentLocation) {
+      if (isRailClick && (arrivalOriginRef.current !== null || readArrivalOrigin(window.history.state) !== null)) {
         pendingArrivalRef.current = null;
         writeArrivalOriginState(null);
         updateArrivalOrigin(null);
@@ -555,7 +611,6 @@ export function useWorkspaceNavigation(
     const replace = sameListPeek && currentInfo.hasPeek;
 
     const currentView = parseView(searchRef.current);
-    const targetView = parseView(targetCanonical);
     const existingArrival =
       arrivalOriginRef.current
       ?? (typeof window !== "undefined" ? readArrivalOrigin(window.history.state) : null);

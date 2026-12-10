@@ -31,6 +31,7 @@ export default function ControlPeek({
   access,
   peek,
   from,
+  revision,
   originLabel,
   focusKey,
   onPrevious,
@@ -43,6 +44,7 @@ export default function ControlPeek({
   access: WorkspaceAccess;
   peek: Exclude<PeekedControlState, { kind: "closed" }>;
   from?: string;
+  revision?: number;
   originLabel?: string;
   focusKey?: string | null;
   onPrevious?: () => void;
@@ -73,7 +75,7 @@ export default function ControlPeek({
       <Button
         label="Open full record"
         variant={onEdit ? "secondary" : "primary"}
-        href={controlRecordHref(control.id, { from })}
+        href={controlRecordHref(control.id, { from, revision })}
       />
       {canEdit && onEdit && (
         <Button label="Edit control" variant="primary" onClick={() => onEdit(control)} />
@@ -147,7 +149,7 @@ export default function ControlPeek({
                   <ListItem
                     key={tab}
                     label={
-                      <Link href={controlRecordHref(control.id, { tab, from })} hasUnderline>
+                      <Link href={controlRecordHref(control.id, { tab, from, revision })} hasUnderline>
                         {CONTROL_TAB_LABELS[tab]}
                       </Link>
                     }

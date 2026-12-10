@@ -3,8 +3,8 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { packHref } from "../framework-packs/pack-display";
 import { readinessWords } from "../framework-packs/Readiness";
+import { packKey } from "../framework-packs/transport";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import {
@@ -31,7 +31,10 @@ export default function OverviewSection({
   onNavigate: (next: Partial<Iso27001Route>) => void;
 }) {
   const { packActivated, readiness, soaSummary, riskSummary, gaps, reviewerDispositions } = data;
-  const isoPackLink = packHref(ISO27001_PACK_KEY);
+  const isoPackLink = workspaceHref("frameworks", {
+    pack: packKey(ISO27001_PACK_KEY),
+    section: "requirements",
+  });
 
   const readinessValue = !packActivated || !readiness
     ? "Pack not active"

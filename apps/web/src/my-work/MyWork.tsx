@@ -8,7 +8,6 @@ import { useCallback, useMemo, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { lacksViewCapability } from "../workspace-session/capabilities";
 import { useActionToast } from "../ui/feedback";
 import { DateText } from "../ui/DateText";
 import {
@@ -40,6 +39,7 @@ import { useMyWork, workTitleId, type MoreStatus } from "./useMyWork";
 import WorkItemPeek, {
   isPeekableWorkItem,
   kindLabels,
+  opensTaskInPlace,
   Why,
   workItemPeekKey,
   workPeekSearch,
@@ -154,28 +154,6 @@ function hasReason(item: WorkItem) {
     || item.kind === "control_owner" || item.kind === "risk_owner" || item.primaryAction === "assign_owner";
 }
 
-/** The view a remediation task's record opens in: its check's, its control's (a control review names a revision), its vendor's or a finding's. */
-function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "findings" {
-  if (item.checkId) return "evidence";
-  if (!item.parentId) return "findings";
-  return item.revision !== null ? "controls" : "vendors";
-}
-
-/**
- * The member's own task on a check, external finding, or vendor finding, or a recorded fix on one
- * that waits for their verification, is done in a drawer over the queue: it shows the check or
- * links to the finding or vendor, takes the assignee's fix (or replacement), and takes program
- * management's verification or send-back. A task without an owner opens its record view, where it
- * is reassigned. Any other task (such as a control review, which carries a non-null revision) opens
- * its record, unless the member cannot open it.
- */
-function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess) {
-  if (item.kind !== "remediation_task" || isGroupedRow(item)) return false;
-  const opensForFixFlow = Boolean(item.checkId) || !item.parentId || item.revision === null;
-  if (opensForFixFlow && (item.primaryAction === "open_check" || item.primaryAction === "verify_fix")) return true;
-  return lacksViewCapability(access, taskRecordView(item));
-}
-
 function opensInPlace(item: WorkItem, access: WorkspaceAccess) {
   return (item.kind === "evidence_request" && item.primaryAction === "upload_evidence" && Boolean(item.parentId)
     && !isGroupedRow(item)) || opensTaskInPlace(item, access);
@@ -197,7 +175,7 @@ function ItemTitle({ item, access, onOpen, asLink, isCurrent }: {
 }) {
   const title = rowTitle(item);
   const opensDirectTask = opensTaskInPlace(item, access);
-  const peekable = isPeekableWorkItem(item);
+  const peekable = isPeekableWorkItem(item, access);
   const label = asLink ? (
     <Link
       href={workRowHref(item, item.group, access)}
@@ -243,7 +221,7 @@ function ActionButton({ item, access, onOpen, id, describedBy, isCurrent }: {
   isCurrent?: boolean;
 }) {
   const inPlace = opensInPlace(item, access);
-  const peekable = !inPlace && isPeekableWorkItem(item);
+  const peekable = !inPlace && isPeekableWorkItem(item, access);
   return (
     <Button
       id={id}
@@ -477,7 +455,7 @@ export default function MyWork({
   }, [onAccessChange]);
   const open = useCallback((item: WorkItem, mode: OpenMode = "peek") => {
     toast.clearFailures();
-    if (mode === "action") {
+    if (mode === "action" || opensTaskInPlace(item, access)) {
       setActionItem(item);
       return;
     }
@@ -486,7 +464,7 @@ export default function MyWork({
       replace: peekKey !== null,
       settled: true,
     });
-  }, [onNavigateSearch, peekKey, search, toast]);
+  }, [access, onNavigateSearch, peekKey, search, toast]);
   const stepPeek = useCallback((nextKey: string) => {
     onNavigateSearch(workPeekSearch(search, nextKey), { replace: true, settled: true });
   }, [onNavigateSearch, search]);
