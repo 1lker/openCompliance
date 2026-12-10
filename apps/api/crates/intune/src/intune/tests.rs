@@ -9,11 +9,7 @@ use std::sync::{
 };
 
 use chrono::{DateTime, Duration, Utc};
-use open_compliance_entra::entra::{
-    Credentials,
-    source::{Fetch, SourceError as GraphError},
-};
-use open_compliance_google_workspace::BACKOFF_DOUBLINGS;
+use open_compliance_connectors::microsoft_graph::{Credentials, Fetch, SourceError as GraphError};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 use tokio::time::Instant;
@@ -21,9 +17,9 @@ use tokio::time::Instant;
 use super::{
     Config, Failure,
     collect::{
-        IntuneGraph, SourceError, compliance_policies_url, decode_graph_response,
-        managed_devices_url, parse_windows_protection_state, policy_device_statuses_url,
-        policy_setting_summaries_url, retry_after, windows_protection_state_url,
+        SourceError, compliance_policies_url, decode_graph_response, managed_devices_url,
+        parse_windows_protection_state, policy_device_statuses_url, policy_setting_summaries_url,
+        windows_protection_state_url,
     },
     constants::{
         CONFIGURATION_READ, CRITICAL_DEFENDER_PRODUCT_STATUS_FLAGS, GraphOs, MANAGED_DEVICES_READ,
@@ -4801,231 +4797,6 @@ async fn antimalware_policy_rejects_non_windows_and_non_antimalware_policies() {
     assert_eq!(replayed_v1.antimalware_policy, Outcome::Passed);
 }
 
-#[derive(Clone)]
-struct ScriptedHttpResponse {
-    status: axum::http::StatusCode,
-    retry_after: Option<String>,
-    body: Value,
-}
-
-async fn start_scripted_http_server(
-    responses: Vec<ScriptedHttpResponse>,
-) -> (String, Arc<AtomicUsize>, tokio::task::JoinHandle<()>) {
-    use axum::{
-        extract::State,
-        handler::Handler,
-        http::header,
-        response::{IntoResponse, Response},
-    };
-
-    #[derive(Clone)]
-    struct ScriptedState {
-        responses: Arc<Vec<ScriptedHttpResponse>>,
-        hits: Arc<AtomicUsize>,
-    }
-
-    async fn handle(State(state): State<ScriptedState>) -> Response {
-        let index = state.hits.fetch_add(1, Ordering::SeqCst);
-        let scripted = state
-            .responses
-            .get(index)
-            .or_else(|| state.responses.last())
-            .cloned()
-            .unwrap();
-        let mut response = (scripted.status, axum::Json(scripted.body)).into_response();
-        if let Some(value) = scripted.retry_after {
-            response
-                .headers_mut()
-                .insert(header::RETRY_AFTER, value.parse().unwrap());
-        }
-        response
-    }
-
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let origin = format!("http://{}", listener.local_addr().unwrap());
-    let hits = Arc::new(AtomicUsize::new(0));
-    let state = ScriptedState {
-        responses: Arc::new(responses),
-        hits: hits.clone(),
-    };
-    let app = handle.with_state(state);
-    let task = tokio::spawn(async move {
-        let _ = axum::serve(listener, app.into_make_service()).await;
-    });
-    (origin, hits, task)
-}
-
-#[tokio::test]
-async fn intune_graph_retries_http_429_with_retry_after_and_exponential_backoff() {
-    // Unit tests for RFC 9110 Retry-After parsing (delay-seconds, HTTP-date, past date, invalid).
-    let fixed_now = DateTime::parse_from_rfc3339("2026-12-08T10:00:00Z")
-        .unwrap()
-        .with_timezone(&Utc);
-    assert_eq!(
-        retry_after("5", fixed_now),
-        Some(std::time::Duration::from_secs(5))
-    );
-    assert_eq!(retry_after("0", fixed_now), Some(std::time::Duration::ZERO));
-    assert_eq!(
-        retry_after("Tue, 08 Dec 2026 10:00:07 GMT", fixed_now),
-        Some(std::time::Duration::from_secs(7))
-    );
-    assert_eq!(
-        retry_after("Tue, 08 Dec 2026 09:59:00 GMT", fixed_now),
-        Some(std::time::Duration::ZERO)
-    );
-    assert_eq!(retry_after("not-a-valid-header", fixed_now), None);
-    assert_eq!(retry_after("", fixed_now), None);
-
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .unwrap();
-
-    // (a1) Transient 429 with Retry-After: 0 falls back to backoff_unit and recovers to 200.
-    let (origin, hits, task) = start_scripted_http_server(vec![
-        ScriptedHttpResponse {
-            status: axum::http::StatusCode::TOO_MANY_REQUESTS,
-            retry_after: Some("0".to_owned()),
-            body: json!({ "error": { "code": "TooManyRequests" } }),
-        },
-        ScriptedHttpResponse {
-            status: axum::http::StatusCode::OK,
-            retry_after: None,
-            body: json!({ "value": [] }),
-        },
-    ])
-    .await;
-    let graph = IntuneGraph::new(
-        client.clone(),
-        "tok".to_owned(),
-        Instant::now() + std::time::Duration::from_secs(5),
-    )
-    .with_origin(&origin)
-    .with_backoff_unit(std::time::Duration::from_millis(1));
-    let res = graph
-        .get(format!("{origin}/v1.0/deviceManagement/managedDevices"))
-        .await;
-    assert_eq!(res, Ok(json!({ "value": [] })));
-    assert_eq!(hits.load(Ordering::SeqCst), 2);
-    task.abort();
-
-    // (a2) Transient 429 with HTTP-date Retry-After recovers to 200.
-    let future_http_date = (Utc::now() + Duration::seconds(1))
-        .format("%a, %d %b %Y %H:%M:%S GMT")
-        .to_string();
-    let (origin, hits, task) = start_scripted_http_server(vec![
-        ScriptedHttpResponse {
-            status: axum::http::StatusCode::TOO_MANY_REQUESTS,
-            retry_after: Some(future_http_date),
-            body: json!({ "error": { "code": "TooManyRequests" } }),
-        },
-        ScriptedHttpResponse {
-            status: axum::http::StatusCode::OK,
-            retry_after: None,
-            body: json!({ "value": [] }),
-        },
-    ])
-    .await;
-    let graph = IntuneGraph::new(
-        client.clone(),
-        "tok".to_owned(),
-        Instant::now() + std::time::Duration::from_secs(5),
-    )
-    .with_origin(&origin)
-    .with_backoff_unit(std::time::Duration::from_millis(1));
-    let res = graph
-        .get(format!("{origin}/v1.0/deviceManagement/managedDevices"))
-        .await;
-    assert_eq!(res, Ok(json!({ "value": [] })));
-    assert_eq!(hits.load(Ordering::SeqCst), 2);
-    task.abort();
-
-    // (b) Transient 429s without Retry-After use exponential backoff and recover to 200.
-    let (origin, hits, task) = start_scripted_http_server(vec![
-        ScriptedHttpResponse {
-            status: axum::http::StatusCode::TOO_MANY_REQUESTS,
-            retry_after: None,
-            body: json!({ "error": { "code": "TooManyRequests" } }),
-        },
-        ScriptedHttpResponse {
-            status: axum::http::StatusCode::TOO_MANY_REQUESTS,
-            retry_after: None,
-            body: json!({ "error": { "code": "TooManyRequests" } }),
-        },
-        ScriptedHttpResponse {
-            status: axum::http::StatusCode::OK,
-            retry_after: None,
-            body: json!({ "value": [] }),
-        },
-    ])
-    .await;
-    let graph = IntuneGraph::new(
-        client.clone(),
-        "tok".to_owned(),
-        Instant::now() + std::time::Duration::from_secs(5),
-    )
-    .with_origin(&origin)
-    .with_backoff_unit(std::time::Duration::from_millis(1));
-    let res = graph
-        .get(format!("{origin}/v1.0/deviceManagement/managedDevices"))
-        .await;
-    assert_eq!(res, Ok(json!({ "value": [] })));
-    assert_eq!(hits.load(Ordering::SeqCst), 3);
-    task.abort();
-
-    // (c) BACKOFF_DOUBLINGS + 2 consecutive 429s stop with GraphError::RateLimited after
-    // exactly BACKOFF_DOUBLINGS + 2 attempts.
-    let (origin, hits, task) = start_scripted_http_server(vec![ScriptedHttpResponse {
-        status: axum::http::StatusCode::TOO_MANY_REQUESTS,
-        retry_after: None,
-        body: json!({ "error": { "code": "TooManyRequests" } }),
-    }])
-    .await;
-    let graph = IntuneGraph::new(
-        client.clone(),
-        "tok".to_owned(),
-        Instant::now() + std::time::Duration::from_secs(5),
-    )
-    .with_origin(&origin)
-    .with_backoff_unit(std::time::Duration::from_millis(1));
-    let res = graph
-        .get(format!("{origin}/v1.0/deviceManagement/managedDevices"))
-        .await;
-    assert_eq!(res, Err(GraphError::RateLimited));
-    assert_eq!(hits.load(Ordering::SeqCst), BACKOFF_DOUBLINGS as usize + 2);
-    task.abort();
-
-    // (d) Retry-After: 3600 (and far-future HTTP-date) exceeding remaining deadline fail
-    // immediately with GraphError::RateLimited after 1 attempt.
-    let far_http_date = (Utc::now() + Duration::hours(1))
-        .format("%a, %d %b %Y %H:%M:%S GMT")
-        .to_string();
-    for retry_header in ["3600".to_owned(), far_http_date] {
-        let (origin, hits, task) = start_scripted_http_server(vec![ScriptedHttpResponse {
-            status: axum::http::StatusCode::TOO_MANY_REQUESTS,
-            retry_after: Some(retry_header),
-            body: json!({ "error": { "code": "TooManyRequests" } }),
-        }])
-        .await;
-        let started = Instant::now();
-        let graph = IntuneGraph::new(
-            client.clone(),
-            "tok".to_owned(),
-            Instant::now() + std::time::Duration::from_secs(5),
-        )
-        .with_origin(&origin)
-        .with_backoff_unit(std::time::Duration::from_millis(1));
-        let res = graph
-            .get(format!("{origin}/v1.0/deviceManagement/managedDevices"))
-            .await;
-        assert_eq!(res, Err(GraphError::RateLimited));
-        assert_eq!(hits.load(Ordering::SeqCst), 1);
-        assert!(started.elapsed() < std::time::Duration::from_secs(2));
-        task.abort();
-    }
-}
-
 #[tokio::test]
 async fn defender_protection_state_fails_on_critical_product_status_flags() {
     let now = Utc::now();
@@ -6912,4 +6683,61 @@ async fn defender_tamper_protection_large_windows_fleet_trims_observations_and_r
         .expect("large-fleet tamper bundle must replay offline with judge");
     assert_eq!(replayed.outcome, ContractOutcome::Failed);
     assert_all_replay("acme", &collected);
+}
+
+#[test]
+fn intune_graph_classification_maps_402_400_and_licence_codes_to_missing_permission() {
+    let licence_codes = [
+        "Authentication_RequestFromNonPremiumTenantOrB2CTenant",
+        "Authentication_RequestFromUnsupportedUserRole",
+        "AadPremiumLicenseRequired",
+        "BackupRestoreForbidden",
+        "TenantNotEnabledForBackupRestore",
+        "LicenseRequired",
+        "TenantNotProvisioned",
+        "NotAllowed",
+    ];
+
+    assert_eq!(
+        decode_graph_response(StatusCode::PAYMENT_REQUIRED, b""),
+        Err(GraphError::Refused)
+    );
+    assert_eq!(
+        SourceError::from_graph(
+            decode_graph_response(
+                StatusCode::PAYMENT_REQUIRED,
+                br#"{"error":{"code":"BillingRequired"}}"#,
+            )
+            .unwrap_err(),
+            false,
+        ),
+        SourceError::MissingPermission
+    );
+    for code in ["NotAllowed", "LicenseRequired", "TenantNotProvisioned"] {
+        let body = format!(r#"{{"error":{{"code":"{code}"}}}}"#);
+        let err = decode_graph_response(StatusCode::BAD_REQUEST, body.as_bytes()).unwrap_err();
+        assert_eq!(err, GraphError::Refused, "Intune 400 {code}");
+        assert_eq!(
+            SourceError::from_graph(err, false),
+            SourceError::MissingPermission
+        );
+    }
+    assert_eq!(
+        decode_graph_response(
+            StatusCode::BAD_REQUEST,
+            br#"{"error":{"code":"InvalidFilterClause"}}"#,
+        ),
+        Err(GraphError::Unavailable)
+    );
+    for code in licence_codes {
+        let body = format!(r#"{{"error":{{"code":"{code}"}}}}"#);
+        for status in [StatusCode::FORBIDDEN, StatusCode::NOT_FOUND] {
+            let err = decode_graph_response(status, body.as_bytes()).unwrap_err();
+            assert_eq!(err, GraphError::Refused, "Intune {status} {code}");
+            assert_eq!(
+                SourceError::from_graph(err, false),
+                SourceError::MissingPermission
+            );
+        }
+    }
 }

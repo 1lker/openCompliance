@@ -19,11 +19,11 @@ export default function ChangePresetsDialog({ member, busy, error, onSubmit, onC
   function submit() {
     if (busy) return;
     if (!presets.length) {
-      setValidation("Choose at least one preset.");
+      setValidation("Choose at least one permission.");
       return;
     }
     if (presets.length === current.length && presets.every((preset) => current.includes(preset))) {
-      setValidation("Choose different presets.");
+      setValidation("Choose different permissions.");
       return;
     }
     onSubmit(presets);
@@ -31,12 +31,12 @@ export default function ChangePresetsDialog({ member, busy, error, onSubmit, onC
 
   return (
     <FormDialog
-      title={`Change presets for ${memberLabel(member)}`}
+      title={`Change permissions for ${memberLabel(member)}`}
       subtitle={[!hasDisplayName(member) && member.memberId, current.length && `Current: ${presetLabels(current)}`]
         .filter(Boolean).join(" · ") || undefined}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Change presets"
+      submitLabel="Change permissions"
       isSubmitting={busy}
       error={error || undefined}
     >
@@ -47,7 +47,7 @@ export default function ChangePresetsDialog({ member, busy, error, onSubmit, onC
         onChange={(next) => { setPresets(next); setValidation(""); }}
       />
       <Text as="p" color="secondary">
-        {hasDisplayName(member) ? memberLabel(member) : "This member"} is signed out and signs in again with the new presets.
+        {hasDisplayName(member) ? memberLabel(member) : "This member"} is signed out and signs in again with the new permissions.
       </Text>
     </FormDialog>
   );

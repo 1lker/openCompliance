@@ -613,6 +613,7 @@ test.describe("Google Workspace Directory operator screen", () => {
   });
 
   test("a refusal of the consent's completion comes back to this screen and says why", async ({ page }) => {
+    await page.clock.install();
     await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
     await page.route("**/api/connectors/google-workspace/latest", (route) =>
@@ -629,7 +630,15 @@ test.describe("Google Workspace Directory operator screen", () => {
       return text;
     };
     const unnamed = await toastAt("/google-workspace?consentError=unnamed_reason");
-    const reasons = ["google_session_ended", "google_role_not_allowed", "google_origin_refused"];
+    const reasons = [
+      "google_consent_cancelled",
+      "invalid_google_consent",
+      "google_exchange_failed",
+      "google_disconnected",
+      "google_session_ended",
+      "google_role_not_allowed",
+      "google_origin_refused",
+    ];
     const said = new Set<string>();
     for (const reason of reasons) {
       const text = await toastAt(`/google-workspace?consentError=${reason}`);
@@ -640,7 +649,19 @@ test.describe("Google Workspace Directory operator screen", () => {
       said.add(text);
     }
     expect(said.size).toBe(reasons.length);
-    await expect(pageHeader(page).getByRole("button", { name: "Run again", exact: true })).toBeVisible();
+
+    // The refusal toast stays visible after the URL is cleaned.
+    await page.goto("/google-workspace?consentError=google_consent_cancelled");
+    await expect(page).toHaveURL("/google-workspace");
+    await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
+    await page.clock.fastForward(500);
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    );
+    await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
+    const runAgain = pageHeader(page).getByRole("button", { name: "Run again", exact: true });
+    await expect(runAgain).toBeVisible();
+    await expect(runAgain).toBeEnabled();
   });
 
   test("turns off Run again and links to Connectors while Google Workspace is disconnected", { tag: "@narrow" }, async ({ page }) => {
@@ -674,6 +695,18 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expect(header.locator('[data-status-form="on"]')).toHaveCount(0);
     await expect(fact(page, "Next run")).toHaveText("Stopped");
     await expect(page.getByRole("button", { name: "Export collection", exact: true })).toBeEnabled();
+    await expectZeroAxeViolations(page);
+    await expectNoHorizontalOverflow(page);
+
+    // A disconnected-connector refusal renders cleanly alongside the disconnected connector state.
+    await page.goto("/google-workspace?consentError=google_disconnected");
+    await expect(page).toHaveURL("/google-workspace");
+    await expectOneToastOnly(page);
+    const refusalText = (await notifications(page).innerText()).trim();
+    expect(refusalText).not.toContain("google_disconnected");
+    expect(refusalText).not.toMatch(/\b[1-5]\d\d\b/);
+    await expect(link).toBeVisible();
+    await expect(runAgain).toBeDisabled();
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
   });

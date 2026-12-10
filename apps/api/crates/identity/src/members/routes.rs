@@ -13,8 +13,8 @@ use super::{
     replay::{self, Request},
     store,
     types::{
-        AddMember, ChangeRole, MemberChange, MemberDirectory, MemberError, MemberRow, OneTimeCode,
-        OperatorRequest, SignInMethod, SignInSetup, ValidAdd,
+        AddMember, ChangeRole, MemberChange, MemberDirectory, MemberError, MemberRow, NewMember,
+        OneTimeCode, OperatorRequest, SignInMethod, SignInSetup,
     },
 };
 use crate::{
@@ -161,12 +161,8 @@ pub async fn add(
     payload: Result<Json<AddMember>, JsonRejection>,
 ) -> Result<Json<MemberChange>, AppError> {
     let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
-    let ValidAdd {
-        member: input,
-        oidc_subject: subject,
-        request_id,
-    } = body(payload)?.validate(&actor)?;
-    let sign_in = match (&state.access.oidc, subject.as_deref()) {
+    let valid = body(payload)?.validate(&actor)?;
+    let sign_in = match (&state.access.oidc, valid.oidc_subject.as_deref()) {
         (None, None) => SignInSetup::AccessCode,
         (Some(policy), Some(subject)) => SignInSetup::Identity {
             issuer: &policy.issuer,
@@ -174,28 +170,48 @@ pub async fn add(
         },
         _ => return Err(errors::invalid()),
     };
-    let request = Request::Add {
-        member_id: &input.member_id,
-        display_name: &input.display_name,
-        contact_email: input.contact_email.as_deref(),
-        role: input.role,
-        presets: &input.presets,
-        oidc_subject: subject.as_deref(),
-    };
-    let code = if replay::is_replay(&mut tx, &actor, &request_id, &request).await? {
-        store::replace_unused_code(
-            &mut tx,
-            &actor.workspace_id,
-            &input.member_id,
-            &actor.member_id,
-        )
-        .await?
+    let (member_id, code) = if let Some(member_id) =
+        replay::replayed_add(&mut tx, &actor, &valid).await?
+    {
+        let code =
+            store::replace_unused_code(&mut tx, &actor.workspace_id, &member_id, &actor.member_id)
+                .await?;
+        (member_id, code)
     } else {
+        let generated_member_id = valid.new_member_id.is_none();
+        let member_id = match valid.new_member_id {
+            Some(id) => id,
+            None => store::allocate_member_id(
+                &mut tx,
+                &actor.workspace_id,
+                valid.contact_email.as_deref(),
+                &valid.display_name,
+            )
+            .await
+            .map_err(errors::database_unavailable)?,
+        };
+        let input = NewMember {
+            workspace_id: valid.workspace_id,
+            member_id,
+            display_name: valid.display_name,
+            contact_email: valid.contact_email,
+            role: valid.role,
+            presets: valid.presets,
+        };
         let code = store::add(&mut tx, &input, &actor.member_id, sign_in).await?;
-        replay::record(&mut tx, &actor, &request_id, &request).await?;
-        code
+        let request = Request::Add {
+            member_id: &input.member_id,
+            generated_member_id,
+            display_name: &input.display_name,
+            contact_email: input.contact_email.as_deref(),
+            role: input.role,
+            presets: &input.presets,
+            oidc_subject: valid.oidc_subject.as_deref(),
+        };
+        replay::record(&mut tx, &actor, &valid.request_id, &request).await?;
+        (input.member_id, code)
     };
-    finish(&state, tx, actor, &input.member_id, code).await
+    finish(&state, tx, actor, &member_id, code).await
 }
 
 #[utoipa::path(

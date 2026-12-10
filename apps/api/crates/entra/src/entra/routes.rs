@@ -453,7 +453,7 @@ async fn describe(
         registration_lag_hours: rules::REGISTRATION_LAG_HOURS,
         tenant_id: Some(config.tenant_id.clone()),
         client_id: Some(config.credentials.client_id().to_owned()),
-        credential_source: Some(config.credentials.source()),
+        credential_source: Some(CredentialSource::from(config.credentials.source())),
         selected_accounts,
         schedule: saved.map(|(enabled, interval_hours)| ScheduleView {
             enabled,

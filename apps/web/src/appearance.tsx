@@ -9,7 +9,7 @@ import { defineTheme } from "@astryxdesign/core/theme";
 import { neutralPalettes } from "@astryxdesign/theme-neutral";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FocusEvent } from "react";
-import { AccentSwatch } from "./ui/layout";
+import { APPEARANCE_MENU_MAX_HEIGHT, AppearanceAccentGrid } from "./ui/AppearanceAccentGrid";
 import { AppearanceGlyph } from "./ui/nav-icons";
 
 const storageKey = "open-compliance.appearance";
@@ -256,7 +256,7 @@ export function useAppearance() {
   };
 }
 
-const defaultMenuMaxHeight = 520;
+const defaultMenuMaxHeight = APPEARANCE_MENU_MAX_HEIGHT;
 
 function measureMenuMaxHeight(
   trigger: HTMLElement | null,
@@ -332,27 +332,20 @@ export function AppearanceMenuItems({
         </DropdownMenuRadioGroup>
       </DropdownMenuGroup>
       <DropdownMenuDivider />
-      <DropdownMenuGroup title="Accent">
-        <DropdownMenuRadioGroup
-          label="Accent"
-          value={appearance.accent}
-          onChange={(accent) => {
-            if (isAccent(accent)) onChange({ ...appearance, accent });
-          }}
-        >
-          {(Object.entries(accents) as [Accent, (typeof accents)[Accent]][]).map(([value, { label }]) => {
-            const [lightColor, darkColor] = accentColors(value);
-            return (
-              <DropdownMenuRadioItem
-                key={value}
-                value={value}
-                label={label}
-                icon={<AccentSwatch color={`light-dark(${lightColor}, ${darkColor})`} />}
-              />
-            );
-          })}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuGroup>
+      <AppearanceAccentGrid
+        options={(Object.entries(accents) as [Accent, (typeof accents)[Accent]][]).map(([value, { label }]) => {
+          const [lightColor, darkColor] = accentColors(value);
+          return {
+            value,
+            label,
+            color: `light-dark(${lightColor}, ${darkColor})`,
+          };
+        })}
+        value={appearance.accent}
+        onChange={(accent) => {
+          if (isAccent(accent)) onChange({ ...appearance, accent });
+        }}
+      />
     </>
   );
 }
