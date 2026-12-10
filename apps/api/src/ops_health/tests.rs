@@ -10,11 +10,7 @@ use axum::{
 };
 use futures_util::FutureExt;
 use serde_json::{Value, json};
-use sqlx::{
-    PgPool,
-    migrate::Migrate,
-    postgres::{PgConnectOptions, PgPoolOptions},
-};
+use sqlx::{PgPool, migrate::Migrate, postgres::PgPoolOptions};
 use tower::ServiceExt;
 
 use crate::{
@@ -169,7 +165,7 @@ fn compose_and_dockerfile_configure_app_healthcheck() {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn readiness_checks_database_migrations_and_evidence_directory() {
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    let admin_pool = PgPool::connect(&url).await.unwrap();
+    let admin_pool = crate::test_support::connect_test_pool(&url).await;
     let token = access::random_token().unwrap();
     let schema = format!("ops_health_{}", &token[..16]);
     sqlx::query(&format!(r#"CREATE SCHEMA "{schema}""#))
@@ -177,9 +173,7 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
         .await
         .unwrap();
 
-    let schema_options = url
-        .parse::<PgConnectOptions>()
-        .unwrap()
+    let schema_options = crate::test_support::test_connect_options(&url)
         .options([("timezone", "UTC"), ("search_path", schema.as_str())]);
     let schema_pool = PgPoolOptions::new()
         .max_connections(2)
@@ -238,10 +232,11 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
         assert_eq!(body["checks"]["migrations"], "pending");
 
         // 3. Fully migrated: 200 with or without a configured evidence directory.
-        open_compliance_migrations::MIGRATOR
-            .run(&schema_pool)
-            .await
-            .unwrap();
+        crate::test_support::run_migrations_without_lock_timeout(
+            &schema_pool,
+            &open_compliance_migrations::MIGRATOR,
+        )
+        .await;
 
         let (status, _, body) = get_health(&app_without_store, "/api/health/ready").await;
         assert_eq!(status, StatusCode::OK);

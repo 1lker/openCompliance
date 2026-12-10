@@ -383,8 +383,8 @@ export function CheckDetail({
         </>
       )}
 
-      {access?.role === "operator" && onAccessChange && check.status === "failed"
-        && check.source && check.source.provider !== "github" && (
+      {access?.role === "operator" && reachesSection(access, "remediationTasks") && onAccessChange
+        && check.status === "failed" && check.source && check.source.provider !== "github" && (
         <ConnectorRemediation
           key={`${access.workspaceId}:${access.memberId}:${check.id}`}
           check={check}

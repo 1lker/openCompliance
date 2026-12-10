@@ -1443,7 +1443,10 @@ async fn log_streaming_follows_link_pagination_and_fails_closed_on_truncation_or
             "Active AWS",
             "ACTIVE"
         )]))
-        .header("link", &format!("<{origin}{LOG_STREAMS_PAGE_1}#1>; rel=\"next\"")),
+        .header(
+            "link",
+            &format!("<{origin}{LOG_STREAMS_PAGE_1}#1>; rel=\"next\""),
+        ),
     );
     let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
     assert_eq!(

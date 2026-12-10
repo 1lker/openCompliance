@@ -675,8 +675,9 @@ use evidence_store::EvidenceStore;
 use route_guard::{
     ADMINISTER, ADMINISTER_AND_ASSIGNED_WORK, ADMINISTER_AND_OWN_CONTROLS,
     ADMINISTER_OR_MANAGE_PROGRAM, ANY_INTERNAL_MEMBER, ANY_MEMBER, APPROVE, ASSIGNED_WORK, Admits,
-    ApiRoutes, LEGAL_HOLD, MANAGE_PROGRAM, OWN_CONTROLS, PRIVACY, READ_DATA_SUBJECT_REQUESTS,
-    READ_PROWLER_IMPORTS, READ_RESTORE_DRILLS, READ_RETENTION, READ_TESTS,
+    ApiRoutes, LEGAL_HOLD, MANAGE_PROGRAM, OWN_CONTROLS, PRIVACY, READ_CHECKS_OR_APPROVE,
+    READ_DATA_SUBJECT_REQUESTS, READ_POLICIES, READ_PROWLER_IMPORTS, READ_RESTORE_DRILLS,
+    READ_RETENTION, READ_TESTS, READ_VENDORS,
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public, Token},
     SET_TEST_SETTINGS,
 };
@@ -792,6 +793,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::program_scope::periods::coverage,
         control_register::program_scope::periods::open_work,
         control_register::program_risks::list,
+        control_register::program_risks::read,
         control_register::program_risks::create,
         control_register::program_risks::revisions::list,
         control_register::program_risks::revisions::append,
@@ -3216,14 +3218,14 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/checks/{id}/review",
             route_guard::get(
-                Members(ASSIGNED_WORK.or(&[Role::Reviewer])),
+                Members(READ_CHECKS_OR_APPROVE.or(&[Role::Reviewer])),
                 check_review::read,
             ),
         )
         .route(
             "/checks/{id}/exceptions",
             route_guard::get(
-                Members(ASSIGNED_WORK.or(&[Role::Reviewer])),
+                Members(READ_CHECKS_OR_APPROVE.or(&[Role::Reviewer])),
                 check_review::exceptions::read,
             )
             .post(Members(MANAGE_PROGRAM), check_review::exceptions::propose)
@@ -3232,7 +3234,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/checks/{id}/exceptions/earlier",
             route_guard::get(
-                Members(ASSIGNED_WORK.or(&[Role::Reviewer])),
+                Members(READ_CHECKS_OR_APPROVE.or(&[Role::Reviewer])),
                 check_review::exceptions::earlier,
             ),
         )
@@ -3252,14 +3254,14 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/checks/{id}/exceptions/{exception_id}/covered-runs",
             route_guard::get(
-                Members(ASSIGNED_WORK.or(&[Role::Reviewer])),
+                Members(READ_CHECKS_OR_APPROVE.or(&[Role::Reviewer])),
                 check_review::exceptions::coverage::list,
             ),
         )
         .route(
             "/checks/{id}/review/revisions/{digest}",
             route_guard::get(
-                Members(ASSIGNED_WORK.or(&[Role::Reviewer])),
+                Members(READ_CHECKS_OR_APPROVE.or(&[Role::Reviewer])),
                 check_review::read_revision,
             ),
         )
@@ -3714,7 +3716,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/program/risks",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(ANY_INTERNAL_MEMBER),
                 control_register::program_risks::list,
             )
             .post(
@@ -3722,6 +3724,13 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 control_register::program_risks::create,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+        )
+        .route(
+            "/program/risks/{id}",
+            route_guard::get(
+                Members(ANY_INTERNAL_MEMBER),
+                control_register::program_risks::read,
+            ),
         )
         .route(
             "/program/risks/{id}/revisions",
@@ -3762,7 +3771,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/program/risks/{id}/treatment-controls",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(ANY_INTERNAL_MEMBER),
                 control_register::program_risks::treatment_controls::list,
             )
             .post(
@@ -3858,17 +3867,17 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/program/policies",
-            route_guard::get(Members(MANAGE_PROGRAM), control_register::policies::list)
+            route_guard::get(Members(READ_POLICIES), control_register::policies::list)
                 .post(Members(MANAGE_PROGRAM), control_register::policies::create)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
             "/program/policies/{id}",
-            route_guard::get(Members(MANAGE_PROGRAM), control_register::policies::detail),
+            route_guard::get(Members(READ_POLICIES), control_register::policies::detail),
         )
         .route(
             "/program/policies/{id}/revisions",
-            route_guard::get(Members(MANAGE_PROGRAM), control_register::policies::history)
+            route_guard::get(Members(READ_POLICIES), control_register::policies::history)
                 .post(Members(MANAGE_PROGRAM), control_register::policies::revise)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
@@ -3891,7 +3900,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/program/policies/{id}/revisions/{revision}/acknowledgements",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_POLICIES),
                 control_register::policies::acknowledgements::list_for_policy,
             )
             .post(
@@ -3934,7 +3943,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/program/policies/{id}/comparison",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_POLICIES),
                 control_register::policies::comparison::compare,
             ),
         )
@@ -3949,7 +3958,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/program/policies/{id}/revisions/{revision}/export",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_POLICIES),
                 control_register::policies::comparison::export,
             ),
         )
@@ -3970,7 +3979,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/program/policies/{id}/controls",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_POLICIES),
                 control_register::policies::links::for_policy,
             )
             .post(
@@ -4065,7 +4074,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/program/policies/{id}/distribution",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_POLICIES),
                 control_register::policies::distribution::get_overview,
             ),
         )
@@ -4088,7 +4097,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/program/policies/{id}/distribution/rounds/{round_id}",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_POLICIES),
                 control_register::policies::distribution::get_round,
             ),
         )
@@ -4111,7 +4120,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/program/policies/{id}/distribution/rounds/{round_id}/export",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_POLICIES),
                 control_register::policies::distribution::export_round,
             ),
         )
@@ -4123,21 +4132,21 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/program/policies/{id}/timeline",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_POLICIES),
                 control_register::policies::timeline::get_timeline,
             ),
         )
         .route(
             "/program/policies/{id}/revisions/{revision}/roster",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_POLICIES),
                 control_register::policies::roster::get_roster,
             ),
         )
         .route(
             "/program/policies/{id}/revisions/{revision}/roster/export",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_POLICIES),
                 control_register::policies::roster::export_roster,
             ),
         )
@@ -4529,14 +4538,14 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/check-summaries",
             route_guard::get(
-                MembersOrPublicDemo(ASSIGNED_WORK.or(&[Role::Reviewer, Role::Tester])),
+                MembersOrPublicDemo(READ_CHECKS_OR_APPROVE.or(&[Role::Reviewer, Role::Tester])),
                 list_check_summaries,
             ),
         )
         .route(
             "/checks/{id}",
             route_guard::get(
-                MembersOrPublicDemo(ASSIGNED_WORK.or(&[Role::Reviewer, Role::Tester])),
+                MembersOrPublicDemo(READ_CHECKS_OR_APPROVE.or(&[Role::Reviewer, Role::Tester])),
                 check_detail,
             ),
         )
@@ -4758,7 +4767,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/vendors",
-            route_guard::get(Members(MANAGE_PROGRAM.or(&[Role::Reviewer])), vendors::list)
+            route_guard::get(Members(READ_VENDORS), vendors::list)
                 .post(Members(MANAGE_PROGRAM), vendors::create)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
@@ -4768,19 +4777,13 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/vendors/{id}",
-            route_guard::get(
-                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
-                vendors::detail,
-            ),
+            route_guard::get(Members(READ_VENDORS), vendors::detail),
         )
         .route(
             "/vendors/{id}/revisions",
-            route_guard::get(
-                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
-                vendors::revisions,
-            )
-            .post(Members(MANAGE_PROGRAM), vendors::edit)
-            .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+            route_guard::get(Members(READ_VENDORS), vendors::revisions)
+                .post(Members(MANAGE_PROGRAM), vendors::edit)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/vendors/{id}/tier",
@@ -5786,7 +5789,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/program/risks/{id}/treatment-items",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(ANY_INTERNAL_MEMBER),
                 control_register::program_risks::treatment_items::list,
             )
             .post(

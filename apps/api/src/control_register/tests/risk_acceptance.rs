@@ -35,6 +35,23 @@ fn plus_days(base: NaiveDate, days: u64) -> String {
     base.checked_add_days(Days::new(days)).unwrap().to_string()
 }
 
+/// Raw GET returning status and exact response bytes for byte-identical 404 checks.
+async fn raw_get(app: &Router, path: &str, cookie: &str) -> (StatusCode, Vec<u8>) {
+    let request = Request::get(path)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::COOKIE, cookie)
+        .body(Body::empty())
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap()
+        .to_vec();
+    (status, bytes)
+}
+
 /// Raw POST returning status and exact response bytes for byte-identical 404/409 checks.
 async fn raw_post(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Vec<u8>) {
     let request = Request::post(path)
@@ -2076,9 +2093,12 @@ async fn owner_acceptance_replay_returns_accepted_revision_snapshot_after_reasse
     .unwrap();
     let bob = sign_in(&pool, &app, &workspace, "bob", Role::Operator).await;
 
-    // Alice holds control_owner only and cannot read the risk register directly.
+    // Alice holds control_owner only: before owning any risks her register list is empty, and
+    // revision history stays restricted to program management.
     let wrong_role = (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"}));
-    assert_eq!(call(&app, RISKS, Some(&alice), None).await, wrong_role);
+    let (status, empty_list) = call(&app, RISKS, Some(&alice), None).await;
+    assert_eq!(status, StatusCode::OK, "{empty_list}");
+    assert_eq!(empty_list["risks"], json!([]));
 
     // Create two scope entries so rev 1 and rev 2 pin distinct scope sets.
     let (status, scope1) = call(
@@ -2214,6 +2234,15 @@ async fn owner_acceptance_replay_returns_accepted_revision_snapshot_after_reasse
         false,
     )
     .await;
+
+    // Once ownership moved to Bob at rev 2, Alice can no longer list or read the risk directly.
+    let (status, after_move) = call(&app, RISKS, Some(&alice), None).await;
+    assert_eq!(status, StatusCode::OK, "{after_move}");
+    assert_eq!(after_move["risks"], json!([]));
+    assert_eq!(
+        call(&app, &format!("{RISKS}/{risk_id}"), Some(&alice), None).await,
+        (StatusCode::NOT_FOUND, json!({"error": "not_found"}))
+    );
 
     // Alice replays r1 (expectedRevision 1): MUST return 200 OK with rev 1's snapshot,
     // byte-stable with the original 201 body, never rev 2 or Bob's data.
@@ -2410,4 +2439,465 @@ async fn owner_acceptance_replay_returns_accepted_revision_snapshot_after_reasse
         same_accepted["risk"]["ownerAcceptance"]
     );
     assert_eq!(same_replay_bytes, same_bytes);
+}
+
+/// A risk owner without program management can list and read every risk they own (including its
+/// treatment controls and treatment plan items), sees unaccepted `accept` risks in My work, records
+/// their residual-risk acceptance, and receives byte-identical 404s for unowned, foreign-workspace,
+/// and missing risks while revision history and management writes remain forbidden.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn risk_owner_without_program_management_reads_and_accepts_only_owned_risks_and_sees_my_work()
+{
+    let pool = database().await;
+    let app = signed_app(&pool);
+    let today = db_today_utc(&pool).await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+
+    let manager = sign_in(&pool, &app, &workspace, "manager", Role::Operator).await;
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    let contributor = sign_in(&pool, &app, &workspace, "contributor", Role::Operator).await;
+    let admin = sign_in(&pool, &app, &workspace, "admin", Role::Operator).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester).await;
+    let participant = sign_in(&pool, &app, &workspace, "participant", Role::Participant).await;
+    let foreign_manager = sign_in(&pool, &app, &other_workspace, "foreign", Role::Operator).await;
+
+    for (member_id, preset) in [
+        ("owner", "control_owner"),
+        ("contributor", "contributor"),
+        ("admin", "administrator"),
+    ] {
+        sqlx::query(
+            "UPDATE workspace_members SET presets = ARRAY[$3::member_preset]
+             WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(&workspace)
+        .bind(member_id)
+        .bind(preset)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let owned_accept = record_risk(
+        &app,
+        &manager,
+        &workspace,
+        "manager",
+        "owned-accept",
+        "owner",
+        "accept",
+    )
+    .await;
+    let owned_accept_id = owned_accept["id"].as_str().unwrap().to_owned();
+
+    let owned_mitigate = record_risk(
+        &app,
+        &manager,
+        &workspace,
+        "manager",
+        "owned-mitigate",
+        "owner",
+        "mitigate",
+    )
+    .await;
+    let owned_mitigate_id = owned_mitigate["id"].as_str().unwrap().to_owned();
+
+    let contributor_accept = record_risk(
+        &app,
+        &manager,
+        &workspace,
+        "manager",
+        "contributor-accept",
+        "contributor",
+        "accept",
+    )
+    .await;
+    let contributor_accept_id = contributor_accept["id"].as_str().unwrap().to_owned();
+
+    let admin_accept = record_risk(
+        &app,
+        &manager,
+        &workspace,
+        "manager",
+        "admin-accept",
+        "admin",
+        "accept",
+    )
+    .await;
+    let admin_accept_id = admin_accept["id"].as_str().unwrap().to_owned();
+
+    let manager_risk = record_risk(
+        &app,
+        &manager,
+        &workspace,
+        "manager",
+        "manager-accept",
+        "manager",
+        "accept",
+    )
+    .await;
+    let manager_risk_id = manager_risk["id"].as_str().unwrap().to_owned();
+
+    let foreign_risk = record_risk(
+        &app,
+        &foreign_manager,
+        &other_workspace,
+        "foreign",
+        "foreign-accept",
+        "foreign",
+        "accept",
+    )
+    .await;
+    let foreign_risk_id = foreign_risk["id"].as_str().unwrap().to_owned();
+
+    // Link a treatment control and a treatment item onto owned_accept so owner reads both sub-resources.
+    let (status, control) = call(
+        &app,
+        "/api/controls",
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "manager", "requestId": "ctrl-for-risk",
+            "title": "Payout failover review", "objective": "Review failover readiness.",
+            "scope": "Payments", "ownerMemberId": "owner", "applicability": "applicable",
+            "nextReviewOn": plus_days(today, 30)
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{control}");
+    let control_id = control["control"]["id"].as_str().unwrap().to_owned();
+
+    let (status, linked_control) = call(
+        &app,
+        &format!("{RISKS}/{owned_accept_id}/treatment-controls"),
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "manager",
+            "expectedRiskRevision": 1, "controlId": control_id, "controlRevision": 1
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{linked_control}");
+
+    let (status, created_item) = call(
+        &app,
+        &format!("{RISKS}/{owned_accept_id}/treatment-items"),
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "manager", "requestId": "item-1",
+            "title": "Document fallback SLA", "description": "Confirm manual payout SLA.",
+            "ownerMemberId": "owner", "dueOn": plus_days(today, 14),
+            "status": "open", "controlId": control_id
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created_item}");
+
+    // Seed 31 newer risks owned by manager so page-1 pagination proves ownership filtering runs
+    // before LIMIT 31 (never hiding older risks owned by `owner`).
+    for idx in 0..31 {
+        record_risk(
+            &app,
+            &manager,
+            &workspace,
+            "manager",
+            &format!("manager-filler-{idx}"),
+            "manager",
+            "mitigate",
+        )
+        .await;
+    }
+
+    // 1. List returns strictly owned risks for each non-manager preset, with accurate pagination.
+    let (status, owner_list) = call(&app, RISKS, Some(&owner), None).await;
+    assert_eq!(status, StatusCode::OK, "{owner_list}");
+    let owner_ids: Vec<&str> = owner_list["risks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|risk| risk["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        owner_ids,
+        vec![owned_mitigate_id.as_str(), owned_accept_id.as_str()]
+    );
+    assert_eq!(owner_list["nextBefore"], Value::Null);
+
+    let (status, contributor_list) = call(&app, RISKS, Some(&contributor), None).await;
+    assert_eq!(status, StatusCode::OK, "{contributor_list}");
+    assert_eq!(
+        contributor_list["risks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|risk| risk["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        vec![contributor_accept_id.as_str()]
+    );
+
+    let (status, admin_list) = call(&app, RISKS, Some(&admin), None).await;
+    assert_eq!(status, StatusCode::OK, "{admin_list}");
+    assert_eq!(
+        admin_list["risks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|risk| risk["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        vec![admin_accept_id.as_str()]
+    );
+
+    // 2. Owner reads their risk detail, treatment controls, and treatment items.
+    let (status, read_owned) = call(
+        &app,
+        &format!("{RISKS}/{owned_accept_id}"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{read_owned}");
+    assert_eq!(read_owned["risk"]["id"], owned_accept_id);
+    assert_eq!(
+        read_owned["risk"]["treatment"]["rationale"],
+        "Retained exposure is reviewed monthly."
+    );
+    assert_eq!(read_owned["risk"]["ownerAcceptance"], Value::Null);
+
+    let (status, tc_page) = call(
+        &app,
+        &format!("{RISKS}/{owned_accept_id}/treatment-controls"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{tc_page}");
+    assert_eq!(tc_page["links"].as_array().unwrap().len(), 1);
+    assert_eq!(tc_page["links"][0]["controlId"], control_id);
+
+    let (status, ti_page) = call(
+        &app,
+        &format!("{RISKS}/{owned_accept_id}/treatment-items"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ti_page}");
+    assert_eq!(ti_page["items"].as_array().unwrap().len(), 1);
+    assert_eq!(ti_page["items"][0]["title"], "Document fallback SLA");
+
+    // 3. Unowned, foreign-workspace, and missing risks return byte-identical 404 across detail,
+    //    treatment-controls, and treatment-items; malformed ID returns 400.
+    for suffix in ["", "/treatment-controls", "/treatment-items"] {
+        let missing = raw_get(&app, &format!("{RISKS}/9999999{suffix}"), &owner).await;
+        assert_eq!(missing.0, StatusCode::NOT_FOUND);
+        assert_eq!(
+            serde_json::from_slice::<Value>(&missing.1).unwrap(),
+            json!({"error": "not_found"})
+        );
+        for denied_id in [&manager_risk_id, &contributor_accept_id, &foreign_risk_id] {
+            let denied = raw_get(&app, &format!("{RISKS}/{denied_id}{suffix}"), &owner).await;
+            assert_eq!(denied, missing, "non-identical 404 for {denied_id}{suffix}");
+        }
+    }
+    assert_eq!(
+        call(&app, &format!("{RISKS}/not-a-number"), Some(&owner), None)
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+
+    // 4. External roles receive 403 role_not_allowed on all risk read endpoints; non-managers still
+    //    receive 403 role_not_allowed on revision history, method, snapshots, and management writes.
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"}));
+    for ext in [&reviewer, &tester, &participant] {
+        for path in [
+            RISKS.to_owned(),
+            format!("{RISKS}/{owned_accept_id}"),
+            format!("{RISKS}/{owned_accept_id}/treatment-controls"),
+            format!("{RISKS}/{owned_accept_id}/treatment-items"),
+        ] {
+            assert_eq!(
+                call(&app, &path, Some(ext), None).await,
+                wrong_role,
+                "{path}"
+            );
+        }
+    }
+    for path in [
+        format!("{RISKS}/{owned_accept_id}/revisions"),
+        format!("{RISKS}/method"),
+        format!("{RISKS}/snapshots"),
+    ] {
+        assert_eq!(
+            call(&app, &path, Some(&owner), None).await,
+            wrong_role,
+            "{path}"
+        );
+    }
+    assert_eq!(
+        call(
+            &app,
+            RISKS,
+            Some(&owner),
+            Some(json!({
+                "workspaceId": workspace, "memberId": "owner", "requestId": "denied-create",
+                "title": "Denied", "riskStatement": "Denied", "ownerMemberId": "owner"
+            })),
+        )
+        .await,
+        wrong_role
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{RISKS}/{owned_accept_id}/revisions"),
+            Some(&owner),
+            Some(json!({
+                "workspaceId": workspace, "memberId": "owner", "requestId": "denied-rev",
+                "expectedRevision": 1, "title": "Denied", "riskStatement": "Denied",
+                "ownerMemberId": "owner"
+            })),
+        )
+        .await,
+        wrong_role
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{RISKS}/{owned_accept_id}/acceptances"),
+            Some(&owner),
+            Some(proposal(
+                &workspace,
+                "owner",
+                "denied-prop",
+                &json!(1),
+                &plus_days(today, 30)
+            )),
+        )
+        .await,
+        wrong_role
+    );
+
+    // 5. My work lists unaccepted `accept` risks in `waiting` for their owners only (excluding mitigate).
+    let owner_waiting = work_items_in_group(&app, &owner, "waiting", "risk_owner_acceptance").await;
+    assert_eq!(owner_waiting.len(), 1, "{owner_waiting:?}");
+    assert_eq!(owner_waiting[0]["id"], owned_accept_id);
+    assert_eq!(owner_waiting[0]["primaryAction"], "accept_residual_risk");
+    assert_eq!(owner_waiting[0]["revision"], 1);
+    assert_eq!(owner_waiting[0]["dueOn"], Value::Null);
+    assert_eq!(owner_waiting[0]["waitingSince"], today.to_string());
+
+    let contributor_waiting =
+        work_items_in_group(&app, &contributor, "waiting", "risk_owner_acceptance").await;
+    assert_eq!(contributor_waiting.len(), 1, "{contributor_waiting:?}");
+    assert_eq!(contributor_waiting[0]["id"], contributor_accept_id);
+
+    let admin_waiting = work_items_in_group(&app, &admin, "waiting", "risk_owner_acceptance").await;
+    assert_eq!(admin_waiting.len(), 1, "{admin_waiting:?}");
+    assert_eq!(admin_waiting[0]["id"], admin_accept_id);
+
+    // 6. Owner accepts residual risk -> disappears from My work and shows on detail read.
+    let (status, accepted) = call(
+        &app,
+        &format!("{RISKS}/{owned_accept_id}/owner-acceptance"),
+        Some(&owner),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "owner",
+            "requestId": "owner-accept-r1", "expectedRevision": 1
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{accepted}");
+    assert_eq!(accepted["risk"]["ownerAcceptance"]["riskRevision"], 1);
+    assert_eq!(
+        accepted["risk"]["ownerAcceptance"]["acceptedByMemberId"],
+        "owner"
+    );
+
+    let (status, read_after) = call(
+        &app,
+        &format!("{RISKS}/{owned_accept_id}"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{read_after}");
+    assert_eq!(read_after["risk"]["ownerAcceptance"]["riskRevision"], 1);
+    assert!(
+        work_items_in_group(&app, &owner, "waiting", "risk_owner_acceptance")
+            .await
+            .is_empty()
+    );
+
+    // 7. Reassessment to rev 2 (same owner, still `accept`) puts it back in My work at revision 2.
+    let (status, rev2) = call(
+        &app,
+        &format!("{RISKS}/{owned_accept_id}/revisions"),
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "manager", "requestId": "reassess-rev2",
+            "expectedRevision": 1,
+            "title": "Risk owned-accept rev 2",
+            "riskStatement": "Updated exposure statement.",
+            "ownerMemberId": "owner",
+            "likelihood": "medium", "impact": "medium",
+            "treatment": {"strategy": "accept", "rationale": "Updated rationale for rev 2."}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{rev2}");
+
+    let owner_waiting_rev2 =
+        work_items_in_group(&app, &owner, "waiting", "risk_owner_acceptance").await;
+    assert_eq!(owner_waiting_rev2.len(), 1, "{owner_waiting_rev2:?}");
+    assert_eq!(owner_waiting_rev2[0]["id"], owned_accept_id);
+    assert_eq!(owner_waiting_rev2[0]["revision"], 2);
+
+    // 8. Reassigning ownership to `contributor` at rev 3 immediately removes read access & My work
+    //    from `owner` (byte-identical 404) and grants both to `contributor`.
+    let (status, rev3) = call(
+        &app,
+        &format!("{RISKS}/{owned_accept_id}/revisions"),
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "manager", "requestId": "reassess-rev3",
+            "expectedRevision": 2,
+            "title": "Risk moved to contributor",
+            "riskStatement": "Transferred to contributor.",
+            "ownerMemberId": "contributor",
+            "likelihood": "medium", "impact": "low",
+            "treatment": {"strategy": "accept", "rationale": "Transferred residual risk."}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{rev3}");
+
+    assert!(
+        work_items_in_group(&app, &owner, "waiting", "risk_owner_acceptance")
+            .await
+            .is_empty()
+    );
+    let missing_after = raw_get(&app, &format!("{RISKS}/9999999"), &owner).await;
+    let moved_after = raw_get(&app, &format!("{RISKS}/{owned_accept_id}"), &owner).await;
+    assert_eq!(moved_after, missing_after);
+
+    let (status, contributor_read) = call(
+        &app,
+        &format!("{RISKS}/{owned_accept_id}"),
+        Some(&contributor),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{contributor_read}");
+    assert_eq!(contributor_read["risk"]["revision"], 3);
+    let contributor_waiting_ids: Vec<String> =
+        work_items_in_group(&app, &contributor, "waiting", "risk_owner_acceptance")
+            .await
+            .into_iter()
+            .map(|item| item["id"].as_str().unwrap().to_owned())
+            .collect();
+    assert!(contributor_waiting_ids.contains(&owned_accept_id));
+    assert!(contributor_waiting_ids.contains(&contributor_accept_id));
 }

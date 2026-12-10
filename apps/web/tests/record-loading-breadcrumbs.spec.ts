@@ -252,9 +252,9 @@ test("RiskRecordPage keeps breadcrumbs mounted while loading and keeps an open R
   );
   let releaseDetailFallback!: () => void;
   const holdDetailFallback = new Promise<void>((resolve) => { releaseDetailFallback = resolve; });
-  await page.route(/\/api\/program\/risks\/29\/revisions(?:\?|$)/, async (route) => {
+  await page.route(/\/api\/program\/risks\/29(?:\?|$)/, async (route) => {
     await holdDetailFallback;
-    await route.fulfill({ json: { access: operator, revisions: [risk29], nextBefore: null } });
+    await route.fulfill({ json: { access: operator, risk: risk29 } });
   });
 
   let releaseInitialList!: () => void;
@@ -284,8 +284,8 @@ test("RiskRecordPage keeps breadcrumbs mounted while loading and keeps an open R
     const titleField = drawer.getByRole("textbox", { name: /Title/ });
     await titleField.fill("Unsaved draft title");
 
-    // Refetch drops risk 29 from page 1 while its detail read (via revisions) is still pending, making activeRisk undefined briefly.
-    const detailRequested = page.waitForRequest(/\/api\/program\/risks\/29\/revisions(?:\?|$)/);
+    // Refetch drops risk 29 from page 1 while its detail read is still pending, making activeRisk undefined briefly.
+    const detailRequested = page.waitForRequest(/\/api\/program\/risks\/29(?:\?|$)/);
     await page.evaluate(() => {
       window.dispatchEvent(new Event("visibilitychange"));
     });

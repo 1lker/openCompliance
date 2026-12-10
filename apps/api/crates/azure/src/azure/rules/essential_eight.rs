@@ -22,7 +22,7 @@ use super::{Evaluation, PRICINGS_READ, properties, rule, version};
 use crate::test_settings::Value as SettingValue;
 use crate::{
     azure::{
-        collect::{Snapshot, resource_name},
+        collect::{Snapshot, normalize_arm_id, resource_name},
         constants,
         groups::{GroupMemberKind, GroupResolutionError},
         routes::action_matches,
@@ -995,7 +995,7 @@ pub const HISTORICAL_JUDGES: [Judge; 2] = [
     },
 ];
 
-/// Resolved operator settings for the 9 parameterized Azure Essential Eight rules during one run.
+/// Resolved operator settings for the parameterized Azure Essential Eight rules during one run.
 #[derive(Clone, Debug)]
 pub struct EssentialEightSettings {
     pub backup_vault_rbac: Settings,
@@ -1007,6 +1007,9 @@ pub struct EssentialEightSettings {
     pub backup_immutability: Settings,
     pub backup_resilience: Settings,
     pub online_runtimes: Settings,
+    pub defender_alerts: Settings,
+    pub event_log_immutability: Settings,
+    pub server_log_alerts: Settings,
 }
 
 impl EssentialEightSettings {
@@ -1022,10 +1025,15 @@ impl EssentialEightSettings {
             backup_immutability: Settings::defaults(PARAMETERS[5].parameters),
             backup_resilience: Settings::defaults(PARAMETERS[6].parameters),
             online_runtimes: Settings::defaults(PARAMETERS[7].parameters),
+            defender_alerts: Settings::defaults(super::defender_alerts::PARAMETERS.parameters),
+            event_log_immutability: Settings::defaults(
+                super::event_log_immutability::PARAMETERS.parameters,
+            ),
+            server_log_alerts: Settings::defaults(super::server_log_alerts::PARAMETERS.parameters),
         }
     }
 
-    /// Loads current stored test settings for all 9 parameterized Azure Essential Eight rules.
+    /// Loads current stored test settings for all parameterized Azure Essential Eight rules.
     pub async fn resolve(
         connection: &mut PgConnection,
         workspace: &str,
@@ -1052,6 +1060,24 @@ impl EssentialEightSettings {
                 .await?,
             online_runtimes: test_settings::resolve(&mut *connection, workspace, &PARAMETERS[7])
                 .await?,
+            defender_alerts: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &super::defender_alerts::PARAMETERS,
+            )
+            .await?,
+            event_log_immutability: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &super::event_log_immutability::PARAMETERS,
+            )
+            .await?,
+            server_log_alerts: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &super::server_log_alerts::PARAMETERS,
+            )
+            .await?,
         })
     }
 
@@ -1061,6 +1087,13 @@ impl EssentialEightSettings {
         self.backup_vault_rbac
             .get(APPROVED_BACKUP_ADMIN_PRINCIPALS.key)
             .is_some_and(|setting| !matches!(setting.state, State::Unset))
+    }
+
+    /// True when `approved_log_admin_principals` is set to either an operator list or
+    /// `State::None` (zero approved principals), activating Microsoft Entra ID group resolution
+    /// for event log immutability and access protection.
+    pub fn approved_log_admins_configured(&self) -> bool {
+        super::event_log_immutability::approved_log_admins_configured(&self.event_log_immutability)
     }
 
     /// Configured restore-testing interval in days, used to bound Recovery Services Restore job
@@ -1254,6 +1287,95 @@ impl EssentialEightSettings {
         );
         self
     }
+
+    pub fn with_defender_alert_slas(
+        mut self,
+        minimum_severity: &str,
+        high_hours: &str,
+        medium_hours: Option<&str>,
+        low_hours: Option<&str>,
+        max_in_progress_hours: Option<&str>,
+    ) -> Self {
+        let params = super::defender_alerts::PARAMETERS.parameters;
+        self.defender_alerts = self
+            .defender_alerts
+            .with_for(
+                params,
+                super::defender_alerts::MINIMUM_SEVERITY.key,
+                SettingValue::Label {
+                    label: minimum_severity.to_owned(),
+                },
+            )
+            .with_for(
+                params,
+                super::defender_alerts::HIGH_TRIAGE_SLA_HOURS.key,
+                SettingValue::Label {
+                    label: high_hours.to_owned(),
+                },
+            );
+        if let Some(hours) = medium_hours {
+            self.defender_alerts = self.defender_alerts.with_for(
+                params,
+                super::defender_alerts::MEDIUM_TRIAGE_SLA_HOURS.key,
+                SettingValue::Label {
+                    label: hours.to_owned(),
+                },
+            );
+        }
+        if let Some(hours) = low_hours {
+            self.defender_alerts = self.defender_alerts.with_for(
+                params,
+                super::defender_alerts::LOW_TRIAGE_SLA_HOURS.key,
+                SettingValue::Label {
+                    label: hours.to_owned(),
+                },
+            );
+        }
+        if let Some(hours) = max_in_progress_hours {
+            self.defender_alerts = self.defender_alerts.with_for(
+                params,
+                super::defender_alerts::MAX_IN_PROGRESS_HOURS.key,
+                SettingValue::Label {
+                    label: hours.to_owned(),
+                },
+            );
+        }
+        self
+    }
+
+    pub fn with_server_log_alert_rules(mut self, patterns: &[&str]) -> Self {
+        self.server_log_alerts = self.server_log_alerts.with_for(
+            super::server_log_alerts::PARAMETERS.parameters,
+            super::server_log_alerts::REQUIRED_SCHEDULED_QUERY_RULES.key,
+            SettingValue::Names {
+                names: patterns
+                    .iter()
+                    .map(|pattern| (*pattern).to_owned())
+                    .collect(),
+            },
+        );
+        self
+    }
+
+    pub fn with_event_log_min_retention_days(mut self, days: u16) -> Self {
+        self.event_log_immutability = self.event_log_immutability.with_for(
+            super::event_log_immutability::PARAMETERS.parameters,
+            super::event_log_immutability::MIN_RETENTION_DAYS.key,
+            SettingValue::Days { days },
+        );
+        self
+    }
+
+    pub fn with_approved_log_admins(mut self, principals: &[&str]) -> Self {
+        self.event_log_immutability = self.event_log_immutability.with_for(
+            super::event_log_immutability::PARAMETERS.parameters,
+            super::event_log_immutability::APPROVED_LOG_ADMIN_PRINCIPALS.key,
+            SettingValue::Names {
+                names: principals.iter().map(|id| (*id).to_owned()).collect(),
+            },
+        );
+        self
+    }
 }
 
 fn is_state_none(settings: &Settings, key: &str) -> bool {
@@ -1263,15 +1385,15 @@ fn is_state_none(settings: &Settings, key: &str) -> bool {
     )
 }
 
-fn to_judged_value<T: Serialize>(value: &T) -> Value {
+pub(super) fn to_judged_value<T: Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
 }
 
-fn strictly_sorted_unique<T: Ord>(items: &[T]) -> bool {
+pub(super) fn strictly_sorted_unique<T: Ord>(items: &[T]) -> bool {
     items.windows(2).all(|pair| pair[0] < pair[1])
 }
 
-fn is_non_empty_lowercase(value: &str) -> bool {
+pub(super) fn is_non_empty_lowercase(value: &str) -> bool {
     !value.is_empty() && !value.bytes().any(|b| b.is_ascii_uppercase())
 }
 
@@ -2608,7 +2730,7 @@ pub(super) fn unreadable_replay(
     }
 }
 
-fn normalize(value: &str) -> String {
+pub(super) fn normalize(value: &str) -> String {
     value.trim().to_ascii_lowercase()
 }
 
@@ -2622,7 +2744,7 @@ fn resource_group_of(id: &str) -> Option<String> {
 
 /// Resource-unique normalized observation key segment (`{rg}/{name}` when an ARM ID carries a
 /// resource group, else normalized ARM ID or `{name}-{index}`).
-fn resource_key(value: &Value, index: usize) -> String {
+pub(super) fn resource_key(value: &Value, index: usize) -> String {
     let name = normalize(&resource_name(value));
     if let Some(id) = value["id"].as_str()
         && let Some(rg) = resource_group_of(id)
@@ -2660,7 +2782,7 @@ fn arm_path_key(id: Option<&str>, fallback: &str, index: usize) -> String {
     format!("{}-{index}", normalize(fallback))
 }
 
-fn parse_rfc3339(value: &Value) -> Option<DateTime<Utc>> {
+pub(super) fn parse_rfc3339(value: &Value) -> Option<DateTime<Utc>> {
     value
         .as_str()
         .map(str::trim)
@@ -2669,7 +2791,7 @@ fn parse_rfc3339(value: &Value) -> Option<DateTime<Utc>> {
         .map(|dt| dt.with_timezone(&Utc))
 }
 
-fn checked_inc(count: &mut usize) -> bool {
+pub(super) fn checked_inc(count: &mut usize) -> bool {
     match count.checked_add(1) {
         Some(next) => {
             *count = next;
@@ -2842,7 +2964,7 @@ fn nic_id_from_ip_config_id(ip_cfg_id: &str) -> Option<String> {
         .map(|(nic_id, _)| nic_id.to_owned())
 }
 
-fn internet_facing_vm_ids(snapshot: &Snapshot) -> HashSet<String> {
+pub(super) fn internet_facing_vm_ids(snapshot: &Snapshot) -> HashSet<String> {
     let mut public_nics = HashSet::new();
     let mut public_frontend_refs = HashSet::new();
     for pip in &snapshot.public_ip_addresses.items {
@@ -3672,14 +3794,14 @@ pub(crate) fn classify_role(role_definition_id: &str, definitions: &[Value]) -> 
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum TenantGroupReadError {
+pub(super) enum TenantGroupReadError {
     PermissionDenied,
     CredentialExpired,
     RateLimited,
 }
 
 impl TenantGroupReadError {
-    fn from_source(error: SourceError) -> Option<Self> {
+    pub(super) fn from_source(error: SourceError) -> Option<Self> {
         match error {
             SourceError::PermissionDenied => Some(Self::PermissionDenied),
             SourceError::CredentialExpired => Some(Self::CredentialExpired),
@@ -3688,24 +3810,32 @@ impl TenantGroupReadError {
         }
     }
 
-    fn key(self) -> &'static str {
+    pub(super) fn key(self) -> &'static str {
         match self {
             Self::PermissionDenied => "gap-entra-groups-permission-denied",
             Self::CredentialExpired => "gap-entra-groups-credential-expired",
             Self::RateLimited => "gap-entra-groups-rate-limited",
         }
     }
+
+    pub(super) fn log_key(self) -> &'static str {
+        match self {
+            Self::PermissionDenied => "gap-log-entra-groups-permission-denied",
+            Self::CredentialExpired => "gap-log-entra-groups-credential-expired",
+            Self::RateLimited => "gap-log-entra-groups-rate-limited",
+        }
+    }
 }
 
-struct CollapsedEntraGroupGap {
-    error: SourceError,
-    count: usize,
-    first_vault: String,
-    first_group_id: String,
-    first_role_name: String,
+pub(super) struct CollapsedEntraGroupGap {
+    pub(super) error: SourceError,
+    pub(super) count: usize,
+    pub(super) first_target: String,
+    pub(super) first_group_id: String,
+    pub(super) first_role_name: String,
 }
 
-fn describe_entra_group_error(error: SourceError) -> &'static str {
+pub(super) fn describe_entra_group_error(error: SourceError) -> &'static str {
     match error {
         SourceError::PermissionDenied => {
             "Microsoft Entra ID refused to read group members (missing GroupMember.ReadBasic.All permission)"
@@ -3800,10 +3930,36 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, settings: &Settings) -> Evalu
         )
         .collect();
 
-    let any_group_read = snapshot
-        .entra_group_members
-        .values()
-        .any(|group| group.error.is_none() || !group.members.is_empty());
+    let backup_group_ids: HashSet<String> = vaults
+        .iter()
+        .flat_map(|(_, _, _, assignments)| assignments.items.iter())
+        .filter_map(|assignment| {
+            let props = properties(assignment);
+            let is_group = props["principalType"]
+                .as_str()
+                .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("Group"));
+            if !is_group {
+                return None;
+            }
+            let role_def_id = props["roleDefinitionId"].as_str().unwrap_or_default();
+            if !matches!(
+                classify_role(role_def_id, &snapshot.role_definitions.items),
+                RoleAccess::Privileged(_)
+            ) {
+                return None;
+            }
+            props["principalId"]
+                .as_str()
+                .map(normalize)
+                .filter(|pid| !pid.is_empty())
+        })
+        .collect();
+    let any_group_read = backup_group_ids.iter().any(|group_id| {
+        snapshot
+            .entra_group_members
+            .get(group_id)
+            .is_some_and(|group| group.error.is_none() || !group.members.is_empty())
+    });
     let any_direct_assignment = vaults.iter().any(|(_, _, _, assignments)| {
         assignments.items.iter().any(|assignment| {
             let props = properties(assignment);
@@ -3988,7 +4144,7 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, settings: &Settings) -> Evalu
                                                 .or_insert_with(|| CollapsedEntraGroupGap {
                                                     error: *err,
                                                     count: 1,
-                                                    first_vault: vault_name.clone(),
+                                                    first_target: vault_name.clone(),
                                                     first_group_id: principal_id.clone(),
                                                     first_role_name: role_name.clone(),
                                                 });
@@ -4113,12 +4269,12 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, settings: &Settings) -> Evalu
         let detail = if gap.count == 1 {
             format!(
                 "{}: Group {} holds {}; {reason}.",
-                gap.first_vault, gap.first_group_id, gap.first_role_name
+                gap.first_target, gap.first_group_id, gap.first_role_name
             )
         } else {
             format!(
                 "{}: Group {} holds {} (and {} other group assignment(s)); {reason}.",
-                gap.first_vault,
+                gap.first_target,
                 gap.first_group_id,
                 gap.first_role_name,
                 gap.count - 1
@@ -4581,7 +4737,7 @@ fn defender_vulnerability_scanning_coverage(
     eval
 }
 
-fn is_windows_vm(vm: &Value) -> bool {
+pub(super) fn is_windows_vm(vm: &Value) -> bool {
     let props = properties(vm);
     if let Some(os_type) = props["storageProfile"]["osDisk"]["osType"].as_str() {
         return os_type.eq_ignore_ascii_case("Windows");
@@ -5088,7 +5244,13 @@ fn monitor_dcr_windows_event_logging(snapshot: &Snapshot) -> Evaluation {
         .data_collection_rules
         .items
         .iter()
-        .filter_map(|dcr| dcr["id"].as_str().map(|id| (normalize(id), dcr)))
+        .filter_map(|dcr| {
+            dcr["id"]
+                .as_str()
+                .map(normalize_arm_id)
+                .filter(|id| !id.is_empty())
+                .map(|id| (id, dcr))
+        })
         .collect();
     let mut gapped_remote_dcrs: HashSet<String> = HashSet::new();
 
@@ -5125,7 +5287,10 @@ fn monitor_dcr_windows_event_logging(snapshot: &Snapshot) -> Evaluation {
             else {
                 continue;
             };
-            let dcr_id = normalize(raw_dcr_id);
+            let dcr_id = normalize_arm_id(raw_dcr_id);
+            if dcr_id.is_empty() {
+                continue;
+            }
             if let Some(dcr) = dcr_by_id.get(&dcr_id) {
                 routed_xpaths.extend(dcr_routed_xpaths(dcr));
                 has_transcript_log_file |= dcr_routes_powershell_transcripts(dcr);

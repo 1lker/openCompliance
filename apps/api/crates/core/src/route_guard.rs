@@ -214,6 +214,34 @@ pub const ADMINISTER: Admits =
 pub const MANAGE_PROGRAM: Admits = Admits::holding(Capability::ProgramManagement, Reach::Workspace);
 /// Approval: publishing policies, approving vendors and deciding check exceptions.
 pub const APPROVE: Admits = Admits::holding(Capability::Approval, Reach::Workspace);
+/// Reads of the policy library: program management and approval (read-only access to policies an
+/// approver reviews and publishes).
+pub const READ_POLICIES: Admits = Admits {
+    internal: Internal::HoldingAny(&[
+        (Capability::ProgramManagement, Reach::Workspace),
+        (Capability::Approval, Reach::Workspace),
+    ]),
+    external: &[],
+};
+/// Reads of the vendor register: program management, approval (read-only access to vendors an
+/// approver approves), and external reviewers (vendors selected in their open audit engagements).
+pub const READ_VENDORS: Admits = Admits {
+    internal: Internal::HoldingAny(&[
+        (Capability::ProgramManagement, Reach::Workspace),
+        (Capability::Approval, Reach::Workspace),
+    ]),
+    external: &[Role::Reviewer],
+};
+/// Reads of checks and their exceptions: contribution reaching at least assigned work (narrowed to
+/// checks named by an assignee's open remediation tasks), and approval (narrowed to checks with an
+/// exception proposal). Compose with `.or(&[Role::Reviewer, ...])` for external roles.
+pub const READ_CHECKS_OR_APPROVE: Admits = Admits {
+    internal: Internal::HoldingAny(&[
+        (Capability::Contribution, Reach::AssignedWork),
+        (Capability::Approval, Reach::Workspace),
+    ]),
+    external: &[],
+};
 /// Test settings: the parameters each test judges with.
 pub const SET_TEST_SETTINGS: Admits = Admits::holding(Capability::TestSettings, Reach::Workspace);
 /// Privacy: reading restricted identifying requester details and managing data subject requests.

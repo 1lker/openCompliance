@@ -224,7 +224,7 @@ pub(crate) async fn covering(
     member: &Member,
     check_id: &str,
 ) -> Result<Option<CoveringException>, AppError> {
-    let reviewer = if member.is_operator() {
+    let reviewer = if member.is_operator() || member.has_approval() {
         None
     } else {
         match member.reviewer_scope().or(member.task_scope()) {
