@@ -71,31 +71,55 @@ export function useRestoreOverlayFocus(
     const ownDialog = ownDialogRefLatest.current?.current ?? null;
     openerRef.current = null;
     if (typeof document === "undefined") return;
-    // Never steal focus when another modal dialog (e.g. FormDrawer's nested "Discard changes?"
-    // AlertDialog or a chained modal dialog) is open.
-    if (document.querySelector('dialog[aria-modal="true"][open]')) return;
-    const active = document.activeElement;
-    if (opener?.isConnected && active === opener) {
-      if (!isElementVisible(opener)) {
-        opener.scrollIntoView({ block: "nearest", inline: "nearest" });
+
+    const finishRestore = () => {
+      if (mountedRef.current && wasOpenRef.current) return;
+      // Never steal focus when another modal dialog (e.g. FormDrawer's nested "Discard changes?"
+      // AlertDialog or a chained modal dialog) is open.
+      const otherModalOpen = Array.from(document.querySelectorAll('dialog[aria-modal="true"][open]')).some(
+        (dialog) => dialog !== ownDialog,
+      );
+      if (otherModalOpen) return;
+      const active = document.activeElement;
+      if (opener?.isConnected && active === opener) {
+        if (!isElementVisible(opener)) {
+          opener.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
+        return;
       }
+      const focusIsOrphaned =
+        !active
+        || active === document.body
+        || active === document.documentElement
+        || !active.isConnected
+        || Boolean(ownDialog?.contains(active));
+      if (!focusIsOrphaned) return;
+      if (opener?.isConnected) {
+        focusRestoredTarget(opener);
+        return;
+      }
+      const fallback = fallbackRefLatest.current?.current;
+      if (fallback?.isConnected) {
+        focusRestoredTarget(fallback);
+      }
+    };
+
+    if (ownDialog instanceof HTMLDialogElement && ownDialog.isConnected && ownDialog.open) {
+      let settled = false;
+      const onClosed = () => {
+        if (settled) return;
+        settled = true;
+        ownDialog.removeEventListener("close", onClosed);
+        queueMicrotask(finishRestore);
+      };
+      ownDialog.addEventListener("close", onClosed, { once: true });
+      window.requestAnimationFrame(() => {
+        if (!ownDialog.isConnected || !ownDialog.open) onClosed();
+      });
       return;
     }
-    const focusIsOrphaned =
-      !active
-      || active === document.body
-      || active === document.documentElement
-      || !active.isConnected
-      || Boolean(ownDialog?.contains(active));
-    if (!focusIsOrphaned) return;
-    if (opener?.isConnected) {
-      focusRestoredTarget(opener);
-      return;
-    }
-    const fallback = fallbackRefLatest.current?.current;
-    if (fallback?.isConnected) {
-      focusRestoredTarget(fallback);
-    }
+
+    finishRestore();
   }, []);
 
   useEffect(() => {
