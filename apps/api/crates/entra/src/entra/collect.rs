@@ -882,12 +882,18 @@ pub(crate) enum PopulateStop {
     Database(sqlx::Error),
 }
 
-async fn renew_m365_lease(lease: Option<(&str, Lease<'_>)>) -> Result<(), PopulateStop> {
+async fn renew_m365_lease(
+    fetch: &impl Fetch,
+    lease: Option<(&str, Lease<'_>)>,
+) -> Result<(), PopulateStop> {
     let Some((workspace, lease)) = lease else {
         return Ok(());
     };
     match renew_lease(lease.pool, workspace, lease.claim).await {
-        Ok(Renewal::Renewed) => Ok(()),
+        Ok(Renewal::Renewed) => {
+            fetch.renew_deadline();
+            Ok(())
+        }
         Ok(Renewal::Disconnected) => Err(PopulateStop::Disconnected),
         Ok(Renewal::Closed) => Err(PopulateStop::Closed),
         Err(error) => Err(PopulateStop::Database(error)),
@@ -900,7 +906,7 @@ async fn listing_with_lease<T>(
     lease: Option<(&str, Lease<'_>)>,
     parse: impl FnOnce(&[Value]) -> Result<T, SourceError>,
 ) -> Result<Read<T>, PopulateStop> {
-    let listing = list_all_with_lease(fetch, url, || renew_m365_lease(lease)).await?;
+    let listing = list_all_with_lease(fetch, url, || renew_m365_lease(fetch, lease)).await?;
     Ok(Read::now(match listing.gap {
         Some(error) => Err(error),
         None => parse(&listing.items),
@@ -1799,8 +1805,12 @@ async fn collect_audit_log_activity(
     required_workloads: Option<&BTreeSet<String>>,
     lease: Option<(&str, Lease<'_>)>,
 ) -> Result<Read<AuditLogActivityCollection>, PopulateStop> {
-    let queries_listing =
-        list_all_with_lease(fetch, audit_log_queries_url(), || renew_m365_lease(lease)).await?;
+    let queries_listing = list_all_with_lease(
+        fetch,
+        audit_log_queries_url(),
+        || renew_m365_lease(fetch, lease),
+    )
+    .await?;
     if let Some(error) = queries_listing.gap {
         return Ok(Read::now(Err(error)));
     }
@@ -1838,9 +1848,9 @@ async fn collect_audit_log_activity(
         if !valid_guid(&query.id) {
             return Ok(Read::now(Err(SourceError::Unavailable)));
         }
-        renew_m365_lease(lease).await?;
+        renew_m365_lease(fetch, lease).await?;
         let url = audit_log_query_records_url(&query.id);
-        let rec_listing = list_all_with_lease(fetch, url, || renew_m365_lease(lease)).await?;
+        let rec_listing = list_all_with_lease(fetch, url, || renew_m365_lease(fetch, lease)).await?;
         if let Some(error) = rec_listing.gap {
             return Ok(Read::now(Err(error)));
         }
@@ -1886,9 +1896,9 @@ async fn collect_audit_log_activity(
         if !valid_guid(&query.id) {
             return Ok(Read::now(Err(SourceError::Unavailable)));
         }
-        renew_m365_lease(lease).await?;
+        renew_m365_lease(fetch, lease).await?;
         let url = audit_log_query_records_url(&query.id);
-        let rec_listing = list_all_with_lease(fetch, url, || renew_m365_lease(lease)).await?;
+        let rec_listing = list_all_with_lease(fetch, url, || renew_m365_lease(fetch, lease)).await?;
         if let Some(error) = rec_listing.gap {
             return Ok(Read::now(Err(error)));
         }
@@ -2087,8 +2097,8 @@ pub(crate) async fn snapshot_core(fetch: &impl Fetch, config: &Config) -> Snapsh
 }
 
 /// Reads optional Microsoft 365 workload settings into an existing tenant snapshot (strictly GET),
-/// renewing the run lease between endpoints, between Purview audit queries, and across paginated
-/// listings so long-running reads do not outlive the run lease.
+/// renewing the run lease and Graph HTTP deadline between endpoints, between Purview audit
+/// queries, and across paginated listings so long-running reads do not outlive the run lease.
 pub(crate) async fn populate_m365(
     fetch: &impl Fetch,
     snapshot: &mut Snapshot,
@@ -2101,10 +2111,10 @@ pub(crate) async fn populate_m365(
             .await
             .and_then(|body| parse_sharepoint_settings(&body)),
     );
-    renew_m365_lease(lease).await?;
+    renew_m365_lease(fetch, lease).await?;
 
     let url = security_alerts_v2_url();
-    let alerts_listing = list_all_with_lease(fetch, url, || renew_m365_lease(lease)).await?;
+    let alerts_listing = list_all_with_lease(fetch, url, || renew_m365_lease(fetch, lease)).await?;
     let (security_alerts, security_alerts_unfinished) = match (
         alerts_listing.gap,
         parse_security_alerts(&alerts_listing.items),
@@ -2115,7 +2125,7 @@ pub(crate) async fn populate_m365(
     };
     snapshot.security_alerts = security_alerts;
     snapshot.security_alerts_unfinished = security_alerts_unfinished;
-    renew_m365_lease(lease).await?;
+    renew_m365_lease(fetch, lease).await?;
 
     snapshot.secure_score = Read::now(
         fetch
@@ -2123,7 +2133,7 @@ pub(crate) async fn populate_m365(
             .await
             .and_then(|body| parse_secure_score_response(&body)),
     );
-    renew_m365_lease(lease).await?;
+    renew_m365_lease(fetch, lease).await?;
 
     snapshot.secure_score_profiles = listing_with_lease(
         fetch,
@@ -2132,7 +2142,7 @@ pub(crate) async fn populate_m365(
         parse_secure_score_profiles,
     )
     .await?;
-    renew_m365_lease(lease).await?;
+    renew_m365_lease(fetch, lease).await?;
 
     snapshot.audit_log_activity =
         collect_audit_log_activity(fetch, required_audit_workloads, lease).await?;
@@ -2147,12 +2157,8 @@ pub(crate) async fn populate_identity_protection(
     snapshot: &mut Snapshot,
     lease: Option<(&str, Lease<'_>)>,
 ) -> Result<(), PopulateStop> {
-    let listing = list_all_with_lease(fetch, risk_detections_url(), || async {
-        renew_m365_lease(lease).await?;
-        fetch.renew_deadline();
-        Ok(())
-    })
-    .await?;
+    let url = risk_detections_url();
+    let listing = list_all_with_lease(fetch, url, || renew_m365_lease(fetch, lease)).await?;
     let (risk_detections, risk_detections_unfinished) =
         match (listing.gap, parse_risk_detections(&listing.items)) {
             (None, parsed) => (Read::now(parsed), Vec::new()),

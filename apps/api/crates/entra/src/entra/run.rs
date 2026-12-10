@@ -79,8 +79,8 @@ pub struct Lease<'a> {
 }
 
 /// All checks produced by one Microsoft Entra ID run: the primary Administrator MFA check
-/// (whose evidence sits on `entra_runs`) plus the additional Essential Eight and Microsoft 365
-/// checks.
+/// (whose evidence sits on `entra_runs`) plus the additional Essential Eight, Microsoft 365, and
+/// Entra ID Protection checks.
 pub struct RunResults {
     pub primary: (CheckResult, Evidence),
     pub additional: Vec<CheckResult>,
@@ -125,9 +125,10 @@ pub async fn collect_all(
     })
 }
 
-/// Collects one tenant snapshot (renewing the run lease between core Entra/Essential Eight reads
-/// and optional Microsoft 365 reads) and evaluates Administrator MFA, all five Essential Eight
-/// rules, and all shipped Microsoft 365 rules using resolved workspace test settings.
+/// Collects one tenant snapshot (renewing the run lease and HTTP client deadline between core
+/// Entra/Essential Eight reads and optional Microsoft 365 reads) and evaluates Administrator MFA,
+/// all five Essential Eight rules, and all shipped Microsoft 365 rules using resolved workspace
+/// test settings.
 pub async fn collect_all_with_m365(
     fetch: &impl Fetch,
     config: &Config,
@@ -140,7 +141,7 @@ pub async fn collect_all_with_m365(
     let mut disconnected = false;
     if let Some(lease) = lease {
         match schedule::renew_lease(lease.pool, &config.workspace, lease.claim).await? {
-            Renewal::Renewed => {}
+            Renewal::Renewed => fetch.renew_deadline(),
             Renewal::Disconnected => disconnected = true,
             Renewal::Closed => return Err(RunError::Closed),
         }
@@ -543,8 +544,8 @@ pub async fn record_run(
     record_run_checks(pool, config, claim, primary, &[], sign_in).await
 }
 
-/// Stores the primary Administrator MFA check, every additional Essential Eight and Microsoft 365
-/// check, the run row, and connection health in one transaction.
+/// Stores the primary Administrator MFA check, every additional Essential Eight, Microsoft 365,
+/// and Entra ID Protection check, the run row, and connection health in one transaction.
 pub async fn record_run_all(
     pool: &PgPool,
     config: &Config,
@@ -591,7 +592,7 @@ async fn record_run_checks(
                 tracing::warn!(
                     rule = extra.collection().rule.id,
                     %error,
-                    "Entra Essential Eight or Microsoft 365 check was not stored"
+                    "Entra Essential Eight, Microsoft 365, or Entra ID Protection check was not stored"
                 );
             }
         }

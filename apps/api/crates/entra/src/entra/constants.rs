@@ -142,12 +142,6 @@ pub const RISK_DETECTIONS_MAX_TOP: u16 = 500;
 pub const RISK_DETECTIONS_URL: &str =
     "https://graph.microsoft.com/v1.0/identityProtection/riskDetections?$top=500";
 
-/// Published Microsoft Graph global throttling ceiling (requests per 10 seconds per app across
-/// all tenants); individual workloads enforce lower per-tenant limits via HTTP `429` +
-/// `Retry-After`.
-/// Source: <https://learn.microsoft.com/en-us/graph/throttling-limits>
-pub const GRAPH_GLOBAL_THROTTLE_REQUESTS_PER_10S: u32 = 130_000;
-
 /// Canonical Microsoft 365 Purview Unified Audit Log workload keys.
 pub const M365_AUDIT_WORKLOADS: [&str; 4] = ["exchange", "sharepoint", "onedrive", "entra"];
 
