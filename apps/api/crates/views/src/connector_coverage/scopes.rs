@@ -368,13 +368,8 @@ impl Configured {
         let mut intune_decided = BTreeSet::new();
         if let Some(config) = intune::routes::configured_for(&platforms.intune, workspace) {
             intune_scopes.insert(config.tenant_id().to_owned());
-            for rule in intune::rules::RULES {
-                if intune::rule_scope_decided(connection, workspace, config.tenant_id(), rule.id)
-                    .await?
-                {
-                    intune_decided.insert(rule.id);
-                }
-            }
+            intune_decided =
+                intune::decided_rules(connection, workspace, config.tenant_id()).await?;
         }
         listed.push((Provider::Intune, Listed::Only(intune_scopes)));
         let mut jamf_pro_scopes = BTreeSet::new();

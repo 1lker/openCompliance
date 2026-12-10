@@ -92724,7 +92724,7 @@
       },
       "IntuneAllParameters": {
         "type": "object",
-        "description": "The parsed operator parameters for all three Intune checks, recorded on each receipt and shown\non the Intune connection view.",
+        "description": "The parsed operator parameters for all four Intune checks, recorded on each receipt and shown\non the Intune connection view.",
         "required": [
           "diskEncryption",
           "antimalwarePolicy",
@@ -92736,6 +92736,9 @@
           },
           "defenderProtectionState": {
             "$ref": "#/components/schemas/IntuneDefenderProtectionParameters"
+          },
+          "defenderTamperProtection": {
+            "$ref": "#/components/schemas/IntuneDefenderTamperParameters"
           },
           "diskEncryption": {
             "$ref": "#/components/schemas/IntuneDiskEncryptionParameters"
@@ -93310,6 +93313,197 @@
           "out_of_scope"
         ]
       },
+      "IntuneDefenderTamperAssessment": {
+        "type": "object",
+        "description": "Overall assessment of `microsoft-intune.defender-tamper-protection@1`.",
+        "required": [
+          "outcome",
+          "reason",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "inScope",
+          "protected",
+          "unprotected",
+          "undecided",
+          "devices"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntuneDefenderTamperDeviceResult"
+            }
+          },
+          "inScope": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/IntuneOutcome"
+          },
+          "protected": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unprotected": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "IntuneDefenderTamperDeviceResult": {
+        "type": "object",
+        "description": "Per-device Defender Tamper Protection evidence entry (`id`, `deviceName`, `serialNumber`,\n`osVersion`, `lastSyncDateTime`, `lastReportedDateTime`, `tamperProtectionEnabled`).",
+        "required": [
+          "id",
+          "deviceName",
+          "serialNumber",
+          "operatingSystem",
+          "osVersion",
+          "userPrincipalName",
+          "lastSyncDateTime",
+          "lastReportedDateTime",
+          "tamperProtectionEnabled",
+          "standing",
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "deviceName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastReportedDateTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastSyncDateTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "operatingSystem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "osVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IntuneOutcome"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/IntuneDefenderStanding"
+          },
+          "tamperProtectionEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "userPrincipalName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "IntuneDefenderTamperParameters": {
+        "type": "object",
+        "description": "Operator parameters resolved for `microsoft-intune.defender-tamper-protection`.",
+        "required": [
+          "maxDaysSinceLastSync",
+          "includedOwnerTypes",
+          "excludedDeviceIds"
+        ],
+        "properties": {
+          "excludedDeviceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "includedOwnerTypes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/IntuneOwnerType"
+            }
+          },
+          "maxDaysSinceLastSync": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
       "IntuneDiskEncryptionAssessment": {
         "type": "object",
         "description": "Overall assessment of `microsoft-intune.disk-encryption`.",
@@ -93609,7 +93803,8 @@
           "checkId",
           "diskEncryption",
           "antimalwarePolicy",
-          "defenderProtectionState"
+          "defenderProtectionState",
+          "defenderTamperProtection"
         ],
         "properties": {
           "antimalwarePolicy": {
@@ -93623,6 +93818,16 @@
           },
           "defenderProtectionState": {
             "$ref": "#/components/schemas/IntuneDefenderProtectionAssessment"
+          },
+          "defenderTamperProtection": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IntuneDefenderTamperAssessment"
+              }
+            ]
           },
           "diskEncryption": {
             "$ref": "#/components/schemas/IntuneDiskEncryptionAssessment"

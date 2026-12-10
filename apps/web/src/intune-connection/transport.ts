@@ -32,12 +32,15 @@ export type IntuneAllParameters = Schemas["IntuneAllParameters"];
 export type IntuneDiskEncryptionParameters = Schemas["IntuneDiskEncryptionParameters"];
 export type IntuneAntimalwarePolicyParameters = Schemas["IntuneAntimalwarePolicyParameters"];
 export type IntuneDefenderProtectionParameters = Schemas["IntuneDefenderProtectionParameters"];
+export type IntuneDefenderTamperParameters = Schemas["IntuneDefenderTamperParameters"];
 export type IntuneDiskEncryptionAssessment = Schemas["IntuneDiskEncryptionAssessment"];
 export type IntuneAntimalwarePolicyAssessment = Schemas["IntuneAntimalwarePolicyAssessment"];
 export type IntuneDefenderProtectionAssessment = Schemas["IntuneDefenderProtectionAssessment"];
+export type IntuneDefenderTamperAssessment = Schemas["IntuneDefenderTamperAssessment"];
 export type IntuneDiskEncryptionDeviceResult = Schemas["IntuneDiskEncryptionDeviceResult"];
 export type IntuneAntimalwareDeviceResult = Schemas["IntuneAntimalwareDeviceResult"];
 export type IntuneDefenderDeviceResult = Schemas["IntuneDefenderDeviceResult"];
+export type IntuneDefenderTamperDeviceResult = Schemas["IntuneDefenderTamperDeviceResult"];
 export type IntuneDiskEncryptionStanding = Schemas["IntuneDiskEncryptionStanding"];
 export type IntuneAntimalwareStanding = Schemas["IntuneAntimalwareStanding"];
 export type IntuneDefenderStanding = Schemas["IntuneDefenderStanding"];
@@ -131,7 +134,7 @@ function isPermissionStatus(value: unknown): value is IntunePermissionStatus {
 
 function isAllParameters(value: unknown): value is IntuneAllParameters {
   if (!isRecord(value)) return false;
-  const { diskEncryption, antimalwarePolicy, defenderProtectionState } = value;
+  const { diskEncryption, antimalwarePolicy, defenderProtectionState, defenderTamperProtection } = value;
   const diskOk = isRecord(diskEncryption)
     && isStringArray(diskEncryption.excludedDeviceIds)
     && isNullableOwnerTypes(diskEncryption.includedOwnerTypes)
@@ -146,7 +149,13 @@ function isAllParameters(value: unknown): value is IntuneAllParameters {
     && isStringArray(defenderProtectionState.excludedDeviceIds)
     && isNullableOwnerTypes(defenderProtectionState.includedOwnerTypes)
     && isNullableDays(defenderProtectionState.maxDaysSinceLastSync);
-  return diskOk && antimalwareOk && defenderOk;
+  const tamperOk = defenderTamperProtection === undefined || (
+    isRecord(defenderTamperProtection)
+    && isStringArray(defenderTamperProtection.excludedDeviceIds)
+    && isNullableOwnerTypes(defenderTamperProtection.includedOwnerTypes)
+    && isNullableDays(defenderTamperProtection.maxDaysSinceLastSync)
+  );
+  return diskOk && antimalwareOk && defenderOk && tamperOk;
 }
 
 function isDiskEncryptionDevice(value: unknown): value is IntuneDiskEncryptionDeviceResult {
@@ -202,6 +211,22 @@ function isDefenderDevice(value: unknown): value is IntuneDefenderDeviceResult {
     && typeof value.reason === "string";
 }
 
+function isDefenderTamperDevice(value: unknown): value is IntuneDefenderTamperDeviceResult {
+  return isRecord(value)
+    && typeof value.id === "string"
+    && isNullableString(value.deviceName)
+    && isNullableString(value.serialNumber)
+    && isNullableString(value.operatingSystem)
+    && isNullableString(value.osVersion)
+    && isNullableString(value.userPrincipalName)
+    && isNullableTimestamp(value.lastSyncDateTime)
+    && isNullableTimestamp(value.lastReportedDateTime)
+    && isNullableBoolean(value.tamperProtectionEnabled)
+    && isOneOf(DEFENDER_STANDINGS, value.standing)
+    && isNullableOutcome(value.outcome)
+    && typeof value.reason === "string";
+}
+
 function isDiskEncryptionAssessment(value: unknown): value is IntuneDiskEncryptionAssessment {
   return isRecord(value)
     && isOneOf(OUTCOMES, value.outcome)
@@ -245,6 +270,20 @@ function isDefenderAssessment(value: unknown): value is IntuneDefenderProtection
     && Array.isArray(value.devices) && value.devices.every(isDefenderDevice);
 }
 
+function isDefenderTamperAssessment(value: unknown): value is IntuneDefenderTamperAssessment {
+  return isRecord(value)
+    && isOneOf(OUTCOMES, value.outcome)
+    && typeof value.reason === "string"
+    && isOneOf(COVERAGES, value.coverage)
+    && isCoverageReasons(value.coverageReasons)
+    && isStringArray(value.missingParameters)
+    && isNonNegativeSafeInteger(value.inScope)
+    && isNonNegativeSafeInteger(value.protected)
+    && isNonNegativeSafeInteger(value.unprotected)
+    && isNonNegativeSafeInteger(value.undecided)
+    && Array.isArray(value.devices) && value.devices.every(isDefenderTamperDevice);
+}
+
 function isRun(value: unknown): value is IntuneRun {
   return isRecord(value)
     && isOneOf(RUN_TRIGGERS, value.trigger)
@@ -256,7 +295,8 @@ function isRun(value: unknown): value is IntuneRun {
     && typeof value.checkId === "string"
     && isDiskEncryptionAssessment(value.diskEncryption)
     && isAntimalwareAssessment(value.antimalwarePolicy)
-    && isDefenderAssessment(value.defenderProtectionState);
+    && isDefenderAssessment(value.defenderProtectionState)
+    && (value.defenderTamperProtection === null || isDefenderTamperAssessment(value.defenderTamperProtection));
 }
 
 function decodeConnection(payload: unknown): IntuneConnection {

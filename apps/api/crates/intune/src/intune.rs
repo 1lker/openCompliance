@@ -2,10 +2,11 @@
 //! devices, compliance policies, per-device policy statuses, and Windows Defender protection
 //! states over Microsoft Graph v1.0 for one standalone Intune tenant.
 //!
-//! One run evaluates all three critical device checks (`IAN-221`), records each check through the
-//! connector contract with its operator settings and replayable judged inputs, and keeps a full
-//! receipt that replays offline without network or database access. Secrets, certificate keys,
-//! tokens, and BitLocker/FileVault recovery keys never enter logs, responses, or receipts.
+//! One run evaluates all four critical device checks (`IAN-221`, `IAN-524`), records each check
+//! through the connector contract with its operator settings and replayable judged inputs, and
+//! keeps a full receipt that replays offline without network or database access. Secrets,
+//! certificate keys, tokens, and BitLocker/FileVault recovery keys never enter logs, responses, or
+//! receipts.
 
 pub mod collect;
 pub mod constants;
@@ -14,7 +15,7 @@ pub mod rules;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 
-use std::{fmt, io, path::PathBuf, sync::Arc, time::Duration};
+use std::{collections::BTreeSet, fmt, io, path::PathBuf, sync::Arc, time::Duration};
 
 use chrono::{DateTime, Utc};
 use open_compliance_connectors::device_roster;
@@ -334,7 +335,7 @@ pub fn run_health(inputs: &Snapshot, failure: Option<Failure>) -> HealthChange {
     }
 }
 
-/// Collects and evaluates all three critical checks against any [`Fetch`] implementation until
+/// Collects and evaluates all four critical checks against any [`Fetch`] implementation until
 /// `deadline`.
 pub async fn observe_with_fetch_until(
     fetch: &impl Fetch,
@@ -344,21 +345,7 @@ pub async fn observe_with_fetch_until(
 ) -> Collected {
     let started_at = Utc::now();
     let parameters = settings.parameters();
-    let scope = CollectScope {
-        selected_policy_ids: parameters
-            .antimalware_policy
-            .selected_compliance_policy_ids
-            .clone()
-            .unwrap_or_default(),
-        defender_included_owner_types: parameters
-            .defender_protection_state
-            .included_owner_types
-            .clone(),
-        defender_excluded_device_ids: parameters
-            .defender_protection_state
-            .excluded_device_ids
-            .clone(),
-    };
+    let scope: CollectScope = parameters.collect_scope();
     let mut inputs = collect::snapshot(fetch, tenant_id, &scope, deadline).await;
     if inputs.observed_at < started_at {
         inputs.observed_at = started_at;
@@ -377,7 +364,7 @@ pub async fn observe_with_fetch_until(
     }
 }
 
-/// Collects and evaluates all three critical checks against any [`Fetch`] implementation (such as
+/// Collects and evaluates all four critical checks against any [`Fetch`] implementation (such as
 /// [`IntuneGraph`] in production or a synthetic fixture in tests) within one lease budget.
 pub async fn observe_with_fetch(
     fetch: &impl Fetch,
@@ -491,6 +478,12 @@ async fn write_run(
         &checks.defender_protection_state,
     )
     .await?;
+    store::record(
+        connection,
+        &config.workspace,
+        &checks.defender_tamper_protection,
+    )
+    .await?;
     health::record_change(
         connection,
         &config.workspace,
@@ -544,7 +537,7 @@ async fn write_run(
     Ok(id)
 }
 
-/// Stores one Intune run in the caller's transaction: all three connector checks, health, the
+/// Stores one Intune run in the caller's transaction: all four connector checks, health, the
 /// run record with its offline-replayable receipt, and (for manual runs) the Activity event.
 /// Refused if the connector was disconnected while the run read.
 pub async fn store_run(
@@ -576,15 +569,7 @@ pub async fn rule_scope_decided(
         return Ok(false);
     };
     let resolved = test_settings::resolve(connection, workspace, rule_params).await?;
-    let current_decided = if rule_id == rules::DISK_ENCRYPTION.id {
-        rules::DiskEncryptionParameters::from_settings(&resolved).decided()
-    } else if rule_id == rules::ANTIMALWARE_POLICY.id {
-        rules::AntimalwarePolicyParameters::from_settings(&resolved).decided()
-    } else if rule_id == rules::DEFENDER_PROTECTION_STATE.id {
-        rules::DefenderProtectionParameters::from_settings(&resolved).decided()
-    } else {
-        false
-    };
+    let current_decided = rules::settings_decided(rule_id, &resolved);
     if !current_decided {
         return Ok(false);
     }
@@ -598,6 +583,44 @@ pub async fn rule_scope_decided(
     .fetch_optional(connection)
     .await?;
     Ok(latest.is_some_and(|Json(parameters)| parameters.decided_for(rule_id)))
+}
+
+/// Every shipped Intune rule ID for which both the workspace's current test settings and the
+/// latest Intune run for `(workspace, tenant_id)` had every required parameter decided.
+///
+/// Loads the latest `intune_runs` receipt parameters at most once across all four Intune rules
+/// (and skips querying `intune_runs` altogether when no rule has decided current settings).
+pub async fn decided_rules(
+    connection: &mut PgConnection,
+    workspace: &str,
+    tenant_id: &str,
+) -> Result<BTreeSet<&'static str>, sqlx::Error> {
+    let settings = RuleSettings::resolve(connection, workspace).await?;
+    let current = settings.parameters();
+    let currently_decided: Vec<&'static str> = rules::RULES
+        .iter()
+        .map(|rule| rule.id)
+        .filter(|rule_id| current.decided_for(rule_id))
+        .collect();
+    if currently_decided.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let latest = sqlx::query_scalar::<_, Json<AllParameters>>(
+        "SELECT receipt #> '{parameters}' FROM intune_runs
+         WHERE workspace_id = $1 AND tenant_id = $2
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(tenant_id)
+    .fetch_optional(connection)
+    .await?;
+    let Some(Json(parameters)) = latest else {
+        return Ok(BTreeSet::new());
+    };
+    Ok(currently_decided
+        .into_iter()
+        .filter(|rule_id| parameters.decided_for(rule_id))
+        .collect())
 }
 
 /// Executes one claimed run using `client` until `deadline`, recording its checks and receipt if

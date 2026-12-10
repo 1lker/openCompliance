@@ -394,6 +394,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     entra::M365_CATALOG[1],
     entra::M365_CATALOG[2],
     entra::M365_CATALOG[3],
+    entra::CATALOG_RISK_DETECTIONS_TRIAGED,
     okta_connector::rules::CATALOG,
     okta_connector::log_streams::CATALOG,
     rippling::rules::CATALOG,
@@ -565,6 +566,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     intune::rules::CATALOG[0],
     intune::rules::CATALOG[1],
     intune::rules::CATALOG[2],
+    intune::rules::CATALOG[3],
     jamf_pro::rules::CATALOG[0],
     jamf_pro::rules::CATALOG[1],
     kandji::rules::CATALOG[0],
@@ -712,6 +714,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(google_directory::essential_eight::PARAMETERS)
         .chain(entra::PARAMETERS)
         .chain(entra::M365_PARAMETERS)
+        .chain(entra::IDENTITY_PROTECTION_PARAMETERS)
         .chain(intune::rules::PARAMETERS)
         .chain(jamf_pro::rules::PARAMETERS)
         .chain(kandji::rules::PARAMETERS)
@@ -747,6 +750,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(azure::PARAMETER_INPUTS)
         .chain(entra::PARAMETER_INPUTS)
         .chain(entra::M365_PARAMETER_INPUTS)
+        .chain(entra::IDENTITY_PROTECTION_PARAMETER_INPUTS)
         .chain(google_directory::essential_eight::PARAMETER_INPUTS)
         .chain(google_directory::alert_center::PARAMETER_INPUTS)
         .chain(datadog::PARAMETER_INPUTS)
@@ -792,6 +796,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(entra::JUDGES)
         .chain(entra::HISTORICAL_JUDGES)
         .chain(entra::M365_JUDGES)
+        .chain(entra::IDENTITY_PROTECTION_JUDGES)
         .chain(intune::rules::JUDGES)
         .chain(jamf_pro::rules::JUDGES)
         .chain(kandji::rules::JUDGES)

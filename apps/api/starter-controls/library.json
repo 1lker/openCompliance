@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 56,
+  "version": 57,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -3586,6 +3586,7 @@
         "microsoft-intune.disk-encryption@1",
         "microsoft-intune.antimalware-policy@2",
         "microsoft-intune.defender-protection-state@2",
+        "microsoft-intune.defender-tamper-protection@1",
         "jamf-pro.filevault-enabled@1",
         "jamf-pro.antimalware-installed@1",
         "kandji.filevault-enabled@1",
@@ -3816,6 +3817,7 @@
       "connectorTests": [
         "microsoft-intune.antimalware-policy@2",
         "microsoft-intune.defender-protection-state@2",
+        "microsoft-intune.defender-tamper-protection@1",
         "jamf-pro.antimalware-installed@1",
         "crowdstrike-falcon-sensor-coverage@1",
         "microsoft-defender-endpoint-sensor-coverage@1"
@@ -5572,6 +5574,8 @@
         "microsoft-entra-id-m365-security-alerts-triage@1",
         "microsoft-entra-id-m365-secure-score-controls@1",
         "microsoft-entra-id-m365-audit-log-activity@1",
+        "microsoft-entra-id-risk-detections-triaged@1",
+        "microsoft-intune.defender-tamper-protection@1",
         "datadog-log-retention-archives-and-detection-rules@1",
         "pagerduty-audit-trail-available@1",
         "okta.log-streaming-enabled@1",
@@ -6454,7 +6458,8 @@
         "pagerduty-service-oncall-coverage@1",
         "pagerduty-incident-acknowledgement-and-resolution@1",
         "google-workspace.alert-center-alerts-triaged@1",
-        "google-workspace.system-alert-notifications@1"
+        "google-workspace.system-alert-notifications@1",
+        "microsoft-entra-id-risk-detections-triaged@1"
       ],
       "mappings": [
         {
