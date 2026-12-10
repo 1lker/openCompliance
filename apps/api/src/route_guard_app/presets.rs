@@ -3173,7 +3173,7 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
         .await;
         assert_eq!(status, StatusCode::CREATED, "{linked}");
     }
-    let foreign_actor = ("noor", &foreign_manager);
+    let foreign_actor = ("noor", foreign_manager.as_str());
     let foreign_ctrl = control(&app, &foreign_workspace, foreign_actor, "noor").await;
     let (status, foreign_linked) = call(
         &app,
