@@ -11,27 +11,20 @@ test.describe("Workflow navigation", () => {
       "overview",
     );
     expect(opGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
-      { title: "Your work", keys: ["my-work"] },
+      { title: "Workspace", keys: ["my-work", "overview"] },
       {
-        title: "Monitoring & evidence",
-        keys: ["overview", "evidence", "evidence-retention", "connectors", "connector-coverage", "tests", "prowler-scans"],
+        title: "Evidence",
+        keys: ["evidence", "tests", "connectors", "vulnerabilities"],
       },
       {
-        title: "Controls & governance",
+        title: "Program",
         keys: [
-          "controls", "program-scope", "risk-register", "incidents", "vendors", "changes", "applicability-statements", "policies", "frameworks",
-          "iso27001-isms",
-          "data-subject-requests",
-          "processing-activities",
-          "vulnerabilities",
+          "controls", "frameworks", "policies", "risk-register", "vendors", "incidents", "changes",
         ],
       },
       {
-        title: "Audits & review",
-        keys: [
-          "engagements", "findings", "internal-audits", "trust-center", "members", "api-tokens", "activity",
-          "notifications", "migrations", "setup-check",
-        ],
+        title: "Audits",
+        keys: ["audits", "trust-center"],
       },
     ]);
 
@@ -40,8 +33,9 @@ test.describe("Workflow navigation", () => {
       "overview",
     );
     expect(demoOpGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
-      { title: "Monitoring & evidence", keys: ["overview", "evidence", "connectors"] },
-      { title: "Audits & review", keys: ["engagements", "findings"] },
+      { title: "Workspace", keys: ["overview"] },
+      { title: "Evidence", keys: ["evidence", "connectors"] },
+      { title: "Audits", keys: ["audits"] },
     ]);
 
     const reviewerGroups = resolveWorkflowNavGroups(
@@ -49,10 +43,11 @@ test.describe("Workflow navigation", () => {
       "evidence",
     );
     expect(reviewerGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
-      { title: "Your work", keys: ["my-work"] },
-      { title: "Monitoring & evidence", keys: ["overview", "evidence", "tests"] },
-      { title: "Controls & governance", keys: ["incidents", "vendors", "changes", "data-subject-requests", "vulnerabilities"] },
-      { title: "Audits & review", keys: ["engagements", "internal-audits"] },
+      { title: "Workspace", keys: ["my-work", "overview"] },
+      { title: "Evidence", keys: ["evidence", "tests", "vulnerabilities"] },
+      { title: "Program", keys: ["vendors", "incidents", "changes"] },
+      { title: "Privacy", keys: ["privacy"] },
+      { title: "Audits", keys: ["audits"] },
     ]);
 
     const testerGroups = resolveWorkflowNavGroups(
@@ -60,8 +55,8 @@ test.describe("Workflow navigation", () => {
       "findings",
     );
     expect(testerGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
-      { title: "Your work", keys: ["my-work"] },
-      { title: "Audits & review", keys: ["findings"] },
+      { title: "Workspace", keys: ["my-work"] },
+      { title: "Audits", keys: ["audits"] },
     ]);
   });
 });
@@ -181,7 +176,7 @@ test("groups signed-in navigation by workflow and restores mobile drawer focus o
     await toggle.click();
     const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
     await expect(drawer).toBeVisible();
-    for (const groupTitle of ["Monitoring & evidence", "Controls & governance", "Audits & review"]) {
+    for (const groupTitle of ["Evidence", "Program", "Audits"]) {
       await expect(drawer.getByText(groupTitle, { exact: true })).toBeVisible();
     }
     await page.keyboard.press("Escape");
@@ -190,7 +185,7 @@ test("groups signed-in navigation by workflow and restores mobile drawer focus o
   } else {
     const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
     await expect(sidebar).toBeVisible();
-    for (const groupTitle of ["Monitoring & evidence", "Controls & governance", "Audits & review"]) {
+    for (const groupTitle of ["Evidence", "Program", "Audits"]) {
       await expect(sidebar.getByText(groupTitle, { exact: true })).toBeVisible();
     }
   }

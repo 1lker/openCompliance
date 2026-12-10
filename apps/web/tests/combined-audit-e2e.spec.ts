@@ -121,8 +121,8 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await expect(testerPage).toHaveURL("/my-work");
     await expect(testerPage.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
     const testerNav = await openNavigation(testerPage);
-    await testerNav.getByRole("link", { name: "External findings", exact: true }).click();
-    await expect(testerPage).toHaveURL("/external-findings");
+    await testerNav.getByRole("link", { name: "Audits", exact: true }).click();
+    await expect(testerPage).toHaveURL("/audits/findings");
     await expect(testerPage.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
 
     await testerPage.getByRole("button", { name: new RegExp(findingTitle) }).click();
@@ -165,8 +165,8 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
 
     // 3. Operator navigates to Audit engagements and creates an engagement pinning a check + the new report
     const opNav = await openNavigation(opPage);
-    await opNav.getByRole("link", { name: "Audit engagements", exact: true }).click();
-    await expect(opPage).toHaveURL("/audit-engagements");
+    await opNav.getByRole("link", { name: "Audits", exact: true }).click();
+    await expect(opPage).toHaveURL("/audits/engagements");
     await expect(opPage.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
 
     await opPage.getByRole("button", { name: "New engagement", exact: true }).click();

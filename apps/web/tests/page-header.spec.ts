@@ -42,10 +42,33 @@ const operatorViews: ViewCase[] = [
   { name: "Home", path: viewPaths.overview, title: "Home" },
   { name: "My work", path: viewPaths["my-work"], actions: ["Program overview"] },
   { name: "Controls", path: viewPaths.controls, primary: "New control" },
-  { name: "Risk register", path: viewPaths["risk-register"], primary: "Add risk" },
+  { name: "Risk register", path: viewPaths["risk-register"], title: "Risks", primary: "Add risk" },
   { name: "Incidents", path: viewPaths.incidents, primary: "Record incident", actions: ["Record incident", "More incident actions"] },
   { name: "Program scope", path: viewPaths["program-scope"], primary: "Add scope entry" },
-  { name: "Statement of Applicability", path: viewPaths["applicability-statements"], primary: "New statement" },
+  {
+    name: "Statement of Applicability",
+    path: `${viewPaths.frameworks}?pack=shipped%2Faicpa-soc2-security%2F2017&tab=applicability`,
+    title: "SOC 2 Security",
+    primary: "New statement",
+    mock: (page) => page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+      json: {
+        access: operator,
+        packs: [{
+          origin: "shipped",
+          framework: "aicpa-soc2-security",
+          edition: "2017",
+          name: "SOC 2 Security",
+          sourceNote: "",
+          licenceNote: "",
+          requirementCount: 1,
+          mappedRequirementCount: 0,
+          active: true,
+          activation: { active: true, recordedByMemberId: operator.memberId, recordedAt: "2026-12-03T09:00:00Z" },
+          recorded: { recordedByMemberId: operator.memberId, recordedAt: "2026-12-03T09:00:00Z" },
+        }],
+      },
+    })),
+  },
   {
     name: "Policies", path: viewPaths.policies, primary: "New policy", actions: ["Start from template", "New policy"],
   },
@@ -66,13 +89,13 @@ const operatorViews: ViewCase[] = [
     name: "Connectors", path: viewPaths.connectors, primary: "Validate GitHub",
     mock: (page) => routeInventory(page, operator, () => [connector("github")]),
   },
-  { name: "Setup check", path: viewPaths["setup-check"], primary: "Run again" },
-  { name: "Migrations", path: viewPaths.migrations, primary: "New migration" },
+  { name: "Setup check", path: viewPaths["setup-check"], title: "Workspace", primary: "Run again" },
+  { name: "Migrations", path: viewPaths.migrations, title: "Import", primary: "New migration" },
   {
     name: "Trust Center", path: viewPaths["trust-center"], primary: "Publish document",
     actions: ["Publish document", "More Trust Center actions"],
   },
-  { name: "Activity", path: viewPaths.activity },
+  { name: "Activity", path: viewPaths.activity, title: "Activity log" },
   { name: "Tests", path: viewPaths.tests },
   // DESIGN.md 4.6: the checks section has no primary and no action until a check is open; `Upload document` is the
   // Documents section's.
@@ -381,8 +404,14 @@ test("each navigation label is the title of the page it opens", { tag: "@narrow"
   const links = await (await openNavigation(page)).getByRole("group").getByRole("link").evaluateAll((anchors) => anchors
     .map((anchor) => ({ label: anchor.textContent?.trim() ?? "", href: anchor.getAttribute("href") ?? "" })));
   expect(links.length).toBeGreaterThan(0);
+  // Container rail links open a multi-section / multi-tab area and land on its default page heading.
+  const containerLandingTitles: Record<string, string> = {
+    [viewPaths.audits]: "Audit engagements",
+    [viewPaths.privacy]: "Data subject requests",
+    [viewPaths.settings]: "Workspace",
+  };
   for (const link of links) {
     await page.goto(link.href);
-    await expect(page.getByRole("heading", { level: 1 }), link.href).toHaveText(link.label);
+    await expect(page.getByRole("heading", { level: 1 }), link.href).toHaveText(containerLandingTitles[link.href] ?? link.label);
   }
 });

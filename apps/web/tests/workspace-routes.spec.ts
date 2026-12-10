@@ -89,8 +89,8 @@ for (let chunk = 0; chunk < routeChunkCount; chunk += 1) {
       await page.goto(path, { waitUntil: "domcontentloaded" });
       // A view without a route is sent to the home path before the session read that draws this heading returns.
       await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-      // The overview's old path moves to Home.
-      const expected = view === "overview" ? homePath : path;
+      // The overview's old path moves to Home, and ISO 27001's legacy path moves into Frameworks.
+      const expected = view === "overview" ? homePath : view === "iso27001-isms" ? viewPaths.frameworks : path;
       expect(new URL(page.url()).pathname, `the ${view} view has no route at ${path}`).toBe(expected);
     }
   });
@@ -273,7 +273,7 @@ test("lists the risks when the risk register is opened from the navigation", { t
   const reads = await countRiskReads(page);
   await page.goto("/");
   await expect(pageHeading(page, "Home")).toBeVisible();
-  await (await openNavigation(page)).getByRole("link", { name: "Risk register", exact: true }).click();
+  await (await openNavigation(page)).getByRole("link", { name: "Risks", exact: true }).click();
   await expect(page).toHaveURL("/risk-register");
   await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText(restoreRisk.title);
   expect(reads.count).toBe(1);

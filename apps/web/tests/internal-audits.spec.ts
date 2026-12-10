@@ -1123,7 +1123,7 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
   })]);
   await expect(feedbackSection.getByRole("link", { name: "View nonconformity" })).toHaveAttribute(
     "href",
-    /\/internal-audits\?nonconformity=44/,
+    /\/audits\/internal\?nonconformity=44/,
   );
 
   // Pin internal audits, management reviews and corrective actions to the engagement.
@@ -1280,26 +1280,26 @@ test("overdue management reviews and corrective actions appear in Overview and M
   const homeQueue = page.getByRole("region", { name: /Needs attention/i });
   await expect(homeQueue.getByRole("link", { name: "Q4 ISMS management review" })).toHaveAttribute(
     "href",
-    "/internal-audits?review=21",
+    "/audits/internal?review=21",
   );
   await expect(homeQueue.getByRole("link", { name: "Scheduled management review" })).toHaveAttribute(
     "href",
-    "/internal-audits?section=reviews",
+    "/audits/internal?section=reviews",
   );
   await expect(homeQueue.getByRole("link", { name: "Stale admin sessions not revoked within SLA" })).toHaveAttribute(
     "href",
-    "/internal-audits?nonconformity=31",
+    "/audits/internal?nonconformity=31",
   );
 
   await page.goto("/my-work");
   const overdueRegion = page.getByRole("region", { name: /Overdue/i });
   await expect(overdueRegion.getByRole("link", { name: "Q4 ISMS management review" })).toHaveAttribute(
     "href",
-    "/internal-audits?review=21",
+    "/audits/internal?review=21",
   );
   await expect(overdueRegion.getByRole("link", { name: "Stale admin sessions not revoked within SLA" })).toHaveAttribute(
     "href",
-    "/internal-audits?nonconformity=31",
+    "/audits/internal?nonconformity=31",
   );
 });
 
@@ -1674,8 +1674,8 @@ test("fails closed on mismatched person payloads or unknown enum values and rend
 
   // Sub-check 1: Every linked corrective action on a finding renders its own link.
   await page.goto("/internal-audits?audit=1&tab=findings");
-  await expect(page.locator('a[href="/internal-audits?nonconformity=401"]')).toBeVisible();
-  await expect(page.locator('a[href="/internal-audits?nonconformity=402"]')).toBeVisible();
+  await expect(page.locator('a[href="/audits/internal?nonconformity=401"]')).toBeVisible();
+  await expect(page.locator('a[href="/audits/internal?nonconformity=402"]')).toBeVisible();
 
   // Sub-check 2: Mismatched person payload never displays the mismatched person's name.
   await page.goto("/internal-audits?nonconformity=1");
@@ -1909,7 +1909,7 @@ test("pinned governance records display frozen revision details inline and open 
   await expect(pinnedSection.getByText("Frozen rev 1 root cause text")).toBeVisible();
 
   const auditLink = pinnedSection.getByRole("link", { name: "Frozen rev 1 internal audit" });
-  await expect(auditLink).toHaveAttribute("href", "/internal-audits?audit=11&revision=1&engagementId=eng-pin");
+  await expect(auditLink).toHaveAttribute("href", "/audits/internal?audit=11&revision=1&engagementId=eng-pin");
   await auditLink.click();
 
   await expect(page.getByRole("heading", { level: 1, name: "Frozen rev 1 internal audit" })).toBeVisible();
@@ -2218,7 +2218,7 @@ test("raising and updating a nonconformity linked to an internal audit invalidat
   expect(currentNc).not.toBeNull();
   expect("internalAuditId" in currentNc!).toBe(false);
   const viewActionLink = page.getByRole("link", { name: "View corrective action" });
-  await expect(viewActionLink).toHaveAttribute("href", "/internal-audits?nonconformity=45");
+  await expect(viewActionLink).toHaveAttribute("href", "/audits/internal?nonconformity=45");
   expect(auditDetailReads).toBe(2);
 
   // Navigate to the linked nonconformity, update it, and return to verify audit detail refreshes again.

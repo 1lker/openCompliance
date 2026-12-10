@@ -106,7 +106,7 @@ test.describe("every protected route signs in the same way", () => {
 
   test("a participant opening any staff view by URL gets the one denied banner with the way back", async ({ page }) => {
     await routeWorkspace(page, participant);
-    for (const path of ["/aws", "/azure", "/google-workspace", "/github", "/controls", "/members", "/connectors"]) {
+    for (const path of ["/aws", "/azure", "/google-workspace", "/github", "/controls", "/settings/members", "/connectors"]) {
       await page.goto(path);
       const denied = page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2, name: "View unavailable" }) });
       await expect(denied).toBeVisible();
@@ -133,7 +133,7 @@ test.describe("every protected route signs in the same way", () => {
 
     session.access = operator;
     const titles = new Set<string>();
-    for (const path of ["/controls", "/members", "/activity"]) {
+    for (const path of ["/controls", "/settings/members", "/settings/activity"]) {
       await page.goto(path);
       const heading = await page.getByRole("heading", { level: 1 }).innerText();
       await expect(page).toHaveTitle(new RegExp(`^${heading} · `));

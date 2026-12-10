@@ -196,7 +196,7 @@ test("a reviewer with one engagement lands on it, with several on a list that co
   await expect(start.getByText("Invited by Ilker Yoru").first()).toBeVisible();
   await expectAccessible(several);
   const targetLink = start.getByRole("link", { name: "PCI DSS readiness review", exact: true });
-  await expect(targetLink).toHaveAttribute("href", "/audit-engagements?engagement=eng-3");
+  await expect(targetLink).toHaveAttribute("href", "/audits/engagements?engagement=eng-3");
   await targetLink.click();
   await expect(several).toHaveURL(/engagement=eng-3/);
   await expect(several.getByRole("heading", { name: "PCI DSS readiness review" })).toBeVisible();

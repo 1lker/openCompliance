@@ -1,0 +1,258 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { Check, WorkspaceAccess } from "../src/api";
+import { releasedTeam } from "./support/auditTeam";
+import { connector, routeInventory } from "./support/connectorInventory";
+import { routeContinuity } from "./support/engagementAssurance";
+import { connections, mockOperatorWorkspace, operator } from "./support/headerViews";
+import { person } from "./support/people";
+
+const complianceManager: WorkspaceAccess = {
+  workspaceId: operator.workspaceId,
+  memberId: "sam-manager",
+  role: "operator",
+  presets: ["compliance_manager"],
+  capabilities: [
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+  ],
+};
+
+const priya = person(operator.memberId, "Priya Shah");
+const digestA = `sha256:${"a".repeat(64)}`;
+
+const sampleCheck: Check = {
+  id: "check-1",
+  title: "Production change approval",
+  description: "Verify independent approval before merge.",
+  repository: "northwind/payments-api",
+  checkedAt: "2026-10-12T10:15:00Z",
+  status: "passed",
+  rule: "Every production merge requires an independent approval.",
+  observations: [],
+};
+
+const activeEngagement = {
+  id: "eng-1",
+  workspaceId: operator.workspaceId,
+  title: "FY2026 SOC 2 Type II",
+  ...releasedTeam,
+  assuranceType: "soc2_type2" as const,
+  periodFrom: "2026-01-01",
+  periodUntil: "2026-12-31",
+  periodState: "in_progress" as const,
+  accessStartsOn: "2026-11-01",
+  accessEndsOn: "2027-03-31",
+  auditorFirm: "Halden & Partners LLP",
+  frameworkPack: { origin: "shipped" as const, framework: "aicpa-soc2-security", edition: "2017", name: "SOC 2 Security" },
+  createdByMemberId: operator.memberId,
+  createdBy: priya,
+  createdAt: "2026-11-01T09:00:00Z",
+  revokedAt: null,
+  revokedByMemberId: null,
+  activeReviewers: 1,
+  removedReviewers: 0,
+  reviewItems: 1,
+  itemsToReview: 1,
+  invitedByDisplayName: "Priya Shah",
+};
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+async function chooseSectionPicker(page: Page, pickerLabel: string, optionLabel: string) {
+  const trigger = page
+    .getByRole("combobox", { name: new RegExp(`^${escapeRegExp(pickerLabel)}`) })
+    .or(page.getByRole("button", { name: new RegExp(`^${escapeRegExp(pickerLabel)}`) }))
+    .first();
+  await expect(trigger).toBeVisible();
+  const tagName = await trigger.evaluate((el) => el.tagName);
+  if (tagName === "SELECT") {
+    await trigger.selectOption({ label: optionLabel });
+    return;
+  }
+  await trigger.click();
+  const option = page.getByRole("option", { name: optionLabel, exact: true });
+  await expect(option).toBeVisible();
+  await option.click();
+}
+
+async function expectNoHorizontalOverflow(page: Page) {
+  const dims = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(dims.scrollWidth).toBeLessThanOrEqual(dims.clientWidth);
+}
+
+test(
+  "Connectors renders inner sidebar with All connectors + connected connectors on desktop and section picker below 1024 px",
+  { tag: ["@tablet", "@narrow"] },
+  async ({ page }) => {
+    await mockOperatorWorkspace(page);
+    await routeInventory(page, operator, () => [connector("github"), connector("aws")]);
+    await page.route(connections.aws.path, (route) => route.fulfill({ json: connections.aws.connected }));
+
+    await page.goto("/connectors");
+    await expect(page.getByRole("heading", { level: 1, name: "Connectors", exact: true })).toBeVisible();
+
+    const tabs = page.getByRole("tablist", { name: "Connectors sections", exact: true });
+    await expect(tabs).toBeVisible();
+    await expect(tabs.getByRole("tab", { name: "Connectors", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(tabs.getByRole("tab", { name: "Connector coverage", exact: true })).toBeVisible();
+    await expect(tabs.getByRole("tab", { name: "Prowler scans", exact: true })).toBeVisible();
+
+    const width = page.viewportSize()?.width ?? 1440;
+    const innerNav = page.getByRole("navigation", { name: "Connectors navigation", exact: true });
+
+    if (width >= 1024) {
+      await expect(innerNav).toBeVisible();
+      await expect(innerNav.getByRole("link", { name: "All connectors", exact: true })).toHaveAttribute("aria-current", "page");
+      await expect(innerNav.getByRole("link", { name: "AWS", exact: true })).toBeVisible();
+      await innerNav.getByRole("link", { name: "GitHub", exact: true }).click();
+    } else {
+      await expect(innerNav).toHaveCount(0);
+      await chooseSectionPicker(page, "Connectors navigation", "GitHub");
+    }
+
+    await expect(page).toHaveURL(/\/github$/);
+    if (width >= 1024) {
+      await expect(innerNav.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute("aria-current", "page");
+    }
+
+    const breadcrumb = page.getByRole("navigation", { name: "Page location", exact: true })
+      .or(page.getByRole("navigation", { name: /GitHub/i }))
+      .first();
+    await expect(breadcrumb).toContainText("Evidence");
+    await expect(breadcrumb).toContainText("Connectors");
+
+    // Return to All connectors via inner sidebar or section picker, then verify area tabs switch cleanly.
+    if (width >= 1024) {
+      await innerNav.getByRole("link", { name: "All connectors", exact: true }).click();
+    } else {
+      await chooseSectionPicker(page, "Connectors navigation", "All connectors");
+    }
+    await expect(page).toHaveURL(/\/connectors$/);
+
+    await tabs.getByRole("tab", { name: "Connector coverage", exact: true }).click();
+    await expect(page).toHaveURL(/\/connectors\/coverage$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Connector coverage", exact: true })).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
+  },
+);
+
+test("compliance manager on /connectors/coverage skips Connectors inner sidebar with zero inventory 403s", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  let inventoryRequests = 0;
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: complianceManager }));
+  await page.route("**/api/connectors/inventory", (route) => {
+    inventoryRequests += 1;
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+  });
+  await page.route("**/api/connector-coverage", (route) =>
+    route.fulfill({
+      json: {
+        access: complianceManager,
+        asOf: "2026-12-03T09:00:00Z",
+        packs: [],
+        connectors: [],
+      },
+    }),
+  );
+
+  await page.goto("/connectors/coverage");
+  await expect(page.getByRole("heading", { level: 1, name: "Connector coverage", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Connectors navigation", exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Connectors", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  expect(inventoryRequests).toBe(0);
+});
+
+test(
+  "Audit engagement renders inner sidebar on desktop and top section picker below 1024 px with ?section= history",
+  { tag: ["@tablet", "@narrow"] },
+  async ({ page }) => {
+    await mockOperatorWorkspace(page);
+    await routeContinuity(page, operator);
+
+    await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) =>
+      route.fulfill({ json: { access: operator, engagements: [activeEngagement], nextAfter: null } }),
+    );
+    await page.route("**/api/audit-engagements/eng-1", (route) =>
+      route.fulfill({
+        json: {
+          access: operator,
+          engagement: activeEngagement,
+          reviewers: [
+            {
+              memberId: "daniel-okafor",
+              displayName: "Daniel Okafor",
+              lead: true,
+              signedIn: true,
+              invitedAt: "2026-11-01T09:00:00Z",
+              invitedByMemberId: operator.memberId,
+              invitedByDisplayName: "Priya Shah",
+              removedAt: null,
+              removedByDisplayName: null,
+            },
+          ],
+          selections: [{ kind: "check", checkId: sampleCheck.id, evidenceRevisionDigest: digestA, title: sampleCheck.title }],
+          reviewSummary: { accepted: 0, waitingForReview: 1, flagged: 0 },
+        },
+      }),
+    );
+    await page.route("**/api/audit-engagements/eng-1/checks/check-1/revisions/*", (route) =>
+      route.fulfill({
+        json: {
+          access: operator,
+          evidenceRevisionDigest: digestA,
+          captureDigest: null,
+          evidence: sampleCheck,
+          exception: null,
+          coveredBy: null,
+        },
+      }),
+    );
+    await page.route("**/api/audit-engagements/eng-1/feedback*", (route) =>
+      route.fulfill({ json: { access: operator, events: [], nextAfter: null } }),
+    );
+
+    await page.goto("/audits/engagements?engagement=eng-1");
+    await expect(page.getByRole("heading", { level: 1, name: activeEngagement.title, exact: true })).toBeVisible();
+
+    const width = page.viewportSize()?.width ?? 1440;
+    const innerNav = page.getByRole("navigation", { name: "Audit engagement sections", exact: true });
+
+    if (width >= 1024) {
+      await expect(innerNav).toBeVisible();
+      await expect(innerNav.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
+
+      await innerNav.getByRole("link", { name: /^Selected evidence/ }).click();
+      await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("evidence");
+      await expect(innerNav.getByRole("link", { name: /^Selected evidence/ })).toHaveAttribute("aria-current", "page");
+
+      // Opening a pinned evidence check preserves ?section=evidence in the URL.
+      await page.getByRole("link", { name: sampleCheck.title, exact: true }).click();
+      await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("evidence");
+
+      await innerNav.getByRole("link", { name: "Details", exact: true }).click();
+      await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("details");
+
+      await page.goBack();
+      await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("evidence");
+
+      await page.goForward();
+      await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("details");
+    } else {
+      await expect(innerNav).toHaveCount(0);
+      await chooseSectionPicker(page, "Audit engagement sections", "Audit team");
+      await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("team");
+    }
+
+    await expectNoHorizontalOverflow(page);
+  },
+);

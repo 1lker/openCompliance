@@ -238,7 +238,7 @@ test.describe("account menu (IAN-332)", () => {
     // The pending view shows the same heading before the screen mounts, so wait for something only the loaded screen renders.
     for (const [path, heading, loadedAction] of [
       ["/controls", "Controls", null],
-      ["/migrations", "Migrations", "New migration"],
+      ["/settings/import", "Import", "New migration"],
     ] as const) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1, name: heading, exact: true })).toBeVisible();

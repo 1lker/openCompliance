@@ -385,7 +385,7 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
   await expect(page.getByText("1 of 4")).toBeVisible();
 
   await page.getByRole("tab", { name: "Deletion preview", exact: true }).click();
-  await expect(page).toHaveURL(/\/evidence-retention\?tab=preview/);
+  await expect(page).toHaveURL(/\/settings\/evidence-retention\?tab=preview/);
 
   const eligibleTable = page.getByRole("table", { name: "Records eligible for deletion" });
   await expect(eligibleTable).toContainText("Legacy branch protection check");
@@ -417,7 +417,7 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
   await expect(page.getByRole("heading", { name: "No records eligible for deletion" })).toBeVisible();
 
   await page.getByRole("tab", { name: "Tombstones", exact: true }).click();
-  await expect(page).toHaveURL(/\/evidence-retention\?tab=tombstones/);
+  await expect(page).toHaveURL(/\/settings\/evidence-retention\?tab=tombstones/);
   const tombstonesTable = page.getByRole("table", { name: "Retention tombstones" });
   const tombstoneRow = tombstonesTable.getByRole("row").filter({ hasText: "check-old-1" });
   await expect(tombstoneRow).toContainText("Connector receipts");
@@ -3393,9 +3393,9 @@ test("in-screen evidence-retention tab and filter changes keep page mounted with
   const sessionCallsAfterLoad = sessionCalls;
 
   await page.getByRole("tab", { name: "Deletion preview", exact: true }).click();
-  await expect(page).toHaveURL(/\/evidence-retention\?tab=preview/);
+  await expect(page).toHaveURL(/\/settings\/evidence-retention\?tab=preview/);
   await page.getByRole("tab", { name: "Legal holds", exact: true }).click();
-  await expect(page).toHaveURL(/\/evidence-retention\?tab=holds/);
+  await expect(page).toHaveURL(/\/settings\/evidence-retention\?tab=holds/);
   await page.getByRole("combobox", { name: "Hold status" }).click();
   await page.getByRole("option", { name: "Released holds" }).click();
   await expect(page).toHaveURL(/status=released/);
@@ -3403,7 +3403,7 @@ test("in-screen evidence-retention tab and filter changes keep page mounted with
   await page.getByRole("option", { name: "Uploaded documents" }).click();
   await expect(page).toHaveURL(/evidenceClass=uploaded_documents/);
   await page.getByRole("tab", { name: "Tombstones", exact: true }).click();
-  await expect(page).toHaveURL(/\/evidence-retention\?tab=tombstones/);
+  await expect(page).toHaveURL(/\/settings\/evidence-retention\?tab=tombstones/);
   await page.getByRole("tab", { name: "Rules", exact: true }).click();
 
   await expect(tablist).toHaveAttribute("data-mount-token", "persisted");

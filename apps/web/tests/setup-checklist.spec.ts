@@ -174,7 +174,7 @@ const freshActions: Array<[stage: string, action: string, href: string]> = [
   ["Systems", "Connect a source", "/connectors"],
   ["Vendors", "Add vendors", "/vendors"],
   ["Risks", "Assess risks", "/risk-register"],
-  ["Audit", "Create an engagement", "/audit-engagements"],
+  ["Audit", "Create an engagement", "/audits/engagements"],
 ];
 
 test("a fresh workspace shows every stage at 0 with each stage's action on Home, after the queue", { tag: "@narrow" }, async ({ page }) => {
@@ -217,7 +217,7 @@ test("activating SOC 2 with its starter controls reads those stages done, and th
   // Frameworks are active, but scope and applicability are still to do: the stage is under way.
   const frameworks = stageRow(page, "Frameworks and scope");
   await expect(frameworks.getByText("In progress", { exact: true })).toBeVisible();
-  await expect(frameworks.getByRole("link", { name: "Record program scope", exact: true })).toHaveAttribute("href", "/program-scope");
+  await expect(frameworks.getByRole("link", { name: "Record program scope", exact: true })).toHaveAttribute("href", "/settings/program-scope");
 
   const policies = stageRow(page, "Policies");
   await expect(policies.getByText("0 of 8 policies in force")).toBeVisible();
@@ -521,8 +521,8 @@ const reviewsOpen = checklist({
  */
 const destinations: Array<[answer: Checklist, stage: string, action: string, url: RegExp, title: string | null]> = [
   [fresh, "Frameworks and scope", "Activate a framework", /\/frameworks$/, "Frameworks"],
-  [adopted, "Frameworks and scope", "Record program scope", /\/program-scope$/, "Program scope"],
-  [underWay, "Frameworks and scope", "Record applicability", /\/applicability-statements$/, "Statement of Applicability"],
+  [adopted, "Frameworks and scope", "Record program scope", /\/settings\/program-scope$/, "Program scope"],
+  [underWay, "Frameworks and scope", "Record applicability", /\/frameworks$/, "Frameworks"],
   [activatedOnly, "Controls and owners", "Add starter controls", /\/controls\b/, "Controls"],
   [twoFrameworks, "Controls and owners", "Map controls", /\/frameworks\?pack=shipped%2Fiso-iec-27001%2F2022/, null],
   [underWay, "Controls and owners", "Assign owners", /\/controls$/, "Controls"],
@@ -537,9 +537,9 @@ const destinations: Array<[answer: Checklist, stage: string, action: string, url
   [underWay, "Systems", "Check connectors", /\/connectors$/, "Connectors"],
   [fresh, "Vendors", "Add vendors", /\/vendors$/, "Vendors"],
   [underWay, "Vendors", "Tier vendors", /\/vendors$/, "Vendors"],
-  [underWay, "Risks", "Assess risks", /\/risk-register$/, "Risk register"],
-  [fresh, "Audit", "Create an engagement", /\/audit-engagements$/, "Audit engagements"],
-  [underWay, "Audit", "Invite an auditor", /\/audit-engagements$/, "Audit engagements"],
+  [underWay, "Risks", "Assess risks", /\/risk-register$/, "Risks"],
+  [fresh, "Audit", "Create an engagement", /\/audits\/engagements$/, "Audit engagements"],
+  [underWay, "Audit", "Invite an auditor", /\/audits\/engagements$/, "Audit engagements"],
 ];
 
 test("every action the checklist offers opens the page where its work is done", async ({ page }) => {

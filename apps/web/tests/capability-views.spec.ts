@@ -873,8 +873,8 @@ test("a change of presets alone reaches the open tab at its next session read", 
   await expect(page.getByRole("table")).toBeVisible();
 
   current = complianceManager;
-  const navigation = await workspaceNavigation(page);
-  await navigation.getByRole("link", { name: "Activity", exact: true }).click();
+  const settingsNav = page.getByRole("navigation", { name: "Settings sections", exact: true });
+  await settingsNav.getByRole("link", { name: "Activity log", exact: true }).click();
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
 });
 

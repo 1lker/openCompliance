@@ -297,8 +297,9 @@ test("lists every enabled connector with its selection, health and last complete
   await expect(healthForm("GitHub")).toHaveAttribute("data-status-form", "on");
   await expect(healthForm("Google Workspace")).toHaveAttribute("data-status-form", "attention");
   await expect(page.getByText(`${contractProviders.length} connectors`)).toBeVisible();
-  await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveAttribute("href", "/connector-coverage");
-  expect(reads()).toBe(1);
+  await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveAttribute("href", "/connectors/coverage");
+  // Once for Connectors' inventory view and once for ConnectorsShell's inner sidebar.
+  expect(reads()).toBe(2);
   await expectAccessible(page);
 });
 

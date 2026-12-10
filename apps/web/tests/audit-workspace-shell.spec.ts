@@ -175,7 +175,7 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
       page,
       "alpha",
       "Operator",
-      ["Home", "Evidence", "Audit engagements", "External findings", "Connectors"],
+      ["Home", "Evidence", "Audits", "Connectors"],
       ["GitHub connection", "Google Workspace", "Roadmap"],
     );
     await expectZeroAxeViolations(page);
@@ -190,8 +190,8 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
     await accountTrigger.click();
     await page.getByRole("menuitem", { name: "Appearance", exact: true }).click();
     await page.getByRole("menuitemradio", { name: "Blue" }).click();
-    await navForTheme.getByRole("link", { name: "Audit engagements", exact: true }).click();
-    await expect(page).toHaveURL("/audit-engagements");
+    await navForTheme.getByRole("link", { name: "Audits", exact: true }).click();
+    await expect(page).toHaveURL("/audits/engagements");
     await expect(page.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
@@ -216,7 +216,7 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
       page,
       "alpha",
       "Reviewer",
-      ["My work", "Overview", "Evidence", "Audit engagements"],
+      ["My work", "Overview", "Evidence", "Audits"],
       ["External findings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
     );
     await page.goto("/?view=findings");
@@ -252,7 +252,7 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
       page,
       "alpha",
       "Tester",
-      ["My work", "External findings"],
+      ["My work", "Audits"],
       ["Overview", "Evidence", "Audit engagements", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
     );
     await expectZeroAxeViolations(page);
@@ -300,13 +300,13 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
     const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
     const originalSidebar = compact ? undefined : await sidebar.elementHandle();
 
-    // Hold /api/session when navigating to External findings -> shows pending skeleton
+    // Hold /api/session when navigating to Audits -> shows pending skeleton for Audit engagements
     holdSession = new Promise<void>((resolve) => { releaseSession = resolve; });
     try {
       const nav = await openNavigation(page);
-      await nav.getByRole("link", { name: "External findings", exact: true }).click();
-      await expect(page).toHaveURL("/external-findings");
-      await expect(page.getByRole("status").filter({ hasText: "Loading external findings" })).toBeVisible();
+      await nav.getByRole("link", { name: "Audits", exact: true }).click();
+      await expect(page).toHaveURL("/audits/engagements");
+      await expect(page.getByRole("status").filter({ hasText: "Loading audit engagements" })).toBeVisible();
       if (originalSidebar) {
         expect(await sidebar.evaluate((el, orig) => el === orig, originalSidebar)).toBe(true);
       }
@@ -314,29 +314,32 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
       holdSession = undefined;
       releaseSession?.();
     }
-    await expect(page.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
 
-    // Hold /api/session when navigating to Audit engagements -> shows pending skeleton
+    // Hold /api/session when switching to External findings tab -> shows pending skeleton
     holdSession = new Promise<void>((resolve) => { releaseSession = resolve; });
     try {
-      const nav = await openNavigation(page);
-      await nav.getByRole("link", { name: "Audit engagements", exact: true }).click();
-      await expect(page).toHaveURL("/audit-engagements");
-      await expect(page.getByRole("status").filter({ hasText: "Loading audit engagements" })).toBeVisible();
+      await page.getByRole("tab", { name: "External findings", exact: true }).click();
+      await expect(page).toHaveURL("/audits/findings");
+      await expect(page.getByRole("status").filter({ hasText: "Loading external findings" })).toBeVisible();
     } finally {
       holdSession = undefined;
       releaseSession?.();
     }
+    await expect(page.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
+
+    // Return to Audit engagements, navigate to Evidence, expire session, and hit Back -> must show sign-in for engagements
+    await page.getByRole("tab", { name: "Audit engagements", exact: true }).click();
+    await expect(page).toHaveURL("/audits/engagements");
     await expect(page.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
 
-    // Navigate to Evidence, expire session, and hit Back -> must show sign-in for engagements
     const navToEvidence = await openNavigation(page);
     await navToEvidence.getByRole("link", { name: "Evidence", exact: true }).click();
     await expect(page).toHaveURL("/evidence");
 
     active = "expired";
     await page.goBack();
-    await expect(page).toHaveURL("/audit-engagements");
+    await expect(page).toHaveURL("/audits/engagements");
     await expect(page.getByRole("heading", { name: "Sign in to view audit engagements", exact: true })).toBeVisible();
   });
 });
@@ -363,7 +366,7 @@ test.describe("Isolated Docker Compose role & fixture boundaries", { tag: "@matr
         opPage,
         "alpha",
         "Operator",
-        ["Home", "Evidence", "Audit engagements", "External findings", "Connectors"],
+        ["Home", "Evidence", "Audits", "Connectors"],
         ["GitHub connection", "Google Workspace", "Roadmap"],
       );
       await expectZeroAxeViolations(opPage);
@@ -400,7 +403,7 @@ test.describe("Isolated Docker Compose role & fixture boundaries", { tag: "@matr
         audPage,
         "alpha",
         "Reviewer",
-        ["My work", "Overview", "Evidence", "Audit engagements"],
+        ["My work", "Overview", "Evidence", "Audits"],
         ["External findings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
       );
       await expectZeroAxeViolations(audPage);
@@ -428,12 +431,12 @@ test.describe("Isolated Docker Compose role & fixture boundaries", { tag: "@matr
         testerPage,
         "alpha",
         "Tester",
-        ["My work", "External findings"],
+        ["My work", "Audits"],
         ["Overview", "Evidence", "Audit engagements", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
       );
       const testerNav = await openNavigation(testerPage);
-      await testerNav.getByRole("link", { name: "External findings", exact: true }).click();
-      await expect(testerPage).toHaveURL("/external-findings");
+      await testerNav.getByRole("link", { name: "Audits", exact: true }).click();
+      await expect(testerPage).toHaveURL("/audits/findings");
       await expect(testerPage.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
       await expectZeroAxeViolations(testerPage);
       await expectNoHorizontalOverflow(testerPage);

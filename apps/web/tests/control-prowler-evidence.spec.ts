@@ -1015,7 +1015,7 @@ test("reads full-scan control findings from PR #330 endpoint, supports supersede
   await expect(scopeList.getByText("eu-west-1")).toBeVisible();
 
   // Scan link renders in row; untrusted secrets never render; no floating "Load more" button
-  await expect(section.locator('a[href="/prowler-scans/71"]').first()).toBeVisible();
+  await expect(section.locator('a[href="/connectors/prowler-scans/71"]').first()).toBeVisible();
   await expect(section).not.toContainText("must-not-render-raw-payload");
   await expect(section.getByRole("button", { name: "Load more Prowler findings" })).toHaveCount(0);
 
@@ -1049,7 +1049,7 @@ test("reads full-scan control findings from PR #330 endpoint, supports supersede
   await page.getByRole("option", { name: "Include superseded scans", exact: true }).click();
   expect(findingsRequests).toContain("/api/controls/12/prowler-findings?includeSuperseded=true");
   const findingsList = section.getByRole("list", { name: "Prowler scan findings", exact: true });
-  await expect(findingsList.locator('a[href="/prowler-scans/68"]')).toBeVisible();
+  await expect(findingsList.locator('a[href="/connectors/prowler-scans/68"]')).toBeVisible();
   await expect(findingsList.getByText("Excepted", { exact: true })).toBeVisible();
   await expect(findingsList.getByText(/Approved/)).toHaveCount(0);
 
@@ -1061,7 +1061,7 @@ test("reads full-scan control findings from PR #330 endpoint, supports supersede
   await expect(drawer.getByText("open-compliance.prowler-finding.v1")).toBeVisible();
   await expect(drawer.getByText(truncateMiddle(FULL_SCAN_SOURCE_DIGEST))).toBeVisible();
   await expect(drawer.locator(`a[href*="${FULL_SCAN_CHECK_ID}"]`)).toBeVisible();
-  await expect(drawer.locator('a[href="/prowler-scans/71"]')).toBeVisible();
+  await expect(drawer.locator('a[href="/connectors/prowler-scans/71"]')).toBeVisible();
   await expect(drawer).not.toContainText("must-not-render-receipt-secret");
 
   // Accessibility & horizontal overflow check
@@ -1198,7 +1198,7 @@ test("role-gates Prowler import actions by workspace capability and blocks non-o
 
   // 1. Program manager sees import link to /prowler-scans and can attach to any control with contribution:workspace
   const managerSection = await openProwlerPanel(page);
-  await expect(managerSection.locator('a[href="/prowler-scans"]')).toContainText("Import Prowler scan");
+  await expect(managerSection.locator('a[href="/connectors/prowler-scans"]')).toContainText("Import Prowler scan");
   await expect(managerSection.getByRole("button", { name: "Attach Prowler report", exact: true })).toBeVisible();
 
   // 2. Control owner without workspace_administration/program_management gets read-only Prowler scans link
@@ -1209,7 +1209,7 @@ test("role-gates Prowler import actions by workspace capability and blocks non-o
     capabilities: [{ capability: "contribution", reach: "own_controls" }],
   };
   const ownerSection = await openProwlerPanel(page);
-  await expect(ownerSection.locator('a[href="/prowler-scans"]')).toContainText("Prowler scans");
+  await expect(ownerSection.locator('a[href="/connectors/prowler-scans"]')).toContainText("Prowler scans");
   await expect(ownerSection.getByRole("link", { name: "Import Prowler scan" })).toHaveCount(0);
   await expect(ownerSection.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
 

@@ -1018,7 +1018,7 @@ test("the header menu links to Setup check and Connectors and confirms Disconnec
     });
   });
   await openConnectionMenu(page);
-  await expect(menuItem(page, "Open Setup check")).toHaveAttribute("href", "/setup-check");
+  await expect(menuItem(page, "Open Setup check")).toHaveAttribute("href", "/settings/workspace");
   await expect(menuItem(page, "Manage connectors")).toHaveAttribute("href", "/connectors");
   await menuItem(page, "Disconnect").click();
   const confirm = page.getByRole("alertdialog", { name: "Disconnect Microsoft Entra ID?" });

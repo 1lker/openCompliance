@@ -10,8 +10,8 @@ const participant = { workspaceId: "northwind", memberId: "jonas-weber", role: "
 const externalRoles = [reviewer, tester, participant] as const;
 const roleLabels = { operator: "Operator", reviewer: "Reviewer", tester: "Tester", participant: "Participant" } as const;
 /** The list each external role's empty queue leads to. */
-const roleLists = { reviewer: "/audit-engagements", tester: "/external-findings", participant: "/assigned-policies" } as const;
-const roleListLabels = { reviewer: "Audit engagements", tester: "External findings", participant: "Assigned policies" } as const;
+const roleLists = { reviewer: "/audits/engagements", tester: "/audits/findings", participant: "/assigned-policies" } as const;
+const roleListLabels = { reviewer: "Audits", tester: "Audits", participant: "Assigned policies" } as const;
 
 const emptyGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
 /** The kinds of work the API asks each role for; an internal member here holds every preset. */
@@ -179,9 +179,9 @@ test.describe("each role starts on its own work", () => {
 
   test("a link to a specific view keeps that view", async ({ page }) => {
     await routeWorkspace(page, reviewer);
-    await page.goto("/audit-engagements");
+    await page.goto("/audits/engagements");
     await expect(page.getByRole("heading", { level: 1, name: "Audit engagements" })).toBeVisible();
-    await expect(page).toHaveURL("/audit-engagements");
+    await expect(page).toHaveURL("/audits/engagements");
   });
 
   test("a reviewer who landed on My work still reaches Overview from the rail and from My work", { tag: "@narrow" }, async ({ page }) => {
@@ -273,7 +273,7 @@ test.describe("navigation per role", () => {
 
   test("a role opening another role's view by URL gets the denied state naming its start screen", async ({ page }) => {
     await routeWorkspace(page, participant);
-    for (const path of ["/controls", "/evidence", "/audit-engagements", "/external-findings"]) {
+    for (const path of ["/controls", "/evidence", "/audits/engagements", "/audits/findings"]) {
       await page.goto(path);
       const denied = page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2, name: "View unavailable" }) });
       await expect(denied).toBeVisible();

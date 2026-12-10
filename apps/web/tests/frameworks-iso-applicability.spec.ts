@@ -1,0 +1,336 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { Control } from "../src/controls/transport";
+import type { components } from "../src/generated/schema";
+import { mockOperatorWorkspace, operator } from "./support/headerViews";
+import { person } from "./support/people";
+import { mockReadiness } from "./support/readiness";
+
+type PackSummary = components["schemas"]["PackSummary"];
+type StatementHeader = components["schemas"]["StatementHeader"];
+type StatementEntry = components["schemas"]["StatementEntry"];
+type GapView = components["schemas"]["GapView"];
+
+const ISO_PACK_KEY = "shipped/iso-iec-27001/2022";
+const SOC2_PACK_KEY = "shipped/aicpa-soc2-security/2017";
+
+function makePack(
+  framework: string,
+  edition: string,
+  name: string,
+  active: boolean,
+  requirementCount = 33,
+): PackSummary {
+  return {
+    origin: "shipped",
+    framework,
+    edition,
+    name,
+    sourceNote: "Identifiers only.",
+    licenceNote: "Paraphrased titles.",
+    requirementCount,
+    mappedRequirementCount: 0,
+    active,
+    activation: active
+      ? { active: true, recordedByMemberId: operator.memberId, recordedAt: "2026-12-03T09:00:00Z" }
+      : null,
+    recorded: null,
+  };
+}
+
+function makeGapView(pack: PackSummary): GapView {
+  return {
+    access: operator,
+    pack,
+    counts: { noControl: 1, mapped: 0 },
+    requirements: [
+      {
+        identifier: "CC6.1",
+        title: "Logical access security software and infrastructure",
+        parent: null,
+        description: "Access to systems is restricted to authorized users.",
+        state: "no_control",
+        controls: [],
+        notAdopted: [],
+        policies: [],
+      },
+    ],
+    unmappedCitations: [],
+  };
+}
+
+const sampleControl: Control = {
+  id: "93",
+  title: "Production change review",
+  objective: "Every production release is independently reviewed.",
+  scope: "Production services",
+  ownerMemberId: operator.memberId,
+  ownerActive: true,
+  owner: person(operator.memberId, "Priya Shah"),
+  applicability: "applicable",
+  applicabilityRationale: null,
+  nextReviewOn: "2027-02-01",
+  createdAt: "2026-12-01T09:00:00Z",
+  createdByMemberId: operator.memberId,
+  revision: 1,
+  revisedAt: "2026-12-01T09:00:00Z",
+  revisedByMemberId: operator.memberId,
+};
+
+const existingStatement: StatementHeader = {
+  id: "48",
+  title: "FY2026 SOC 2 Applicability",
+  entryCount: 1,
+  createdAt: "2026-12-02T10:00:00Z",
+  createdByMemberId: operator.memberId,
+  createdBy: person(operator.memberId, "Priya Shah"),
+};
+
+const existingEntries: StatementEntry[] = [
+  {
+    controlId: sampleControl.id,
+    controlRevision: 1,
+    controlTitle: sampleControl.title,
+    controlScope: sampleControl.scope,
+    applicability: "applicable",
+    controlApplicabilityRationale: null,
+    rationale: "Applies to all production releases.",
+    implementationStatus: "implemented",
+  },
+];
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+async function chooseSectionPicker(page: Page, pickerLabel: string, optionLabel: string) {
+  const trigger = page
+    .getByRole("combobox", { name: new RegExp(`^${escapeRegExp(pickerLabel)}`) })
+    .or(page.getByRole("button", { name: new RegExp(`^${escapeRegExp(pickerLabel)}`) }))
+    .first();
+  await expect(trigger).toBeVisible();
+  const tagName = await trigger.evaluate((el) => el.tagName);
+  if (tagName === "SELECT") {
+    await trigger.selectOption({ label: optionLabel });
+    return;
+  }
+  await trigger.click();
+  const option = page.getByRole("option", { name: optionLabel, exact: true });
+  await expect(option).toBeVisible();
+  await option.click();
+}
+
+async function mockIsoReadiness(page: Page, active: () => boolean) {
+  await page.route("**/api/iso-27001/readiness*", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        packActivated: active(),
+        readiness: active()
+          ? {
+            asOf: "2026-12-03T09:00:00Z",
+            judgedOn: "2026-12-03",
+            figure: { met: 0, applicable: 100, percent: 0, dueSoon: 0, notMet: 100, notApplicable: 0 },
+            clauses4To10: { met: 0, applicable: 7 },
+            annexA: { met: 0, applicable: 93 },
+            evidenceNotDefined: 0,
+          }
+          : null,
+        soaSummary: {
+          latestApproved: null,
+          activeDraft: null,
+          approvedCount: 0,
+          canSeedFromAdopted: false,
+          adoptedIsoControlCount: 0,
+        },
+        riskSummary: {
+          methodDocumented: false,
+          methodUpdatedAt: null,
+          totalRisks: 0,
+          untreatedCount: 0,
+          acceptedWithoutApprovalCount: 0,
+          overdueTreatmentItemCount: 0,
+          latestSnapshot: null,
+          snapshotCount: 0,
+        },
+        clauses: [],
+        traceability: [],
+        gaps: [],
+        reviewerDispositions: [],
+      },
+    }),
+  );
+  await page.route("**/api/iso-27001/soa-versions*", (route) =>
+    route.fulfill({ json: { access: operator, versions: [], nextBefore: null } }),
+  );
+  await page.route("**/api/iso-27001/objectives*", (route) =>
+    route.fulfill({ json: { access: operator, objectives: [], nextBefore: null } }),
+  );
+  await page.route("**/api/program/risks/method*", (route) =>
+    route.fulfill({ json: { access: operator, method: null } }),
+  );
+  await page.route("**/api/program/risks/snapshots*", (route) =>
+    route.fulfill({ json: { access: operator, snapshots: [], nextBefore: null } }),
+  );
+}
+
+test("old /iso-27001 lands on inactive ISO page without ISMS sidebar, and activating reveals the 7-section ISO workspace", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await mockReadiness(page, operator);
+
+  let isoActive = false;
+  const isoPack = () => makePack("iso-iec-27001", "2022", "ISO/IEC 27001", isoActive, 100);
+  const soc2Pack = makePack("aicpa-soc2-security", "2017", "SOC 2 Security", true, 33);
+
+  await page.route("**/api/framework-packs", (route) =>
+    route.fulfill({ json: { access: operator, packs: [soc2Pack, isoPack()] } }),
+  );
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/activation", (route) => {
+    isoActive = true;
+    return route.fulfill({ json: { access: operator, pack: isoPack() } });
+  });
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/gaps*", (route) =>
+    route.fulfill({ json: makeGapView(isoPack()) }),
+  );
+  await mockIsoReadiness(page, () => isoActive);
+
+  // Visiting legacy /iso-27001 while ISO is inactive redirects to the ISO framework page with ZERO ISMS sidebar.
+  await page.goto("/iso-27001");
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/frameworks");
+  expect(new URL(page.url()).searchParams.get("pack")).toBe(ISO_PACK_KEY);
+  await expect(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "ISO/IEC 27001 is not active", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "ISO/IEC 27001 sections", exact: true })).toHaveCount(0);
+
+  // Activate ISO/IEC 27001 directly from its inactive page -> inner sidebar with all 7 sections unlocks immediately.
+  await page.getByRole("button", { name: "Activate ISO/IEC 27001", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: /^Activate/ }).click();
+
+  const isoNav = page.getByRole("navigation", { name: "ISO/IEC 27001 sections", exact: true });
+  await expect(isoNav).toBeVisible();
+  for (const section of ["Overview", "SoA", "Risks", "Clauses 4–10", "Traceability", "Gaps", "Requirements"]) {
+    await expect(isoNav.getByRole("link", { name: new RegExp(`^${escapeRegExp(section)}`) })).toBeVisible();
+  }
+
+  // Navigate between ISO sections and verify Back/Forward.
+  await isoNav.getByRole("link", { name: "SoA", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("soa");
+  await expect(isoNav.getByRole("link", { name: "SoA", exact: true })).toHaveAttribute("aria-current", "page");
+
+  await isoNav.getByRole("link", { name: "Requirements", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("requirements");
+
+  await page.goBack();
+  await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("soa");
+  await page.goForward();
+  await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("requirements");
+});
+
+test("active ISO/IEC 27001 inner sidebar switches to a top section picker below 1024 px", { tag: ["@tablet"] }, async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await mockReadiness(page, operator);
+
+  const isoPack = makePack("iso-iec-27001", "2022", "ISO/IEC 27001", true, 100);
+  await page.route("**/api/framework-packs", (route) =>
+    route.fulfill({ json: { access: operator, packs: [isoPack] } }),
+  );
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/gaps*", (route) =>
+    route.fulfill({ json: makeGapView(isoPack) }),
+  );
+  await mockIsoReadiness(page, () => true);
+
+  await page.goto(`/frameworks?pack=${encodeURIComponent(ISO_PACK_KEY)}`);
+  const width = page.viewportSize()?.width ?? 1440;
+  const isoNav = page.getByRole("navigation", { name: "ISO/IEC 27001 sections", exact: true });
+
+  if (width >= 1024) {
+    await expect(isoNav).toBeVisible();
+    await expect(isoNav.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
+    await isoNav.getByRole("link", { name: "Risks", exact: true }).click();
+  } else {
+    await expect(isoNav).toHaveCount(0);
+    await chooseSectionPicker(page, "ISO/IEC 27001 sections", "Risks");
+  }
+
+  await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("risks");
+});
+
+test("active non-ISO framework hosts Requirements and Applicability in place with zero cross-page ISO links", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await mockReadiness(page, operator);
+
+  const soc2Pack = makePack("aicpa-soc2-security", "2017", "SOC 2 Security", true, 33);
+  const isoPack = makePack("iso-iec-27001", "2022", "ISO/IEC 27001", true, 100);
+
+  await page.route("**/api/framework-packs", (route) =>
+    route.fulfill({ json: { access: operator, packs: [soc2Pack, isoPack] } }),
+  );
+  await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/gaps*", (route) =>
+    route.fulfill({ json: makeGapView(soc2Pack) }),
+  );
+  await page.route(/\/api\/program\/applicability-statements(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, statements: [existingStatement], nextBefore: null } }),
+  );
+  await page.route(/\/api\/program\/applicability-statements\/48(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: { access: operator, statement: existingStatement, entries: existingEntries, nextBefore: null },
+    }),
+  );
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, controls: [sampleControl], nextBefore: null } }),
+  );
+
+  await page.goto(`/frameworks?pack=${encodeURIComponent(SOC2_PACK_KEY)}`);
+  const tabs = page.getByRole("tablist", { name: "SOC 2 Security sections", exact: true });
+  await expect(tabs).toBeVisible();
+  await expect(tabs.getByRole("tab", { name: "Requirements", exact: true })).toHaveAttribute("aria-selected", "true");
+
+  // Switch to Applicability tab in place on the SOC 2 framework page.
+  await tabs.getByRole("tab", { name: "Applicability", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("applicability");
+  expect(new URL(page.url()).searchParams.get("pack")).toBe(SOC2_PACK_KEY);
+  await expect(page.getByRole("button", { name: "New statement", exact: true })).toBeVisible();
+
+  // Zero cross-page redirect link to ISO 27001 or standalone /applicability-statements.
+  await expect(page.locator('a[href^="/iso-27001"]')).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Open ISO 27001/i })).toHaveCount(0);
+
+  // Creating a statement opens in place without leaving SOC 2 Applicability.
+  await page.getByRole("button", { name: "New statement", exact: true }).click();
+  const createDrawer = page.getByRole("dialog", { name: "New statement", exact: true });
+  await expect(createDrawer).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/frameworks");
+  await page.keyboard.press("Escape");
+  await expect(createDrawer).toHaveCount(0);
+
+  // Open existing statement via peek -> Open full record stays inside SOC 2 Applicability!
+  await page.getByRole("link", { name: existingStatement.title, exact: true }).click();
+  const peek = page.getByRole("dialog", { name: existingStatement.title });
+  await expect(peek).toBeVisible();
+  await peek.getByRole("link", { name: "Open full record", exact: true }).click();
+
+  await expect(page.getByRole("heading", { level: 1, name: existingStatement.title, exact: true })).toBeVisible();
+  const detailUrl = new URL(page.url());
+  expect(detailUrl.pathname).toBe("/frameworks");
+  expect(detailUrl.searchParams.get("pack")).toBe(SOC2_PACK_KEY);
+  expect(detailUrl.searchParams.get("tab")).toBe("applicability");
+  expect(detailUrl.searchParams.get("statement")).toBe("48");
+});
+
+test("legacy /applicability-statements redirects to ISO SoA when only ISO 27001 is active", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await mockReadiness(page, operator);
+
+  const isoPack = makePack("iso-iec-27001", "2022", "ISO/IEC 27001", true, 100);
+  await page.route("**/api/framework-packs", (route) =>
+    route.fulfill({ json: { access: operator, packs: [isoPack] } }),
+  );
+  await mockIsoReadiness(page, () => true);
+
+  await page.goto("/applicability-statements");
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/frameworks");
+  const landed = new URL(page.url());
+  expect(landed.searchParams.get("pack")).toBe(ISO_PACK_KEY);
+  expect(landed.searchParams.get("section")).toBe("soa");
+});

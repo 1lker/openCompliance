@@ -340,7 +340,7 @@ test("check, external-finding, and vendor-finding fix tasks open in place; contr
   const externalDrawer = page.getByRole("dialog", { name: external.title });
   await expect(externalDrawer.getByRole("button", { name: "Verify fix", exact: true })).toBeVisible();
   await expect(externalDrawer.getByRole("link", { name: "Open finding", exact: true }))
-    .toHaveAttribute("href", "/external-findings?finding=finding-deploy-key&tab=remediation");
+    .toHaveAttribute("href", "/audits/findings?finding=finding-deploy-key&tab=remediation");
   await externalDrawer.getByRole("button", { name: "Cancel", exact: true }).last().click();
   await expect(externalDrawer).toHaveCount(0);
 

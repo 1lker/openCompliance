@@ -212,43 +212,44 @@ test("lists imported scans newest-first, wires Monitoring & evidence nav after T
   await page.goto("/prowler-scans");
 
   await expect(page.getByRole("heading", { level: 1, name: "Prowler scans" })).toBeVisible();
-  // Nav placement: right after Tests in Monitoring & evidence.
+  // Nav placement: Connectors sits right after Tests in Evidence, and Prowler scans sits in Connectors tabs.
   const nav = page.getByRole("navigation", { name: "Workspace navigation" });
   const navLinks = await nav.getByRole("link").evaluateAll((links) =>
     links.map((link) => ({ text: link.textContent?.trim() ?? "", href: link.getAttribute("href") ?? "" })),
   );
   const testsIndex = navLinks.findIndex((item) => item.href === "/tests");
-  const prowlerIndex = navLinks.findIndex((item) => item.href === "/prowler-scans");
+  const connectorsIndex = navLinks.findIndex((item) => item.href === "/connectors");
   expect(testsIndex).toBeGreaterThanOrEqual(0);
-  expect(prowlerIndex).toBe(testsIndex + 1);
+  expect(connectorsIndex).toBe(testsIndex + 1);
+  await expect(page.getByRole("tab", { name: "Prowler scans", exact: true })).toHaveAttribute("aria-selected", "true");
 
-  // Newest-first row order and links to /prowler-scans/:id; never prints raw member IDs.
+  // Newest-first row order and links to /connectors/prowler-scans/:id; never prints raw member IDs.
   const table = page.getByRole("table", { name: "Prowler scans" });
   const rowLinks = table.getByRole("link");
   await expect(rowLinks.nth(0)).toHaveText("prod-newest.ocsf.json");
-  await expect(rowLinks.nth(0)).toHaveAttribute("href", "/prowler-scans/42");
+  await expect(rowLinks.nth(0)).toHaveAttribute("href", "/connectors/prowler-scans/42");
   await expect(rowLinks.nth(1)).toHaveText("prod-earlier.ocsf.json");
-  await expect(rowLinks.nth(1)).toHaveAttribute("href", "/prowler-scans/41");
+  await expect(rowLinks.nth(1)).toHaveAttribute("href", "/connectors/prowler-scans/41");
   await expect(page.locator("body")).not.toContainText("example-operator");
 
   // Cursor paging forward to page 2 and back to page 1.
   const pager = page.getByRole("navigation", { name: "Prowler scan pages" });
   const nextLink = pager.getByRole("link", { name: /next/i });
-  await expect(nextLink).toHaveAttribute("href", "/prowler-scans?after=cursor-2&page=2");
+  await expect(nextLink).toHaveAttribute("href", "/connectors/prowler-scans?after=cursor-2&page=2");
   await nextLink.click();
 
-  await expect(page).toHaveURL("/prowler-scans?after=cursor-2&page=2");
+  await expect(page).toHaveURL("/connectors/prowler-scans?after=cursor-2&page=2");
   await expect(table.getByRole("link", { name: "prod-page-two.ocsf.json" })).toHaveAttribute(
     "href",
-    "/prowler-scans/40?from=%3Fafter%3Dcursor-2%26page%3D2",
+    "/connectors/prowler-scans/40?from=%3Fafter%3Dcursor-2%26page%3D2",
   );
   expect(listCursors).toContain("cursor-2");
 
   const prevLink = pager.getByRole("link", { name: /prev/i });
-  await expect(prevLink).toHaveAttribute("href", "/prowler-scans");
+  await expect(prevLink).toHaveAttribute("href", "/connectors/prowler-scans");
   await prevLink.click();
 
-  await expect(page).toHaveURL("/prowler-scans");
+  await expect(page).toHaveURL("/connectors/prowler-scans");
   await expect(table.getByRole("link", { name: "prod-newest.ocsf.json" })).toBeVisible();
 });
 
@@ -309,7 +310,7 @@ test("uploads raw JSON-OCSF report bytes to POST /api/prowler-imports and handle
   await expect(drawer).toHaveCount(0);
   await expect(page.getByRole("link", { name: "aws-full-report.ocsf.json" })).toHaveAttribute(
     "href",
-    "/prowler-scans/99",
+    "/connectors/prowler-scans/99",
   );
   expect(uploads).toHaveLength(1);
   expect(new URL(uploads[0]!.url).searchParams.get("fileName")).toBe("aws-full-report.ocsf.json");

@@ -399,7 +399,7 @@ test("header menu links to Setup check and Connectors, and Disconnect and Reconn
   await page.goto("/vercel");
   const menu = page.getByRole("button", { name: "Vercel connection actions" });
   await menu.click();
-  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
+  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
   await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
 

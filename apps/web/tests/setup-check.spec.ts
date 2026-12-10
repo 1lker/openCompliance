@@ -95,7 +95,7 @@ test("shows an operator which sign-in, connector and endpoint checks work and wh
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(broken, "fix_failed_probes") }));
   await page.goto("/?view=setup-check");
 
-  await expect(page.getByRole("heading", { name: "Setup check", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Workspace", level: 1 })).toBeVisible();
   const signIn = page.getByRole("list", { name: "Sign-in items" });
   await expect(signIn.getByRole("listitem").filter({ hasText: "Identity provider" })).toContainText("Working");
   const connectors = page.getByRole("list", { name: "Connectors items" });
@@ -158,7 +158,7 @@ test("the first check arriving moves nothing already on screen", { tag: "@narrow
   });
   const signing = page.getByRole("heading", { name: "Audit handoff signing", level: 2 });
   await page.goto("/setup-check");
-  await expect(page.getByRole("heading", { name: "Setup check", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Workspace", level: 1 })).toBeVisible();
   // Run again shows once the session is verified; the screen has drawn once its code has loaded and two frames passed.
   await expect(page.getByRole("button", { name: "Run again", exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => performance.getEntriesByType("resource")
@@ -176,15 +176,15 @@ test("lists the setup check last in the operator navigation", { tag: "@narrow" }
   await mockSession(page, operator);
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(working, "open_github_connection") }));
   await page.goto("/?view=setup-check");
-  await expect(page.getByRole("heading", { name: "Setup check", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Workspace", level: 1 })).toBeVisible();
 
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
     await page.getByRole("button", { name: "Open navigation" }).press("Enter");
   }
   const navigation = page.getByRole("navigation", { name: "Workspace navigation" }).or(page.getByRole("dialog", { name: "Navigation" }));
   const links = navigation.getByRole("link");
-  await expect(links.last()).toHaveText("Setup check");
-  await expect(links.last()).toHaveAttribute("href", "/setup-check");
+  await expect(links.last()).toHaveText("Settings");
+  await expect(links.last()).toHaveAttribute("href", "/settings");
   await expect(links.last()).toHaveAttribute("aria-current", "page");
   await expect(navigation.getByText("success", { exact: true })).toHaveCount(0);
 });
@@ -290,7 +290,7 @@ test("uses Run again in the header, links to Connectors, and names no server var
   });
   await page.goto("/setup-check");
 
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { name: "Setup check", level: 1 }) });
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { name: "Workspace", level: 1 }) });
   const runAgain = header.getByRole("button", { name: "Run again", exact: true });
   await expect(runAgain).toBeVisible();
   await expect(header.getByRole("button")).toHaveCount(1);
@@ -304,7 +304,7 @@ test("uses Run again in the header, links to Connectors, and names no server var
   const signingSection = page.getByRole("region", { name: "Audit handoff signing" });
   const signingGroup = signingSection.getByRole("group", { name: "Audit handoff signing" });
   await expectNotSetUp(signingGroup, { isOperator: true, onSetupCheck: true });
-  await expect(signingGroup.locator('a[href="/setup-check"]')).toHaveCount(0);
+  await expect(signingGroup.locator('a[href="/settings/workspace"]')).toHaveCount(0);
   await expect(signingGroup.getByRole("link", { name: /Setup check/i })).toHaveCount(0);
   await expect(signingSection).not.toContainText("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE");
   await expect(signingSection).not.toContainText(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){2,}\b/);

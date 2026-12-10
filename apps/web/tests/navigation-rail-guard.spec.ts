@@ -1,0 +1,353 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
+import {
+  pinnedFooterItem,
+  resolvePinnedSettingsItem,
+  resolveWorkflowNavGroups,
+  workflowNavGroups,
+} from "../src/workspace-nav";
+import { mockOperatorWorkspace, operator } from "./support/headerViews";
+import { mockReadiness } from "./support/readiness";
+
+type PackSummary = components["schemas"]["PackSummary"];
+
+const fullOperator: WorkspaceAccess = {
+  ...operator,
+  presets: ["administrator", "compliance_manager"],
+  capabilities: [
+    { capability: "workspace_administration", reach: "workspace" },
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+    { capability: "test_settings", reach: "workspace" },
+    { capability: "privacy", reach: "workspace" },
+    { capability: "legal_hold", reach: "workspace" },
+  ],
+};
+
+const administratorOnly: WorkspaceAccess = {
+  workspaceId: operator.workspaceId,
+  memberId: "ada-lin",
+  role: "operator",
+  presets: ["administrator"],
+  capabilities: [{ capability: "workspace_administration", reach: "workspace" }],
+};
+
+const pureContributor: WorkspaceAccess = {
+  workspaceId: operator.workspaceId,
+  memberId: "sam-patel",
+  role: "operator",
+  presets: ["contributor"],
+  capabilities: [{ capability: "contribution", reach: "assigned_work" }],
+};
+
+const reviewer: WorkspaceAccess = {
+  workspaceId: operator.workspaceId,
+  memberId: "daniel-okafor",
+  role: "reviewer",
+};
+
+const tester: WorkspaceAccess = {
+  workspaceId: operator.workspaceId,
+  memberId: "lena-novak",
+  role: "tester",
+};
+
+const participant: WorkspaceAccess = {
+  workspaceId: operator.workspaceId,
+  memberId: "nina-chen",
+  role: "participant",
+};
+
+const CANONICAL_NAV_MAP = [
+  { id: "primary", title: "Workspace", isHeaderHidden: true, items: ["my-work", "overview"] },
+  { id: "evidence", title: "Evidence", isHeaderHidden: false, items: ["evidence", "tests", "connectors", "vulnerabilities"] },
+  {
+    id: "program",
+    title: "Program",
+    isHeaderHidden: false,
+    items: ["controls", "frameworks", "policies", "assigned-policies", "risk-register", "vendors", "incidents", "changes"],
+  },
+  { id: "privacy", title: "Privacy", isHeaderHidden: false, items: ["privacy"] },
+  { id: "audits", title: "Audits", isHeaderHidden: false, items: ["audits", "trust-center"] },
+] as const;
+
+const EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY = [
+  "My work",
+  "Home",
+  "Evidence",
+  "Tests",
+  "Connectors",
+  "Vulnerabilities",
+  "Controls",
+  "Frameworks",
+  "Policies",
+  "Risks",
+  "Vendors",
+  "Incidents",
+  "Changes",
+  "Audits",
+  "Trust Center",
+];
+
+const EXPECTED_OPERATOR_SCROLLABLE_LABELS_WITH_PRIVACY = [
+  "My work",
+  "Home",
+  "Evidence",
+  "Tests",
+  "Connectors",
+  "Vulnerabilities",
+  "Controls",
+  "Frameworks",
+  "Policies",
+  "Risks",
+  "Vendors",
+  "Incidents",
+  "Changes",
+  "Privacy",
+  "Audits",
+  "Trust Center",
+];
+
+function makePack(
+  framework: string,
+  edition: string,
+  name: string,
+  active: boolean,
+): PackSummary {
+  return {
+    origin: "shipped",
+    framework,
+    edition,
+    name,
+    sourceNote: "Identifiers only.",
+    licenceNote: "Paraphrased titles.",
+    requirementCount: 20,
+    mappedRequirementCount: 0,
+    active,
+    activation: active
+      ? { active: true, recordedByMemberId: operator.memberId, recordedAt: "2026-12-03T09:00:00Z" }
+      : null,
+    recorded: null,
+  };
+}
+
+async function readRailLinkLabels(page: Page): Promise<string[]> {
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await expect(nav).toBeVisible();
+  const texts = await nav.getByRole("link").allInnerTexts();
+  return texts.map((text) => text.trim()).filter(Boolean);
+}
+
+test("workflowNavGroups and pinnedFooterItem match the canonical IAN-601 navigation map", () => {
+  expect(
+    workflowNavGroups.map((group) => ({
+      id: group.id,
+      title: group.title,
+      isHeaderHidden: group.isHeaderHidden,
+      items: [...group.items],
+    })),
+  ).toEqual(CANONICAL_NAV_MAP);
+
+  expect(pinnedFooterItem).toBe("settings");
+
+  const withoutPrivacy = resolveWorkflowNavGroups(fullOperator, "overview", { privacyActive: false });
+  const pinnedSettings = resolvePinnedSettingsItem(fullOperator, "overview");
+  expect(pinnedSettings?.label).toBe("Settings");
+  expect(pinnedSettings?.href).toBe("/settings");
+
+  const scrollableNoPrivacy = withoutPrivacy.flatMap((group) => group.items.map((item) => item.label));
+  expect(scrollableNoPrivacy).toEqual(EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY);
+  expect(scrollableNoPrivacy.length + (pinnedSettings ? 1 : 0)).toBe(16);
+
+  const withPrivacy = resolveWorkflowNavGroups(fullOperator, "overview", { privacyActive: true });
+  const scrollableWithPrivacy = withPrivacy.flatMap((group) => group.items.map((item) => item.label));
+  expect(scrollableWithPrivacy).toEqual(EXPECTED_OPERATOR_SCROLLABLE_LABELS_WITH_PRIVACY);
+  expect(scrollableWithPrivacy.length + (pinnedSettings ? 1 : 0)).toBe(17);
+
+  // IAN-280 guard: Members and Program scope live under Settings, never in the outer rail.
+  const allKeys = [...workflowNavGroups.flatMap((g) => g.items), pinnedFooterItem];
+  expect(allKeys).not.toContain("members");
+  expect(allKeys).not.toContain("program-scope");
+  expect(allKeys).not.toContain("setup-check");
+  expect(allKeys).not.toContain("iso27001-isms");
+  expect(allKeys).not.toContain("applicability-statements");
+});
+
+test("role and capability subsets preserve exact group order and never expose dead Privacy or Settings links", () => {
+  expect(
+    resolveWorkflowNavGroups(reviewer, "overview").map((group) => ({
+      id: group.id,
+      items: group.items.map((item) => item.label),
+    })),
+  ).toEqual([
+    { id: "primary", items: ["My work", "Overview"] },
+    { id: "evidence", items: ["Evidence", "Tests", "Vulnerabilities"] },
+    { id: "program", items: ["Vendors", "Incidents", "Changes"] },
+    { id: "privacy", items: ["Privacy"] },
+    { id: "audits", items: ["Audits"] },
+  ]);
+  expect(resolvePinnedSettingsItem(reviewer, "overview")).toBeUndefined();
+
+  expect(
+    resolveWorkflowNavGroups(tester, "my-work").map((group) => ({
+      id: group.id,
+      items: group.items.map((item) => item.label),
+    })),
+  ).toEqual([
+    { id: "primary", items: ["My work"] },
+    { id: "audits", items: ["Audits"] },
+  ]);
+  expect(resolvePinnedSettingsItem(tester, "my-work")).toBeUndefined();
+
+  expect(
+    resolveWorkflowNavGroups(participant, "my-work").map((group) => ({
+      id: group.id,
+      items: group.items.map((item) => item.label),
+    })),
+  ).toEqual([
+    { id: "primary", items: ["My work"] },
+    { id: "program", items: ["Assigned policies", "Changes"] },
+  ]);
+  expect(resolvePinnedSettingsItem(participant, "my-work")).toBeUndefined();
+
+  // Pure contributor has neither Settings nor Privacy even when GDPR is active.
+  expect(resolvePinnedSettingsItem(pureContributor, "my-work")).toBeUndefined();
+  expect(
+    resolveWorkflowNavGroups(pureContributor, "my-work", { privacyActive: true })
+      .flatMap((group) => group.items.map((item) => item.key)),
+  ).not.toContain("privacy");
+
+  // Administrator without privacy:workspace or program_management:workspace never gets a dead Privacy link.
+  expect(resolvePinnedSettingsItem(administratorOnly, "setup-check")?.label).toBe("Settings");
+  expect(
+    resolveWorkflowNavGroups(administratorOnly, "setup-check", { privacyActive: true })
+      .flatMap((group) => group.items.map((item) => item.key)),
+  ).not.toContain("privacy");
+});
+
+test("live operator rail renders 16 items with Settings pinned above the account dock, and toggles Privacy on GDPR activation", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await mockReadiness(page, operator);
+
+  let gdprActive = false;
+  const currentPacks = () => [
+    makePack("aicpa-soc2-security", "2017", "SOC 2 Security", true),
+    makePack("eu-gdpr", "2016/679", "GDPR", gdprActive),
+    makePack("uk-gdpr", "2018", "UK GDPR", false),
+    makePack("tr-kvkk", "6698", "KVKK", false),
+  ];
+
+  await page.route("**/api/framework-packs", (route) =>
+    route.fulfill({ json: { access: operator, packs: currentPacks() } }),
+  );
+  await page.route("**/api/framework-packs/shipped/eu-gdpr/2016%2F679/activation", (route) => {
+    const body = route.request().postDataJSON() as { active?: boolean };
+    gdprActive = Boolean(body.active);
+    return route.fulfill({
+      json: { access: operator, pack: makePack("eu-gdpr", "2016/679", "GDPR", gdprActive) },
+    });
+  });
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+
+  const initialLabels = await readRailLinkLabels(page);
+  expect(initialLabels).toEqual([...EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY, "Settings"]);
+  expect(initialLabels).toHaveLength(16);
+
+  // Settings sits strictly above the account dock at the foot of the rail.
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  const settingsLink = nav.getByRole("link", { name: "Settings", exact: true });
+  const dock = page.locator(".workspace-rail-dock");
+  await expect(settingsLink).toBeVisible();
+  await expect(dock).toBeVisible();
+  const [settingsBox, dockBox] = await Promise.all([settingsLink.boundingBox(), dock.boundingBox()]);
+  expect(settingsBox).not.toBeNull();
+  expect(dockBox).not.toBeNull();
+  expect(settingsBox!.y + settingsBox!.height).toBeLessThanOrEqual(dockBox!.y + 2);
+
+  // Activate GDPR on /frameworks -> Privacy immediately appears in the rail (17 items) without reload.
+  await nav.getByRole("link", { name: "Frameworks", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Frameworks", exact: true })).toBeVisible();
+
+  const gdprRow = page.getByRole("row").filter({ has: page.getByRole("link", { name: "GDPR", exact: true }) });
+  await gdprRow.getByRole("button", { name: "Activate", exact: true }).click();
+  const activateDialog = page.getByRole("dialog");
+  await expect(activateDialog).toBeVisible();
+  await activateDialog.getByRole("button", { name: /^Activate/ }).click();
+
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+  const activeLabels = await readRailLinkLabels(page);
+  expect(activeLabels).toEqual([...EXPECTED_OPERATOR_SCROLLABLE_LABELS_WITH_PRIVACY, "Settings"]);
+  expect(activeLabels).toHaveLength(17);
+
+  // Deactivate GDPR -> Privacy immediately disappears from the rail (back to 16 items) without reload.
+  await gdprRow.getByRole("button", { name: "Actions for GDPR", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Deactivate", exact: true }).click();
+  const deactivateDialog = page.getByRole("dialog");
+  await expect(deactivateDialog).toBeVisible();
+  await deactivateDialog.getByRole("button", { name: /^Deactivate/ }).click();
+
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toHaveCount(0);
+  expect(await readRailLinkLabels(page)).toEqual([...EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY, "Settings"]);
+});
+
+test("live non-operator rails omit Settings and match exact role subsets", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  let activeAccess: WorkspaceAccess = reviewer;
+  await page.route("**/api/session", (route) => route.fulfill({ json: activeAccess }));
+  await page.route("**/api/overview", (route) =>
+    route.fulfill({
+      json: {
+        access: activeAccess,
+        total: 0,
+        passed: 0,
+        failed: 0,
+        insufficientEvidence: 0,
+        tenantCount: 0,
+        repositoryCount: 0,
+        latestCheckedAt: null,
+        recentChecks: [],
+      },
+    }),
+  );
+  await page.route("**/api/my-work*", (route) =>
+    route.fulfill({
+      json: {
+        access: activeAccess,
+        asOf: "2026-12-03T09:00:00Z",
+        dueSoonDays: 7,
+        asked: [],
+        groups: {
+          overdue: { total: 0, items: [], nextCursor: null },
+          dueSoon: { total: 0, items: [], nextCursor: null },
+          upcoming: { total: 0, items: [], nextCursor: null },
+          waiting: { total: 0, items: [], nextCursor: null },
+          noDate: { total: 0, items: [], nextCursor: null },
+        },
+      },
+    }),
+  );
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Overview", exact: true })).toBeVisible();
+  expect(await readRailLinkLabels(page)).toEqual([
+    "My work",
+    "Overview",
+    "Evidence",
+    "Tests",
+    "Vulnerabilities",
+    "Vendors",
+    "Incidents",
+    "Changes",
+    "Privacy",
+    "Audits",
+  ]);
+
+  activeAccess = tester;
+  await page.goto("/my-work");
+  await expect(page.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
+  expect(await readRailLinkLabels(page)).toEqual(["My work", "Audits"]);
+});

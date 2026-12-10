@@ -112,7 +112,7 @@ test("reads activity only after authorization and retries history by exact curso
   }
   await expect(activityAlert(page)).toBeVisible();
   const navigation = await workspaceNavigation(page);
-  await expect(navigation.getByRole("link", { name: "Activity", exact: true })).toHaveAttribute("href", "/activity");
+  await expect(navigation.getByRole("link", { name: "Settings", exact: true })).toHaveAttribute("href", "/settings");
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
     await page.keyboard.press("Escape");
     await expect(navigation).toBeHidden();
@@ -505,7 +505,7 @@ test("lists an audit reviewer's vendor reads with the reviewer, the engagement a
     await expect(rows.nth(index)).not.toContainText("Audit item");
     await expect(rows.nth(index).getByRole("link", { name: "2026 SOC 2 audit" })).toHaveAttribute(
       "href",
-      "/audit-engagements?engagement=engagement-fixture",
+      "/audits/engagements?engagement=engagement-fixture",
     );
     await expect(rows.nth(index).getByRole("link", { name: "Payments processor" })).toHaveAttribute(
       "href",
@@ -556,7 +556,7 @@ test("hides Activity navigation and blocks direct reads for anonymous, demo and 
 
   await page.goto("/?view=activity");
   await expect(page.getByRole("heading", { name: "Sign in to view activity" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Activity", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
 
   const restricted: WorkspaceAccess[] = [
     { ...operator, role: "reviewer" },
@@ -567,7 +567,7 @@ test("hides Activity navigation and blocks direct reads for anonymous, demo and 
     access = current;
     await page.goto("/?view=activity");
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-    await expect((await workspaceNavigation(page)).getByRole("link", { name: "Activity", exact: true })).toHaveCount(0);
+    await expect((await workspaceNavigation(page)).getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
   }
   expect(activityReads).toBe(0);
 });
@@ -753,8 +753,14 @@ test("opens Activity through workspace navigation and ignores an older page afte
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
   expect(activityReads).toBe(0);
-  await (await workspaceNavigation(page)).getByRole("link", { name: "Activity", exact: true }).click();
-  await expect(page).toHaveURL("/activity");
+  await (await workspaceNavigation(page)).getByRole("link", { name: "Settings", exact: true }).click();
+  if ((page.viewportSize()?.width ?? 1440) < 1024) {
+    await page.getByRole("combobox", { name: "Settings sections" }).click();
+    await page.getByRole("option", { name: "Activity log", exact: true }).click();
+  } else {
+    await page.getByRole("navigation", { name: "Settings sections", exact: true }).getByRole("link", { name: "Activity log", exact: true }).click();
+  }
+  await expect(page).toHaveURL("/settings/activity");
   await expect(activityTable(page)).toContainText("Access revoked");
   const olderRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.has("before"));
   await nextActivityPage(page).click();

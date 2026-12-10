@@ -94,7 +94,7 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
     return sidebar;
   };
   const overviewNavigation = await navigation();
-  for (const name of ["Overview", "Evidence", "Audit engagements", "Connectors"]) {
+  for (const name of ["Overview", "Evidence", "Audits", "Connectors"]) {
     await expect(overviewNavigation.getByRole("link", { name, exact: true })).toBeVisible();
   }
   for (const name of ["GitHub connection", "Google Workspace", "Roadmap"]) {
@@ -113,7 +113,7 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   await expect(detail.getByText("Bundled synthetic evidence", { exact: true }).first()).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
-  await (await navigation()).getByRole("link", { name: "Audit engagements", exact: true }).click();
+  await (await navigation()).getByRole("link", { name: "Audits", exact: true }).click();
   await expect(heading("Audit engagements")).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await (await navigation()).getByRole("link", { name: "Overview", exact: true }).click();

@@ -923,7 +923,7 @@ test("disconnects after confirmation and reconnects through the header actions m
   await page.goto("/intune");
   const menu = pageHeader(page).getByRole("button", { name: "Microsoft Intune connection actions", exact: true });
   await menu.click();
-  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
+  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
   await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
   await page.getByRole("menuitem", { name: "Disconnect", exact: true }).click();
 

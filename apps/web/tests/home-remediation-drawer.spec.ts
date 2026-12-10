@@ -286,7 +286,7 @@ test("Home opens an external-finding remediation row in the unified drawer with 
 
   const drawer = page.getByRole("dialog", { name: TASK_TITLE });
   await expect(drawer.getByRole("link", { name: "Open finding", exact: true }))
-    .toHaveAttribute("href", `/external-findings?finding=${FINDING_ID}&tab=remediation`);
+    .toHaveAttribute("href", `/audits/findings?finding=${FINDING_ID}&tab=remediation`);
   const historyList = drawer.getByRole("list", { name: "Task history" });
   await expect(historyList).toContainText("Fix sent back");
   await expect(historyList).toContainText("Include the HSM key version in the log.");

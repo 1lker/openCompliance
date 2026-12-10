@@ -1047,12 +1047,12 @@ test("rehearses a CISO Assistant archive, shows all finding buckets, confirms im
   await api.install();
 
   await page.goto("/migrations");
-  await expect(page.getByRole("heading", { name: "Migrations", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Import", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "No migrations yet" })).toBeVisible();
 
   // Step 1: Upload synthetic CISO Assistant backup-full archive with observation period.
   await page.getByRole("button", { name: "New migration", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?new=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?new=1$/);
   await expect(page.getByRole("heading", { name: "New migration", level: 1 })).toBeVisible();
 
   await page.locator('input[type="file"]').setInputFiles({
@@ -1107,7 +1107,7 @@ test("rehearses a CISO Assistant archive, shows all finding buckets, confirms im
 
   // Step 3: Confirm import -> persisted report links source IDs and explains unresolved items.
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   await expectOneToastOnly(page);
   expect(api.confirmCalls).toHaveLength(1);
   expect(api.confirmCalls[0]!.params.get("expectedArchiveDigest")).toBe(syntheticArchive.archiveDigest);
@@ -1153,9 +1153,9 @@ test("rehearses a CISO Assistant archive, shows all finding buckets, confirms im
     buffer: syntheticArchive.bytes,
   });
   await page.getByRole("button", { name: "Preview migration", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Open existing report" })).toHaveAttribute("href", "/migrations?import=1");
+  await expect(page.getByRole("link", { name: "Open existing report" })).toHaveAttribute("href", "/settings/import?import=1");
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   expect(api.imports).toHaveLength(1);
 
   await page.goto("/migrations");
@@ -1182,7 +1182,7 @@ test("keeps a stable requestId when retrying a failed confirm", async ({ page })
   expect(api.confirmCalls).toHaveLength(1);
 
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   expect(api.confirmCalls).toHaveLength(2);
   expect(api.confirmCalls[1]!.params.get("requestId")).toBe(api.confirmCalls[0]!.params.get("requestId"));
 });
@@ -1194,7 +1194,7 @@ test("shows the unavailable state when a migration report returns 404", async ({
 
   await page.goto("/migrations?import=999");
   await expect(page.getByRole("heading", { name: "Migration report unavailable" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Back to Migrations" })).toHaveAttribute("href", "/migrations");
+  await expect(page.getByRole("link", { name: "Back to Migrations" })).toHaveAttribute("href", "/settings/import");
 });
 
 test("does not automatically retry a migration report on 500 and recovers on manual Retry", async ({ page }) => {
@@ -1544,7 +1544,7 @@ test("migrations upload, preview, and report screens meet WCAG AA accessibility 
   };
 
   await page.goto("/migrations");
-  await expect(page.getByRole("heading", { name: "Migrations", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Import", level: 1 })).toBeVisible();
   await checkA11y();
 
   await page.getByRole("button", { name: "New migration", exact: true }).click();
@@ -1561,7 +1561,7 @@ test("migrations upload, preview, and report screens meet WCAG AA accessibility 
   await checkA11y();
 
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   await expect(page.getByRole("table", { name: "Migrated records" })).toBeVisible();
   await checkA11y();
 
@@ -1944,7 +1944,7 @@ test("rehearses and imports a > 8 MiB CISO Assistant archive via chunked upload 
 
   // Confirm reuses the staged uploadId without re-uploading chunks, then deletes the staged upload.
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   await expectOneToastOnly(page);
   expect(api.uploadCreates).toHaveLength(1);
   expect(api.chunkAppends).toHaveLength(2);
@@ -1962,9 +1962,9 @@ test("rehearses and imports a > 8 MiB CISO Assistant archive via chunked upload 
     buffer: largeArchive.bytes,
   });
   await page.getByRole("button", { name: "Preview migration", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Open existing report" })).toHaveAttribute("href", "/migrations?import=1");
+  await expect(page.getByRole("link", { name: "Open existing report" })).toHaveAttribute("href", "/settings/import?import=1");
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   expect(api.imports).toHaveLength(1);
 });
 
@@ -2166,7 +2166,7 @@ test("rehearses and imports a recorded Drata API v2 snapshot, renders platform l
 
   // Confirm Drata import -> persisted report displays Drata labels and links source IDs.
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   await expectOneToastOnly(page);
   expect(api.confirmCalls).toHaveLength(1);
   expect(api.confirmCalls[0]!.params.get("sourcePlatform")).toBe("drata");
@@ -2207,9 +2207,9 @@ test("rehearses and imports a recorded Drata API v2 snapshot, renders platform l
     buffer: syntheticDrataArchive.bytes,
   });
   await page.getByRole("button", { name: "Preview migration", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Open existing report" })).toHaveAttribute("href", "/migrations?import=1");
+  await expect(page.getByRole("link", { name: "Open existing report" })).toHaveAttribute("href", "/settings/import?import=1");
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   expect(api.imports).toHaveLength(1);
 
   await page.goto("/migrations");
@@ -2240,7 +2240,7 @@ test("uploads a standalone Drata API v2 JSON snapshot with application/json cont
   expect(api.previewCalls[0]!.digest).toBe(syntheticDrataJson.archiveDigest);
 
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   expect(api.confirmCalls).toHaveLength(1);
   expect(api.confirmCalls[0]!.contentType).toBe("application/json");
 });
@@ -2271,7 +2271,7 @@ test("Drata migration upload, preview, and report screens meet WCAG AA accessibi
   await checkA11y();
 
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   await expect(page.getByRole("table", { name: "Migrated records" })).toBeVisible();
   await checkA11y();
 
@@ -2353,7 +2353,7 @@ test("hides Cancel upload while confirming a staged import and clears prior erro
     releaseConfirm();
   }
 
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   await expectOneToastOnly(page);
   await expect.poll(() => api.deletedUploadIds).toContain(api.uploadCreates[2]!.uploadId);
 });

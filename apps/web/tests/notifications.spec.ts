@@ -128,7 +128,7 @@ test("explains that nothing is sent until the server has a channel, and offers n
   await expect(page.getByRole("button", { name: "Refresh" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Send test" })).toHaveCount(0);
   await expect(page.locator('[data-status-form="plain"]')).toHaveCount(1);
-  await expect(page.getByRole("link", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
+  await expect(page.getByRole("link", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
   await expect(page.getByRole("heading", { name: "Delivery log" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "No messages yet" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Reminders" })).toHaveCount(0);
@@ -150,7 +150,7 @@ test("filters the delivery log by status on the server and offers the way back t
 
   await page.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Failed", exact: true }).click();
-  await expect(page).toHaveURL(/\/notifications\?status=failed$/);
+  await expect(page).toHaveURL(/\/settings\/notifications\?status=failed$/);
   await expect(table.getByRole("row")).toHaveCount(2);
   await expect(table.getByRole("row").filter({ hasText: "Priya Shah" }).locator('[data-status-form="failure"]')).toHaveCount(1);
   // Channel health does not follow the filter.
@@ -158,7 +158,7 @@ test("filters the delivery log by status on the server and offers the way back t
 
   await page.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Sent", exact: true }).click();
-  await expect(page).toHaveURL(/\/notifications\?status=sent$/);
+  await expect(page).toHaveURL(/\/settings\/notifications\?status=sent$/);
   await expect(table.getByRole("row").filter({ hasText: "Scheduled collection incomplete" })).toBeVisible();
   // A filter that matches nothing offers the way back to the whole log.
   await page.route(notificationsPath, (route) => {
@@ -167,9 +167,9 @@ test("filters the delivery log by status on the server and offers the way back t
   });
   await page.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Queued or retrying" }).click();
-  await expect(page).toHaveURL(/\/notifications\?status=pending$/);
+  await expect(page).toHaveURL(/\/settings\/notifications\?status=pending$/);
   await page.getByRole("button", { name: "Show all" }).click();
-  await expect(page).toHaveURL(/\/notifications$/);
+  await expect(page).toHaveURL(/\/settings\/notifications$/);
   await expect(table.getByRole("row")).toHaveCount(deliveries.length + 1);
   await expect(page.getByRole("combobox", { name: "Status" })).toContainText("All messages");
   expect(statuses).toEqual([null, "failed", "sent"]);
@@ -210,7 +210,7 @@ test("shows NotSetUp with a Setup check link for an unconfigured channel while k
   await expect(channelList.getByRole("listitem").filter({ hasText: "Email" }).locator('[data-status-form="on"]')).toBeVisible();
   const unconfigured = page.getByRole("group", { name: "Webhook" });
   await expect(unconfigured.locator('[data-status-form="plain"]')).toBeVisible();
-  await expect(unconfigured.getByRole("link", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
+  await expect(unconfigured.getByRole("link", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
   await expect(page.getByRole("table", { name: "Delivery log" }).getByRole("row").filter({ hasText: "Webhook endpoint" })).toBeVisible();
 
   // When neither channel is configured, stored historical deliveries still stay readable.
@@ -221,7 +221,7 @@ test("shows NotSetUp with a Setup check link for an unconfigured channel while k
   await page.goto("/notifications");
 
   await expect(page.getByRole("button", { name: "Send test" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
+  await expect(page.getByRole("link", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
   await expect(page.getByRole("table", { name: "Delivery log" }).getByRole("row").filter({ hasText: "Webhook endpoint" })).toBeVisible();
 });
 
@@ -239,12 +239,12 @@ test("keeps the delivery log status filter in the URL across reload and ignores 
 
   await page.goto("/notifications?status=failed");
   const table = page.getByRole("table", { name: "Delivery log" });
-  await expect(page).toHaveURL(/\/notifications\?status=failed$/);
+  await expect(page).toHaveURL(/\/settings\/notifications\?status=failed$/);
   await expect(page.getByRole("combobox", { name: "Status" })).toContainText("Failed");
   await expect(table.getByRole("row")).toHaveCount(2);
 
   await page.reload();
-  await expect(page).toHaveURL(/\/notifications\?status=failed$/);
+  await expect(page).toHaveURL(/\/settings\/notifications\?status=failed$/);
   await expect(page.getByRole("combobox", { name: "Status" })).toContainText("Failed");
   await expect(table.getByRole("row")).toHaveCount(2);
   expect(requested).toEqual([{ status: "failed", after: null }, { status: "failed", after: null }]);
@@ -288,39 +288,39 @@ test("pages the delivery log with Pagination kept in the URL instead of Show old
   const pages = page.getByRole("navigation", { name: "Delivery log pages" });
   await expect(table.getByRole("row").filter({ hasText: "Daniel Okafor" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Show older" })).toHaveCount(0);
-  await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/notifications?after=30");
+  await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/settings/notifications?after=30");
 
   await pages.getByRole("link", { name: /next/i }).click();
-  await expect(page).toHaveURL(/\/notifications\?after=30$/);
+  await expect(page).toHaveURL(/\/settings\/notifications\?after=30$/);
   await expect(table.getByRole("row").filter({ hasText: "Webhook endpoint" })).toBeVisible();
   await expect(table.getByRole("row").filter({ hasText: "Daniel Okafor" })).toHaveCount(0);
-  await expect(pages.getByRole("link", { name: /previous/i })).toHaveAttribute("href", "/notifications");
-  await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/notifications?after=20");
+  await expect(pages.getByRole("link", { name: /previous/i })).toHaveAttribute("href", "/settings/notifications");
+  await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/settings/notifications?after=20");
 
   await pages.getByRole("link", { name: /next/i }).click();
-  await expect(page).toHaveURL(/\/notifications\?after=20$/);
+  await expect(page).toHaveURL(/\/settings\/notifications\?after=20$/);
   await expect(table.getByRole("row").filter({ hasText: "Amara Osei" })).toBeVisible();
-  await expect(pages.getByRole("link", { name: /previous/i })).toHaveAttribute("href", "/notifications?after=30");
+  await expect(pages.getByRole("link", { name: /previous/i })).toHaveAttribute("href", "/settings/notifications?after=30");
 
   await pages.getByRole("link", { name: /previous/i }).click();
-  await expect(page).toHaveURL(/\/notifications\?after=30$/);
+  await expect(page).toHaveURL(/\/settings\/notifications\?after=30$/);
   await expect(table.getByRole("row").filter({ hasText: "Webhook endpoint" })).toBeVisible();
 
   // Reloading keeps the cursor in the URL and loads the same page.
   await page.reload();
-  await expect(page).toHaveURL(/\/notifications\?after=30$/);
+  await expect(page).toHaveURL(/\/settings\/notifications\?after=30$/);
   await expect(table.getByRole("row").filter({ hasText: "Webhook endpoint" })).toBeVisible();
-  await expect(pages.getByRole("link", { name: /previous/i })).toHaveAttribute("href", "/notifications");
+  await expect(pages.getByRole("link", { name: /previous/i })).toHaveAttribute("href", "/settings/notifications");
 
   // Changing status resets the page cursor and keeps the status on Pagination links.
   await page.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Failed", exact: true }).click();
-  await expect(page).toHaveURL(/\/notifications\?status=failed$/);
-  await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/notifications?status=failed&after=30");
+  await expect(page).toHaveURL(/\/settings\/notifications\?status=failed$/);
+  await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/settings/notifications?status=failed&after=30");
 
   // An empty later page leads back to the first page while keeping Pagination.
   await page.goto("/notifications?after=999");
-  await expect(page.getByRole("link", { name: "Go to the first page", exact: true })).toHaveAttribute("href", "/notifications");
+  await expect(page.getByRole("link", { name: "Go to the first page", exact: true })).toHaveAttribute("href", "/settings/notifications");
   await expect(pages).toBeVisible();
   expect(queries).toContainEqual({ status: null, after: "30" });
   expect(queries).toContainEqual({ status: null, after: "20" });
@@ -348,7 +348,7 @@ test("keeps loaded deliveries under the warning banner when a page refresh fails
   await expect(table.getByRole("row").filter({ hasText: "Daniel Okafor" })).toBeVisible();
 
   await pages.getByRole("link", { name: /next/i }).click();
-  await expect(page).toHaveURL(/\/notifications\?after=14$/);
+  await expect(page).toHaveURL(/\/settings\/notifications\?after=14$/);
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
   // The previous page stays visible under the refresh-failure banner.
   await expect(table.getByRole("row").filter({ hasText: "Daniel Okafor" })).toBeVisible();
@@ -394,7 +394,7 @@ test("clears the status filter and keeps pagination in sync when a retried test 
   const table = page.getByRole("table", { name: "Delivery log" });
   const pages = page.getByRole("navigation", { name: "Delivery log pages" });
   await expect(table.getByRole("row").filter({ hasText: "Daniel Okafor" })).toBeVisible();
-  await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/notifications?after=30");
+  await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/settings/notifications?after=30");
 
   await page.getByRole("button", { name: "Send test" }).click();
   const retry = notifications(page).getByRole("button", { name: "Retry" });
@@ -405,16 +405,16 @@ test("clears the status filter and keeps pagination in sync when a retried test 
 
   await page.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Failed", exact: true }).click();
-  await expect(page).toHaveURL(/\/notifications\?status=failed$/);
+  await expect(page).toHaveURL(/\/settings\/notifications\?status=failed$/);
   await expect(page.getByRole("combobox", { name: "Status" })).toContainText("Failed");
   await expect(table.getByRole("row")).toHaveCount(2);
 
   releaseRetry();
-  await expect(page).toHaveURL(/\/notifications$/);
+  await expect(page).toHaveURL(/\/settings\/notifications$/);
   await expect(page.getByRole("combobox", { name: "Status" })).toContainText("All messages");
   await expect(table.getByRole("row").filter({ hasText: "Test message" })).toContainText("Queued");
   await expect(table.getByRole("row").filter({ hasText: "Daniel Okafor" })).toBeVisible();
-  await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/notifications?after=30");
+  await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/settings/notifications?after=30");
   expect(posted).toBe(2);
 });
 
@@ -450,22 +450,22 @@ test("clears the page cursor and keeps pagination in sync when an in-flight test
   const table = page.getByRole("table", { name: "Delivery log" });
   const pages = page.getByRole("navigation", { name: "Delivery log pages" });
   await expect(table.getByRole("row").filter({ hasText: "Daniel Okafor" })).toBeVisible();
-  await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/notifications?after=30");
+  await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/settings/notifications?after=30");
 
   await page.getByRole("button", { name: "Send test" }).click();
   await sendStarted;
 
   await pages.getByRole("link", { name: /next/i }).click();
-  await expect(page).toHaveURL(/\/notifications\?after=30$/);
+  await expect(page).toHaveURL(/\/settings\/notifications\?after=30$/);
   await expect(table.getByRole("row").filter({ hasText: "Webhook endpoint" })).toBeVisible();
   await expect(table.getByRole("row").filter({ hasText: "Daniel Okafor" })).toHaveCount(0);
 
   releaseSend();
-  await expect(page).toHaveURL(/\/notifications$/);
+  await expect(page).toHaveURL(/\/settings\/notifications$/);
   await expect(table.getByRole("row").filter({ hasText: "Test message" })).toContainText("Queued");
   await expect(table.getByRole("row").filter({ hasText: "Daniel Okafor" })).toBeVisible();
   await expect(table.getByRole("row").filter({ hasText: "Webhook endpoint" })).toHaveCount(0);
-  await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/notifications?after=30");
+  await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/settings/notifications?after=30");
 });
 
 test("falls back to page 1 when the URL after cursor exceeds i64 max while allowing the largest valid cursor", async ({ page }) => {

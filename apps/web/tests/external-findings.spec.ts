@@ -744,7 +744,7 @@ test("settles operator Browser Back from a finding peek and restores tester focu
   await expect(page.getByRole("dialog", { name: sampleFinding1.title })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page).toHaveURL(/\/external-findings$/);
+  await expect(page).toHaveURL(/\/audits\/findings$/);
   await expect.poll(() =>
     table.evaluate((el) => (el as HTMLElement & { __ocMountToken?: string }).__ocMountToken),
   ).toBe("op-findings-table");

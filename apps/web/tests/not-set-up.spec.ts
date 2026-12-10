@@ -436,13 +436,13 @@ test("Setup check never links back to itself from a not-set-up capability", asyn
   await mockSetupCheckWithUnsignedHandoff(page);
 
   await page.goto(viewPaths["setup-check"]);
-  await expect(page.getByRole("heading", { name: "Setup check", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Workspace", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
 
   const signing = page.getByRole("region", { name: "Audit handoff signing" });
   const group = signing.getByRole("group", { name: "Audit handoff signing" });
   await expectNotSetUp(group, { isOperator: true, onSetupCheck: true });
-  await expect(group.locator('a[href="/setup-check"]')).toHaveCount(0);
+  await expect(group.locator('a[href="/settings/workspace"]')).toHaveCount(0);
   await expect(group.getByRole("link", { name: /Setup check/i })).toHaveCount(0);
   await expect(group).toContainText(/encryption secret file/i);
   await expect(group).not.toContainText("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE");

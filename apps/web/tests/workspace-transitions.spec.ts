@@ -198,14 +198,18 @@ test("retains the authenticated workspace shell across native navigation links",
   }
 
   let active = "Home";
-  for (const [name, path] of [["Evidence", "/evidence"], ["Audit engagements", "/audit-engagements"], ["Home", "/"]] as const) {
+  for (const [name, linkHref, expectedPath, expectedHeading] of [
+    ["Evidence", "/evidence", "/evidence", "Evidence"],
+    ["Audits", "/audits", "/audits/engagements", "Audit engagements"],
+    ["Home", "/", "/", "Home"],
+  ] as const) {
     const navigation = await openNavigation();
     await expect(navigation.getByRole("link", { name: active, exact: true })).toHaveAttribute("aria-current", "page");
     const link = navigation.getByRole("link", { name, exact: true });
-    await expect(link).toHaveAttribute("href", path);
+    await expect(link).toHaveAttribute("href", linkHref);
     await link.press("Enter");
-    await expect(page).toHaveURL(path);
-    await expect(heading(name)).toBeVisible();
+    await expect(page).toHaveURL(expectedPath);
+    await expect(heading(expectedHeading)).toBeVisible();
     expect(await readSpaInstance(page)).toBe(spaInstance);
     if (compact) await expect(drawer).toBeHidden();
     if (originalSidebar) {
@@ -341,8 +345,8 @@ test("verifies session scope on protected links and history transitions without 
   })).toEqual([]);
 
   // Navigating to Audit engagements and returning via Back after expiry must not flash cached Reviewer evidence.
-  await clickNav("Audit engagements");
-  await expect(page).toHaveURL("/audit-engagements");
+  await clickNav("Audits");
+  await expect(page).toHaveURL("/audits/engagements");
   await expect(page.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
 
   activeSession = "expired";
@@ -1195,8 +1199,8 @@ test("renders Home from GET /api/overview without fetching GET /api/check-summar
   expect(checksCalls).toBe(checksAfterEvidence);
 
   // 5. Audit engagements -> Overview and Back/Forward into Overview also issue GET /api/overview ONLY (checksCalls unchanged).
-  await clickNav("Audit engagements");
-  await expect(page).toHaveURL("/audit-engagements");
+  await clickNav("Audits");
+  await expect(page).toHaveURL("/audits/engagements");
   const overviewBeforeBack = overviewCalls;
   await page.goBack();
   await expect(page).toHaveURL("/");

@@ -1208,7 +1208,7 @@ test("operator browses and pins full-scan Prowler findings by control and by imp
   await expect(pinned).toBeVisible();
   await expect(pinned.getByText(pinnedProwlerCheck902.title, { exact: true })).toBeVisible();
   await expect(pinned.getByText("arn:aws:s3:us-west-2:111122223333:bucket/prod-logs")).toBeVisible();
-  await expect(pinned.locator('a[href="/prowler-scans/71"]')).toBeVisible();
+  await expect(pinned.locator('a[href="/connectors/prowler-scans/71"]')).toBeVisible();
   // Full-scan list rows keep identifiers out of list rows and surface them in the Inspect panel
   await expect(pinned.getByText(truncateMiddle(scanSourceDigest71), { exact: true })).toHaveCount(0);
   await pinned.getByRole("button", { name: "Inspect", exact: true }).first().click();

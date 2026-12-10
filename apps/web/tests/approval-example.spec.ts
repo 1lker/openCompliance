@@ -129,11 +129,11 @@ test("enters every example role from the browser and records each switch", { tag
   await page.goto("/");
   await page.getByRole("region", { name: "Example workspace" })
     .getByRole("button", { name: /· Reviewer/ }).click();
-  await openRoleList("Audit engagements", /\/audit-engagements$/);
+  await openRoleList("Audits", /\/audits\/engagements$/);
   await expect(page.getByText("Example change approval review (synthetic)").first()).toBeVisible();
 
   await switchFromAccountArea("Tester");
-  await openRoleList("External findings", /\/external-findings$/);
+  await openRoleList("Audits", /\/audits\/findings$/);
   await expect(page.getByText("Example penetration test finding (synthetic)").first()).toBeVisible();
 
   await switchFromAccountArea("Participant");

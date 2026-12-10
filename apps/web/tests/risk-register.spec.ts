@@ -218,11 +218,11 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
     } });
   });
   await page.goto("/?view=risk-register");
-  await expect(page.getByRole("heading", { name: "Risk register", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Risks", exact: true, level: 1 })).toBeVisible();
   const compact = page.viewportSize()!.width < 1024;
   if (compact) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
   const nav = compact ? page.getByRole("dialog", { name: "Navigation" }) : page.getByRole("navigation", { name: "Workspace navigation" });
-  await expect(nav.getByRole("link", { name: "Risk register", exact: true })).toHaveAttribute("href", "/risk-register");
+  await expect(nav.getByRole("link", { name: "Risks", exact: true })).toHaveAttribute("href", "/risk-register");
   if (compact) {
     await page.keyboard.press("Escape");
     await expect(nav).toBeHidden();
@@ -396,7 +396,7 @@ test("loses old risks when the next page lacks authority and makes no public or 
     await page.goto("/?view=risk-register");
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
     if (page.viewportSize()!.width < 1024) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
-    await expect(page.getByRole("link", { name: "Risk register", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Risks", exact: true })).toHaveCount(0);
   }
   expect(reads).toBe(operatorReads);
 });
@@ -644,9 +644,9 @@ test("dismissing RiskPeek via Back, Escape, or Close leaves clean Browser Back h
   await expect(page).toHaveURL(/\/$/);
   if (width < 1024) {
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-    await page.getByRole("dialog", { name: "Navigation", exact: true }).getByRole("link", { name: "Risk register", exact: true }).click();
+    await page.getByRole("dialog", { name: "Navigation", exact: true }).getByRole("link", { name: "Risks", exact: true }).click();
   } else {
-    await page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Risk register", exact: true }).click();
+    await page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Risks", exact: true }).click();
   }
   await expect(page).toHaveURL("/risk-register");
   const table = page.getByRole("table", { name: "Recorded risks" });

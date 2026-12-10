@@ -111,7 +111,7 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   const compact = page.viewportSize()!.width < 1024;
   if (compact) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
   const nav = compact ? page.getByRole("dialog", { name: "Navigation" }) : page.getByRole("navigation", { name: "Workspace navigation" });
-  await expect(nav.getByRole("link", { name: "Program scope", exact: true })).toHaveAttribute("href", "/program-scope");
+  await expect(nav.getByRole("link", { name: "Settings", exact: true })).toHaveAttribute("href", "/settings");
   if (compact) {
     await page.keyboard.press("Escape");
     await expect(nav).toBeHidden();
@@ -512,25 +512,25 @@ test("keeps the filter and selected entry in the URL, opens them on load and ret
   await expect(retiredPeek).toBeVisible();
   await retiredPeek.getByRole("button", { name: "Close", exact: true }).click();
   await expect(retiredPeek).toBeHidden();
-  await expect(page).toHaveURL(/\/program-scope\?show=retired$/);
+  await expect(page).toHaveURL(/\/settings\/program-scope\?show=retired$/);
   await expect(page.getByRole("combobox", { name: /^Show/ })).toContainText("Retired");
 
   await page.getByRole("combobox", { name: /^Show/ }).click();
   await page.getByRole("option", { name: "Active and upcoming", exact: true }).click();
-  await expect(page).toHaveURL(/\/program-scope$/);
+  await expect(page).toHaveURL(/\/settings\/program-scope$/);
   const table = page.getByRole("table", { name: "Scope entries" });
   const row = table.getByRole("link", { name: system.name });
-  await expect(row).toHaveAttribute("href", `/program-scope?entry=${system.id}`);
+  await expect(row).toHaveAttribute("href", `/settings/program-scope?entry=${system.id}`);
   await row.focus();
   await row.press("Enter");
   await expect(page).toHaveURL(new RegExp(`[?&]entry=${system.id}$`));
   const systemPeek = page.getByRole("dialog", { name: system.name });
   await expect(systemPeek).toBeVisible();
-  await expect(page.locator(`a[href="/program-scope?entry=${system.id}"]`)).toHaveAttribute("aria-current", "true");
+  await expect(page.locator(`a[href="/settings/program-scope?entry=${system.id}"]`)).toHaveAttribute("aria-current", "true");
 
   await page.keyboard.press("Escape");
   await expect(systemPeek).toBeHidden();
-  await expect(page).toHaveURL(/\/program-scope$/);
+  await expect(page).toHaveURL(/\/settings\/program-scope$/);
   await expect(row).toBeFocused();
 
   await page.goto("/?view=program-scope&entry=99");
@@ -708,23 +708,23 @@ test("opens a full-width register without a placeholder, links rows to their pee
 
   const prodLink = table.getByRole("link", { name: environment.name, exact: true });
   const apiLink = table.getByRole("link", { name: system.name, exact: true });
-  await expect(prodLink).toHaveAttribute("href", "/program-scope?entry=22");
-  await expect(apiLink).toHaveAttribute("href", "/program-scope?entry=20");
+  await expect(prodLink).toHaveAttribute("href", "/settings/program-scope?entry=22");
+  await expect(apiLink).toHaveAttribute("href", "/settings/program-scope?entry=20");
 
   await prodLink.focus();
   await prodLink.press("Enter");
-  await expect(page).toHaveURL(/\/program-scope\?entry=22$/);
+  await expect(page).toHaveURL(/\/settings\/program-scope\?entry=22$/);
   const peek = page.getByRole("dialog", { name: environment.name });
   await expect(peek).toBeVisible();
   await expect(peek.getByRole("heading", { name: "In-scope periods" })).toBeVisible();
   await expect(peek.getByRole("heading", { name: "History" })).toBeVisible();
   await expect(peek.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
   await expect(peek.getByRole("button", { name: `More actions for ${environment.name}` })).toBeVisible();
-  await expect(page.locator('a[href="/program-scope?entry=22"]')).toHaveAttribute("aria-current", "true");
+  await expect(page.locator('a[href="/settings/program-scope?entry=22"]')).toHaveAttribute("aria-current", "true");
 
   await page.goBack();
   await expect(peek).toBeHidden();
-  await expect(page).toHaveURL(/\/program-scope$/);
+  await expect(page).toHaveURL(/\/settings\/program-scope$/);
   await expect(prodLink).toBeVisible();
 
   await prodLink.focus();
@@ -732,7 +732,7 @@ test("opens a full-width register without a placeholder, links rows to their pee
   await expect(peek).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(peek).toBeHidden();
-  await expect(page).toHaveURL(/\/program-scope$/);
+  await expect(page).toHaveURL(/\/settings\/program-scope$/);
   await expect(prodLink).toBeFocused();
 });
 

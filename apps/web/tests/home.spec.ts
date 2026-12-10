@@ -574,7 +574,7 @@ test("keeps the whole Home when framework counts are not offered in this scope",
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
   await expect(coverage.getByLabel("Check results")).toBeVisible();
   await expect(queue(page).getByRole("row").filter({ hasText: checks[0]!.title })).toBeVisible();
-  await expect.poll(() => reads.filter((path) => path === "/api/framework-packs").length).toBe(1);
+  await expect.poll(() => reads.filter((path) => path === "/api/framework-packs").length).toBe(2);
   await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   // Only the framework counts are withdrawn: no refresh warning over the rest of the page, no failure banner.
@@ -582,7 +582,8 @@ test("keeps the whole Home when framework counts are not offered in this scope",
   await expect(coverage.getByLabel("Active frameworks")).toHaveCount(0);
   await expect(coverage.getByRole("alert")).toHaveCount(0);
   expect(reads.filter((path) => path === "/api/session")).toHaveLength(1);
-  expect(reads.filter((path) => path === "/api/framework-packs")).toHaveLength(1);
+  // Once for Home's framework counts and once for the shell's conditional Privacy rail check; neither retries a 404.
+  expect(reads.filter((path) => path === "/api/framework-packs")).toHaveLength(2);
 });
 
 test("reads the session once when the framework counts answer is not a list of packs", async ({ page }) => {
@@ -602,7 +603,8 @@ test("reads the session once when the framework counts answer is not a list of p
   await page.clock.fastForward(500);
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   expect(reads.filter((path) => path === "/api/session")).toHaveLength(1);
-  expect(reads.filter((path) => path === "/api/framework-packs")).toHaveLength(1);
+  // Once for Home's framework counts and once for the shell's conditional Privacy rail check; neither loops.
+  expect(reads.filter((path) => path === "/api/framework-packs")).toHaveLength(2);
   await expect(coverage.getByLabel("Check results")).toBeVisible();
   await expect(page.getByRole("region", { name: "Workspace refresh status" })).toHaveCount(0);
 });

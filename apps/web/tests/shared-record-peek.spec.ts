@@ -1136,8 +1136,8 @@ test.describe("IAN-468 peek history unwind", () => {
     const representatives = [
       {
         label: "program-scope (entry)",
-        url: "/program-scope",
-        listUrlPattern: /\/program-scope$/,
+        url: "/settings/program-scope",
+        listUrlPattern: /\/settings\/program-scope$/,
         tableName: "Scope entries",
         title: scopeEntry1.name,
         dismiss: "escape" as const,
@@ -1152,8 +1152,8 @@ test.describe("IAN-468 peek history unwind", () => {
       },
       {
         label: "prowler-scans (finding)",
-        url: "/prowler-scans/77",
-        listUrlPattern: /\/prowler-scans\/77$/,
+        url: "/connectors/prowler-scans/77",
+        listUrlPattern: /\/connectors\/prowler-scans\/77$/,
         tableName: "Findings",
         title: prowlerFinding1.checkTitle,
         dismiss: "escape" as const,
@@ -1185,7 +1185,7 @@ test.describe("IAN-468 peek history unwind", () => {
       await expect(rowLink, `${rep.label}: focus returned to opening link`).toBeFocused();
 
       await page.goBack();
-      await expect(page, `${rep.label}: 1 Back returns to prior view`).toHaveURL(/\/connector-coverage$/);
+      await expect(page, `${rep.label}: 1 Back returns to prior view`).toHaveURL(/\/connectors\/coverage$/);
     }
   });
 
@@ -1249,7 +1249,7 @@ test.describe("IAN-468 peek history unwind", () => {
       await expect(rowLink, `${item.label}: focus returned`).toBeFocused();
 
       await page.goBack();
-      await expect(page, `${item.label}: 1 Back returns to prior view`).toHaveURL(/\/connector-coverage$/);
+      await expect(page, `${item.label}: 1 Back returns to prior view`).toHaveURL(/\/connectors\/coverage$/);
     }
 
     // Changed-filter-while-open fallback (348-7):
