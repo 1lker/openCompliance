@@ -32,6 +32,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/connectors/google-workspace/status": "the scopes are the fixed read-only set the release asks for; the roster is the tenant's administrators, which every collection reads in full",
   "/api/connectors/slack": "the required and missing scopes are the fixed read-only set the release asks for, the granted scopes are the ones Slack lists for the connected token in one response, and the latest run holds one result per shipped Slack test",
   "/api/email-domains": "the organization's own sending domains, which an operator lists by hand; each carries the fixed set of the release's rules",
+  "/api/people-joins": "the active HR roster sources and API training snapshots are bounded by the fixed set of HR and training providers the release supports",
   "/api/connectors/aws": "the tests are the shipped AWS set; the Regions are the ones the server's settings name or the account's enabled Regions, which every run reads in full, and the unread Regions are a subset of them",
   "/api/connectors/okta": "the scopes are the fixed read-only set the release asks for; the roster holds the operator's decisions for the org's administrators, and the latest run lists the administrators, which every run reads in full",
   "/api/connectors/rippling": "the scopes are the fixed read-only set the release asks for; the roster is the company's workers and the latest run lists its managed devices, both of which every run reads in full",

@@ -1177,6 +1177,35 @@ test("KnowBe4 runs and schedule changes read as their own events and link to the
     .toHaveAttribute("href", "/connectors");
 });
 
+test("People joins screening, training and run events show plain labels and link to Connectors", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const base = {
+    ...first,
+    memberId: operator.memberId,
+    member: person(operator.memberId, "Priya Shah"),
+    actor: null,
+    previousMember: null,
+  };
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
+    { ...base, id: "9007199254741033", kind: "people_joins_collected" },
+    { ...base, id: "9007199254741032", kind: "people_joins_training_imported" },
+    { ...base, id: "9007199254741031", kind: "people_joins_screening_imported" },
+  ], nextBefore: null } }));
+  await page.goto("/activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(3);
+  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
+  await expect(rows.nth(0)).toContainText("People joins checks run");
+  await expect(rows.nth(1)).toContainText("Training completion import recorded");
+  await expect(rows.nth(2)).toContainText("Pre-employment screening import recorded");
+
+  await activityTable(page).getByRole("link", { name: "Pre-employment screening import recorded" }).click();
+  const peek = page.getByRole("dialog", { name: "Pre-employment screening import recorded" });
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("link", { name: "Open connectors", exact: true })).toHaveAttribute("href", "/connectors");
+  await expect(peek.getByRole("button", { name: "Filter by connectors", exact: true })).toBeVisible();
+});
+
 test("a due date change names the request, both due dates, the reason and who changed it", async ({ page }) => {
   await mockSession(page, () => operator);
   const changed = {

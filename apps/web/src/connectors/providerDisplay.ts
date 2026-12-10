@@ -204,9 +204,15 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Workspace and teams",
     setup: { href: workspaceHref("linear"), label: "Open Linear", guideAnchor: "linear-setup" },
   },
+  people_joins: {
+    label: "People joins",
+    resources: "HR roster, screening and training imports",
+    setup: { href: workspaceHref("connectors"), label: "Open Connectors", guideAnchor: "people-joins-setup" },
+  },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */
 export function providerOfScreen(href: string): ConnectorProvider | undefined {
+  if (href === workspaceHref("connectors")) return undefined;
   return (Object.keys(providerDisplay) as ConnectorProvider[]).find((provider) => providerDisplay[provider].setup.href === href);
 }

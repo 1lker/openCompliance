@@ -1034,7 +1034,7 @@ test("is reached from Connectors for an operator, and is not offered to a review
   const operatorNavigation = await openNavigation(page);
   await expect(operatorNavigation.getByRole("link", { name: "Microsoft Entra ID", exact: true })).toHaveCount(0);
   await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [] } }));
-  for (const path of [/\/api\/connectors\/google-cloud$/, /\/api\/connectors\/slack$/, /\/api\/email-domains$/]) {
+  for (const path of [/\/api\/connectors\/google-cloud$/, /\/api\/connectors\/slack$/, /\/api\/email-domains$/, /\/api\/people-joins$/]) {
     await page.route(path, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   }
   await page.goto("/connectors");

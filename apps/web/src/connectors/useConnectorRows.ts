@@ -4,6 +4,8 @@ import { emailDomainsQuery } from "../email-domains/queries";
 import { emailDomainsHealth, emailDomainsSummary } from "../email-domains/text";
 import { googleCloudConnectionQuery } from "../google-cloud/queries";
 import type { GoogleCloudConnection } from "../google-cloud/transport";
+import { peopleJoinsQuery } from "../people-joins/queries";
+import { peopleJoinsSummary } from "../people-joins/transport";
 import { slackConnectionQuery } from "../slack-connection/queries";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { providerDisplay } from "./providerDisplay";
@@ -71,6 +73,7 @@ function useOwnConnections(access: WorkspaceAccess) {
   const googleCloud = useQuery({ ...googleCloudConnectionQuery(access), enabled });
   const slack = useQuery({ ...slackConnectionQuery(access), enabled });
   const emailDomains = useQuery({ ...emailDomainsQuery(access), enabled });
+  const peopleJoins = useQuery({ ...peopleJoinsQuery(access), enabled });
 
   const reads: Record<OwnProvider, OwnRead> = enabled ? {
     google_cloud: readOf(googleCloud, (data) => ({
@@ -96,13 +99,22 @@ function useOwnConnections(access: WorkspaceAccess) {
       // Public DNS records need no credential.
       credential: { kind: "none" },
     })),
+    people_joins: readOf(peopleJoins, (data) => ({
+      enabled: true,
+      health: data.health,
+      summary: peopleJoinsSummary(data),
+      lastRunAt: data.latestRun?.finishedAt ?? null,
+      // People joins reads local HR rosters and operator-uploaded screening and training imports.
+      credential: { kind: "none" },
+    })),
   } : {
     google_cloud: notEnabledRead,
     slack: notEnabledRead,
     email_domain: notEnabledRead,
+    people_joins: notEnabledRead,
   };
   const names: [OwnProvider, { isError: boolean; refetch: () => Promise<unknown> }][] = [
-    ["google_cloud", googleCloud], ["slack", slack], ["email_domain", emailDomains],
+    ["google_cloud", googleCloud], ["slack", slack], ["email_domain", emailDomains], ["people_joins", peopleJoins],
   ];
   return {
     reads,

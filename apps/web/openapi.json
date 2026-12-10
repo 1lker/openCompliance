@@ -38727,6 +38727,458 @@
         "x-required-capability": "contribution:own_controls | reviewer | tester"
       }
     },
+    "/api/people-joins": {
+      "get": {
+        "tags": [
+          "people_joins::routes"
+        ],
+        "operationId": "readPeopleJoinsStatus",
+        "responses": {
+          "200": {
+            "description": "Workspace people-joins status, HR roster sources, latest screening/training imports, API training snapshots, latest run, and setup guidance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleJoinsStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "People-joins status could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/people-joins/runs": {
+      "post": {
+        "tags": [
+          "people_joins::routes"
+        ],
+        "operationId": "runPeopleJoinsChecks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeopleJoinsRunChecksRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "All three people-joins checks evaluated and recorded with an offline-replayable receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleJoinsRunChecksResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "People-joins run could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/people-joins/runs/{id}": {
+      "get": {
+        "tags": [
+          "people_joins::routes"
+        ],
+        "operationId": "readPeopleJoinsRun",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "People-joins run ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sanitized people-joins run summary and offline-replayable receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleJoinsRunDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed run ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "People-joins run not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "People-joins run could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/people-joins/screening-imports": {
+      "post": {
+        "tags": [
+          "people_joins::routes"
+        ],
+        "operationId": "importPeopleJoinsScreening",
+        "parameters": [
+          {
+            "name": "sourceName",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fileName",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "complete",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeopleJoinsScreeningImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Sanitized pre-employment screening records stored (no raw CSV or personal PII persisted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleJoinsScreeningImportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or malformed/unparseable screening import (people_joins_import_invalid)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleJoinsImportError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Upload exceeds BODY_LIMIT_3M (import_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json or text/csv",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Screening import could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/people-joins/training-imports": {
+      "post": {
+        "tags": [
+          "people_joins::routes"
+        ],
+        "operationId": "importPeopleJoinsTraining",
+        "parameters": [
+          {
+            "name": "sourceKind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Supported sources for security awareness training completion imports.",
+              "enum": [
+                "knowbe4_csv",
+                "hris_training_csv",
+                "hris_fields"
+              ]
+            }
+          },
+          {
+            "name": "sourceName",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fileName",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "complete",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeopleJoinsTrainingImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Sanitized training completion records stored (no raw CSV or personal PII persisted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleJoinsTrainingImportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or malformed/unparseable training import (people_joins_import_invalid)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleJoinsImportError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Upload exceeds BODY_LIMIT_3M (import_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json or text/csv",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Training import could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/policy-acknowledgements": {
       "get": {
         "tags": [
@@ -62936,6 +63388,13 @@
           "organization"
         ],
         "properties": {
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
+          },
           "auditingPolicyConfirmed": {
             "type": [
               "string",
@@ -62969,6 +63428,13 @@
               "null"
             ],
             "description": "Required for deployment-configured Entra service principal authentication (GUID or\nverified Entra domain)."
+          },
+          "tokenEndpointUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
           }
         },
         "additionalProperties": false
@@ -64524,6 +64990,13 @@
               "null"
             ],
             "description": "Optional Atlassian account email for Basic authentication with the scoped API token."
+          },
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback origin override; absent from production builds."
           },
           "bbWorkspace": {
             "type": "string",
@@ -69264,7 +69737,8 @@
           "bamboohr",
           "deel",
           "jira",
-          "linear"
+          "linear",
+          "people_joins"
         ]
       },
       "ConnectorResourceCheck": {
@@ -82865,6 +83339,7 @@
           "pack_inactive",
           "pagerduty_run_in_progress",
           "pause_interval_overlaps",
+          "people_joins_import_invalid",
           "period_changed",
           "period_not_required",
           "period_overlaps",
@@ -90655,6 +91130,18 @@
           "title"
         ],
         "properties": {
+          "candidateId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "department": {
             "type": [
               "string",
@@ -90670,7 +91157,7 @@
           },
           "id": {
             "type": "string",
-            "description": "The HR system's own ID of the person."
+            "description": "The HR system's own ID of the person (namespaced as `\"{provider}:{id}\"` on a composed\nmulti-HR roster)."
           },
           "managerId": {
             "type": [
@@ -90679,9 +91166,26 @@
             ],
             "description": "The HR system's ID of the person's manager."
           },
+          "screening": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HrPersonScreening"
+              }
+            ]
+          },
           "sourceStatus": {
             "type": "string",
             "description": "The status exactly as the HR system named it."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrPersonSource"
+            },
+            "description": "Contributing HR sources on a multi-HR composed roster. Empty (and omitted on serialize)\non single-source rosters so single-source JSON stays byte-identical."
           },
           "startDate": {
             "type": [
@@ -90708,6 +91212,112 @@
         },
         "additionalProperties": false
       },
+      "HrPersonConflict": {
+        "type": "object",
+        "description": "One person whose records conflict across connected HR systems and must be reported, not guessed.",
+        "required": [
+          "workEmail",
+          "kind",
+          "records"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/HrPersonConflictKind"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrPersonSource"
+            }
+          },
+          "workEmail": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "HrPersonConflictKind": {
+        "type": "string",
+        "description": "Why one person's records across connected HR systems conflict and cannot be guessed.",
+        "enum": [
+          "conflicting_status",
+          "unmapped_status",
+          "conflicting_start_date",
+          "conflicting_end_date",
+          "duplicate_work_email"
+        ]
+      },
+      "HrPersonScreening": {
+        "type": "object",
+        "description": "Optional pre-employment screening summary populated directly from HRIS fields (no report file,\nno report URL, no report content, and no personal PII).",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "completedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "outcomeCategory": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recordId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "HrPersonSource": {
+        "type": "object",
+        "description": "One HR source's contribution to a person on a multi-HR composed roster.",
+        "required": [
+          "provider",
+          "personId",
+          "status",
+          "sourceStatus"
+        ],
+        "properties": {
+          "endDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "personId": {
+            "type": "string"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "sourceStatus": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/HrPersonStatus"
+          }
+        },
+        "additionalProperties": false
+      },
       "HrPersonStatus": {
         "type": "string",
         "description": "Where a person stands in the HR system, as each system's own status maps to it.",
@@ -90720,7 +91330,7 @@
       },
       "HrRoster": {
         "type": "object",
-        "description": "Every person of one HR system as one run read them.",
+        "description": "Every person of one HR system (or composed across active HR systems) as read by the latest run(s).",
         "required": [
           "asOf",
           "complete",
@@ -90735,11 +91345,52 @@
             "type": "boolean",
             "description": "Whether every person and every field the roster holds was read in full."
           },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrPersonConflict"
+            },
+            "description": "People whose records conflict across connected HR systems and must be reported, not guessed."
+          },
           "people": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/HrPerson"
             }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrRosterSourceSummary"
+            },
+            "description": "Contributing HR systems on a multi-HR composed roster. Empty (and omitted on serialize)\non single-source rosters so single-source JSON stays byte-identical."
+          }
+        },
+        "additionalProperties": false
+      },
+      "HrRosterSourceSummary": {
+        "type": "object",
+        "description": "One contributing HR system in a multi-HR composed roster.",
+        "required": [
+          "provider",
+          "asOf",
+          "complete",
+          "peopleCount"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "peopleCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
           }
         },
         "additionalProperties": false
@@ -109973,6 +110624,859 @@
           }
         },
         "additionalProperties": false
+      },
+      "PeopleJoinsApiTrainingSnapshotSummary": {
+        "type": "object",
+        "description": "Metadata summary of one active API training snapshot (for example KnowBe4 Reporting API).",
+        "required": [
+          "provider",
+          "asOf",
+          "complete",
+          "recordCount"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "recordCount": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "PeopleJoinsCheckCoverageSummary": {
+        "type": "object",
+        "description": "Recorded check summary returned per rule by `POST /api/people-joins/runs`.",
+        "required": [
+          "checkId",
+          "outcome",
+          "coverage",
+          "reasons"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          }
+        }
+      },
+      "PeopleJoinsHrRosterSourcesSummary": {
+        "type": "object",
+        "description": "Summary of the workspace's active composed HR roster sources (bounded by the fixed HR provider set).",
+        "required": [
+          "providers",
+          "sourceLabel",
+          "asOf",
+          "complete",
+          "peopleCount",
+          "conflictCount"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "conflictCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "peopleCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorProvider"
+            }
+          },
+          "sourceLabel": {
+            "type": "string"
+          }
+        }
+      },
+      "PeopleJoinsImportError": {
+        "type": "object",
+        "description": "Structured `400 people_joins_import_invalid` response carrying only a structural parse reason\nand 1-based row number — never raw CSV fragments or cell values.",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/PeopleJoinsImportErrorReason"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorCode"
+          }
+        }
+      },
+      "PeopleJoinsImportErrorReason": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "empty"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "payload_too_large"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "invalid_utf8"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "row",
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "malformed_csv"
+                ]
+              },
+              "row": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "row",
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "ragged_row"
+                ]
+              },
+              "row": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "missing_required_headers"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "duplicate_header"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "row",
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "invalid_row"
+                ]
+              },
+              "row": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "row",
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "invalid_email"
+                ]
+              },
+              "row": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "row",
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "invalid_date"
+                ]
+              },
+              "row": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "row",
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "invalid_record_id"
+                ]
+              },
+              "row": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "row",
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "control_characters"
+                ]
+              },
+              "row": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "row",
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "field_too_long"
+                ]
+              },
+              "row": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        ],
+        "description": "Structural parse failure. Carries only a machine-readable reason code and 1-based row number —\nnever raw cell values or CSV fragments."
+      },
+      "PeopleJoinsRawScreeningRecord": {
+        "type": "object",
+        "description": "Unvalidated structured screening record accepted by `POST /api/people-joins/screening-imports`.",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "candidateId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completedOn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcomeCategory": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "personId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recordId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "workEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PeopleJoinsRawTrainingRecord": {
+        "type": "object",
+        "description": "Unvalidated structured training record accepted by `POST /api/people-joins/training-imports`.",
+        "required": [
+          "workEmail",
+          "status"
+        ],
+        "properties": {
+          "completedOn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contentName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recordId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "workEmail": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PeopleJoinsRunChecksRequest": {
+        "type": "object",
+        "description": "Optional empty JSON object accepted by `POST /api/people-joins/runs`.",
+        "additionalProperties": false
+      },
+      "PeopleJoinsRunChecksResponse": {
+        "type": "object",
+        "description": "Response returned by `POST /api/people-joins/runs`.",
+        "required": [
+          "access",
+          "run",
+          "backgroundCheck",
+          "trainingOnHire",
+          "trainingAnnual"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "backgroundCheck": {
+            "$ref": "#/components/schemas/PeopleJoinsCheckCoverageSummary"
+          },
+          "run": {
+            "$ref": "#/components/schemas/PeopleJoinsRunSummary"
+          },
+          "trainingAnnual": {
+            "$ref": "#/components/schemas/PeopleJoinsCheckCoverageSummary"
+          },
+          "trainingOnHire": {
+            "$ref": "#/components/schemas/PeopleJoinsCheckCoverageSummary"
+          }
+        }
+      },
+      "PeopleJoinsRunDetail": {
+        "type": "object",
+        "description": "Sanitized run detail and offline-replayable receipt returned by `GET /api/people-joins/runs/{id}`.",
+        "required": [
+          "access",
+          "run",
+          "receipt"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "receipt": {
+            "type": "object"
+          },
+          "run": {
+            "$ref": "#/components/schemas/PeopleJoinsRunSummary"
+          }
+        }
+      },
+      "PeopleJoinsRunOutcomes": {
+        "type": "object",
+        "description": "Recorded contract outcomes for the three rules in one people-joins run.",
+        "required": [
+          "backgroundCheck",
+          "trainingOnHire",
+          "trainingAnnual"
+        ],
+        "properties": {
+          "backgroundCheck": {
+            "type": "string"
+          },
+          "trainingAnnual": {
+            "type": "string"
+          },
+          "trainingOnHire": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PeopleJoinsRunSummary": {
+        "type": "object",
+        "description": "Summary of one persisted people-joins evaluation run.",
+        "required": [
+          "id",
+          "requestedByMemberId",
+          "startedAt",
+          "finishedAt",
+          "complete",
+          "backgroundCheckId",
+          "trainingOnHireCheckId",
+          "trainingAnnualCheckId",
+          "outcomes"
+        ],
+        "properties": {
+          "backgroundCheckId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "outcomes": {
+            "$ref": "#/components/schemas/PeopleJoinsRunOutcomes"
+          },
+          "requestedByMemberId": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trainingAnnualCheckId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trainingOnHireCheckId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PeopleJoinsScreeningImportRequest": {
+        "type": "object",
+        "description": "JSON request payload accepted by `POST /api/people-joins/screening-imports`.",
+        "required": [
+          "sourceKind",
+          "sourceName"
+        ],
+        "properties": {
+          "complete": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "csv": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fileName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "records": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PeopleJoinsRawScreeningRecord"
+            }
+          },
+          "sourceKind": {
+            "$ref": "#/components/schemas/PeopleJoinsScreeningSourceKind"
+          },
+          "sourceName": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PeopleJoinsScreeningImportResponse": {
+        "type": "object",
+        "description": "Response returned by `POST /api/people-joins/screening-imports`.",
+        "required": [
+          "access",
+          "import"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "import": {
+            "$ref": "#/components/schemas/PeopleJoinsScreeningImportSummary"
+          }
+        }
+      },
+      "PeopleJoinsScreeningImportSummary": {
+        "type": "object",
+        "description": "Sanitized metadata summary of one persisted pre-employment screening import (no raw CSV/rows).",
+        "required": [
+          "id",
+          "sourceKind",
+          "sourceName",
+          "fileName",
+          "sourceSha256",
+          "complete",
+          "recordCount",
+          "importedByMemberId",
+          "importedAt"
+        ],
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "fileName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "importedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "importedByMemberId": {
+            "type": "string"
+          },
+          "recordCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sourceKind": {
+            "$ref": "#/components/schemas/PeopleJoinsScreeningSourceKind"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "sourceSha256": {
+            "type": "string"
+          }
+        }
+      },
+      "PeopleJoinsScreeningSourceKind": {
+        "type": "string",
+        "description": "Supported sources for pre-employment screening imports.",
+        "enum": [
+          "screening_csv",
+          "hris_fields"
+        ]
+      },
+      "PeopleJoinsStatus": {
+        "type": "object",
+        "description": "Workspace status returned by `GET /api/people-joins`.",
+        "required": [
+          "access",
+          "health",
+          "hrRosterSources",
+          "latestScreeningImport",
+          "latestTrainingImport",
+          "apiTrainingSnapshots",
+          "latestRun",
+          "setupNote"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "apiTrainingSnapshots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeopleJoinsApiTrainingSnapshotSummary"
+            }
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "hrRosterSources": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PeopleJoinsHrRosterSourcesSummary"
+              }
+            ]
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PeopleJoinsRunSummary"
+              }
+            ]
+          },
+          "latestScreeningImport": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PeopleJoinsScreeningImportSummary"
+              }
+            ]
+          },
+          "latestTrainingImport": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PeopleJoinsTrainingImportSummary"
+              }
+            ]
+          },
+          "setupNote": {
+            "type": "string"
+          }
+        }
+      },
+      "PeopleJoinsTrainingImportRequest": {
+        "type": "object",
+        "description": "JSON request payload accepted by `POST /api/people-joins/training-imports`.",
+        "required": [
+          "sourceKind",
+          "sourceName"
+        ],
+        "properties": {
+          "complete": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "csv": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fileName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "records": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PeopleJoinsRawTrainingRecord"
+            }
+          },
+          "sourceKind": {
+            "$ref": "#/components/schemas/PeopleJoinsTrainingSourceKind"
+          },
+          "sourceName": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PeopleJoinsTrainingImportResponse": {
+        "type": "object",
+        "description": "Response returned by `POST /api/people-joins/training-imports`.",
+        "required": [
+          "access",
+          "import"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "import": {
+            "$ref": "#/components/schemas/PeopleJoinsTrainingImportSummary"
+          }
+        }
+      },
+      "PeopleJoinsTrainingImportSummary": {
+        "type": "object",
+        "description": "Sanitized metadata summary of one persisted training completion import (no raw CSV/rows).",
+        "required": [
+          "id",
+          "sourceKind",
+          "sourceName",
+          "fileName",
+          "sourceSha256",
+          "complete",
+          "recordCount",
+          "importedByMemberId",
+          "importedAt"
+        ],
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "fileName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "importedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "importedByMemberId": {
+            "type": "string"
+          },
+          "recordCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sourceKind": {
+            "$ref": "#/components/schemas/PeopleJoinsTrainingSourceKind"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "sourceSha256": {
+            "type": "string"
+          }
+        }
+      },
+      "PeopleJoinsTrainingSourceKind": {
+        "type": "string",
+        "description": "Supported sources for security awareness training completion imports.",
+        "enum": [
+          "knowbe4_csv",
+          "hris_training_csv",
+          "hris_fields"
+        ]
       },
       "PeriodEvidence": {
         "type": "string",

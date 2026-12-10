@@ -44,6 +44,17 @@ const github: Connector = {
   nextRunAt: "2026-12-04T06:00:00Z", collectedResource: null, secretProblem: null,
   actions: { validate: true, changeScope: true, rotateSecret: true },
 };
+const nonBrandProviders = new Set(["email_domain", "people_joins"]);
+const emptyPeopleJoins: components["schemas"]["PeopleJoinsStatus"] = {
+  access: operator,
+  health: "not_configured",
+  hrRosterSources: null,
+  latestScreeningImport: null,
+  latestTrainingImport: null,
+  apiTrainingSnapshots: [],
+  latestRun: null,
+  setupNote: "No direct pre-employment screening connector exists until a vendor confirms a read-only credential.",
+};
 
 /** The owner's files for one framework, connector or catalog vendor, in the order the manifest lists them. */
 const filesOf = (kind: MarkKind, id: string) => markAssets.filter((asset) => asset.kind === kind && asset.id === id);
@@ -154,6 +165,7 @@ test("every shipped framework and every owned connector uses its owner's file, w
   const providers = openapi.components.schemas.ConnectorProvider.enum;
   expect(providers.length).toBeGreaterThan(0);
   expect(providers).toContain("email_domain");
+  expect(providers).toContain("people_joins");
   expect(Object.keys(connectorMarks).sort()).toEqual([...providers].sort());
 
   // A framework shows its owner's file or our own text tile, and always has the tile's text.
@@ -164,7 +176,7 @@ test("every shipped framework and every owned connector uses its owner's file, w
   }
   for (const [provider, mark] of Object.entries(connectorMarks)) {
     expectProvenance(mark);
-    if (provider === "email_domain") {
+    if (nonBrandProviders.has(provider)) {
       expect(mark.decision, provider).toBe("tile");
       expect(mark.researchDecision, provider).toBe("name-only");
     } else {
@@ -281,6 +293,7 @@ const appearances: { mode: Appearance; os: "light" | "dark"; shows: "light" | "d
 for (const { mode, os, shows } of appearances) {
   test(`GitHub's row draws GitHub's own ${shows} file, as it was made, before its name (${mode} mode, ${os} system)`, { tag: "@webkit" }, async ({ page }) => {
     await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
+    await page.route(/\/api\/people-joins$/, (route) => route.fulfill({ json: emptyPeopleJoins }));
     await open(page, mode, "/?view=connectors", os);
     if (mode === "system") await expect(page.locator("html")).not.toHaveAttribute("data-theme", /.*/);
     else await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
@@ -305,11 +318,12 @@ for (const { mode, os, shows } of appearances) {
 
 /** Every owner's file, for both appearances, is served as shipped and decodes: the Connectors table lists every connector. */
 test("every connector's owner file is served as shipped and decodes", { tag: "@webkit" }, async ({ page }) => {
-  const ownedProviders = openapi.components.schemas.ConnectorProvider.enum.filter((provider) => provider !== "email_domain");
+  const ownedProviders = openapi.components.schemas.ConnectorProvider.enum.filter((provider) => !nonBrandProviders.has(provider));
   const expected = markAssets.filter((asset) => asset.kind === "connector");
   expect(ownedProviders.length).toBeGreaterThan(0);
   expect([...new Set(expected.map((asset) => asset.id))].sort()).toEqual([...ownedProviders].sort());
   await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
+  await page.route(/\/api\/people-joins$/, (route) => route.fulfill({ json: emptyPeopleJoins }));
   await open(page, "light", "/?view=connectors");
   const table = page.getByRole("table", { name: "Connectors" });
   await expectServedAsShipped(page, table.locator("[data-mark] img"), expected);
@@ -467,6 +481,7 @@ test("the name beside GitHub's file stays where it is while the file is still ar
     await route.continue();
   });
   await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
+  await page.route(/\/api\/people-joins$/, (route) => route.fulfill({ json: emptyPeopleJoins }));
   await open(page, "light", "/?view=connectors");
   const name = page.getByRole("table", { name: "Connectors" }).getByText("GitHub", { exact: true });
   await expect(name).toBeVisible();

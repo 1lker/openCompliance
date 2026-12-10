@@ -1217,6 +1217,19 @@ export const emailDomains = {
   },
 };
 
+export const peopleJoins = {
+  empty: {
+    access: operator,
+    health: "not_configured",
+    hrRosterSources: null,
+    latestScreeningImport: null,
+    latestTrainingImport: null,
+    apiTrainingSnapshots: [],
+    latestRun: null,
+    setupNote: "No direct pre-employment screening connector exists until a vendor confirms a read-only credential.",
+  },
+};
+
 const googleConnectedRun = {
   id: "77",
   recordedAt: "2026-12-04T06:00:00Z",
@@ -1572,6 +1585,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok(connPath(connections.linear.path), connections.linear.notSetUp);
   ok(connPath(connections.slack.path), connections.slack.notConnected);
   ok("/api/email-domains", emailDomains.empty);
+  ok("/api/people-joins", peopleJoins.empty);
   ok("/api/connectors/google-workspace/status", googleWorkspace.notConnected.status);
   ok("/api/connectors/google-workspace/latest", googleWorkspace.notConnected.latest);
 

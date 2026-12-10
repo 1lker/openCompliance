@@ -261,6 +261,7 @@ test("check summary and source decoders accept every provider in providerDisplay
   const providers = Object.keys(providerDisplay);
   expect(providers).toContain("email_domain");
   expect(providers).toContain("google_cloud");
+  expect(providers).toContain("people_joins");
 
   for (const provider of providers) {
     const page = decodeCheckPage({
