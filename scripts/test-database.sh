@@ -93,11 +93,15 @@ main="${prefix}_main"
 if ! database_exists "$main"; then
     sql "CREATE DATABASE $main"
 fi
-# Bound lock waits on the shared database to sqlx's default PgPoolOptions acquire timeout (30s)
-# so a blocked DDL or lock-queue cycle fails loudly instead of hanging the full test suite.
-sql "ALTER DATABASE $main SET lock_timeout = '30s'"
+# Bound lock waits on every test database (matching DEFAULT_TEST_LOCK_TIMEOUT in
+# apps/api/crates/core/src/scratch_database.rs) so a blocked DDL or lock-queue cycle fails fast
+# with SQLSTATE 55P03 instead of hanging the suite. Intentional serialization locks and cold-start
+# migrations clear lock_timeout strictly on their dedicated connections.
+LOCK_TIMEOUT='30s'
+sql "ALTER DATABASE $main SET lock_timeout = '$LOCK_TIMEOUT'"
 for name in $per_run; do
     recreate "${prefix}_$name"
+    sql "ALTER DATABASE ${prefix}_$name SET lock_timeout = '$LOCK_TIMEOUT'"
 done
 
 OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL="$server_url/$main" \
