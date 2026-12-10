@@ -581,3 +581,50 @@ for (const [label, access, expectUnavailableHeading] of [
     expect(reads).toBe(0);
   });
 }
+
+test("shows AWS IAM Identity Center settings and external IdP links on both unconfigured and configured AWS pages", async ({ page }) => {
+  await mockSession(page, operator);
+  let current = connection({
+    configured: false,
+    accountId: null,
+    roleName: null,
+    regions: [],
+    health: "not_configured",
+    latestRun: null,
+  });
+  await page.route(path, (route) => route.fulfill({ json: current }));
+
+  const expectedSettingsHrefs = [
+    "/tests?rule=aws-identity-center-privileged-access-approved&tab=settings",
+    "/tests?rule=aws-identity-center-leavers-deactivated&tab=settings",
+    "/tests?rule=aws-identity-center-session-duration&tab=settings",
+  ] as const;
+
+  const expectIdentityCenterRegion = async () => {
+    const region = page.getByRole("region", { name: "AWS IAM Identity Center", exact: true });
+    await expect(region).toBeVisible();
+    const links = region
+      .getByRole("list", { name: "AWS IAM Identity Center test settings", exact: true })
+      .getByRole("link");
+    await expect(links).toHaveCount(expectedSettingsHrefs.length);
+    for (const [index, href] of expectedSettingsHrefs.entries()) {
+      await expect(links.nth(index)).toHaveAttribute("href", href);
+    }
+    await expect(region.getByRole("link", { name: "Okta", exact: true })).toHaveAttribute("href", "/okta");
+    await expect(region.getByRole("link", { name: "Microsoft Entra ID", exact: true }))
+      .toHaveAttribute("href", "/entra");
+    await expect(region.getByRole("link", { name: "Google Workspace", exact: true }))
+      .toHaveAttribute("href", "/google-workspace");
+    return links;
+  };
+
+  await page.goto("/aws");
+  const unconfiguredLinks = await expectIdentityCenterRegion();
+  await unconfiguredLinks.first().focus();
+  await expect(unconfiguredLinks.first()).toBeFocused();
+
+  current = connection({ latestRun: null });
+  await page.goto("/aws");
+  await expect(page.getByRole("table", { name: "AWS tests" })).toBeVisible();
+  await expectIdentityCenterRegion();
+});

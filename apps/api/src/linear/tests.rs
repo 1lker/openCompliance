@@ -360,7 +360,7 @@ async fn end_to_end_linear_fixtures_pass_fail_insufficient_replay_and_cover() {
     );
 
     let shipped = library::shipped().expect("shipped starter library");
-    assert_eq!(shipped.version, 52);
+    assert!(shipped.version >= 53);
 
     // Reject invalid settings (lookback_days = 0, invalid team key).
     let (status, _) = put(

@@ -97,6 +97,8 @@ async fn evaluated_with(
         &regions(),
         &PasswordStandard::default(),
         settings,
+        &super::identity_center::healthy_settings(),
+        &super::identity_center::healthy_roster(),
         fake.now_utc,
         lease(),
     )
@@ -1185,7 +1187,7 @@ fn removed_essential_eight_env_vars_are_ignored_while_baseline_password_policy_e
 
 #[test]
 fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
-    assert_eq!(rules::ALL.len(), 56);
+    assert_eq!(rules::ALL.len(), 59);
     let v1_only = [
         rules::CATALOG_INSPECTOR_VULNERABILITY_SLA,
         rules::CATALOG_INSPECTOR_SCANNING_COVERAGE,
@@ -4001,6 +4003,8 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
             &region_list,
             &PasswordStandard::default(),
             cfg,
+            &super::identity_center::healthy_settings(),
+            &super::identity_center::healthy_roster(),
             fake.now_utc,
             lease(),
         )
@@ -4082,9 +4086,12 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
     // Unreadable / timeout path (`collect::not_read`) replays to InsufficientEvidence for all 10
     // judged Essential Eight rules and rejects outcome tampering to Passed.
     let now = fixed_now();
-    for (rule, eval) in
-        collect::not_read(CallError::Unavailable, "EC2 DescribeRegions", &healthy_cfg)
-    {
+    for (rule, eval) in collect::not_read(
+        CallError::Unavailable,
+        "EC2 DescribeRegions",
+        &healthy_cfg,
+        &super::identity_center::healthy_settings(),
+    ) {
         if !judged_rules.iter().any(|r| r.id == rule.id) {
             continue;
         }
@@ -4138,6 +4145,8 @@ async fn backup_judges_reject_stripped_fields_and_inconsistent_restore_payloads(
         &region_list,
         &PasswordStandard::default(),
         &cfg,
+        &super::identity_center::healthy_settings(),
+        &super::identity_center::healthy_roster(),
         fake.now_utc,
         lease(),
     )

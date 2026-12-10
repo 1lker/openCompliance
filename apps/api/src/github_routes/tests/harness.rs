@@ -91,7 +91,9 @@ pub(crate) async fn skewed_pool(variable: &str, offset: &str) -> sqlx::PgPool {
                 Ok(())
             })
         })
-        .connect(&std::env::var(variable).unwrap())
+        .connect_with(crate::test_support::test_connect_options(
+            &std::env::var(variable).unwrap(),
+        ))
         .await
         .unwrap()
 }

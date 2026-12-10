@@ -1,6 +1,7 @@
 import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
-import { readApiError } from "../shared/apiError";
+import { ApiError, readApiError } from "../shared/apiError";
+import { isNonEmptyString, isOneOf, isRecord, isStringArray } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
 
 export type Vendor = components["schemas"]["Vendor"];
@@ -27,6 +28,14 @@ export type CatalogVendor = components["schemas"]["CatalogVendor"];
 export type CatalogLegalEntity = components["schemas"]["CatalogLegalEntity"];
 export type CatalogCertification = components["schemas"]["CatalogCertification"];
 export type VendorCategory = components["schemas"]["VendorCategory"];
+export type VendorReviewQuestionsResponse = components["schemas"]["VendorReviewQuestionsResponse"];
+export type ReviewQuestion = components["schemas"]["ReviewQuestion"];
+export type QuestionDomain = components["schemas"]["QuestionDomain"];
+export type QuestionCondition = components["schemas"]["QuestionCondition"];
+export type QuestionOption = components["schemas"]["QuestionOption"];
+export type QuestionSource = components["schemas"]["QuestionSource"];
+export type AnswerType = components["schemas"]["AnswerType"];
+export type ConditionOperator = components["schemas"]["ConditionOperator"];
 
 export const dataSharedLabels: Record<DataShared, string> = {
   none: "No company data",
@@ -120,6 +129,178 @@ export async function loadVendor(id: string, signal: AbortSignal): Promise<Vendo
 export async function listRevisions(id: string, before: string, signal: AbortSignal): Promise<VendorRevisionPage> {
   const params = new URLSearchParams({ before });
   return readJson(await fetch(`/api/vendors/${encodeURIComponent(id)}/revisions?${params}`, { cache: "no-store", signal: withRequestTimeout(signal) }));
+}
+
+const VALID_TIERS: readonly VendorTier[] = ["low", "medium", "high"];
+const VALID_DATA_SHARED: readonly DataShared[] = ["none", "internal", "personal", "special_category"];
+const VALID_EXAMINED_KINDS: readonly ExaminedKind[] = ["report", "questionnaire", "certificate"];
+const VALID_ANSWER_TYPES: readonly AnswerType[] = [
+  "short_text",
+  "yes_no",
+  "yes_no_na",
+  "single_choice",
+  "multi_choice",
+  "date",
+  "document_or_url",
+];
+const VALID_CONDITION_OPERATORS: readonly ConditionOperator[] = ["eq", "in"];
+const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/;
+
+function decodeQuestionDomain(value: unknown): QuestionDomain {
+  if (!isRecord(value) || !isNonEmptyString(value.id) || !isNonEmptyString(value.title) || typeof value.description !== "string") {
+    throw new ApiError(500);
+  }
+  return { id: value.id, title: value.title, description: value.description };
+}
+
+function decodeQuestionOption(value: unknown): QuestionOption {
+  if (!isRecord(value) || !isNonEmptyString(value.id) || !isNonEmptyString(value.label)) {
+    throw new ApiError(500);
+  }
+  return { id: value.id, label: value.label };
+}
+
+function decodeQuestionCondition(value: unknown): QuestionCondition | null {
+  if (value === null || value === undefined) return null;
+  if (
+    !isRecord(value)
+    || !isNonEmptyString(value.field)
+    || !isOneOf(VALID_CONDITION_OPERATORS, value.operator)
+    || typeof value.note !== "string"
+  ) {
+    throw new ApiError(500);
+  }
+  const conditionValue = value.value;
+  if (typeof conditionValue !== "string" && !isStringArray(conditionValue)) {
+    throw new ApiError(500);
+  }
+  return {
+    field: value.field,
+    operator: value.operator,
+    value: conditionValue,
+    note: value.note,
+  };
+}
+
+function decodeQuestionSource(value: unknown): QuestionSource {
+  if (!isRecord(value) || !isNonEmptyString(value.title) || !isNonEmptyString(value.url) || !isNonEmptyString(value.dateRead)) {
+    throw new ApiError(500);
+  }
+  return { title: value.title, url: value.url, dateRead: value.dateRead };
+}
+
+function decodeFrameworkRequirements(value: unknown): Record<string, string[]> {
+  if (!isRecord(value)) throw new ApiError(500);
+  const requirements: Record<string, string[]> = {};
+  for (const [framework, codes] of Object.entries(value)) {
+    if (!isStringArray(codes)) throw new ApiError(500);
+    requirements[framework] = codes;
+  }
+  return requirements;
+}
+
+function isTierArray(value: unknown): value is VendorTier[] {
+  return Array.isArray(value) && value.every((tier) => isOneOf(VALID_TIERS, tier));
+}
+
+function isExaminedKindArray(value: unknown): value is ExaminedKind[] {
+  return Array.isArray(value) && value.every((kind) => isOneOf(VALID_EXAMINED_KINDS, kind));
+}
+
+function decodeReviewQuestion(value: unknown): ReviewQuestion {
+  if (
+    !isRecord(value)
+    || !isNonEmptyString(value.id)
+    || !isNonEmptyString(value.domain)
+    || !isNonEmptyString(value.text)
+    || !isOneOf(VALID_ANSWER_TYPES, value.answerType)
+    || !isTierArray(value.requiredForTiers)
+    || typeof value.evidenceExpected !== "string"
+    || typeof value.findingTrigger !== "string"
+    || !isStringArray(value.starterControls)
+    || !Array.isArray(value.sources)
+  ) {
+    throw new ApiError(500);
+  }
+  const options = value.options === undefined
+    ? undefined
+    : Array.isArray(value.options)
+      ? value.options.map(decodeQuestionOption)
+      : (() => { throw new ApiError(500); })();
+
+  return {
+    id: value.id,
+    domain: value.domain,
+    text: value.text,
+    answerType: value.answerType,
+    ...(options !== undefined ? { options } : {}),
+    requiredForTiers: value.requiredForTiers,
+    conditionalOn: decodeQuestionCondition(value.conditionalOn),
+    evidenceExpected: value.evidenceExpected,
+    findingTrigger: value.findingTrigger,
+    starterControls: value.starterControls,
+    frameworkRequirements: decodeFrameworkRequirements(value.frameworkRequirements),
+    sources: value.sources.map(decodeQuestionSource),
+  };
+}
+
+/** Decodes an untrusted `GET /api/vendors/{id}/review-questions` payload at the transport boundary. */
+export function decodeVendorReviewQuestions(value: unknown): VendorReviewQuestionsResponse {
+  if (
+    !isRecord(value)
+    || !isRecord(value.access)
+    || !isNonEmptyString(value.vendorId)
+    || !isOneOf(VALID_TIERS, value.tier)
+    || !isOneOf(VALID_DATA_SHARED, value.dataShared)
+    || !isExaminedKindArray(value.reviewMustExamineOneOf)
+    || typeof value.sourceNote !== "string"
+    || typeof value.licenceNote !== "string"
+    || !Array.isArray(value.domains)
+    || !Array.isArray(value.questions)
+  ) {
+    throw new ApiError(500);
+  }
+  return {
+    access: value.access as VendorReviewQuestionsResponse["access"],
+    vendorId: value.vendorId,
+    tier: value.tier,
+    dataShared: value.dataShared,
+    reviewMustExamineOneOf: value.reviewMustExamineOneOf,
+    sourceNote: value.sourceNote,
+    licenceNote: value.licenceNote,
+    domains: value.domains.map(decodeQuestionDomain),
+    questions: value.questions.map(decodeReviewQuestion),
+  };
+}
+
+/**
+ * Encodes answered gate questions into the comma-separated `QUESTION_ID:VALUE` query format
+ * accepted by `GET /api/vendors/{id}/review-questions?answers=...`.
+ */
+export function encodeReviewQuestionAnswers(answers: Readonly<Record<string, string>>): string {
+  return Object.entries(answers)
+    .map(([id, raw]) => [id.trim(), raw.trim()] as const)
+    .filter(([id, value]) => id.length > 0 && value.length > 0 && !value.includes(",") && !CONTROL_CHAR_PATTERN.test(value))
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([id, value]) => `${id}:${value}`)
+    .join(",");
+}
+
+/** Reads the tier- and condition-matched review questionnaire for one vendor. */
+export async function loadVendorReviewQuestions(
+  vendorId: string,
+  gateAnswers: Readonly<Record<string, string>>,
+  signal: AbortSignal,
+): Promise<VendorReviewQuestionsResponse> {
+  const encoded = encodeReviewQuestionAnswers(gateAnswers);
+  const query = encoded ? `?${new URLSearchParams({ answers: encoded })}` : "";
+  const payload = await readJson<unknown>(
+    await fetch(`/api/vendors/${encodeURIComponent(vendorId)}/review-questions${query}`, {
+      cache: "no-store",
+      signal: withRequestTimeout(signal),
+    }),
+  );
+  return decodeVendorReviewQuestions(payload);
 }
 
 /** The write actions on one vendor, each a new revision. */

@@ -100,6 +100,10 @@ pub(crate) use owner_acceptance_sql;
 /// [`acceptance_sql`] for other crates: the acceptance of `risk` at `snapshot.revision`, or NULL.
 pub const ACCEPTANCE_SQL: &str = acceptance_sql!();
 
+/// [`owner_acceptance_sql`] for other crates: the risk owner's acceptance of `risk` at
+/// `snapshot.revision`, or NULL.
+pub const OWNER_ACCEPTANCE_SQL: &str = owner_acceptance_sql!();
+
 /// Why a risk is accepted: the risk acceptance reason codes of the exception and risk acceptance
 /// playbook, as written there.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -216,6 +220,12 @@ pub struct RiskOwnerAcceptance {
     accepted_at: DateTime<Utc>,
     accepted_by_member_id: String,
     accepted_by: PersonRef,
+}
+
+impl NamesPeople for RiskOwnerAcceptance {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![&mut self.accepted_by]
+    }
 }
 
 #[derive(Deserialize, ToSchema)]

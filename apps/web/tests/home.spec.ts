@@ -931,7 +931,7 @@ test("lists a risk acceptance waiting on the approver and an accepted risk past 
   const row = queue(page).getByRole("row").filter({ hasText: decision.title });
   await expect(row.getByText("Risk acceptance", { exact: true })).toBeVisible();
   await expect(row.getByText("Waiting since 1 Dec 2026")).toBeVisible();
-  await expect(row.getByRole("link", { name: "Decide", exact: true })).toHaveAttribute("href", "/risk-register");
+  await expect(row.getByRole("link", { name: "Decide", exact: true })).toHaveAttribute("href", "/risk-register?risk=31&tab=acceptance");
   const due = queue(page).getByRole("row").filter({ hasText: review.title });
   await expect(due.getByText("Risk acceptance review", { exact: true })).toBeVisible();
   await expect(due).toContainText(/Overdue/);

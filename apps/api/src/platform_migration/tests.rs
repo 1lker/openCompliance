@@ -2319,7 +2319,7 @@ async fn failing_migration_cleans_up_blob_after_rollback_on_a_single_connection_
     let single_pool = PgPoolOptions::new()
         .max_connections(1)
         .acquire_timeout(Duration::from_secs(2))
-        .connect(&url)
+        .connect_with(crate::test_support::test_connect_options(&url))
         .await
         .unwrap();
     let (_store_root, store) = temp_store();

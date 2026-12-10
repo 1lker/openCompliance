@@ -37,7 +37,7 @@ export type SavedScrollPosition = {
 export type WorkspaceScrollContainers = {
   /** AppShell's `<LayoutContent role="main">` — owns vertical scroll below 640 px and on non-fill screens. */
   shell: HTMLElement | null;
-  /** Active `Page` / `SplitView` `<LayoutContent>` inside `main` — owns vertical scroll at >= 640 px. */
+  /** Active `Page` / `SplitView` vertical scroll container inside `main` — owns vertical scroll at >= 640 px. */
   page: HTMLElement | null;
 };
 
@@ -141,7 +141,7 @@ export function findWorkspaceScrollContainers(root: ParentNode = document): Work
   const shell = root.querySelector<HTMLElement>('.astryx-layout-content[role="main"]');
   if (!shell) return { shell: null, page: null };
   let page: HTMLElement | null = null;
-  for (const candidate of shell.querySelectorAll<HTMLElement>(".astryx-layout-content")) {
+  for (const candidate of shell.querySelectorAll<HTMLElement>('[data-oc-page-scroller="true"], .astryx-layout-content')) {
     if (candidate.closest('dialog, [role="dialog"], [role="alertdialog"]')) continue;
     page = candidate;
     break;
@@ -546,7 +546,9 @@ export function installWorkspaceScrollRestoration(router: ScrollRestorationRoute
         }
         if (containers.page) {
           wanted.add(containers.page);
-          if (containers.page.firstElementChild) wanted.add(containers.page.firstElementChild);
+          for (const child of containers.page.children) {
+            wanted.add(child);
+          }
         }
         for (const existing of observedResizeElements) {
           if (!wanted.has(existing)) {

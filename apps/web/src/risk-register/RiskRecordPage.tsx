@@ -14,6 +14,7 @@ import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Facts, InlineFacts, MachineText, Page, Region } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
+import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import RiskAcceptanceSection from "./RiskAcceptanceSection";
 import RiskDetails from "./RiskDetails";
 import RiskExceptions from "./RiskExceptions";
@@ -114,16 +115,22 @@ export default function RiskRecordPage({
     );
   }
 
+  const canManage = reachesSection(access, "manageRisks");
+  const canReadHistory = reachesSection(access, "riskHistory");
+  const canOpenSoa = !lacksViewCapability(access, "iso27001-isms");
+  const activeTab: RiskTab = tab === "history" && !canReadHistory ? "controls" : tab;
   const reassessId = `reassess-risk-${risk.id}`;
   const treatmentPin = `${risk.id}:${risk.revision}`;
 
   const tabs = (
-    <TabList value={tab} onChange={(value) => onTab(value as RiskTab)} aria-label="Risk sections">
+    <TabList value={activeTab} onChange={(value) => onTab(value as RiskTab)} aria-label="Risk sections">
       <Tab value="controls" label="Treatment controls" />
       <Tab value="exceptions" label="Exceptions" endContent={<Text type="supporting" hasTabularNumbers>{risk.exceptions.length}</Text>} />
       <Tab value="acceptance" label="Acceptance" />
       <Tab value="details" label="Details" />
-      <Tab value="history" label="History" endContent={<Text type="supporting" hasTabularNumbers>{risk.revision}</Text>} />
+      {canReadHistory && (
+        <Tab value="history" label="History" endContent={<Text type="supporting" hasTabularNumbers>{risk.revision}</Text>} />
+      )}
     </TabList>
   );
 
@@ -164,7 +171,7 @@ export default function RiskRecordPage({
       title={risk.title}
       description={risk.riskStatement}
       headingRef={heading}
-      primaryAction={(
+      primaryAction={canManage ? (
         <Button
           id={reassessId}
           label="Reassess risk"
@@ -172,12 +179,12 @@ export default function RiskRecordPage({
           isDisabled={formOpen || loading}
           onClick={() => onReassess(risk, reassessId)}
         />
-      )}
+      ) : undefined}
       tabs={tabs}
       facts={facts}
       overlays={overlays}
     >
-      {tab === "controls" && (
+      {activeTab === "controls" && (
         <>
           <TreatmentControls
             key={treatmentPin}
@@ -199,11 +206,11 @@ export default function RiskRecordPage({
               title="ISO 27001 Annex A references"
               mark={{ kind: "framework", id: "iso-iec-27001" }}
               meta={String(annexACodes.length)}
-              actions={(
+              actions={canOpenSoa ? (
                 <Link href={iso27001Href({ section: "soa" })} hasUnderline>
                   Open Statement of Applicability
                 </Link>
-              )}
+              ) : undefined}
             >
               <InlineFacts
                 tone="body"
@@ -213,12 +220,12 @@ export default function RiskRecordPage({
           )}
         </>
       )}
-      {tab === "exceptions" && <RiskExceptions exceptions={risk.exceptions} />}
-      {tab === "acceptance" && (
+      {activeTab === "exceptions" && <RiskExceptions access={access} exceptions={risk.exceptions} />}
+      {activeTab === "acceptance" && (
         <RiskAcceptanceSection access={access} risk={risk} host={acceptanceHost} disabled={formOpen || loading} />
       )}
-      {tab === "details" && <RiskDetails risk={risk} />}
-      {tab === "history" && (
+      {activeTab === "details" && <RiskDetails access={access} risk={risk} />}
+      {activeTab === "history" && canReadHistory && (
         <RiskHistory key={`${risk.id}:${risk.revision}`} current={risk} access={access} onAccessError={onAccessError} />
       )}
     </Page>

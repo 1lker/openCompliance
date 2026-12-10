@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { Heading } from "@astryxdesign/core/Heading";
+import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -10,7 +11,11 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { WorkspaceAccess } from "../api";
+import { isConnectorProvider, type SelfReportedSource, type WorkspaceAccess } from "../api";
+import { providerDisplay } from "../connectors/providerDisplay";
+import { RIGHT_TYPE_LABELS } from "../data-subject-requests/format";
+import { dsrDetailHref } from "../data-subject-requests/route";
+import type { DsrRightType } from "../data-subject-requests/types";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { workspaceHref } from "../routes/paths";
@@ -18,17 +23,21 @@ import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { vendorHref } from "../vendors/route";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineRow, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
+import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { DueText } from "../ui/status/DueText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import { WrittenText } from "../ui/WrittenText";
-import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
+import { lacksViewCapability, meets, reachesSection } from "../workspace-session/capabilities";
+import { isRoleRestricted } from "../workspace-session/selectors";
 import { FixDocumentFact, TaskActor } from "./RemediationFacts";
 import { RemediationHistoryList } from "./RemediationHistoryList";
 import {
@@ -37,6 +46,7 @@ import {
   recordRemediationFix,
   sendBackRemediationFix,
   verifyRemediationFix,
+  type DataSubjectRequestSource,
   type RemediationTaskRecord,
   type VendorSource,
 } from "./remediationTransport";
@@ -44,12 +54,78 @@ import { SendBackFixDialog } from "./SendBackFixDialog";
 
 type Loaded = { kind: "loading" | "error" | "unavailable" } | { kind: "ready"; task: RemediationTaskRecord };
 
+const SELF_REPORTED_COVERAGE: Record<SelfReportedSource["coverage"], Coverage> = {
+  complete: "covered",
+  incomplete: "partial",
+  not_stated: "not_assessed",
+};
+
+function providerLabel(provider: string): string {
+  return isConnectorProvider(provider) ? providerDisplay[provider].label : provider;
+}
+
+/**
+ * Where the task's check came from: a pushed self-reported custom rule (source token, rule, and
+ * coverage) or a recorded connector provider with its mark. Tasks with neither omit any connector label.
+ */
+function TaskSourceFacts({ provider, selfReported, access, originLabel }: {
+  provider: string | null | undefined;
+  selfReported: SelfReportedSource | undefined;
+  access: WorkspaceAccess;
+  originLabel?: string;
+}) {
+  if (selfReported) {
+    const ruleLink = !isRoleRestricted(access, "tests")
+      ? workspaceHref("tests", { custom: selfReported.ruleId })
+      : undefined;
+    return (
+      <>
+        <MetadataListItem label="Source">
+          <Text>Self-reported through the API token <bdi>{selfReported.tokenName}</bdi></Text>
+        </MetadataListItem>
+        <MetadataListItem label="Rule">
+          <TightStack>
+            {ruleLink ? (
+              <OriginScope origin={originLabel}>
+                <Link href={ruleLink} hasUnderline>{selfReported.ruleTitle}</Link>
+              </OriginScope>
+            ) : (
+              <Text>{selfReported.ruleTitle}</Text>
+            )}
+            <MachineText type="supporting" color="secondary">
+              <BreakAtSeparators value={selfReported.ruleId} />
+            </MachineText>
+          </TightStack>
+        </MetadataListItem>
+        <MetadataListItem label="Coverage">
+          <CoverageText
+            coverage={SELF_REPORTED_COVERAGE[selfReported.coverage]}
+            detail={selfReported.coverageReason || undefined}
+          />
+        </MetadataListItem>
+      </>
+    );
+  }
+  if (provider) {
+    return (
+      <MetadataListItem label="Source">
+        <Mark kind="connector" id={provider}>
+          <Text>{providerLabel(provider)}</Text>
+        </Mark>
+      </MetadataListItem>
+    );
+  }
+  return null;
+}
+
 function drawerSubtitle(task: Pick<RemediationTaskRecord, "sourceKind">): string {
   switch (task.sourceKind) {
     case "external_finding":
       return "External finding remediation";
     case "vendor_finding":
       return "Vendor finding remediation";
+    case "data_subject_request":
+      return "Data subject request remediation";
     default:
       return "Remediation task";
   }
@@ -61,6 +137,9 @@ function closureHint(task: RemediationTaskRecord): string | undefined {
   if (task.status !== "open") return undefined;
   if (task.sourceKind === "vendor_finding") {
     return "Closes when its assignee records a fix document and program management verifies it, or by decision on the vendor record.";
+  }
+  if (task.sourceKind === "data_subject_request") {
+    return "Closes when its assignee records a fix document and program management verifies it, or by decision on the data subject request.";
   }
   if (closesByFixDocument(task)) return "Closes with a fix document its assignee records.";
   if (task.sourceKind === "control_review") return "Closes with a decision and a note.";
@@ -121,9 +200,6 @@ function TaskFinding({ href, originLabel }: { href: string; originLabel?: string
           <Button label="Open finding" variant="secondary" href={href} />
         </OriginScope>
       </InlineRow>
-      <Text color="secondary">
-        Inspect the finding scope, tester reports, and remediation details.
-      </Text>
     </ContentStack>
   );
 }
@@ -148,11 +224,41 @@ function TaskVendor({ vendor, href, originLabel }: { vendor: VendorSource; href?
   );
 }
 
+function formatDsrRights(rights: readonly string[]): string {
+  if (rights.length === 0) return "No right recorded";
+  return rights
+    .map((right) => (Object.hasOwn(RIGHT_TYPE_LABELS, right) ? RIGHT_TYPE_LABELS[right as DsrRightType] : right))
+    .join(", ");
+}
+
+/** Pseudonymised data subject request rights, with a link to the request when permitted. */
+function TaskDataSubjectRequest({ dsr, href, originLabel }: {
+  dsr: DataSubjectRequestSource;
+  href?: string;
+  originLabel?: string;
+}) {
+  return (
+    <ContentStack as="section" aria-labelledby="remediation-task-dsr-heading">
+      <InlineRow justify="between">
+        <Heading level={3} id="remediation-task-dsr-heading">Data subject request</Heading>
+        {href && (
+          <OriginScope origin={originLabel}>
+            <Button label="Open request" variant="secondary" href={href} />
+          </OriginScope>
+        )}
+      </InlineRow>
+      <Facts placement="stack">
+        <MetadataListItem label="Rights">{formatDsrRights(dsr.requestTypes)}</MetadataListItem>
+      </Facts>
+    </ContentStack>
+  );
+}
+
 /**
  * Shared remediation task drawer opened from My work and Home for check tasks, external-finding
- * tasks, and vendor-finding tasks. Supports assignee fix recording and replacement, program
- * management verification (with separation of duties), sending a recorded fix back with a reason,
- * task history, and linking to the underlying check, finding, or vendor record.
+ * tasks, vendor-finding tasks, and data-subject-request tasks. Supports assignee fix recording and
+ * replacement, program management verification (with separation of duties), sending a recorded fix
+ * back with a reason, task history, and linking to the underlying check, finding, vendor, or request.
  */
 export default function RemediationTaskDrawer({
   access,
@@ -182,6 +288,10 @@ export default function RemediationTaskDrawer({
   const [sendBackError, setSendBackError] = useState("");
   const controller = useRef<AbortController | null>(null);
   const requestId = useRef<string | undefined>(undefined);
+  const onAccessErrorRef = useRef(onAccessError);
+  useEffect(() => {
+    onAccessErrorRef.current = onAccessError;
+  }, [onAccessError]);
 
   const resetFixForm = useCallback(() => {
     setFile(null);
@@ -205,10 +315,11 @@ export default function RemediationTaskDrawer({
     }, (failure: unknown) => {
       if (current.signal.aborted) return;
       if (failure instanceof ApiError && failure.status === 404) setLoaded({ kind: "unavailable" });
-      else if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessError(failure);
-      else setLoaded({ kind: "error" });
+      else if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+        onAccessErrorRef.current(failure);
+      } else setLoaded({ kind: "error" });
     });
-  }, [taskId, onAccessError, resetFixForm]);
+  }, [taskId, resetFixForm]);
 
   useEffect(() => {
     load();
@@ -217,7 +328,7 @@ export default function RemediationTaskDrawer({
 
   if (loaded.kind !== "ready") {
     return (
-      <FormDrawer title="Remediation task" onClose={onClose} isSubmitting={false} isDirty={false} cancelLabel="Close">
+      <FormDrawer title="Remediation task" size="wide" onClose={onClose} isSubmitting={false} isDirty={false} cancelLabel="Close">
         {loaded.kind === "loading" && (
           <RegionSkeleton label="Loading remediation task" rows={3} />
         )}
@@ -236,8 +347,11 @@ export default function RemediationTaskDrawer({
 
   const { task } = loaded;
   const byFix = closesByFixDocument(task);
-  const isAssignee = task.owner?.id === access.memberId;
-  const takesFix = byFix && task.status === "open" && !task.fixDocument && isAssignee;
+  const open = task.status === "open";
+  const active = open || task.status === "fixed";
+  const operator = meets(access, "any_internal_member");
+  const isAssignee = !task.unowned && task.owner?.id === access.memberId;
+  const takesFix = byFix && open && !task.fixDocument && isAssignee;
   const canReplace = byFix && task.status === "fixed" && isAssignee;
   const mayManageFix = byFix && task.status === "fixed" && reachesSection(access, "verifyRemediation");
   // Another member verifies a fix, unless no one else in the workspace holds program management.
@@ -252,6 +366,11 @@ export default function RemediationTaskDrawer({
   const vendorLink = task.sourceKind === "vendor_finding" && task.vendor && !lacksViewCapability(access, "vendors")
     ? vendorHref(task.vendor.vendorId, task.id)
     : undefined;
+  const dsrLink = task.sourceKind === "data_subject_request"
+    && task.dataSubjectRequest
+    && !isRoleRestricted(access, "data-subject-requests")
+    ? dsrDetailHref(task.dataSubjectRequest.dsrId)
+    : undefined;
 
   function submitFix() {
     if (busy || !file || !name) return;
@@ -264,7 +383,7 @@ export default function RemediationTaskDrawer({
       onFixed(replacing ? "Fix replaced. It waits for verification." : "Fix recorded. It waits for verification.");
     }, (failure: unknown) => {
       if (current.signal.aborted) return;
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessError(failure);
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessErrorRef.current(failure);
       else if (failure instanceof ApiError && failure.status === 404) setLoaded({ kind: "unavailable" });
       else if (failure instanceof ApiError && failure.status === 409) {
         // Reloading aborts this submission, so clear busy before re-reading the task.
@@ -288,7 +407,7 @@ export default function RemediationTaskDrawer({
       onFixed("Fix verified. The task is closed.");
     }, (failure: unknown) => {
       if (current.signal.aborted) return;
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessError(failure);
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessErrorRef.current(failure);
       else if (failure instanceof ApiError && failure.status === 404) setLoaded({ kind: "unavailable" });
       else if (failure instanceof ApiError && failure.status === 409) {
         setBusy(false);
@@ -328,7 +447,7 @@ export default function RemediationTaskDrawer({
       setSendingBack(false);
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         setSendBackOpen(false);
-        onAccessError(failure);
+        onAccessErrorRef.current(failure);
       } else if (failure instanceof ApiError && failure.status === 404) {
         setSendBackOpen(false);
         setLoaded({ kind: "unavailable" });
@@ -359,6 +478,9 @@ export default function RemediationTaskDrawer({
   const verified = task.status === "verified";
   const closed = verified || task.status === "closed_without_proof";
   const hint = showFixForm || verifies ? undefined : closureHint(task);
+  const showsAssignee = !fixFacts
+    && (task.sourceKind === "external_finding" || task.sourceKind === "vendor_finding" || task.sourceKind === "data_subject_request")
+    && (Boolean(task.owner) || (open && task.unowned));
 
   const secondaryActions = replacing ? (
     <Button label="Keep recorded fix" variant="secondary" isDisabled={busy} onClick={cancelReplace} />
@@ -393,6 +515,7 @@ export default function RemediationTaskDrawer({
       <FormDrawer
         title={task.title}
         subtitle={drawerSubtitle(task)}
+        size="wide"
         onClose={onClose}
         isSubmitting={busy || sendingBack}
         isDirty={showFixForm && (file !== null || title !== "" || classification !== "internal")}
@@ -413,8 +536,19 @@ export default function RemediationTaskDrawer({
           {task.checkDetail && (
             <MetadataListItem label="Result"><CheckResultBadge result={task.checkDetail.result} /></MetadataListItem>
           )}
-          {!fixFacts && (task.sourceKind === "external_finding" || task.sourceKind === "vendor_finding") && task.owner && (
-            <MetadataListItem label="Assignee"><Person person={task.owner} /></MetadataListItem>
+          <TaskSourceFacts
+            provider={task.provider}
+            selfReported={task.checkDetail?.selfReported}
+            access={access}
+            originLabel={originLabel}
+          />
+          {showsAssignee && (
+            <MetadataListItem label="Assignee">
+              <Person
+                person={open && task.unowned ? null : task.owner}
+                operator={active && task.unowned && operator ? false : undefined}
+              />
+            </MetadataListItem>
           )}
           {task.dueOn && !closed && (
             <MetadataListItem label="Due">
@@ -449,6 +583,12 @@ export default function RemediationTaskDrawer({
           <>
             <Divider />
             <TaskVendor vendor={task.vendor} href={vendorLink} originLabel={originLabel} />
+          </>
+        )}
+        {!task.checkDetail && task.sourceKind === "data_subject_request" && task.dataSubjectRequest && (
+          <>
+            <Divider />
+            <TaskDataSubjectRequest dsr={task.dataSubjectRequest} href={dsrLink} originLabel={originLabel} />
           </>
         )}
         {task.history.length > 0 && (

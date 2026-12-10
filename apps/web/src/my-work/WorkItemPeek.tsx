@@ -59,6 +59,7 @@ export const kindLabels: Record<WorkKind, string> = {
   connector_attention: "Connection",
   risk_acceptance_decision: "Risk acceptance",
   risk_acceptance_review: "Risk acceptance review",
+  risk_owner_acceptance: "Residual risk acceptance",
   management_review: "Management review",
   internal_audit: "Internal audit",
   corrective_action: "Corrective action",
@@ -66,6 +67,12 @@ export const kindLabels: Record<WorkKind, string> = {
   setup_evidence: "Required evidence",
   setup_policy: "Required policy",
   setup_step: "Setup step",
+  processing_activity: "Processing activity",
+  data_subject_request: "Data subject request",
+  vulnerability: "Vulnerability",
+  change_record: "Change record",
+  security_incident: "Security incident",
+  incident_follow_up: "Incident follow-up",
 };
 
 /** One row of a queue, with the group the server placed it in. */
@@ -82,10 +89,11 @@ export function workItemPeekKey(item: Pick<WorkItem, "kind" | "id">): string {
   return `${item.kind}:${item.id}`;
 }
 
-/** The view a remediation task's record opens in: its check's, its control's (a control review names a revision), its vendor's or a finding's. */
-function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "findings" {
+/** The view a remediation task's record opens in: its check's, its DSR's, its control's (a control review names a revision), its vendor's or a finding's. */
+function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "findings" | "data-subject-requests" {
   if (item.checkId) return "evidence";
   if (!item.parentId) return "findings";
+  if (item.parentId.startsWith("dsr:")) return "data-subject-requests";
   return item.revision !== null ? "controls" : "vendors";
 }
 

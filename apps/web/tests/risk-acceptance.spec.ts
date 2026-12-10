@@ -4,11 +4,13 @@ import type { RiskAcceptance } from "../src/risk-register/acceptance";
 import { riskAcceptanceReasons } from "../src/risk-register/acceptance";
 import type { Risk } from "../src/risk-register/transport";
 import { person } from "./support/people";
+import { scanAccessibility } from "./support/accessibility";
 import { notifications } from "./support/toast";
 
 const workspaceId = "risk-fixture";
 const programManagement = { capability: "program_management", reach: "workspace" } as const;
 const approval = { capability: "approval", reach: "workspace" } as const;
+const ownControls = { capability: "contribution", reach: "own_controls" } as const;
 /** Writes risks and proposes acceptances; the session names no capabilities, so nothing is hidden by them. */
 const operator = { workspaceId, memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 /** A compliance manager who neither proposed the acceptance nor owns the risk. */
@@ -20,7 +22,13 @@ const approver = {
 const proposer = { ...approver, memberId: "fixture-operator" } satisfies WorkspaceAccess;
 /** The risk owner, distinct from the proposer, who also holds approval. */
 const ownerApprover = { ...approver, memberId: "risk-owner" } satisfies WorkspaceAccess;
+/** A control owner who owns the risk and holds no program management or approval capability. */
+const controlOwner = {
+  workspaceId, memberId: "risk-owner", role: "operator", presets: ["control_owner"],
+  capabilities: [ownControls],
+} satisfies WorkspaceAccess;
 const riskListPath = /\/api\/program\/risks(?:\?|$)/;
+const riskDetailPath = /\/api\/program\/risks\/29(?:\?|$)/;
 const revisionsPath = /\/api\/program\/risks\/29\/revisions(?:\?|$)/;
 const proposalPath = "**/api/program/risks/29/acceptances";
 const decisionPath = "**/api/program/risks/29/acceptances/5/decision";
@@ -286,13 +294,13 @@ test("a member who does not own the risk is not offered Accept residual risk, an
   await page.unrouteAll();
   let currentRisk: Risk = risk;
   await page.route(ownerAcceptancePath, (route) => route.fulfill({ status: 403, json: { error: "not_risk_owner" } }));
-  await page.route(revisionsPath, (route) => {
+  await page.route(riskDetailPath, (route) => {
     currentRisk = {
       ...risk,
       ownerMemberId: "fixture-operator",
       owner: person("fixture-operator", "Priya Shah"),
     };
-    return route.fulfill({ json: { access: ownerApprover, revisions: [currentRisk], nextBefore: null } });
+    return route.fulfill({ json: { access: ownerApprover, risk: currentRisk } });
   });
   await openRegister(page, ownerApprover, () => currentRisk);
   const ownerResidual = page.getByRole("region", { name: "Residual risk acceptance", exact: true });
@@ -585,11 +593,11 @@ test("a 409 conflict keeps input, surfaces a reload failure error and recovers o
   const reassessed: Risk = {
     ...risk, revision: 3, revisedAt: "2026-12-03T08:00:00Z", acceptance: { ...pending, state: "superseded" },
   };
-  let revisionReads = 0;
-  await page.route(revisionsPath, (route) => {
-    revisionReads += 1;
-    if (revisionReads === 1) return route.fulfill({ status: 500, json: { error: "access_unavailable" } });
-    return route.fulfill({ json: { access: approver, revisions: [reassessed], nextBefore: null } });
+  let detailReads = 0;
+  await page.route(riskDetailPath, (route) => {
+    detailReads += 1;
+    if (detailReads === 1) return route.fulfill({ status: 500, json: { error: "access_unavailable" } });
+    return route.fulfill({ json: { access: approver, risk: reassessed } });
   });
   await page.route(decisionPath, (route) => route.fulfill({ status: 409, json: { error: "revision_changed" } }));
   const section = await openRegister(page, approver, () => proposed);
@@ -603,17 +611,17 @@ test("a 409 conflict keeps input, surfaces a reload failure error and recovers o
   await expect(banner).toBeVisible();
   await expect(reload).toBeVisible();
   await expect(rationale).toHaveValue("Proportionate for now.");
-  expect(revisionReads).toBe(0);
+  expect(detailReads).toBe(0);
 
   await reload.click();
-  expect(revisionReads).toBe(1);
+  expect(detailReads).toBe(1);
   await expect(banner).toContainText(/Could not load/);
   await expect(rationale).toHaveValue("Proportionate for now.");
   await expect(reload).toBeVisible();
 
   await reload.click();
   await expect(drawer).toHaveCount(0);
-  expect(revisionReads).toBe(2);
+  expect(detailReads).toBe(2);
   await expect(section.getByText("Earlier revision", { exact: true })).toBeVisible();
   await expect(section.getByRole("button", { name: "Decide acceptance" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^History/ })).toContainText("3");
@@ -669,7 +677,7 @@ test("capabilities gate both proposing on an open risk and deciding a pending ac
     ...approver, memberId: "program-manager", presets: [], capabilities: [programManagement],
   } satisfies WorkspaceAccess;
   const approverOnly = {
-    ...approver, memberId: "approver-only", presets: [], capabilities: [approval],
+    ...approver, memberId: "approver-only", presets: ["approver"], capabilities: [approval],
   } satisfies WorkspaceAccess;
 
   for (const [access, offered] of [[programManager, 0], [approver, 1]] as const) {
@@ -679,25 +687,65 @@ test("capabilities gate both proposing on an open risk and deciding a pending ac
     await expect(section.getByRole("button", { name: "Decide acceptance", exact: true }), access.memberId).toHaveCount(offered);
     await expect(section.getByRole("button", { name: "Propose acceptance", exact: true }), access.memberId).toHaveCount(0);
   }
-  // Without program_management, the risk register and proposal action are withheld.
-  let riskReads = 0;
+  // An Approver-only member opens a risk with a pending acceptance read-only and decides it
+  // without program management actions or /revisions reads.
+  let revisionReads = 0;
   await page.unrouteAll();
   await page.route("**/api/session", (route) => route.fulfill({ json: approverOnly }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route(riskListPath, (route) => {
-    riskReads += 1;
-    return route.fulfill({ json: { access: approverOnly, risks: [risk], nextBefore: null } });
+  await page.route(riskListPath, (route) => route.fulfill({ json: { access: approverOnly, risks: [proposed], nextBefore: null } }));
+  await page.route(riskDetailPath, (route) => route.fulfill({ json: { access: approverOnly, risk: proposed } }));
+  await page.route("**/api/program/risks/29/treatment-controls*", (route) =>
+    route.fulfill({ json: { access: approverOnly, links: [], nextBefore: null } }));
+  await page.route("**/api/program/risks/29/treatment-items*", (route) =>
+    route.fulfill({ json: { access: approverOnly, items: [], nextAfter: null } }));
+  await page.route(revisionsPath, (route) => {
+    revisionReads += 1;
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
   });
   await page.goto("/risk-register?risk=29&tab=acceptance");
+  await expect(page.getByRole("heading", { name: risk.title, level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Decide acceptance", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Propose acceptance" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Reassess" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Acceptance", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^History/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Risk statement", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Risk ratings", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Treatment plan", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Record details", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "ISO 27001 Annex A references", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Scope entries", exact: true })).toHaveCount(0);
+  expect(revisionReads).toBe(0);
+
+  // Without program_management, an internal member who neither owns risk 29 nor has an acceptance
+  // proposal on it receives 404 on direct read, with no actions shown and zero /revisions reads.
+  await page.unrouteAll();
+  await page.route("**/api/session", (route) => route.fulfill({ json: approverOnly }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(riskListPath, (route) => route.fulfill({ json: { access: approverOnly, risks: [], nextBefore: null } }));
+  await page.route(riskDetailPath, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route(revisionsPath, (route) => {
+    revisionReads += 1;
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+  });
+  await page.goto("/risk-register?risk=29&tab=acceptance");
+  await expect(page.getByRole("heading", { name: "Risk not found", level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Propose acceptance" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Decide acceptance" })).toHaveCount(0);
-  expect(riskReads).toBe(0);
+  expect(revisionReads).toBe(0);
 
-  // With program_management (and no approval), proposing is offered on an open accept risk.
+  // With program_management (and no approval), proposing is offered on an open accept risk
+  // and empty optional Details regions stay visible for reassessment.
   await page.unrouteAll();
   const section = await openRegister(page, programManager, () => risk);
   await expect(section.getByRole("button", { name: "Propose acceptance", exact: true })).toHaveCount(1);
   await expect(section.getByRole("button", { name: "Decide acceptance", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page.getByRole("region", { name: "ISO 27001 Annex A references", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Scope entries", exact: true })).toBeVisible();
 });
 
 test("a risk payload with an impossible calendar reviewOn date is rejected cleanly as a scope error", async ({ page }) => {
@@ -707,4 +755,208 @@ test("a risk payload with an impossible calendar reviewOn date is rejected clean
   await page.route(riskListPath, (route) => route.fulfill({ json: { access: approver, risks: [invalidDate], nextBefore: null } }));
   await page.goto("/?view=risk-register");
   await expect(page.getByRole("heading", { name: "Risk register unavailable" })).toBeVisible();
+});
+
+test("a control owner who owns a risk opens it from My work, reads what they are asked to accept, accepts it, and cannot read unowned risks", { tag: "@narrow" }, async ({ page }) => {
+  const acceptedAt = "2026-12-04T14:20:00Z";
+  const ownedRisk: Risk = {
+    ...risk,
+    annexACodes: ["A.8.24"],
+  };
+  const minimalOwnedRisk: Risk = {
+    ...risk,
+    id: "30",
+    title: "Unscoped legacy archive without treatment",
+    treatment: null,
+    annexACodes: [],
+    scopeEntries: [],
+  };
+  let currentRisk: Risk | null = ownedRisk;
+  let revisionReads = 0;
+  const writes: Record<string, unknown>[] = [];
+  const emptyGroup = { total: 0, items: [], nextCursor: null };
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: controlOwner }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => {
+    const waiting = currentRisk && !currentRisk.ownerAcceptance
+      ? {
+        total: 1,
+        items: [{
+          kind: "risk_owner_acceptance",
+          primaryAction: "accept_residual_risk",
+          id: currentRisk.id,
+          parentId: null,
+          revision: currentRisk.revision,
+          checkId: null,
+          evidenceRevisionDigest: null,
+          title: currentRisk.title,
+          detail: null,
+          dueOn: null,
+          waitingSince: "2026-12-02",
+          count: 1,
+        }],
+        nextCursor: null,
+      }
+      : emptyGroup;
+    return route.fulfill({
+      json: {
+        access: controlOwner,
+        asOf: "2026-12-03T09:15:00Z",
+        dueSoonDays: 7,
+        asked: ["control_review", "evidence_request", "remediation_task", "risk_owner_acceptance", "corrective_action", "setup_evidence"],
+        groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting, noDate: emptyGroup },
+      },
+    });
+  });
+  await page.route(riskListPath, (route) =>
+    route.fulfill({ json: { access: controlOwner, risks: currentRisk ? [currentRisk] : [], nextBefore: null } }));
+  await page.route(riskDetailPath, (route) =>
+    currentRisk
+      ? route.fulfill({ json: { access: controlOwner, risk: currentRisk } })
+      : route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route(/\/api\/program\/risks\/30(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: controlOwner, risk: minimalOwnedRisk } }));
+  await page.route(/\/api\/program\/risks\/99(?:\?|$)/, (route) =>
+    route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/program/risks/29/treatment-controls*", (route) =>
+    route.fulfill({ json: { access: controlOwner, links: [], nextBefore: null } }));
+  await page.route("**/api/program/risks/29/treatment-items*", (route) =>
+    route.fulfill({ json: { access: controlOwner, items: [], nextAfter: null } }));
+  await page.route(/\/api\/program\/risks\/\d+\/revisions(?:\?|$)/, (route) => {
+    revisionReads += 1;
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+  });
+  await page.route(ownerAcceptancePath, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    writes.push(body);
+    currentRisk = {
+      ...ownedRisk,
+      ownerAcceptance: {
+        riskRevision: ownedRisk.revision,
+        acceptedAt,
+        acceptedByMemberId: controlOwner.memberId,
+        acceptedBy: person(controlOwner.memberId, "Lena Fischer"),
+      },
+    };
+    return route.fulfill({ status: 201, json: { access: controlOwner, risk: currentRisk } });
+  });
+
+  // 1. Control owner sees the risk waiting for acceptance in My work and follows the action directly.
+  await page.goto("/my-work");
+  const waitingRegion = page.getByRole("region", { name: "Waiting for you" });
+  const row = waitingRegion.getByRole("row").filter({ hasText: ownedRisk.title });
+  await expect(row.getByText("Residual risk acceptance", { exact: true })).toBeVisible();
+  const acceptLink = row.getByRole("link", { name: "Accept residual risk", exact: true });
+  await expect(acceptLink).toHaveAttribute("href", "/risk-register?risk=29&tab=acceptance");
+  await acceptLink.click();
+  const riskPeek = page.getByRole("dialog", { name: ownedRisk.title, exact: true });
+  await expect(riskPeek).toBeVisible();
+  await riskPeek.getByRole("link", { name: "Open", exact: true }).click();
+
+  // 2. Opens the risk read-only, shows what they are asked to accept (statement + treatment rationale),
+  //    hides management controls and History, and records owner acceptance.
+  await expect(page).toHaveURL(/\/risk-register\?risk=29&tab=acceptance$/);
+  await expect(page.getByRole("heading", { level: 1, name: ownedRisk.title })).toBeVisible();
+  await expect(page.getByText(ownedRisk.riskStatement)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reassess risk" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^History/ })).toHaveCount(0);
+
+  const residual = page.getByRole("region", { name: "Residual risk acceptance", exact: true });
+  await expect(residual).toContainText(ownedRisk.treatment!.rationale);
+  await expect(page.getByRole("region", { name: "Acceptance", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Propose acceptance" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Decide acceptance" })).toHaveCount(0);
+
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+
+  await residual.getByRole("button", { name: "Accept residual risk", exact: true }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Accept residual risk?" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Accept residual risk", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(notifications(page).getByText(/Residual risk accepted/)).toBeVisible();
+  await expect(residual).toContainText("Lena Fischer");
+  await expect(residual.locator(`time[datetime="${acceptedAt}"]`)).toBeVisible();
+  await expect(residual.getByRole("button", { name: "Accept residual risk" })).toHaveCount(0);
+  expect(writes).toEqual([{
+    workspaceId,
+    memberId: controlOwner.memberId,
+    requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
+    expectedRevision: ownedRisk.revision,
+  }]);
+
+  // 3. Other tabs stay read-only without dead cross-view links or empty unactionable Details regions,
+  //    and ?tab=history clamps without calling /revisions.
+  await page.getByRole("button", { name: "Treatment controls", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Add treatment control" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add treatment item" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open Statement of Applicability" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Risk statement", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Risk ratings", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "ISO 27001 Annex A references", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Treatment plan", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Record details", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Scope entries", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open Statement of Applicability" })).toHaveCount(0);
+
+  await page.goto("/risk-register?risk=30&tab=details");
+  await expect(page.getByRole("heading", { level: 1, name: minimalOwnedRisk.title })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Risk statement", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Risk ratings", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Record details", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "ISO 27001 Annex A references", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Treatment plan", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Scope entries", exact: true })).toHaveCount(0);
+
+  await page.goto("/risk-register?risk=29&tab=history");
+  await expect(page.getByRole("heading", { level: 1, name: ownedRisk.title })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Risk revisions" })).toHaveCount(0);
+  expect(revisionReads).toBe(0);
+
+  // 4. Risk register lists only their owned risk without Add risk or Reassess risk; My work is now clear.
+  await page.goto("/my-work");
+  await expect(page.getByRole("heading", { name: "My work", level: 1 })).toBeVisible();
+  await expect(page.getByText(ownedRisk.title)).toHaveCount(0);
+
+  await page.goto("/risk-register");
+  await expect(page.getByRole("button", { name: "Add risk" })).toHaveCount(0);
+  const table = page.getByRole("table", { name: "Recorded risks" });
+  const riskRow = table.getByRole("row").filter({ hasText: ownedRisk.title });
+  await expect(riskRow).toContainText("Accepted");
+  await expect(riskRow).toContainText(/owner sign-off/i);
+  if ((page.viewportSize()?.width ?? 1440) >= 640) {
+    await riskRow.getByRole("link", { name: ownedRisk.title }).click();
+    const peek = page.getByRole("dialog", { name: ownedRisk.title, exact: true });
+    await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toBeVisible();
+    await expect(peek.getByRole("button", { name: "Reassess risk" })).toHaveCount(0);
+    await expect(peek.getByRole("link", { name: "History" })).toHaveCount(0);
+  }
+
+  // 5. Unowned risk returns 404 -> Risk not found without breaking the session.
+  await page.goto("/risk-register?risk=99&tab=acceptance");
+  await expect(page.getByRole("heading", { level: 1, name: "Risk not found" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to risk register", exact: true })).toHaveAttribute("href", "/risk-register");
+  await expect(page.getByRole("heading", { name: "Risk register unavailable" })).toHaveCount(0);
+
+  // 6. If ownership moves away while viewing a risk from page 1, Reload risk after not_risk_owner drops stale list cache and shows Risk not found.
+  currentRisk = ownedRisk;
+  await page.unroute(ownerAcceptancePath);
+  await page.route(ownerAcceptancePath, (route) => {
+    currentRisk = null;
+    return route.fulfill({ status: 403, json: { error: "not_risk_owner" } });
+  });
+  await page.goto("/risk-register?risk=29&tab=acceptance");
+  await page.getByRole("region", { name: "Residual risk acceptance", exact: true })
+    .getByRole("button", { name: "Accept residual risk", exact: true }).click();
+  const movedDialog = page.getByRole("alertdialog", { name: "Accept residual risk?" });
+  await movedDialog.getByRole("button", { name: "Accept residual risk", exact: true }).click();
+  await expect(movedDialog.getByRole("button", { name: "Reload risk", exact: true })).toBeVisible();
+  await movedDialog.getByRole("button", { name: "Reload risk", exact: true }).click();
+  await expect(movedDialog).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "Risk not found" })).toBeVisible();
+  expect(revisionReads).toBe(0);
 });

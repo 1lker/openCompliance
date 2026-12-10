@@ -9,13 +9,83 @@ use std::{
 };
 
 use sqlx::{
-    PgPool,
+    Connection, PgConnection, PgPool,
     migrate::{MigrateError, Migrator},
+    postgres::{PgConnectOptions, PgPoolOptions},
 };
 use tokio::sync::OnceCell;
 
-/// Runs `migrator` at most once per default-`public`-schema steady-state database URL in the
-/// current test binary process.
+/// Parses a PostgreSQL connection URL and applies the bounded test `lock_timeout`.
+pub fn test_connect_options(url: &str) -> PgConnectOptions {
+    crate::scratch_database::with_default_lock_timeout(url.parse::<PgConnectOptions>().unwrap())
+}
+
+/// Connects a test [`PgPool`] to `url` with the bounded test `lock_timeout` applied.
+pub async fn connect_test_pool(url: &str) -> PgPool {
+    connect_test_pool_result(url).await.unwrap()
+}
+
+/// Fallible counterpart to [`connect_test_pool`] for best-effort cleanup paths.
+pub async fn connect_test_pool_result(url: &str) -> Result<PgPool, sqlx::Error> {
+    PgPoolOptions::new()
+        .connect_with(test_connect_options(url))
+        .await
+}
+
+/// Connects a test [`PgPool`] to the database URL stored in environment variable `var` with the
+/// bounded test `lock_timeout` applied, and runs `migrator` at most once per URL in this process.
+pub async fn connect_and_migrate_env(var: &str, migrator: &Migrator) -> PgPool {
+    let url = std::env::var(var).unwrap();
+    let pool = connect_test_pool(&url).await;
+    migrate_once(&url, &pool, migrator).await.unwrap();
+    pool
+}
+
+/// Acquires a session-level PostgreSQL advisory lock on `url` using a dedicated connection with
+/// `lock_timeout = '0'` so tests that intentionally serialize on a shared fixture workspace (such
+/// as `approval-example`) wait cleanly instead of aborting with SQLSTATE `55P03` under load.
+///
+/// Only the returned lock-holder connection clears `lock_timeout`; query pools keep the bounded
+/// default `lock_timeout`.
+pub async fn acquire_serialized_test_turn(url: &str, lock_key: &str) -> PgConnection {
+    let options = url
+        .parse::<PgConnectOptions>()
+        .unwrap()
+        .options([("lock_timeout", "0")]);
+    let mut connection = PgConnection::connect_with(&options).await.unwrap();
+    sqlx::query("SELECT pg_advisory_lock(hashtext($1))")
+        .bind(lock_key)
+        .execute(&mut connection)
+        .await
+        .unwrap();
+    connection
+}
+
+/// Runs `migrator` on a detached connection checked out from `pool` with `lock_timeout = '0'`,
+/// then closes that connection so `lock_timeout = '0'` never leaks back into `pool`.
+///
+/// `sqlx::migrate::Migrator::run` acquires a database-wide PostgreSQL advisory lock. Clearing
+/// `lock_timeout` strictly for the detached migration connection prevents cold-start or
+/// custom-schema migration races from aborting with SQLSTATE `55P03` under full-suite load while
+/// keeping every pooled test query bounded.
+pub async fn run_migrations_without_lock_timeout(
+    pool: &PgPool,
+    migrator: &Migrator,
+) -> Result<(), MigrateError> {
+    let mut connection = pool.acquire().await?.detach();
+    let result = match sqlx::query("SET lock_timeout = '0'")
+        .execute(&mut connection)
+        .await
+    {
+        Ok(_) => migrator.run(&mut connection).await,
+        Err(err) => Err(err.into()),
+    };
+    let _ = connection.close().await;
+    result
+}
+
+/// Runs `migrator` at most once per default-`public`-schema steady-state database URL in this
+/// test binary process.
 ///
 /// Callers must still create their own [`PgPool`] inside their own `#[tokio::test]` runtime —
 /// pools are never cached across Tokio runtimes. Do not call this for custom-`search_path`
@@ -43,7 +113,8 @@ pub async fn migrate_once(
                 .or_insert_with(|| Arc::new(OnceCell::new())),
         )
     };
-    cell.get_or_try_init(|| migrator.run(pool)).await?;
+    cell.get_or_try_init(|| run_migrations_without_lock_timeout(pool, migrator))
+        .await?;
     Ok(())
 }
 

@@ -17,9 +17,14 @@ export type OnepasswordRun = components["schemas"]["OnepasswordRun"];
 export type OnepasswordSchedule = components["schemas"]["OnepasswordSchedule"];
 export type OnepasswordScope = components["schemas"]["OnepasswordScope"];
 export type OnepasswordParameters = components["schemas"]["OnepasswordParameters"];
+export type OnepasswordMfaParameters = components["schemas"]["OnepasswordMfaParameters"];
 export type OnepasswordAssessment = components["schemas"]["OnepasswordAssessment"];
 export type OnepasswordPersonResult = components["schemas"]["OnepasswordPersonResult"];
 export type OnepasswordUnmatchedAccount = components["schemas"]["OnepasswordUnmatchedAccount"];
+export type OnepasswordUnmatchedStanding = components["schemas"]["OnepasswordUnmatchedStanding"];
+export type OnepasswordMfaAccountStanding = components["schemas"]["OnepasswordMfaAccountStanding"];
+export type OnepasswordMfaAccountResult = components["schemas"]["OnepasswordMfaAccountResult"];
+export type OnepasswordMfaAssessment = components["schemas"]["OnepasswordMfaAssessment"];
 export type OnepasswordUserEventMetadata = components["schemas"]["OnepasswordUserEventMetadata"];
 export type OnepasswordFailure = components["schemas"]["OnepasswordFailure"];
 export type OnepasswordVaultState = components["schemas"]["OnepasswordVaultState"];
@@ -27,9 +32,10 @@ export type OnepasswordPersonStanding = components["schemas"]["OnepasswordPerson
 
 export const ONEPASSWORD_PATH = "/api/connectors/onepassword";
 export const ONEPASSWORD_RULE_ID = "onepassword-enrolment-and-leavers";
+export const ONEPASSWORD_MFA_RULE_ID = "onepassword-mfa-not-disabled";
 
 const healthStates = new Set(["not_configured", "configured", "verified", "degraded", "revoked"]);
-const outcomes = new Set(["passed", "failed", "insufficient_evidence"]);
+const outcomes = new Set(["passed", "failed", "not_applicable", "insufficient_evidence"]);
 const failures = new Set(["secret_unreadable", "token_refused", "rate_limited", "token_unavailable"]);
 const coverages = new Set(["complete", "partial", "unknown"]);
 const hrStatuses = new Set(["active", "not_started", "leaver", "other"]);
@@ -50,9 +56,35 @@ const standings = new Set([
   "vault_state_unknown",
   "roster_status_unknown",
 ]);
+const unmatchedStandings = new Set([
+  "approved",
+  "unapproved_active",
+  "approval_not_set",
+  "suspended",
+  "vault_state_unknown",
+  "recorded_only",
+]);
+const mfaStandings = new Set([
+  "no_disable_event",
+  "reenrolled",
+  "mfa_disabled",
+  "timestamp_ambiguous",
+  "vault_state_unknown",
+  "inactive_suspended",
+  "sso_enforced",
+  "sso_setting_not_set",
+]);
 
 function isNullableCount(value: unknown): value is number | null {
   return value === null || isNonNegativeSafeInteger(value);
+}
+
+function isOptionalCount(value: unknown): value is number | undefined {
+  return value === undefined || isNonNegativeSafeInteger(value);
+}
+
+function isNullableStringArray(value: unknown): value is string[] | null {
+  return value === null || isStringArray(value);
 }
 
 function isNullableDay(value: unknown): value is string | null {
@@ -83,7 +115,13 @@ function isSchedule(value: unknown): value is OnepasswordSchedule | null {
 }
 
 function isParameters(value: unknown): value is OnepasswordParameters {
-  return isRecord(value) && isNullableCount(value.leaverGraceDays);
+  return isRecord(value)
+    && isNullableCount(value.leaverGraceDays)
+    && isNullableStringArray(value.approvedUnmatchedAccounts);
+}
+
+function isMfaParameters(value: unknown): value is OnepasswordMfaParameters {
+  return isRecord(value) && isNullableBoolean(value.ssoEnforced);
 }
 
 function isUserEventMetadata(value: unknown): value is OnepasswordUserEventMetadata {
@@ -122,7 +160,9 @@ function isUnmatchedAccount(value: unknown): value is OnepasswordUnmatchedAccoun
     && isVaultState(value.state)
     && isNullableString(value.rawState)
     && isNullableTimestamp(value.createTime)
-    && isUserEventMetadata(value.events);
+    && isUserEventMetadata(value.events)
+    && (value.standing === undefined || (typeof value.standing === "string" && unmatchedStandings.has(value.standing)))
+    && (value.reason === undefined || typeof value.reason === "string");
 }
 
 function isAssessment(value: unknown): value is OnepasswordAssessment {
@@ -148,8 +188,48 @@ function isAssessment(value: unknown): value is OnepasswordAssessment {
     && isNonNegativeSafeInteger(value.leaversWithinGrace)
     && isNonNegativeSafeInteger(value.undecided)
     && isNonNegativeSafeInteger(value.unmatchedAccountsCount)
+    && isOptionalCount(value.unmatchedActiveApproved)
+    && isOptionalCount(value.unmatchedActiveUnapproved)
+    && isOptionalCount(value.unmatchedWaitingApproval)
     && Array.isArray(value.people) && value.people.every(isPersonResult)
     && Array.isArray(value.unmatchedAccounts) && value.unmatchedAccounts.every(isUnmatchedAccount);
+}
+
+function isMfaAccountResult(value: unknown): value is OnepasswordMfaAccountResult {
+  return isRecord(value)
+    && typeof value.userId === "string"
+    && typeof value.email === "string"
+    && isNullableString(value.displayName)
+    && isVaultState(value.state)
+    && isNullableString(value.rawState)
+    && typeof value.standing === "string" && mfaStandings.has(value.standing)
+    && typeof value.reason === "string"
+    && isNonNegativeSafeInteger(value.mfaDisableCount)
+    && isNullableTimestamp(value.lastMfaDisableAt)
+    && isNonNegativeSafeInteger(value.mfaCreateCount)
+    && isNullableTimestamp(value.lastMfaCreateAt)
+    && typeof value.accountMfaDisableApplied === "boolean";
+}
+
+function isMfaAssessment(value: unknown): value is OnepasswordMfaAssessment {
+  return isRecord(value)
+    && isOutcome(value.outcome)
+    && typeof value.coverage === "string" && coverages.has(value.coverage)
+    && isCoverageReasons(value.coverageReasons)
+    && isStringArray(value.missingParameters)
+    && typeof value.scimUnsupported === "boolean"
+    && isNonNegativeSafeInteger(value.lookbackDays)
+    && isNonNegativeSafeInteger(value.eventsScanned)
+    && isNonNegativeSafeInteger(value.mfaEventsTotal)
+    && isNonNegativeSafeInteger(value.accountMfaDisabledEvents)
+    && isNonNegativeSafeInteger(value.unattributedUserMfaDisableEvents)
+    && isNonNegativeSafeInteger(value.activeAccounts)
+    && isNonNegativeSafeInteger(value.suspendedAccounts)
+    && isNonNegativeSafeInteger(value.activeClean)
+    && isNonNegativeSafeInteger(value.activeReenrolled)
+    && isNonNegativeSafeInteger(value.activeMfaDisabled)
+    && isNonNegativeSafeInteger(value.undecided)
+    && Array.isArray(value.accounts) && value.accounts.every(isMfaAccountResult);
 }
 
 function isRun(value: unknown): value is OnepasswordRun {
@@ -160,7 +240,9 @@ function isRun(value: unknown): value is OnepasswordRun {
     && isOutcome(value.outcome)
     && (value.failure === null || (typeof value.failure === "string" && failures.has(value.failure)))
     && typeof value.checkId === "string"
-    && isAssessment(value.assessment);
+    && isAssessment(value.assessment)
+    && isNullableString(value.mfaCheckId)
+    && (value.mfaAssessment === null || isMfaAssessment(value.mfaAssessment));
 }
 
 function decodeConnection(payload: unknown): OnepasswordConnection {
@@ -176,6 +258,7 @@ function decodeConnection(payload: unknown): OnepasswordConnection {
     || typeof payload.running !== "boolean"
     || !Array.isArray(payload.scopes) || !payload.scopes.every(isScope)
     || !isParameters(payload.parameters)
+    || !isMfaParameters(payload.mfaParameters)
     || !(payload.latestRun === null || isRun(payload.latestRun))
   ) {
     throw new Error("Invalid 1Password connection");
