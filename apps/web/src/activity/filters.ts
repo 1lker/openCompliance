@@ -1,12 +1,11 @@
 import { isControlDate } from "../controls/transport";
 import { SYSTEM_RETENTION_ACTOR } from "../evidence-retention/types";
+import { isProgramRecordId } from "../program-scope/transport";
 import { workspaceHref } from "../routes/paths";
 import { isValidId } from "../shared/decoders";
 import { CUSTOM_RULE_ID_MAX, TITLE_MAX } from "../shared/limits";
 
 export type ActivityReadFilter = "exclude" | "include" | "only";
-
-const INT64_MAX = 9223372036854775807n;
 
 export const ACTIVITY_RECORD_TYPES = [
   {
@@ -241,10 +240,6 @@ export function recordTypeSupportsRecordPicker(value: ActivityRecordType | null)
   return value !== null && (recordTypeMap.get(value)?.supportsRecordPicker ?? false);
 }
 
-function isPositiveInt64(raw: string): boolean {
-  return /^[1-9][0-9]{0,18}$/.test(raw) && BigInt(raw) <= INT64_MAX;
-}
-
 function isValidCustomRuleId(raw: string): boolean {
   return raw.length > 0 && raw.length <= CUSTOM_RULE_ID_MAX && /^[a-z0-9]+([.-][a-z0-9]+)*$/.test(raw);
 }
@@ -279,7 +274,7 @@ export function isValidActivityRecordId(recordType: ActivityRecordType, raw: str
     case "nonconformity":
     case "api_token":
     case "restore_drill":
-      return isPositiveInt64(raw);
+      return isProgramRecordId(raw);
     case "custom_rule":
       return isValidCustomRuleId(raw);
     case "member":
@@ -363,9 +358,9 @@ export function parseActivitySearch(search: string, knownKinds: ReadonlySet<stri
     ? rawReads
     : "exclude";
   const rawPeek = readSingle(params, "peek");
-  const peekId = rawPeek && isPositiveInt64(rawPeek) ? rawPeek : null;
+  const peekId = rawPeek && isProgramRecordId(rawPeek) ? rawPeek : null;
   const rawBefore = readSingle(params, "before");
-  const before = rawBefore && isPositiveInt64(rawBefore) ? rawBefore : null;
+  const before = rawBefore && isProgramRecordId(rawBefore) ? rawBefore : null;
 
   return {
     q,
@@ -404,8 +399,8 @@ function writeQueryParams(params: URLSearchParams, filters: ActivityQueryFilters
 export function buildActivityViewSearch(filters: ActivityFilters): string {
   const params = new URLSearchParams({ view: "activity" });
   writeQueryParams(params, filters);
-  if (filters.peekId && isPositiveInt64(filters.peekId)) params.set("peek", filters.peekId);
-  if (filters.before && isPositiveInt64(filters.before)) params.set("before", filters.before);
+  if (filters.peekId && isProgramRecordId(filters.peekId)) params.set("peek", filters.peekId);
+  if (filters.before && isProgramRecordId(filters.before)) params.set("before", filters.before);
   return `?${params.toString()}`;
 }
 
@@ -413,8 +408,8 @@ export function buildActivityViewSearch(filters: ActivityFilters): string {
 export function activityHref(filters: ActivityFilters): string {
   const params = new URLSearchParams();
   writeQueryParams(params, filters);
-  if (filters.peekId && isPositiveInt64(filters.peekId)) params.set("peek", filters.peekId);
-  if (filters.before && isPositiveInt64(filters.before)) params.set("before", filters.before);
+  if (filters.peekId && isProgramRecordId(filters.peekId)) params.set("peek", filters.peekId);
+  if (filters.before && isProgramRecordId(filters.before)) params.set("before", filters.before);
   return workspaceHref("activity", params);
 }
 
@@ -424,7 +419,7 @@ export function activityApiQueryParams(
   before: string | null = null,
 ): URLSearchParams {
   const params = new URLSearchParams();
-  if (before !== null && isPositiveInt64(before)) params.set("before", before);
+  if (before !== null && isProgramRecordId(before)) params.set("before", before);
   writeQueryParams(params, filters);
   return params;
 }
