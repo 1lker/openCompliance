@@ -119,45 +119,19 @@ fn rule_version_supports_emergency_settings_rejects_v1_with_any_emergency_parame
     let v1 = "example.rule@1";
     let v2 = "example.rule@2";
 
-    assert!(rule_version_supports_emergency_settings(v1, v1, None, None));
-    assert!(!rule_version_supports_emergency_settings(
-        v1,
-        v1,
-        Some("emergency"),
-        None,
-    ));
-    assert!(!rule_version_supports_emergency_settings(
-        v1,
-        v1,
-        Some(""),
-        None,
-    ));
-    assert!(!rule_version_supports_emergency_settings(
-        v1,
-        v1,
-        None,
-        Some(0),
-    ));
-    assert!(!rule_version_supports_emergency_settings(
-        v1,
-        v1,
-        Some("emergency"),
-        Some(7),
-    ));
-
-    assert!(rule_version_supports_emergency_settings(v2, v1, None, None));
-    assert!(rule_version_supports_emergency_settings(
-        v2,
-        v1,
-        Some("emergency"),
-        Some(7),
-    ));
-    assert!(rule_version_supports_emergency_settings(
-        v2,
-        v1,
-        None,
-        Some(0),
-    ));
+    for (ver, lbl, d, want) in [
+        (v1, None, None, true),
+        (v1, Some("emergency"), None, false),
+        (v1, Some(""), None, false),
+        (v1, None, Some(0), false),
+        (v1, Some("emergency"), Some(7), false),
+        (v2, None, None, true),
+        (v2, Some("emergency"), Some(7), true),
+        (v2, None, Some(0), true),
+    ] {
+        let got = rule_version_supports_emergency_settings(ver, v1, lbl, d);
+        assert_eq!(got, want, "{ver} / {lbl:?} / {d:?}");
+    }
 }
 
 #[test]
