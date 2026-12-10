@@ -281,7 +281,6 @@ pub struct ScopeEntryPage {
         (status = 200, description = "Up to 30 active, retired or all scope entries, or entries in scope during a period, in the active operator workspace, newest first", body = ScopeEntryPage),
         (status = 400, description = "Invalid page cursor, status filter, period, search or kind", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 404, description = "Program scope unavailable for this role", body = ApiError),
         (status = 500, description = "Program scope could not be read", body = ApiError)
     )
 )]
