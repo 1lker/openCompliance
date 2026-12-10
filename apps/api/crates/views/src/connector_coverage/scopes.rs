@@ -25,7 +25,7 @@ use crate::{
     google_cloud::Scope,
     google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4,
     linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
-    onepassword, pagerduty_connector, render_connector, rippling, supabase,
+    onepassword, pagerduty_connector, render_connector, rippling, snyk, supabase,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
         AwsConfig, AzureConfig, AzureDevopsConfig, BitbucketConfig, EntraConfig, GitlabConfig,
@@ -180,6 +180,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Deel => ScopeKind::Organization,
         Provider::Jira => ScopeKind::Tenant,
         Provider::Linear => ScopeKind::Organization,
+        Provider::Snyk => ScopeKind::Organization,
         Provider::PeopleJoins => ScopeKind::Workspace,
     }
 }
@@ -205,6 +206,7 @@ pub(super) struct Configured {
     onepassword_decided: BTreeSet<&'static str>,
     jira_decided: BTreeSet<&'static str>,
     linear_decided: BTreeSet<&'static str>,
+    snyk_decided: BTreeSet<&'static str>,
     people_joins_decided: BTreeSet<&'static str>,
     sending_domains: BTreeSet<String>,
     parked_domains: BTreeSet<String>,
@@ -613,6 +615,34 @@ impl Configured {
             }
         }
         listed.push((Provider::Linear, Listed::Only(linear_scopes)));
+        // Snyk reads accessible organizations in the deployment's configured regional scope
+        // (or pinned organization UUID). Keeping that scope listed preserves unread scopes,
+        // partial reasons, unset settings, and earlier complete run times while `snyk_decided`
+        // keeps each rule uncovered unless current settings and the latest run are decided.
+        let mut snyk_scopes = BTreeSet::new();
+        let mut snyk_decided = BTreeSet::new();
+        if let Some(config) = snyk::routes::configured_for(&platforms.snyk, workspace) {
+            let scope_id = config.scope_id();
+            let display_name = match config.org_id() {
+                Some(org_id) => format!("Snyk {} ({org_id})", config.region().as_str()),
+                None => format!("Snyk {}", config.region().as_str()),
+            };
+            names.insert(
+                (
+                    Provider::Snyk.as_str(),
+                    ScopeKind::Organization,
+                    scope_id.clone(),
+                ),
+                display_name,
+            );
+            snyk_scopes.insert(scope_id.clone());
+            for rule in snyk::rules::RULES {
+                if snyk::rule_scope_decided(connection, workspace, &scope_id, rule.id).await? {
+                    snyk_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Snyk, Listed::Only(snyk_scopes)));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             listed.push((Provider::GoogleCloud, projects));
         }
@@ -844,6 +874,7 @@ impl Configured {
             onepassword_decided,
             jira_decided,
             linear_decided,
+            snyk_decided,
             people_joins_decided,
             sending_domains,
             parked_domains,
@@ -892,6 +923,7 @@ impl Configured {
             Provider::Onepassword => self.onepassword_decided.contains(rule_id),
             Provider::Jira => self.jira_decided.contains(rule_id),
             Provider::Linear => self.linear_decided.contains(rule_id),
+            Provider::Snyk => self.snyk_decided.contains(rule_id),
             Provider::PeopleJoins => self.people_joins_decided.contains(rule_id),
             _ => true,
         }

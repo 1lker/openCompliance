@@ -1564,6 +1564,7 @@ test("catalogMark maps every connector-backed shipped vendor and every vendor ma
     deel: "deel",
     atlassian: "jira",
     linear: "linear",
+    snyk: "snyk",
   };
   const byId = new Map(shipped.map((vendor) => [vendor.id, vendor]));
 

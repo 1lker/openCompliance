@@ -685,6 +685,19 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM linear_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
+        Provider::Snyk => {
+            "SELECT
+                (SELECT max(finished_at) FROM snyk_runs
+                 WHERE workspace_id = $1 AND scope_id = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM snyk_runs
+                 WHERE workspace_id = $1 AND scope_id = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM snyk_runs
+                 WHERE workspace_id = $1 AND scope_id = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM snyk_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
         Provider::PeopleJoins => {
             "SELECT
                 (SELECT max(finished_at) FROM people_joins_runs
@@ -715,7 +728,8 @@ pub(crate) async fn run_times(
         | Provider::Pagerduty
         | Provider::Bamboohr
         | Provider::Jira
-        | Provider::Linear => query.bind(resources),
+        | Provider::Linear
+        | Provider::Snyk => query.bind(resources),
         _ => query,
     }
     .fetch_one(connection)

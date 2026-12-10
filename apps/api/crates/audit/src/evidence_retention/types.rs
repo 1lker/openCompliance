@@ -395,7 +395,7 @@ pub fn parse_connector_receipt_record_id(record_id: &str) -> Option<ConnectorRec
 
 /// Parsed `people_records` identifier covering member profiles, Google Workspace admin accounts,
 /// HR rosters, the six code-host identity tables (`0162`), training completion snapshots, and
-/// people-joins screening/training imports (`0189`):
+/// people-joins screening/training imports (`0191`):
 /// - `member:<member_id>`
 /// - `google_admin:<user_id>`
 /// - `hr_roster:<provider>`

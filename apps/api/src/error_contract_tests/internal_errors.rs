@@ -1023,6 +1023,25 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log_in_scrat
         },
     )
     .await;
+    assert_constraint_returns_500_and_logs(
+        pool,
+        workspace,
+        app,
+        InternalConstraintCase {
+            label: "snyk_claim_now",
+            table: "snyk_check_schedules",
+            check_expr: ws_reject.clone(),
+            method: Method::POST,
+            path: "/api/connectors/snyk/runs",
+            cookie: operator,
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya"
+            }),
+            expected_code: "access_unavailable",
+        },
+    )
+    .await;
 
     // 19a-d. heroku, render, digitalocean, mongodb_atlas: `claim_now` leases return 500 and log.
     sqlx::query(

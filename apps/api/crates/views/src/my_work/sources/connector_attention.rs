@@ -53,6 +53,7 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("deel", "Deel"),
     ("jira", "Jira Cloud"),
     ("linear", "Linear"),
+    ("snyk", "Snyk"),
     ("people_joins", "People joins"),
 ];
 
@@ -87,5 +88,10 @@ mod tests {
     #[test]
     fn provider_names_include_kandji() {
         assert!(PROVIDER_NAMES.contains(&("kandji", "Kandji (Iru)")));
+    }
+
+    #[test]
+    fn provider_names_include_snyk() {
+        assert!(PROVIDER_NAMES.contains(&("snyk", "Snyk")));
     }
 }

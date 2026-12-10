@@ -49,6 +49,7 @@ const CONNECTOR_KIND_PREFIXES = [
   "pagerduty_",
   "jira_",
   "linear_",
+  "snyk_",
   "people_joins_",
 ] as const;
 

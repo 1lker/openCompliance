@@ -36,6 +36,7 @@ use crate::{
     netlify::rules as netlify,
     okta_connector, onepassword, pagerduty_connector, render_connector, rippling,
     slack_connector::rules as slack,
+    snyk,
     supabase::rules as supabase,
     test_settings::{Parameter, ParameterInput, RuleParameterInput, RuleParameters},
     vercel::rules as vercel,
@@ -628,6 +629,8 @@ pub const SHIPPED: &[CatalogRule] = &[
     jira::ACCESS_CATALOG,
     linear::CATALOG,
     linear::ACCESS_CATALOG,
+    snyk::rules::CATALOG[0],
+    snyk::rules::CATALOG[1],
     people_joins::CATALOG[0],
     people_joins::CATALOG[1],
     people_joins::CATALOG[2],
@@ -719,6 +722,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(bitbucket::RULES)
     .chain(gitlab::RULES)
     .chain(gitlab::V1_RULES)
+    .chain(snyk::rules::RULES)
     .chain(people_joins::RULES)
 }
 
@@ -762,6 +766,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(bitbucket::PARAMETERS)
         .chain(gitlab::PARAMETERS)
         .chain(pagerduty_connector::PARAMETERS)
+        .chain(snyk::rules::PARAMETERS)
         .chain(crate::onepassword::ALL_PARAMETERS)
         .chain(crate::crowdstrike_falcon::ALL_PARAMETERS)
         .chain(people_joins::PARAMETERS)
@@ -792,6 +797,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(pagerduty_connector::PARAMETER_INPUTS)
         .chain(crate::jira::PARAMETER_INPUTS)
         .chain(crate::linear::PARAMETER_INPUTS)
+        .chain(snyk::rules::PARAMETER_INPUTS)
         .chain(okta_connector::log_streams::PARAMETER_INPUTS)
         .chain(microsoft_defender_endpoint::alerts_triaged::PARAMETER_INPUTS)
         .chain(microsoft_defender_endpoint::asset_discovery::PARAMETER_INPUTS)
@@ -859,6 +865,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(bitbucket::JUDGES)
         .chain(gitlab::JUDGES)
         .chain(pagerduty_connector::JUDGES)
+        .chain(snyk::rules::JUDGES)
         .chain(crate::onepassword::JUDGES)
         .chain(crate::crowdstrike_falcon::JUDGES)
         .chain(people_joins::JUDGES)

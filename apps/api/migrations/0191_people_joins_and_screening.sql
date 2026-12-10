@@ -18,6 +18,7 @@ ALTER TABLE connector_check_records ADD CONSTRAINT connector_check_records_provi
         'pagerduty',
         'bamboohr', 'deel',
         'jira', 'linear',
+        'snyk',
         'people_joins'
     ));
 
@@ -36,6 +37,7 @@ ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provi
         'pagerduty',
         'bamboohr', 'deel',
         'jira', 'linear',
+        'snyk',
         'people_joins'
     ));
 
@@ -204,7 +206,7 @@ CREATE TRIGGER people_joins_training_imports_set_retention_due_at
     BEFORE INSERT OR UPDATE OF imported_at ON people_joins_training_imports
     FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('people_records');
 
--- Restate access_events_kind_check (from 0187) with every kind on main plus people-joins import
+-- Restate access_events_kind_check (from 0190) with every kind on main plus people-joins import
 -- and collection events.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
@@ -326,6 +328,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'audit_record_withdrawn', 'audit_record_access_denied',
     'dsr_erasure_executed',
     'scope_entry_first_day_corrected',
+    'snyk_collected', 'snyk_schedule_configured',
     'people_joins_screening_imported',
     'people_joins_training_imported',
     'people_joins_collected'

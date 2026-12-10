@@ -205,6 +205,11 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Workspace and teams",
     setup: { href: workspaceHref("linear"), label: "Open Linear", guideAnchor: "linear-setup" },
   },
+  snyk: {
+    label: "Snyk",
+    resources: "Organizations and repositories",
+    setup: { href: workspaceHref("snyk"), label: "Open Snyk", guideAnchor: "snyk-setup" },
+  },
   people_joins: {
     label: "People joins",
     resources: "HR roster, screening and training imports",

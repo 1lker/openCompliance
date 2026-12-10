@@ -174,6 +174,7 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   deel: "deel",
   jira: "jira",
   linear: "linear",
+  snyk: "snyk",
   people_joins: "connectors",
 };
 

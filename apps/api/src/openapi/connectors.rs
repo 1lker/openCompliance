@@ -7,7 +7,7 @@ use crate::{
     google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4,
     linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
     onepassword, pagerduty_connector, people_joins, render_connector, rippling, slack_connector,
-    supabase, vercel,
+    snyk, supabase, vercel,
 };
 
 define_openapi! {
@@ -182,6 +182,9 @@ define_openapi! {
         linear::routes::read,
         linear::routes::run_now,
         linear::routes::configure_schedule,
+        snyk::routes::read,
+        snyk::routes::run_now,
+        snyk::routes::configure_schedule,
         people_joins::routes::status,
         people_joins::routes::import_screening,
         people_joins::routes::import_training,

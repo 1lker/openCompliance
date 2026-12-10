@@ -467,6 +467,9 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/linear"),
         (Method::POST, "/api/connectors/linear/runs"),
         (Method::POST, "/api/connectors/linear/schedule"),
+        (Method::GET, "/api/connectors/snyk"),
+        (Method::POST, "/api/connectors/snyk/runs"),
+        (Method::POST, "/api/connectors/snyk/schedule"),
         (Method::GET, "/api/people-joins"),
         (Method::POST, "/api/people-joins/screening-imports"),
         (Method::POST, "/api/people-joins/training-imports"),
@@ -959,6 +962,7 @@ const BAMBOOHR: &str = "/api/connectors/bamboohr";
 const DEEL: &str = "/api/connectors/deel";
 const JIRA: &str = "/api/connectors/jira";
 const LINEAR: &str = "/api/connectors/linear";
+const SNYK: &str = "/api/connectors/snyk";
 const PEOPLE_JOINS: &str = "/api/people-joins";
 const REVIEWS: &str = "/api/controls/1/reviews";
 const POLICIES: &str = "/api/program/policies";
@@ -1221,6 +1225,10 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 163] = [
     (Preset::Administrator, "GET", LINEAR, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", LINEAR, Pinned::Refused),
     (Preset::Contributor, "GET", LINEAR, Pinned::Refused),
+    // And Snyk.
+    (Preset::Administrator, "GET", SNYK, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", SNYK, Pinned::Refused),
+    (Preset::Contributor, "GET", SNYK, Pinned::Refused),
     // And People joins.
     (Preset::Administrator, "GET", PEOPLE_JOINS, Pinned::Admitted),
     (

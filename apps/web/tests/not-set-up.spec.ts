@@ -362,6 +362,26 @@ const notSetUpConnectors: ReadonlyArray<{
     },
   },
   {
+    name: "Snyk",
+    path: viewPaths.snyk,
+    apiPath: "**/api/connectors/snyk",
+    payload: {
+      access: operator, configured: false, region: null, orgId: null, scopeId: null, credentialSource: null,
+      health: "not_configured", healthReason: null, healthCoverageReason: null, disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      permissions: [
+        { permission: "View Organization (org.read)", purpose: "List accessible Snyk organizations or read the configured pinned organization.", granted: null },
+        { permission: "View Projects (org.project.read)", purpose: "List imported repository targets and active project scan timestamps.", granted: null },
+        { permission: "View Project history (org.project.snapshot.read)", purpose: "List open project vulnerability findings and Snyk ignore records.", granted: null },
+      ],
+      parameters: {
+        scanWindowDays: null, slaScanWindowDays: null, criticalDays: null, highDays: null,
+        inScopeRepositories: [], slaInScopeRepositories: [],
+      },
+      latestRun: null,
+    },
+  },
+  {
     name: "Slack",
     path: viewPaths.slack,
     apiPath: "**/api/connectors/slack",
@@ -472,6 +492,9 @@ for (const connector of notSetUpConnectors) {
     await expect(group).toHaveAttribute("aria-labelledby", headingId!);
     await expect(group.getByRole("heading")).toHaveCount(0);
     await expect(group.getByText(connector.name, { exact: true })).toHaveCount(0);
+    if (connector.name === "Snyk") {
+      await expect(page.getByRole("region", { name: "Access" })).toHaveCount(0);
+    }
   });
 }
 

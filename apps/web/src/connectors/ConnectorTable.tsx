@@ -92,6 +92,13 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   pagerduty: ({ resources }) => count(resources.length, "account", "accounts"),
   jira: ({ resources }) => (resources.length > 0 ? count(resources.length, "site", "sites") : providerDisplay.jira.resources),
   linear: ({ resources }) => (resources.length > 0 ? count(resources.length, "workspace", "workspaces") : providerDisplay.linear.resources),
+  snyk: ({ resources }) => (
+    resources.length === 0
+      ? providerDisplay.snyk.resources
+      : resources.length === 1 && !resources[0]!.includes(":")
+        ? `${resources[0]} · all organizations`
+        : count(resources.length, "organization", "organizations")
+  ),
   // The AWS account comes first; the Regions follow, and none configured means every enabled Region.
   aws: ({ resources }) => (resources.length <= 1 ? "Every enabled Region" : count(resources.length - 1, "Region", "Regions")),
   supabase: ({ resources }) => count(resources.length, "organization", "organizations"),
