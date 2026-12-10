@@ -45,6 +45,36 @@ pub fn load_hr_connectors(
     load_hr_connectors_with(policy, oidc_configured, config::setting)
 }
 
+/// Registers configured HR connectors with `hr_roster` at startup so [`hr_roster::latest`] fails
+/// closed whenever a configured HR source has not yet recorded its first roster or
+/// `connector_inventory` row.
+pub fn register_configured_hr_providers(
+    rippling: Option<&rippling::Config>,
+    bamboohr: Option<&bamboohr::Config>,
+    deel: Option<&deel::Config>,
+) {
+    let mut entries = Vec::new();
+    if let Some(config) = rippling {
+        entries.push((
+            config.workspace().to_owned(),
+            connector_contract::Provider::Rippling,
+        ));
+    }
+    if let Some(config) = bamboohr {
+        entries.push((
+            config.workspace().to_owned(),
+            connector_contract::Provider::Bamboohr,
+        ));
+    }
+    if let Some(config) = deel {
+        entries.push((
+            config.workspace().to_owned(),
+            connector_contract::Provider::Deel,
+        ));
+    }
+    hr_roster::set_configured_providers(entries);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

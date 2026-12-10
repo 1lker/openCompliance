@@ -2100,6 +2100,7 @@ pub fn result(
     let person_sources: BTreeMap<&str, String> = inputs
         .roster
         .as_ref()
+        .filter(|recorded| !recorded.roster.sources.is_empty())
         .map(|recorded| {
             recorded
                 .roster

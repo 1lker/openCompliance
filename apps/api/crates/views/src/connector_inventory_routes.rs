@@ -8,7 +8,7 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     http::HeaderMap,
 };
-use open_compliance_connectors::hr_roster;
+use open_compliance_connectors::{hr_roster, training_roster};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
@@ -548,21 +548,25 @@ async fn bootstraps(
             has_connection: true,
         });
     }
-    // Keep any unconfigured HR provider that still has an active (non-disconnected) roster row
-    // visible on /connectors so operators can disconnect it from the screen to clear a multi-HR
-    // conflict after removing its server settings.
+    // Keep any unconfigured HR provider that `hr_roster::latest` still treats as active (via an
+    // eligible `hr_rosters` row or an active `connector_inventory` row) visible and disconnectable
+    // on /connectors so operators can disconnect it after removing its server settings.
     let active_hr_rosters: Vec<String> = sqlx::query_scalar(
-        "SELECT provider
-         FROM hr_rosters
-         WHERE workspace_id = $1
-           AND provider IN ('rippling', 'bamboohr', 'deel')
-           AND NOT EXISTS (
-               SELECT 1
-               FROM connector_inventory ci
-               WHERE ci.workspace_id = hr_rosters.workspace_id
-                 AND ci.provider = hr_rosters.provider
-                 AND ci.disconnected_at IS NOT NULL
-           )
+        "SELECT r.provider
+         FROM hr_rosters r
+         LEFT JOIN connector_inventory ci
+           ON ci.workspace_id = r.workspace_id
+          AND ci.provider = r.provider
+         WHERE r.workspace_id = $1
+           AND r.provider IN ('rippling', 'bamboohr', 'deel')
+           AND ci.disconnected_at IS NULL
+           AND r.connection_generation = COALESCE(ci.connection_generation, 0)
+         UNION
+         SELECT ci.provider
+         FROM connector_inventory ci
+         WHERE ci.workspace_id = $1
+           AND ci.provider IN ('rippling', 'bamboohr', 'deel')
+           AND ci.disconnected_at IS NULL
          ORDER BY provider",
     )
     .bind(workspace)
@@ -1480,10 +1484,22 @@ async fn set_connected(
             }
         }
     } else {
-        if !connected && device_roster::is_provider(bootstrap.provider) {
-            device_roster::lock(&mut tx, &member.workspace_id, bootstrap.provider)
-                .await
-                .map_err(errors::database_unavailable)?;
+        if !connected {
+            if device_roster::is_provider(bootstrap.provider) {
+                device_roster::lock(&mut tx, &member.workspace_id, bootstrap.provider)
+                    .await
+                    .map_err(errors::database_unavailable)?;
+            }
+            if hr_roster::is_provider(bootstrap.provider) {
+                hr_roster::lock(&mut tx, &member.workspace_id, bootstrap.provider)
+                    .await
+                    .map_err(errors::database_unavailable)?;
+            }
+            if training_roster::is_provider(bootstrap.provider) {
+                training_roster::lock(&mut tx, &member.workspace_id, bootstrap.provider)
+                    .await
+                    .map_err(errors::database_unavailable)?;
+            }
         }
         let row = store::lock(
             &mut tx,
@@ -1557,11 +1573,6 @@ async fn set_connected(
             }
             if !connected && device_roster::is_provider(bootstrap.provider) {
                 device_roster::remove(&mut tx, &member.workspace_id, bootstrap.provider)
-                    .await
-                    .map_err(errors::database_unavailable)?;
-            }
-            if !connected && hr_roster::is_provider(bootstrap.provider) {
-                hr_roster::remove(&mut tx, &member.workspace_id, bootstrap.provider)
                     .await
                     .map_err(errors::database_unavailable)?;
             }

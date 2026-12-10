@@ -404,6 +404,7 @@ pub async fn store_run(
     collected: Collected,
 ) -> Result<i64, RunError> {
     device_roster::lock(connection, &config.workspace, Provider::Rippling).await?;
+    hr_roster::lock(connection, &config.workspace, Provider::Rippling).await?;
     if connector_inventory::disconnected_held(connection, &config.workspace, Provider::Rippling)
         .await?
     {
@@ -458,7 +459,8 @@ pub async fn run(
         drop(connection);
         let collected = observe(config, &settings, deadline).await;
         let mut tx = pool.begin().await?;
-        if !device_roster::lock_connected_since(
+        device_roster::lock(&mut tx, &config.workspace, Provider::Rippling).await?;
+        if !hr_roster::lock_connected_since(
             &mut tx,
             &config.workspace,
             Provider::Rippling,

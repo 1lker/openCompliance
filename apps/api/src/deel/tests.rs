@@ -16,7 +16,8 @@ use open_compliance_connectors::{
     connector_contract::{
         Outcome as ContractOutcome, Provider, Target, google_directory, portable,
     },
-    hr_roster::{self, Person, Roster, Status},
+    connector_inventory::store as inventory_store,
+    hr_roster::{self, Latest, Person, Roster, Status},
     test_settings::{Settings, Value as SettingValue},
 };
 use open_compliance_google_workspace::{READ_SCOPE, Reading, users::User};
@@ -25,9 +26,10 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config, claim_now,
+    Config, RunError, Trigger, claim_due, claim_now, deadline,
     routes::{configure_schedule, joiners_and_leavers, read, run_now},
     rules::{RULE, Receipt, TARGET_ID},
+    run,
     test_support::{API_TOKEN, BEN, CLEO, FakeDeel, Page, envelope, token_file},
 };
 use crate::{
@@ -40,7 +42,7 @@ use crate::{
         },
     },
     route_guard_app::serving,
-    test_catalog::tests::{app, sign_in},
+    test_catalog::tests::{app, get, post, sign_in},
 };
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
@@ -859,9 +861,10 @@ async fn three_provider_hr_roster_composes_disconnects_and_feeds_downstream_leav
     assert_eq!(gh_passed.outcome(), ContractOutcome::Passed);
     assert!(serde_json::to_string(&gh_passed).unwrap().contains("Deel"));
 
-    // 8. Reconnecting BambooHR in DB after step 6's HTTP disconnect (which removed BambooHR's
-    //    hr_rosters row) does NOT resurrect the pre-disconnect roster: hr_roster::latest fails
-    //    closed naming BambooHR as incomplete until a fresh BambooHR roster is recorded.
+    // 8. Reconnecting BambooHR in DB after step 6's HTTP disconnect (which advanced BambooHR's
+    //    connection_generation fence without deleting its hr_rosters row) does NOT resurrect the
+    //    pre-disconnect roster: hr_roster::latest fails closed naming BambooHR as incomplete until
+    //    a fresh BambooHR roster is recorded.
     reconnect_in_inventory(&pool, &workspace, Provider::Bamboohr).await;
     let reconnected_without_run = {
         let mut conn = pool.acquire().await.unwrap();
@@ -974,7 +977,8 @@ async fn disconnect_and_reconnect_deel_via_http_fails_closed_until_fresh_run_com
     let router = app(&pool, None).layer(Extension(deel_cfg));
     let cookie = sign_in(&pool, &router, &workspace, "priya", Role::Operator).await;
 
-    // Disconnect Deel through the real HTTP route -> removes Deel's hr_rosters row.
+    // Disconnect Deel through the real HTTP route -> advances Deel's connection_generation fence
+    // without deleting its hr_rosters row.
     let disconnect_res = router
         .clone()
         .oneshot(
@@ -1050,4 +1054,619 @@ async fn disconnect_and_reconnect_deel_via_http_fails_closed_until_fresh_run_com
         after_fresh_rec.providers(),
         vec![Provider::Bamboohr, Provider::Deel]
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn legal_hold_on_hr_roster_survives_deel_disconnect_and_reconnect_stays_fenced_until_fresh_run()
+{
+    let pool = pool().await;
+    let state = app_state(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+
+    let fake = FakeDeel::start().await;
+    let (_dir, file) = token_file();
+    let deel_cfg = Config::fixture(&workspace, fake.origin.clone(), file);
+    let deel = Some(Arc::clone(&deel_cfg));
+    started(&state, &deel, &operator, &workspace, "priya")
+        .await
+        .unwrap();
+    recorded_run(&pool, &workspace, 1).await;
+
+    let router = app(&pool, None).layer(Extension(deel_cfg));
+    let cookie = sign_in(&pool, &router, &workspace, "priya", Role::Operator).await;
+
+    // Place a legal hold on `people_records / hr_roster:deel`.
+    let (hold_status, hold_body) = post(
+        &router,
+        "/api/retention/legal-holds",
+        &cookie,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "hold-deel-hr-roster-1",
+            "evidenceClass": "people_records",
+            "recordId": "hr_roster:deel",
+            "title": "Litigation Hold 2026-DEEL",
+            "reason": "Preserve Deel people roster record across disconnect"
+        }),
+    )
+    .await;
+    assert_eq!(hold_status, StatusCode::CREATED, "{hold_body}");
+
+    let (before_status, before_rec_status) = get(
+        &router,
+        "/api/retention/records/people_records/hr_roster:deel/status",
+        &cookie,
+    )
+    .await;
+    assert_eq!(before_status, StatusCode::OK, "{before_rec_status}");
+    assert!(
+        before_rec_status["blockers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|b| b["kind"] == "legal_hold"),
+        "{before_rec_status}"
+    );
+
+    // Disconnect Deel -> held hr_roster:deel row stays readable (200 OK) with its legal hold intact,
+    // while hr_roster::latest returns Latest::None.
+    let (disc_status, disc_body) = post(
+        &router,
+        "/api/connectors/inventory/deel/disconnect",
+        &cookie,
+        json!({}),
+    )
+    .await;
+    assert_eq!(disc_status, StatusCode::OK, "{disc_body}");
+
+    let (after_disc_status, after_disc_rec) = get(
+        &router,
+        "/api/retention/records/people_records/hr_roster:deel/status",
+        &cookie,
+    )
+    .await;
+    assert_eq!(
+        after_disc_status,
+        StatusCode::OK,
+        "held hr_roster:deel must not be deleted on disconnect: {after_disc_rec}"
+    );
+    assert!(
+        after_disc_rec["blockers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|b| b["kind"] == "legal_hold"),
+        "{after_disc_rec}"
+    );
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        assert_eq!(
+            hr_roster::latest(&mut conn, &workspace).await.unwrap(),
+            Latest::None
+        );
+    }
+
+    // Reconnect Deel without a fresh run -> stays fenced out (Latest::None), never resurrecting
+    // the pre-disconnect row while the held row remains inspectable.
+    let (reconn_status, reconn_body) = post(
+        &router,
+        "/api/connectors/inventory/deel/reconnect",
+        &cookie,
+        json!({}),
+    )
+    .await;
+    assert_eq!(reconn_status, StatusCode::OK, "{reconn_body}");
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        assert_eq!(
+            hr_roster::latest(&mut conn, &workspace).await.unwrap(),
+            Latest::None
+        );
+    }
+    let (after_reconn_status, _) = get(
+        &router,
+        "/api/retention/records/people_records/hr_roster:deel/status",
+        &cookie,
+    )
+    .await;
+    assert_eq!(after_reconn_status, StatusCode::OK);
+
+    // Fresh post-reconnect Deel run restores active hr_roster::latest visibility.
+    started(&state, &deel, &operator, &workspace, "priya")
+        .await
+        .unwrap();
+    recorded_run(&pool, &workspace, 2).await;
+    let restored = {
+        let mut conn = pool.acquire().await.unwrap();
+        hr_roster::latest(&mut conn, &workspace).await.unwrap()
+    };
+    let rec = restored
+        .single()
+        .expect("fresh post-reconnect Deel run restores active roster");
+    assert_eq!(rec.provider, Provider::Deel);
+    assert!(rec.roster.complete);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn unconfigured_reconnected_hr_provider_without_fresh_run_is_visible_and_disconnectable() {
+    let pool = pool().await;
+    let state = app_state(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+
+    let bamboohr_roster = Roster {
+        as_of: Utc::now() - Duration::hours(1),
+        complete: true,
+        people: vec![Person {
+            id: "bhr-1".to_owned(),
+            status: Status::Active,
+            source_status: "Active".to_owned(),
+            start_date: Some(NaiveDate::from_ymd_opt(2025, 1, 10).unwrap()),
+            end_date: None,
+            work_email: Some("ana@northwind.example".to_owned()),
+            manager_id: None,
+            department: Some("Engineering".to_owned()),
+            title: Some("Engineer".to_owned()),
+            sources: Vec::new(),
+            country: None,
+            candidate_id: None,
+            screening: None,
+        }],
+        sources: Vec::new(),
+        conflicts: Vec::new(),
+    };
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        hr_roster::record(&mut conn, &workspace, Provider::Bamboohr, &bamboohr_roster)
+            .await
+            .unwrap();
+    }
+
+    let fake = FakeDeel::start().await;
+    let (_dir, file) = token_file();
+    let deel_cfg = Config::fixture(&workspace, fake.origin.clone(), file);
+    let deel = Some(Arc::clone(&deel_cfg));
+    started(&state, &deel, &operator, &workspace, "priya")
+        .await
+        .unwrap();
+    recorded_run(&pool, &workspace, 1).await;
+
+    // Disconnect and reconnect Deel while configured, without running a fresh Deel collection.
+    let router_with_deel = app(&pool, None).layer(Extension(deel_cfg));
+    let cookie = sign_in(&pool, &router_with_deel, &workspace, "priya", Role::Operator).await;
+    assert_eq!(
+        post(
+            &router_with_deel,
+            "/api/connectors/inventory/deel/disconnect",
+            &cookie,
+            json!({}),
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        post(
+            &router_with_deel,
+            "/api/connectors/inventory/deel/reconnect",
+            &cookie,
+            json!({}),
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+
+    // Confirm hr_roster::latest now fails closed naming Deel as incomplete.
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        let partial = hr_roster::latest(&mut conn, &workspace).await.unwrap();
+        let rec = partial.single().unwrap();
+        assert!(!rec.roster.complete);
+        assert_eq!(rec.incomplete_providers(), vec![Provider::Deel]);
+    }
+
+    // Mount a router WITHOUT Deel configured: GET /api/connectors/inventory must still list Deel,
+    // POST /disconnect must answer 200 (collection == not_configured), and hr_roster::latest must
+    // recover to complete BambooHR-only.
+    let router_without_deel = app(&pool, None);
+    let (inv_status, inv_body) =
+        get(&router_without_deel, "/api/connectors/inventory", &cookie).await;
+    assert_eq!(inv_status, StatusCode::OK, "{inv_body}");
+    let deel_row = inv_body["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["provider"] == "deel")
+        .expect("reconnected unconfigured Deel must stay visible on /connectors");
+    assert_eq!(deel_row["collection"], "connected");
+
+    let (disc_status, disc_body) = post(
+        &router_without_deel,
+        "/api/connectors/inventory/deel/disconnect",
+        &cookie,
+        json!({}),
+    )
+    .await;
+    assert_eq!(disc_status, StatusCode::OK, "{disc_body}");
+    assert_eq!(disc_body["connector"]["provider"], "deel");
+    assert_eq!(disc_body["connector"]["collection"], "not_configured");
+    assert!(disc_body["connector"]["disconnected"]["at"].is_string());
+
+    let (inv_after_status, inv_after_body) =
+        get(&router_without_deel, "/api/connectors/inventory", &cookie).await;
+    assert_eq!(inv_after_status, StatusCode::OK);
+    assert!(
+        !inv_after_body["connectors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["provider"] == "deel")
+    );
+
+    let recovered = {
+        let mut conn = pool.acquire().await.unwrap();
+        hr_roster::latest(&mut conn, &workspace).await.unwrap()
+    };
+    let rec = recovered
+        .single()
+        .expect("BambooHR-only roster after disconnecting unconfigured Deel");
+    assert_eq!(rec.provider, Provider::Bamboohr);
+    assert!(rec.roster.complete);
+    assert!(rec.roster.sources.is_empty());
+}
+
+const TX_WAIT_SQL: &str = "SELECT EXISTS (SELECT 1 FROM pg_locks h JOIN pg_locks w
+    ON w.locktype = h.locktype AND w.transactionid = h.transactionid
+    WHERE h.pid = $1 AND h.locktype = 'transactionid' AND h.granted AND NOT w.granted)";
+
+const HR_ROSTER_WAIT_SQL: &str = "SELECT EXISTS (SELECT 1 FROM pg_locks w,
+    LATERAL (SELECT hashtextextended(
+        jsonb_build_array('hr-roster'::text, $1::text, $2::text)::text, 0) AS k) l
+    WHERE w.locktype = 'advisory' AND NOT w.granted
+      AND w.database = (SELECT oid FROM pg_database WHERE datname = current_database())
+      AND w.classid = ((l.k >> 32) & 4294967295)::oid AND w.objid = (l.k & 4294967295)::oid)";
+
+async fn wait_for_tx_lock<T>(pool: &PgPool, task: &tokio::task::JoinHandle<T>, pid: i32) -> bool {
+    for _ in 0..200 {
+        let waited: bool = sqlx::query_scalar(TX_WAIT_SQL)
+            .bind(pid)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        if waited || task.is_finished() {
+            return waited;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("task neither waited on transaction lock nor finished");
+}
+
+async fn wait_for_hr_roster_lock<T>(
+    pool: &PgPool,
+    task: &tokio::task::JoinHandle<T>,
+    workspace: &str,
+) -> bool {
+    for _ in 0..200 {
+        let waited: bool = sqlx::query_scalar(HR_ROSTER_WAIT_SQL)
+            .bind(workspace)
+            .bind(Provider::Deel.as_str())
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        if waited || task.is_finished() {
+            return waited;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("task neither waited on hr-roster lock nor finished");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn deel_in_flight_run_serializes_first_disconnect_and_fences_disconnect_reconnect() {
+    let pool = pool().await;
+    let fake = FakeDeel::start().await;
+    let (_dir, file) = token_file();
+
+    // Race A1: first-ever disconnect vs in-flight run commit paused on lock_claim.
+    {
+        let workspace = access::random_token().unwrap();
+        let cfg = Config::fixture(&workspace, fake.origin.clone(), file.clone());
+        let router = app(&pool, None).layer(Extension(Arc::clone(&cfg)));
+        let cookie = sign_in(&pool, &router, &workspace, "priya", Role::Operator).await;
+
+        let claim = {
+            let mut tx = pool.begin().await.unwrap();
+            let claim = claim_now(&mut tx, &workspace).await.unwrap().unwrap();
+            tx.commit().await.unwrap();
+            claim
+        };
+        let mut hold = pool.begin().await.unwrap();
+        let hold_pid: i32 = sqlx::query_scalar(
+            "SELECT pg_backend_pid() FROM deel_check_schedules
+             WHERE workspace_id = $1 FOR UPDATE",
+        )
+        .bind(&workspace)
+        .fetch_one(&mut *hold)
+        .await
+        .unwrap();
+
+        let commit_task = {
+            let pool = pool.clone();
+            let cfg = Arc::clone(&cfg);
+            tokio::spawn(async move {
+                run(&pool, &cfg, &claim, deadline(), Trigger::Manual, Some("priya")).await
+            })
+        };
+        assert!(wait_for_tx_lock(&pool, &commit_task, hold_pid).await);
+        assert!(!commit_task.is_finished());
+
+        let disc = {
+            let router = router.clone();
+            let cookie = cookie.clone();
+            tokio::spawn(async move {
+                post(
+                    &router,
+                    "/api/connectors/inventory/deel/disconnect",
+                    &cookie,
+                    json!({}),
+                )
+                .await
+            })
+        };
+        let disc_waited = wait_for_hr_roster_lock(&pool, &disc, &workspace).await;
+        hold.rollback().await.unwrap();
+
+        let (disc_status, disc_body) = disc.await.unwrap();
+        assert_eq!(disc_status, StatusCode::OK, "{disc_body}");
+        assert!(commit_task.await.unwrap().is_ok());
+        assert!(disc_waited, "disconnect did not wait on hr-roster lock");
+
+        let mut conn = pool.acquire().await.unwrap();
+        assert_eq!(hr_roster::latest(&mut conn, &workspace).await.unwrap(), Latest::None);
+        assert_eq!(
+            post(&router, "/api/connectors/inventory/deel/reconnect", &cookie, json!({}))
+                .await
+                .0,
+            StatusCode::OK
+        );
+        assert_eq!(hr_roster::latest(&mut conn, &workspace).await.unwrap(), Latest::None);
+    }
+
+    // Race A2: uncommitted first-ever disconnect enters first vs concurrent run commit.
+    {
+        let workspace = access::random_token().unwrap();
+        let cfg = Config::fixture(&workspace, fake.origin.clone(), file.clone());
+        let router = app(&pool, None).layer(Extension(Arc::clone(&cfg)));
+        let _cookie = sign_in(&pool, &router, &workspace, "priya", Role::Operator).await;
+
+        let claim = {
+            let mut tx = pool.begin().await.unwrap();
+            let claim = claim_now(&mut tx, &workspace).await.unwrap().unwrap();
+            tx.commit().await.unwrap();
+            claim
+        };
+        let mut tx = pool.begin().await.unwrap();
+        hr_roster::lock(&mut tx, &workspace, Provider::Deel)
+            .await
+            .unwrap();
+        inventory_store::lock(
+            &mut tx,
+            &workspace,
+            Provider::Deel,
+            &[TARGET_ID.to_owned()],
+            "priya",
+        )
+        .await
+        .unwrap();
+        inventory_store::set_connected(&mut tx, &workspace, Provider::Deel, false, "priya")
+            .await
+            .unwrap();
+
+        let commit_task = {
+            let pool = pool.clone();
+            let cfg = Arc::clone(&cfg);
+            tokio::spawn(async move {
+                run(&pool, &cfg, &claim, deadline(), Trigger::Manual, Some("priya")).await
+            })
+        };
+        let run_waited = wait_for_hr_roster_lock(&pool, &commit_task, &workspace).await;
+        tx.commit().await.unwrap();
+
+        assert!(matches!(
+            commit_task.await.unwrap(),
+            Err(RunError::Disconnected)
+        ));
+        assert!(run_waited, "run commit did not wait on hr-roster lock");
+        assert_eq!(
+            count(&pool, "SELECT count(*) FROM deel_runs WHERE workspace_id = $1", &workspace)
+                .await,
+            0
+        );
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT count(*) FROM hr_rosters WHERE workspace_id = $1 AND provider = 'deel'",
+                &workspace,
+            )
+            .await,
+            0
+        );
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT count(*) FROM deel_check_schedules
+                 WHERE workspace_id = $1 AND lease_until IS NOT NULL",
+                &workspace,
+            )
+            .await,
+            0
+        );
+    }
+
+    // Race B: disconnect + reconnect while claimed invalidates both claim_now and claim_due,
+    // disconnected claim_due returns None without advancing next_due_at, and a post-reconnect run
+    // recovers cleanly.
+    {
+        let workspace = access::random_token().unwrap();
+        let cfg = Config::fixture(&workspace, fake.origin.clone(), file);
+        let router = app(&pool, None).layer(Extension(Arc::clone(&cfg)));
+        let cookie = sign_in(&pool, &router, &workspace, "priya", Role::Operator).await;
+
+        assert_eq!(
+            post(&router, "/api/connectors/inventory/deel/disconnect", &cookie, json!({}))
+                .await
+                .0,
+            StatusCode::OK
+        );
+        assert_eq!(
+            post(&router, "/api/connectors/inventory/deel/reconnect", &cookie, json!({}))
+                .await
+                .0,
+            StatusCode::OK
+        );
+
+        let claim_b1 = {
+            let mut tx = pool.begin().await.unwrap();
+            let claim = claim_now(&mut tx, &workspace).await.unwrap().unwrap();
+            tx.commit().await.unwrap();
+            claim
+        };
+        assert_eq!(
+            post(&router, "/api/connectors/inventory/deel/disconnect", &cookie, json!({}))
+                .await
+                .0,
+            StatusCode::OK
+        );
+        assert_eq!(
+            post(&router, "/api/connectors/inventory/deel/reconnect", &cookie, json!({}))
+                .await
+                .0,
+            StatusCode::OK
+        );
+        assert!(matches!(
+            run(&pool, &cfg, &claim_b1, deadline(), Trigger::Manual, Some("priya")).await,
+            Err(RunError::Disconnected)
+        ));
+        assert_eq!(
+            count(&pool, "SELECT count(*) FROM deel_runs WHERE workspace_id = $1", &workspace)
+                .await,
+            0
+        );
+        assert_eq!(
+            count(&pool, "SELECT count(*) FROM hr_rosters WHERE workspace_id = $1", &workspace)
+                .await,
+            0
+        );
+
+        assert_eq!(
+            post(
+                &router,
+                "/api/connectors/deel/schedule",
+                &cookie,
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": "priya",
+                    "intervalHours": 1,
+                    "enabled": true
+                }),
+            )
+            .await
+            .0,
+            StatusCode::OK
+        );
+        sqlx::query(
+            "UPDATE deel_check_schedules
+             SET next_due_at = now() - interval '1 minute'
+             WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let claim_b2 = claim_due(&pool, &workspace)
+            .await
+            .unwrap()
+            .expect("due schedule must claim");
+        assert_eq!(
+            post(&router, "/api/connectors/inventory/deel/disconnect", &cookie, json!({}))
+                .await
+                .0,
+            StatusCode::OK
+        );
+        assert_eq!(
+            post(&router, "/api/connectors/inventory/deel/reconnect", &cookie, json!({}))
+                .await
+                .0,
+            StatusCode::OK
+        );
+        assert!(matches!(
+            run(&pool, &cfg, &claim_b2, deadline(), Trigger::Scheduled, None).await,
+            Err(RunError::Disconnected)
+        ));
+        assert_eq!(
+            count(&pool, "SELECT count(*) FROM deel_runs WHERE workspace_id = $1", &workspace)
+                .await,
+            0
+        );
+
+        assert_eq!(
+            post(&router, "/api/connectors/inventory/deel/disconnect", &cookie, json!({}))
+                .await
+                .0,
+            StatusCode::OK
+        );
+        sqlx::query(
+            "UPDATE deel_check_schedules
+             SET next_due_at = now() - interval '1 minute'
+             WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let due_before: Option<chrono::DateTime<Utc>> = sqlx::query_scalar(
+            "SELECT next_due_at FROM deel_check_schedules WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
+        let due_after: Option<chrono::DateTime<Utc>> = sqlx::query_scalar(
+            "SELECT next_due_at FROM deel_check_schedules WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(due_after, due_before);
+
+        assert_eq!(
+            post(&router, "/api/connectors/inventory/deel/reconnect", &cookie, json!({}))
+                .await
+                .0,
+            StatusCode::OK
+        );
+        let fresh = claim_due(&pool, &workspace)
+            .await
+            .unwrap()
+            .expect("reconnected schedule must claim");
+        assert!(
+            run(&pool, &cfg, &fresh, deadline(), Trigger::Scheduled, None)
+                .await
+                .is_ok()
+        );
+        let mut conn = pool.acquire().await.unwrap();
+        let latest = hr_roster::latest(&mut conn, &workspace).await.unwrap();
+        assert_eq!(
+            latest.single().map(|rec| (rec.provider, rec.roster.complete)),
+            Some((Provider::Deel, true))
+        );
+    }
 }

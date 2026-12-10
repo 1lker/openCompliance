@@ -9,7 +9,10 @@
 //! connector reads it with [`latest`], so it never reads an HR system directly and any later HR
 //! connector serves it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::{LazyLock, RwLock},
+};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -61,6 +64,16 @@ pub struct PersonSource {
     pub start_date: Option<NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_date: Option<NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub department: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub country: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub candidate_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screening: Option<PersonScreening>,
 }
 
 impl PersonSource {
@@ -73,8 +86,60 @@ impl PersonSource {
             source_status: person.source_status.clone(),
             start_date: person.start_date,
             end_date: person.end_date,
+            department: person.department.clone(),
+            title: person.title.clone(),
+            country: person.country.clone(),
+            candidate_id: person.candidate_id.clone(),
+            screening: person.screening.clone(),
         }
     }
+}
+
+/// Non-identity person attribute on which contributing HR systems disagree in a composed
+/// multi-HR roster.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum FieldConflictKind {
+    Title,
+    Department,
+    Country,
+    CandidateId,
+    Screening,
+}
+
+impl FieldConflictKind {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Title => "title",
+            Self::Department => "department",
+            Self::Country => "country",
+            Self::CandidateId => "candidate_id",
+            Self::Screening => "screening",
+        }
+    }
+}
+
+/// One non-identity field on which multiple contributing HR providers disagree for a composed
+/// person.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PersonFieldConflict {
+    pub field: FieldConflictKind,
+    /// Contributing HR providers that disagree on `field`, in canonical `provider.as_str()` order.
+    pub providers: Vec<Provider>,
+}
+
+fn normalized_screening_key(
+    screening: &PersonScreening,
+) -> (String, Option<String>, Option<NaiveDate>) {
+    (
+        screening.status.trim().to_ascii_lowercase(),
+        screening
+            .outcome_category
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_ascii_lowercase),
+        screening.completed_on,
+    )
 }
 
 /// One contributing HR system in a multi-HR composed roster.
@@ -267,6 +332,66 @@ impl Person {
             self.id.clone()
         } else {
             format!("{}:{}", fallback.as_str(), self.id)
+        }
+    }
+
+    /// Reports whether multiple contributing HR providers on a composed multi-HR roster disagree
+    /// on `kind`.
+    ///
+    /// Returns `None` on single-source rosters (`self.sources.len() <= 1`) or when all
+    /// contributing sources that populate `kind` agree on its normalized value.
+    pub fn field_conflict(&self, kind: FieldConflictKind) -> Option<PersonFieldConflict> {
+        if self.sources.len() <= 1 {
+            return None;
+        }
+        let mut providers: BTreeMap<&'static str, Provider> = BTreeMap::new();
+        match kind {
+            FieldConflictKind::Title
+            | FieldConflictKind::Department
+            | FieldConflictKind::Country
+            | FieldConflictKind::CandidateId => {
+                let mut distinct: BTreeSet<String> = BTreeSet::new();
+                for source in &self.sources {
+                    if self.status == Status::Active && source.status != Status::Active {
+                        continue;
+                    }
+                    let raw = match kind {
+                        FieldConflictKind::Title => source.title.as_deref(),
+                        FieldConflictKind::Department => source.department.as_deref(),
+                        FieldConflictKind::Country => source.country.as_deref(),
+                        FieldConflictKind::CandidateId => source.candidate_id.as_deref(),
+                        FieldConflictKind::Screening => unreachable!(),
+                    };
+                    let Some(trimmed) = raw.map(str::trim).filter(|value| !value.is_empty()) else {
+                        continue;
+                    };
+                    let normalized = if kind == FieldConflictKind::CandidateId {
+                        trimmed.to_owned()
+                    } else {
+                        trimmed.to_ascii_lowercase()
+                    };
+                    distinct.insert(normalized);
+                    providers.insert(source.provider.as_str(), source.provider);
+                }
+                (distinct.len() > 1).then(|| PersonFieldConflict {
+                    field: kind,
+                    providers: providers.into_values().collect(),
+                })
+            }
+            FieldConflictKind::Screening => {
+                let mut distinct = BTreeSet::new();
+                for source in &self.sources {
+                    let Some(screening) = source.screening.as_ref() else {
+                        continue;
+                    };
+                    distinct.insert(normalized_screening_key(screening));
+                    providers.insert(source.provider.as_str(), source.provider);
+                }
+                (distinct.len() > 1).then(|| PersonFieldConflict {
+                    field: kind,
+                    providers: providers.into_values().collect(),
+                })
+            }
         }
     }
 }
@@ -625,14 +750,47 @@ fn backfill_opt(
         })
 }
 
-fn backfill_screening(
+fn merge_text_attr(
+    entries: &[&SourceEntry],
+    get: impl Fn(&Person) -> Option<&String>,
+    case_insensitive: bool,
+) -> Option<String> {
+    let mut distinct: BTreeSet<String> = BTreeSet::new();
+    let mut freshest: Option<String> = None;
+    for (_, _, person) in entries {
+        if let Some(raw) = get(person) {
+            let trimmed = raw.trim();
+            if !trimmed.is_empty() {
+                let normalized = if case_insensitive {
+                    trimmed.to_ascii_lowercase()
+                } else {
+                    trimmed.to_owned()
+                };
+                distinct.insert(normalized);
+                if freshest.is_none() {
+                    freshest = Some(raw.clone());
+                }
+            }
+        }
+    }
+    if distinct.len() > 1 { None } else { freshest }
+}
+
+fn merge_screening(
     primary: &[&SourceEntry],
     fallback: &[&SourceEntry],
 ) -> Option<PersonScreening> {
-    primary
-        .iter()
-        .chain(fallback.iter())
-        .find_map(|(_, _, person)| person.screening.clone())
+    let mut distinct = BTreeSet::new();
+    let mut freshest: Option<PersonScreening> = None;
+    for (_, _, person) in primary.iter().chain(fallback.iter()) {
+        if let Some(screening) = &person.screening {
+            distinct.insert(normalized_screening_key(screening));
+            if freshest.is_none() {
+                freshest = Some(screening.clone());
+            }
+        }
+    }
+    if distinct.len() > 1 { None } else { freshest }
 }
 
 fn sort_freshest_first(entries: &mut [&SourceEntry]) {
@@ -644,13 +802,45 @@ fn sort_freshest_first(entries: &mut [&SourceEntry]) {
 /// - 0 rows -> [`Latest::None`].
 /// - 1 row -> single-source [`Latest::One`] preserving un-namespaced person IDs and empty
 ///   `sources`/`conflicts` for byte-identical single-source serialization parity.
+/// - Duplicate providers -> collapsed into one incomplete entry (`min(as_of)`, `complete = false`,
+///   `people = []`) so duplicate `SourceSummary` entries are never emitted.
 /// - 2+ rows -> sorted by `provider.as_str() ASC`, oldest `as_of` governs freshness, fails closed
 ///   (`complete = false`, `people = []`) if any active HR source is incomplete, merges overlapping
-///   people by normalized `work_email` (active overrides leaver; agreeing dates merge with
-///   freshest-source precedence and backfill; disagreements and unmapped statuses are omitted from
-///   `people` and reported in `conflicts`).
-pub fn compose(mut rows: Vec<(Provider, bool, Roster)>) -> Latest {
-    rows.sort_by(|a, b| a.0.as_str().cmp(b.0.as_str()));
+///   people by normalized `work_email` (active overrides leaver; agreeing dates and attributes
+///   backfill with freshest-source precedence; disagreeing attributes clear to `None` while
+///   preserving per-source values in `sources` for [`Person::field_conflict`]; identity/status/date
+///   disagreements and unmapped statuses are omitted from `people` and reported in `conflicts`).
+pub fn compose(rows: Vec<(Provider, bool, Roster)>) -> Latest {
+    let mut by_provider: BTreeMap<&'static str, Vec<(Provider, bool, Roster)>> = BTreeMap::new();
+    for row in rows {
+        by_provider.entry(row.0.as_str()).or_default().push(row);
+    }
+    let mut rows: Vec<(Provider, bool, Roster)> = by_provider
+        .into_values()
+        .map(|mut group| {
+            if group.len() == 1 {
+                group.pop().unwrap()
+            } else {
+                let provider = group[0].0;
+                let min_as_of = group
+                    .iter()
+                    .map(|(_, _, roster)| roster.as_of)
+                    .min()
+                    .unwrap();
+                (
+                    provider,
+                    false,
+                    Roster {
+                        as_of: min_as_of,
+                        complete: false,
+                        people: Vec::new(),
+                        sources: Vec::new(),
+                        conflicts: Vec::new(),
+                    },
+                )
+            }
+        })
+        .collect();
     if rows.is_empty() {
         return Latest::None;
     }
@@ -818,12 +1008,12 @@ pub fn compose(mut rows: Vec<(Provider, bool, Roster)>) -> Latest {
                 end_date: None,
                 work_email: primary_person.work_email.clone(),
                 manager_id: backfill_opt(&active_entries, |p| p.manager_id.as_ref()),
-                department: backfill_opt(&active_entries, |p| p.department.as_ref()),
-                title: backfill_opt(&active_entries, |p| p.title.as_ref()),
+                department: merge_text_attr(&active_entries, |p| p.department.as_ref(), true),
+                title: merge_text_attr(&active_entries, |p| p.title.as_ref(), true),
                 sources: all_sources,
-                country: backfill_opt(&active_entries, |p| p.country.as_ref()),
-                candidate_id: backfill_opt(&active_entries, |p| p.candidate_id.as_ref()),
-                screening: backfill_screening(&active_entries, &leaver_entries),
+                country: merge_text_attr(&active_entries, |p| p.country.as_ref(), true),
+                candidate_id: merge_text_attr(&active_entries, |p| p.candidate_id.as_ref(), false),
+                screening: merge_screening(&active_entries, &leaver_entries),
             });
             continue;
         }
@@ -841,6 +1031,16 @@ pub fn compose(mut rows: Vec<(Provider, bool, Roster)>) -> Latest {
                 });
                 continue;
             }
+            let distinct_ends: BTreeSet<NaiveDate> =
+                entries.iter().filter_map(|(_, _, p)| p.end_date).collect();
+            if distinct_ends.len() > 1 {
+                conflicts.push(PersonConflict {
+                    work_email,
+                    kind: ConflictKind::ConflictingEndDate,
+                    records: all_sources,
+                });
+                continue;
+            }
             let mut refs: Vec<&SourceEntry> = entries.iter().collect();
             sort_freshest_first(&mut refs);
             let (primary_provider, _, primary_person) = refs[0];
@@ -849,15 +1049,15 @@ pub fn compose(mut rows: Vec<(Provider, bool, Roster)>) -> Latest {
                 status: Status::NotStarted,
                 source_status: primary_person.source_status.clone(),
                 start_date: distinct_starts.into_iter().next(),
-                end_date: refs.iter().find_map(|(_, _, p)| p.end_date),
+                end_date: distinct_ends.into_iter().next(),
                 work_email: primary_person.work_email.clone(),
                 manager_id: backfill_opt(&refs, |p| p.manager_id.as_ref()),
-                department: backfill_opt(&refs, |p| p.department.as_ref()),
-                title: backfill_opt(&refs, |p| p.title.as_ref()),
+                department: merge_text_attr(&refs, |p| p.department.as_ref(), true),
+                title: merge_text_attr(&refs, |p| p.title.as_ref(), true),
                 sources: all_sources,
-                country: backfill_opt(&refs, |p| p.country.as_ref()),
-                candidate_id: backfill_opt(&refs, |p| p.candidate_id.as_ref()),
-                screening: backfill_screening(&refs, &[]),
+                country: merge_text_attr(&refs, |p| p.country.as_ref(), true),
+                candidate_id: merge_text_attr(&refs, |p| p.candidate_id.as_ref(), false),
+                screening: merge_screening(&refs, &[]),
             });
             continue;
         }
@@ -895,12 +1095,12 @@ pub fn compose(mut rows: Vec<(Provider, bool, Roster)>) -> Latest {
             end_date: first_end,
             work_email: primary_person.work_email.clone(),
             manager_id: backfill_opt(&refs, |p| p.manager_id.as_ref()),
-            department: backfill_opt(&refs, |p| p.department.as_ref()),
-            title: backfill_opt(&refs, |p| p.title.as_ref()),
+            department: merge_text_attr(&refs, |p| p.department.as_ref(), true),
+            title: merge_text_attr(&refs, |p| p.title.as_ref(), true),
             sources: all_sources,
-            country: backfill_opt(&refs, |p| p.country.as_ref()),
-            candidate_id: backfill_opt(&refs, |p| p.candidate_id.as_ref()),
-            screening: backfill_screening(&refs, &[]),
+            country: merge_text_attr(&refs, |p| p.country.as_ref(), true),
+            candidate_id: merge_text_attr(&refs, |p| p.candidate_id.as_ref(), false),
+            screening: merge_screening(&refs, &[]),
         });
     }
 
@@ -927,9 +1127,119 @@ pub fn is_provider(provider: Provider) -> bool {
     )
 }
 
+static CONFIGURED_PROVIDERS: LazyLock<RwLock<BTreeMap<String, BTreeMap<&'static str, Provider>>>> =
+    LazyLock::new(|| RwLock::new(BTreeMap::new()));
+
+/// Registers the deployment's configured HR providers at server startup so [`latest`] fails closed
+/// when a configured HR source has not yet recorded its first roster or `connector_inventory` row.
+///
+/// Startup-only: tests must use [`scope_configured_for_workspace`] so parallel tests never collide.
+pub fn set_configured_providers(entries: impl IntoIterator<Item = (String, Provider)>) {
+    let mut next: BTreeMap<String, BTreeMap<&'static str, Provider>> = BTreeMap::new();
+    for (workspace, provider) in entries {
+        if is_provider(provider) {
+            next.entry(workspace)
+                .or_default()
+                .insert(provider.as_str(), provider);
+        }
+    }
+    let mut guard = CONFIGURED_PROVIDERS
+        .write()
+        .unwrap_or_else(|err| err.into_inner());
+    *guard = next;
+}
+
+/// Configured HR providers registered for `workspace`, in canonical `provider.as_str()` order.
+pub fn configured_providers_for(workspace: &str) -> Vec<Provider> {
+    let guard = CONFIGURED_PROVIDERS
+        .read()
+        .unwrap_or_else(|err| err.into_inner());
+    guard
+        .get(workspace)
+        .map(|providers| providers.values().copied().collect())
+        .unwrap_or_default()
+}
+
+/// Scoped test registration of configured HR providers for one workspace; removes only that
+/// workspace on [`Drop`] so parallel tests do not collide.
+#[must_use = "the registration is removed when this guard is dropped"]
+pub struct ConfiguredWorkspaceGuard {
+    workspace: String,
+}
+
+impl Drop for ConfiguredWorkspaceGuard {
+    fn drop(&mut self) {
+        let mut guard = CONFIGURED_PROVIDERS
+            .write()
+            .unwrap_or_else(|err| err.into_inner());
+        guard.remove(&self.workspace);
+    }
+}
+
+/// Registers `providers` as configured HR providers for `workspace` until the returned guard is
+/// dropped (filtering to [`is_provider`]).
+pub fn scope_configured_for_workspace(
+    workspace: impl Into<String>,
+    providers: impl IntoIterator<Item = Provider>,
+) -> ConfiguredWorkspaceGuard {
+    let workspace = workspace.into();
+    let mut set: BTreeMap<&'static str, Provider> = BTreeMap::new();
+    for provider in providers {
+        if is_provider(provider) {
+            set.insert(provider.as_str(), provider);
+        }
+    }
+    let mut guard = CONFIGURED_PROVIDERS
+        .write()
+        .unwrap_or_else(|err| err.into_inner());
+    if set.is_empty() {
+        guard.remove(&workspace);
+    } else {
+        guard.insert(workspace.clone(), set);
+    }
+    ConfiguredWorkspaceGuard { workspace }
+}
+
+/// Acquires a transaction-scoped exclusive advisory lock for `(workspace, provider)` so
+/// disconnect and run persistence serialize even before any `connector_inventory` row exists.
+pub async fn lock(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended(
+             jsonb_build_array('hr-roster'::text, $1::text, $2::text)::text, 0
+         ))",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// Acquires [`lock`] for `(workspace, provider)` first, then checks that `provider` is still
+/// connected and unchanged since `fence` (holding any `connector_inventory` row `FOR SHARE`).
+///
+/// Every HR connector run's commit transaction calls this before `lock_claim` so first-ever
+/// disconnect and run commit serialize, disconnect plus reconnect invalidates pre-disconnect runs,
+/// and all transactions obey the canonical global lock order.
+pub async fn lock_connected_since(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    fence: Option<DateTime<Utc>>,
+) -> Result<bool, sqlx::Error> {
+    lock(&mut *connection, workspace, provider).await?;
+    crate::connector_inventory::connected_since(connection, workspace, provider, fence).await
+}
+
 /// Records `roster` as the latest one `provider` read for `workspace`, in the caller's
-/// transaction. It replaces an earlier one, also when it was read in part, since the HR system's
-/// people are then not known; it never replaces a roster read later.
+/// transaction, stamping the active `connector_inventory.connection_generation` (default `0`).
+/// It replaces an earlier one (including across a disconnect/reconnect generation advance), also
+/// when it was read in part, since the HR system's people are then not known; within the same
+/// connection generation it never replaces a roster read later.
 pub async fn record(
     connection: &mut PgConnection,
     workspace: &str,
@@ -937,11 +1247,25 @@ pub async fn record(
     roster: &Roster,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO hr_rosters (workspace_id, provider, as_of, complete, roster)
-         VALUES ($1, $2, $3, $4, $5)
+        "INSERT INTO hr_rosters
+             (workspace_id, provider, as_of, complete, roster, connection_generation)
+         VALUES (
+             $1, $2, $3, $4, $5,
+             COALESCE(
+                 (SELECT connection_generation
+                  FROM connector_inventory
+                  WHERE workspace_id = $1 AND provider = $2),
+                 0::bigint
+             )
+         )
          ON CONFLICT (workspace_id, provider) DO UPDATE
-         SET as_of = EXCLUDED.as_of, complete = EXCLUDED.complete, roster = EXCLUDED.roster
-         WHERE hr_rosters.as_of <= EXCLUDED.as_of",
+         SET as_of = EXCLUDED.as_of,
+             complete = EXCLUDED.complete,
+             roster = EXCLUDED.roster,
+             connection_generation = EXCLUDED.connection_generation
+         WHERE hr_rosters.connection_generation < EXCLUDED.connection_generation
+            OR (hr_rosters.connection_generation = EXCLUDED.connection_generation
+                AND hr_rosters.as_of <= EXCLUDED.as_of)",
     )
     .bind(workspace)
     .bind(provider.as_str())
@@ -953,90 +1277,97 @@ pub async fn record(
     Ok(())
 }
 
-/// Removes `provider`'s HR roster row for `workspace` in the caller's transaction so a
-/// disconnected HR connector stops contributing to people checks and cannot resurrect a stale
-/// pre-disconnect roster on reconnect before a fresh run completes.
-pub async fn remove(
+/// Reads the active HR people roster state for `workspace` in one MVCC snapshot query, accounting
+/// for `configured` HR providers that have not yet recorded their first roster or
+/// `connector_inventory` row.
+pub async fn latest_with_configured(
     connection: &mut PgConnection,
     workspace: &str,
-    provider: Provider,
-) -> Result<(), sqlx::Error> {
-    sqlx::query("DELETE FROM hr_rosters WHERE workspace_id = $1 AND provider = $2")
-        .bind(workspace)
-        .bind(provider.as_str())
-        .execute(connection)
-        .await?;
-    Ok(())
-}
-
-/// The active HR people roster state for `workspace`, skipping any HR provider disconnected in
-/// `connector_inventory`. Returns [`Latest::None`] before any active HR connector has recorded a
-/// roster, and [`Latest::One`] containing either the single active HR source's roster or a
-/// composed multi-HR roster (failing closed whenever any active connected HR provider has an
-/// incomplete roster or has not yet recorded its first roster).
-pub async fn latest(connection: &mut PgConnection, workspace: &str) -> Result<Latest, sqlx::Error> {
-    let rows = sqlx::query_as::<_, (String, bool, Json<Roster>)>(
-        "SELECT provider, complete, roster
-         FROM hr_rosters
-         WHERE workspace_id = $1
-           AND NOT EXISTS (
-               SELECT 1
-               FROM connector_inventory ci
-               WHERE ci.workspace_id = hr_rosters.workspace_id
-                 AND ci.provider = hr_rosters.provider
-                 AND ci.disconnected_at IS NOT NULL
-           )
+    configured: &[Provider],
+) -> Result<Latest, sqlx::Error> {
+    let configured_slugs: Vec<String> = configured
+        .iter()
+        .copied()
+        .filter(|provider| is_provider(*provider))
+        .map(|provider| provider.as_str().to_owned())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let rows = sqlx::query_as::<_, (String, DateTime<Utc>, bool, Option<Json<Roster>>)>(
+        "WITH eligible_rosters AS (
+             SELECT r.provider, r.as_of, r.complete, r.roster
+             FROM hr_rosters r
+             LEFT JOIN connector_inventory ci
+               ON ci.workspace_id = r.workspace_id
+              AND ci.provider = r.provider
+             WHERE r.workspace_id = $1
+               AND r.provider IN ('rippling', 'bamboohr', 'deel')
+               AND ci.disconnected_at IS NULL
+               AND r.connection_generation = COALESCE(ci.connection_generation, 0)
+         ),
+         active_uncollected AS (
+             SELECT ci.provider, ci.updated_at AS as_of
+             FROM connector_inventory ci
+             WHERE ci.workspace_id = $1
+               AND ci.provider IN ('rippling', 'bamboohr', 'deel')
+               AND ci.disconnected_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM eligible_rosters er WHERE er.provider = ci.provider)
+             UNION
+             SELECT cfg.provider, statement_timestamp() AS as_of
+             FROM unnest($2::text[]) AS cfg(provider)
+             WHERE cfg.provider IN ('rippling', 'bamboohr', 'deel')
+               AND NOT EXISTS (SELECT 1 FROM eligible_rosters er WHERE er.provider = cfg.provider)
+               AND NOT EXISTS (
+                   SELECT 1 FROM connector_inventory ci
+                   WHERE ci.workspace_id = $1 AND ci.provider = cfg.provider
+               )
+         )
+         SELECT er.provider, er.as_of, er.complete, er.roster
+         FROM eligible_rosters er
+         UNION ALL
+         SELECT au.provider, au.as_of, false AS complete, NULL::jsonb AS roster
+         FROM active_uncollected au
+         WHERE EXISTS (SELECT 1 FROM eligible_rosters)
          ORDER BY provider ASC",
     )
     .bind(workspace)
-    .fetch_all(&mut *connection)
+    .bind(&configured_slugs)
+    .fetch_all(connection)
     .await?;
 
     if rows.is_empty() {
         return Ok(Latest::None);
     }
 
-    let missing_connected = sqlx::query_as::<_, (String, DateTime<Utc>)>(
-        "SELECT ci.provider, ci.updated_at
-         FROM connector_inventory ci
-         WHERE ci.workspace_id = $1
-           AND ci.provider IN ('rippling', 'bamboohr', 'deel')
-           AND ci.disconnected_at IS NULL
-           AND NOT EXISTS (
-               SELECT 1
-               FROM hr_rosters r
-               WHERE r.workspace_id = ci.workspace_id
-                 AND r.provider = ci.provider
-           )
-         ORDER BY ci.provider ASC",
-    )
-    .bind(workspace)
-    .fetch_all(connection)
-    .await?;
-
-    let mut parsed = Vec::with_capacity(rows.len() + missing_connected.len());
-    for (provider, col_complete, Json(roster)) in rows {
+    let mut parsed = Vec::with_capacity(rows.len());
+    for (provider, as_of, col_complete, roster) in rows {
         let provider = Provider::parse(&provider)
             .ok_or_else(|| sqlx::Error::Decode("unknown HR roster provider".into()))?;
-        parsed.push((provider, col_complete, roster));
-    }
-    for (provider, updated_at) in missing_connected {
-        let provider = Provider::parse(&provider)
-            .ok_or_else(|| sqlx::Error::Decode("unknown HR roster provider".into()))?;
-        parsed.push((
-            provider,
-            false,
-            Roster {
-                as_of: updated_at,
+        let roster = match roster {
+            Some(Json(roster)) => roster,
+            None => Roster {
+                as_of,
                 complete: false,
                 people: Vec::new(),
                 sources: Vec::new(),
                 conflicts: Vec::new(),
             },
-        ));
+        };
+        parsed.push((provider, col_complete, roster));
     }
 
     Ok(compose(parsed))
+}
+
+/// The active HR people roster state for `workspace`, skipping any HR provider disconnected or
+/// fenced by an older `connection_generation` in `connector_inventory`. Returns [`Latest::None`]
+/// before any active HR connector has recorded a current-generation roster, and [`Latest::One`]
+/// containing either the single active HR source's roster or a composed multi-HR roster (failing
+/// closed whenever any active connected or configured HR provider has an incomplete roster or has
+/// not yet recorded its first roster).
+pub async fn latest(connection: &mut PgConnection, workspace: &str) -> Result<Latest, sqlx::Error> {
+    let configured = configured_providers_for(workspace);
+    latest_with_configured(connection, workspace, &configured).await
 }
 
 #[cfg(test)]
@@ -1892,5 +2223,420 @@ mod tests {
             detail.contains("Deel (as of 6 Dec 2026, 08:00 UTC)"),
             "{detail}"
         );
+    }
+
+    #[test]
+    fn compose_collapses_duplicate_providers_and_fails_closed_without_duplicate_summaries() {
+        let t1 = at("2026-12-06T08:00:00Z");
+        let t2 = at("2026-12-06T10:00:00Z");
+        let t3 = at("2026-12-06T12:00:00Z");
+
+        let make_roster = |as_of, id, email| Roster {
+            as_of,
+            complete: true,
+            people: vec![person(id, Some("2025-01-01"), None, Some(email))],
+            sources: Vec::new(),
+            conflicts: Vec::new(),
+        };
+
+        // Duplicate Deel alone fails closed with a single provider (never "Deel and Deel" / "deel,deel").
+        let dup_only = compose(vec![
+            (
+                Provider::Deel,
+                true,
+                make_roster(t2, "d-1", "a@northwind.example"),
+            ),
+            (
+                Provider::Deel,
+                true,
+                make_roster(t1, "d-2", "b@northwind.example"),
+            ),
+        ]);
+        let dup_rec = dup_only.single().unwrap();
+        assert!(!dup_rec.roster.complete);
+        assert!(dup_rec.roster.people.is_empty());
+        assert_eq!(dup_rec.roster.as_of, t1);
+        assert_eq!(dup_rec.providers(), vec![Provider::Deel]);
+        assert_eq!(dup_rec.source_label(), "Deel");
+        assert_eq!(dup_rec.source_slugs(), "deel");
+        assert_eq!(dup_rec.incomplete_providers(), vec![Provider::Deel]);
+
+        // Duplicate Deel alongside BambooHR emits one SourceSummary for Deel and fails closed.
+        let dup_with_bhr = compose(vec![
+            (
+                Provider::Bamboohr,
+                true,
+                make_roster(t3, "b-1", "a@northwind.example"),
+            ),
+            (
+                Provider::Deel,
+                true,
+                make_roster(t2, "d-1", "a@northwind.example"),
+            ),
+            (
+                Provider::Deel,
+                true,
+                make_roster(t1, "d-2", "b@northwind.example"),
+            ),
+        ]);
+        let rec = dup_with_bhr.single().unwrap();
+        assert!(!rec.roster.complete);
+        assert!(rec.roster.people.is_empty());
+        assert_eq!(rec.roster.as_of, t1);
+        assert_eq!(rec.roster.sources.len(), 2);
+        assert_eq!(rec.providers(), vec![Provider::Bamboohr, Provider::Deel]);
+        assert_eq!(rec.source_label(), "BambooHR and Deel");
+        assert_eq!(rec.source_slugs(), "bamboohr,deel");
+        assert_eq!(rec.incomplete_providers(), vec![Provider::Deel]);
+        let deel_summary = rec
+            .roster
+            .sources
+            .iter()
+            .find(|s| s.provider == Provider::Deel)
+            .unwrap();
+        assert!(!deel_summary.complete);
+        assert_eq!(deel_summary.as_of, t1);
+        assert_eq!(deel_summary.people_count, 0);
+    }
+
+    #[test]
+    fn compose_clears_disagreeing_attributes_and_field_conflict_reports_them_order_independently() {
+        let older = at("2026-12-05T08:00:00Z");
+        let newer = at("2026-12-06T12:00:00Z");
+
+        // Run in both sync orders (BambooHR fresher vs Deel fresher) to verify sync-order independence.
+        for (bhr_time, deel_time) in [(newer, older), (older, newer)] {
+            let mut bhr_dual = person_with_status(
+                "b-1",
+                Status::Active,
+                "Active",
+                Some("2026-01-10"),
+                None,
+                Some("disagree@northwind.example"),
+            );
+            bhr_dual.title = Some("Contractor".to_owned());
+            bhr_dual.department = Some("Sales".to_owned());
+            bhr_dual.country = Some("US".to_owned());
+            bhr_dual.candidate_id = Some("cand-bhr".to_owned());
+            bhr_dual.screening = Some(PersonScreening {
+                record_id: Some("scr-bhr".to_owned()),
+                status: "completed".to_owned(),
+                outcome_category: Some("clear".to_owned()),
+                completed_on: Some(day("2026-01-05")),
+            });
+
+            let mut deel_dual = person_with_status(
+                "d-1",
+                Status::Active,
+                "ACTIVE",
+                Some("2026-01-10"),
+                None,
+                Some("disagree@northwind.example"),
+            );
+            deel_dual.title = Some("Staff Engineer".to_owned());
+            deel_dual.department = Some("Engineering".to_owned());
+            deel_dual.country = Some("DE".to_owned());
+            deel_dual.candidate_id = Some("cand-deel".to_owned());
+            deel_dual.screening = Some(PersonScreening {
+                record_id: Some("scr-deel".to_owned()),
+                status: "completed".to_owned(),
+                outcome_category: Some("adverse".to_owned()),
+                completed_on: Some(day("2026-01-05")),
+            });
+
+            // Agreeing dual-active person (case/whitespace differences normalize cleanly).
+            let mut bhr_agree = person_with_status(
+                "b-2",
+                Status::Active,
+                "Active",
+                Some("2026-01-10"),
+                None,
+                Some("agree@northwind.example"),
+            );
+            bhr_agree.title = Some("Staff Engineer".to_owned());
+            bhr_agree.department = Some("Engineering".to_owned());
+            bhr_agree.country = Some("gb".to_owned());
+            bhr_agree.candidate_id = Some("cand-42".to_owned());
+            bhr_agree.screening = Some(PersonScreening {
+                record_id: Some("scr-a".to_owned()),
+                status: "COMPLETED".to_owned(),
+                outcome_category: Some("Clear".to_owned()),
+                completed_on: Some(day("2026-01-02")),
+            });
+
+            let mut deel_agree = person_with_status(
+                "d-2",
+                Status::Active,
+                "ACTIVE",
+                Some("2026-01-10"),
+                None,
+                Some("agree@northwind.example"),
+            );
+            deel_agree.title = Some(" staff engineer ".to_owned());
+            deel_agree.department = Some("ENGINEERING".to_owned());
+            deel_agree.country = Some("GB".to_owned());
+            deel_agree.candidate_id = Some(" cand-42 ".to_owned());
+            deel_agree.screening = Some(PersonScreening {
+                record_id: Some("scr-b".to_owned()),
+                status: " completed ".to_owned(),
+                outcome_category: Some(" clear ".to_owned()),
+                completed_on: Some(day("2026-01-02")),
+            });
+
+            // Contractor converted to FTE: Active in BambooHR (clear screening) vs Leaver in Deel
+            // (rejected screening & old department). Active department wins, screening conflicts!
+            let mut bhr_conv = person_with_status(
+                "b-3",
+                Status::Active,
+                "Active",
+                Some("2026-02-01"),
+                None,
+                Some("conv@northwind.example"),
+            );
+            bhr_conv.department = Some("Engineering".to_owned());
+            bhr_conv.screening = Some(PersonScreening {
+                record_id: Some("scr-c1".to_owned()),
+                status: "completed".to_owned(),
+                outcome_category: Some("clear".to_owned()),
+                completed_on: Some(day("2026-01-20")),
+            });
+
+            let mut deel_conv = person_with_status(
+                "d-3",
+                Status::Leaver,
+                "TERMINATED",
+                Some("2024-01-01"),
+                Some("2025-12-31"),
+                Some("conv@northwind.example"),
+            );
+            deel_conv.department = Some("Contractors".to_owned());
+            deel_conv.screening = Some(PersonScreening {
+                record_id: Some("scr-c2".to_owned()),
+                status: "completed".to_owned(),
+                outcome_category: Some("rejected".to_owned()),
+                completed_on: Some(day("2023-12-20")),
+            });
+
+            let composed = compose(vec![
+                (
+                    Provider::Bamboohr,
+                    true,
+                    Roster {
+                        as_of: bhr_time,
+                        complete: true,
+                        people: vec![bhr_dual, bhr_agree, bhr_conv],
+                        sources: Vec::new(),
+                        conflicts: Vec::new(),
+                    },
+                ),
+                (
+                    Provider::Deel,
+                    true,
+                    Roster {
+                        as_of: deel_time,
+                        complete: true,
+                        people: vec![deel_dual, deel_agree, deel_conv],
+                        sources: Vec::new(),
+                        conflicts: Vec::new(),
+                    },
+                ),
+            ]);
+            let recorded = composed.single().unwrap();
+
+            let disagree = recorded
+                .roster
+                .find(MatchKey::WorkEmail, "disagree@northwind.example")
+                .unwrap();
+            assert_eq!(disagree.title, None);
+            assert_eq!(disagree.department, None);
+            assert_eq!(disagree.country, None);
+            assert_eq!(disagree.candidate_id, None);
+            assert_eq!(disagree.screening, None);
+            for kind in [
+                FieldConflictKind::Title,
+                FieldConflictKind::Department,
+                FieldConflictKind::Country,
+                FieldConflictKind::CandidateId,
+                FieldConflictKind::Screening,
+            ] {
+                assert_eq!(
+                    disagree.field_conflict(kind),
+                    Some(PersonFieldConflict {
+                        field: kind,
+                        providers: vec![Provider::Bamboohr, Provider::Deel],
+                    }),
+                    "expected conflict on {kind:?}"
+                );
+            }
+
+            let agree = recorded
+                .roster
+                .find(MatchKey::WorkEmail, "agree@northwind.example")
+                .unwrap();
+            assert!(agree.title.is_some());
+            assert!(agree.department.is_some());
+            assert!(agree.country.is_some());
+            assert!(agree.candidate_id.is_some());
+            assert!(agree.screening.is_some());
+            for kind in [
+                FieldConflictKind::Title,
+                FieldConflictKind::Department,
+                FieldConflictKind::Country,
+                FieldConflictKind::CandidateId,
+                FieldConflictKind::Screening,
+            ] {
+                assert_eq!(agree.field_conflict(kind), None);
+            }
+
+            let conv = recorded
+                .roster
+                .find(MatchKey::WorkEmail, "conv@northwind.example")
+                .unwrap();
+            assert_eq!(conv.department.as_deref(), Some("Engineering"));
+            assert_eq!(conv.field_conflict(FieldConflictKind::Department), None);
+            assert_eq!(conv.screening, None);
+            assert_eq!(
+                conv.field_conflict(FieldConflictKind::Screening),
+                Some(PersonFieldConflict {
+                    field: FieldConflictKind::Screening,
+                    providers: vec![Provider::Bamboohr, Provider::Deel],
+                })
+            );
+        }
+
+        // Legacy PersonSource JSON without the 5 new optional fields deserializes cleanly.
+        let legacy: PersonSource = serde_json::from_value(serde_json::json!({
+            "provider": "deel",
+            "personId": "d-legacy",
+            "status": "active",
+            "sourceStatus": "ACTIVE",
+            "startDate": "2026-01-01"
+        }))
+        .unwrap();
+        assert_eq!(legacy.department, None);
+        assert_eq!(legacy.title, None);
+        assert_eq!(legacy.country, None);
+        assert_eq!(legacy.candidate_id, None);
+        assert_eq!(legacy.screening, None);
+    }
+
+    #[test]
+    fn compose_reports_conflicting_end_date_for_not_started_entries_and_backfills_when_one_is_none()
+    {
+        let t1 = at("2026-12-06T09:00:00Z");
+        let t2 = at("2026-12-06T10:00:00Z");
+
+        let composed = compose(vec![
+            (
+                Provider::Bamboohr,
+                true,
+                Roster {
+                    as_of: t1,
+                    complete: true,
+                    people: vec![
+                        person_with_status(
+                            "b-diff",
+                            Status::NotStarted,
+                            "Onboarding",
+                            Some("2027-01-10"),
+                            Some("2027-06-30"),
+                            Some("ns-diff@northwind.example"),
+                        ),
+                        person_with_status(
+                            "b-fill",
+                            Status::NotStarted,
+                            "Onboarding",
+                            Some("2027-01-10"),
+                            Some("2027-06-30"),
+                            Some("ns-fill@northwind.example"),
+                        ),
+                    ],
+                    sources: Vec::new(),
+                    conflicts: Vec::new(),
+                },
+            ),
+            (
+                Provider::Deel,
+                true,
+                Roster {
+                    as_of: t2,
+                    complete: true,
+                    people: vec![
+                        person_with_status(
+                            "d-diff",
+                            Status::NotStarted,
+                            "PENDING",
+                            Some("2027-01-10"),
+                            Some("2027-07-15"),
+                            Some("ns-diff@northwind.example"),
+                        ),
+                        person_with_status(
+                            "d-fill",
+                            Status::NotStarted,
+                            "PENDING",
+                            Some("2027-01-10"),
+                            None,
+                            Some("ns-fill@northwind.example"),
+                        ),
+                    ],
+                    sources: Vec::new(),
+                    conflicts: Vec::new(),
+                },
+            ),
+        ]);
+
+        let recorded = composed.single().unwrap();
+        assert_eq!(recorded.roster.conflicts.len(), 1);
+        assert_eq!(
+            recorded.roster.conflicts[0].work_email,
+            "ns-diff@northwind.example"
+        );
+        assert_eq!(
+            recorded.roster.conflicts[0].kind,
+            ConflictKind::ConflictingEndDate
+        );
+        assert!(
+            recorded
+                .roster
+                .find(MatchKey::WorkEmail, "ns-diff@northwind.example")
+                .is_none()
+        );
+        let filled = recorded
+            .roster
+            .find(MatchKey::WorkEmail, "ns-fill@northwind.example")
+            .unwrap();
+        assert_eq!(filled.end_date, Some(day("2027-06-30")));
+    }
+
+    #[test]
+    fn scope_configured_for_workspace_isolates_workspaces_filters_non_hr_and_cleans_up_on_drop() {
+        let ws_a = "hr-roster-scope-test-a";
+        let ws_b = "hr-roster-scope-test-b";
+
+        assert!(configured_providers_for(ws_a).is_empty());
+        assert!(configured_providers_for(ws_b).is_empty());
+
+        let guard_b = scope_configured_for_workspace(ws_b, [Provider::Deel]);
+        {
+            let _guard_a = scope_configured_for_workspace(
+                ws_a,
+                [
+                    Provider::Rippling,
+                    Provider::Github,
+                    Provider::Bamboohr,
+                    Provider::Deel,
+                    Provider::Bamboohr,
+                ],
+            );
+            assert_eq!(
+                configured_providers_for(ws_a),
+                vec![Provider::Bamboohr, Provider::Deel, Provider::Rippling]
+            );
+            assert_eq!(configured_providers_for(ws_b), vec![Provider::Deel]);
+        }
+        assert!(configured_providers_for(ws_a).is_empty());
+        assert_eq!(configured_providers_for(ws_b), vec![Provider::Deel]);
+        drop(guard_b);
+        assert!(configured_providers_for(ws_b).is_empty());
     }
 }

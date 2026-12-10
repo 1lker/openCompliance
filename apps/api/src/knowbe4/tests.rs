@@ -16,9 +16,9 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    COLLECTOR_VERSION, Config, RunTrigger, claim_due, deadline, observe,
+    COLLECTOR_VERSION, Config, RunError, RunTrigger, claim_due, claim_now, deadline, observe,
     rules::{EXCLUDED_EMAILS, ONBOARDING_GRACE_DAYS, Outcome, RULE, Receipt, TRAINING_WINDOW_DAYS},
-    run_scheduled, store_run,
+    run_now, run_scheduled, store_run,
     test_support::{
         ACCOUNT_PATH, API_KEY, ENROLLMENTS_FIRST_PAGE, FakeKnowBe4, Page, USERS_FIRST_PAGE,
         complete_roster, hr_person, incomplete_roster, northwind_roster, secret_file,
@@ -2018,4 +2018,257 @@ async fn training_snapshot_persists_clean_failed_anonymized_without_roster_and_m
         assert_eq!(snaps[0].1.as_of, t5);
         assert!(snaps[0].1.records.is_empty());
     }
+}
+
+/// Disconnecting KnowBe4 fences out its pre-disconnect `training_completion_snapshots` row across
+/// disconnect and reconnect without deleting the legally held record, blocks in-flight
+/// pre-disconnect runs from committing stale snapshots across both disconnect and
+/// disconnect+reconnect, and restores active visibility only after a fresh post-reconnect run.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn disconnect_fences_training_snapshot_across_reconnect_and_blocks_in_flight_runs() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let now = Utc::now();
+
+    let fake = FakeKnowBe4::start().await;
+    fake.serve_all_completed(now);
+    let (_dir, key_file) = secret_file();
+    let config = Config::fixture(&workspace, fake.origin.clone(), key_file);
+
+    let deployment = app(&pool, None).layer(Extension(config.clone()));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    // 1. Initial complete run records `training_completion_snapshots` at generation 0.
+    let (status, running) = post(
+        &deployment,
+        "/api/connectors/knowbe4/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{running}");
+    recorded_knowbe4_runs(&pool, &workspace, 1).await;
+
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
+        assert_eq!(snaps.len(), 1);
+        assert_eq!(snaps[0].0, Provider::Knowbe4);
+        assert!(snaps[0].1.complete);
+        assert!(!snaps[0].1.records.is_empty());
+    }
+
+    // 2. Place a legal hold on `training_snapshot:knowbe4`.
+    let (status, hold) = post(
+        &deployment,
+        "/api/retention/legal-holds",
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "hold-knowbe4-training-snapshot",
+            "evidenceClass": "people_records",
+            "recordId": "training_snapshot:knowbe4",
+            "title": "Audit preservation for KnowBe4 training snapshot",
+            "reason": "Preserve training completion snapshot across connector disconnect",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{hold}");
+
+    // 3. Simulate an in-flight KnowBe4 run claimed BEFORE first-ever disconnect (`inventory_fence = None`).
+    let claim_before_cycle = {
+        let mut tx = pool.begin().await.unwrap();
+        let claim = claim_now(&mut tx, &workspace)
+            .await
+            .unwrap()
+            .expect("claim before disconnect");
+        tx.commit().await.unwrap();
+        claim
+    };
+
+    // 4. Disconnect KnowBe4: active snapshot disappears while the held record stays intact.
+    let (status, disconnected) = post(
+        &deployment,
+        "/api/connectors/inventory/knowbe4/disconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{disconnected}");
+
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
+        assert!(
+            snaps.is_empty(),
+            "disconnected KnowBe4 snapshot must not be returned by training_roster::latest"
+        );
+    }
+    let (status, held_after_disconnect) = get(
+        &deployment,
+        "/api/retention/records/people_records/training_snapshot:knowbe4/status",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{held_after_disconnect}");
+    assert!(
+        held_after_disconnect["blockers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|blocker| blocker["kind"] == "legal_hold"),
+        "expected legal_hold blocker after disconnect: {held_after_disconnect}"
+    );
+
+    // Direct `store_run` while disconnected also refuses with `RunError::Disconnected`.
+    {
+        let collected = observe(&config, None, &unset_settings(), deadline()).await;
+        let mut tx = pool.begin().await.unwrap();
+        let err = store_run(&mut tx, &config, RunTrigger::Manual, Some("priya"), collected)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, RunError::Disconnected), "{err:?}");
+    }
+
+    // 5. Reconnect KnowBe4 WITHOUT a fresh run: `training_roster::latest` MUST stay empty
+    //    (no stale pre-disconnect snapshot resurrection!), while the held record remains intact.
+    let (status, reconnected) = post(
+        &deployment,
+        "/api/connectors/inventory/knowbe4/reconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reconnected}");
+
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
+        assert!(
+            snaps.is_empty(),
+            "reconnecting without a fresh run must not resurrect stale pre-disconnect snapshot: {snaps:?}"
+        );
+    }
+    let (status, held_after_reconnect) = get(
+        &deployment,
+        "/api/retention/records/people_records/training_snapshot:knowbe4/status",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{held_after_reconnect}");
+
+    // The pre-disconnect in-flight claim completing AFTER disconnect+reconnect MUST fail with
+    // `RunError::Disconnected`, release its lease, and leave `training_roster::latest` empty.
+    let err = run_now(&pool, &config, &claim_before_cycle, deadline(), "priya")
+        .await
+        .unwrap_err();
+    assert!(matches!(err, RunError::Disconnected), "{err:?}");
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM knowbe4_runs WHERE workspace_id = $1",
+            &workspace,
+        )
+        .await,
+        1
+    );
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
+        assert!(
+            snaps.is_empty(),
+            "stale pre-disconnect run must not write snapshot after reconnect: {snaps:?}"
+        );
+    }
+
+    // 6. Fresh post-reconnect run succeeds (proving lease release) and restores the snapshot at
+    //    the new connection generation.
+    let (status, fresh) = post(
+        &deployment,
+        "/api/connectors/knowbe4/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{fresh}");
+    recorded_knowbe4_runs(&pool, &workspace, 2).await;
+
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
+        assert_eq!(snaps.len(), 1);
+        assert_eq!(snaps[0].0, Provider::Knowbe4);
+        assert!(snaps[0].1.complete);
+        assert!(!snaps[0].1.records.is_empty());
+    }
+
+    // 7. Claim taken while an existing inventory row is connected (`inventory_fence = Some(t)`)
+    //    also refuses to commit after a subsequent disconnect.
+    let claim_before_second_disconnect = {
+        let mut tx = pool.begin().await.unwrap();
+        let claim = claim_now(&mut tx, &workspace)
+            .await
+            .unwrap()
+            .expect("claim before second disconnect");
+        tx.commit().await.unwrap();
+        claim
+    };
+    let (status, disconnected_again) = post(
+        &deployment,
+        "/api/connectors/inventory/knowbe4/disconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{disconnected_again}");
+
+    let err = run_now(&pool, &config, &claim_before_second_disconnect, deadline(), "priya")
+        .await
+        .unwrap_err();
+    assert!(matches!(err, RunError::Disconnected), "{err:?}");
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM knowbe4_runs WHERE workspace_id = $1",
+            &workspace,
+        )
+        .await,
+        2
+    );
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
+        assert!(snaps.is_empty());
+    }
+
+    // Even an enabled overdue schedule must not be claimed while disconnected.
+    sqlx::query(
+        "UPDATE knowbe4_check_schedules
+         SET interval_hours = 24,
+             enabled = true,
+             next_due_at = statement_timestamp() - interval '1 minute'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        claim_due(&pool, &workspace).await.unwrap().is_none(),
+        "claim_due must return None while KnowBe4 is disconnected"
+    );
 }

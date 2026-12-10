@@ -52,8 +52,46 @@ pub struct TrainingSnapshot {
     pub records: Vec<TrainingRecord>,
 }
 
+/// Whether `provider` records training completion snapshots in `training_completion_snapshots`.
+pub fn is_provider(provider: Provider) -> bool {
+    matches!(provider, Provider::Knowbe4)
+}
+
+/// Acquires a transaction-scoped exclusive advisory lock for `(workspace, provider)` so
+/// disconnect and run persistence serialize even before any `connector_inventory` row exists.
+pub async fn lock(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended(
+             jsonb_build_array('training-roster'::text, $1::text, $2::text)::text, 0
+         ))",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// Acquires [`lock`] for `(workspace, provider)` first, then checks that `provider` is still
+/// connected and unchanged since `fence` (holding any `connector_inventory` row `FOR SHARE`).
+pub async fn lock_connected_since(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    fence: Option<DateTime<Utc>>,
+) -> Result<bool, sqlx::Error> {
+    lock(&mut *connection, workspace, provider).await?;
+    crate::connector_inventory::connected_since(connection, workspace, provider, fence).await
+}
+
 /// Records `snapshot` as the latest training completion snapshot `provider` observed for
-/// `workspace`, preserving monotonic freshness (`WHERE as_of <= EXCLUDED.as_of`).
+/// `workspace`, stamping the active `connector_inventory.connection_generation` (default `0`) so a
+/// fresh post-reconnect run supersedes any pre-disconnect row while preserving monotonic freshness
+/// within the same connected session.
 pub async fn record(
     connection: &mut PgConnection,
     workspace: &str,
@@ -61,11 +99,25 @@ pub async fn record(
     snapshot: &TrainingSnapshot,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO training_completion_snapshots (workspace_id, provider, as_of, complete, snapshot)
-         VALUES ($1, $2, $3, $4, $5)
+        "INSERT INTO training_completion_snapshots
+             (workspace_id, provider, as_of, complete, snapshot, connection_generation)
+         VALUES (
+             $1, $2, $3, $4, $5,
+             COALESCE(
+                 (SELECT connection_generation
+                  FROM connector_inventory
+                  WHERE workspace_id = $1 AND provider = $2),
+                 0::bigint
+             )
+         )
          ON CONFLICT (workspace_id, provider) DO UPDATE
-         SET as_of = EXCLUDED.as_of, complete = EXCLUDED.complete, snapshot = EXCLUDED.snapshot
-         WHERE training_completion_snapshots.as_of <= EXCLUDED.as_of",
+         SET as_of = EXCLUDED.as_of,
+             complete = EXCLUDED.complete,
+             snapshot = EXCLUDED.snapshot,
+             connection_generation = EXCLUDED.connection_generation
+         WHERE training_completion_snapshots.connection_generation < EXCLUDED.connection_generation
+            OR (training_completion_snapshots.connection_generation = EXCLUDED.connection_generation
+                AND training_completion_snapshots.as_of <= EXCLUDED.as_of)",
     )
     .bind(workspace)
     .bind(provider.as_str())
@@ -77,24 +129,22 @@ pub async fn record(
     Ok(())
 }
 
-/// Reads every active (non-disconnected in `connector_inventory`) training completion snapshot
-/// recorded for `workspace`, ordered deterministically by `provider ASC`.
+/// Reads every active (non-disconnected and current-generation in `connector_inventory`) training
+/// completion snapshot recorded for `workspace`, ordered deterministically by `provider ASC`.
 pub async fn latest(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Vec<(Provider, TrainingSnapshot)>, sqlx::Error> {
     let rows = sqlx::query_as::<_, (String, bool, Json<TrainingSnapshot>)>(
-        "SELECT provider, complete, snapshot
-         FROM training_completion_snapshots
-         WHERE workspace_id = $1
-           AND NOT EXISTS (
-               SELECT 1
-               FROM connector_inventory ci
-               WHERE ci.workspace_id = training_completion_snapshots.workspace_id
-                 AND ci.provider = training_completion_snapshots.provider
-                 AND ci.disconnected_at IS NOT NULL
-           )
-         ORDER BY provider ASC",
+        "SELECT t.provider, t.complete, t.snapshot
+         FROM training_completion_snapshots t
+         LEFT JOIN connector_inventory ci
+           ON ci.workspace_id = t.workspace_id
+          AND ci.provider = t.provider
+         WHERE t.workspace_id = $1
+           AND ci.disconnected_at IS NULL
+           AND t.connection_generation = COALESCE(ci.connection_generation, 0)
+         ORDER BY t.provider ASC",
     )
     .bind(workspace)
     .fetch_all(connection)

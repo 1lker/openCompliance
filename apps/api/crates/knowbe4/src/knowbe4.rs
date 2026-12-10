@@ -13,6 +13,7 @@ pub mod test_support;
 use std::{fmt, io, path::PathBuf, sync::Arc, time::Duration};
 
 use chrono::{DateTime, Utc};
+use open_compliance_connectors::training_roster;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json};
 #[cfg(any(test, feature = "test-support"))]
@@ -395,11 +396,13 @@ pub fn deadline() -> tokio::time::Instant {
     tokio::time::Instant::now() + Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
 }
 
-/// A run's hold on the workspace's schedule row; only the newest claim may record.
+/// A run's hold on the workspace's schedule row; only the newest claim may record, and a
+/// disconnect or disconnect-and-reconnect after `inventory_fence` invalidates it.
 #[derive(Clone, Debug)]
 pub struct Claim {
     workspace: String,
     fence: i64,
+    inventory_fence: Option<DateTime<Utc>>,
 }
 
 /// Whether a run finished without a connection or provider gap. A check left undecided only by
@@ -414,12 +417,10 @@ pub(crate) fn run_complete(collected: &Collected, result: &CheckResult) -> bool 
 /// is recorded yet) so downstream joins fail closed instead of trusting partial or stale data.
 pub(crate) fn training_snapshot_from_run(
     collected: &Collected,
-) -> open_compliance_connectors::training_roster::TrainingSnapshot {
+) -> training_roster::TrainingSnapshot {
     use std::collections::{BTreeMap, BTreeSet};
 
-    use open_compliance_connectors::training_roster::{
-        TrainingRecord, TrainingSnapshot, TrainingStatus,
-    };
+    use training_roster::{TrainingRecord, TrainingSnapshot, TrainingStatus};
 
     let inputs = &collected.receipt.inputs;
     let incomplete = || TrainingSnapshot {
@@ -494,6 +495,7 @@ pub(crate) fn training_snapshot_from_run(
         return incomplete();
     }
 
+    let known_user_ids: BTreeSet<i64> = users.iter().map(|user| user.id).collect();
     let user_emails: BTreeMap<i64, String> = users
         .iter()
         .filter_map(|user| {
@@ -515,14 +517,28 @@ pub(crate) fn training_snapshot_from_run(
 
     let mut records = Vec::with_capacity(enrollments.len());
     for enrollment in enrollments {
-        let Some(work_email) =
-            rules::normalized_text(enrollment.user_email.as_deref()).or_else(|| {
-                enrollment
-                    .user_id
-                    .and_then(|id| user_emails.get(&id).cloned())
-            })
-        else {
-            return incomplete();
+        let work_email = match enrollment.user_id {
+            Some(uid) => {
+                if let Some(email) = user_emails.get(&uid) {
+                    email.clone()
+                } else if known_user_ids.contains(&uid) {
+                    // Archived known user without email: never attribute to a stale or
+                    // conflicting `enrollment.user_email` (matching `rules.rs`).
+                    continue;
+                } else if let Some(email) =
+                    rules::normalized_text(enrollment.user_email.as_deref())
+                {
+                    email
+                } else {
+                    return incomplete();
+                }
+            }
+            None => {
+                let Some(email) = rules::normalized_text(enrollment.user_email.as_deref()) else {
+                    return incomplete();
+                };
+                email
+            }
         };
         let status = match rules::normalized_text(enrollment.status.as_deref()).as_deref() {
             Some("completed" | "passed") => TrainingStatus::Completed,
@@ -534,13 +550,13 @@ pub(crate) fn training_snapshot_from_run(
             _ => TrainingStatus::Unknown,
         };
         let content_name = non_empty(enrollment.campaign_name.as_deref())
-            .or_else(|| non_empty(enrollment.module_name.as_deref()))
             .or_else(|| {
                 enrollment
                     .campaign_id
                     .and_then(|id| campaigns_by_id.get(&id))
                     .and_then(|campaign| non_empty(Some(campaign.name.as_str())))
-            });
+            })
+            .or_else(|| non_empty(enrollment.module_name.as_deref()));
         records.push(TrainingRecord {
             work_email,
             record_id: enrollment.enrollment_id.to_string(),
@@ -564,19 +580,13 @@ pub(crate) fn training_snapshot_from_run(
     }
 }
 
-/// Stores one run in the caller's transaction: the contract check record, connection health, full
-/// receipt, and for a manual run its Activity event. Refuses recording if the connector was
-/// disconnected while the run read.
-pub async fn store_run(
+async fn write_run(
     connection: &mut PgConnection,
     config: &Config,
     trigger: RunTrigger,
     member: Option<&str>,
     collected: Collected,
 ) -> Result<RunSummary, RunError> {
-    if connector_inventory::disconnected_held(connection, &config.workspace, PROVIDER).await? {
-        return Err(RunError::Disconnected);
-    }
     let receipt = &collected.receipt;
     let target_name = config.target_name();
     let result = rules::result(
@@ -591,13 +601,7 @@ pub async fn store_run(
     let check_id = store::record(connection, &config.workspace, &result).await?;
     health::record_change(connection, &config.workspace, PROVIDER, collected.health).await?;
     let training_snapshot = training_snapshot_from_run(&collected);
-    open_compliance_connectors::training_roster::record(
-        connection,
-        &config.workspace,
-        PROVIDER,
-        &training_snapshot,
-    )
-    .await?;
+    training_roster::record(connection, &config.workspace, PROVIDER, &training_snapshot).await?;
     let complete = run_complete(&collected, &result);
     let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO knowbe4_runs (workspace_id, base_url, trigger,
@@ -638,6 +642,23 @@ pub async fn store_run(
         outcome: receipt.assessment.outcome,
         complete,
     })
+}
+
+/// Stores one run in the caller's transaction: the contract check record, connection health, full
+/// receipt, training completion snapshot, and for a manual run its Activity event. Refuses
+/// recording if the connector was disconnected while the run read.
+pub async fn store_run(
+    connection: &mut PgConnection,
+    config: &Config,
+    trigger: RunTrigger,
+    member: Option<&str>,
+    collected: Collected,
+) -> Result<RunSummary, RunError> {
+    training_roster::lock(connection, &config.workspace, PROVIDER).await?;
+    if connector_inventory::disconnected_held(connection, &config.workspace, PROVIDER).await? {
+        return Err(RunError::Disconnected);
+    }
+    write_run(connection, config, trigger, member, collected).await
 }
 
 /// Whether the latest recorded run for `(workspace, base_url)` reached a decided outcome
@@ -721,10 +742,20 @@ pub async fn run(
         drop(connection);
         let collected = collect(pool, config, deadline).await?;
         let mut tx = pool.begin().await?;
+        if !training_roster::lock_connected_since(
+            &mut tx,
+            &config.workspace,
+            PROVIDER,
+            claim.inventory_fence,
+        )
+        .await?
+        {
+            return Err(RunError::Disconnected);
+        }
         if !lock_claim(&mut tx, claim).await? {
             return Err(RunError::Superseded);
         }
-        let summary = store_run(&mut tx, config, trigger, member, collected).await?;
+        let summary = write_run(&mut tx, config, trigger, member, collected).await?;
         release(&mut tx, claim).await?;
         tx.commit().await?;
         Ok(summary)
@@ -796,12 +827,18 @@ pub async fn run_logged(
 const TAKE: &str = "claim_fence = knowbe4_check_schedules.claim_fence + 1,
      lease_until = statement_timestamp() + make_interval(secs => $1)";
 
-/// Claims the workspace's schedule when enabled, due, and no run currently holds the lease.
+/// Claims the workspace's schedule when enabled, connected, due, and no run currently holds the
+/// lease.
 pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
         return Ok(None);
     }
+    let connector_inventory::ConnectedFence::Connected(inventory_fence) =
+        connector_inventory::connected_fence(&mut tx, workspace, PROVIDER).await?
+    else {
+        return Ok(None);
+    };
     let claim = sqlx::query_scalar::<_, i64>(&format!(
         "UPDATE knowbe4_check_schedules
          SET {TAKE}, next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
@@ -816,16 +853,16 @@ pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, 
     .map(|fence| Claim {
         workspace: workspace.to_owned(),
         fence,
+        inventory_fence,
     });
     tx.commit().await?;
     Ok(claim)
 }
 
-/// Takes the lease for a manual run in the caller's transaction; returns `None` while another run
-/// holds the lease.
-pub async fn claim_now(
+pub(crate) async fn claim_now_with_fence(
     connection: &mut PgConnection,
     workspace: &str,
+    inventory_fence: Option<DateTime<Utc>>,
 ) -> Result<Option<Claim>, sqlx::Error> {
     Ok(sqlx::query_scalar::<_, i64>(&format!(
         "INSERT INTO knowbe4_check_schedules (workspace_id, lease_until, claim_fence)
@@ -842,7 +879,18 @@ pub async fn claim_now(
     .map(|fence| Claim {
         workspace: workspace.to_owned(),
         fence,
+        inventory_fence,
     }))
+}
+
+/// Takes the lease for a manual run in the caller's transaction; returns `None` while another run
+/// holds the lease.
+pub async fn claim_now(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<Claim>, sqlx::Error> {
+    let inventory_fence = connector_inventory::changed_at(connection, workspace, PROVIDER).await?;
+    claim_now_with_fence(connection, workspace, inventory_fence).await
 }
 
 async fn lock_claim(connection: &mut PgConnection, claim: &Claim) -> Result<bool, sqlx::Error> {
@@ -875,25 +923,6 @@ pub async fn schedule(pool: PgPool, config: Arc<Config>) {
     let mut tick = tokio::time::interval(POLL_INTERVAL);
     loop {
         tick.tick().await;
-        let disconnected = match pool.acquire().await {
-            Ok(mut connection) => connector_inventory::collection_state(
-                &mut connection,
-                &config.workspace,
-                PROVIDER,
-                true,
-            )
-            .await
-            .map(|state| state == CollectionState::Disconnected),
-            Err(error) => Err(error),
-        };
-        match disconnected {
-            Ok(true) => continue,
-            Ok(false) => {}
-            Err(_) => {
-                tracing::error!("KnowBe4 connection state could not be read");
-                continue;
-            }
-        }
         let deadline = deadline();
         match claim_due(&pool, &config.workspace).await {
             Ok(Some(claim)) => {

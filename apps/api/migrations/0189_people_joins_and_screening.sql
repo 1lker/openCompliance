@@ -39,6 +39,16 @@ ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provi
         'people_joins'
     ));
 
+-- Monotonic connection generation fence (clock-resolution and backwards-clock-step immune):
+-- incremented on each connected -> disconnected transition so disconnected HR/training rows
+-- remain intact for legal holds and evidence retention while staying permanently fenced out of
+-- active reads after reconnect until a fresh post-reconnect collection run records.
+ALTER TABLE connector_inventory
+    ADD COLUMN connection_generation bigint NOT NULL DEFAULT 0 CHECK (connection_generation >= 0);
+
+ALTER TABLE hr_rosters
+    ADD COLUMN connection_generation bigint NOT NULL DEFAULT 0 CHECK (connection_generation >= 0);
+
 -- Structured pre-employment screening imports (CSV or HRIS fields). Stores only normalized match
 -- keys, opaque check IDs, statuses, outcome categories, and completion dates — never raw CSV
 -- bytes, screening report files/URLs/contents, or personal PII.
@@ -54,10 +64,12 @@ CREATE TABLE people_joins_screening_imports (
     records jsonb NOT NULL CHECK (jsonb_typeof(records) = 'array'),
     imported_by_member_id text NOT NULL CHECK (length(trim(imported_by_member_id)) > 0),
     imported_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    retention_due_at timestamptz,
     PRIMARY KEY (workspace_id, id)
 );
-CREATE INDEX people_joins_screening_imports_latest
-    ON people_joins_screening_imports (workspace_id, id DESC);
+CREATE INDEX people_joins_screening_imports_retention_due
+    ON people_joins_screening_imports (workspace_id, retention_due_at)
+    WHERE retention_due_at IS NOT NULL;
 
 -- Structured security awareness training completion imports (KnowBe4 CSV export, HR training CSV,
 -- or HRIS fields). Stores only normalized work emails, opaque record IDs, content names,
@@ -74,10 +86,12 @@ CREATE TABLE people_joins_training_imports (
     records jsonb NOT NULL CHECK (jsonb_typeof(records) = 'array'),
     imported_by_member_id text NOT NULL CHECK (length(trim(imported_by_member_id)) > 0),
     imported_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    retention_due_at timestamptz,
     PRIMARY KEY (workspace_id, id)
 );
-CREATE INDEX people_joins_training_imports_latest
-    ON people_joins_training_imports (workspace_id, id DESC);
+CREATE INDEX people_joins_training_imports_retention_due
+    ON people_joins_training_imports (workspace_id, retention_due_at)
+    WHERE retention_due_at IS NOT NULL;
 
 -- Shared read-only training completion snapshots published by API training connectors (KnowBe4)
 -- and read by `people-joins-training-completed-annually` without cross-connector crate coupling.
@@ -87,8 +101,13 @@ CREATE TABLE training_completion_snapshots (
     as_of timestamptz NOT NULL,
     complete boolean NOT NULL,
     snapshot jsonb NOT NULL CHECK (jsonb_typeof(snapshot) = 'object'),
+    connection_generation bigint NOT NULL DEFAULT 0 CHECK (connection_generation >= 0),
+    retention_due_at timestamptz,
     PRIMARY KEY (workspace_id, provider)
 );
+CREATE INDEX training_completion_snapshots_retention_due
+    ON training_completion_snapshots (workspace_id, retention_due_at)
+    WHERE retention_due_at IS NOT NULL;
 
 -- One run of the three people-joins rules: check record IDs and the sanitized receipt that replays
 -- offline with zero raw CSV contents, zero screening report contents, and zero personal PII.
@@ -106,7 +125,84 @@ CREATE TABLE people_joins_runs (
     PRIMARY KEY (workspace_id, id),
     CHECK (started_at <= finished_at)
 );
-CREATE INDEX people_joins_runs_latest ON people_joins_runs (workspace_id, id DESC);
+
+-- Extend set_evidence_retention_due_at() (from 0178) with PR.10..PR.12 people_records tables
+-- while preserving all 12 existing branches verbatim.
+CREATE OR REPLACE FUNCTION set_evidence_retention_due_at() RETURNS trigger AS $$
+DECLARE
+    days integer;
+    target_class evidence_retention_class;
+    anchor timestamptz;
+BEGIN
+    target_class := TG_ARGV[0]::evidence_retention_class;
+    IF TG_TABLE_NAME = 'checks' THEN
+        anchor := NEW.checked_at;
+    ELSIF TG_TABLE_NAME = 'azure_devops_identities' THEN
+        anchor := NEW.last_seen_at;
+    ELSIF TG_TABLE_NAME = 'azure_devops_pr_authors' THEN
+        anchor := NEW.updated_at;
+    ELSIF TG_TABLE_NAME = 'bitbucket_workspace_identities' THEN
+        anchor := NEW.last_seen_at;
+    ELSIF TG_TABLE_NAME = 'gitlab_project_identities' THEN
+        anchor := NEW.last_seen_at;
+    ELSIF TG_TABLE_NAME = 'gitlab_observed_mrs' THEN
+        anchor := NEW.updated_at;
+    ELSIF TG_TABLE_NAME = 'gitlab_retrospective_approvals' THEN
+        anchor := NEW.approved_at;
+    ELSIF TG_TABLE_NAME = 'evidence_document_versions' THEN
+        anchor := NEW.uploaded_at;
+    ELSIF TG_TABLE_NAME = 'workspace_member_profiles' THEN
+        anchor := NEW.deactivated_at;
+    ELSIF TG_TABLE_NAME = 'google_admin_accounts' THEN
+        anchor := NEW.read_at;
+    ELSIF TG_TABLE_NAME = 'hr_rosters' THEN
+        anchor := NEW.as_of;
+    ELSIF TG_TABLE_NAME = 'access_events' THEN
+        anchor := NEW.occurred_at;
+    ELSIF TG_TABLE_NAME = 'training_completion_snapshots' THEN
+        anchor := NEW.as_of;
+    ELSIF TG_TABLE_NAME = 'people_joins_screening_imports' THEN
+        anchor := NEW.imported_at;
+    ELSIF TG_TABLE_NAME = 'people_joins_training_imports' THEN
+        anchor := NEW.imported_at;
+    END IF;
+
+    IF anchor IS NULL THEN
+        NEW.retention_due_at := NULL;
+        RETURN NEW;
+    END IF;
+
+    PERFORM pg_advisory_xact_lock_shared(
+        hashtextextended(
+            'evidence-retention-rule:' || NEW.workspace_id || ':' || target_class::text,
+            0
+        )
+    );
+
+    SELECT retention_days INTO days
+    FROM evidence_retention_rules
+    WHERE workspace_id = NEW.workspace_id AND evidence_class = target_class;
+
+    IF days IS NOT NULL THEN
+        NEW.retention_due_at := anchor + make_interval(days => days);
+    ELSE
+        NEW.retention_due_at := NULL;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER training_completion_snapshots_set_retention_due_at
+    BEFORE INSERT OR UPDATE OF as_of ON training_completion_snapshots
+    FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('people_records');
+
+CREATE TRIGGER people_joins_screening_imports_set_retention_due_at
+    BEFORE INSERT OR UPDATE OF imported_at ON people_joins_screening_imports
+    FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('people_records');
+
+CREATE TRIGGER people_joins_training_imports_set_retention_due_at
+    BEFORE INSERT OR UPDATE OF imported_at ON people_joins_training_imports
+    FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('people_records');
 
 -- Restate access_events_kind_check (from 0178) with every kind on main plus people-joins import
 -- and collection events.

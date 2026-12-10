@@ -2912,6 +2912,168 @@ async fn training_snapshot_fails_closed_on_errors_and_anonymized_console_without
     assert!(unresolved_snap.records.is_empty());
 }
 
+#[tokio::test]
+async fn training_snapshot_resolves_user_id_first_and_prefers_campaign_lookup_over_module_name() {
+    use open_compliance_connectors::training_roster::{TrainingRecord, TrainingStatus};
+
+    let now = Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
+    let completed_at = now - ChronoDuration::days(2);
+    let settings = unset_settings();
+
+    let fake = FakeKnowBe4::start().await;
+    fake.set(
+        ACCOUNT_PATH,
+        vec![Page::ok(account_json("Northwind Trading", "Diamond", 50))],
+    );
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(json!([
+            user_json(101, Some("alice@northwind.example"), Some("active"), &[]),
+            user_json(102, Some("bob@northwind.example"), Some("active"), &[]),
+            // Archived known user with no email or aliases.
+            user_json(103, None, Some("archived"), &[]),
+            // User whose primary email was renamed after earlier enrolments were stamped.
+            user_json(104, Some("Carol.New@Northwind.Example"), Some("active"), &[]),
+        ]))],
+    );
+    fake.set(
+        CAMPAIGNS_FIRST_PAGE,
+        vec![Page::ok(json!([
+            campaign_json(1, "Annual Security Awareness", "In Progress"),
+            campaign_json(2, "   ", "In Progress"),
+        ]))],
+    );
+    fake.set(
+        ENROLLMENTS_FIRST_PAGE,
+        vec![Page::ok(json!([
+            // 1. Conflicting user_id (Bob) vs user_email (Alice): must attribute to Bob, NEVER Alice.
+            enrollment_json(
+                30,
+                Some(1),
+                None,
+                "Generic Phishing Module",
+                Some(102),
+                Some("alice@northwind.example"),
+                Some("Completed"),
+                Some(completed_at),
+            ),
+            // 2. Archived known user without email carrying Alice's email: must skip, NEVER attribute to Alice.
+            enrollment_json(
+                31,
+                Some(1),
+                Some("Annual Security Awareness"),
+                "Generic Phishing Module",
+                Some(103),
+                Some("alice@northwind.example"),
+                Some("Completed"),
+                Some(completed_at),
+            ),
+            // 3. Renamed user email + blank campaign_name: resolves to current email & campaign_id name.
+            enrollment_json(
+                32,
+                Some(1),
+                Some("   "),
+                "Generic Phishing Module",
+                Some(104),
+                Some("carol.old@northwind.example"),
+                Some("Completed"),
+                Some(completed_at),
+            ),
+            // 4. Unknown user_id (not in /v1/users) with valid user_email falls back to user_email;
+            //    explicit campaign_name takes precedence over campaigns_by_id and module_name.
+            enrollment_json(
+                33,
+                Some(1),
+                Some("Explicit Campaign Title"),
+                "Generic Phishing Module",
+                Some(999),
+                Some("Dan@Northwind.Example"),
+                Some("Passed"),
+                Some(completed_at),
+            ),
+            // 5. Blank campaign name in campaigns_by_id falls back to module_name.
+            enrollment_json(
+                34,
+                Some(2),
+                None,
+                "Fallback Module Title",
+                Some(102),
+                None,
+                Some("Completed"),
+                Some(completed_at),
+            ),
+            // 6. Missing campaign_id and campaign_name falls back to module_name.
+            enrollment_json(
+                35,
+                None,
+                None,
+                "Standalone Module",
+                None,
+                Some("eve@northwind.example"),
+                Some("Completed"),
+                Some(completed_at),
+            ),
+        ]))],
+    );
+
+    let collected = run_fixture(&fake, None, &settings).await;
+    let snap = super::training_snapshot_from_run(&collected);
+    assert!(snap.complete);
+    assert_eq!(snap.records.len(), 5, "{:?}", snap.records);
+
+    // Alice must NOT inherit Bob's completion or the archived user's completion.
+    assert!(
+        snap.records
+            .iter()
+            .all(|record| record.work_email != "alice@northwind.example"),
+        "alice must not inherit another user's completion: {:?}",
+        snap.records
+    );
+
+    let by_id: BTreeMap<&str, &TrainingRecord> = snap
+        .records
+        .iter()
+        .map(|record| (record.record_id.as_str(), record))
+        .collect();
+
+    // Conflicting user_id vs user_email resolves to Bob, and campaign_id beats module_name.
+    assert_eq!(by_id["30"].work_email, "bob@northwind.example");
+    assert_eq!(
+        by_id["30"].content_name.as_deref(),
+        Some("Annual Security Awareness")
+    );
+    assert_eq!(by_id["30"].status, TrainingStatus::Completed);
+
+    // Archived known user without email is skipped cleanly.
+    assert!(!by_id.contains_key("31"));
+
+    // Renamed user resolves to current normalized email; whitespace campaign_name uses campaign_id.
+    assert_eq!(by_id["32"].work_email, "carol.new@northwind.example");
+    assert_eq!(
+        by_id["32"].content_name.as_deref(),
+        Some("Annual Security Awareness")
+    );
+
+    // Unknown user_id falls back to enrollment.user_email; explicit campaign_name wins.
+    assert_eq!(by_id["33"].work_email, "dan@northwind.example");
+    assert_eq!(
+        by_id["33"].content_name.as_deref(),
+        Some("Explicit Campaign Title")
+    );
+
+    // Blank campaign name and absent campaign_id both fall back to module_name.
+    assert_eq!(by_id["34"].work_email, "bob@northwind.example");
+    assert_eq!(
+        by_id["34"].content_name.as_deref(),
+        Some("Fallback Module Title")
+    );
+    assert_eq!(by_id["35"].work_email, "eve@northwind.example");
+    assert_eq!(
+        by_id["35"].content_name.as_deref(),
+        Some("Standalone Module")
+    );
+}
+
 #[test]
 fn aliased_user_shared_with_conflicting_hr_person_is_ambiguous_not_failed() {
     let observed_at = Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
