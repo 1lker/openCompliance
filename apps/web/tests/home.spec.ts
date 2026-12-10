@@ -579,7 +579,7 @@ test("keeps the whole Home when framework counts are not offered in this scope",
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
   await expect(coverage.getByLabel("Check results")).toBeVisible();
   await expect(queue(page).getByRole("row").filter({ hasText: checks[0]!.title })).toBeVisible();
-  await expect.poll(() => reads.filter((path) => path === "/api/framework-packs").length).toBe(2);
+  await expect.poll(() => reads.filter((path) => path === "/api/framework-packs").length).toBe(1);
   await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   // Only the framework counts are withdrawn: no refresh warning over the rest of the page, no failure banner.
@@ -587,8 +587,7 @@ test("keeps the whole Home when framework counts are not offered in this scope",
   await expect(coverage.getByLabel("Active frameworks")).toHaveCount(0);
   await expect(coverage.getByRole("alert")).toHaveCount(0);
   expect(reads.filter((path) => path === "/api/session")).toHaveLength(1);
-  // Once for Home's framework counts and once for the shell's conditional Privacy rail check; neither retries a 404.
-  expect(reads.filter((path) => path === "/api/framework-packs")).toHaveLength(2);
+  expect(reads.filter((path) => path === "/api/framework-packs")).toHaveLength(1);
 });
 
 test("reads the session once when the framework counts answer is not a list of packs", async ({ page }) => {
@@ -608,10 +607,39 @@ test("reads the session once when the framework counts answer is not a list of p
   await page.clock.fastForward(500);
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   expect(reads.filter((path) => path === "/api/session")).toHaveLength(1);
-  // Once for Home's framework counts and once for the shell's conditional Privacy rail check; neither loops.
-  expect(reads.filter((path) => path === "/api/framework-packs")).toHaveLength(2);
+  expect(reads.filter((path) => path === "/api/framework-packs")).toHaveLength(1);
   await expect(coverage.getByLabel("Check results")).toBeVisible();
   await expect(page.getByRole("region", { name: "Workspace refresh status" })).toHaveCount(0);
+});
+
+test("failed background framework-packs probe does not expire the session or cache null for Home", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  const gdpr: Pack = {
+    ...soc2,
+    framework: "eu-gdpr",
+    edition: "2016/679",
+    name: "GDPR",
+  };
+  let packReads = 0;
+  await page.route("**/api/framework-packs", (route) => {
+    packReads += 1;
+    if (packReads === 1) return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    return route.fulfill({ json: { access: operator, packs: [soc2, gdpr] } });
+  });
+
+  // Cold-load Evidence so WorkspaceShell's background framework-packs query runs and hits 500.
+  await page.goto("/evidence");
+  await expect(page.getByRole("heading", { level: 1, name: "Evidence", exact: true })).toBeVisible();
+  await expect.poll(() => packReads).toBe(1);
+  await expect(page.getByRole("heading", { name: "Sign in to Open Compliance" })).toHaveCount(0);
+
+  // Navigating to Home within the same session must NOT see a poisoned 60 s null cache: it re-reads and unlocks Privacy.
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await nav.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+  await expect.poll(() => packReads).toBe(2);
+  await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Active frameworks")).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
 });
 
 test("takes the framework counts away when a pack's readiness is not a readiness figure", async ({ page }) => {

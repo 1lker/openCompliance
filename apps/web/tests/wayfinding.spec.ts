@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type { Check } from "../src/api";
+import type { Check, WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import type { MyWork, WorkGroup, WorkItem } from "../src/my-work/transport";
@@ -405,6 +405,11 @@ test("area-down breadcrumbs name the area down to the current record across Cont
   await expect(page.getByRole("heading", { level: 1, name: "FY2026 SOC 2 Type II", exact: true })).toBeVisible();
   const auditCrumb = page.getByRole("navigation", { name: "Audit engagement navigation", exact: true });
   expect(await readBreadcrumbSegments(auditCrumb)).toEqual(["Audits", "Audit engagements", "FY2026 SOC 2 Type II"]);
+
+  // Single-segment Evidence list suppresses the lone breadcrumb above <h1>Evidence</h1> (416-23).
+  await page.goto("/evidence");
+  await expect(page.getByRole("heading", { level: 1, name: "Evidence", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Page location", exact: true })).toHaveCount(0);
 });
 
 test("Home Needs attention items open in place in record peeks and leave Home only via Open with a Home arrival back link", async ({ page }) => {
@@ -535,15 +540,21 @@ test("Home Needs attention items open in place in record peeks and leave Home on
   await expect(page.getByRole("dialog", { name: "Submit evidence" })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // Evidence request title opens peek over Home, then Upload evidence opens submission drawer in place.
+  // Evidence request title opens peek over Home, then Upload evidence unwinds ?peek= and opens submission drawer cleanly (416-20).
   await page.getByRole("link", { name: "Independent approval of production changes", exact: true }).click();
   expect(new URL(page.url()).pathname).toBe("/");
   expect(new URL(page.url()).searchParams.get("peek")).toBe("evidence_request:301");
   const requestPeek = page.getByRole("dialog", { name: "Independent approval of production changes" });
   await expect(requestPeek).toBeVisible();
   await requestPeek.getByRole("button", { name: "Upload evidence", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("peek")).toBeNull();
   expect(new URL(page.url()).pathname).toBe("/");
-  await expect(page.getByRole("dialog", { name: "Submit evidence" })).toBeVisible();
+  const submitFromPeek = page.getByRole("dialog", { name: "Submit evidence" });
+  await expect(submitFromPeek).toBeVisible();
+  await expect(requestPeek).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(submitFromPeek).toHaveCount(0);
+  await expect(requestPeek).toHaveCount(0);
 });
 
 test("My work setup_evidence peek resolves its control from parentId, and clicking active container rail item clears arrival origin", async ({ page }) => {
@@ -641,6 +652,24 @@ test("My work setup_evidence peek resolves its control from parentId, and clicki
 
   await expect.poll(() => new URL(page.url()).pathname).toBe("/audits/engagements");
   await expect(arrivalNav).toHaveCount(0);
+
+  // Clean canonical child path (/audits/engagements with no query params) also clears arrival origin via matchesCurrentLocation fast-path (416-31).
+  await page.goto("/settings/members");
+  await expect(page.getByRole("heading", { level: 1, name: "Members", exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    const anchor = document.createElement("a");
+    anchor.id = "clean-audits-link";
+    anchor.href = "/audits/engagements";
+    anchor.textContent = "Open audits list";
+    (document.querySelector("main") ?? document.body).prepend(anchor);
+  });
+  await page.locator("#clean-audits-link").click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/audits/engagements");
+  expect(new URL(page.url()).search).toBe("");
+  await expect(arrivalNav).toBeVisible();
+  await expect(arrivalNav).toContainText("Members");
+  await outerAuditsLink.click();
+  await expect(arrivalNav).toHaveCount(0);
 });
 
 test("arrival back link restores exact filtered, paged, scrolled register and clears on outer rail click", async ({ page }) => {
@@ -673,6 +702,11 @@ test("arrival back link restores exact filtered, paged, scrolled register and cl
   expect(new URL(page.url()).searchParams.get("check")).toBe(failedCheck.id);
 
   const arrivalNav = page.getByRole("navigation", { name: "Back to previous location", exact: true });
+  await expect(arrivalNav).toBeVisible();
+  await expect(arrivalNav).toContainText("Activity log");
+
+  // Reloading in the same session preserves the arrival back link and still restores filters, cursor, and scroll (416-31).
+  await page.reload();
   await expect(arrivalNav).toBeVisible();
   await expect(arrivalNav).toContainText("Activity log");
 
@@ -752,4 +786,229 @@ test("opening Upload evidence from Home while ControlPeek is open clears ?peek= 
   await expect(submitDialog).toHaveCount(0);
   await expect(controlPeek).toHaveCount(0);
   expect(new URL(page.url()).searchParams.get("peek")).toBeNull();
+});
+
+test("arrival origin is scoped to the active session and scrubbed on sign-out, 401 expiry, and workspace/role switch", async ({ page }) => {
+  const operatorB: WorkspaceAccess = {
+    workspaceId: "contoso",
+    memberId: "sam-contoso",
+    role: "operator",
+  };
+  const reviewerA: WorkspaceAccess = {
+    workspaceId: operator.workspaceId,
+    memberId: "daniel-okafor",
+    role: "reviewer",
+  };
+
+  let currentAccess: WorkspaceAccess | null = operator;
+  let forceCheck401 = false;
+  const events = buildActivityEvents(5);
+
+  await mockOperatorWorkspace(page);
+  await page.route("**/api/session", (route) => {
+    const method = route.request().method();
+    if (method === "DELETE") {
+      currentAccess = null;
+      return route.fulfill({ status: 204 });
+    }
+    if (method === "POST") {
+      currentAccess = operatorB;
+      return route.fulfill({ json: operatorB });
+    }
+    if (!currentAccess) return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    return route.fulfill({ json: currentAccess });
+  });
+  await page.route(/\/api\/workspace\/activity(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: currentAccess ?? operator, events, nextBefore: null } }),
+  );
+  await routeChecks(page, (route) => {
+    if (forceCheck401 || !currentAccess) return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    return route.fulfill({ json: { access: currentAccess, checks: [failedCheck] } });
+  });
+  await page.route(`**/api/checks/${failedCheck.id}`, (route) => {
+    if (forceCheck401 || !currentAccess) return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    return route.fulfill({ json: { access: currentAccess, check: failedCheck } });
+  });
+
+  // 1. Operator A in Workspace A arrives cross-area from /settings/activity?q=acme-breach to /evidence?check=chk-104.
+  await page.goto("/settings/activity?q=acme-breach");
+  await expect(page.getByRole("heading", { level: 1, name: "Activity log", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: failedCheck.title, exact: true }).click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/evidence");
+  expect(new URL(page.url()).searchParams.get("check")).toBe(failedCheck.id);
+
+  const arrivalNav = page.getByRole("navigation", { name: "Back to previous location", exact: true });
+  await expect(arrivalNav).toBeVisible();
+  await expect(arrivalNav).toContainText("Activity log");
+  expect(await page.evaluate(() => (window.history.state as { ocArrivalOrigin?: unknown } | null)?.ocArrivalOrigin)).toBeTruthy();
+
+  // 2. Operator A signs out in place -> history.state.ocArrivalOrigin is scrubbed immediately.
+  await page.getByRole("navigation", { name: "Workspace navigation", exact: true })
+    .getByRole("button", { name: /Operator|priya-shah/i })
+    .click();
+  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to Open Compliance", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window.history.state as { ocArrivalOrigin?: unknown } | null)?.ocArrivalOrigin)).toBeUndefined();
+
+  // 3. Operator B in Workspace B signs in on the same browser tab -> never sees Operator A's arrival link or query URL.
+  await page.getByLabel("Access code").fill("operator-b-code");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 1, name: "Evidence", exact: true })).toBeVisible();
+  await expect(arrivalNav).toHaveCount(0);
+  expect(await page.evaluate(() => (window.history.state as { ocArrivalOrigin?: unknown } | null)?.ocArrivalOrigin)).toBeUndefined();
+
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Evidence", exact: true })).toBeVisible();
+  await expect(arrivalNav).toHaveCount(0);
+
+  // 4. Role switch across reload (Operator A -> Reviewer in Workspace A) rejects & scrubs Operator A's foreign ocArrivalOrigin.
+  currentAccess = operator;
+  await page.goto("/settings/activity?q=acme-breach");
+  await expect(page.getByRole("heading", { level: 1, name: "Activity log", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: failedCheck.title, exact: true }).click();
+  await expect(arrivalNav).toBeVisible();
+
+  currentAccess = reviewerA;
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Evidence", exact: true })).toBeVisible();
+  await expect(arrivalNav).toHaveCount(0);
+  expect(await page.evaluate(() => (window.history.state as { ocArrivalOrigin?: unknown } | null)?.ocArrivalOrigin)).toBeUndefined();
+
+  // 5. 401 session expiry on an arrival page scrubs history.state.ocArrivalOrigin as well.
+  currentAccess = operator;
+  await page.goto("/settings/activity?q=acme-breach");
+  await expect(page.getByRole("heading", { level: 1, name: "Activity log", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: failedCheck.title, exact: true }).click();
+  await expect(arrivalNav).toBeVisible();
+
+  forceCheck401 = true;
+  currentAccess = null;
+  await page.reload();
+  await expect(page.getByRole("heading", { name: /Sign in/ })).toBeVisible();
+  await expect(arrivalNav).toHaveCount(0);
+  expect(await page.evaluate(() => (window.history.state as { ocArrivalOrigin?: unknown } | null)?.ocArrivalOrigin)).toBeUndefined();
+});
+
+test("CheckPeek and EvidenceRequestPeek omit the Open footer CTA on 404 and 500 responses", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await mockReadiness(page, operator);
+  await page.route("**/api/my-work*", (route) => route.fulfill({ json: homeMyWork }));
+
+  let status = 404;
+  await page.route(`**/api/checks/${failedCheck.id}`, (route) =>
+    route.fulfill({ status, json: { error: status === 404 ? "not_found" : "internal" } }),
+  );
+  await page.route("**/api/controls/21/evidence-requests/301", (route) =>
+    route.fulfill({ status, json: { error: status === 404 ? "not_found" : "internal" } }),
+  );
+
+  for (const code of [404, 500]) {
+    status = code;
+
+    await page.goto(`/?peek=failed_check:${failedCheck.id}`);
+    const checkDialog = page.getByRole("dialog", { name: failedCheck.title });
+    await expect(checkDialog).toBeVisible();
+    await expect(checkDialog.getByRole("alert")).toBeVisible();
+    await expect(checkDialog.getByRole("link", { name: "Open", exact: true })).toHaveCount(0);
+    await expect(checkDialog.getByRole("button", { name: "Open", exact: true })).toHaveCount(0);
+
+    await page.goto("/?peek=evidence_request:301");
+    const requestDialog = page.getByRole("dialog", { name: "Independent approval of production changes" });
+    await expect(requestDialog).toBeVisible();
+    await expect(requestDialog.getByRole("alert")).toBeVisible();
+    await expect(requestDialog.getByRole("link", { name: "Open", exact: true })).toHaveCount(0);
+    await expect(requestDialog.getByRole("button", { name: "Open", exact: true })).toHaveCount(0);
+  }
+});
+
+test("RemediationTaskDrawer stamps caller origin on FixDocumentFact and RemediationHistoryList links", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await mockReadiness(page, operator);
+
+  const taskWork: MyWork = {
+    ...homeMyWork,
+    groups: {
+      overdue: makeWorkGroup([
+        makeWorkItem({
+          kind: "remediation_task",
+          primaryAction: "verify_fix",
+          id: "rem-77",
+          title: "Verify TLS configuration fix",
+          dueOn: "2026-12-04",
+        }),
+      ]),
+      dueSoon: makeWorkGroup([]),
+      upcoming: makeWorkGroup([]),
+      waiting: makeWorkGroup([]),
+      noDate: makeWorkGroup([]),
+    },
+  };
+  const fixDocument = { id: "88", version: 1, title: "TLS scan verification PDF" };
+
+  await page.route("**/api/my-work*", (route) => route.fulfill({ json: taskWork }));
+  await page.route("**/api/remediations/rem-77", (route) =>
+    route.fulfill({
+      json: {
+        id: "rem-77",
+        sourceKind: "external_finding",
+        sourceId: "ef-1",
+        checkId: null,
+        title: "Verify TLS configuration fix",
+        targetName: null,
+        provider: null,
+        failedAt: "2026-12-01T09:00:00Z",
+        owner: priya,
+        unowned: false,
+        severity: "high",
+        defaultDueOn: "2026-12-31",
+        dueOn: "2026-12-04",
+        dueReason: null,
+        overdue: true,
+        status: "fixed",
+        closedBy: null,
+        proofCheckId: null,
+        proofCheckedAt: null,
+        fixDocument,
+        fixedAt: "2026-12-02T10:00:00Z",
+        fixedBy: priya,
+        selfVerified: false,
+        fixerMayVerify: true,
+        closureNote: null,
+        vendor: null,
+        verifiedAt: null,
+        verifiedBy: null,
+        checkDetail: null,
+        history: [
+          { kind: "fixed", actor: priya, owner: null, recordedAt: "2026-12-02T10:00:00Z", fixDocument },
+        ],
+      },
+    }),
+  );
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+
+  // Open RemediationTaskDrawer from Home Needs attention and click the Fix document fact link.
+  await page.getByRole("button", { name: "Verify fix", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Verify TLS configuration fix" });
+  await expect(drawer).toBeVisible();
+  await drawer.locator("dl").getByRole("link", { name: fixDocument.title, exact: true }).click();
+
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/evidence");
+  const arrivalNav = page.getByRole("navigation", { name: "Back to previous location", exact: true });
+  await expect(arrivalNav).toBeVisible();
+  await expect(arrivalNav).toContainText("Home · Needs attention");
+  await expect(arrivalNav).not.toContainText("Task history");
+
+  // Return to Home, re-open the drawer, and click the link inside Task history (RemediationHistoryList).
+  await arrivalNav.getByRole("link").click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/");
+  await page.getByRole("button", { name: "Verify fix", exact: true }).click();
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("list", { name: "Task history" }).getByRole("link", { name: fixDocument.title, exact: true }).click();
+
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/evidence");
+  await expect(arrivalNav).toBeVisible();
+  await expect(arrivalNav).toContainText("Home · Needs attention");
+  await expect(arrivalNav).not.toContainText("Task history");
 });

@@ -195,6 +195,16 @@ async function mockOperatorRoutes(page: Page) {
         nextAfter: null,
       },
     }));
+  await page.route(/\/api\/workspace\/setup-check(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        checkedAt: "2026-12-03T09:30:00Z",
+        ready: true,
+        probes: [{ id: "active_operator", status: "ok", code: "ok" }],
+        nextStep: "open_evidence",
+      },
+    }));
   await page.route(/\/api\/notifications\/test$/, (route) =>
     route.fulfill({ status: 202, json: { ...notificationsLog, deliveries: [sampleDelivery] } }));
   await page.route(/\/api\/notifications(?:\?|$)/, (route) =>
@@ -289,8 +299,12 @@ test("completes form drawer, alert dialog, peek, dropdown menu, dialog, page nav
   await expectNoMotion(page);
 
   // 4. Page navigation is instant and Toast appears and dismisses cleanly with no motion.
-  await nav.getByRole("link", { name: "Notifications", exact: true }).click();
-  await expect(page).toHaveURL(/\/notifications(?:$|\?)/);
+  await nav.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/workspace(?:$|\?)/);
+  await page.getByRole("navigation", { name: "Settings sections", exact: true })
+    .getByRole("link", { name: "Notifications", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/settings\/notifications(?:$|\?)/);
   await expect(page.getByRole("heading", { name: "Notifications", level: 1 })).toBeVisible();
   await expectNoMotion(page);
 
@@ -352,8 +366,12 @@ test("keeps page changes instant under normal motion while drawers still carry t
   });
 
   const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  await nav.getByRole("link", { name: "Notifications", exact: true }).click();
-  await expect(page).toHaveURL(/\/notifications(?:$|\?)/);
+  await nav.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/workspace(?:$|\?)/);
+  await page.getByRole("navigation", { name: "Settings sections", exact: true })
+    .getByRole("link", { name: "Notifications", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/settings\/notifications(?:$|\?)/);
   await expect(page.getByRole("heading", { name: "Notifications", level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Send test" })).toBeVisible();
 

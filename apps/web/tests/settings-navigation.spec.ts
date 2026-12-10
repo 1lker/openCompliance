@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { mockOperatorWorkspace, operator } from "./support/headerViews";
+import { chooseSectionPicker, escapeRegExp } from "./support/sectionPicker";
 
 type RetentionOverviewResponse = components["schemas"]["RetentionOverviewResponse"];
 
@@ -26,27 +27,6 @@ const emptyRetention: RetentionOverviewResponse = {
   tombstoneCount: 0,
   lastRun: null,
 };
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-async function chooseSectionPicker(page: Page, pickerLabel: string, optionLabel: string) {
-  const trigger = page
-    .getByRole("combobox", { name: new RegExp(`^${escapeRegExp(pickerLabel)}`) })
-    .or(page.getByRole("button", { name: new RegExp(`^${escapeRegExp(pickerLabel)}`) }))
-    .first();
-  await expect(trigger).toBeVisible();
-  const tagName = await trigger.evaluate((el) => el.tagName);
-  if (tagName === "SELECT") {
-    await trigger.selectOption({ label: optionLabel });
-    return;
-  }
-  await trigger.click();
-  const option = page.getByRole("option", { name: optionLabel, exact: true });
-  await expect(option).toBeVisible();
-  await option.click();
-}
 
 async function mockSettingsWorkspace(page: Page, access: WorkspaceAccess = operator, oidc = false) {
   await mockOperatorWorkspace(page);
@@ -150,25 +130,23 @@ test("all 8 Settings sections render at their own URLs with Settings breadcrumbs
 
 test(
   "Settings inner sidebar becomes a top section picker below 1024 px and switches sections without horizontal overflow",
-  { tag: ["@narrow", "@tablet"] },
+  { tag: "@narrow" },
   async ({ page }) => {
+    const width = page.viewportSize()?.width ?? 1440;
+    test.skip(width >= 1024, "Compact picker only applies below 1024 px.");
+
     await mockSettingsWorkspace(page, operator, false);
     await page.goto("/settings/workspace");
-    await expect(page.getByRole("heading", { level: 1, name: "Workspace", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Settings", exact: true })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Page location", exact: true })).toHaveCount(0);
 
-    const width = page.viewportSize()?.width ?? 1440;
     const innerSidebar = page.getByRole("navigation", { name: "Settings sections", exact: true });
-
-    if (width >= 1024) {
-      await expect(innerSidebar).toBeVisible();
-      await innerSidebar.getByRole("link", { name: "Members", exact: true }).click();
-    } else {
-      await expect(innerSidebar).toHaveCount(0);
-      await chooseSectionPicker(page, "Settings sections", "Members");
-    }
+    await expect(innerSidebar).toHaveCount(0);
+    await chooseSectionPicker(page, "Settings sections", "Members");
 
     await expect(page).toHaveURL(/\/settings\/members$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Members", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Settings", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add member", exact: true })).toBeVisible();
 
     const overflow = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
@@ -177,3 +155,38 @@ test(
     expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
   },
 );
+
+test("Workspace identity shows a single-line skeleton while authentication loads and a retryable error on failure", async ({ page }) => {
+  await mockSettingsWorkspace(page, operator, true);
+
+  let releasePending!: () => void;
+  const held = new Promise<void>((resolve) => {
+    releasePending = resolve;
+  });
+  let authAttempts = 0;
+  await page.route("**/api/authentication", async (route) => {
+    authAttempts += 1;
+    if (authAttempts === 1) {
+      await held;
+      return route.fulfill({ status: 500, json: { error: "internal" } });
+    }
+    return route.fulfill({ json: { oidc: true } });
+  });
+
+  await page.goto("/settings/workspace");
+  const identity = page.getByRole("region", { name: "Workspace identity", exact: true });
+  await expect(identity).toBeVisible();
+  await expect(identity.getByRole("status", { name: "Loading sign-in method", exact: true })).toBeVisible();
+  await expect(identity.getByText("Loading...", { exact: true })).toHaveCount(0);
+  await expect(identity.getByText("Configured on server", { exact: true })).toHaveCount(0);
+
+  releasePending();
+  const errorAlert = identity.getByRole("alert").filter({ hasText: "Could not load sign-in method" });
+  await expect(errorAlert).toBeVisible();
+  await expect(identity.getByText("Configured on server", { exact: true })).toHaveCount(0);
+
+  await errorAlert.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(errorAlert).toHaveCount(0);
+  await expect(identity.getByText("OpenID Connect (OIDC)", { exact: true })).toBeVisible();
+  expect(authAttempts).toBe(2);
+});

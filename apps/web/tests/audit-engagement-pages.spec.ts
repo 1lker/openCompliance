@@ -180,6 +180,7 @@ test("operator opens engagements via peek then full record page, pages with Pagi
   await page.getByRole("button", { name: "More engagement actions" }).click();
   await expect(page.getByRole("menuitem", { name: "Revoke engagement", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
+  await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Audit team", exact: true }).click();
   const team = page.getByRole("region", { name: "Audit team", exact: true });
   await expect(team.getByRole("button", { name: "Invite reviewer", exact: true })).toBeVisible();
 
@@ -308,7 +309,7 @@ test("feedback ledger moves row actions into MoreMenu and reviewer feedback form
     return route.fulfill({ json: { access: reviewer, entries: [followUp], nextBefore: null } });
   });
 
-  await page.goto("/audit-engagements?engagement=eng-1");
+  await page.goto("/audit-engagements?engagement=eng-1&section=governance");
 
   // GitHub collection window keeps technical IDs collapsed until expanded.
   const ghWindow = page.getByRole("region", { name: "Pinned GitHub collection window" });
@@ -319,6 +320,8 @@ test("feedback ledger moves row actions into MoreMenu and reviewer feedback form
   await expect(ghWindow.getByText(windowData.collectionRunId, { exact: true })).toBeVisible();
 
   // Feedback ledger places Inspect and Open thread inside row MoreMenu, with no "Item:" prefix.
+  const engagementNav = page.getByRole("navigation", { name: "Audit engagement sections", exact: true });
+  await engagementNav.getByRole("link", { name: /^Reviewer feedback/ }).click();
   const ledger = page.getByRole("region", { name: "Feedback ledger", exact: true });
   await expect(ledger).toContainText("Daniel Okafor");
   await expect(ledger).toContainText(sampleCheck.title);
@@ -330,6 +333,7 @@ test("feedback ledger moves row actions into MoreMenu and reviewer feedback form
   await expect(page.getByRole("heading", { name: "Follow-up thread" })).toBeVisible();
 
   // Reviewer feedback forms are drawers opened from buttons, not inline forms on the page.
+  await engagementNav.getByRole("link", { name: /^Selected evidence/ }).click();
   await expect(page.getByLabel("Disposition rationale")).toBeHidden();
   await expect(page.getByLabel("Follow-up prompt")).toBeHidden();
 
@@ -852,7 +856,7 @@ test("shows a pinned check exception's reason code alongside its rationale and h
     json: { access: reviewer, entries: [], nextBefore: null },
   }));
 
-  await page.goto("/audit-engagements?engagement=eng-1");
+  await page.goto("/audit-engagements?engagement=eng-1&section=evidence");
   const pinnedList = page.getByRole("list", { name: "Pinned checks and reports" });
   await pinnedList.getByRole("link", { name: failedCheck.title }).click();
 

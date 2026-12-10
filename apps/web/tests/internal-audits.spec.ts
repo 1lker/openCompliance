@@ -1105,7 +1105,7 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
     return route.fulfill({ status: 201, json: engagement });
   });
 
-  await page.goto("/?view=engagements&engagement=audit-1");
+  await page.goto("/?view=engagements&engagement=audit-1&section=feedback");
   const feedbackSection = page.getByRole("region", { name: "Feedback ledger" });
   await feedbackSection.getByRole("button", { name: /^Actions for / }).click();
   await page.getByRole("menuitem", { name: "Raise nonconformity" }).click();
@@ -1127,6 +1127,8 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
   );
 
   // Pin internal audits, management reviews and corrective actions to the engagement.
+  const engagementNav = page.getByRole("navigation", { name: "Audit engagement sections", exact: true });
+  await engagementNav.getByRole("link", { name: /^Selected evidence/ }).click();
   await page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true }).click();
   const addDrawer = page.getByRole("dialog", { name: "Add evidence" });
   const addTable = addDrawer.getByRole("table", { name: "Evidence records", exact: true });
@@ -1142,6 +1144,7 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
     nonconformityIds: [ncItem.id],
   })]);
 
+  await engagementNav.getByRole("link", { name: "Policies & scope", exact: true }).click();
   const pinnedSection = page.getByRole("region", { name: /Internal audits, management reviews and corrective actions/ });
   await expect(pinnedSection.getByRole("link", { name: auditItem.title })).toBeVisible();
   await expect(pinnedSection.getByRole("link", { name: reviewItem.title })).toBeVisible();
@@ -1170,7 +1173,7 @@ test("reviewers inspect selected governance records read-only without requesting
     route.fulfill({ json: { access: reviewer, audit: sharedAudit } }));
 
   await page.goto("/internal-audits");
-  await expect(page.getByRole("heading", { level: 1, name: "Internal audits" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Audits", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Plan internal audit" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "More internal audit actions" })).toHaveCount(0);
   await expect(page.getByText(sharedAudit.title)).toBeVisible();
@@ -1436,7 +1439,7 @@ test("converts a prior-day auditor exception using the exception date default an
   });
 
   // Part A: Prior-day exception conversion defaults from exception recordedAt ("2026-12-02" -> "2027-01-01").
-  await page.goto("/audit-engagements?engagement=eng-1");
+  await page.goto("/audit-engagements?engagement=eng-1&section=feedback");
   const feedbackSection = page.getByRole("region", { name: "Feedback ledger" });
   await feedbackSection.getByRole("button", { name: /^Actions for / }).click();
   await page.getByRole("menuitem", { name: "Raise nonconformity" }).click();
@@ -1901,7 +1904,7 @@ test("pinned governance records display frozen revision details inline and open 
     return route.fulfill({ json: { access: operator, audit: liveAuditRev2 } });
   });
 
-  await page.goto("/audit-engagements?engagement=eng-pin");
+  await page.goto("/audit-engagements?engagement=eng-pin&section=governance");
   const pinnedSection = page.getByRole("region", { name: /Internal audits, management reviews and corrective actions/ });
   await expect(pinnedSection.getByText("Frozen rev 1 identity scope")).toBeVisible();
   await expect(pinnedSection.getByText("Frozen rev 1 finding")).toBeVisible();
@@ -2453,4 +2456,34 @@ test("assigned owner saves edits to a corrective action that already has a due r
     controlId: "12",
     rootCause: "Offboarding webhook skipped contractor accounts without employee IDs.",
   })]);
+});
+
+test("Internal audits renders one Audits tab bar and switches sub-sections through a SegmentedControl", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+  await page.route(/\/api\/internal-audits(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, audits: [], total: 0, nextBefore: null } }));
+  await page.route(/\/api\/management-reviews(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, reviews: [], total: 0, nextBefore: null } }));
+  await page.route(/\/api\/nonconformities(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, nonconformities: [], total: 0, nextBefore: null } }));
+
+  await page.goto("/audits/internal");
+  await expect(page.getByRole("heading", { level: 1, name: "Audits", exact: true })).toBeVisible();
+
+  // Only ONE tab bar (Audits sections) renders — Internal audit sections uses a SegmentedControl, not a second TabList (416-15).
+  await expect(page.getByRole("navigation", { name: "Audits sections", exact: true })).toBeVisible();
+  await expect(page.getByRole("tablist")).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Internal audit sections" })).toHaveCount(0);
+
+  const switcher = page.getByRole("radiogroup", { name: "Internal audit sections", exact: true });
+  await expect(switcher).toBeVisible();
+  await expect(switcher.getByRole("radio", { name: "Internal audits", exact: true })).toBeChecked();
+
+  await switcher.getByRole("radio", { name: "Management reviews", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("reviews");
+  await expect(switcher.getByRole("radio", { name: "Management reviews", exact: true })).toBeChecked();
+
+  await switcher.getByRole("radio", { name: "Corrective actions", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("corrective-actions");
+  await expect(switcher.getByRole("radio", { name: "Corrective actions", exact: true })).toBeChecked();
 });

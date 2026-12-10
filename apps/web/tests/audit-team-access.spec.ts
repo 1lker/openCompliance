@@ -56,7 +56,7 @@ test("operator creates an engagement in a drawer with an access window and a lea
 test("operator releases, invites with a one-time code shown once, removes a reviewer, extends with a reason and completes", { tag: "@webkit" }, async ({ page }) => {
   const world = northwindWorld();
   await mockOperatorWorld(page, world);
-  await page.goto("/?view=engagements&engagement=eng-1");
+  await page.goto("/?view=engagements&engagement=eng-1&section=team");
   const detail = page.locator("#engagement-detail");
   await expect(detail.getByRole("heading", { name: "FY2026 SOC 2 Type II" })).toBeVisible();
   await expect(detail.getByRole("button", { name: "Revoke engagement" })).toHaveCount(0);
@@ -149,7 +149,7 @@ test("a reviewer with no display name reads Name not set in the team, its menu, 
       ],
     },
   }));
-  await page.goto("/?view=engagements&engagement=eng-1");
+  await page.goto("/?view=engagements&engagement=eng-1&section=team");
   const detail = page.locator("#engagement-detail");
   const row = detail.getByRole("listitem").filter({ hasText: unnamed });
   await expect(row).toContainText("Name not set");
@@ -369,7 +369,7 @@ test("a reviewer already on the team is a disabled option that neither a press n
       ],
     },
   }));
-  await page.goto("/?view=engagements&engagement=eng-1");
+  await page.goto("/?view=engagements&engagement=eng-1&section=team");
   await page.locator("#engagement-detail").getByRole("button", { name: "Invite reviewer" }).click();
   const invite = page.getByRole("dialog", { name: "Invite reviewer" });
   const field = invite.getByRole("combobox", { name: /^Reviewer/ });

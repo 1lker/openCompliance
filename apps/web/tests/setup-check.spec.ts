@@ -95,7 +95,10 @@ test("shows an operator which sign-in, connector and endpoint checks work and wh
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(broken, "fix_failed_probes") }));
   await page.goto("/?view=setup-check");
 
-  await expect(page.getByRole("heading", { name: "Workspace", level: 1 })).toBeVisible();
+  const expectedHeading = (page.viewportSize()?.width ?? 1440) < 1024 ? "Settings" : "Workspace";
+  await expect(page.getByRole("heading", { name: expectedHeading, level: 1 })).toBeVisible();
+  const identity = page.getByRole("region", { name: "Workspace identity", exact: true });
+  await expect(identity.locator("dl").first().locator("dt")).toHaveText(["Name", "Sign-in method"]);
   const signIn = page.getByRole("list", { name: "Sign-in items" });
   await expect(signIn.getByRole("listitem").filter({ hasText: "Identity provider" })).toContainText("Working");
   const connectors = page.getByRole("list", { name: "Connectors items" });
@@ -114,7 +117,8 @@ test("shows an operator which sign-in, connector and endpoint checks work and wh
   await expect(certificate.locator("time")).toHaveAttribute("datetime", "2026-12-20T09:00:00Z");
   await expect(endpoint.getByRole("listitem").filter({ hasText: "Evidence storage" })).toContainText("48,213 MiB free");
   await expect(endpoint.getByRole("listitem").filter({ hasText: "Database clock" })).toContainText("3 s behind the application server");
-  const facts = page.locator("dl").first();
+  const setupCheck = page.getByRole("region", { name: "Setup check", exact: true });
+  const facts = setupCheck.locator("dl").first();
   await expect(facts.locator("dt")).toHaveText(["Tested live", "Result"]);
   await expect(facts.locator("time")).toHaveAttribute("datetime", "2026-12-03T09:30:00Z");
   await expect(facts).toContainText("9 items tested, 2 need attention.");
@@ -158,7 +162,8 @@ test("the first check arriving moves nothing already on screen", { tag: "@narrow
   });
   const signing = page.getByRole("heading", { name: "Audit handoff signing", level: 2 });
   await page.goto("/setup-check");
-  await expect(page.getByRole("heading", { name: "Workspace", level: 1 })).toBeVisible();
+  const expectedHeading = (page.viewportSize()?.width ?? 1440) < 1024 ? "Settings" : "Workspace";
+  await expect(page.getByRole("heading", { name: expectedHeading, level: 1 })).toBeVisible();
   // Run again shows once the session is verified; the screen has drawn once its code has loaded and two frames passed.
   await expect(page.getByRole("button", { name: "Run again", exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => performance.getEntriesByType("resource")
@@ -172,11 +177,12 @@ test("the first check arriving moves nothing already on screen", { tag: "@narrow
   expect(await layoutShift()).toBe(0);
 });
 
-test("lists the setup check last in the operator navigation", { tag: "@narrow" }, async ({ page }) => {
+test("lists Settings last in the operator navigation", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(working, "open_github_connection") }));
   await page.goto("/?view=setup-check");
-  await expect(page.getByRole("heading", { name: "Workspace", level: 1 })).toBeVisible();
+  const expectedHeading = (page.viewportSize()?.width ?? 1440) < 1024 ? "Settings" : "Workspace";
+  await expect(page.getByRole("heading", { name: expectedHeading, level: 1 })).toBeVisible();
 
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
     await page.getByRole("button", { name: "Open navigation" }).press("Enter");
@@ -283,7 +289,7 @@ test("asks for sign-in before running the setup check", async ({ page }) => {
   expect(requests).toBe(0);
 });
 
-test("uses Run again in the header, links to Connectors, and names no server variable when handoff signing is not set up", async ({ page }) => {
+test("uses Run again in the Setup check region, links to Connectors, and names no server variable when handoff signing is not set up", async ({ page }) => {
   await mockSession(page, operator, { signingConfigured: false });
   let runs = 0;
   await page.route(setupCheckPath, (route) => {
@@ -293,9 +299,10 @@ test("uses Run again in the header, links to Connectors, and names no server var
   await page.goto("/setup-check");
 
   const header = page.locator("header").filter({ has: page.getByRole("heading", { name: "Workspace", level: 1 }) });
-  const runAgain = header.getByRole("button", { name: "Run again", exact: true });
+  await expect(header.getByRole("button", { name: "Run again", exact: true })).toHaveCount(0);
+  const setupCheck = page.getByRole("region", { name: "Setup check", exact: true });
+  const runAgain = setupCheck.getByRole("button", { name: "Run again", exact: true });
   await expect(runAgain).toBeVisible();
-  await expect(header.getByRole("button")).toHaveCount(1);
   await runAgain.click();
   await expect.poll(() => runs).toBe(2);
 

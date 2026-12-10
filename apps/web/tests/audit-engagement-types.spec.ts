@@ -102,6 +102,7 @@ test("operator opens a SOC 2 Type 1 at an as-of date with its framework, scope, 
   await expect(detail.getByText("As of 31 Oct 2026")).toBeVisible();
   await expect(page.getByRole("region", { name: "GitHub collection continuity" })).toHaveCount(0);
   await expect(detail.getByText("SOC 2 Trust Services Criteria, edition 2017")).toBeVisible();
+  await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Policies & scope", exact: true }).click();
   const scope = detail.getByRole("list", { name: "Program scope entries" }).getByRole("listitem");
   await expect(scope).toHaveCount(2);
   await expect(scope.nth(0)).toContainText("Ledger");
@@ -171,6 +172,7 @@ test("a reviewer sees a three-week March outage of a Type 2 period listed as a g
     ],
   }]);
   await page.goto("/?view=engagements");
+  await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Policies & scope", exact: true }).click();
 
   const continuity = page.getByRole("region", { name: "GitHub collection continuity" });
   await expect(continuity.getByText("northwind/payments-api", { exact: true })).toBeVisible();
@@ -196,7 +198,7 @@ test("continuity names the connectors it does not check, and without GitHub offe
   await routeContinuity(page, { workspaceId: "northwind", memberId: "ilker-yoru", role: "operator" }, [], {
     githubConnected: false, uncheckedConnectors: ["google_workspace"],
   });
-  await page.goto("/?view=engagements&engagement=eng-1");
+  await page.goto("/?view=engagements&engagement=eng-1&section=governance");
 
   const continuity = page.getByRole("region", { name: "GitHub collection continuity" });
   await expect(continuity).toContainText("Google Workspace");
@@ -271,6 +273,7 @@ test("the engagement shows each scope entry's in-scope dates, and its audit team
   });
   await mockReviewerWorld(page, [engagement!]);
   await page.goto("/?view=engagements");
+  await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Policies & scope", exact: true }).click();
 
   const scope = page.getByRole("list", { name: "Program scope entries" }).getByRole("listitem");
   await expect(scope).toHaveCount(2);
@@ -452,6 +455,7 @@ test("the engagement names a scope entry that never held a day, and leaves out s
   });
   await mockReviewerWorld(page, [engagement!]);
   await page.goto("/?view=engagements");
+  await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Policies & scope", exact: true }).click();
 
   const scope = page.getByRole("list", { name: "Program scope entries" }).getByRole("listitem");
   await expect(scope).toHaveCount(2);
@@ -479,6 +483,7 @@ test("the engagement names an entry that never held a day once, with its newest 
   });
   await mockReviewerWorld(page, [engagement!]);
   await page.goto("/?view=engagements");
+  await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Policies & scope", exact: true }).click();
 
   const scope = page.getByRole("list", { name: "Program scope entries" }).getByRole("listitem");
   await expect(scope).toHaveCount(2);
@@ -556,7 +561,7 @@ test("an audit team whose access has no end shows no year 9999 in the list or on
     state: "released", releasedAt: "2026-12-02T09:00:00Z", accessStartsOn: "2026-01-01", accessEndsOn: "9999-12-31",
   });
   await mockOperatorWorld(page, world);
-  await page.goto("/?view=engagements&engagement=eng-1");
+  await page.goto("/?view=engagements&engagement=eng-1&section=team");
   await expect(page.getByRole("heading", { name: "Audit team", exact: true })).toBeVisible();
   await expect(page.locator("#engagement-detail").locator('time[datetime="2026-01-01"]').first()).toBeVisible();
   await expect(page.locator("body")).not.toContainText("9999");
@@ -585,7 +590,7 @@ test("the review summary counts change when the reviewer accepts an item", async
       },
     });
   });
-  await page.goto("/?view=engagements&engagement=eng-1");
+  await page.goto("/?view=engagements&engagement=eng-1&section=evidence");
   const review = page.getByLabel("Review of checks and reports");
   await expect(review).toContainText(/Accepted\s*0/);
   await expect(review).toContainText(/Waiting for review\s*1/);

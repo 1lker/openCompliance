@@ -16,6 +16,7 @@ import {
   showTrayItems,
   trayCount,
 } from "./support/engagementPicker";
+import { chooseSectionPicker } from "./support/sectionPicker";
 import { dismissToasts, notifications } from "./support/toast";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } as const;
@@ -214,7 +215,7 @@ test("pinned document and audit engagement decoders reject null or blank uploade
   });
   await page.route("**/api/audit-engagements/audit-1/feedback*", (route) =>
     route.fulfill({ json: { access: reviewer, entries: [], nextBefore: null } }));
-  await page.goto("/?view=engagements&engagement=audit-1");
+  await page.goto("/?view=engagements&engagement=audit-1&section=evidence");
   await expect.poll(() => detailReads).toBeGreaterThan(0);
   await expect(page.getByText(selected.documentTitle)).toHaveCount(0);
 });
@@ -282,7 +283,7 @@ test("the reviewer downloads only the selected version and sees a withdrawn one 
   await page.route("**/api/audit-engagements/audit-1/feedback*", (route) =>
     route.fulfill({ json: { access: reviewer, entries: [], nextBefore: null } }));
 
-  await page.goto("/?view=engagements&engagement=audit-1");
+  await page.goto("/?view=engagements&engagement=audit-1&section=evidence");
   const section = page.getByRole("region", { name: "Documents", exact: true });
   const active = section.getByRole("listitem").filter({ hasText: selected.documentTitle });
   await expect(active.getByRole("link", { name: "Download version 1" }))
@@ -312,7 +313,7 @@ test("the reviewer sees which selected version came through an API token, and on
   await page.route("**/api/audit-engagements/audit-1/feedback*", (route) =>
     route.fulfill({ json: { access: reviewer, entries: [], nextBefore: null } }));
 
-  await page.goto("/?view=engagements&engagement=audit-1");
+  await page.goto("/?view=engagements&engagement=audit-1&section=evidence");
   const section = page.getByRole("region", { name: "Documents", exact: true });
   await expect(section.getByRole("listitem").filter({ hasText: fromToken.documentTitle })).toContainText(throughToken);
   const member = section.getByRole("listitem").filter({ hasText: selected.documentTitle });
@@ -344,7 +345,7 @@ test("the operator withdraws the reviewer's access to a selected version after c
     return route.fulfill({ json: { access: operator, selection: current } });
   });
 
-  await page.goto("/?view=engagements&engagement=audit-1");
+  await page.goto("/?view=engagements&engagement=audit-1&section=evidence");
   const section = page.getByRole("region", { name: "Documents", exact: true });
   await section.getByRole("button", { name: "More document actions" }).click();
   await page.getByRole("menuitem", { name: "Withdraw access" }).click();
@@ -597,7 +598,7 @@ test("the operator adds a policy and a document to a released engagement, and bo
     return route.fulfill({ status: 201, json: engagement });
   });
 
-  await page.goto("/?view=engagements&engagement=audit-1");
+  await page.goto("/?view=engagements&engagement=audit-1&section=evidence");
   // Adding evidence is the action of the Selected evidence section, not of the engagement's header.
   const addEvidence = page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true });
   await expect(addEvidence).toBeVisible();
@@ -615,9 +616,16 @@ test("the operator adds a policy and a document to a released engagement, and bo
     workspaceId: operator.workspaceId, memberId: operator.memberId, policyIds: [changePolicy.id],
     documentVersionSelections: [{ controlId: control.id, pinId: pin.id }],
   }]);
-  await expect(page.getByRole("list", { name: "Pinned policy versions" })).toContainText(changePolicy.title);
   await expect(page.getByRole("region", { name: "Documents", exact: true }).getByRole("listitem").filter({ hasText: pin.documentTitle })
     .getByRole("link", { name: "Download version 1" })).toBeVisible();
+  if (page.viewportSize()!.width >= 1024) {
+    await page.getByRole("navigation", { name: "Audit engagement sections", exact: true })
+      .getByRole("link", { name: "Policies & scope", exact: true })
+      .click();
+  } else {
+    await chooseSectionPicker(page, "Audit engagement sections", "Policies & scope");
+  }
+  await expect(page.getByRole("list", { name: "Pinned policy versions" })).toContainText(changePolicy.title);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
@@ -694,7 +702,7 @@ test("on a point-in-time engagement the drawer offers a document dated before th
     return route.fulfill({ status: 201, json: pointInTime });
   });
 
-  await page.goto("/?view=engagements&engagement=audit-1");
+  await page.goto("/?view=engagements&engagement=audit-1&section=evidence");
   const { drawer, row } = await browseDocuments(page);
   // The evidence date is before the as-of date, so the server judges it in force on the engagement's day.
   await expect(row(pin.documentTitle)).toBeEnabled();
@@ -732,7 +740,7 @@ test("the drawer reads only policies, every page of them, shows the read in prog
     });
   });
 
-  await page.goto("/?view=engagements&engagement=audit-1");
+  await page.goto("/?view=engagements&engagement=audit-1&section=evidence");
   const addEvidence = page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true });
   await expect(addEvidence).toBeVisible();
   const otherReads: string[] = [];
@@ -776,7 +784,7 @@ test("a drawer reopened over a cached first page of policies still reads every o
     return route.fulfill({ json: { access: operator, items: [secondPolicy], nextCursor: null } });
   });
 
-  await page.goto("/?view=engagements&engagement=audit-1");
+  await page.goto("/?view=engagements&engagement=audit-1&section=evidence");
   const addEvidence = page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true });
   await addEvidence.click();
   const drawer = page.getByRole("dialog", { name: "Add evidence" });
@@ -817,7 +825,7 @@ test("an older page of policies that fails to load is read again by Retry", asyn
       : route.fulfill({ status: 500, json: { error: "internal" } });
   });
 
-  await page.goto("/?view=engagements&engagement=audit-1");
+  await page.goto("/?view=engagements&engagement=audit-1&section=evidence");
   await page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Add evidence" });
   await drawer.getByRole("button", { name: "Load more evidence records", exact: true }).click();
@@ -847,7 +855,7 @@ test("policies the workspace no longer answers for are not offered a Retry that 
       : route.fulfill({ status: 404, json: { error: "not_found" } });
   });
 
-  await page.goto("/?view=engagements&engagement=audit-1");
+  await page.goto("/?view=engagements&engagement=audit-1&section=evidence");
   await page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Add evidence" });
   await drawer.getByRole("button", { name: "Load more evidence records", exact: true }).click();
@@ -867,7 +875,7 @@ test("a version the engagement holds cannot be chosen again, and adding what it 
   let answer = 200;
   await page.route("**/api/audit-engagements/audit-1/evidence", (route) => route.fulfill({ status: answer, json: engagement }));
 
-  await page.goto("/?view=engagements&engagement=audit-1");
+  await page.goto("/?view=engagements&engagement=audit-1&section=evidence");
   const toasts: string[] = [];
   for (const status of [200, 201]) {
     answer = status;
@@ -899,7 +907,7 @@ test("the limit counts each held policy once and the vendors the engagement hold
     [olderPolicy.id]: { date: "2026-03-01", kind: "in_force" },
   });
 
-  await page.goto("/?view=engagements&engagement=audit-1");
+  await page.goto("/?view=engagements&engagement=audit-1&section=evidence");
   const { drawer, row } = await browseDocuments(page);
   const selectedItems = drawer.getByLabel("Selected items", { exact: true });
   await expect(trayCount(drawer)).toHaveText("0 of 1 selected");
@@ -921,7 +929,7 @@ test("Add evidence on a full engagement with 50 held records shows the full stat
     return route.fallback();
   });
 
-  await page.goto("/?view=engagements&engagement=audit-1");
+  await page.goto("/?view=engagements&engagement=audit-1&section=evidence");
   await page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Add evidence" });
   await expect(drawer.getByRole("heading", { name: "This engagement already holds 50 records", exact: true })).toBeVisible();
@@ -951,7 +959,7 @@ test("adding evidence to an engagement that is gone closes the drawer and reads 
     return route.fulfill({ status: 404, json: { error: "not_found" } });
   });
 
-  await page.goto("/?view=engagements&engagement=audit-1");
+  await page.goto("/?view=engagements&engagement=audit-1&section=evidence");
   await page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Add evidence" });
   await drawer.getByRole("checkbox", { name: changePolicy.title, exact: true }).check();
@@ -1072,7 +1080,7 @@ test("Add evidence uses the unified record picker with type filter, held-item pr
     return route.fulfill({ status: 201, json: engagement });
   });
 
-  await page.goto("/?view=engagements&engagement=audit-1");
+  await page.goto("/?view=engagements&engagement=audit-1&section=evidence");
   await page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Add evidence" });
   const pickerTable = drawer.getByRole("table", { name: "Evidence records", exact: true });

@@ -346,7 +346,7 @@ test("verifies session scope on protected links and history transitions without 
   // Navigating to Audit engagements and returning via Back after expiry must not flash cached Reviewer evidence.
   await clickNav("Audits");
   await expect(page).toHaveURL("/audits/engagements");
-  await expect(page.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
 
   activeSession = "expired";
   await page.evaluate(() => {

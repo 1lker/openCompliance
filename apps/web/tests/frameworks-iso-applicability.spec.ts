@@ -4,6 +4,7 @@ import type { components } from "../src/generated/schema";
 import { mockOperatorWorkspace, operator } from "./support/headerViews";
 import { person } from "./support/people";
 import { mockReadiness } from "./support/readiness";
+import { chooseSectionPicker, escapeRegExp } from "./support/sectionPicker";
 
 type PackSummary = components["schemas"]["PackSummary"];
 type StatementHeader = components["schemas"]["StatementHeader"];
@@ -102,27 +103,6 @@ const existingEntries: StatementEntry[] = [
   },
 ];
 
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-async function chooseSectionPicker(page: Page, pickerLabel: string, optionLabel: string) {
-  const trigger = page
-    .getByRole("combobox", { name: new RegExp(`^${escapeRegExp(pickerLabel)}`) })
-    .or(page.getByRole("button", { name: new RegExp(`^${escapeRegExp(pickerLabel)}`) }))
-    .first();
-  await expect(trigger).toBeVisible();
-  const tagName = await trigger.evaluate((el) => el.tagName);
-  if (tagName === "SELECT") {
-    await trigger.selectOption({ label: optionLabel });
-    return;
-  }
-  await trigger.click();
-  const option = page.getByRole("option", { name: optionLabel, exact: true });
-  await expect(option).toBeVisible();
-  await option.click();
-}
-
 async function mockIsoReadiness(page: Page, active: () => boolean) {
   await page.route("**/api/iso-27001/readiness*", (route) =>
     route.fulfill({
@@ -217,10 +197,9 @@ test("old /iso-27001 lands on inactive ISO page without ISMS sidebar, and activa
     await expect(isoNav.getByRole("link", { name: new RegExp(`^${escapeRegExp(section)}`) })).toBeVisible();
   }
 
-  // "Open ISO 27001 pack" inside active ISO Overview lands directly on section=requirements (not Overview loop).
-  await page.getByRole("link", { name: "Open ISO 27001 pack", exact: true }).click();
-  await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("requirements");
-  await expect(isoNav.getByRole("link", { name: "Requirements", exact: true })).toHaveAttribute("aria-current", "page");
+  // Both redundant ISO self-links are removed on Overview and Requirements (416-14).
+  await expect(page.getByRole("link", { name: "Open ISO 27001 pack", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open ISO 27001 ISMS workspace", exact: true })).toHaveCount(0);
 
   // Navigate between ISO sections and verify Back/Forward.
   await isoNav.getByRole("link", { name: "SoA", exact: true }).click();
@@ -229,6 +208,7 @@ test("old /iso-27001 lands on inactive ISO page without ISMS sidebar, and activa
 
   await isoNav.getByRole("link", { name: "Requirements", exact: true }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("requirements");
+  await expect(page.getByRole("link", { name: "Open ISO 27001 ISMS workspace", exact: true })).toHaveCount(0);
 
   await page.goBack();
   await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("soa");
@@ -236,36 +216,7 @@ test("old /iso-27001 lands on inactive ISO page without ISMS sidebar, and activa
   await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("requirements");
 });
 
-test("active ISO/IEC 27001 inner sidebar switches to a top section picker below 1024 px", { tag: ["@tablet"] }, async ({ page }) => {
-  await mockOperatorWorkspace(page);
-  await mockReadiness(page, operator);
-
-  const isoPack = makePack("iso-iec-27001", "2022", "ISO/IEC 27001", true, 100);
-  await page.route("**/api/framework-packs", (route) =>
-    route.fulfill({ json: { access: operator, packs: [isoPack] } }),
-  );
-  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements*", (route) =>
-    route.fulfill({ json: makeGapView(isoPack) }),
-  );
-  await mockIsoReadiness(page, () => true);
-
-  await page.goto(`/frameworks?pack=${encodeURIComponent(ISO_PACK_KEY)}`);
-  const width = page.viewportSize()?.width ?? 1440;
-  const isoNav = page.getByRole("navigation", { name: "ISO/IEC 27001 sections", exact: true });
-
-  if (width >= 1024) {
-    await expect(isoNav).toBeVisible();
-    await expect(isoNav.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
-    await isoNav.getByRole("link", { name: "Risks", exact: true }).click();
-  } else {
-    await expect(isoNav).toHaveCount(0);
-    await chooseSectionPicker(page, "ISO/IEC 27001 sections", "Risks");
-  }
-
-  await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("risks");
-});
-
-test("active non-ISO framework hosts Requirements and Applicability in place with zero cross-page ISO links", async ({ page }) => {
+test("active non-ISO framework hosts Requirements and Applicability in place with workspace-wide disclosure and zero cross-page ISO links", async ({ page }) => {
   await mockOperatorWorkspace(page);
   await mockReadiness(page, operator);
 
@@ -294,20 +245,22 @@ test("active non-ISO framework hosts Requirements and Applicability in place wit
   const main = page.getByRole("main");
   await expect(main.getByRole("link", { name: "Requirements", exact: true })).toHaveAttribute("aria-current", "true");
 
-  // Switch to Applicability tab in place on the SOC 2 framework page.
+  // Switch to Applicability tab in place on the SOC 2 framework page and verify workspace-wide disclosure (416-13).
   await main.getByRole("link", { name: "Applicability", exact: true }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("applicability");
   expect(new URL(page.url()).searchParams.get("pack")).toBe(SOC2_PACK_KEY);
+  await expect(page.getByText(/cover the whole workspace/i)).toBeVisible();
   await expect(page.getByRole("button", { name: "New statement", exact: true })).toBeVisible();
 
   // Zero cross-page redirect link to ISO 27001 or standalone /applicability-statements.
   await expect(page.locator('a[href^="/iso-27001"]')).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Open ISO 27001/i })).toHaveCount(0);
 
-  // Creating a statement opens in place without leaving SOC 2 Applicability.
+  // Creating a statement opens in place and states plainly that the statement covers the whole workspace.
   await page.getByRole("button", { name: "New statement", exact: true }).click();
   const createDrawer = page.getByRole("dialog", { name: "New statement", exact: true });
   await expect(createDrawer).toBeVisible();
+  await expect(createDrawer.getByText(/covers the whole workspace/i)).toBeVisible();
   expect(new URL(page.url()).pathname).toBe("/frameworks");
   await page.keyboard.press("Escape");
   await expect(createDrawer).toHaveCount(0);
@@ -333,6 +286,13 @@ test("active non-ISO framework hosts Requirements and Applicability in place wit
   expect(redirectedStatement.searchParams.get("tab")).toBe("applicability");
   expect(redirectedStatement.searchParams.get("statement")).toBe("48");
   await expect(page.getByRole("heading", { level: 1, name: existingStatement.title, exact: true })).toBeVisible();
+
+  // Empty Applicability list on a non-ISO framework also states that statements are workspace-wide (416-13).
+  await page.route(/\/api\/program\/applicability-statements(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, statements: [], nextBefore: null } }),
+  );
+  await page.goto(`/frameworks?pack=${encodeURIComponent(SOC2_PACK_KEY)}&tab=applicability`);
+  await expect(page.getByText(/workspace-wide applicability statement/i)).toBeVisible();
 });
 
 test("legacy /applicability-statements redirects to ISO SoA when only ISO 27001 is active", async ({ page }) => {
@@ -402,7 +362,9 @@ test("failed requirements load keeps framework heading, breadcrumbs, tabs, and c
 
   await chooseSectionPicker(page, "ISO/IEC 27001 sections", "Overview");
   await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("overview");
-  await expect(page.getByRole("link", { name: "Open ISO 27001 pack", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "ISMS workspace status", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open ISO 27001 pack", exact: true })).toHaveCount(0);
 });
 
 test("clicking Requirements in active ISO requirement navigation breadcrumb stays on section=requirements", async ({ page }) => {

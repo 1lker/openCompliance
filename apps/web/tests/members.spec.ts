@@ -85,7 +85,8 @@ test("operators add a member and see the one-time code once", { tag: "@narrow" }
   const writes: Array<{ path: string; body: unknown }> = [];
   await mockDirectory(page, [owner, tester, former], writes);
   await page.goto("/?view=members");
-  await expect(page.getByRole("heading", { name: "Members", exact: true, level: 1 })).toBeVisible();
+  const expectedHeading = (page.viewportSize()?.width ?? 1440) < 1024 ? "Settings" : "Members";
+  await expect(page.getByRole("heading", { name: expectedHeading, exact: true, level: 1 })).toBeVisible();
   const table = page.getByRole("table", { name: "Workspace members" });
   await expect(table.getByText("Olivia Operator · You")).toBeVisible();
   await expect(table.locator('[data-status-form="plain"]').filter({ hasText: /^Ended/ }).first()).toBeVisible();
@@ -382,18 +383,29 @@ test("the member list fits narrow screens with a 44 px action target", { tag: "@
   }
 });
 
-test("example roster members show why they have no actions while added members keep theirs", async ({ page }) => {
+test("example roster members show a single page note, omit Actions when pure, and tag only example rows on mixed rosters", async ({ page }) => {
   await mockSession(page);
   const priya: Row = { ...owner, memberId: "example-operator", displayName: "Priya Shah", contactEmail: null, exampleRoster: true };
   const daniel: Row = { ...tester, memberId: "example-reviewer", displayName: "Daniel Okafor", role: "reviewer", exampleRoster: true };
+
+  // Mixed roster: page note appears once, Actions column stays for mutable rows, example rows show terse "Example" tag (416-8, 416-9).
   await mockDirectory(page, [priya, daniel, tester]);
   await page.goto("/?view=members");
+  await expect(page.getByText("Example roster members can't be changed.", { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("columnheader", { name: "Actions", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Actions for Tess Tester" })).toBeVisible();
   for (const member of [priya, daniel]) {
     await expect(page.getByRole("button", { name: `Actions for ${member.displayName}` })).toHaveCount(0);
-    await expect(page.locator(`[data-example-roster="${member.memberId}"]`)).toBeVisible();
+    await expect(page.locator(`[data-example-roster="${member.memberId}"]`)).toHaveText("Example");
   }
   await expect(page.locator(`[data-example-roster="${tester.memberId}"]`)).toHaveCount(0);
+
+  // Pure example roster: page note appears once, zero per-row example tags, and Actions column is omitted completely (416-8, 416-9).
+  await mockDirectory(page, [priya, daniel]);
+  await page.goto("/?view=members");
+  await expect(page.getByText("Example roster members can't be changed.", { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("columnheader", { name: "Actions", exact: true })).toHaveCount(0);
+  await expect(page.locator("[data-example-roster]")).toHaveCount(0);
 });
 
 for (const role of ["reviewer", "tester", "participant"] as const) {

@@ -35,7 +35,9 @@ function codeFor(member: string, role: "operator" | "reviewer", workspace = "alp
   return issued;
 }
 
-async function expectAccountRole(page: Page, role: "Operator" | "Reviewer") {
+const operatorChipLabel = "Administrator, Compliance manager";
+
+async function expectAccountRole(page: Page, role: typeof operatorChipLabel | "Reviewer") {
   const compact = (page.viewportSize()?.width ?? 1440) < 1024;
   if (compact) {
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
@@ -61,7 +63,7 @@ test("operators and reviewers see their scope in the browser", { tag: "@matrix" 
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   await page.getByLabel("Access code").fill(operatorCode);
   await page.getByLabel("Access code").press("Enter");
-  await expectAccountRole(page, "Operator");
+  await expectAccountRole(page, operatorChipLabel);
   await expect(page.getByRole("link", { name: /Alpha internal check/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /Beta/ })).toHaveCount(0);
   const [cookie] = await page.context().cookies();
@@ -104,7 +106,7 @@ test("operators and reviewers see their scope in the browser", { tag: "@matrix" 
   const nav = (await operatorNavigation.isVisible())
     ? (await operatorNavigation.click(), page.getByRole("dialog", { name: "Navigation", exact: true }))
     : page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  await nav.getByRole("button", { name: "Operator", exact: true }).click();
+  await nav.getByRole("button", { name: operatorChipLabel, exact: true }).click();
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
 });
@@ -121,12 +123,12 @@ test("export stays bound to the workspace shown after the shared cookie changes"
 
   expect((await signIn(alphaCode)).status()).toBe(204);
   await page.goto("/?view=evidence");
-  await expectAccountRole(page, "Operator");
+  await expectAccountRole(page, operatorChipLabel);
   await page.getByRole("link", { name: /Alpha shared check/ }).click();
   await expect(page.getByText("Alpha observation detail")).toBeVisible();
 
   expect((await signIn(betaCode)).status()).toBe(204);
-  await expectAccountRole(page, "Operator");
+  await expectAccountRole(page, operatorChipLabel);
   const [staleExport] = await Promise.all([
     waitForExport(),
     page.getByRole("button", { name: "Download evidence" }).click(),
@@ -143,7 +145,7 @@ test("export stays bound to the workspace shown after the shared cookie changes"
   expect(await mismatch.json()).toEqual({ error: "not_found" });
 
   await page.reload();
-  await expectAccountRole(page, "Operator");
+  await expectAccountRole(page, operatorChipLabel);
   await page.getByRole("link", { name: /Beta shared check/ }).click();
   const [currentExport, download] = await Promise.all([
     waitForExport(),
@@ -257,7 +259,7 @@ test("re-verifies session scope on Overview to Evidence and history navigation a
   // 1. Operator A (alpha) loads Home with both private and shared checks counted in Coverage.
   expect((await signIn(codeFor(alphaOperator, "operator", "alpha"))).status()).toBe(204);
   await page.goto("/");
-  await expectAccountRole(page, "Operator");
+  await expectAccountRole(page, operatorChipLabel);
   const coverage = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results");
   await expect(coverage.getByText("2 of 2 checks")).toBeVisible();
 
@@ -279,7 +281,7 @@ test("re-verifies session scope on Overview to Evidence and history navigation a
   await expect(coverage.getByText("1 of 1 check")).toBeVisible();
   await expect(page.getByText(/Alpha/)).toHaveCount(0);
   expect(await readLeaks()).toEqual([]);
-  await expectAccountRole(page, "Operator");
+  await expectAccountRole(page, operatorChipLabel);
 
   await page.goForward();
   await expect(page).toHaveURL("/evidence");
@@ -289,7 +291,7 @@ test("re-verifies session scope on Overview to Evidence and history navigation a
   // 4. Navigate to Audit engagements, revoke Beta Operator, and press Back -> Sign in without flashing Beta evidence.
   await openNavLink("Audits");
   await expect(page).toHaveURL("/audits/engagements");
-  await expect(page.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
   compose("app", ["open-compliance-api", "revoke-access", "beta", betaOperator]);
   await startLeakWatch("/evidence", ["Beta shared check", "Beta observation detail"]);
   await page.goBack();

@@ -251,7 +251,7 @@ test("renders queue states, keeps filters in the URL across reload, and clears f
   });
 
   await page.goto("/data-subject-requests");
-  await expect(page.getByRole("heading", { name: "Data subject requests", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Privacy", level: 1, exact: true })).toBeVisible();
 
   const table = page.getByRole("table", { name: "Data subject requests" });
   await expect(table).toContainText("DSR-2026-001");

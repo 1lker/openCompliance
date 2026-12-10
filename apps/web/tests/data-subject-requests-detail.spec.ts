@@ -631,8 +631,8 @@ test(
     await page.getByRole("menuitem", { name: "Anonymise requester details" }).click();
     await confirm.getByRole("button", { name: "Anonymise request", exact: true }).click();
 
-    expect(anonymiseCalls).toBe(1);
     await expect(notifications(page).getByText("DSR-2026-003 anonymised.")).toBeVisible();
+    await expect.poll(() => anonymiseCalls).toBe(1);
     await expect(page.getByText("Nadia Kowalski")).toHaveCount(0);
     await expect(page.getByText("nadia.kowalski@example.test")).toHaveCount(0);
     // Late marker and statutory deadline audit trail permanently stay

@@ -95,7 +95,7 @@ async function closeCompactNavigation(page: Page) {
 async function expectRoleBadgeAndLinks(
   page: Page,
   workspaceId: string,
-  roleLabel: "Operator" | "Reviewer" | "Tester",
+  roleLabel: string,
   expectedLinks: string[],
   forbiddenLinks: string[],
 ) {
@@ -192,7 +192,7 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
     await page.getByRole("menuitemradio", { name: "Blue" }).click();
     await navForTheme.getByRole("link", { name: "Audits", exact: true }).click();
     await expect(page).toHaveURL("/audits/engagements");
-    await expect(page.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
   });
@@ -219,7 +219,7 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
       "alpha",
       "Reviewer",
       ["My work", "Evidence", "Audits"],
-      ["Overview", "External findings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
+      ["Overview", "Settings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
     );
     await page.goto("/?view=findings");
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
@@ -255,7 +255,7 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
       "alpha",
       "Tester",
       ["My work", "Audits"],
-      ["Overview", "Evidence", "Audit engagements", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
+      ["Overview", "Evidence", "Settings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
     );
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
@@ -316,7 +316,7 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
       holdSession = undefined;
       releaseSession?.();
     }
-    await expect(page.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
 
     // Hold /api/session when switching to External findings tab -> shows pending skeleton
     holdSession = new Promise<void>((resolve) => { releaseSession = resolve; });
@@ -328,12 +328,12 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
       holdSession = undefined;
       releaseSession?.();
     }
-    await expect(page.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
 
     // Return to Audit engagements, navigate to Evidence, expire session, and hit Back -> must show sign-in for engagements
     await page.getByRole("main").getByRole("link", { name: "Audit engagements", exact: true }).click();
     await expect(page).toHaveURL("/audits/engagements");
-    await expect(page.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
 
     const navToEvidence = await openNavigation(page);
     await navToEvidence.getByRole("link", { name: "Evidence", exact: true }).click();
@@ -367,7 +367,7 @@ test.describe("Isolated Docker Compose role & fixture boundaries", { tag: "@matr
       await expectRoleBadgeAndLinks(
         opPage,
         "alpha",
-        "Operator",
+        "Administrator, Compliance manager",
         ["Home", "Evidence", "Audits", "Connectors"],
         ["GitHub connection", "Google Workspace", "Roadmap"],
       );
@@ -400,13 +400,13 @@ test.describe("Isolated Docker Compose role & fixture boundaries", { tag: "@matr
       await expect(audPage.getByRole("heading", { name: "Sign in to view audit engagements", exact: true })).toBeVisible();
       await audPage.getByLabel("Access code").fill(audCode);
       await audPage.getByLabel("Access code").press("Enter");
-      await expect(audPage.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
+      await expect(audPage.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
       await expectRoleBadgeAndLinks(
         audPage,
         "alpha",
         "Reviewer",
         ["My work", "Evidence", "Audits"],
-        ["Overview", "External findings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
+        ["Overview", "Settings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
       );
       await expectZeroAxeViolations(audPage);
       await expectNoHorizontalOverflow(audPage);
@@ -434,7 +434,7 @@ test.describe("Isolated Docker Compose role & fixture boundaries", { tag: "@matr
         "alpha",
         "Tester",
         ["My work", "Audits"],
-        ["Overview", "Evidence", "Audit engagements", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
+        ["Overview", "Evidence", "Settings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
       );
       const testerNav = await openNavigation(testerPage);
       await testerNav.getByRole("link", { name: "Audits", exact: true }).click();

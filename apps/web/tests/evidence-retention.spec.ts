@@ -1643,7 +1643,7 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
 
   // 2. Editing export restrictions on an open engagement submits PUT /export-restrictions with reason.
   restrictedExportClasses = [];
-  await page.goto("/audit-engagements?engagement=eng-1");
+  await page.goto("/audit-engagements?engagement=eng-1&section=details");
   const detail = page.locator("#engagement-detail");
   await expect(detail.getByRole("heading", { name: "Q4 SOC 2 Audit" })).toBeVisible();
 
@@ -1686,6 +1686,7 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
   await expect(exportPanel).toHaveCount(0);
 
   // 4. Withdraw selected check with required reason.
+  await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Selected evidence/ }).click();
   await detail.getByRole("button", { name: `More actions for ${sampleCheck.title}` }).click();
   await page.getByRole("menuitem", { name: "Withdraw access" }).click();
   const withdrawCheckDialog = page.getByRole("dialog", { name: `Withdraw "${sampleCheck.title}"?` });
@@ -1957,7 +1958,7 @@ test("reviewer sees redacted derivative digests, missing-redaction notices, and 
     return route.fulfill({ status: 403, json: { error: "audit_record_withdrawn" } });
   });
 
-  await page.goto("/audit-engagements?engagement=eng-restricted");
+  await page.goto("/audit-engagements?engagement=eng-restricted&section=evidence");
   const detail = page.locator("#engagement-detail");
   await expect(detail.getByRole("heading", { name: "Restricted External Audit" })).toBeVisible();
 

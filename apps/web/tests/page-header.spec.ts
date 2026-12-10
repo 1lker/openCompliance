@@ -72,11 +72,11 @@ const operatorViews: ViewCase[] = [
   {
     name: "Policies", path: viewPaths.policies, primary: "New policy", actions: ["Start from template", "New policy"],
   },
-  { name: "Audit engagements", path: viewPaths.engagements, primary: "New engagement" },
-  { name: "External findings", path: viewPaths.findings, primary: "New finding" },
+  { name: "Audit engagements", path: viewPaths.engagements, title: "Audits", primary: "New engagement" },
+  { name: "External findings", path: viewPaths.findings, title: "Audits", primary: "New finding" },
   { name: "External findings, as a tester", path: viewPaths.findings, title: "External findings", mock: signedInAsTester },
   {
-    name: "Internal audits", path: viewPaths["internal-audits"], primary: "Plan internal audit",
+    name: "Internal audits", path: viewPaths["internal-audits"], title: "Audits", primary: "Plan internal audit",
     actions: ["Plan internal audit", "More internal audit actions"],
   },
   { name: "Members", path: viewPaths.members, primary: "Add member" },
@@ -89,8 +89,8 @@ const operatorViews: ViewCase[] = [
     name: "Connectors", path: viewPaths.connectors, primary: "Validate GitHub",
     mock: (page) => routeInventory(page, operator, () => [connector("github")]),
   },
-  { name: "Setup check", path: viewPaths["setup-check"], title: "Workspace", primary: "Run again" },
-  { name: "Migrations", path: viewPaths.migrations, title: "Import", primary: "New migration" },
+  { name: "Setup check", path: viewPaths["setup-check"], title: "Workspace" },
+  { name: "Migrations", path: viewPaths.migrations, title: "Import", primary: "New import" },
   {
     name: "Trust Center", path: viewPaths["trust-center"], primary: "Publish document",
     actions: ["Publish document", "More Trust Center actions"],
@@ -329,7 +329,7 @@ const operatorViews: ViewCase[] = [
     primary: "New change",
     actions: ["Import CSV", "New change", "More change register actions"],
   },
-  { name: "Data subject requests", path: viewPaths["data-subject-requests"], primary: "Log request" },
+  { name: "Data subject requests", path: viewPaths["data-subject-requests"], title: "Privacy", primary: "Log request" },
   { name: "Notifications", path: viewPaths.notifications, actions: ["Refresh", "Send test"] },
   { name: "Connector coverage", path: viewPaths["connector-coverage"] },
   {
@@ -404,11 +404,9 @@ test("each navigation label is the title of the page it opens", { tag: "@narrow"
   const links = await (await openNavigation(page)).getByRole("group").getByRole("link").evaluateAll((anchors) => anchors
     .map((anchor) => ({ label: anchor.textContent?.trim() ?? "", href: anchor.getAttribute("href") ?? "" })));
   expect(links.length).toBeGreaterThan(0);
-  // Container rail links open a multi-section / multi-tab area and land on its default page heading.
+  // Settings opens its default Workspace section on desktop (>= 1024 px) and uses the Settings area title below 1024 px.
   const containerLandingTitles: Record<string, string> = {
-    [viewPaths.audits]: "Audit engagements",
-    [viewPaths.privacy]: "Data subject requests",
-    [viewPaths.settings]: "Workspace",
+    [viewPaths.settings]: (page.viewportSize()?.width ?? 1440) < NAV_RAIL_MIN_WIDTH ? "Settings" : "Workspace",
   };
   for (const link of links) {
     await page.goto(link.href);

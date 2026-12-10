@@ -504,6 +504,7 @@ test("an engagement auditor reads the pinned check's exception with its mark, de
     } });
   });
   await page.goto("/?view=engagements");
+  await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Selected evidence", exact: true }).click();
   const exception = page.getByRole("region", { name: "Exception", exact: true });
   await expect(exception).toContainText("Priya Shah");
   await expect(exception).toContainText(ownerName);

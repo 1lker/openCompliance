@@ -6,6 +6,7 @@ import { connector, routeInventory } from "./support/connectorInventory";
 import { routeContinuity } from "./support/engagementAssurance";
 import { connections, mockOperatorWorkspace, operator } from "./support/headerViews";
 import { person } from "./support/people";
+import { chooseSectionPicker } from "./support/sectionPicker";
 
 type ProwlerScanImportDetailResponse = components["schemas"]["ProwlerScanImportDetailResponse"];
 
@@ -71,27 +72,6 @@ const activeEngagement = {
   itemsToReview: 1,
   invitedByDisplayName: "Priya Shah",
 };
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-async function chooseSectionPicker(page: Page, pickerLabel: string, optionLabel: string) {
-  const trigger = page
-    .getByRole("combobox", { name: new RegExp(`^${escapeRegExp(pickerLabel)}`) })
-    .or(page.getByRole("button", { name: new RegExp(`^${escapeRegExp(pickerLabel)}`) }))
-    .first();
-  await expect(trigger).toBeVisible();
-  const tagName = await trigger.evaluate((el) => el.tagName);
-  if (tagName === "SELECT") {
-    await trigger.selectOption({ label: optionLabel });
-    return;
-  }
-  await trigger.click();
-  const option = page.getByRole("option", { name: optionLabel, exact: true });
-  await expect(option).toBeVisible();
-  await option.click();
-}
 
 async function expectNoHorizontalOverflow(page: Page) {
   const dims = await page.evaluate(() => ({
@@ -285,9 +265,24 @@ test("cold-loading an unconfigured GitHub connector still lists other connected 
   expect(reads()).toBe(1);
 });
 
+test("Connectors omits desktop sidebar and compact picker when zero connectors are connected (itemCount <= 1)", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await routeInventory(page, operator, () => []);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/connectors");
+  await expect(page.getByRole("heading", { level: 1, name: "Connectors", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Connectors navigation", exact: true })).toHaveCount(0);
+
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expect(page.getByRole("navigation", { name: "Connectors navigation", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: /^Connectors navigation/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Connectors navigation/ })).toHaveCount(0);
+});
+
 test(
-  "Audit engagement renders inner sidebar on desktop and top section picker below 1024 px with ?section= history",
-  { tag: ["@tablet", "@narrow"] },
+  "Audit engagement renders Overview summary links, inner sidebar on desktop, and top section picker below 1024 px with ?section= history",
+  { tag: "@narrow" },
   async ({ page }) => {
     await mockOperatorWorkspace(page);
     await routeContinuity(page, operator);
@@ -340,11 +335,19 @@ test(
     const width = page.viewportSize()?.width ?? 1440;
     const innerNav = page.getByRole("navigation", { name: "Audit engagement sections", exact: true });
 
+    // Overview renders concise summary links instead of full sibling section bodies (416-34).
+    const overviewRegion = page.getByRole("region", { name: "Overview", exact: true });
+    await expect(overviewRegion).toBeVisible();
+    await expect(overviewRegion.getByRole("link", { name: "Audit team", exact: true })).toBeVisible();
+    await expect(overviewRegion.getByRole("link", { name: "Selected evidence", exact: true })).toBeVisible();
+    await expect(overviewRegion.getByRole("link", { name: "Details", exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Selected evidence", exact: true })).toHaveCount(0);
+
     if (width >= 1024) {
       await expect(innerNav).toBeVisible();
       await expect(innerNav.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
 
-      await innerNav.getByRole("link", { name: /^Selected evidence/ }).click();
+      await overviewRegion.getByRole("link", { name: "Selected evidence", exact: true }).click();
       await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("evidence");
       await expect(innerNav.getByRole("link", { name: /^Selected evidence/ })).toHaveAttribute("aria-current", "page");
 
@@ -398,4 +401,71 @@ test("resizing across 1024 px keeps open Settings drawer and draft input intact 
   await expect(settingsNav).toBeVisible();
   await expect(drawer).toBeVisible();
   await expect(displayName).toHaveValue("Ada Lovelace");
+});
+
+test("selecting and re-selecting a GitHub window sample from ?section=governance switches to evidence and focuses #selected-evidence-heading", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await routeContinuity(page, operator);
+
+  await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, engagements: [activeEngagement], nextAfter: null } }),
+  );
+  await page.route("**/api/audit-engagements/eng-1", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        engagement: activeEngagement,
+        reviewers: [],
+        selections: [{ kind: "check", checkId: sampleCheck.id, evidenceRevisionDigest: digestA, title: sampleCheck.title }],
+        githubWindowSample: {
+          window: {
+            collectionRunId: "18",
+            installationId: "42",
+            repositoryId: "99",
+            windowFrom: "2026-10-12T00:00:00Z",
+            windowUntil: "2026-10-13T00:00:00Z",
+            recordedAt: "2026-10-14T12:00:00Z",
+            populationCount: 1,
+            sourceCoverage: "complete",
+          },
+          samples: [{ checkId: sampleCheck.id, evidenceRevisionDigest: digestA }],
+        },
+        reviewSummary: { accepted: 0, waitingForReview: 1, flagged: 0 },
+      },
+    }),
+  );
+  await page.route("**/api/audit-engagements/eng-1/checks/check-1/revisions/*", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        evidenceRevisionDigest: digestA,
+        captureDigest: null,
+        evidence: sampleCheck,
+        exception: null,
+        coveredBy: null,
+      },
+    }),
+  );
+  await page.route("**/api/audit-engagements/eng-1/feedback*", (route) =>
+    route.fulfill({ json: { access: operator, events: [], nextAfter: null } }),
+  );
+
+  await page.goto("/audits/engagements?engagement=eng-1&section=governance");
+  const inspectButton = page.getByRole("button", { name: `Inspect sample ${sampleCheck.title}`, exact: true });
+  await expect(inspectButton).toBeVisible();
+
+  // First click from ?section=governance switches to section=evidence and focuses #selected-evidence-heading.
+  await inspectButton.click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("evidence");
+  await expect(page.locator("#selected-evidence-heading")).toBeFocused();
+
+  // Returning to ?section=governance and re-clicking the SAME already-pinned sample also switches and restores focus!
+  const innerNav = page.getByRole("navigation", { name: "Audit engagement sections", exact: true });
+  await innerNav.getByRole("link", { name: "Policies & scope", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("governance");
+  await expect(inspectButton).toBeVisible();
+
+  await inspectButton.click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("evidence");
+  await expect(page.locator("#selected-evidence-heading")).toBeFocused();
 });

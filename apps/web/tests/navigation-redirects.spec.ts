@@ -151,15 +151,83 @@ test("legacy redirects use replace: true so Browser Back unwinds without bouncin
   await expect(page).toHaveURL(/\/controls$/);
   await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
 
-  // Signed-in /applicability-statements redirects with replace: true to the active non-ISO framework's Applicability tab.
-  await page.goto("/applicability-statements");
+  // Signed-in /applicability-statements redirects with replace: true to the active non-ISO framework's Applicability tab and preserves #hash.
+  await page.goto("/applicability-statements#statement-7");
   await expect.poll(() => new URL(page.url()).pathname).toBe("/frameworks");
   const landed = new URL(page.url());
   expect(landed.searchParams.get("pack")).toBe("shipped/aicpa-soc2-security/2017");
   expect(landed.searchParams.get("tab")).toBe("applicability");
+  expect(landed.hash).toBe("#statement-7");
 
   await page.goBack();
   await expect(page).toHaveURL(/\/controls$/);
+});
+
+test("cold-loading moved legacy paths reads /api/session once without Page not found flash and SPA-intercepts legacy links", async ({ page }) => {
+  let sessionReads = 0;
+  await page.addInitScript(() => {
+    const win = window as unknown as { __notFoundSeen?: boolean };
+    win.__notFoundSeen = false;
+    const scan = () => {
+      if (document.body?.innerText.includes("Page not found")) {
+        win.__notFoundSeen = true;
+      }
+    };
+    const observer = new MutationObserver(scan);
+    if (document.documentElement) {
+      observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    }
+  });
+
+  await mockOperatorWorkspace(page);
+  await mockReadiness(page, operator);
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    return route.fulfill({ json: operator });
+  });
+  await page.route("**/api/framework-packs", (route) =>
+    route.fulfill({ json: { access: operator, packs: [soc2Active, { ...isoInactive, active: true }] } }),
+  );
+  await page.route("**/api/data-subject-requests/203*", (route) =>
+    route.fulfill({ status: 404, json: { error: "not_found" } }),
+  );
+  await page.route("**/api/processing-activities/7*", (route) =>
+    route.fulfill({ status: 404, json: { error: "not_found" } }),
+  );
+
+  for (const [legacyUrl, expectedPath, expectedParam] of [
+    ["/data-subject-requests?request=203", "/privacy/requests", ["request", "203"]],
+    ["/members", "/settings/members", null],
+    ["/tokens", "/settings/api-tokens", null],
+    ["/audit-engagements", "/audits/engagements", null],
+    ["/iso-27001?section=soa", "/frameworks", ["section", "soa"]],
+  ] as const) {
+    sessionReads = 0;
+    await page.goto(legacyUrl);
+    await expect.poll(() => new URL(page.url()).pathname).toBe(expectedPath);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    if (expectedParam) {
+      expect(new URL(page.url()).searchParams.get(expectedParam[0])).toBe(expectedParam[1]);
+    }
+    const sawNotFound = await page.evaluate(() => Boolean((window as unknown as { __notFoundSeen?: boolean }).__notFoundSeen));
+    expect(sawNotFound, `${legacyUrl} must never flash Page not found`).toBe(false);
+    expect(sessionReads, `${legacyUrl} must read /api/session once`).toBe(1);
+  }
+
+  // SPA click interception handles legacy links (including /processing-activities/<id>) without full document reload.
+  await page.evaluate(() => {
+    (window as unknown as { __spaMarker?: string }).__spaMarker = "alive";
+    const anchor = document.createElement("a");
+    anchor.id = "legacy-spa-link";
+    anchor.href = "/processing-activities/7?tab=details";
+    anchor.textContent = "Legacy processing activity";
+    (document.querySelector("main") ?? document.body).prepend(anchor);
+  });
+  await page.locator("#legacy-spa-link").click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/privacy/processing-activities/7");
+  expect(new URL(page.url()).searchParams.get("tab")).toBe("details");
+  const spaMarker = await page.evaluate(() => (window as unknown as { __spaMarker?: string }).__spaMarker);
+  expect(spaMarker).toBe("alive");
 });
 
 test("legacy redirects preserve role restrictions and make zero unauthorized API calls", async ({ page }) => {

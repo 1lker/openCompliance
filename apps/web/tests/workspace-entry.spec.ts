@@ -73,7 +73,7 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   }
   await page.keyboard.press("Enter");
 
-  await expect(heading("Overview")).toBeVisible();
+  await expect(heading("Home")).toBeVisible();
   await expect(signIn).toHaveCount(0);
   const results = page.getByRole("region", { name: "Check results", exact: true });
   await expect(results.getByRole("term").filter({ hasText: "Total checks" }).locator("+ dd")).toHaveText("3");
@@ -94,15 +94,15 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
     return sidebar;
   };
   const overviewNavigation = await navigation();
-  for (const name of ["Overview", "Evidence", "Audits", "Connectors"]) {
+  for (const name of ["Home", "Evidence", "Audits", "Connectors"]) {
     await expect(overviewNavigation.getByRole("link", { name, exact: true })).toBeVisible();
   }
   for (const name of ["GitHub connection", "Google Workspace", "Roadmap"]) {
     await expect(overviewNavigation.getByRole("link", { name, exact: true })).toHaveCount(0);
   }
   await expect(overviewNavigation.getByText(workspace, { exact: true })).toBeVisible();
-  await expect(overviewNavigation.getByText("Operator", { exact: true })).toBeVisible();
-  await expect(overviewNavigation.getByRole("link", { name: "Overview", exact: true }))
+  await expect(overviewNavigation.getByText("Administrator, Compliance manager", { exact: true })).toBeVisible();
+  await expect(overviewNavigation.getByRole("link", { name: "Home", exact: true }))
     .toHaveAttribute("aria-current", "page");
   await overviewNavigation.getByRole("link", { name: "Evidence", exact: true }).click();
   await expect(heading("Evidence")).toBeVisible();
@@ -114,12 +114,12 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   await expectNoHorizontalOverflow(page);
 
   await (await navigation()).getByRole("link", { name: "Audits", exact: true }).click();
-  await expect(heading("Audit engagements")).toBeVisible();
+  await expect(heading("Audits")).toBeVisible();
   await expectNoHorizontalOverflow(page);
-  await (await navigation()).getByRole("link", { name: "Overview", exact: true }).click();
-  await expect(heading("Overview")).toBeVisible();
+  await (await navigation()).getByRole("link", { name: "Home", exact: true }).click();
+  await expect(heading("Home")).toBeVisible();
 
-  await (await navigation()).getByRole("button", { name: /Operator/ }).click();
+  await (await navigation()).getByRole("button", { name: /Administrator, Compliance manager/ }).click();
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(signIn).toBeVisible();
   await expect(sidebar).toHaveCount(0);

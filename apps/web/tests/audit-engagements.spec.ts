@@ -3,11 +3,12 @@ import { mockPeriodPreview } from "./periodPreviewMock";
 import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
-import { notifications } from "./support/toast";
 import { chooseAuditType, routeContinuity } from "./support/engagementAssurance";
 import {
   checkCandidate, chooseEvidenceTypes, reportCandidate, routeEvidenceCandidates, showTrayItems, trayCount,
 } from "./support/engagementPicker";
+import { chooseSectionPicker } from "./support/sectionPicker";
+import { notifications } from "./support/toast";
 
 const scope = { workspaceId: "alpha", memberId: "operator" };
 const reviewerScope = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" as const };
@@ -365,7 +366,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await expect(page.getByText("Could not create the audit engagement. Try again.")).toBeVisible();
   await page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("button", { name: "Create engagement" }).click();
 
-  expect(createdRequests).toHaveLength(2);
+  await expect.poll(() => createdRequests.length).toBe(2);
   expect(createdRequests[0]?.requestId).toBe(createdRequests[1]?.requestId);
   expect(String(createdRequests[0]?.requestId)).toMatch(/^[a-z0-9_-]{1,64}$/);
 
@@ -406,7 +407,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await page.getByRole("navigation", { name: "Audit engagement navigation" }).getByRole("link", { name: "Audit engagements", exact: true }).click();
   await expect(page.getByText("Engagements list could not be refreshed")).toBeVisible();
   await page.getByRole("button", { name: "Retry" }).click();
-  expect(listCalls).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => listCalls).toBeGreaterThanOrEqual(2);
   const pager = page.getByRole("navigation", { name: "Audit engagement pages" });
   await pager.getByRole("button", { name: "Next" }).click();
   await expect(page.getByRole("link", { name: "Prior Q4 engagement", exact: true })).toBeVisible();
@@ -629,6 +630,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
 
   await page.goto("/?view=engagements");
   await expect(page.getByRole("button", { name: "New engagement", exact: true })).toHaveCount(0);
+  await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Selected evidence", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Production change approval" })).toBeVisible();
   expect(forbiddenCalls).toBe(0);
   // The pinned evidence is listed by the title of each record: no check ID, finding ID, report ID or digest names an item.
@@ -669,6 +671,11 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   // Committed disposition drawer closes immediately even though GET /feedback refresh failed
   await expect(dispDrawer).toHaveCount(0);
   await expect(notifications(page).getByText("Disposition recorded.")).toBeVisible();
+  if ((page.viewportSize()?.width ?? 1440) >= 1024) {
+    await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Reviewer feedback/ }).click();
+  } else {
+    await chooseSectionPicker(page, "Audit engagement sections", "Reviewer feedback");
+  }
   await expect(page.getByText("Could not load feedback ledger.")).toBeVisible();
   await page.getByRole("button", { name: "Retry" }).click();
 
@@ -875,7 +882,7 @@ test("displays pinned evidence 404 error without infinite refetch loop when enga
     json: { access: reviewerScope, entries: [], nextBefore: null },
   }));
 
-  await page.goto("/?view=engagements&engagement=eng-404-evidence");
+  await page.goto("/?view=engagements&engagement=eng-404-evidence&section=evidence");
   await expect(page.getByText("This pinned check revision is no longer available.")).toBeVisible();
   // Allow one settle cycle to verify no repeated detail/evidence polling loop occurs
   // (vite dev StrictMode may double-invoke initial mount effect once, hence <= 3).
@@ -983,13 +990,9 @@ test("in-record evidence, GitHub sample, and follow-up navigation keeps the enga
     json: { access: operatorAccess, entries: [followUp], nextBefore: null },
   }));
 
-  await page.goto("/audit-engagements?engagement=eng-inrecord");
+  await page.goto("/audit-engagements?engagement=eng-inrecord&section=evidence");
   await expect(page.getByRole("heading", { name: engagement.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Production change approval" })).toBeVisible();
-
-  const ghWindow = page.getByRole("region", { name: "Pinned GitHub collection window" });
-  await ghWindow.getByRole("button", { name: "Collection identifiers" }).click();
-  await expect(ghWindow.getByText("18", { exact: true })).toBeVisible();
 
   const initialDetailCalls = detailCalls;
   trackingNav = true;
@@ -1009,7 +1012,8 @@ test("in-record evidence, GitHub sample, and follow-up navigation keeps the enga
     };
     const scan = () => {
       for (const h1 of document.querySelectorAll("h1")) {
-        if (h1.textContent?.trim() === "Audit engagements") probe.registerHeader = true;
+        const text = h1.textContent?.trim();
+        if (text === "Audit engagements" || text === "Audits") probe.registerHeader = true;
       }
       for (const button of document.querySelectorAll("button")) {
         if (button.textContent?.trim() === "New engagement") probe.newEngagement = true;
@@ -1024,39 +1028,44 @@ test("in-record evidence, GitHub sample, and follow-up navigation keeps the enga
     (globalThis as { __inrecordProbe?: FlashProbe }).__inrecordProbe = probe;
   });
 
+  const engagementNav = page.getByRole("navigation", { name: "Audit engagement sections", exact: true });
+
   // 1. Switch pinned items via Selected evidence link.
   const selectedEvidence = page.getByRole("region", { name: "Selected evidence (2)", exact: true });
   await selectedEvidence.getByRole("link", { name: "External report · External API penetration test, revision 1", exact: true }).click();
   await expect(page.getByRole("heading", { name: /External report · Revision 1/ })).toBeVisible();
   await expect(page).toHaveURL((url) => url.searchParams.get("item") === "report");
-  await expect(ghWindow.getByText("18", { exact: true })).toBeVisible();
   expect(detailCalls).toBe(initialDetailCalls);
   expect(sessionCallsAfterOpen).toBe(0);
 
-  // 2. Inspect sampled GitHub check from Pinned GitHub collection window.
+  // 2. Inspect sampled GitHub check from Pinned GitHub collection window (under Policies & scope) -> returns to Selected evidence with focus.
+  await engagementNav.getByRole("link", { name: "Policies & scope", exact: true }).click();
+  const ghWindow = page.getByRole("region", { name: "Pinned GitHub collection window" });
+  await ghWindow.getByRole("button", { name: "Collection identifiers" }).click();
+  await expect(ghWindow.getByText("18", { exact: true })).toBeVisible();
   await ghWindow.getByRole("button", { name: "Inspect sample Production change approval", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Production change approval" })).toBeVisible();
   await expect(selectedEvidence.getByRole("heading", { name: "Selected evidence (2)", exact: true })).toBeFocused();
-  await expect(page).toHaveURL((url) => url.searchParams.get("item") === "check");
-  await expect(ghWindow.getByText("18", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL((url) => url.searchParams.get("item") === "check" && url.searchParams.get("section") === "evidence");
   expect(detailCalls).toBe(initialDetailCalls);
   expect(sessionCallsAfterOpen).toBe(0);
 
   // 3. Browser Back between pinned items of the same open engagement.
-  await page.goBack();
+  await selectedEvidence.getByRole("link", { name: "External report · External API penetration test, revision 1", exact: true }).click();
   await expect(page.getByRole("heading", { name: /External report · Revision 1/ })).toBeVisible();
-  await expect(page).toHaveURL((url) => url.searchParams.get("item") === "report");
-  await expect(ghWindow.getByText("18", { exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Production change approval" })).toBeVisible();
+  await expect(page).toHaveURL((url) => url.searchParams.get("item") === "check");
   expect(detailCalls).toBe(initialDetailCalls);
   expect(sessionCallsAfterOpen).toBe(0);
 
   // 4. Open follow-up thread from the feedback ledger.
+  await engagementNav.getByRole("link", { name: /^Reviewer feedback/ }).click();
   const ledger = page.getByRole("region", { name: "Feedback ledger", exact: true });
   await ledger.getByRole("button", { name: "Actions for Follow-up question on External report · External API penetration test, revision 1" }).click();
   await page.getByRole("menuitem", { name: "Open thread 10", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Follow-up thread" })).toBeVisible();
   await expect(page).toHaveURL((url) => url.searchParams.get("followUp") === "10");
-  await expect(ghWindow.getByText("18", { exact: true })).toBeVisible();
   expect(detailCalls).toBe(initialDetailCalls);
   expect(sessionCallsAfterOpen).toBe(0);
 
@@ -1064,7 +1073,6 @@ test("in-record evidence, GitHub sample, and follow-up navigation keeps the enga
   await page.getByRole("button", { name: "Close thread", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Follow-up thread" })).toHaveCount(0);
   await expect(page).toHaveURL((url) => !url.searchParams.has("followUp"));
-  await expect(ghWindow.getByText("18", { exact: true })).toBeVisible();
   expect(detailCalls).toBe(initialDetailCalls);
   expect(sessionCallsAfterOpen).toBe(0);
 

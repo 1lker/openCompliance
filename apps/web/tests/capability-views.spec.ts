@@ -386,7 +386,9 @@ test("a control owner changes only their own controls and sees no workspace admi
   const navigation = await workspaceNavigation(page);
   await expect(navigation.getByRole("link", { name: "Controls" })).toBeVisible();
   await expect(navigation.getByRole("link", { name: "Risks", exact: true })).toBeVisible();
-  for (const hidden of ["Members", "Connectors", "GitHub connection", "Audit engagements"]) {
+  await expect(navigation.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("href", "/connectors/prowler-scans");
+  await expect(navigation.getByRole("link", { name: "Audits", exact: true })).toBeVisible();
+  for (const hidden of ["Settings", "Home", "Frameworks", "GitHub connection"]) {
     await expect(navigation.getByRole("link", { name: hidden, exact: true }), hidden).toHaveCount(0);
   }
 });
@@ -1224,7 +1226,7 @@ test("an Approver opens each approval queue item from My work and approves polic
   for (const visible of ["My work", "Policies", "Vendors", "Evidence", "Risks"]) {
     await expect(navigation.getByRole("link", { name: visible, exact: true }), visible).toBeVisible();
   }
-  for (const hidden of ["Home", "Controls", "Members", "Connectors", "Frameworks"]) {
+  for (const hidden of ["Home", "Controls", "Settings", "Connectors", "Frameworks", "Audits"]) {
     await expect(navigation.getByRole("link", { name: hidden, exact: true }), hidden).toHaveCount(0);
   }
 

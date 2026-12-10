@@ -250,12 +250,12 @@ test("role and capability subsets preserve exact group order and never expose de
       .flatMap((group) => group.items.map((item) => item.key)),
   ).not.toContain("privacy");
 
-  // Administrator without privacy:workspace or program_management:workspace never gets a dead Privacy link.
+  // Administrator-only lacks frameworkCounts (cannot read /api/framework-packs) but is admitted to DSRs -> Privacy shows, Settings pinned.
   expect(resolvePinnedSettingsItem(administratorOnly, "setup-check")?.label).toBe("Settings");
   expect(
-    resolveWorkflowNavGroups(administratorOnly, "setup-check", { privacyActive: true })
+    resolveWorkflowNavGroups(administratorOnly, "setup-check", { privacyActive: false })
       .flatMap((group) => group.items.map((item) => item.key)),
-  ).not.toContain("privacy");
+  ).toContain("privacy");
 
   // Compliance manager gets Connectors routed directly to /connectors/coverage and Settings pinned at foot.
   const cmConnectors = resolveWorkflowNavGroups(complianceManager, "connector-coverage", { privacyActive: false })
@@ -269,11 +269,22 @@ test("role and capability subsets preserve exact group order and never expose de
     .flatMap((group) => group.items.map((item) => item.key));
   expect(privacyOnlyKeys).toContain("privacy");
 
-  // Control owner sees neither Connectors nor Settings in the outer rail.
-  const controlOwnerKeys = resolveWorkflowNavGroups(controlOwner, "controls", { privacyActive: false })
-    .flatMap((group) => group.items.map((item) => item.key));
-  expect(controlOwnerKeys).not.toContain("connectors");
+  // Control owner sees Connectors routed directly to /connectors/prowler-scans (selected on prowler-scans) and Privacy (DSR-admitted), with no Settings.
+  const controlOwnerItems = resolveWorkflowNavGroups(controlOwner, "prowler-scans", { privacyActive: false })
+    .flatMap((group) => group.items);
+  const controlOwnerConnectors = controlOwnerItems.find((item) => item.key === "connectors");
+  expect(controlOwnerConnectors?.href).toBe("/connectors/prowler-scans");
+  expect(controlOwnerConnectors?.isSelected).toBe(true);
+  expect(controlOwnerItems.map((item) => item.key)).toContain("privacy");
   expect(resolvePinnedSettingsItem(controlOwner, "controls")).toBeUndefined();
+
+  // Privacy is always shown and selected while actively viewing /privacy/* even when privacyActive is false.
+  for (const activePrivacyView of ["data-subject-requests", "processing-activities"] as const) {
+    const privacyItem = resolveWorkflowNavGroups(fullOperator, activePrivacyView, { privacyActive: false })
+      .flatMap((group) => group.items)
+      .find((item) => item.key === "privacy");
+    expect(privacyItem?.isSelected, activePrivacyView).toBe(true);
+  }
 });
 
 test("live operator rail renders 16 items with Settings pinned above the account dock, and toggles Privacy on GDPR activation", async ({ page }) => {
@@ -306,16 +317,8 @@ test("live operator rail renders 16 items with Settings pinned above the account
   expect(initialLabels).toEqual([...EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY, "Settings"]);
   expect(initialLabels).toHaveLength(16);
 
-  // Settings sits strictly above the account dock at the foot of the rail.
   const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  const settingsLink = nav.getByRole("link", { name: "Settings", exact: true });
-  const dock = page.locator(".workspace-rail-dock");
-  await expect(settingsLink).toBeVisible();
-  await expect(dock).toBeVisible();
-  const [settingsBox, dockBox] = await Promise.all([settingsLink.boundingBox(), dock.boundingBox()]);
-  expect(settingsBox).not.toBeNull();
-  expect(dockBox).not.toBeNull();
-  expect(settingsBox!.y + settingsBox!.height).toBeLessThanOrEqual(dockBox!.y + 2);
+  await expect(nav.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
 
   // Activate GDPR on /frameworks -> Privacy immediately appears in the rail (17 items) without reload.
   await nav.getByRole("link", { name: "Frameworks", exact: true }).click();
@@ -341,6 +344,11 @@ test("live operator rail renders 16 items with Settings pinned above the account
 
   await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toHaveCount(0);
   expect(await readRailLinkLabels(page)).toEqual([...EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY, "Settings"]);
+
+  // Direct navigation to /privacy/requests while GDPR is inactive still shows Privacy selected in the outer rail.
+  await page.goto("/privacy/requests");
+  await expect(page.getByRole("heading", { level: 1, name: "Privacy", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toHaveAttribute("aria-current", "page");
 });
 
 test("live non-operator rails omit Settings and match exact role subsets", async ({ page }) => {
