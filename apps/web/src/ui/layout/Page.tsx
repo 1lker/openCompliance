@@ -360,11 +360,11 @@ export function Page({
   useAlignActiveTabStrip(areaTabsContainer, activeAreaTabValue);
   useAlignActiveTabStrip(tabsContainer, activeTabValue);
 
-  const resolvedTitle = activeHost?.title ?? title ?? shell?.header?.title;
+  const resolvedTitle = activeHost?.title ?? title ?? activeHost?.fallbackTitle ?? shell?.header?.title;
   const resolvedMark =
     activeHost?.mark !== undefined
       ? (activeHost.mark ?? undefined)
-      : (mark !== undefined ? mark : (isRecord ? undefined : shell?.header?.mark));
+      : (mark !== undefined ? mark : (activeHost?.fallbackMark ?? (isRecord ? undefined : shell?.header?.mark)));
   const resolvedDescription =
     activeHost?.description !== undefined
       ? activeHost.description
@@ -389,7 +389,12 @@ export function Page({
   const shellHeader = !isRecord ? shell?.header : undefined;
   const shellHeadingId =
     shellHeader?.headingId !== undefined
-    && (activeHost?.title !== undefined || title === undefined || title === shellHeader.title)
+    && (
+      activeHost?.title !== undefined
+      || activeHost?.fallbackTitle !== undefined
+      || title === undefined
+      || title === shellHeader.title
+    )
       ? shellHeader.headingId
       : undefined;
   const effectiveHeadingId = shellHeadingId ?? headingId;

@@ -490,8 +490,8 @@ export default function FrameworkPageShell({
           onSelect={selectIsoSection}
         >
           <PageHostProvider
-            title={activeIsoSection === "requirements" ? packSummary.name : undefined}
-            mark={activeIsoSection === "requirements" ? { kind: "framework", id: packSummary.framework } : undefined}
+            fallbackTitle={activeIsoSection === "requirements" ? packSummary.name : undefined}
+            fallbackMark={activeIsoSection === "requirements" ? { kind: "framework", id: packSummary.framework } : undefined}
             areaBreadcrumbs={[
               { label: "Program" },
               { label: "Frameworks", href: workspaceHref("frameworks") },
@@ -548,8 +548,8 @@ export default function FrameworkPageShell({
   return (
     <ShellActionsContext.Provider value={childShellActions}>
       <PageHostProvider
-        title={viewingStatement ? undefined : packSummary.name}
-        mark={viewingStatement ? undefined : { kind: "framework", id: packSummary.framework }}
+        fallbackTitle={viewingStatement ? undefined : packSummary.name}
+        fallbackMark={viewingStatement ? undefined : { kind: "framework", id: packSummary.framework }}
         areaBreadcrumbs={[
           { label: "Program" },
           { label: "Frameworks", href: workspaceHref("frameworks") },

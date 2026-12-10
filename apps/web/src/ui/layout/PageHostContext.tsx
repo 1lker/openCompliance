@@ -18,8 +18,12 @@ export type PageHostOverrides = {
   pageType?: PageType;
   /** Overrides `Page` header title when the hosted screen uses a legacy title (e.g. "Import" for Migrations, "Workspace" for Setup check, "Activity log" for Activity). */
   title?: string;
+  /** Fallback `Page` header title used only when neither `title` override nor the hosted screen's own `title` prop is set (e.g. during loading/error states). */
+  fallbackTitle?: string;
   /** Overrides `Page` header mark (`null` suppresses inherited shell mark). */
   mark?: MarkRef | null;
+  /** Fallback `Page` header mark used only when neither `mark` override nor the hosted screen's own `mark` prop is set. */
+  fallbackMark?: MarkRef;
   /** Overrides `Page` header description when hosted inside Settings or a combined area. */
   description?: string;
   /** Area-down breadcrumb prefix segments (e.g. `[{ label: "Program" }, { label: "Controls", href: "/controls" }]`). */
@@ -50,7 +54,9 @@ const PageHostContext = createContext<PageHostOverrides | undefined>(undefined);
 export function PageHostProvider({
   pageType,
   title,
+  fallbackTitle,
   mark,
+  fallbackMark,
   description,
   areaBreadcrumbs,
   breadcrumbSuffix,
@@ -66,7 +72,9 @@ export function PageHostProvider({
     () => ({
       pageType: pageType !== undefined ? pageType : parent?.pageType,
       title: title !== undefined ? title : parent?.title,
+      fallbackTitle: fallbackTitle !== undefined ? fallbackTitle : parent?.fallbackTitle,
       mark: mark !== undefined ? mark : parent?.mark,
+      fallbackMark: fallbackMark !== undefined ? fallbackMark : parent?.fallbackMark,
       description: description !== undefined ? description : parent?.description,
       areaBreadcrumbs: areaBreadcrumbs !== undefined ? areaBreadcrumbs : parent?.areaBreadcrumbs,
       breadcrumbSuffix: breadcrumbSuffix !== undefined ? breadcrumbSuffix : parent?.breadcrumbSuffix,
@@ -79,7 +87,9 @@ export function PageHostProvider({
       parent,
       pageType,
       title,
+      fallbackTitle,
       mark,
+      fallbackMark,
       description,
       areaBreadcrumbs,
       breadcrumbSuffix,

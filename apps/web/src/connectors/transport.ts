@@ -114,12 +114,50 @@ function write(access: WorkspaceAccess, path: string, method: "POST" | "PUT", bo
 
 const actionPath = (provider: ConnectorProvider, action: string) => `${INVENTORY_PATH}/${provider}/${action}`;
 
+type InventoryListener = (items: Connector[]) => void;
+
+const inventoryListeners = new Map<string, Set<InventoryListener>>();
+
+function inventoryScopeKey(access: Pick<WorkspaceAccess, "workspaceId" | "memberId" | "role">): string {
+  return `${access.workspaceId}:${access.memberId}:${access.role}`;
+}
+
+/**
+ * Subscribes to successful `loadInventory` reads for the same `(workspaceId, memberId, role)` scope
+ * so shared chrome (e.g. `ConnectorsShell`) stays in sync without issuing duplicate network reads.
+ */
+export function subscribeInventory(
+  access: Pick<WorkspaceAccess, "workspaceId" | "memberId" | "role">,
+  listener: InventoryListener,
+): () => void {
+  const key = inventoryScopeKey(access);
+  let bucket = inventoryListeners.get(key);
+  if (!bucket) {
+    bucket = new Set();
+    inventoryListeners.set(key, bucket);
+  }
+  bucket.add(listener);
+  return () => {
+    const current = inventoryListeners.get(key);
+    if (!current) return;
+    current.delete(listener);
+    if (current.size === 0) inventoryListeners.delete(key);
+  };
+}
+
 export async function loadInventory(access: WorkspaceAccess, signal: AbortSignal): Promise<Connector[]> {
   const payload = await requestControlPayload(INVENTORY_PATH, access, { signal });
   if (!Array.isArray(payload.connectors) || !payload.connectors.every(isConnector)) {
     throw new Error("Invalid connector inventory");
   }
-  return payload.connectors;
+  const items = payload.connectors;
+  const listeners = inventoryListeners.get(inventoryScopeKey(access));
+  if (listeners) {
+    for (const listener of [...listeners]) {
+      listener(items);
+    }
+  }
+  return items;
 }
 
 export async function validateConnector(access: WorkspaceAccess, provider: ConnectorProvider): Promise<Validation> {

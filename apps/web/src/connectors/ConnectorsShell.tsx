@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { useCallback, useMemo, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useLayoutEffect, useMemo, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { emailDomainKeys } from "../email-domains/queries";
 import { emailDomainsHealth } from "../email-domains/text";
@@ -19,7 +19,7 @@ import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 import { allowedConnectorTabs, ConnectorsTabs, type ConnectorTabView } from "./ConnectorsTabs";
 import { providerDisplay } from "./providerDisplay";
-import { isInventoryProvider, loadInventory, type Connector, type ConnectorProvider } from "./transport";
+import { isInventoryProvider, loadInventory, subscribeInventory, type Connector, type ConnectorProvider } from "./transport";
 
 export type { ConnectorTabView };
 
@@ -117,12 +117,29 @@ export default function ConnectorsShell({
   view: ConnectorAreaView;
   children: ReactNode;
 }): ReactNode {
+  const queryClient = useQueryClient();
   const { access, locationHref, onNavigateSearch } = useWorkspaceRoute();
   const canReadConnectors = Boolean(access && access.workspaceId !== "demo" && !isRoleRestricted(access, "connectors"));
-  const scopeKey = access ? sessionScopeKey(access) : (["signed-out"] as const);
+  const scopeKey = useMemo(
+    () => (access ? sessionScopeKey(access) : (["signed-out"] as const)),
+    [access],
+  );
+  const inventoryQueryKey = useMemo(
+    () => ["connectors-shell-inventory", ...scopeKey] as const,
+    [scopeKey],
+  );
+
+  // Sync live inventory reads from screens that fetch `/api/connectors/inventory` themselves
+  // (`/connectors`, `/github`, `/google-workspace`) so we never issue duplicate network requests.
+  useLayoutEffect(() => {
+    if (!canReadConnectors || !access) return;
+    return subscribeInventory(access, (items) => {
+      queryClient.setQueryData<Connector[]>(inventoryQueryKey, items);
+    });
+  }, [access, canReadConnectors, inventoryQueryKey, queryClient]);
 
   const inventoryQuery = useQuery<Connector[]>({
-    queryKey: ["connectors-shell-inventory", ...scopeKey],
+    queryKey: inventoryQueryKey,
     queryFn: async ({ signal }) => {
       if (!access) return [];
       try {
@@ -131,7 +148,7 @@ export default function ConnectorsShell({
         return [];
       }
     },
-    enabled: canReadConnectors,
+    enabled: canReadConnectors && view !== "connectors" && view !== "github" && view !== "google-workspace",
     retry: false,
     staleTime: SHELL_STALE_TIME_MS,
     meta: { shellBackground: true },
@@ -305,8 +322,8 @@ export default function ConnectorsShell({
 
     if (connectedProviders.length > 0) {
       result.push({
-        id: "connected",
-        title: "Connected",
+        id: "connections",
+        title: "Connections",
         items: connectedProviders.map((provider) => ({
           id: provider,
           label: providerDisplay[provider].label,
