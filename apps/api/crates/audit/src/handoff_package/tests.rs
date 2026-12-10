@@ -14,7 +14,7 @@ use super::{
     package::{self, Header, PackageArtifact, PackageError, Selected, Signer},
     signing::{ActiveKey, SigningSecret, test_key},
     test_support::{archive, files, manifest},
-    verify::{Report, verify},
+    verify::{self, Report, verify},
     zip,
 };
 
@@ -1566,4 +1566,359 @@ async fn tombstoned_document_with_verified_redacted_copy_passes_while_originals_
         "{}",
         report.render()
     );
+}
+
+fn command_status(bytes: &[u8], fp: &str) -> i32 {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("package.zip");
+    std::fs::write(&path, bytes).unwrap();
+    verify::command(&[
+        path.to_str().unwrap().to_owned(),
+        "--fingerprint".to_owned(),
+        fp.to_owned(),
+    ])
+}
+
+fn resign_tombstoned_redacted_at_path(
+    tombstoned_redacted: &[u8],
+    key: &ActiveKey,
+    secret: &SigningSecret,
+    old_doc_path: &str,
+    new_doc_path: &str,
+    mutate_handoff: impl FnOnce(&mut Value),
+) -> Vec<u8> {
+    let mut entries = files(tombstoned_redacted);
+    let mut manifest_json: Value = serde_json::from_slice(&entries[0].1).unwrap();
+    let mut handoff: Value = serde_json::from_slice(&entries[2].1).unwrap();
+
+    let (entry_name, _) = entries
+        .iter_mut()
+        .find(|(name, _)| name == old_doc_path)
+        .unwrap();
+    *entry_name = new_doc_path.to_owned();
+
+    let files_array = manifest_json["files"].as_array_mut().unwrap();
+    let doc_entry = files_array
+        .iter_mut()
+        .find(|file| file["path"] == old_doc_path)
+        .unwrap();
+    doc_entry["path"] = json!(new_doc_path);
+
+    handoff["redactions"][0]["file"] = json!(new_doc_path);
+    handoff["documentVersions"][0]["file"] = json!(new_doc_path);
+    mutate_handoff(&mut handoff);
+
+    let new_handoff = serde_json::to_vec(&handoff).unwrap();
+    let handoff_entry = files_array
+        .iter_mut()
+        .find(|file| file["path"] == HANDOFF_FILE)
+        .unwrap();
+    handoff_entry["size"] = json!(new_handoff.len() as u64);
+    handoff_entry["sha256"] = json!(sha256_hex(&new_handoff));
+
+    entries[0].1 = serde_json::to_vec_pretty(&manifest_json).unwrap();
+    entries[1].1 = key.sign(secret, "northwind", &entries[0].1).unwrap();
+    entries[2].1 = new_handoff;
+    archive(&entries)
+}
+
+#[tokio::test]
+async fn tombstoned_redaction_pointing_to_another_document_folder_fails() {
+    let (bytes, fp, key, secret, doc_path) = signed_redacted_package().await;
+    let tombstoned_redacted = resign_handoff(&bytes, &key, &secret, |handoff| {
+        handoff["documentVersions"][0]["tombstonedAt"] = json!("2026-01-15T00:00:00Z");
+    });
+
+    // Point document 12:v1's redaction record at another document's folder (documents/99/v2/...).
+    let wrong_doc_folder = resign_tombstoned_redacted_at_path(
+        &tombstoned_redacted,
+        &key,
+        &secret,
+        &doc_path,
+        "documents/99/v2/other-redacted.pdf",
+        |_| {},
+    );
+    let report = check(&wrong_doc_folder, Some(&fp));
+    assert!(!report.passed(), "{}", report.render());
+    assert!(
+        report
+            .problems
+            .iter()
+            .any(|line| line.contains("must be directly under documents/12/v1/")),
+        "{}",
+        report.render()
+    );
+    assert!(
+        report.problems.iter().any(|line| {
+            line.contains("documentVersions[0]")
+                && line.contains("is withdrawn or tombstoned and must not carry a file payload")
+        }),
+        "{}",
+        report.render()
+    );
+    assert!(
+        !report
+            .verified
+            .iter()
+            .any(|line| line.contains("redacted derivative(s) verified")),
+        "{}",
+        report.render()
+    );
+    assert_eq!(command_status(&wrong_doc_folder, &fp), 1);
+}
+
+#[tokio::test]
+async fn tombstoned_redaction_pointing_to_another_version_folder_fails() {
+    let (bytes, fp, key, secret, doc_path) = signed_redacted_package().await;
+    let tombstoned_redacted = resign_handoff(&bytes, &key, &secret, |handoff| {
+        handoff["documentVersions"][0]["tombstonedAt"] = json!("2026-01-15T00:00:00Z");
+    });
+
+    // Point document 12:v1's redaction record at another version's folder (documents/12/v2/...).
+    let wrong_version_folder = resign_tombstoned_redacted_at_path(
+        &tombstoned_redacted,
+        &key,
+        &secret,
+        &doc_path,
+        "documents/12/v2/policy-redacted.pdf",
+        |_| {},
+    );
+    let report = check(&wrong_version_folder, Some(&fp));
+    assert!(!report.passed(), "{}", report.render());
+    assert!(
+        report
+            .problems
+            .iter()
+            .any(|line| line.contains("must be directly under documents/12/v1/")),
+        "{}",
+        report.render()
+    );
+    assert!(
+        report.problems.iter().any(|line| {
+            line.contains("documentVersions[0]")
+                && line.contains("is withdrawn or tombstoned and must not carry a file payload")
+        }),
+        "{}",
+        report.render()
+    );
+    assert!(
+        !report
+            .verified
+            .iter()
+            .any(|line| line.contains("redacted derivative(s) verified")),
+        "{}",
+        report.render()
+    );
+    assert_eq!(command_status(&wrong_version_folder, &fp), 1);
+}
+
+#[tokio::test]
+async fn tombstoned_redaction_pointing_to_nested_path_fails() {
+    let (bytes, fp, key, secret, doc_path) = signed_redacted_package().await;
+    let tombstoned_redacted = resign_handoff(&bytes, &key, &secret, |handoff| {
+        handoff["documentVersions"][0]["tombstonedAt"] = json!("2026-01-15T00:00:00Z");
+    });
+
+    for bad_path in [
+        "documents/12/v1/nested/policy-redacted.pdf",
+        "documents/flat.pdf",
+    ] {
+        let bad_zip = resign_tombstoned_redacted_at_path(
+            &tombstoned_redacted,
+            &key,
+            &secret,
+            &doc_path,
+            bad_path,
+            |_| {},
+        );
+        let report = check(&bad_zip, Some(&fp));
+        assert!(!report.passed(), "{bad_path}: {}", report.render());
+        assert!(
+            report
+                .problems
+                .iter()
+                .any(|line| line.contains("must be directly under documents/12/v1/")),
+            "{bad_path}: {}",
+            report.render()
+        );
+        assert!(
+            report.problems.iter().any(|line| {
+                line.contains("documentVersions[0]")
+                    && line.contains("is withdrawn or tombstoned and must not carry a file payload")
+            }),
+            "{bad_path}: {}",
+            report.render()
+        );
+        assert!(
+            !report
+                .verified
+                .iter()
+                .any(|line| line.contains("redacted derivative(s) verified")),
+            "{bad_path}: {}",
+            report.render()
+        );
+        assert_eq!(command_status(&bad_zip, &fp), 1, "{bad_path}");
+    }
+}
+
+#[tokio::test]
+async fn tombstoned_redaction_rejects_mismatched_record_id_and_invalid_doc_id_or_version() {
+    let (bytes, fp, key, secret, doc_path) = signed_redacted_package().await;
+    let tombstoned_redacted = resign_handoff(&bytes, &key, &secret, |handoff| {
+        handoff["documentVersions"][0]["tombstonedAt"] = json!("2026-01-15T00:00:00Z");
+    });
+
+    // Mismatched recordId naming another document or version must fail.
+    for wrong_record_id in ["99:v1", "12:v2"] {
+        let mismatched = resign_handoff(&tombstoned_redacted, &key, &secret, |handoff| {
+            handoff["redactions"][0]["recordId"] = json!(wrong_record_id);
+        });
+        let report = check(&mismatched, Some(&fp));
+        assert!(!report.passed(), "{wrong_record_id}: {}", report.render());
+        assert!(
+            report.problems.iter().any(|line| {
+                line.contains("documentVersions[0]")
+                    && line.contains("is withdrawn or tombstoned and must not carry a file payload")
+            }),
+            "{wrong_record_id}: {}",
+            report.render()
+        );
+        assert_eq!(command_status(&mismatched, &fp), 1, "{wrong_record_id}");
+    }
+
+    // Invalid documentId (empty or containing `/`) or version <= 0 must fail.
+    for (bad_doc_id, bad_version, bad_path) in [
+        ("12/3", 1i64, "documents/12/3/v1/policy-redacted.pdf"),
+        ("", 1i64, "documents/v1/policy-redacted.pdf"),
+        ("12", 0i64, "documents/12/v0/policy-redacted.pdf"),
+    ] {
+        let bad_record_id = format!("{bad_doc_id}:v{bad_version}");
+        let invalid = resign_tombstoned_redacted_at_path(
+            &tombstoned_redacted,
+            &key,
+            &secret,
+            &doc_path,
+            bad_path,
+            |handoff| {
+                handoff["redactions"][0]["recordId"] = json!(bad_record_id);
+                handoff["documentVersions"][0]["documentId"] = json!(bad_doc_id);
+                handoff["documentVersions"][0]["version"] = json!(bad_version);
+            },
+        );
+        let report = check(&invalid, Some(&fp));
+        assert!(!report.passed(), "({bad_doc_id:?}, {bad_version}): {}", report.render());
+        assert!(
+            report.problems.iter().any(|line| {
+                line.contains("documentVersions[0]")
+                    && line.contains("is withdrawn or tombstoned and must not carry a file payload")
+            }),
+            "({bad_doc_id:?}, {bad_version}): {}",
+            report.render()
+        );
+        assert_eq!(command_status(&invalid, &fp), 1, "({bad_doc_id:?}, {bad_version})");
+    }
+}
+
+#[tokio::test]
+async fn unsigned_handoff_tampering_does_not_exempt_tombstoned_document_file() {
+    let (bytes, fp, key, secret, _) = signed_redacted_package().await;
+    let tombstoned_redacted = resign_handoff(&bytes, &key, &secret, |handoff| {
+        handoff["documentVersions"][0]["tombstonedAt"] = json!("2026-01-15T00:00:00Z");
+    });
+
+    // Signed package whose manifest marks redaction=included (for the redacted check) and lists the
+    // document file, while handoff.json has documentVersions[0] as an unredacted tombstoned entry.
+    let signed_unredacted = resign_handoff(&tombstoned_redacted, &key, &secret, |handoff| {
+        handoff["redactions"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|entry| entry["targetKind"] != "document_version");
+        let doc = handoff["documentVersions"][0].as_object_mut().unwrap();
+        doc.remove("redacted");
+        doc.remove("originalDigest");
+        doc.remove("redactedDigest");
+        doc.remove("redactedFields");
+    });
+
+    // Tamper only handoff.json without re-signing, splicing in a forged redactions[] entry whose
+    // redactedDigest matches the manifest's existing document file digest.
+    let forged_handoff = files(&tombstoned_redacted)
+        .into_iter()
+        .find(|(name, _)| name == HANDOFF_FILE)
+        .unwrap()
+        .1;
+    let mut entries = files(&signed_unredacted);
+    let (_, handoff_bytes) = entries
+        .iter_mut()
+        .find(|(name, _)| name == HANDOFF_FILE)
+        .unwrap();
+    *handoff_bytes = forged_handoff;
+    let tampered_zip = archive(&entries);
+
+    let report = check(&tampered_zip, Some(&fp));
+    assert!(!report.passed(), "{}", report.render());
+    assert!(names_file(&report, HANDOFF_FILE), "{}", report.render());
+    assert!(
+        report.problems.iter().any(|line| {
+            line.contains("documentVersions[0]")
+                && line.contains("is withdrawn or tombstoned and must not carry a file payload")
+        }),
+        "{}",
+        report.render()
+    );
+    assert!(
+        !report
+            .verified
+            .iter()
+            .any(|line| line.contains("redacted derivative(s) verified")),
+        "{}",
+        report.render()
+    );
+    assert_eq!(command_status(&tampered_zip, &fp), 1);
+}
+
+#[tokio::test]
+async fn unlisted_archive_sibling_rejects_tombstoned_redacted_document() {
+    let (bytes, fp, key, secret, _) = signed_redacted_package().await;
+    let tombstoned_redacted = resign_handoff(&bytes, &key, &secret, |handoff| {
+        handoff["documentVersions"][0]["tombstonedAt"] = json!("2026-01-15T00:00:00Z");
+    });
+
+    // Append an unlisted sibling original under documents/12/v1/ without updating manifest.json.
+    let sibling_path = package::document_path("12", 1, "policy-original.pdf");
+    let mut entries = files(&tombstoned_redacted);
+    entries.push((
+        sibling_path.clone(),
+        b"%PDF-1.4 original policy with alice@example.com\n".to_vec(),
+    ));
+    let unlisted_sibling_zip = archive(&entries);
+
+    let report = check(&unlisted_sibling_zip, Some(&fp));
+    assert!(!report.passed(), "{}", report.render());
+    assert!(names_file(&report, &sibling_path), "{}", report.render());
+    assert!(
+        report
+            .problems
+            .iter()
+            .any(|line| line.contains("archive holds another file under documents/12/v1/")),
+        "{}",
+        report.render()
+    );
+    assert!(
+        report.problems.iter().any(|line| {
+            line.contains("documentVersions[0]")
+                && line.contains("is withdrawn or tombstoned and must not carry a file payload")
+        }),
+        "{}",
+        report.render()
+    );
+    assert!(
+        !report
+            .verified
+            .iter()
+            .any(|line| line.contains("redacted derivative(s) verified")),
+        "{}",
+        report.render()
+    );
+    assert_eq!(command_status(&unlisted_sibling_zip, &fp), 1);
 }

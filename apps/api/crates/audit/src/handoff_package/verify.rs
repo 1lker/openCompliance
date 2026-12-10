@@ -25,6 +25,7 @@ use super::{
         Manifest, SectionStatus, complete_sections, fingerprint, normalized_fingerprint,
         sha256_hex, valid_path,
     },
+    package,
     zip::{self, ReadError},
 };
 use crate::evidence_retention::types::canonical_sha256_prefixed;
@@ -616,6 +617,7 @@ fn check_redactions(
                             &expected_fields,
                             &documents_prefix,
                             &manifest_files,
+                            by_name,
                             verified_files,
                             doc_versions,
                             &mut matched_doc_indices,
@@ -652,10 +654,12 @@ fn check_redactions(
         }
     }
 
+    let handoff_verified = verified_files.contains(HANDOFF_FILE);
     for (doc_idx, doc) in doc_versions.iter().enumerate() {
         if doc.get("file").is_some_and(|value| !value.is_null())
             && (is_withdrawn(doc)
-                || (is_tombstoned(doc) && !matched_doc_indices.contains(&doc_idx)))
+                || (is_tombstoned(doc)
+                    && !(handoff_verified && matched_doc_indices.contains(&doc_idx))))
         {
             report.problem(format!(
                 "redaction: documentVersions[{doc_idx}] is withdrawn or tombstoned and must not carry a file payload"
@@ -665,7 +669,7 @@ fn check_redactions(
 
     if redaction_included
         && verified_redaction_count > 0
-        && verified_files.contains(HANDOFF_FILE)
+        && handoff_verified
         && report.problems.len() == problems_before
     {
         report.verified.push(format!(
@@ -683,6 +687,7 @@ fn verify_document_redaction(
     expected_fields: &[&str],
     documents_prefix: &str,
     manifest_files: &BTreeMap<&str, &str>,
+    by_name: &BTreeMap<&str, &zip::Entry>,
     verified_files: &BTreeSet<&str>,
     doc_versions: &[Value],
     matched_doc_indices: &mut BTreeSet<usize>,
@@ -712,6 +717,12 @@ fn verify_document_redaction(
             ));
             return;
         }
+    }
+    if !verified_files.contains(HANDOFF_FILE) {
+        report.problem(format!(
+            "{path}: {HANDOFF_FILE} did not pass archive integrity verification"
+        ));
+        return;
     }
     if !verified_files.contains(path) {
         report.problem(format!(
@@ -769,21 +780,36 @@ fn verify_document_redaction(
         ));
         return;
     }
-    if let Some((doc_id, version)) = doc
+    let Some(version_prefix) = doc
         .get("documentId")
         .and_then(Value::as_str)
-        .zip(doc.get("version").and_then(Value::as_i64))
+        .zip(
+            doc.get("version")
+                .and_then(Value::as_i64)
+                .and_then(|version| i32::try_from(version).ok()),
+        )
+        .and_then(|(doc_id, version)| package::document_version_prefix(doc_id, version))
+    else {
+        report.problem(format!(
+            "{path}: documentVersions entry for {record_id} has an invalid documentId or version"
+        ));
+        return;
+    };
+    if !package::is_direct_child_file(path, &version_prefix) {
+        report.problem(format!(
+            "redaction: document_version {record_id} path \"{path}\" must be directly under {version_prefix}"
+        ));
+        return;
+    }
+    if manifest_files
+        .keys()
+        .chain(by_name.keys())
+        .any(|other| *other != path && other.starts_with(&version_prefix))
     {
-        let version_prefix = format!("{documents_prefix}{doc_id}/v{version}/");
-        if manifest_files
-            .keys()
-            .any(|other| *other != path && other.starts_with(&version_prefix))
-        {
-            report.problem(format!(
-                "{path}: archive holds another file under {version_prefix} alongside redacted document_version {record_id}"
-            ));
-            return;
-        }
+        report.problem(format!(
+            "{path}: archive holds another file under {version_prefix} alongside redacted document_version {record_id}"
+        ));
+        return;
     }
     if !matched_doc_indices.insert(doc_idx) {
         report.problem(format!(

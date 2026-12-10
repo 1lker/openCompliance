@@ -65,9 +65,32 @@ pub fn policy_roster_path(
     }
 }
 
+/// The folder prefix `documents/<document_id>/v<version>/` when `document_id` is a single valid
+/// path segment (non-empty, no `/`) and `version > 0`. Shared by [`document_path`] and the offline
+/// verifier so export and verification apply the exact same rules.
+pub(crate) fn document_version_prefix(document_id: &str, version: i32) -> Option<String> {
+    if !valid_path(document_id) || document_id.contains('/') || version <= 0 {
+        return None;
+    }
+    Some(format!("{DOCUMENTS_FOLDER}/{document_id}/v{version}/"))
+}
+
+/// Whether `path` is a direct child file inside `version_prefix` (as produced by
+/// [`document_version_prefix`]).
+pub(crate) fn is_direct_child_file(path: &str, version_prefix: &str) -> bool {
+    valid_path(path)
+        && path
+            .strip_prefix(version_prefix)
+            .is_some_and(|file_name| !file_name.is_empty() && !file_name.contains('/'))
+}
+
 /// The package path of a document version: its own file name, reduced to characters every
-/// operating system accepts.
+/// operating system accepts. Returns an empty string (rejected by [`sign`]) when `document_id`
+/// or `version` fails [`document_version_prefix`].
 pub fn document_path(document_id: &str, version: i32, file_name: &str) -> String {
+    let Some(prefix) = document_version_prefix(document_id, version) else {
+        return String::new();
+    };
     let name: String = file_name
         .chars()
         .map(|character| {
@@ -84,7 +107,7 @@ pub fn document_path(document_id: &str, version: i32, file_name: &str) -> String
     } else {
         name
     };
-    format!("{DOCUMENTS_FOLDER}/{document_id}/v{version}/{name}")
+    format!("{prefix}{name}")
 }
 
 /// Which optional sections this engagement selected.
@@ -337,5 +360,36 @@ mod tests {
             "documents/12/v3/_.._etc"
         );
         assert_eq!(document_path("12", 3, "..."), "documents/12/v3/content");
+    }
+
+    #[test]
+    fn document_version_prefix_and_direct_child_rules() {
+        let prefix = document_version_prefix("12", 3).expect("valid document version prefix");
+        assert_eq!(prefix, "documents/12/v3/");
+        assert!(is_direct_child_file("documents/12/v3/policy.pdf", &prefix));
+        assert!(!is_direct_child_file("documents/99/v3/policy.pdf", &prefix));
+        assert!(!is_direct_child_file("documents/12/v4/policy.pdf", &prefix));
+        assert!(!is_direct_child_file("documents/12/v3/nested/policy.pdf", &prefix));
+        assert!(!is_direct_child_file("documents/12/v3/", &prefix));
+        assert!(!is_direct_child_file("documents/12/v3/..", &prefix));
+
+        for (doc_id, version) in [
+            ("", 1),
+            ("12/3", 1),
+            (".", 1),
+            ("..", 1),
+            ("12\\3", 1),
+            ("12", 0),
+            ("12", -1),
+        ] {
+            assert!(
+                document_version_prefix(doc_id, version).is_none(),
+                "expected None for ({doc_id:?}, {version})"
+            );
+            assert!(
+                document_path(doc_id, version, "policy.pdf").is_empty(),
+                "expected empty path for ({doc_id:?}, {version})"
+            );
+        }
     }
 }
