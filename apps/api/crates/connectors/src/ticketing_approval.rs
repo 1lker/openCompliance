@@ -21,12 +21,10 @@ pub use self::{
         judged_change_consistent, judged_change_outcome,
     },
     workflow::{
-        CYCLE_STANDING_PRIORITY, CycleOutcome, JIRA_WORKFLOW_COPY, LINEAR_WORKFLOW_COPY,
-        TicketingActor, WorkflowActor, WorkflowCopy, WorkflowCycleInput, WorkflowTransition,
-        aggregate_cycle_outcomes, created_in_target_state, evaluate_workflow_cycles,
+        CycleOutcome, JIRA_WORKFLOW_COPY, LINEAR_WORKFLOW_COPY, TicketingActor, WorkflowCopy,
+        WorkflowCycleInput, WorkflowTransition, aggregate_cycle_outcomes, evaluate_workflow_cycles,
         first_reopen_exit_between, format_actor, has_target_entry_since,
-        has_target_state_or_transition, is_approval_transition, target_state_entries,
-        trimmed_actor_id,
+        has_target_state_or_transition, target_state_entries, trimmed_actor_id,
     },
 };
 use crate::connector_contract::{CheckResult, Coverage, CoverageReason, CoverageState, portable};
@@ -158,6 +156,22 @@ pub enum OverlapCoverageMode {
     LegacySettingNotSet,
 }
 
+/// Whether `rule_version` permits emergency retrospective approval settings.
+///
+/// Historical `@1` change-approval receipts (`rule_version == v1_rule_version`) predate emergency
+/// retrospective approvals and must reject any parameter set with `emergency_label` or
+/// `retrospective_approval_days` set across stored replay, `replay_with_settings`, and
+/// `decided_under` / `receipt_decides_under`.
+pub fn rule_version_supports_emergency_settings(
+    rule_version: &str,
+    v1_rule_version: &str,
+    emergency_label: Option<&str>,
+    retrospective_approval_days: Option<u32>,
+) -> bool {
+    !(rule_version == v1_rule_version
+        && (emergency_label.is_some() || retrospective_approval_days.is_some()))
+}
+
 /// Builds the early-return [`Coverage`] when required settings are unset/invalid or approval and
 /// target settings overlap.
 pub fn settings_block_coverage(
@@ -238,13 +252,6 @@ impl ApprovalDomain {
         }
     }
 
-    pub fn state_noun(self) -> &'static str {
-        match self {
-            Self::Change => "an implemented state",
-            Self::AccessRequest => "an access-granted state",
-        }
-    }
-
     pub fn prior_cycle_phrase(self) -> &'static str {
         match self {
             Self::Change => "after the previous implementation before re-implementation",
@@ -267,28 +274,6 @@ pub enum SharedStanding {
     UnreadableHistory,
     ApproverIdentityMissing,
     SettingNotSet,
-}
-
-impl SharedStanding {
-    pub fn is_failure(self) -> bool {
-        matches!(
-            self,
-            Self::SelfApproved
-                | Self::Unapproved
-                | Self::ApprovedAfterImplementation
-                | Self::ApprovedAfterGrant
-        )
-    }
-
-    pub fn is_undecided(self) -> bool {
-        matches!(
-            self,
-            Self::EmergencyApprovalPending
-                | Self::UnreadableHistory
-                | Self::ApproverIdentityMissing
-                | Self::SettingNotSet
-        )
-    }
 }
 
 /// Resolved emergency retrospective approval policy for one ticket/issue.
@@ -314,7 +299,7 @@ pub enum EmergencyPolicy<'a> {
 
 impl EmergencyPolicy<'_> {
     /// Whether this policy actively grants a retrospective approval window for this ticket.
-    pub fn is_active(&self) -> bool {
+    fn is_active(&self) -> bool {
         matches!(self, Self::Active { .. })
     }
 
@@ -384,15 +369,16 @@ pub struct RetrospectiveWindow {
     /// Effective upper timestamp at which a retrospective approval can still apply to this cycle
     /// (`deadline.min(next_impl)` when reopened and re-implemented, else `deadline`).
     pub approval_upper: DateTime<Utc>,
-    /// Whether a subsequent re-implementation cycle (`next_impl.is_some()`) has already closed
-    /// this cycle's retrospective window.
+    /// Whether a subsequent re-implementation cycle at or before [`Self::deadline`]
+    /// (`next_impl <= deadline`) closed this cycle's retrospective window.
     pub superseded_by_reimpl: bool,
 }
 
 impl RetrospectiveWindow {
     /// Builds a [`RetrospectiveWindow`] from `implemented_at`, `window_days`, and optional
     /// `next_impl` using checked duration arithmetic.
-    pub fn new(
+    #[cfg(test)]
+    fn new(
         implemented_at: DateTime<Utc>,
         window_days: u32,
         next_impl: Option<DateTime<Utc>>,
@@ -414,7 +400,7 @@ impl RetrospectiveWindow {
         Ok(Self {
             deadline,
             approval_upper,
-            superseded_by_reimpl: next_impl.is_some(),
+            superseded_by_reimpl: next_impl.is_some_and(|next| next <= deadline),
         })
     }
 
@@ -428,7 +414,7 @@ impl RetrospectiveWindow {
     }
 
     /// Whether a subsequent re-implementation closed this cycle strictly before [`Self::deadline`].
-    pub fn closed_before_deadline(&self) -> bool {
+    fn closed_before_deadline(&self) -> bool {
         self.approval_upper < self.deadline
     }
 

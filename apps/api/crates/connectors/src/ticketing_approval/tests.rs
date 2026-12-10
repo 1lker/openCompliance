@@ -107,17 +107,57 @@ fn normalization_overlap_and_label_matching_helpers() {
     assert_eq!(truncate_chars("  hello  ", 5), "hello");
     assert_eq!(truncate_chars("abcdef", 4), "abc…");
 
-    let named = WorkflowActor {
-        id: "u-1",
-        display_name: Some(" Alice "),
-    };
-    let blank_name = WorkflowActor {
-        id: "u-2",
-        display_name: Some("   "),
-    };
+    let named = TestActor::new("u-1", Some(" Alice "));
+    let blank_name = TestActor::new("u-2", Some("   "));
     assert_eq!(format_actor(Some(&named)), "Alice (u-1)");
     assert_eq!(format_actor(Some(&blank_name)), "u-2");
-    assert_eq!(format_actor::<WorkflowActor<'_>>(None), "unknown");
+    assert_eq!(format_actor::<TestActor>(None), "unknown");
+}
+
+#[test]
+fn rule_version_supports_emergency_settings_rejects_v1_with_any_emergency_parameter() {
+    let v1 = "example.rule@1";
+    let v2 = "example.rule@2";
+
+    assert!(rule_version_supports_emergency_settings(v1, v1, None, None));
+    assert!(!rule_version_supports_emergency_settings(
+        v1,
+        v1,
+        Some("emergency"),
+        None,
+    ));
+    assert!(!rule_version_supports_emergency_settings(
+        v1,
+        v1,
+        Some(""),
+        None,
+    ));
+    assert!(!rule_version_supports_emergency_settings(
+        v1,
+        v1,
+        None,
+        Some(0),
+    ));
+    assert!(!rule_version_supports_emergency_settings(
+        v1,
+        v1,
+        Some("emergency"),
+        Some(7),
+    ));
+
+    assert!(rule_version_supports_emergency_settings(v2, v1, None, None));
+    assert!(rule_version_supports_emergency_settings(
+        v2,
+        v1,
+        Some("emergency"),
+        Some(7),
+    ));
+    assert!(rule_version_supports_emergency_settings(
+        v2,
+        v1,
+        None,
+        Some(0),
+    ));
 }
 
 #[test]
@@ -263,6 +303,74 @@ fn retrospective_window_boundaries_superseded_closure_and_reasons() {
     );
     assert!(expired_reason.contains("passed its retrospective approval deadline"));
     assert!(expired_reason.contains(&when(Some(day7))));
+}
+
+#[test]
+fn retrospective_window_next_impl_after_deadline_and_zero_day_window() {
+    let day0 = ts("2026-12-01T10:00:00Z");
+    let day2 = day0 + days(2);
+    let day3 = day0 + days(3);
+    let day5 = day0 + days(5);
+
+    // Re-implementation strictly after the policy deadline does not supersede the cycle.
+    let after_deadline = RetrospectiveWindow::new(day0, 3, Some(day5)).unwrap();
+    assert_eq!(after_deadline.deadline, day3);
+    assert_eq!(after_deadline.approval_upper, day3);
+    assert!(!after_deadline.superseded_by_reimpl);
+    assert!(!after_deadline.closed_before_deadline());
+    assert!(after_deadline.is_open(day2));
+    assert!(after_deadline.is_open(day3));
+    assert!(!after_deadline.is_open(day3 + secs(1)));
+    let reason = after_deadline.closed_window_reason(
+        "ticket",
+        "emergency",
+        day2,
+        "without an independent approval.",
+    );
+    assert!(
+        reason.contains("passed its retrospective approval deadline"),
+        "expected policy-deadline wording when next_impl > deadline: {reason}"
+    );
+    assert!(
+        !reason.contains("re-implemented"),
+        "must not claim re-implementation closed window when next_impl > deadline: {reason}"
+    );
+
+    // Zero-day retrospective window: deadline == implemented_at.
+    let zero_no_reimpl = RetrospectiveWindow::new(day0, 0, None).unwrap();
+    assert_eq!(zero_no_reimpl.deadline, day0);
+    assert_eq!(zero_no_reimpl.approval_upper, day0);
+    assert!(!zero_no_reimpl.superseded_by_reimpl);
+    assert!(zero_no_reimpl.is_open(day0));
+    assert!(!zero_no_reimpl.is_open(day0 + secs(1)));
+
+    let zero_reimpl_after = RetrospectiveWindow::new(day0, 0, Some(day0 + secs(1))).unwrap();
+    assert_eq!(zero_reimpl_after.deadline, day0);
+    assert_eq!(zero_reimpl_after.approval_upper, day0);
+    assert!(!zero_reimpl_after.superseded_by_reimpl);
+    assert!(zero_reimpl_after.is_open(day0));
+    assert!(!zero_reimpl_after.is_open(day0 + secs(1)));
+    let zero_after_reason = zero_reimpl_after.closed_window_reason(
+        "ticket",
+        "emergency",
+        day0,
+        "without an independent approval.",
+    );
+    assert!(zero_after_reason.contains("passed its retrospective approval deadline"));
+    assert!(!zero_after_reason.contains("re-implemented"));
+
+    let zero_reimpl_at_deadline = RetrospectiveWindow::new(day0, 0, Some(day0)).unwrap();
+    assert_eq!(zero_reimpl_at_deadline.deadline, day0);
+    assert_eq!(zero_reimpl_at_deadline.approval_upper, day0);
+    assert!(zero_reimpl_at_deadline.superseded_by_reimpl);
+    assert!(!zero_reimpl_at_deadline.is_open(day0));
+    let zero_at_reason = zero_reimpl_at_deadline.closed_window_reason(
+        "ticket",
+        "emergency",
+        day0,
+        "without an independent approval.",
+    );
+    assert!(zero_at_reason.contains("re-implemented at the retrospective deadline"));
 }
 
 #[test]
@@ -779,7 +887,7 @@ fn target_state_entries_and_reopen_helpers_handle_direct_creation_and_reopens() 
             actor: None,
         },
     ];
-    assert!(created_in_target_state(&transitions, &target));
+    assert!(workflow::created_in_target_state(&transitions, &target));
     assert!(has_target_state_or_transition(
         &transitions,
         "Done",
@@ -832,7 +940,7 @@ fn target_state_entries_and_reopen_helpers_handle_direct_creation_and_reopens() 
         to_state: Some("approved"),
         actor: None,
     };
-    assert!(!is_approval_transition(&self_loop, &approved));
+    assert!(!workflow::is_approval_transition(&self_loop, &approved));
 }
 
 #[test]

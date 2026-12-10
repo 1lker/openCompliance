@@ -12,7 +12,7 @@ use super::{
 };
 
 /// Fail-closed aggregation order across multiple implementation/grant cycles of one ticket.
-pub const CYCLE_STANDING_PRIORITY: [SharedStanding; 9] = [
+const CYCLE_STANDING_PRIORITY: [SharedStanding; 9] = [
     SharedStanding::SelfApproved,
     SharedStanding::Unapproved,
     SharedStanding::ApprovedAfterImplementation,
@@ -31,23 +31,6 @@ pub trait TicketingActor {
 
     /// Optional human-readable display name.
     fn display_name(&self) -> Option<&str>;
-}
-
-/// Borrowed actor reference implementing [`TicketingActor`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct WorkflowActor<'a> {
-    pub id: &'a str,
-    pub display_name: Option<&'a str>,
-}
-
-impl TicketingActor for WorkflowActor<'_> {
-    fn actor_id(&self) -> &str {
-        self.id
-    }
-
-    fn display_name(&self) -> Option<&str> {
-        self.display_name
-    }
 }
 
 /// Returns the trimmed non-empty actor identifier, or `None` when absent or blank.
@@ -109,7 +92,7 @@ pub fn aggregate_cycle_outcomes<A>(mut outcomes: Vec<CycleOutcome<A>>) -> Option
 /// Returns `true` when the chronologically earliest transition(s) start from a state in
 /// `target_states` without an entering transition from outside `target_states` at that same
 /// timestamp, proving the item was created directly in a target state.
-pub fn created_in_target_state<A>(
+pub(super) fn created_in_target_state<A>(
     transitions: &[WorkflowTransition<'_, A>],
     target_states: &BTreeSet<String>,
 ) -> bool {
@@ -229,7 +212,7 @@ pub fn has_target_state_or_transition<A>(
 }
 
 /// Returns `true` when `transition` moves into one of `approved_states` from a different state.
-pub fn is_approval_transition<A>(
+pub(super) fn is_approval_transition<A>(
     transition: &WorkflowTransition<'_, A>,
     approved_states: &BTreeSet<String>,
 ) -> bool {
