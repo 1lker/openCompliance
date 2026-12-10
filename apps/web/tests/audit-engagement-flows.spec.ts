@@ -1264,7 +1264,7 @@ test("command dialogs and Raise nonconformity validate inline with disabled reas
   await expect(typeReason).not.toHaveAttribute("aria-invalid", "true");
   await expect(typeSubmit).toBeEnabled();
   await typeSubmit.click();
-  const typeAlert = setType.getByRole("alert").filter({ hasText: /\S/ });
+  const typeAlert = setType.locator("form").getByRole("alert").filter({ hasText: /\S/ });
   await expect(typeAlert).toBeVisible();
   await expect(typeAlert).toContainText(/closed|completed/i);
   await expect(typeAlert).not.toContainText(/Try again\./i);
