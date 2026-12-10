@@ -73,9 +73,9 @@ export function useVendorQuestionnaire({
     [knownQuestions, knownGateIds, answers],
   );
 
-  const query = useQuery(
-    vendorReviewQuestionsQuery(access, vendorId, vendorRevision, gateAnswerParams),
-  );
+  const queryOptions = vendorReviewQuestionsQuery(access, vendorId, vendorRevision, gateAnswerParams);
+  const queryKeyString = JSON.stringify(queryOptions.queryKey);
+  const query = useQuery(queryOptions);
 
   const hasTerminalError = Boolean(
     query.error
@@ -89,6 +89,21 @@ export function useVendorQuestionnaire({
   const settledData = !hasTerminalError && query.data !== undefined && !query.isPlaceholderData && !query.isError
     ? query.data
     : undefined;
+
+  const retriableErrorKeyRef = useRef<string | null>(null);
+  if (hasTerminalError || settledData !== undefined) {
+    retriableErrorKeyRef.current = null;
+  } else if (query.isError) {
+    retriableErrorKeyRef.current = queryKeyString;
+  }
+
+  // TanStack Query v5 resets status to "pending" (isError=false) while refetching an error with no settled data.
+  // Keep the error state active during Retry so the error Banner and Retry button stay mounted, busy, and focused.
+  const isRetryingFailure = !hasTerminalError
+    && settledData === undefined
+    && query.isFetching
+    && retriableErrorKeyRef.current === queryKeyString;
+  const hasRetriableFailure = (query.isError && !hasTerminalError) || isRetryingFailure;
 
   const keptRef = useRef<{ scope: string; data: VendorReviewQuestionsResponse } | undefined>(undefined);
   if (hasTerminalError) {
@@ -191,11 +206,11 @@ export function useVendorQuestionnaire({
     }
     if (query.error && isNotFoundError(query.error)) return "missing";
     if (data) return "ready";
-    if (query.isError) return "failed";
+    if (hasRetriableFailure) return "failed";
     return "loading";
-  }, [data, query.error, query.isError]);
+  }, [data, hasRetriableFailure, query.error]);
 
-  const refreshFailed = phase === "ready" && query.isError && !isAuthError(query.error);
+  const refreshFailed = phase === "ready" && hasRetriableFailure;
 
   const triggeredRules: TriggeredFindingRule[] = useMemo(
     () => (data ? evaluateTriggeredFindingRules(data, answers, todayUtc, knownGateIds) : []),

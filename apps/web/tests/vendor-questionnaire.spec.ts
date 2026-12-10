@@ -378,10 +378,13 @@ test("opens the vendor review questionnaire and re-evaluates conditional follow-
   await expect(questionGroup(drawer, "VRQ-AI-02")).toBeVisible();
   expect(queries).toEqual([null]);
 
-  // No horizontal overflow at both desktop and narrow 360px viewports — document, dialog, and form.
+  // No horizontal overflow at both desktop and narrow 360px viewports — document, dialog, and scrollable content body.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(await drawer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  expect(await drawer.locator("form").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await drawer.evaluate((el) => {
+    const body = el.querySelector<HTMLElement>(".astryx-layout-content");
+    return body !== null && body.scrollWidth <= body.clientWidth;
+  })).toBe(true);
 
   // Unique disclosure names and collapsed "Applies when" condition metadata (not expanded helper prose).
   const ai01Disclosure = drawer.getByRole("button", { name: "Evidence and rule for VRQ-AI-01", exact: true });
