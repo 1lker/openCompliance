@@ -413,12 +413,11 @@ export function CloseIncidentDrawer({
             <ContentStack key={item.key}>
               {index > 0 && <Divider />}
               <InlineRow justify="between">
-                <Text type="label" weight="semibold">Follow-up item {number}</Text>
+                <Text type="label">Follow-up item {number}</Text>
                 <Button
                   type="button"
                   label={`Remove follow-up item ${number}`}
                   variant="ghost"
-                  size="sm"
                   isDisabled={write.busy}
                   onClick={() => removeFollowUp(item.key)}
                 />

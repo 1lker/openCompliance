@@ -1163,3 +1163,125 @@ test("shows a record-shaped loading skeleton without register header flash while
 
   await expect(page.getByRole("heading", { name: engagement.title, level: 1 })).toBeVisible();
 });
+
+test("hides New engagement on denied engagements view and recovers after Recheck access", async ({ page }) => {
+  const engagement = {
+    id: "eng-recovered",
+    workspaceId: operatorAccess.workspaceId,
+    title: "Q2 SOC 2 Type II",
+    ...releasedTeam,
+    periodFrom: "2026-04-01",
+    periodUntil: "2026-06-30",
+    createdByMemberId: operatorAccess.memberId,
+    createdAt: "2026-04-02T09:00:00Z",
+    periodState: "in_progress",
+    revokedAt: null,
+    revokedByMemberId: null,
+  };
+  let sessionCalls = 0;
+  let listCalls = 0;
+  let allowAccess = false;
+
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => {
+    sessionCalls += 1;
+    return route.fulfill({ json: operatorAccess });
+  });
+  await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) => {
+    listCalls += 1;
+    if (!allowAccess) {
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
+    return route.fulfill({
+      json: { access: operatorAccess, engagements: [engagement], nextAfter: null },
+    });
+  });
+
+  await page.goto("/audit-engagements");
+  const main = page.getByRole("main");
+  const deniedAlert = main.getByRole("alert").filter({
+    has: page.getByRole("heading", { name: "Audit engagements unavailable", level: 2, exact: true }),
+  });
+  await expect(deniedAlert).toBeVisible();
+  await expect(page.getByRole("button", { name: "New engagement", exact: true })).toHaveCount(0);
+  await expect(main.getByRole("table", { name: "Engagements" })).toHaveCount(0);
+  const recheck = main.getByRole("button", { name: "Recheck access", exact: true });
+  await expect(recheck).toBeVisible();
+
+  const sessionCallsBefore = sessionCalls;
+  const listCallsBefore = listCalls;
+  allowAccess = true;
+  await recheck.click();
+
+  await expect(main.getByRole("table", { name: "Engagements" }).getByRole("link", { name: engagement.title, exact: true })).toBeVisible();
+  await expect(deniedAlert).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New engagement", exact: true })).toBeVisible();
+  expect(sessionCalls).toBeGreaterThan(sessionCallsBefore);
+  expect(listCalls).toBeGreaterThan(listCallsBefore);
+});
+
+test("keeps loaded engagements under a status refresh banner on pagination failure and recovers on Retry", async ({ page }) => {
+  const firstEngagement = {
+    id: "eng-page-1",
+    workspaceId: operatorAccess.workspaceId,
+    title: "Q1 SOC 2 Type II",
+    ...releasedTeam,
+    periodFrom: "2026-01-01",
+    periodUntil: "2026-03-31",
+    createdByMemberId: operatorAccess.memberId,
+    createdAt: "2026-01-15T08:00:00Z",
+    periodState: "in_progress",
+    revokedAt: null,
+    revokedByMemberId: null,
+  };
+  const secondEngagement = {
+    ...firstEngagement,
+    id: "eng-page-2",
+    title: "Q4 ISO 27001 audit",
+    periodFrom: "2025-10-01",
+    periodUntil: "2025-12-31",
+    createdAt: "2025-12-15T08:00:00Z",
+    periodState: "ended",
+  };
+  let page2Calls = 0;
+
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
+  await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) => {
+    const after = new URL(route.request().url()).searchParams.get("after");
+    if (after === "eng-page-1") {
+      page2Calls += 1;
+      if (page2Calls === 1) {
+        return route.fulfill({ status: 500, json: { error: "temporary_unavailable" } });
+      }
+      return route.fulfill({
+        json: { access: operatorAccess, engagements: [secondEngagement], nextAfter: null },
+      });
+    }
+    return route.fulfill({
+      json: { access: operatorAccess, engagements: [firstEngagement], nextAfter: "eng-page-1" },
+    });
+  });
+
+  await page.goto("/audit-engagements");
+  const main = page.getByRole("main");
+  const table = main.getByRole("table", { name: "Engagements" });
+  await expect(table.getByRole("link", { name: firstEngagement.title, exact: true })).toBeVisible();
+
+  const pager = main.getByRole("navigation", { name: "Audit engagement pages" });
+  await pager.getByRole("button", { name: "Next" }).click();
+
+  const refreshBanner = main.getByRole("status").filter({ has: page.locator("time") });
+  await expect(refreshBanner).toBeVisible();
+  await expect(refreshBanner.locator("time")).toHaveCount(1);
+  await expect(main.getByRole("alert")).toHaveCount(0);
+  await expect(table.getByRole("link", { name: firstEngagement.title, exact: true })).toBeVisible();
+  const retry = refreshBanner.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+
+  await retry.click();
+  await expect(table.getByRole("link", { name: secondEngagement.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: firstEngagement.title, exact: true })).toHaveCount(0);
+  await expect(refreshBanner).toHaveCount(0);
+  expect(page2Calls).toBe(2);
+});

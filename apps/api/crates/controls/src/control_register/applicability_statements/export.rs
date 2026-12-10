@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
-use super::{MAX_ENTRIES, StatementEntry, StatementHeader, read_entries, read_header};
+use super::{PAGE_SIZE, StatementEntry, StatementHeader, read_entries, read_header};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -16,6 +16,7 @@ use crate::{
 };
 
 const MAX_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
+const ENVELOPE_OVERHEAD: usize = r#"{"formatVersion":1,"statement":,"entries":[]}"#.len();
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -44,7 +45,7 @@ pub struct ApplicabilityStatementExport {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Statement unavailable in this scope", body = ApiError),
-        (status = 422, description = "Statement exceeds 250 entries or 8 MiB of serialized JSON", body = ApiError),
+        (status = 422, description = "Statement exceeds 8 MiB of serialized JSON", body = ApiError),
         (status = 500, description = "Statement or export activity could not be recorded", body = ApiError)
     )
 )]
@@ -102,9 +103,43 @@ pub async fn read_snapshot(
 ) -> Result<ApplicabilityStatementExport, AppError> {
     let statement = read_header(connection, member, id, false).await?;
     let entry_count = require_complete_header(&statement)?;
-    let entries = read_entries(connection, member, id, None, (MAX_ENTRIES + 1) as i64).await?;
-    if entries.len() > MAX_ENTRIES {
+    let header_bytes = serde_json::to_vec(&statement)
+        .map_err(|_| unavailable())?
+        .len();
+    let mut serialized_bytes = ENVELOPE_OVERHEAD
+        .checked_add(header_bytes)
+        .ok_or_else(too_large)?;
+    if serialized_bytes > MAX_DOWNLOAD_BYTES {
         return Err(too_large());
+    }
+    let mut entries = Vec::with_capacity(entry_count.min(PAGE_SIZE));
+    let mut before = None;
+    loop {
+        let page = read_entries(connection, member, id, before, PAGE_SIZE as i64).await?;
+        if page.is_empty() {
+            break;
+        }
+        let done = page.len() < PAGE_SIZE;
+        for entry in page {
+            let entry_bytes = serde_json::to_vec(&entry).map_err(|_| unavailable())?.len();
+            let separator = usize::from(!entries.is_empty());
+            serialized_bytes = serialized_bytes
+                .checked_add(separator)
+                .and_then(|total| total.checked_add(entry_bytes))
+                .ok_or_else(too_large)?;
+            if serialized_bytes > MAX_DOWNLOAD_BYTES {
+                return Err(too_large());
+            }
+            entries.push(entry);
+        }
+        if done {
+            break;
+        }
+        let last_id = entries
+            .last()
+            .ok_or_else(unavailable)
+            .and_then(|entry| positive_id(&entry.control_id).map_err(|_| unavailable()))?;
+        before = Some(last_id);
     }
     if entries.len() != entry_count {
         return Err(unavailable());
@@ -117,14 +152,10 @@ pub async fn read_snapshot(
 }
 
 pub fn require_complete_header(statement: &StatementHeader) -> Result<usize, AppError> {
-    let entry_count = statement.entry_count as usize;
-    if entry_count == 0 {
-        return Err(unavailable());
-    }
-    if entry_count > MAX_ENTRIES {
-        return Err(too_large());
-    }
-    Ok(entry_count)
+    usize::try_from(statement.entry_count)
+        .ok()
+        .filter(|count| *count > 0)
+        .ok_or_else(unavailable)
 }
 
 fn too_large() -> AppError {
@@ -141,4 +172,41 @@ pub fn exported_header(statement: &serde_json::Value) -> serde_json::Value {
     let mut header = statement.clone();
     header.as_object_mut().unwrap().remove("createdBy");
     header
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn header(entry_count: i32) -> StatementHeader {
+        StatementHeader {
+            id: "48".to_owned(),
+            title: "2026 Statement of Applicability".to_owned(),
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            created_by_member_id: "operator".to_owned(),
+            created_by: None,
+            entry_count,
+        }
+    }
+
+    #[test]
+    fn envelope_overhead_matches_empty_export_serialization() {
+        let statement = header(1);
+        let header_bytes = serde_json::to_vec(&statement).unwrap().len();
+        let empty = ApplicabilityStatementExport {
+            format_version: 1,
+            statement,
+            entries: Vec::new(),
+        };
+        let actual = serde_json::to_vec(&empty).unwrap().len();
+        assert_eq!(ENVELOPE_OVERHEAD + header_bytes, actual);
+    }
+
+    #[test]
+    fn require_complete_header_accepts_more_than_250_entries_and_rejects_empty() {
+        assert_eq!(require_complete_header(&header(1)).unwrap(), 1);
+        assert_eq!(require_complete_header(&header(260)).unwrap(), 260);
+        assert!(require_complete_header(&header(0)).is_err());
+        assert!(require_complete_header(&header(-1)).is_err());
+    }
 }

@@ -1263,6 +1263,142 @@ async fn applicability_recorded_follows_only_the_latest_statement_of_applicabili
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn applicability_recorded_completes_for_workspaces_with_more_than_250_controls() {
+    let f = fixture().await;
+    let mut ids = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO program_controls (workspace_id, title, objective, scope, owner_member_id,
+             applicability, next_review_on, created_by_member_id, request_id)
+         SELECT $1, 'Large workspace control ' || n, 'Check readiness.', 'Production', 'operator',
+                'applicable', '2027-03-01', 'operator', 'large-soa-ctrl-' || n
+         FROM generate_series(1, 260) n
+         RETURNING id",
+    )
+    .bind(&f.workspace)
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    ids.sort_unstable();
+    let id_strings: Vec<String> = ids.iter().map(i64::to_string).collect();
+    let id_refs: Vec<&str> = id_strings.iter().map(String::as_str).collect();
+
+    let initial = f.checklist().await;
+    assert_eq!(
+        workspace_count(&initial, "applicability_recorded"),
+        (0, 260)
+    );
+    assert_eq!(step(&initial, "applicability_recorded")["state"], "to_do");
+
+    // Covering only the old 250-entry ceiling keeps the step open.
+    f.create_statement("soa-250", &id_refs[..250]).await;
+    let partial = f.checklist().await;
+    assert_eq!(
+        workspace_count(&partial, "applicability_recorded"),
+        (250, 260)
+    );
+    assert_eq!(step(&partial, "applicability_recorded")["state"], "to_do");
+    let (status, work_before) = call(&f.app, "/api/my-work/no_date", Some(&f.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{work_before}");
+    assert!(work_before["group"]["nextCursor"].is_null());
+    assert!(
+        work_before["group"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["kind"] == "setup_step" && item["id"] == "applicability_recorded"),
+        "{work_before}"
+    );
+
+    // Covering all 260 controls in the latest statement completes the step across Checklist,
+    // My Work, paged statement reads, statement export, and engagement candidate selection.
+    let entries: Vec<Value> = id_refs
+        .iter()
+        .map(|id| {
+            json!({
+                "controlId": id,
+                "controlRevision": 1,
+                "rationale": "In scope for the program.",
+                "implementationStatus": "implemented"
+            })
+        })
+        .collect();
+    let mut body = f.actor("operator", "soa-260");
+    body["title"] = json!("Full 260-control statement");
+    body["entries"] = json!(entries);
+    let (status, created) = call(&f.app, STATEMENTS, Some(&f.operator), Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["statement"]["entryCount"], 260);
+    let statement_id = created["statement"]["id"].as_str().unwrap();
+
+    let covered = f.checklist().await;
+    assert_eq!(
+        workspace_count(&covered, "applicability_recorded"),
+        (260, 260)
+    );
+    assert_eq!(step(&covered, "applicability_recorded")["state"], "done");
+    let (status, work_after) = call(&f.app, "/api/my-work/no_date", Some(&f.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{work_after}");
+    assert!(work_after["group"]["nextCursor"].is_null());
+    assert!(
+        !work_after["group"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["kind"] == "setup_step" && item["id"] == "applicability_recorded"),
+        "{work_after}"
+    );
+
+    // Paging through the saved statement returns all 260 pinned controls.
+    let detail_base = format!("{STATEMENTS}/{statement_id}");
+    let mut url = detail_base.clone();
+    let mut paged_count = 0usize;
+    loop {
+        let (status, page) = call(&f.app, &url, Some(&f.operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        paged_count += page["entries"].as_array().unwrap().len();
+        match page["nextBefore"].as_str() {
+            Some(before) => url = format!("{detail_base}?before={before}"),
+            None => break,
+        }
+    }
+    assert_eq!(paged_count, 260);
+
+    let (status, exported) = call(
+        &f.app,
+        &format!("{detail_base}/export"),
+        Some(&f.operator),
+        Some(json!({"workspaceId": f.workspace, "memberId": "operator"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{exported}");
+    assert_eq!(exported["entries"].as_array().unwrap().len(), 260);
+
+    let (status, candidates) = call(
+        &f.app,
+        "/api/audit-engagements/evidence-candidates?kind=applicability_statement",
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{candidates}");
+    assert!(
+        candidates["items"].as_array().unwrap().iter().any(|item| {
+            item["detail"]["statementId"] == statement_id && item["detail"]["entryCount"] == 260
+        }),
+        "{candidates}"
+    );
+
+    // Adding a 261st control not yet in the latest statement reopens the step.
+    f.create_control("soa-c261", "applicable").await;
+    let reopened = f.checklist().await;
+    assert_eq!(
+        workspace_count(&reopened, "applicability_recorded"),
+        (260, 261)
+    );
+    assert_eq!(step(&reopened, "applicability_recorded")["state"], "to_do");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn evidence_collected_counts_required_active_items_with_current_documents() {
     let f = fixture().await;
     let today = f.today().await;

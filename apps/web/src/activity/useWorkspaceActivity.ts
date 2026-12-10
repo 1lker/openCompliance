@@ -224,6 +224,7 @@ const RECORD_TYPE_CAPABILITY: Partial<Record<ActivityRecordType, string>> = {
   engagement: viewRequirements.engagements?.requires,
   finding: viewRequirements.findings?.requires,
   statement: viewRequirements["applicability-statements"]?.requires,
+  scope_entry: viewRequirements["program-scope"]?.requires,
   risk: viewRequirements["risk-register"]?.requires,
   incident: viewRequirements.incidents?.requires,
   vulnerability: viewRequirements.vulnerabilities?.requires,
@@ -263,6 +264,7 @@ const RECORD_ENDPOINTS: Partial<Record<ActivityRecordType, RecordEndpointSpec>> 
   engagement: { path: "/api/audit-engagements", key: "engagements" },
   finding: { path: "/api/external-findings", key: "findings", scopeCheck: "itemWorkspaceId" },
   statement: { path: "/api/program/applicability-statements", key: "statements" },
+  scope_entry: { path: "/api/program/scope", key: "entries" },
   risk: { path: "/api/program/risks", key: "risks" },
   incident: { path: "/api/incidents", key: "incidents" },
   vulnerability: { path: "/api/vulnerabilities", key: "vulnerabilities" },
@@ -419,6 +421,8 @@ export function useActivityRecordChoices(
         byId.set(event.externalFindingId, event.externalFindingTitle ?? byId.get(event.externalFindingId) ?? event.externalFindingId);
       } else if (recordType === "statement" && event.applicabilityStatementId) {
         byId.set(event.applicabilityStatementId, event.statementTitle ?? byId.get(event.applicabilityStatementId) ?? event.applicabilityStatementId);
+      } else if (recordType === "scope_entry" && event.scopeEntryId) {
+        byId.set(event.scopeEntryId, event.scopeEntryName ?? byId.get(event.scopeEntryId) ?? event.scopeEntryId);
       } else if (recordType === "risk" && event.riskId) {
         byId.set(event.riskId, event.riskTitle ?? byId.get(event.riskId) ?? event.riskId);
       } else if (recordType === "incident" && event.incidentId) {

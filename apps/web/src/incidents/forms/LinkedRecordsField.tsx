@@ -160,7 +160,6 @@ function LinkedRecordPicker({
               type="button"
               label={buttonLabel}
               variant="secondary"
-              size="sm"
               isDisabled={isDisabled}
               onClick={openChoices}
             />

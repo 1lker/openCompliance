@@ -3,6 +3,8 @@ import type { MarkRef } from "../marks/manifest";
 
 export type ShellHeaderDefaults = {
   title: string;
+  /** Stable `id` for the shell-provided `<h1>` so loading skeletons and settled screens keep the same heading id. */
+  headingId?: string;
   mark?: MarkRef;
   description?: string;
   actions?: ReactNode;
