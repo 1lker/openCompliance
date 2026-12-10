@@ -395,8 +395,8 @@ test("typed FilterBar text, focus, and DOM identity survive crossing 640 px", { 
   // and FilterBar DOM identity survive SelectionToolbarSlot toggling activeSelectionToolbar across 640 px.
   await searchInput.fill("");
   const controlsTable = page.getByRole("table", { name: "Control definitions", exact: true });
-  const firstCheckbox = controlsTable.getByRole("checkbox", { name: control.title, exact: true });
-  const secondCheckbox = controlsTable.getByRole("checkbox", { name: secondControl.title, exact: true });
+  const firstCheckbox = controlsTable.getByRole("checkbox", { name: `Select ${control.title}`, exact: true });
+  const secondCheckbox = controlsTable.getByRole("checkbox", { name: `Select ${secondControl.title}`, exact: true });
   await expect(firstCheckbox).toBeVisible();
   await expect(secondCheckbox).toBeVisible();
   await firstCheckbox.check();
