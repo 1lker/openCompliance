@@ -14,7 +14,7 @@ import {
   isValidText,
   trimProgramText,
 } from "../shared/decoders";
-import { REGISTER_PAGE_SIZE, SCOPE_DESCRIPTION_MAX, SCOPE_NAME_MAX } from "../shared/limits";
+import { REGISTER_PAGE_SIZE, SCOPE_DESCRIPTION_MAX, SCOPE_NAME_MAX, TEXT_MAX } from "../shared/limits";
 
 export { trimProgramText } from "../shared/decoders";
 
@@ -26,6 +26,7 @@ type OpenWork = paths["/api/program/scope/{id}/open-work"]["get"]["responses"][2
 type Create = Entries["post"]["requestBody"]["content"]["application/json"];
 type Revise = Revisions["post"]["requestBody"]["content"]["application/json"];
 type Retire = paths["/api/program/scope/{id}/retirement"]["post"]["requestBody"]["content"]["application/json"];
+type CorrectFirstDay = paths["/api/program/scope/{id}/first-day"]["post"]["requestBody"]["content"]["application/json"];
 type Attach = Assignments["post"]["requestBody"]["content"]["application/json"];
 export type ScopeRegisterEntry = OptionalPeople<
   Entries["get"]["responses"][200]["content"]["application/json"]["entries"][number],
@@ -34,13 +35,19 @@ export type ScopeRegisterEntry = OptionalPeople<
 export type ScopeStatus = ScopeRegisterEntry["status"];
 export type ScopeFilter = "active" | "retired";
 export type ScopePeriod = OptionalPeople<Detail["periods"][number], "enteredBy" | "retiredBy">;
+export type ScopeFirstDayCorrection = OptionalPeople<Detail["firstDayCorrections"][number], "correctedBy">;
 export type ScopeRevision = OptionalPeople<
   Revisions["get"]["responses"][200]["content"]["application/json"]["revisions"][number],
   "revisedBy"
 >;
 export type OpenEvidenceRequest = OpenWork["evidenceRequests"][number];
 export type ScopeOpenWork = { requests: OpenEvidenceRequest[]; total: number };
-export type ScopeDetail = { entry: ScopeRegisterEntry; periods: ScopePeriod[] };
+export type ScopeDetail = {
+  entry: ScopeRegisterEntry;
+  periods: ScopePeriod[];
+  firstPeriod?: ScopePeriod;
+  firstDayCorrections: ScopeFirstDayCorrection[];
+};
 export type ScopeEntry = Pick<ScopeRegisterEntry, "id" | "kind" | "name" | "description" | "createdAt" | "createdByMemberId">;
 type BaseScopeEntry = ScopeEntry;
 export type ScopeAssignment = Omit<Assignments["get"]["responses"][200]["content"]["application/json"]["links"][number], "scopeEntry">
@@ -131,6 +138,22 @@ function decodePeriod(value: unknown): ScopePeriod {
   if (!people) throw new ControlScopeError();
   return {
     ...people, id, inScopeFrom, enteredAt, enteredByMemberId, entryReason, retiredOn, retiredAt, retiredByMemberId, retirementReason,
+  };
+}
+
+function decodeFirstDayCorrection(value: unknown): ScopeFirstDayCorrection {
+  const {
+    id, periodId, previousInScopeFrom, inScopeFrom, reason, correctedAt, correctedByMemberId,
+  } = record(value);
+  if (!isProgramRecordId(id) || !isProgramRecordId(periodId)
+    || !isScopeDay(previousInScopeFrom) || !isScopeDay(inScopeFrom)
+    || !isTrimmedText(reason, TEXT_MAX) || !isTimestamp(correctedAt) || !isValidMemberId(correctedByMemberId)) {
+    throw new ControlScopeError();
+  }
+  const people = peopleOf(record(value), { correctedBy: "correctedByMemberId" });
+  if (!people) throw new ControlScopeError();
+  return {
+    ...people, id, periodId, previousInScopeFrom, inScopeFrom, reason, correctedAt, correctedByMemberId,
   };
 }
 
@@ -229,11 +252,19 @@ function entryPath(id: string, suffix = "") {
 
 export async function readScopeEntry(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<ScopeDetail> {
   const { payload, status } = await requestControlResponse(entryPath(id), access, { signal });
-  const { periods } = payload;
+  const { periods, firstPeriod, firstDayCorrections } = payload;
   if (status !== 200 || !Array.isArray(periods) || periods.length > REGISTER_PAGE_SIZE) throw new ControlScopeError();
+  if (firstDayCorrections !== undefined && (!Array.isArray(firstDayCorrections) || firstDayCorrections.length > REGISTER_PAGE_SIZE)) {
+    throw new ControlScopeError();
+  }
   const entry = decodeRegisterEntry(payload.entry);
   if (entry.id !== id) throw new ControlScopeError();
-  return { entry, periods: periods.map(decodePeriod) };
+  const decodedPeriods = periods.map(decodePeriod);
+  const decodedFirstPeriod = firstPeriod !== undefined ? decodePeriod(firstPeriod) : decodedPeriods.at(-1);
+  const decodedCorrections = firstDayCorrections !== undefined
+    ? firstDayCorrections.map(decodeFirstDayCorrection)
+    : [];
+  return { entry, periods: decodedPeriods, firstPeriod: decodedFirstPeriod, firstDayCorrections: decodedCorrections };
 }
 
 export function listScopeRevisions(access: WorkspaceAccess, id: string, before: string | null, signal: AbortSignal) {
@@ -252,7 +283,7 @@ export function listScopeAssignments(access: WorkspaceAccess, controlId: string,
   return listProgramRecords(controlPath(controlId), "links", decodeAssignment, access, before, signal);
 }
 
-async function post(path: string, access: WorkspaceAccess, body: Create | Attach | Revise | Retire, signal: AbortSignal) {
+async function post(path: string, access: WorkspaceAccess, body: Create | Attach | Revise | Retire | CorrectFirstDay, signal: AbortSignal) {
   const { payload, status } = await requestControlResponse(path, access, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
   });
@@ -310,5 +341,29 @@ export async function retireScopeEntry(
   }, signal);
   const saved = decodeRegisterEntry(payload.entry);
   if (saved.id !== entry.id || saved.retiredOn !== input.retiredOn) throw new ControlScopeError();
+  return saved;
+}
+
+export async function correctScopeFirstDay(
+  access: WorkspaceAccess,
+  entry: ScopeRegisterEntry,
+  firstPeriod: ScopePeriod,
+  input: { inScopeFrom: string; reason: string },
+  requestId: string,
+  signal: AbortSignal,
+) {
+  const { payload } = await post(entryPath(entry.id, "/first-day"), access, {
+    ...input,
+    requestId,
+    periodId: firstPeriod.id,
+    expectedInScopeFrom: firstPeriod.inScopeFrom,
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+  }, signal);
+  const saved = decodeRegisterEntry(payload.entry);
+  if (saved.id !== entry.id
+    || (saved.latestPeriodId === firstPeriod.id && saved.inScopeFrom !== input.inScopeFrom)) {
+    throw new ControlScopeError();
+  }
   return saved;
 }

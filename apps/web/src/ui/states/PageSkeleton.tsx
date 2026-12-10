@@ -198,6 +198,30 @@ export function RecordSkeletonBody() {
   );
 }
 
+/** Companion skeleton for a short form page (heading, 3 label/input pairs, action row). */
+export function FormSkeletonBody() {
+  return (
+    <VStack gap={6}>
+      <VStack gap={2}>
+        <Bar width="min(65%, 16rem)" height={6} />
+        <Bar width="min(90%, 26rem)" height={4} />
+      </VStack>
+      <VStack gap={4}>
+        {["min(40%, 8rem)", "min(45%, 10rem)", "min(35%, 7rem)"].map((labelWidth, index) => (
+          <VStack key={index} gap={2}>
+            <Bar width={labelWidth} height={3} />
+            <Bar width="100%" height={10} />
+          </VStack>
+        ))}
+      </VStack>
+      <HStack gap={2} justify="end">
+        <Bar width="min(35%, 6rem)" height={10} />
+        <Bar width="min(45%, 8rem)" height={10} />
+      </HStack>
+    </VStack>
+  );
+}
+
 /** Companion skeleton inside a peek drawer (`InfoDrawer` / `PeekPanel`). */
 export function PeekSkeleton({ label }: { label: string }) {
   return (
@@ -295,7 +319,7 @@ export function PendingBox({ label, children }: { label: string; children: React
   );
 }
 
-export type PageSkeletonKind = "register" | "record" | "connection" | "overview" | "split" | "settings";
+export type PageSkeletonKind = "register" | "record" | "connection" | "overview" | "split" | "settings" | "form";
 
 /**
  * Full-page companion skeleton (DESIGN 5.1 `PageSkeleton`).
@@ -329,6 +353,8 @@ export function PageSkeleton({
         <ConnectionSkeletonBody />
       ) : kind === "record" ? (
         <RecordSkeletonBody />
+      ) : kind === "form" ? (
+        <FormSkeletonBody />
       ) : kind === "split" ? (
         <VStack gap={6}>
           <SkeletonRows count={4} />

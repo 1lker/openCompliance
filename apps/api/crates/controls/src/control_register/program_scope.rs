@@ -371,19 +371,48 @@ pub(crate) struct ScopePeriod {
     retirement_reason: Option<String>,
 }
 
+const SCOPE_PERIOD_SELECT: &str = concat!(
+    "SELECT id::text AS id, in_scope_from, entered_at, entered_by_member_id, entry_reason,
+            retired_on, retired_at, retired_by_member_id, retirement_reason, ",
+    person_sql!("period.workspace_id", "period.entered_by_member_id"),
+    " AS entered_by, ",
+    person_sql!("period.workspace_id", "period.retired_by_member_id"),
+    " AS retired_by
+     FROM program_scope_periods period WHERE workspace_id=$1 AND scope_entry_id=$2"
+);
+
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ScopeFirstDayCorrection {
+    id: String,
+    period_id: String,
+    previous_in_scope_from: NaiveDate,
+    in_scope_from: NaiveDate,
+    reason: String,
+    corrected_at: DateTime<Utc>,
+    corrected_by_member_id: String,
+    #[sqlx(json)]
+    corrected_by: PersonRef,
+}
+
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct ScopeEntryDetail {
     access: Member,
     entry: ScopeRegisterEntry,
     /// Up to 30 in-scope periods, newest first.
     periods: Vec<ScopePeriod>,
+    /// The entry's first in-scope period, even when more than 30 periods exist.
+    first_period: ScopePeriod,
+    /// Up to 30 corrections to the entry's first in-scope day, newest first.
+    first_day_corrections: Vec<ScopeFirstDayCorrection>,
 }
 
 #[utoipa::path(
     get, path = "/api/program/scope/{id}", operation_id = "getProgramScopeEntry",
     params(("id" = String, Path, description = "Scope entry ID")),
     responses(
-        (status = 200, description = "Current definition, status and in-scope periods of one entry", body = ScopeEntryDetail),
+        (status = 200, description = "Current definition, status, in-scope periods and first-day corrections of one entry", body = ScopeEntryDetail),
         (status = 400, description = "Invalid scope entry ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Scope entry unavailable in this scope", body = ApiError),
@@ -398,15 +427,36 @@ pub async fn detail(
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let entry = register_entry(&mut tx, &member, id).await?;
-    let periods = sqlx::query_as::<_, ScopePeriod>(concat!(
-        "SELECT id::text AS id, in_scope_from, entered_at, entered_by_member_id, entry_reason,
-                retired_on, retired_at, retired_by_member_id, retirement_reason, ",
-        person_sql!("period.workspace_id", "period.entered_by_member_id"),
-        " AS entered_by, ",
-        person_sql!("period.workspace_id", "period.retired_by_member_id"),
-        " AS retired_by
-         FROM program_scope_periods period WHERE workspace_id=$1 AND scope_entry_id=$2
-         ORDER BY period.id DESC LIMIT $3"
+    let periods = sqlx::query_as::<_, ScopePeriod>(&format!(
+        "{SCOPE_PERIOD_SELECT} ORDER BY period.id DESC LIMIT $3"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(PAGE_SIZE as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let first_period = sqlx::query_as::<_, ScopePeriod>(&format!(
+        "{SCOPE_PERIOD_SELECT} ORDER BY period.id ASC LIMIT 1"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    let first_day_corrections = sqlx::query_as::<_, ScopeFirstDayCorrection>(concat!(
+        "SELECT correction.id::text AS id, correction.period_id::text AS period_id,
+                correction.previous_in_scope_from, correction.in_scope_from,
+                correction.reason, correction.corrected_at, correction.corrected_by_member_id, ",
+        person_sql!(
+            "correction.workspace_id",
+            "correction.corrected_by_member_id"
+        ),
+        " AS corrected_by
+         FROM program_scope_first_day_corrections correction
+         WHERE correction.workspace_id=$1 AND correction.scope_entry_id=$2
+         ORDER BY correction.id DESC LIMIT $3"
     ))
     .bind(&member.workspace_id)
     .bind(id)
@@ -419,6 +469,8 @@ pub async fn detail(
         access: member,
         entry,
         periods,
+        first_period,
+        first_day_corrections,
     }))
 }
 
@@ -475,10 +527,14 @@ pub async fn create(
         (StatusCode::CREATED, id)
     } else {
         let ReplayedEntry { entry, first_day } = sqlx::query_as::<_, ReplayedEntry>(&format!(
-            "SELECT {FIELDS}, (
-                 SELECT in_scope_from FROM program_scope_periods period
-                 WHERE (period.workspace_id, period.scope_entry_id) = (entry.workspace_id, entry.id)
-                 ORDER BY period.id LIMIT 1
+            "SELECT {FIELDS}, COALESCE(
+                 (SELECT correction.previous_in_scope_from
+                  FROM program_scope_first_day_corrections correction
+                  WHERE (correction.workspace_id, correction.scope_entry_id) = (entry.workspace_id, entry.id)
+                  ORDER BY correction.id ASC LIMIT 1),
+                 (SELECT period.in_scope_from FROM program_scope_periods period
+                  WHERE (period.workspace_id, period.scope_entry_id) = (entry.workspace_id, entry.id)
+                  ORDER BY period.id ASC LIMIT 1)
              ) AS first_day
              FROM program_scope_entries entry
              WHERE workspace_id=$1 AND created_by_member_id=$2 AND request_id=$3"
