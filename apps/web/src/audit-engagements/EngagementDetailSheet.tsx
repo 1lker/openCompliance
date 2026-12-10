@@ -830,6 +830,7 @@ export function EngagementDetailSheet({
         open={revokeOpen ? "revoke" : dialog}
         engagement={engagement}
         reviewers={detail.reviewers}
+        headingRef={headingRef}
         busy={team.busy || revokeBusy}
         error={revokeOpen ? revokeError : team.error}
         onClose={() => { setDialog(undefined); setRevokeOpen(false); team.clearError(); clearRevokeError(); }}
@@ -845,7 +846,6 @@ export function EngagementDetailSheet({
           void confirmRevoke().then((revokedNow) => {
             if (!revokedNow) return;
             toast.done("Engagement access revoked");
-            window.requestAnimationFrame(() => headingRef.current?.focus());
           });
         }}
       />

@@ -182,10 +182,11 @@ function releaseConsequence({ accessStartsOn, accessEndsOn }: AuditEngagement) {
  * The dialogs behind the engagement's header and More menu. Releasing, destructive and locking actions confirm with
  * their consequence.
  */
-export function EngagementCommandDialogs({ open, engagement, reviewers, busy, error, onClose, onRelease, onExtend, onReopen, onComplete, onRevoke }: {
+export function EngagementCommandDialogs({ open, engagement, reviewers, headingRef, busy, error, onClose, onRelease, onExtend, onReopen, onComplete, onRevoke }: {
   open?: EngagementDialog;
   engagement: AuditEngagement;
   reviewers?: readonly EngagementReviewer[];
+  headingRef?: RefObject<HTMLHeadingElement | null>;
   busy: boolean;
   error: string;
   onClose: () => void;
@@ -196,19 +197,63 @@ export function EngagementCommandDialogs({ open, engagement, reviewers, busy, er
   onRevoke: () => void;
 }) {
   const menuOpenerRef = useRef<HTMLElement | null>(null);
+  const revokeFallbackRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef<EngagementDialog | undefined>(undefined);
+  const closedByCancelRef = useRef(false);
 
   useEffect(() => {
     if (open) clearToasts();
   }, [open]);
 
   useLayoutEffect(() => {
+    if (open) closedByCancelRef.current = false;
     if (open === "extend" || open === "reopen" || open === "complete" || open === "revoke") {
-      menuOpenerRef.current = captureExpandedMenuTrigger()
+      const trigger = captureExpandedMenuTrigger()
         ?? document.querySelector<HTMLElement>(ENGAGEMENT_ACTIONS_MENU_SELECTOR);
+      menuOpenerRef.current = trigger;
+      if (open === "revoke") revokeFallbackRef.current = trigger;
+    } else if (engagement.revokedAt) {
+      revokeFallbackRef.current = headingRef?.current ?? null;
     }
-  }, [open]);
+  }, [engagement.revokedAt, headingRef, open]);
+
+  useEffect(() => {
+    const prevOpen = wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (open || !prevOpen) return;
+    if (closedByCancelRef.current) {
+      closedByCancelRef.current = false;
+      return;
+    }
+    const confirmed = prevOpen === "revoke"
+      ? Boolean(engagement.revokedAt)
+      : prevOpen === "extend" || prevOpen === "reopen" || prevOpen === "complete";
+    if (!confirmed || !headingRef) return;
+
+    let frame = 0;
+    let remainingFrames = 60;
+    const focusHeading = () => {
+      const heading = headingRef.current;
+      if (!heading || !heading.isConnected) return;
+      if (document.querySelector('dialog[aria-modal="true"][open]')) {
+        if (remainingFrames > 0) {
+          remainingFrames -= 1;
+          frame = window.requestAnimationFrame(focusHeading);
+        }
+        return;
+      }
+      heading.focus();
+      if (document.activeElement !== heading && remainingFrames > 0) {
+        remainingFrames -= 1;
+        frame = window.requestAnimationFrame(focusHeading);
+      }
+    };
+    frame = window.requestAnimationFrame(focusHeading);
+    return () => window.cancelAnimationFrame(frame);
+  }, [engagement.revokedAt, headingRef, open]);
 
   function handleMenuDialogClose() {
+    closedByCancelRef.current = true;
     const saved = menuOpenerRef.current;
     const trigger = (saved?.isConnected ? saved : null)
       ?? document.querySelector<HTMLElement>(ENGAGEMENT_ACTIONS_MENU_SELECTOR);
@@ -257,7 +302,7 @@ export function EngagementCommandDialogs({ open, engagement, reviewers, busy, er
         actionLabel={open === "revoke" && error ? "Retry" : "Revoke engagement"}
         actionVariant="destructive"
         isBusy={busy}
-        returnFocusFallbackRef={menuOpenerRef}
+        returnFocusFallbackRef={revokeFallbackRef}
         onConfirm={onRevoke}
       />
     </>
