@@ -274,6 +274,40 @@ async function resizeAcrossSplitBreakpoint(
   }
 }
 
+/**
+ * Resizes strictly across SplitView's 1024 px breakpoint (`1440 -> 768 -> 1440`) without crossing
+ * the 640 px narrow breakpoint where `CheckTable` and `FilterBar` swap their own narrow subtrees.
+ * On narrow projects (`< 1024 px`), checks the narrow state before and after the `1440 <-> 768` check.
+ */
+async function resizeAcrossSplit1024(
+  page: Page,
+  prepareOnDesktop: () => Promise<void>,
+  assertOnSplitStep: (viewport: { width: number; height: number }) => Promise<void>,
+  assertOnNarrow: (viewport: { width: number; height: number }) => Promise<void>,
+) {
+  const initial = page.viewportSize() ?? { width: 1440, height: 1000 };
+  if (initial.width >= 1024) {
+    await prepareOnDesktop();
+    for (const step of [initial, { width: 768, height: 1024 }, initial]) {
+      if (step !== initial) await setViewportAndWait(page, step);
+      await assertOnSplitStep(step);
+    }
+    return;
+  }
+
+  await assertOnNarrow(initial);
+  const desktop = { width: 1440, height: 1000 };
+  await setViewportAndWait(page, desktop);
+  await prepareOnDesktop();
+  await assertOnSplitStep(desktop);
+  await setViewportAndWait(page, { width: 768, height: 1024 });
+  await assertOnSplitStep({ width: 768, height: 1024 });
+  await setViewportAndWait(page, desktop);
+  await assertOnSplitStep(desktop);
+  await setViewportAndWait(page, initial);
+  await assertOnNarrow(initial);
+}
+
 async function expectDirtyClosePrompt(page: Page, drawer: Locator, assertPreserved: () => Promise<void>) {
   const discard = discardDialog(page);
 
@@ -390,13 +424,22 @@ test(
     await expect(detailHeading).toBeVisible();
 
     // Verify SplitView keeps the list pane mounted (preserving list focus) and toggles its ResizeHandle across 1024 px.
-    await selectedCheckLink.focus();
-    await expect(selectedCheckLink).toBeFocused();
-    await resizeAcrossSplitBreakpoint(page, async ({ width }) => {
-      await expect(selectedCheckLink).toBeFocused();
-      await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
-      await expectSplitResizeControl(page, "Resize selected check", width);
-    });
+    await resizeAcrossSplit1024(
+      page,
+      async () => {
+        await selectedCheckLink.focus();
+        await expect(selectedCheckLink).toBeFocused();
+      },
+      async ({ width }) => {
+        await expect(selectedCheckLink).toBeFocused();
+        await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
+        await expectSplitResizeControl(page, "Resize selected check", width);
+      },
+      async ({ width }) => {
+        await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
+        await expectSplitResizeControl(page, "Resize selected check", width);
+      },
+    );
   },
 );
 
@@ -463,10 +506,9 @@ test(
     await resizeAcrossSplitBreakpoint(page, assertDrawerPreserved);
     await expectDirtyClosePrompt(page, drawer, assertDrawerPreserved);
 
-    await expect(createButton).toBeFocused();
-    await expect(createButton).toBeInViewport();
-
     if (initial.width >= 1024) {
+      await expect(createButton).toBeFocused();
+      await expect(createButton).toBeInViewport();
       await expect
         .poll(async () => {
           const current = await readEvidenceScroll(page);
@@ -578,13 +620,23 @@ test(
     await expect(screeningItem).toHaveCount(0);
 
     const requirementsSearch = page.getByRole("textbox", { name: "Search requirements", exact: true });
-    await requirementsSearch.focus();
-    await expect(requirementsSearch).toBeFocused();
-    await resizeAcrossSplitBreakpoint(page, async ({ width }) => {
-      await expect(requirementsSearch).toBeFocused();
-      await expect(peopleSection).toHaveAttribute("aria-expanded", "false");
-      await expect(screeningItem).toHaveCount(0);
-      await expectSplitResizeControl(page, "Resize selected requirement", width);
-    });
+    await resizeAcrossSplit1024(
+      page,
+      async () => {
+        await requirementsSearch.focus();
+        await expect(requirementsSearch).toBeFocused();
+      },
+      async ({ width }) => {
+        await expect(requirementsSearch).toBeFocused();
+        await expect(peopleSection).toHaveAttribute("aria-expanded", "false");
+        await expect(screeningItem).toHaveCount(0);
+        await expectSplitResizeControl(page, "Resize selected requirement", width);
+      },
+      async ({ width }) => {
+        await expect(peopleSection).toHaveAttribute("aria-expanded", "false");
+        await expect(screeningItem).toHaveCount(0);
+        await expectSplitResizeControl(page, "Resize selected requirement", width);
+      },
+    );
   },
 );

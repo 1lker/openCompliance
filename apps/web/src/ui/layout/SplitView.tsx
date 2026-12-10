@@ -10,8 +10,25 @@ import { useShellPageContext } from "./PageContext";
 const PANE_DEFAULT_SHARE = 0.58;
 const PANE_MIN_WIDTH = 320;
 const LIST_MIN_WIDTH = 320;
+const SCROLL_EPSILON_PX = 1;
+const SETTLED_RESTORE_FRAMES = 2;
+const MAX_RESTORE_FRAMES = 12;
+const USER_SCROLL_KEYS = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+  " ",
+]);
 
 type SplitScrollMode = "desktop" | "compact" | "narrow";
+
+function maxScrollTop(element: HTMLElement | null): number {
+  if (!element) return 0;
+  return Math.max(0, element.scrollHeight - element.clientHeight);
+}
 
 function readLiveScrollMode(): SplitScrollMode {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return "desktop";
@@ -106,20 +123,26 @@ export function SplitView({
   // Capture any not-yet-flushed scroll offset synchronously before React commits the mode flip
   // (where overflow: visible / hidden resets scrollTop to 0).
   const prevScrollMode = activeScrollModeRef.current;
-  if (!embedded && prevScrollMode !== null && scrollMode !== null && prevScrollMode !== scrollMode) {
+  if (!embedded && !isRestoringScrollRef.current && prevScrollMode !== null && scrollMode !== null && prevScrollMode !== scrollMode) {
     if (prevScrollMode === "desktop") {
-      const listTop = listScrollRef.current?.scrollTop ?? 0;
-      const detailTop = getDetailScrollEl()?.scrollTop ?? 0;
-      savedScrollRef.current.desktop = {
-        list: Math.max(savedScrollRef.current.desktop.list, listTop),
-        detail: Math.max(savedScrollRef.current.desktop.detail, detailTop),
-      };
+      const listEl = listScrollRef.current;
+      const detailEl = getDetailScrollEl();
+      if (maxScrollTop(listEl) > SCROLL_EPSILON_PX && listEl) {
+        savedScrollRef.current.desktop.list = listEl.scrollTop;
+      }
+      if (maxScrollTop(detailEl) > SCROLL_EPSILON_PX && detailEl) {
+        savedScrollRef.current.desktop.detail = detailEl.scrollTop;
+      }
     } else if (prevScrollMode === "compact") {
-      const compactTop = panesRef.current?.scrollTop ?? 0;
-      savedScrollRef.current.compact = Math.max(savedScrollRef.current.compact, compactTop);
+      const panesEl = panesRef.current;
+      if (maxScrollTop(panesEl) > SCROLL_EPSILON_PX && panesEl) {
+        savedScrollRef.current.compact = panesEl.scrollTop;
+      }
     } else if (prevScrollMode === "narrow") {
-      const shellTop = getShellScrollEl()?.scrollTop ?? 0;
-      savedScrollRef.current.narrow = Math.max(savedScrollRef.current.narrow, shellTop);
+      const shellEl = getShellScrollEl();
+      if (maxScrollTop(shellEl) > SCROLL_EPSILON_PX && shellEl) {
+        savedScrollRef.current.narrow = shellEl.scrollTop;
+      }
     }
   }
 
@@ -205,105 +228,110 @@ export function SplitView({
       return;
     }
 
-    const applySaved = () => {
-      if (scrollMode === "desktop") {
-        const listEl = listScrollRef.current;
-        const detailEl = getDetailScrollEl();
-        setElementScrollTop(listEl, savedScrollRef.current.desktop.list);
-        setElementScrollTop(detailEl, savedScrollRef.current.desktop.detail);
-        return {
-          list: listEl?.scrollTop ?? 0,
-          detail: detailEl?.scrollTop ?? 0,
-          single: 0,
-        };
+    const targets = scrollMode === "desktop"
+      ? [
+          { getEl: () => listScrollRef.current, target: savedScrollRef.current.desktop.list },
+          { getEl: getDetailScrollEl, target: savedScrollRef.current.desktop.detail },
+        ]
+      : scrollMode === "compact"
+        ? [{ getEl: () => panesRef.current, target: savedScrollRef.current.compact }]
+        : [{ getEl: getShellScrollEl, target: savedScrollRef.current.narrow }];
+
+    const hasNonZeroTarget = targets.some((entry) => entry.target > SCROLL_EPSILON_PX);
+    const applyAll = () => {
+      let allReached = true;
+      for (const entry of targets) {
+        const el = entry.getEl();
+        setElementScrollTop(el, entry.target);
+        if (entry.target > SCROLL_EPSILON_PX && (!el || Math.abs(el.scrollTop - entry.target) > SCROLL_EPSILON_PX)) {
+          allReached = false;
+        }
       }
-      if (scrollMode === "compact") {
-        const panesEl = panesRef.current;
-        setElementScrollTop(panesEl, savedScrollRef.current.compact);
-        return { list: 0, detail: 0, single: panesEl?.scrollTop ?? 0 };
-      }
-      const shellEl = getShellScrollEl();
-      setElementScrollTop(shellEl, savedScrollRef.current.narrow);
-      return { list: 0, detail: 0, single: shellEl?.scrollTop ?? 0 };
+      return allReached;
     };
 
+    if (!hasNonZeroTarget) {
+      applyAll();
+      return;
+    }
+
     isRestoringScrollRef.current = true;
-    const applied = applySaved();
+    applyAll();
 
     let cancelled = false;
     let rafId: number | null = null;
-    let clearRafId: number | null = null;
-    const cancel = () => {
+    let layoutChanged = false;
+    let quietFrames = 0;
+    let totalFrames = 0;
+
+    const trackedElements = () =>
+      targets.map((entry) => entry.getEl()).filter((el): el is HTMLElement => el !== null);
+
+    let resizeObserver: ResizeObserver | null = null;
+
+    function cancel() {
       if (cancelled) return;
       cancelled = true;
       isRestoringScrollRef.current = false;
       if (rafId !== null) window.cancelAnimationFrame(rafId);
-      if (clearRafId !== null) window.cancelAnimationFrame(clearRafId);
       rafId = null;
-      clearRafId = null;
-      window.removeEventListener("wheel", cancel, true);
-      window.removeEventListener("touchstart", cancel, true);
-      window.removeEventListener("pointerdown", cancel, true);
-    };
+      resizeObserver?.disconnect();
+      resizeObserver = null;
+      window.removeEventListener("wheel", onUserScrollIntent, true);
+      window.removeEventListener("touchstart", onUserScrollIntent, true);
+      window.removeEventListener("pointerdown", onUserScrollIntent, true);
+      window.removeEventListener("keydown", onUserScrollIntent, true);
+    }
 
-    window.addEventListener("wheel", cancel, { capture: true, passive: true });
-    window.addEventListener("touchstart", cancel, { capture: true, passive: true });
-    window.addEventListener("pointerdown", cancel, { capture: true, passive: true });
+    function onUserScrollIntent(event: Event) {
+      if (event.type === "keydown") {
+        if (!USER_SCROLL_KEYS.has((event as KeyboardEvent).key)) return;
+      } else if (event.type === "pointerdown") {
+        if (!(event.target instanceof HTMLElement) || !trackedElements().includes(event.target)) return;
+      }
+      cancel();
+    }
 
-    rafId = window.requestAnimationFrame(() => {
+    window.addEventListener("wheel", onUserScrollIntent, { capture: true, passive: true });
+    window.addEventListener("touchstart", onUserScrollIntent, { capture: true, passive: true });
+    window.addEventListener("pointerdown", onUserScrollIntent, { capture: true, passive: true });
+    window.addEventListener("keydown", onUserScrollIntent, { capture: true, passive: true });
+
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(() => {
+        if (cancelled) return;
+        layoutChanged = true;
+        quietFrames = 0;
+        applyAll();
+      });
+      if (containerRef.current) resizeObserver.observe(containerRef.current);
+      for (const el of trackedElements()) {
+        resizeObserver.observe(el);
+        for (const child of Array.from(el.children)) {
+          resizeObserver.observe(child);
+        }
+      }
+    }
+
+    const tick = () => {
       rafId = null;
       if (cancelled) return;
-      let needsSecondPass = false;
-      if (scrollMode === "desktop") {
-        const listEl = listScrollRef.current;
-        const detailEl = getDetailScrollEl();
-        if (listEl) {
-          if (Math.abs(listEl.scrollTop - applied.list) > 1) {
-            savedScrollRef.current.desktop.list = listEl.scrollTop;
-          } else if (applied.list < savedScrollRef.current.desktop.list - 1) {
-            setElementScrollTop(listEl, savedScrollRef.current.desktop.list);
-            needsSecondPass = true;
-          }
-        }
-        if (detailEl) {
-          if (Math.abs(detailEl.scrollTop - applied.detail) > 1) {
-            savedScrollRef.current.desktop.detail = detailEl.scrollTop;
-          } else if (applied.detail < savedScrollRef.current.desktop.detail - 1) {
-            setElementScrollTop(detailEl, savedScrollRef.current.desktop.detail);
-            needsSecondPass = true;
-          }
-        }
-      } else if (scrollMode === "compact") {
-        const panesEl = panesRef.current;
-        if (panesEl) {
-          if (Math.abs(panesEl.scrollTop - applied.single) > 1) {
-            savedScrollRef.current.compact = panesEl.scrollTop;
-          } else if (applied.single < savedScrollRef.current.compact - 1) {
-            setElementScrollTop(panesEl, savedScrollRef.current.compact);
-            needsSecondPass = true;
-          }
-        }
+      totalFrames += 1;
+      const reached = applyAll();
+      if (reached && !layoutChanged) {
+        quietFrames += 1;
       } else {
-        const shellEl = getShellScrollEl();
-        if (shellEl) {
-          if (Math.abs(shellEl.scrollTop - applied.single) > 1) {
-            savedScrollRef.current.narrow = shellEl.scrollTop;
-          } else if (applied.single < savedScrollRef.current.narrow - 1) {
-            setElementScrollTop(shellEl, savedScrollRef.current.narrow);
-            needsSecondPass = true;
-          }
-        }
+        quietFrames = 0;
       }
-
-      if (needsSecondPass) {
-        clearRafId = window.requestAnimationFrame(() => {
-          clearRafId = null;
-          cancel();
-        });
-      } else {
+      layoutChanged = false;
+      if (quietFrames >= SETTLED_RESTORE_FRAMES || totalFrames >= MAX_RESTORE_FRAMES) {
         cancel();
+        return;
       }
-    });
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
 
     return cancel;
   }, [embedded, scrollMode, getDetailScrollEl, getShellScrollEl]);
