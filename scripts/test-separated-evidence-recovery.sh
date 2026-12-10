@@ -700,7 +700,7 @@ networks:
         ext_opts = ["--env-file", "/dev/null", "-p", ext_target, "-f", "compose.yaml",
                     "-f", "compose.external-postgres.yaml", "-f", "compose.evidence-store.yaml",
                     "-f", str(ext_override)]
-        ext_cleanup["projects"].append((ext_opts, ext_env))
+        ext_cleanup["projects"].append((ext_target, ext_opts, ext_env))
         ext_restore_stdout, ext_restore_stderr = execute_output(
             ["scripts/workspace-recovery.sh", "restore", str(backup), *ext_opts],
             environment=ext_env,
@@ -760,7 +760,7 @@ networks:
         print("External PostgreSQL separated-evidence restore, verification, pause check, and backup passed", flush=True)
     finally:
         cleanup_failed = False
-        for ext_opts, ext_env in reversed(ext_cleanup["projects"]):
+        for _, ext_opts, ext_env in reversed(ext_cleanup["projects"]):
             subprocess.run(["docker", "compose", *ext_opts, "down", "--volumes", "--remove-orphans"],
                            env=ext_env, capture_output=True)
         for container in reversed(ext_cleanup["containers"]):
@@ -784,6 +784,39 @@ networks:
                 elif subprocess.run(["docker", "volume", "rm", wrong_volume_name], capture_output=True).returncode:
                     print("Could not clean up the owned alternate evidence volume", file=sys.stderr)
                     cleanup_failed = True
+        if terminating:
+            time.sleep(2)
+            for _, ext_opts, ext_env in reversed(ext_cleanup["projects"]):
+                subprocess.run(["docker", "compose", *ext_opts, "down", "--volumes", "--remove-orphans"],
+                               env=ext_env, capture_output=True)
+            for project in reversed(owned):
+                subprocess.run(["docker", "compose", *options(project), "down", "--volumes", "--remove-orphans"],
+                               env=environment(project), capture_output=True)
+            sweep_projects = [proj for proj, _, _ in reversed(ext_cleanup["projects"])] + list(reversed(owned))
+            for proj in sweep_projects:
+                cids = subprocess.run(
+                    ["docker", "ps", "-aq", "--filter", f"label=com.docker.compose.project={proj}"],
+                    capture_output=True,
+                ).stdout.decode(errors="replace").split()
+                for cid in cids:
+                    subprocess.run(["docker", "rm", "-f", "-v", cid], capture_output=True)
+            for container in reversed(ext_cleanup["containers"]):
+                subprocess.run(["docker", "rm", "-f", "-v", container], capture_output=True)
+            for proj in sweep_projects:
+                vols = subprocess.run(
+                    ["docker", "volume", "ls", "-q", "--filter", f"label=com.docker.compose.project={proj}"],
+                    capture_output=True,
+                ).stdout.decode(errors="replace").split()
+                for vol in vols:
+                    subprocess.run(["docker", "volume", "rm", "-f", vol], capture_output=True)
+                nets = subprocess.run(
+                    ["docker", "network", "ls", "-q", "--filter", f"label=com.docker.compose.project={proj}"],
+                    capture_output=True,
+                ).stdout.decode(errors="replace").split()
+                for net in nets:
+                    subprocess.run(["docker", "network", "rm", net], capture_output=True)
+            for network in reversed(ext_cleanup["networks"]):
+                subprocess.run(["docker", "network", "rm", network], capture_output=True)
         if cleanup_failed and sys.exc_info()[0] is None:
             raise TestFailure("Owned project cleanup failed")
 
