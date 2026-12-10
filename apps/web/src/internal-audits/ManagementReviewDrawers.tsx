@@ -380,7 +380,6 @@ export function ManagementReviewFormDrawer({
           <Button
             label="Add attendee"
             variant="secondary"
-            size="sm"
             isDisabled={busy}
             onClick={() => setAttendees((prev) => [...prev, { name: "", roleTitle: "" }])}
           />
@@ -429,7 +428,6 @@ export function ManagementReviewFormDrawer({
                     <Button
                       label="Remove"
                       variant="ghost"
-                      size="sm"
                       isDisabled={busy}
                       onClick={() => setAttendees((prev) => prev.filter((_, idx) => idx !== index))}
                     />
@@ -531,7 +529,6 @@ export function ManagementReviewFormDrawer({
           <Button
             label="Add decision"
             variant="secondary"
-            size="sm"
             isDisabled={busy}
             onClick={() => setDecisions((prev) => [...prev, { category: "continual_improvement", summary: "" }])}
           />
@@ -578,7 +575,6 @@ export function ManagementReviewFormDrawer({
                 <Button
                   label="Remove decision"
                   variant="ghost"
-                  size="sm"
                   isDisabled={busy}
                   onClick={() => setDecisions((prev) => prev.filter((_, idx) => idx !== index))}
                 />

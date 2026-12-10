@@ -225,7 +225,7 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
         )}
         {state.kind === "unavailable" && (
           <EmptyState isCompact headingLevel={3} title="GitHub connection required"
-            description="Configure a GitHub App installation in your deployment to test its repositories." />
+            description="Configure a GitHub App installation on this server to test its repositories." />
         )}
         {report && report.missingPermissions.length > 0 && (
           <PermissionsBanner report={report} missing={report.missingPermissions} />

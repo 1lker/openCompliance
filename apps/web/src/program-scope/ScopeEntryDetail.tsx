@@ -24,7 +24,7 @@ export type DetailState =
   | { status: "ready"; detail: ScopeDetail; revisions: ScopeRevision[] };
 
 /** The newest period that held a day in scope, or that none did; the periods below list every one. */
-function InScope({ entry, periods }: ScopeDetail) {
+function InScope({ entry, periods }: Pick<ScopeDetail, "entry" | "periods">) {
   const [held] = heldPeriods(periods);
   if (held) return <ScopeDates from={held.inScopeFrom} retiredOn={held.retiredOn} />;
   const never = neverInScopeRetiredOn(entry.inScopeFrom, entry.retiredOn);
@@ -65,7 +65,7 @@ function PeriodItem({ period }: { period: ScopePeriod }) {
   );
 }
 
-function Loaded({ state: { detail: { entry, periods }, revisions } }: {
+function Loaded({ state: { detail: { entry, periods, firstDayCorrections }, revisions } }: {
   state: Extract<DetailState, { status: "ready" }>;
 }) {
   useRecordTitle(entry.name);
@@ -93,6 +93,34 @@ function Loaded({ state: { detail: { entry, periods }, revisions } }: {
           {periods.map((period) => <PeriodItem key={period.id} period={period} />)}
         </Rows>
       </PeekBlock>
+      {firstDayCorrections.length > 0 && (
+        <PeekBlock title="First-day corrections">
+          <Rows aria-label="First-day corrections">
+            {firstDayCorrections.map((correction) => (
+              <ListItem
+                key={correction.id}
+                label={(
+                  <>
+                    <ScopeDay value={correction.previousInScopeFrom} />{" → "}
+                    <ScopeDay value={correction.inScopeFrom} />
+                  </>
+                )}
+                description={(
+                  <TightStack>
+                    <InlineFacts>
+                      <InlineFact>
+                        Corrected by <bdi>{personInSentence(correction.correctedBy ?? correction.correctedByMemberId)}</bdi> on{" "}
+                        <CheckTimestamp value={correction.correctedAt} />
+                      </InlineFact>
+                    </InlineFacts>
+                    <Text color="primary">{correction.reason}</Text>
+                  </TightStack>
+                )}
+              />
+            ))}
+          </Rows>
+        </PeekBlock>
+      )}
       <PeekBlock title="History">
         <Rows aria-label="History">
           {revisions.map((revision) => (
@@ -119,7 +147,7 @@ function Loaded({ state: { detail: { entry, periods }, revisions } }: {
 
 /** Light-record peek holding the entire scope entry: lifecycle, facts, in-scope periods, history and actions. */
 export default function ScopeEntryDetail({
-  isOpen, focusKey, state, preview, busy, onClose, onPrevious, onNext, hasNavigation, onEdit, onRetire, onRetry,
+  isOpen, focusKey, state, preview, busy, onClose, onPrevious, onNext, hasNavigation, onEdit, onCorrectFirstDay, onRetire, onRetry,
 }: {
   isOpen: boolean;
   focusKey?: string | null;
@@ -131,6 +159,7 @@ export default function ScopeEntryDetail({
   onNext?: () => void;
   hasNavigation?: boolean;
   onEdit: () => void;
+  onCorrectFirstDay: () => void;
   onRetire: () => void;
   onRetry: () => void;
 }) {
@@ -165,6 +194,12 @@ export default function ScopeEntryDetail({
           alignment="end"
           isDisabled={busy}
           items={[
+            {
+              id: "correct-first-day",
+              label: "Correct first day in scope",
+              onClick: onCorrectFirstDay,
+              isDisabled: !ready.detail.firstPeriod,
+            },
             {
               id: "retire",
               label: "Retire entry",
