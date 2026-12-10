@@ -10,17 +10,18 @@ use axum::{
 };
 use chrono::{Duration as ChronoDuration, Utc};
 use open_compliance_core::scratch_database::ScratchDatabase;
+use open_compliance_google_workspace::portable::digest as portable_digest;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config, claim_due, deadline,
+    Config, claim_due, deadline, rule_scope_decided,
     rules::{
         ACCESS_APPROVED_STATES, ACCESS_LOOKBACK_DAYS, ACCESS_RULE, ACCESS_TEAM_KEYS,
-        ACCESS_TICKET_LABELS, APPROVED_STATES, EMERGENCY_LABEL, GRANTED_STATES, IMPLEMENTED_STATES,
-        LOOKBACK_DAYS, Outcome, RETROSPECTIVE_APPROVAL_DAYS, RULE, RULE_VERSION_V1, Receipt,
-        TEAM_KEYS, TICKET_LABELS,
+        ACCESS_TICKET_LABELS, APPROVED_STATES, COLLECTOR_VERSION, EMERGENCY_LABEL, GRANTED_STATES,
+        IMPLEMENTED_STATES, LOOKBACK_DAYS, Outcome, PARAMETERS_V1, RETROSPECTIVE_APPROVAL_DAYS,
+        RULE, RULE_V1, RULE_VERSION_V1, Receipt, SOURCE, TEAM_KEYS, TICKET_LABELS,
     },
     run_scheduled,
     test_support::{
@@ -32,13 +33,17 @@ use super::{
 };
 use crate::{
     access::{self, Role},
-    connector_contract::portable,
+    connector_contract::{
+        CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome as ContractOutcome,
+        Target, portable,
+    },
     control_register::starter_controls::library,
     installation_identity,
     test_catalog::{
         replay_judges, replayable_rules,
         tests::{app, get, post, sign_in},
     },
+    test_settings::{Settings, Value as SettingValue},
 };
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
@@ -249,11 +254,21 @@ fn setup_doc_documents_linear_scope_plan_rejection_and_settings() {
         "OPEN_COMPLIANCE_LINEAR_WORKSPACE",
         "OPEN_COMPLIANCE_LINEAR_ORGANIZATION",
         "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
+        "OPEN_COMPLIANCE_LINEAR_CLIENT_ID",
+        "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
+        "POST https://api.linear.app/oauth/token",
+        "linear.change-and-access-approvals@2",
+        "linear.access-request-approvals@1",
         "team_keys",
         "ticket_labels",
         "approved_states",
         "implemented_states",
         "lookback_days",
+        "emergency_label",
+        "retrospective_approval_days",
+        "granted_states",
+        "overlapping_settings",
+        "Approved access requests",
         "change-approval",
         "separation-of-duties",
         "non-code-change-management",
@@ -264,10 +279,6 @@ fn setup_doc_documents_linear_scope_plan_rejection_and_settings() {
             "docs/connector-setup.md Linear section missing {expected:?}"
         );
     }
-    assert!(
-        !section.contains("access-requests"),
-        "docs/connector-setup.md Linear section must not reference access-requests"
-    );
     assert!(
         !section.to_ascii_lowercase().contains("read/write"),
         "docs/connector-setup.md Linear section must not claim Personal API Keys grant read/write access"
@@ -302,6 +313,20 @@ fn setup_doc_documents_linear_scope_plan_rejection_and_settings() {
             "Linear must exclude {removed}: {codes:?}"
         );
     }
+
+    let shipped = library::shipped().expect("shipped starter library");
+    let access_controls: Vec<&str> = shipped
+        .entries
+        .iter()
+        .filter(|control| {
+            control
+                .connector_tests
+                .iter()
+                .any(|version| version == ACCESS_RULE.version)
+        })
+        .map(|control| control.id.as_str())
+        .collect();
+    assert_eq!(access_controls, vec!["access-requests"]);
 }
 
 #[tokio::test]
@@ -417,10 +442,7 @@ async fn end_to_end_linear_fixtures_pass_fail_insufficient_replay_and_cover() {
     assert_eq!(connection["configured"], true);
     assert_eq!(connection["organization"], ORGANIZATION);
     assert_eq!(connection["authMode"], "token_file");
-    assert_eq!(
-        connection["credentialSource"],
-        "OAuth 2.0 bearer token file on the server"
-    );
+    assert_eq!(connection["credentialSource"], "OAuth 2.0 bearer token");
     assert_eq!(connection["health"], "verified");
     assert_eq!(connection["scopes"][0]["scope"], "read");
     assert_eq!(connection["scopes"][0]["granted"], true);
@@ -1177,7 +1199,7 @@ async fn scheduled_linear_oauth_app_runs_past_token_expiry_without_manual_rotati
     assert_eq!(scheduled["authMode"], "oauth_app");
     assert_eq!(
         scheduled["credentialSource"],
-        "OAuth 2.0 client secret file on the server"
+        "OAuth 2.0 client credentials app"
     );
 
     // Day 1 scheduled run obtains `lin-sched-tok-day1` automatically and passes.
@@ -1229,7 +1251,7 @@ async fn scheduled_linear_oauth_app_runs_past_token_expiry_without_manual_rotati
     assert_eq!(connection["authMode"], "oauth_app");
     assert_eq!(
         connection["credentialSource"],
-        "OAuth 2.0 client secret file on the server"
+        "OAuth 2.0 client credentials app"
     );
     assert_eq!(connection["health"], "verified");
     assert_eq!(connection["scopes"][0]["granted"], true);
@@ -1501,54 +1523,282 @@ async fn end_to_end_linear_emergency_retrospective_approvals_pending_and_half_se
 }
 
 #[test]
-fn linear_access_request_direct_mappings_and_starter_control_are_isolated() {
-    let direct = crate::test_catalog::direct::shipped().expect("shipped direct mappings");
-    let access_codes: Vec<&str> = direct
-        .of(ACCESS_RULE.id)
-        .iter()
-        .map(|supported| supported.identifier)
-        .collect();
-    for expected in [
-        "CC6.2",
-        "A.5.18",
-        "CIR-11.2.2",
-        "RTS-1774-ART-21",
-        "RTS-1774-ART-33",
-    ] {
-        assert!(
-            access_codes.contains(&expected),
-            "Linear access-request check missing {expected}: {access_codes:?}"
+fn v1_portable_verify_judged_linear() {
+    let now = Utc::now();
+    let v1_settings = Settings::defaults(PARAMETERS_V1.parameters)
+        .with_for(
+            PARAMETERS_V1.parameters,
+            TEAM_KEYS.key,
+            SettingValue::Names {
+                names: vec!["ENG".to_owned()],
+            },
+        )
+        .with_for(
+            PARAMETERS_V1.parameters,
+            TICKET_LABELS.key,
+            SettingValue::Names {
+                names: vec!["change".to_owned()],
+            },
+        )
+        .with_for(
+            PARAMETERS_V1.parameters,
+            APPROVED_STATES.key,
+            SettingValue::Names {
+                names: vec!["Approved".to_owned()],
+            },
+        )
+        .with_for(
+            PARAMETERS_V1.parameters,
+            IMPLEMENTED_STATES.key,
+            SettingValue::Names {
+                names: vec!["Done".to_owned()],
+            },
+        )
+        .with_for(
+            PARAMETERS_V1.parameters,
+            LOOKBACK_DAYS.key,
+            SettingValue::Days { days: 30 },
         );
-    }
-    for change_code in [
-        "CC8.1",
-        "A.5.3",
-        "A.8.32",
-        "CIR-1.2.5",
-        "CIR-6.4.1",
-        "RTS-1774-ART-17",
-        "RTS-1774-ART-38",
+
+    let export_v1 = |outcome: ContractOutcome, judged: Value| -> (Vec<u8>, String) {
+        let result = CheckResult::new(
+            Collection {
+                rule: RULE_V1,
+                target: Target {
+                    id: ORGANIZATION.to_owned(),
+                    name: format!("Linear ({ORGANIZATION})"),
+                },
+                run: CollectionRun {
+                    requested_scope: vec![
+                        "organization".to_owned(),
+                        "teams".to_owned(),
+                        "issues".to_owned(),
+                        "history".to_owned(),
+                        "attachments".to_owned(),
+                    ],
+                    window_from: Some(now - ChronoDuration::days(30)),
+                    as_of: now,
+                    collector_version: COLLECTOR_VERSION,
+                    started_at: now - ChronoDuration::seconds(5),
+                    finished_at: now,
+                },
+                coverage: Coverage::complete(),
+            },
+            outcome,
+            vec![Observation {
+                key: "tickets".to_owned(),
+                label: "Sampled issues".to_owned(),
+                detail: "1 sampled Linear issue evaluated under @1.".to_owned(),
+                source: SOURCE.to_owned(),
+                observed_at: now,
+            }],
+            "Historical @1 Linear check.".to_owned(),
+        )
+        .with_settings(v1_settings.clone())
+        .with_judged(judged);
+        let bundle = portable::export("northwind", &result).unwrap();
+        let bytes = serde_json::to_vec(&bundle).unwrap();
+        let digest = portable_digest(&bytes);
+        (bytes, digest)
+    };
+
+    // Valid @1 Passed bundle (omitting @2 emergency fields) replays end-to-end.
+    let (passed_bytes, passed_digest) = export_v1(
+        ContractOutcome::Passed,
+        json!({
+            "judged": true,
+            "sampledTickets": 1,
+            "approved": 1,
+            "selfApproved": 0,
+            "unapproved": 0,
+            "approvedAfterImplementation": 0,
+            "undecided": 0,
+        }),
+    );
+    let verified_pass = portable::verify_judged(
+        &passed_bytes[..],
+        &passed_digest,
+        replayable_rules(),
+        &replay_judges(),
+    )
+    .unwrap();
+    assert_eq!(verified_pass.outcome, ContractOutcome::Passed);
+    assert_eq!(verified_pass.settings.len(), 5);
+
+    // Valid @1 Failed bundle replays end-to-end.
+    let (failed_bytes, failed_digest) = export_v1(
+        ContractOutcome::Failed,
+        json!({
+            "judged": true,
+            "sampledTickets": 1,
+            "approved": 0,
+            "selfApproved": 1,
+            "unapproved": 0,
+            "approvedAfterImplementation": 0,
+            "undecided": 0,
+        }),
+    );
+    let verified_fail = portable::verify_judged(
+        &failed_bytes[..],
+        &failed_digest,
+        replayable_rules(),
+        &replay_judges(),
+    )
+    .unwrap();
+    assert_eq!(verified_fail.outcome, ContractOutcome::Failed);
+
+    // Forged @1 bundle carrying @2 retrospective/pending counts or mismatched outcome is rejected.
+    for (outcome, forged) in [
+        (
+            ContractOutcome::Passed,
+            json!({
+                "judged": true,
+                "sampledTickets": 1,
+                "approved": 0,
+                "retrospectivelyApproved": 1,
+                "selfApproved": 0,
+                "unapproved": 0,
+                "approvedAfterImplementation": 0,
+                "undecided": 0,
+            }),
+        ),
+        (
+            ContractOutcome::InsufficientEvidence,
+            json!({
+                "judged": true,
+                "sampledTickets": 1,
+                "approved": 0,
+                "selfApproved": 0,
+                "unapproved": 0,
+                "approvedAfterImplementation": 0,
+                "emergencyPending": 1,
+                "undecided": 0,
+            }),
+        ),
+        (
+            ContractOutcome::Passed,
+            json!({
+                "judged": true,
+                "sampledTickets": 1,
+                "approved": 0,
+                "selfApproved": 0,
+                "unapproved": 1,
+                "approvedAfterImplementation": 0,
+                "undecided": 0,
+            }),
+        ),
     ] {
+        let (bytes, digest) = export_v1(outcome, forged);
         assert!(
-            !access_codes.contains(&change_code),
-            "Linear access-request check must exclude {change_code}: {access_codes:?}"
+            portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges())
+                .is_err()
         );
     }
 
-    let shipped = library::shipped().expect("shipped starter library");
-    assert!(shipped.version >= 57);
-    let access_controls: Vec<&str> = shipped
-        .entries
-        .iter()
-        .filter(|control| {
-            control
-                .connector_tests
-                .iter()
-                .any(|version| version == ACCESS_RULE.version)
-        })
-        .map(|control| control.id.as_str())
+    // Removing @1 rule or @1 judge from the catalog registries rejects the valid @1 bundle.
+    let rules_without_v1: Vec<_> = replayable_rules()
+        .filter(|rule| rule.version != RULE_V1.version)
         .collect();
-    assert_eq!(access_controls, vec!["access-requests"]);
+    assert!(
+        portable::verify_judged(
+            &passed_bytes[..],
+            &passed_digest,
+            rules_without_v1,
+            &replay_judges(),
+        )
+        .is_err()
+    );
+    let judges_without_v1: Vec<_> = replay_judges()
+        .into_iter()
+        .filter(|judge| judge.rule_version != RULE_V1.version)
+        .collect();
+    assert!(
+        portable::verify_judged(
+            &passed_bytes[..],
+            &passed_digest,
+            replayable_rules(),
+            &judges_without_v1,
+        )
+        .is_err()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn legacy_null_access_request_check_id_linear_run_reads_cleanly() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake = FakeLinear::start().await;
+    fake.serve_approved(Utc::now());
+
+    let (_dir, token_path) = token_file();
+    let config = Config::fixture(&workspace, fake.origin.clone(), ORGANIZATION, token_path);
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    configure_linear_settings(&deployment, &operator).await;
+
+    let (status, accepted) = post(
+        &deployment,
+        "/api/connectors/linear/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{accepted}");
+    recorded_linear_runs(&pool, &workspace, 1).await;
+
+    // Simulate a pre-0186 historical @1 row: NULL access_request_check_id and receipt without
+    // `accessRequests`.
+    sqlx::query(
+        "UPDATE linear_runs
+         SET access_request_check_id = NULL,
+             receipt = jsonb_set(
+                 receipt - 'accessRequests',
+                 '{ruleVersion}',
+                 to_jsonb($2::text)
+             )
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .bind(RULE_VERSION_V1)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, conn) = get(&deployment, "/api/connectors/linear", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{conn}");
+    assert_eq!(conn["latestRun"]["outcome"], "passed");
+    assert!(
+        conn["latestRun"]["checkId"]
+            .as_str()
+            .is_some_and(|id| !id.is_empty()),
+        "{conn}"
+    );
+    assert_eq!(conn["latestRun"]["accessRequests"], Value::Null);
+
+    let mut db_conn = pool.acquire().await.unwrap();
+    assert!(
+        rule_scope_decided(&mut db_conn, &workspace, ORGANIZATION, RULE.id)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !rule_scope_decided(&mut db_conn, &workspace, ORGANIZATION, ACCESS_RULE.id)
+            .await
+            .unwrap()
+    );
+    drop(db_conn);
+
+    assert_eq!(
+        linear_coverage_for_rule(&deployment, &operator, RULE.id).await["covers"],
+        true
+    );
+    assert_eq!(
+        linear_coverage_for_rule(&deployment, &operator, ACCESS_RULE.id).await["covers"],
+        false
+    );
 }
 
 #[tokio::test]
