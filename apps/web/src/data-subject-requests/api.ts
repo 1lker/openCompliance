@@ -27,6 +27,7 @@ import {
 } from "./format";
 import { dsrApiQuery } from "./route";
 import type {
+  AcceptDsrInput,
   ChangeDsrOwnerInput,
   CreateDsrInput,
   DataSubjectRequestDetail,
@@ -54,12 +55,14 @@ import type {
   DsrRightType,
   DsrSettings,
   DsrSettingsResponse,
+  DsrSystemRemediationTask,
   DsrTimelinessSummary,
   DsrWorkflowSteps,
   ExecuteDsrErasureInput,
   ExportDsrInput,
   ExtendDsrDeadlineInput,
   PauseDsrClockInput,
+  ReassignDsrSystemTaskOwnerInput,
   RecordDsrResponseInput,
   ResumeDsrClockInput,
   UpdateDsrIdentityInput,
@@ -111,7 +114,7 @@ export const dsrReasonMessages: Record<string, string> = {
   extension_already_applied: "An extension has already been recorded for this request.",
   refusal_reason_required: "Enter the reason for refusing this request.",
   invalid_response_date: "The response date cannot be earlier than the received date.",
-  clock_paused: "Resume the identity-verification pause before recording the final response.",
+  clock_paused: "Resume the identity-verification pause before continuing.",
   request_already_closed: "This request is already closed.",
   request_not_closed: "Only closed requests can be anonymised.",
   already_anonymised: "This request's identifying details have already been anonymised.",
@@ -125,6 +128,16 @@ export const dsrReasonMessages: Record<string, string> = {
   requester_ref_already_exists: "A request with this pseudonymous reference already exists.",
   dsr_export_too_large: "This period export exceeds the 8 MiB limit. Choose a shorter period and try again.",
   dsr_not_erasure: "Evidence erasure can only be executed for requests that include the right to erasure.",
+  dsr_not_actionable: "Only erasure, rectification, or restriction requests open per-system remediation tasks.",
+  dsr_affected_systems_required: "Link at least one affected system before accepting this request.",
+  dsr_open_remediation_tasks: "Close every open system remediation task before recording the final response.",
+  dsr_system_has_task: "An affected system with a linked remediation task cannot be removed from an accepted request.",
+  dsr_task_controls_system_status: "A system backed by a remediation task updates automatically when its task closes.",
+  identity_verification_required: "Verify the requester's identity or mark verification not needed before accepting this request.",
+  already_accepted: "This request has already been accepted and its system remediation tasks are open.",
+  invalid_remediation_owner: "Choose a Compliance Manager, Control Owner, or Contributor who can own remediation tasks.",
+  remediation_conflict: "This remediation task is already closed.",
+  remediation_fix_recorded: "A fix document is already waiting for verification on this task. Verify or send it back first.",
   retention_legal_basis_required: "One or more targeted records are held. Record a legal basis for retaining each held record before submitting.",
   evidence_tombstoned: "This record has already been deleted to a digest tombstone.",
   request_id_reused: "This request conflicts with an earlier submission. Try saving again.",
@@ -257,8 +270,27 @@ function decodeWorkflowSteps(value: unknown): DsrWorkflowSteps {
   };
 }
 
+const SYSTEM_TASK_STATUSES: readonly DsrSystemRemediationTask["status"][] = ["open", "fixed", "verified"];
+const SYSTEM_TASK_SEVERITIES = ["critical", "high", "medium", "low"] as const;
+
+function decodeSystemRemediationTask(value: unknown): DsrSystemRemediationTask | null {
+  if (value === undefined || value === null) return null;
+  const row = requireRecord(value, "affectedSystem.remediationTask");
+  return {
+    id: requireString(row.id, "remediationTask.id"),
+    status: requireEnum(row.status, SYSTEM_TASK_STATUSES, "remediationTask.status"),
+    owner: decodePerson(row.owner),
+    unowned: requireBool(row.unowned, "remediationTask.unowned"),
+    severity: optionalEnum(row.severity, SYSTEM_TASK_SEVERITIES, "remediationTask.severity"),
+    dueOn: optionalString(row.dueOn, "remediationTask.dueOn"),
+    overdue: requireBool(row.overdue, "remediationTask.overdue"),
+    closureNote: optionalString(row.closureNote, "remediationTask.closureNote"),
+  };
+}
+
 function decodeAffectedSystem(value: unknown): DsrAffectedSystem {
   const row = requireRecord(value, "affected system");
+  const hasTask = Object.hasOwn(row, "remediationTask") && row.remediationTask !== undefined;
   return {
     scopeEntryId: requireString(row.scopeEntryId, "affectedSystem.scopeEntryId"),
     name: requireString(row.name, "affectedSystem.name"),
@@ -266,6 +298,7 @@ function decodeAffectedSystem(value: unknown): DsrAffectedSystem {
     executionStatus: requireEnum(row.executionStatus, DSR_SYSTEM_EXECUTION_STATUSES, "affectedSystem.executionStatus"),
     completedOn: optionalString(row.completedOn, "affectedSystem.completedOn"),
     note: optionalString(row.note, "affectedSystem.note"),
+    ...(hasTask ? { remediationTask: decodeSystemRemediationTask(row.remediationTask) } : {}),
   };
 }
 
@@ -358,6 +391,25 @@ function decodeAuditDetail(kind: DsrEventKind, value: unknown): string | null {
           ? art19StatusLabel(value.art19NoticeStatus as (typeof DSR_ART19_STATUSES)[number])
           : null;
       return status ? `Article 19 recipient notice set to ${status}.` : null;
+    }
+    case "accepted": {
+      const count = isNonNegativeSafeInteger(value.taskCount) ? value.taskCount : null;
+      const due = formatDateField(value.dueOn);
+      const opened = count === null
+        ? "Opened system remediation tasks"
+        : count === 1
+          ? "Opened 1 system remediation task"
+          : `Opened ${count} system remediation tasks`;
+      return due ? `${opened} due ${due}.` : `${opened}.`;
+    }
+    case "system_task_closed": {
+      if (value.closedBy === "evidence") {
+        return "System remediation task verified with fix evidence.";
+      }
+      if (value.closedBy === "decision") {
+        return "System remediation task closed with a recorded note.";
+      }
+      return "System remediation task closed.";
     }
     case "closed": {
       const outcome =
@@ -577,6 +629,8 @@ function decodeDetail(value: unknown): DataSubjectRequestDetail {
     refusalLegalBasis: optionalString(row.refusalLegalBasis, "refusalLegalBasis"),
     responseEvidenceRef: optionalString(row.responseEvidenceRef, "responseEvidenceRef"),
     effectiveDueOnAtClose: optionalString(row.effectiveDueOnAtClose, "effectiveDueOnAtClose"),
+    ...(row.acceptedAt !== undefined ? { acceptedAt: optionalString(row.acceptedAt, "acceptedAt") } : {}),
+    ...(row.acceptedBy !== undefined ? { acceptedBy: decodePerson(row.acceptedBy) } : {}),
     closedBy: decodePerson(row.closedBy),
     anonymisedBy: decodePerson(row.anonymisedBy),
     createdBy: decodePerson(row.createdBy),
@@ -920,6 +974,43 @@ export function updateDataSubjectRequestWorkflow(
 ): Promise<DataSubjectRequestDetailResponse> {
   return postJson(
     `/api/data-subject-requests/${encodeURIComponent(id)}/workflow`,
+    { workspaceId: access.workspaceId, memberId: access.memberId, ...input },
+    decodeDetailResponse,
+    signal,
+  );
+}
+
+export function acceptDataSubjectRequest(
+  access: WorkspaceAccess,
+  id: string,
+  requestId: string,
+  input: AcceptDsrInput,
+  signal: AbortSignal,
+): Promise<DataSubjectRequestDetailResponse> {
+  return postJson(
+    `/api/data-subject-requests/${encodeURIComponent(id)}/accept`,
+    {
+      workspaceId: access.workspaceId,
+      memberId: access.memberId,
+      requestId,
+      ...(input.systemAssignments && input.systemAssignments.length > 0
+        ? { systemAssignments: input.systemAssignments }
+        : {}),
+    },
+    decodeDetailResponse,
+    signal,
+  );
+}
+
+export function reassignDsrSystemTaskOwner(
+  access: WorkspaceAccess,
+  id: string,
+  scopeEntryId: string,
+  input: ReassignDsrSystemTaskOwnerInput,
+  signal: AbortSignal,
+): Promise<DataSubjectRequestDetailResponse> {
+  return postJson(
+    `/api/data-subject-requests/${encodeURIComponent(id)}/systems/${encodeURIComponent(scopeEntryId)}/owner`,
     { workspaceId: access.workspaceId, memberId: access.memberId, ...input },
     decodeDetailResponse,
     signal,

@@ -13,7 +13,8 @@ export type RemediationSourceKind =
   | "review_disposition"
   | "vendor_finding"
   | "control_review"
-  | "nonconformity";
+  | "nonconformity"
+  | "data_subject_request";
 
 export type Severity = "critical" | "high" | "medium" | "low";
 
