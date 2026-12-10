@@ -72,7 +72,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
   onAccessChange: (error?: ApiError) => void;
 }) {
   useOwnPageHeader(true);
-  const detail = useCustomRule(access, ruleId, onAccessChange);
+  const detail = useCustomRule(access, ruleId);
   const heading = useRef<HTMLHeadingElement>(null);
   const loaded = detail.data;
   const runHref = useRunHref(access, onAccessChange, Boolean(loaded && loaded.results.length > 0));
@@ -89,12 +89,25 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
     </Breadcrumbs>
   );
 
-  // Out of scope (the rule is gone or hidden, or the session changed): nothing read before stays shown.
+  // Out of scope (the rule is gone or hidden, or the reply was unreadable or mismatched): nothing read before stays shown.
   if (detail.unavailable) {
+    if (detail.notFound) {
+      return (
+        <Page type="record" title="Custom rule" breadcrumbs={crumbs("Custom rule")}>
+          <EmptyState title="Custom rule unavailable" description="This rule is not in the catalog for your workspace." headingLevel={2}
+            actions={<Link href={testHref()} hasUnderline>Back to tests</Link>} />
+        </Page>
+      );
+    }
     return (
       <Page type="record" title="Custom rule" breadcrumbs={crumbs("Custom rule")}>
-        <EmptyState title="Custom rule unavailable" description="This rule is not in the catalog for your workspace." headingLevel={2}
-          actions={<Link href={testHref()} hasUnderline>Back to tests</Link>} />
+        <Banner
+          status="warning"
+          role="alert"
+          title="Custom rule unavailable"
+          description="Could not confirm access to this custom rule in this workspace."
+          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+        />
       </Page>
     );
   }

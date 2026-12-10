@@ -1,37 +1,54 @@
 import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
+import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { Ref } from "react";
-import type { CheckCursor, CheckSummary } from "../api";
+import { isCheckStatus, type CheckCursor, type CheckStatus, type CheckSummary } from "../api";
 import { hrefForViewSearch } from "../routes/paths";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
-import { Actions, InlineRow, ItemLines, MachineText, Region, RegisterTable } from "../ui/layout";
+import { Actions, FilterBar, InlineRow, ItemLines, MachineText, Region, RegisterTable } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_COLUMN_WIDTH, CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { checkSubjectText, SELF_REPORTED } from "./CheckSourceFacts";
 import { evidencePageSearch, openCheckSearch } from "./route";
+
+const ALL_RESULTS = "all";
+
+const RESULT_OPTIONS: { value: string; label: string }[] = [
+  { value: ALL_RESULTS, label: "All results" },
+  { value: "failed", label: CHECK_RESULT_FORMS.failed.label },
+  { value: "insufficient_evidence", label: CHECK_RESULT_FORMS.insufficient_evidence.label },
+  { value: "passed", label: CHECK_RESULT_FORMS.passed.label },
+  { value: "not_applicable", label: CHECK_RESULT_FORMS.not_applicable.label },
+];
 
 export function CheckTable({
   checks,
   cursor,
   selectedId,
+  result = null,
   newestHref,
   olderHref,
   selectedLinkRef,
   onSelect,
+  onResultChange,
 }: {
   checks: CheckSummary[];
   cursor: CheckCursor | null;
   selectedId: string;
+  /** The active result filter from the URL, or null when showing every result. */
+  result?: CheckStatus | null;
   /** The first page, shown only while a later page is open. */
   newestHref?: string;
   /** The page after this one, shown only while one exists. */
   olderHref?: string;
   selectedLinkRef: Ref<HTMLAnchorElement>;
   onSelect: (check: CheckSummary) => void;
+  onResultChange?: (result: CheckStatus | null) => void;
 }) {
-  const pageSearch = evidencePageSearch(cursor);
+  const pageSearch = evidencePageSearch(cursor, result);
 
   function renderTitleLink(check: CheckSummary, selected: boolean) {
     const href = hrefForViewSearch(openCheckSearch(pageSearch, check));
@@ -129,15 +146,44 @@ export function CheckTable({
 
   return (
     <Region title="Checks" headingId="checks-heading" isFocusTarget>
-      <RegisterTable
-        kind="log"
-        aria-labelledby="checks-heading"
-        data={checks}
-        idKey="id"
-        columns={columns}
-        narrowColumns={narrowColumns}
-        pagination={footer}
-      />
+      {onResultChange && (
+        <FilterBar label="Filter checks">
+          <Selector
+            label="Result"
+            options={RESULT_OPTIONS}
+            value={result ?? ALL_RESULTS}
+            onChange={(value) => onResultChange(isCheckStatus(value) ? value : null)}
+          />
+          {result !== null && checks.length > 0 && (
+            <Button label="Clear filter" variant="ghost" onClick={() => onResultChange(null)} />
+          )}
+        </FilterBar>
+      )}
+      {checks.length === 0 ? (
+        <EmptyState
+          isCompact
+          headingLevel={3}
+          title={newestHref ? "No checks on this page" : "No checks match"}
+          description={newestHref
+            ? "The checks changed since this page was read; they start again on the newest page."
+            : "Choose All results to see every check."}
+          actions={newestHref ? (
+            <Link href={newestHref} hasUnderline>Newest checks</Link>
+          ) : onResultChange && result !== null ? (
+            <Button label="Clear filter" variant="secondary" onClick={() => onResultChange(null)} />
+          ) : undefined}
+        />
+      ) : (
+        <RegisterTable
+          kind="log"
+          aria-labelledby="checks-heading"
+          data={checks}
+          idKey="id"
+          columns={columns}
+          narrowColumns={narrowColumns}
+          pagination={footer}
+        />
+      )}
     </Region>
   );
 }

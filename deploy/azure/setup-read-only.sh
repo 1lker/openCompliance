@@ -164,8 +164,9 @@ Granting tenant admin consent requires a Privileged Role Administrator or Global
 Have a tenant administrator run:
   az ad app permission admin-consent --id "$app_id"
 or grant admin consent for User.Read.All in the Microsoft Entra admin center.
-Without consent, azure-rbac-no-guest-owners and azure-rbac-no-disabled-accounts will report
-insufficient evidence naming User.Read.All while all ARM checks continue to run.
+Without consent, Verify connection and Setup check report User.Read.All as missing, and
+azure-rbac-no-guest-owners and azure-rbac-no-disabled-accounts report insufficient evidence
+naming User.Read.All while all ARM checks continue to run.
 WARN
 fi
 
