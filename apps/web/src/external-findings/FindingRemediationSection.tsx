@@ -28,6 +28,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, Facts, Region, TightStack } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
@@ -474,40 +475,46 @@ export function FindingRemediationSection({
         )}
       </Region>
 
-      {canAssign && (
-        <AssignTaskDrawer
-          isOpen={assignOpen}
-          access={access}
-          task={isOpen ? task ?? null : null}
-          onClose={() => setAssignOpen(false)}
-          onAssign={handleAssign}
-          loadDueDates={handleDueDates}
-          onAccessChange={onAccessChange}
-          copy={FINDING_ASSIGN_COPY}
-        />
-      )}
+      <OverlayPresence value={canAssign && assignOpen ? { task: isOpen ? task ?? null : null } : null}>
+        {(active) => (
+          <AssignTaskDrawer
+            isOpen
+            access={access}
+            task={active.task}
+            onClose={() => setAssignOpen(false)}
+            onAssign={handleAssign}
+            loadDueDates={handleDueDates}
+            onAccessChange={onAccessChange}
+            copy={FINDING_ASSIGN_COPY}
+          />
+        )}
+      </OverlayPresence>
 
-      {canRecordFix && (
-        <RecordFixDrawer
-          isOpen={fixOpen}
-          isReplacing={Boolean(isFixed)}
-          busy={fixBusy}
-          error={fixError}
-          onSubmit={(input) => void handleRecordFix(input)}
-          onClose={() => setFixOpen(false)}
-        />
-      )}
+      <OverlayPresence value={canRecordFix && fixOpen ? (isFixed ? "replace" : "record") : null}>
+        {(mode) => (
+          <RecordFixDrawer
+            isOpen
+            isReplacing={mode === "replace"}
+            busy={fixBusy}
+            error={fixError}
+            onSubmit={(input) => void handleRecordFix(input)}
+            onClose={() => setFixOpen(false)}
+          />
+        )}
+      </OverlayPresence>
 
-      {canSendBack && sendBackOpen && (
-        <SendBackFixDialog
-          isOpen
-          taskTitle={task?.title}
-          busy={sendBackBusy}
-          error={sendBackError}
-          onSubmit={(reason) => void handleSendBack(reason)}
-          onClose={() => setSendBackOpen(false)}
-        />
-      )}
+      <OverlayPresence value={canSendBack && sendBackOpen ? (task?.title ?? "") : null}>
+        {(activeTitle) => (
+          <SendBackFixDialog
+            isOpen
+            taskTitle={activeTitle || undefined}
+            busy={sendBackBusy}
+            error={sendBackError}
+            onSubmit={(reason) => void handleSendBack(reason)}
+            onClose={() => setSendBackOpen(false)}
+          />
+        )}
+      </OverlayPresence>
     </ContentStack>
   );
 }

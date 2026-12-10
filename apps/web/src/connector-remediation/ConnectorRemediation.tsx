@@ -5,7 +5,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Check, WorkspaceAccess } from "../api";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { FixDocumentFact, TaskActor } from "../remediation/RemediationFacts";
@@ -14,6 +14,7 @@ import { SendBackFixDialog } from "../remediation/SendBackFixDialog";
 import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { Actions, ContentStack, Facts, InlineRow, TightStack } from "../ui/layout";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
@@ -63,11 +64,20 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
   const [sendBackOpen, setSendBackOpen] = useState(false);
   const [sendBackError, setSendBackError] = useState("");
   const opener = useRef<HTMLButtonElement>(null);
+  const wasDrawerOpen = useRef(false);
 
   useEffect(() => {
     setSendBackOpen(false);
     setSendBackError("");
   }, [check.id]);
+
+  useLayoutEffect(() => {
+    const hadDrawer = wasDrawerOpen.current;
+    wasDrawerOpen.current = drawerOpen;
+    if (hadDrawer && !drawerOpen) {
+      return focusAfterClosingModals(() => opener.current);
+    }
+  }, [drawerOpen]);
 
   const mayAssign = access.role === "operator" && reachesSection(access, "assignRemediation");
   const isClosed = (status: RemediationTask["status"]) =>
@@ -96,7 +106,6 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
 
   function close() {
     setDrawerOpen(false);
-    opener.current?.focus();
   }
 
   function closeSendBack() {
@@ -231,15 +240,17 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
         />
       )}
 
-      {sendBackOpen && maySendBack && task && (
-        <SendBackFixDialog
-          taskTitle={task.title}
-          busy={sendingBack}
-          error={sendBackError}
-          onSubmit={(reason) => void submitSendBack(reason)}
-          onClose={closeSendBack}
-        />
-      )}
+      <OverlayPresence value={sendBackOpen && maySendBack && task ? task : null}>
+        {(activeTask) => (
+          <SendBackFixDialog
+            taskTitle={activeTask.title}
+            busy={sendingBack}
+            error={sendBackError}
+            onSubmit={(reason) => void submitSendBack(reason)}
+            onClose={closeSendBack}
+          />
+        )}
+      </OverlayPresence>
     </ContentStack>
   );
 }

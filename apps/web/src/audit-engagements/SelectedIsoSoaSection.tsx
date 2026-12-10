@@ -20,6 +20,7 @@ import { ContentStack, DividerRows, Facts, InlineFacts, MachineText, Region, Tig
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
@@ -555,21 +556,23 @@ export default function SelectedIsoSoaSection({
         />
       )}
 
-      {soa && (
-        <IsoSoaInspectorDrawer
-          access={access}
-          engagementId={engagementId}
-          soa={soa}
-          latestDisposition={latestDisposition}
-          isOpen={inspecting}
-          returnFocusFallbackRef={headingFallbackRef}
-          onClose={() => setInspecting(false)}
-          onEngagementMissing={onEngagementMissing}
-          onAuthFailure={onAuthFailure}
-        />
-      )}
+      <OverlayPresence value={soa && inspecting ? soa : null}>
+        {(activeSoa) => (
+          <IsoSoaInspectorDrawer
+            access={access}
+            engagementId={engagementId}
+            soa={activeSoa}
+            latestDisposition={latestDisposition}
+            isOpen
+            returnFocusFallbackRef={headingFallbackRef}
+            onClose={() => setInspecting(false)}
+            onEngagementMissing={onEngagementMissing}
+            onAuthFailure={onAuthFailure}
+          />
+        )}
+      </OverlayPresence>
 
-      {selecting && canManage && access.role === "operator" && (
+      <OverlayPresence value={selecting && canManage && access.role === "operator"}>
         <SelectIsoSoaDrawer
           access={access}
           engagementId={engagementId}
@@ -586,23 +589,25 @@ export default function SelectedIsoSoaSection({
           }}
           onAuthFailure={onAuthFailure}
         />
-      )}
+      </OverlayPresence>
 
-      {removing && soa && (
-        <ConfirmDialog
-          isOpen
-          onClose={() => { if (!removeMutation.isPending) { setRemoving(false); setRemoveError(""); } }}
-          title={`Remove Version ${soa.versionNumber} from this engagement?`}
-          description="The audit team will no longer see this Statement of Applicability version in this engagement. The approved version remains in your ISO 27001 workspace."
-          error={removeError || undefined}
-          actionLabel="Remove"
-          actionVariant="destructive"
-          cancelLabel="Cancel"
-          isBusy={removeMutation.isPending}
-          returnFocusFallbackRef={headingFallbackRef}
-          onConfirm={() => void confirmRemove()}
-        />
-      )}
+      <OverlayPresence value={removing && soa ? soa : null}>
+        {(activeSoa) => (
+          <ConfirmDialog
+            isOpen
+            onClose={() => { if (!removeMutation.isPending) { setRemoving(false); setRemoveError(""); } }}
+            title={`Remove Version ${activeSoa.versionNumber} from this engagement?`}
+            description="The audit team will no longer see this Statement of Applicability version in this engagement. The approved version remains in your ISO 27001 workspace."
+            error={removeError || undefined}
+            actionLabel="Remove"
+            actionVariant="destructive"
+            cancelLabel="Cancel"
+            isBusy={removeMutation.isPending}
+            returnFocusFallbackRef={headingFallbackRef}
+            onConfirm={() => void confirmRemove()}
+          />
+        )}
+      </OverlayPresence>
     </Region>
   );
 }

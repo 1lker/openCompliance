@@ -249,6 +249,7 @@ export function TimelineEntryDrawer({
       isOpen={isOpen}
       title="Add timeline entry"
       subtitle={`${incident.reference} · Append-only record. Entries cannot be edited or deleted.`}
+      size="wide"
       onClose={onClose}
       onSubmit={submit}
       submitLabel="Add timeline entry"

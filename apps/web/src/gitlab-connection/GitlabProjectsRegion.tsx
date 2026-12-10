@@ -12,6 +12,7 @@ import { TEXT_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { Actions, Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   normalizeProjectDecision,
@@ -191,30 +192,27 @@ export function GitlabProjectsRegion({
   );
 }
 
-/** Selects a GitLab project with an optional production branch override, or marks it out of scope with a reason. */
-export function GitlabProjectDecisionDrawer({
+function GitlabProjectDecisionDrawerInner({
   project,
   busy,
   error,
   onSave,
   onClose,
 }: {
-  project: GitlabProjectRecord | null;
+  project: GitlabProjectRecord;
   busy: boolean;
   error: string;
   onSave: (projectId: number, request: GitlabDecideProjectRequest) => void;
   onClose: () => void;
 }) {
-  const initialChoice = project ? initialDecision(project) : "";
-  const initialBranch = project?.productionBranch ?? "";
-  const initialReason = project?.outOfScopeReason ?? "";
+  const initialChoice = initialDecision(project);
+  const initialBranch = project.productionBranch ?? "";
+  const initialReason = project.outOfScopeReason ?? "";
 
   const [decision, setDecision] = useState<DecisionChoice | "">(initialChoice);
   const [productionBranch, setProductionBranch] = useState(initialBranch);
   const [reason, setReason] = useState(initialReason);
   const [submitted, setSubmitted] = useState(false);
-
-  if (!project) return null;
 
   const trimmedBranch = productionBranch.trim();
   const trimmedReason = reason.trim();
@@ -240,7 +238,7 @@ export function GitlabProjectDecisionDrawer({
 
   function handleSubmit() {
     setSubmitted(true);
-    if (!project || busy || disabledReason || decision === "") return;
+    if (busy || disabledReason || decision === "") return;
     const request: GitlabDecideProjectRequest = decision === "selected"
       ? {
         decision: "selected",
@@ -258,6 +256,7 @@ export function GitlabProjectDecisionDrawer({
       isOpen
       title="Decide GitLab project"
       subtitle={`Verifies live token reachability and saves your decision for ${project.pathWithNamespace}.`}
+      size="wide"
       submitLabel={submitLabel}
       isSubmitting={busy}
       isDirty={isDirty}
@@ -324,5 +323,35 @@ export function GitlabProjectDecisionDrawer({
         />
       )}
     </FormDrawer>
+  );
+}
+
+/** Selects a GitLab project with an optional production branch override, or marks it out of scope with a reason. */
+export function GitlabProjectDecisionDrawer({
+  project,
+  busy,
+  error,
+  onSave,
+  onClose,
+}: {
+  project: GitlabProjectRecord | null;
+  busy: boolean;
+  error: string;
+  onSave: (projectId: number, request: GitlabDecideProjectRequest) => void;
+  onClose: () => void;
+}) {
+  return (
+    <OverlayPresence value={project}>
+      {(activeProject) => (
+        <GitlabProjectDecisionDrawerInner
+          key={`${activeProject.projectId}:${activeProject.decision}:${activeProject.productionBranch ?? ""}`}
+          project={activeProject}
+          busy={busy}
+          error={error}
+          onSave={onSave}
+          onClose={onClose}
+        />
+      )}
+    </OverlayPresence>
   );
 }

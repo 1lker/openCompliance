@@ -52,6 +52,7 @@ export default function ManualEvidenceForm({
     <FormDrawer
       title={heading}
       subtitle={subtitle}
+      size="wide"
       onClose={onCancel}
       onSubmit={submit}
       submitLabel={submitLabel}

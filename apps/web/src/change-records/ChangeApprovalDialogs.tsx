@@ -10,6 +10,7 @@ import { createRequestId } from "../shared/requestId";
 import { DateText } from "../ui/DateText";
 import { Facts, TightStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { EmergencyApprovalStatusText } from "./ChangeStatusText";
 import {
@@ -70,6 +71,12 @@ function handleActionFailure(
   return fallback;
 }
 
+type ActiveChangeActionDialogProps = Omit<ChangeActionDialogProps, "isOpen" | "record"> & {
+  record: NonNullable<ChangeActionDialogProps["record"]>;
+};
+
+type ActiveEmergencyWindowSettingDialogProps = Omit<EmergencyWindowSettingDialogProps, "isOpen">;
+
 /**
  * Confirmation dialog for submitting a draft change record for independent approval
  * (or marking a pre-approved standard change ready for implementation).
@@ -82,24 +89,41 @@ export function SubmitForApprovalDialog({
   onSaved,
   onAccessChange,
 }: ChangeActionDialogProps) {
+  return (
+    <OverlayPresence value={isOpen && record ? record : null}>
+      {(activeRecord) => (
+        <SubmitForApprovalDialogContent
+          access={access}
+          record={activeRecord}
+          onClose={onClose}
+          onSaved={onSaved}
+          onAccessChange={onAccessChange}
+        />
+      )}
+    </OverlayPresence>
+  );
+}
+
+function SubmitForApprovalDialogContent({
+  access,
+  record,
+  onClose,
+  onSaved,
+  onAccessChange,
+}: ActiveChangeActionDialogProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const requestIdRef = useRef(createRequestId());
   const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    if (!isOpen) {
-      controllerRef.current?.abort();
-      return;
-    }
+    controllerRef.current?.abort();
     setBusy(false);
     setError("");
     requestIdRef.current = createRequestId();
-  }, [isOpen, record?.id]);
+  }, [record.id]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
-
-  if (!isOpen || !record) return null;
 
   const isStandard = record.changeType === "standard";
   const detailText = isStandard
@@ -109,7 +133,7 @@ export function SubmitForApprovalDialog({
       : `"${record.title}" will move to awaiting approval. Someone other than the requester must approve it before implementation.`;
 
   async function confirm() {
-    if (busy || !record) return;
+    if (busy) return;
     setBusy(true);
     setError("");
     controllerRef.current?.abort();
@@ -187,6 +211,28 @@ export function ApproveChangeDialog({
   onSaved,
   onAccessChange,
 }: ChangeActionDialogProps) {
+  return (
+    <OverlayPresence value={isOpen && record ? record : null}>
+      {(activeRecord) => (
+        <ApproveChangeDialogContent
+          access={access}
+          record={activeRecord}
+          onClose={onClose}
+          onSaved={onSaved}
+          onAccessChange={onAccessChange}
+        />
+      )}
+    </OverlayPresence>
+  );
+}
+
+function ApproveChangeDialogContent({
+  access,
+  record,
+  onClose,
+  onSaved,
+  onAccessChange,
+}: ActiveChangeActionDialogProps) {
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -197,17 +243,14 @@ export function ApproveChangeDialog({
   const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    if (!isOpen) {
-      controllerRef.current?.abort();
-      return;
-    }
+    controllerRef.current?.abort();
     setNote("");
     setNoteError(null);
     setBusy(false);
     setError("");
     setFocusTick(0);
     requestIdRef.current = createRequestId();
-  }, [isOpen, record?.id]);
+  }, [record.id]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
 
@@ -215,13 +258,11 @@ export function ApproveChangeDialog({
     if (focusTick > 0) focusFirstInvalid(formRef.current);
   }, [focusTick]);
 
-  if (!isOpen || !record) return null;
-
   const isEmergencyPostHoc = record.changeType === "emergency" && record.implementedAt !== null;
   const isSelfApproval = record.requesterMemberId === access.memberId;
 
   async function submit() {
-    if (busy || !record || isSelfApproval) return;
+    if (busy || isSelfApproval) return;
     const validation = noteValidationError(note);
     if (validation) {
       setNoteError(validation);
@@ -364,6 +405,28 @@ export function RejectChangeDialog({
   onSaved,
   onAccessChange,
 }: ChangeActionDialogProps) {
+  return (
+    <OverlayPresence value={isOpen && record ? record : null}>
+      {(activeRecord) => (
+        <RejectChangeDialogContent
+          access={access}
+          record={activeRecord}
+          onClose={onClose}
+          onSaved={onSaved}
+          onAccessChange={onAccessChange}
+        />
+      )}
+    </OverlayPresence>
+  );
+}
+
+function RejectChangeDialogContent({
+  access,
+  record,
+  onClose,
+  onSaved,
+  onAccessChange,
+}: ActiveChangeActionDialogProps) {
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);
   const [reasonError, setReasonError] = useState<string | null>(null);
@@ -375,10 +438,7 @@ export function RejectChangeDialog({
   const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    if (!isOpen) {
-      controllerRef.current?.abort();
-      return;
-    }
+    controllerRef.current?.abort();
     setReason("");
     setTouched(false);
     setReasonError(null);
@@ -386,15 +446,13 @@ export function RejectChangeDialog({
     setError("");
     setFocusTick(0);
     requestIdRef.current = createRequestId();
-  }, [isOpen, record?.id]);
+  }, [record.id]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
 
   useEffect(() => {
     if (focusTick > 0) focusFirstInvalid(formRef.current);
   }, [focusTick]);
-
-  if (!isOpen || !record) return null;
 
   const isEmergencyPostHoc = record.changeType === "emergency" && record.state === "implemented";
 
@@ -408,7 +466,7 @@ export function RejectChangeDialog({
   }
 
   async function submit() {
-    if (busy || !record) return;
+    if (busy) return;
     const validation = validateReason(reason);
     if (validation) {
       setReasonError(validation);
@@ -518,6 +576,28 @@ export function CloseChangeDialog({
   onSaved,
   onAccessChange,
 }: ChangeActionDialogProps) {
+  return (
+    <OverlayPresence value={isOpen && record ? record : null}>
+      {(activeRecord) => (
+        <CloseChangeDialogContent
+          access={access}
+          record={activeRecord}
+          onClose={onClose}
+          onSaved={onSaved}
+          onAccessChange={onAccessChange}
+        />
+      )}
+    </OverlayPresence>
+  );
+}
+
+function CloseChangeDialogContent({
+  access,
+  record,
+  onClose,
+  onSaved,
+  onAccessChange,
+}: ActiveChangeActionDialogProps) {
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -528,17 +608,14 @@ export function CloseChangeDialog({
   const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    if (!isOpen) {
-      controllerRef.current?.abort();
-      return;
-    }
+    controllerRef.current?.abort();
     setNote("");
     setNoteError(null);
     setBusy(false);
     setError("");
     setFocusTick(0);
     requestIdRef.current = createRequestId();
-  }, [isOpen, record?.id]);
+  }, [record.id]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
 
@@ -546,12 +623,10 @@ export function CloseChangeDialog({
     if (focusTick > 0) focusFirstInvalid(formRef.current);
   }, [focusTick]);
 
-  if (!isOpen || !record) return null;
-
   const needsEmergencyApproval = record.changeType === "emergency" && record.approvedAt === null;
 
   async function submit() {
-    if (busy || !record || needsEmergencyApproval) return;
+    if (busy || needsEmergencyApproval) return;
     const validation = noteValidationError(note);
     if (validation) {
       setNoteError(validation);
@@ -662,6 +737,26 @@ export function EmergencyWindowSettingDialog({
   onSaved,
   onAccessChange,
 }: EmergencyWindowSettingDialogProps) {
+  return (
+    <OverlayPresence value={isOpen}>
+      <EmergencyWindowSettingDialogContent
+        access={access}
+        settings={settings}
+        onClose={onClose}
+        onSaved={onSaved}
+        onAccessChange={onAccessChange}
+      />
+    </OverlayPresence>
+  );
+}
+
+function EmergencyWindowSettingDialogContent({
+  access,
+  settings,
+  onClose,
+  onSaved,
+  onAccessChange,
+}: ActiveEmergencyWindowSettingDialogProps) {
   const configuredHours = settings?.emergencyApprovalWindowHours ?? null;
   const [hoursInput, setHoursInput] = useState(configuredHours !== null ? String(configuredHours) : "");
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -672,24 +767,18 @@ export function EmergencyWindowSettingDialog({
   const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    if (!isOpen) {
-      controllerRef.current?.abort();
-      return;
-    }
     setHoursInput(configuredHours !== null ? String(configuredHours) : "");
     setFieldError(null);
     setBusy(false);
     setError("");
     setFocusTick(0);
-  }, [isOpen, configuredHours]);
+  }, [configuredHours]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
 
   useEffect(() => {
     if (focusTick > 0) focusFirstInvalid(formRef.current);
   }, [focusTick]);
-
-  if (!isOpen) return null;
 
   function parseHours(text: string): number | null {
     const trimmed = text.trim();

@@ -19,6 +19,7 @@ import {
   Actions, ContentStack, InlineFact, InlineFacts, InlineRow, MachineText, Region, RegisterTable, TightStack,
 } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { meets, sectionRequirements } from "../workspace-session/capabilities";
 import CountSettingField, { parseCountValue } from "./CountSettingField";
@@ -610,22 +611,24 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
         columns={columns}
         narrowColumns={narrowColumns}
       />
-      {editing && (
-        <SettingDialog
-          key={editing.key}
-          setting={editing}
-          busy={busy}
-          error={error}
-          fieldError={fieldError}
-          onClearFieldError={() => setFieldError("")}
-          onSave={(value) => void apply(editing, { state: "operator", value }, `${editing.label} saved`)}
-          onClose={() => {
-            setEditing(null);
-            setError("");
-            setFieldError("");
-          }}
-        />
-      )}
+      <OverlayPresence value={editing}>
+        {(activeSetting) => (
+          <SettingDialog
+            key={activeSetting.key}
+            setting={activeSetting}
+            busy={busy}
+            error={error}
+            fieldError={fieldError}
+            onClearFieldError={() => setFieldError("")}
+            onSave={(value) => void apply(activeSetting, { state: "operator", value }, `${activeSetting.label} saved`)}
+            onClose={() => {
+              setEditing(null);
+              setError("");
+              setFieldError("");
+            }}
+          />
+        )}
+      </OverlayPresence>
     </Region>
   );
 }

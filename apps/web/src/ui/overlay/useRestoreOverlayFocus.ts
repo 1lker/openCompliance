@@ -1,7 +1,26 @@
-import { useCallback, useEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import {
+  ACTIVE_MODAL_SELECTOR,
+  DRAWER_CLOSING_ATTR,
+  isDialogElementOpen,
+  watchDialogClose,
+} from "./OverlayPresence";
+import { DIALOG_CLOSING_ATTR } from "./useDialogExitTransition";
 
 const TRANSIENT_OPENER_SELECTOR =
-  'dialog, [popover], [role="menu"], [role="menubar"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="listbox"], [role="option"]';
+  `dialog[${DIALOG_CLOSING_ATTR}="true"], dialog[${DRAWER_CLOSING_ATTR}="true"], [role="menu"], [role="menubar"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="listbox"], [role="option"]`;
+
+const PARENT_MODAL_FALLBACK_SELECTOR =
+  "h1, h2, h3, [role='heading'], button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
+
+function isOpenerReachable(element: HTMLElement | null | undefined): element is HTMLElement {
+  if (!element || !element.isConnected) return false;
+  if (element.closest(`[inert], [${DIALOG_CLOSING_ATTR}="true"], [${DRAWER_CLOSING_ATTR}="true"]`)) {
+    return false;
+  }
+  const dialog = element.closest<HTMLDialogElement>("dialog");
+  return !dialog || isDialogElementOpen(dialog);
+}
 
 function isElementVisible(element: HTMLElement): boolean {
   const rect = element.getBoundingClientRect();
@@ -33,9 +52,10 @@ function focusRestoredTarget(target: HTMLElement): void {
 
 /**
  * Captures the opening control synchronously before a dialog or drawer moves focus, and restores
- * focus cleanly when the overlay closes or unmounts. Guards against React 18 StrictMode double
- * mounts, transient menu/popover triggers, and open modal dialogs (such as nested confirmation
- * alerts or chained dialogs).
+ * focus cleanly once the overlay finishes closing or unmounts. Waits for the closing `<dialog>` to
+ * exit modal/top-layer state before restoring focus so the background opener is no longer inert.
+ * Guards against React 18 StrictMode double mounts, transient menu/popover triggers, and open modal
+ * dialogs (such as nested confirmation alerts or chained dialogs).
  */
 export function useRestoreOverlayFocus(
   isOpen: boolean,
@@ -44,7 +64,10 @@ export function useRestoreOverlayFocus(
 ): void {
   const mountedRef = useRef(false);
   const wasOpenRef = useRef(false);
+  const pendingRestoreRef = useRef(false);
+  const staleOpenerRef = useRef<HTMLElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  const openerModalRef = useRef<HTMLDialogElement | null>(null);
   const fallbackRefLatest = useRef(fallbackRef);
   fallbackRefLatest.current = fallbackRef;
   const ownDialogRefLatest = useRef(ownDialogRef);
@@ -52,36 +75,57 @@ export function useRestoreOverlayFocus(
 
   // Capture synchronously during render before child <Dialog>/<Drawer>/<AlertDialog> layout
   // effects move focus inside the overlay. Never mutate wasOpenRef during render; reject
-  // elements inside any <dialog> or transient menu/popover/listbox.
-  if (isOpen && !wasOpenRef.current && openerRef.current === null && typeof document !== "undefined") {
-    const active = document.activeElement;
-    if (
-      active instanceof HTMLElement
-      && active !== document.body
-      && active !== document.documentElement
-      && !active.closest(TRANSIENT_OPENER_SELECTOR)
-    ) {
-      openerRef.current = active;
+  // elements inside this overlay, closing dialogs/drawers, or transient menus/listboxes, while
+  // allowing openers inside a still-open parent modal (e.g. a confirmation over a FormDrawer).
+  // If the overlay reopens while a previous close transition was still pending, remember the
+  // earlier opener that Astryx's internal trigger ref is still stuck on and replace openerRef.
+  if (isOpen && !wasOpenRef.current && typeof document !== "undefined") {
+    if (pendingRestoreRef.current) {
+      staleOpenerRef.current ??= openerRef.current;
+      openerRef.current = null;
+      openerModalRef.current = null;
+    }
+    if (openerRef.current === null) {
+      const active = document.activeElement;
+      const ownDialog = ownDialogRefLatest.current?.current ?? null;
+      if (
+        active instanceof HTMLElement
+        && active !== document.body
+        && active !== document.documentElement
+        && !ownDialog?.contains(active)
+        && !active.closest(TRANSIENT_OPENER_SELECTOR)
+      ) {
+        openerRef.current = active;
+        openerModalRef.current = active.closest<HTMLDialogElement>('dialog[aria-modal="true"]');
+      }
     }
   }
 
   const restore = useCallback(() => {
     if (mountedRef.current && wasOpenRef.current) return;
+    pendingRestoreRef.current = false;
     const opener = openerRef.current;
+    const openerModal = openerModalRef.current;
+    const staleOpener = staleOpenerRef.current;
     const ownDialog = ownDialogRefLatest.current?.current ?? null;
     openerRef.current = null;
+    openerModalRef.current = null;
+    staleOpenerRef.current = null;
     if (typeof document === "undefined") return;
 
-    const finishRestore = () => {
-      if (mountedRef.current && wasOpenRef.current) return;
-      // Never steal focus when another modal dialog (e.g. FormDrawer's nested "Discard changes?"
-      // AlertDialog or a chained modal dialog) is open.
-      const otherModalOpen = Array.from(document.querySelectorAll('dialog[aria-modal="true"][open]')).some(
-        (dialog) => dialog !== ownDialog,
-      );
-      if (otherModalOpen) return;
-      const active = document.activeElement;
-      if (opener?.isConnected && active === opener) {
+    const otherActiveModals = Array.from(
+      document.querySelectorAll<HTMLDialogElement>(ACTIVE_MODAL_SELECTOR),
+    ).filter((modal) => modal !== ownDialog);
+    const active = document.activeElement;
+
+    if (otherActiveModals.length > 0) {
+      // If this overlay was opened from inside a parent modal that is still open (e.g. an
+      // AlertDialog over a FormDrawer), recover orphaned focus back into that parent modal;
+      // otherwise another unrelated modal (such as a chained FormDrawer) owns focus.
+      if (openerModal === null || !otherActiveModals.includes(openerModal)) {
+        return;
+      }
+      if (isOpenerReachable(opener) && openerModal.contains(opener) && active === opener) {
         if (!isElementVisible(opener)) {
           opener.scrollIntoView({ block: "nearest", inline: "nearest" });
         }
@@ -92,41 +136,61 @@ export function useRestoreOverlayFocus(
         || active === document.body
         || active === document.documentElement
         || !active.isConnected
-        || Boolean(ownDialog?.contains(active));
+        || Boolean(ownDialog?.contains(active))
+        || !openerModal.contains(active);
       if (!focusIsOrphaned) return;
-      if (opener?.isConnected) {
+      if (isOpenerReachable(opener) && openerModal.contains(opener)) {
         focusRestoredTarget(opener);
         return;
       }
       const fallback = fallbackRefLatest.current?.current;
-      if (fallback?.isConnected) {
+      if (isOpenerReachable(fallback) && openerModal.contains(fallback)) {
         focusRestoredTarget(fallback);
+        return;
       }
-    };
-
-    if (ownDialog instanceof HTMLDialogElement && ownDialog.isConnected && ownDialog.open) {
-      let settled = false;
-      const onClosed = () => {
-        if (settled) return;
-        settled = true;
-        ownDialog.removeEventListener("close", onClosed);
-        queueMicrotask(finishRestore);
-      };
-      ownDialog.addEventListener("close", onClosed, { once: true });
-      window.requestAnimationFrame(() => {
-        if (!ownDialog.isConnected || !ownDialog.open) onClosed();
-      });
+      const modalFallback = openerModal.querySelector<HTMLElement>(PARENT_MODAL_FALLBACK_SELECTOR);
+      if (modalFallback && isOpenerReachable(modalFallback)) {
+        if (modalFallback.tabIndex < 0 && !modalFallback.hasAttribute("tabindex")) {
+          modalFallback.tabIndex = -1;
+        }
+        focusRestoredTarget(modalFallback);
+      }
       return;
     }
 
-    finishRestore();
+    if (isOpenerReachable(opener) && active === opener) {
+      if (!isElementVisible(opener)) {
+        opener.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+      return;
+    }
+    const focusIsOrphaned =
+      !active
+      || active === document.body
+      || active === document.documentElement
+      || !active.isConnected
+      || Boolean(ownDialog?.contains(active));
+    // When a kept-mounted drawer reopens mid-exit, Astryx's internal trigger ref stays stuck on
+    // the earlier trigger (`staleOpener`) and focuses it synchronously on close; override only that
+    // exact stale trigger so programmatic caller focus (e.g. a section heading) is never stolen.
+    const focusIsStaleAstryxTrigger =
+      staleOpener !== null && active === staleOpener && staleOpener !== opener;
+    if (!focusIsOrphaned && !focusIsStaleAstryxTrigger) return;
+    if (isOpenerReachable(opener)) {
+      focusRestoredTarget(opener);
+      return;
+    }
+    const fallback = fallbackRefLatest.current?.current;
+    if (isOpenerReachable(fallback)) {
+      focusRestoredTarget(fallback);
+    }
   }, []);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      if (wasOpenRef.current) {
+      if (wasOpenRef.current || pendingRestoreRef.current) {
         queueMicrotask(() => {
           if (!mountedRef.current) restore();
         });
@@ -134,10 +198,43 @@ export function useRestoreOverlayFocus(
     };
   }, [restore]);
 
-  useEffect(() => {
-    if (!isOpen && wasOpenRef.current) {
-      queueMicrotask(restore);
+  useLayoutEffect(() => {
+    if (isOpen) {
+      wasOpenRef.current = true;
+      pendingRestoreRef.current = false;
+      return;
     }
+    if (!wasOpenRef.current) return;
+
+    const ownDialog = ownDialogRefLatest.current?.current ?? null;
+    const isDialogClosedForFocus =
+      ownDialog instanceof HTMLDialogElement
+      && (!isDialogElementOpen(ownDialog)
+        || (ownDialog.getAttribute(DIALOG_CLOSING_ATTR) === "true" && !ownDialog.open));
+    if (isDialogClosedForFocus) {
+      wasOpenRef.current = false;
+      pendingRestoreRef.current = false;
+      restore();
+    }
+  }, [isOpen, restore]);
+
+  useEffect(() => {
+    const wasOpen = wasOpenRef.current;
     wasOpenRef.current = isOpen;
+    if (isOpen) {
+      pendingRestoreRef.current = false;
+      return;
+    }
+    if (!wasOpen) return;
+
+    const ownDialog = ownDialogRefLatest.current?.current ?? null;
+    if (ownDialog instanceof HTMLDialogElement && isDialogElementOpen(ownDialog)) {
+      pendingRestoreRef.current = true;
+      return watchDialogClose(ownDialog, () => {
+        queueMicrotask(restore);
+      });
+    }
+
+    queueMicrotask(restore);
   }, [isOpen, restore]);
 }

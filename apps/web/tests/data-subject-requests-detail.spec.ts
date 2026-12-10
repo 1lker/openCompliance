@@ -535,6 +535,7 @@ test(
     // Valid notification date on or before initial due date succeeds
     await dialog.getByLabel(/^Requester notified on/).fill("2026-02-20");
     await dialog.getByRole("button", { name: "Extend deadline", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
     await expect(notifications(page).getByText("Statutory deadline extended.")).toBeVisible();
     expect(extensionBodies).toEqual([
       {
@@ -717,6 +718,7 @@ test(
     await dialog.getByRole("textbox", { name: /^Refusal reason/ }).fill("Statutory payroll retention obligation applies.");
     await dialog.getByRole("textbox", { name: /^Refusal legal basis/ }).fill("GDPR Art. 17(3)(b)");
     await dialog.getByRole("button", { name: "Record response", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
     await expect(notifications(page).getByText("Response recorded and request closed.")).toBeVisible();
     expect(responsePosts[0]).toMatchObject({
       outcome: "refused",

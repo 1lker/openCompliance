@@ -78,6 +78,8 @@ export default function PublishedDocumentsSection({
   withdrawnCount,
   filter,
   openedId,
+  recentlySavedRowId,
+  onRecentlySavedEnd,
   onFilterChange,
   onOpenPeek,
   onRequestWithdraw,
@@ -89,6 +91,8 @@ export default function PublishedDocumentsSection({
   withdrawnCount: number;
   filter: TrustCenterDocumentFilter;
   openedId: string | null;
+  recentlySavedRowId?: string | number | null;
+  onRecentlySavedEnd?: () => void;
   onFilterChange: (next: TrustCenterDocumentFilter) => void;
   onOpenPeek: (id: string) => void;
   onRequestWithdraw: (document: TrustCenterDocument) => void;
@@ -239,6 +243,8 @@ export default function PublishedDocumentsSection({
                 columns={columns}
                 narrowColumns={narrowColumns}
                 verticalAlign="middle"
+                recentlySavedRowId={recentlySavedRowId}
+                onRecentlySavedEnd={onRecentlySavedEnd}
               />
             )}
           </>

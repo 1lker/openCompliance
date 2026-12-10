@@ -134,6 +134,7 @@ export function HerokuParametersDrawer({
       isOpen={isOpen}
       title="Edit rule parameters"
       subtitle="Optional thresholds and allowlists stored on this connection and copied into every run receipt."
+      size="wide"
       submitLabel="Save parameters"
       isSubmitting={busy}
       isDirty={isDirty}

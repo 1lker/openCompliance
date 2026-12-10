@@ -31,6 +31,7 @@ import { isOpenEnded } from "../ui/format";
 import { ContentStack, Facts, InlineFacts, InlineRow, Page, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { Person, personName, personStatus, type PersonRecord } from "../ui/Person";
 import { Region } from "../ui/Region";
@@ -247,8 +248,24 @@ export function EngagementDetailSheet({
   const lastClickedButtonRef = useRef<HTMLButtonElement | null>(null);
   const policyInspectOpenerRef = useRef<HTMLElement | null>(null);
   const pendingInspectFocusRestoreRef = useRef(false);
+  const inspectFocusCleanupRef = useRef<(() => void) | null>(null);
+  const drawerFocusCleanupRef = useRef<(() => void) | null>(null);
+  const addingEvidenceRef = useRef(addingEvidence);
+  addingEvidenceRef.current = addingEvidence;
+  const invitingRef = useRef(inviting);
+  invitingRef.current = inviting;
   const policyPeekActiveRef = useRef(false);
   policyPeekActiveRef.current = Boolean(inspectedPolicy || inspectedPolicyRosterId || policyFeedback);
+  const scheduleDrawerFocus = useCallback((getTarget: () => HTMLElement | null | undefined) => {
+    drawerFocusCleanupRef.current?.();
+    drawerFocusCleanupRef.current = focusAfterClosingModals(getTarget);
+  }, []);
+  useEffect(() => () => {
+    inspectFocusCleanupRef.current?.();
+    inspectFocusCleanupRef.current = null;
+    drawerFocusCleanupRef.current?.();
+    drawerFocusCleanupRef.current = null;
+  }, []);
   useEffect(() => {
     const onClickCapture = (event: MouseEvent) => {
       lastClickedButtonRef.current =
@@ -258,6 +275,10 @@ export function EngagementDetailSheet({
     return () => document.removeEventListener("click", onClickCapture, true);
   }, []);
   useEffect(() => {
+    inspectFocusCleanupRef.current?.();
+    inspectFocusCleanupRef.current = null;
+    drawerFocusCleanupRef.current?.();
+    drawerFocusCleanupRef.current = null;
     pendingInspectFocusRestoreRef.current = false;
     policyInspectOpenerRef.current = null;
     setInspectedPolicy(null);
@@ -271,16 +292,17 @@ export function EngagementDetailSheet({
     policyInspectOpenerRef.current = null;
     const fallback = saved && saved.isConnected ? saved : headingRef.current;
     if (!fallback || !fallback.isConnected) return;
-    fallback.focus();
-    window.requestAnimationFrame(() => {
-      if (policyPeekActiveRef.current) return;
-      if (fallback.isConnected) fallback.focus();
-    });
+    inspectFocusCleanupRef.current?.();
+    inspectFocusCleanupRef.current = focusAfterClosingModals(() => (
+      policyPeekActiveRef.current || !fallback.isConnected ? null : fallback
+    ));
   }, [headingRef, inspectedPolicy, inspectedPolicyRosterId]);
   useEffect(() => {
     if (exporting) clearToasts();
   }, [exporting]);
   const [issuedCode, setIssuedCode] = useState<{ name: string; memberId: string; code: OneTimeCode }>();
+  const issuedCodeRef = useRef(issuedCode);
+  issuedCodeRef.current = issuedCode;
   const inviteButton = useRef<HTMLButtonElement>(null);
   const handleTeamChanged = useCallback(() => {
     refreshDetail();
@@ -302,6 +324,8 @@ export function EngagementDetailSheet({
     return active instanceof HTMLElement && active !== document.body ? active : null;
   }
   function clearPageDrawers() {
+    drawerFocusCleanupRef.current?.();
+    drawerFocusCleanupRef.current = null;
     pendingInspectFocusRestoreRef.current = false;
     policyInspectOpenerRef.current = null;
     setInspectedPolicy(null);
@@ -656,7 +680,7 @@ export function EngagementDetailSheet({
     if (await team.command(name, body)) {
       setDialog(undefined);
       if (done) toast.done(done);
-      window.requestAnimationFrame(() => headingRef.current?.focus());
+      scheduleDrawerFocus(() => headingRef.current);
     }
   }
   const manualSelections = canReadPinned ? detail.manualEvidenceSelections ?? [] : [];
@@ -910,7 +934,7 @@ export function EngagementDetailSheet({
         onSubmit={() => void confirmWithdrawSelection()}
       />
 
-      {operator && !locked && settingType && (
+      <OverlayPresence value={operator && !locked && settingType}>
         <SetAuditTypeDialog
           access={access}
           engagement={engagement}
@@ -923,9 +947,9 @@ export function EngagementDetailSheet({
           onCancel={() => setSettingType(false)}
           onAuthFailure={onAuthFailure}
         />
-      )}
+      </OverlayPresence>
 
-      {operator && addingEvidence && (
+      <OverlayPresence value={operator && addingEvidence}>
         <AddEvidenceDrawer
           access={access}
           engagement={engagement}
@@ -957,7 +981,7 @@ export function EngagementDetailSheet({
             setAddingEvidence(false);
             refreshDetail();
             toast.done(added ? "Evidence added to the engagement" : "The engagement already held this evidence");
-            window.requestAnimationFrame(() => (addEvidenceButton.current ?? headingRef.current)?.focus());
+            scheduleDrawerFocus(() => (addingEvidenceRef.current ? null : (addEvidenceButton.current ?? headingRef.current)));
           }}
           onPartialCommit={refreshDetail}
           onEngagementMissing={() => {
@@ -966,11 +990,11 @@ export function EngagementDetailSheet({
           }}
           onClose={() => {
             setAddingEvidence(false);
-            window.requestAnimationFrame(() => (addEvidenceButton.current ?? headingRef.current)?.focus());
+            scheduleDrawerFocus(() => (addingEvidenceRef.current ? null : (addEvidenceButton.current ?? headingRef.current)));
           }}
           onAuthFailure={onAuthFailure}
         />
-      )}
+      </OverlayPresence>
 
       {operator && (
         <InviteReviewerDrawer
@@ -981,7 +1005,7 @@ export function EngagementDetailSheet({
           error={team.error}
           onClose={() => {
             setInviting(false);
-            window.requestAnimationFrame(() => inviteButton.current?.focus());
+            scheduleDrawerFocus(() => (invitingRef.current || issuedCodeRef.current ? null : inviteButton.current));
           }}
           onSubmit={(input, name) => {
             void team.invite(input).then((invited) => {
@@ -993,129 +1017,140 @@ export function EngagementDetailSheet({
                 toast.done(invited.reviewer.signedIn
                   ? `${name} is on the audit team.`
                   : `${name} is invited. The invitation completes at their first sign-in.`);
+                scheduleDrawerFocus(() => (invitingRef.current || issuedCodeRef.current ? null : inviteButton.current));
               }
             });
           }}
         />
       )}
 
-      {operator && raisingException && (
-        <ExceptionToNonconformityDrawer
-          access={access}
-          engagementId={engagement.id}
-          engagementTitle={engagement.title}
-          entry={raisingException}
-          selectionLabel={formatSelectionLabel(raisingException.selection, titles)}
-          onCreated={(created) => {
-            setRaisingException(null);
-            void queryClient.invalidateQueries({
-              queryKey: governanceKeys.engagementNonconformities(access, engagement.id),
-              exact: true,
-            });
-            void queryClient.invalidateQueries({ queryKey: governanceKeys.nonconformityLists(access) });
-            void queryClient.invalidateQueries({ queryKey: governanceKeys.selectorNonconformities(access), exact: true });
-            void queryClient.invalidateQueries({ queryKey: myWorkKeys.queue(access), exact: true });
-            void queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true });
-            toast.done("Nonconformity raised", { href: nonconformityHref(created.nonconformity.id) });
-          }}
-          onClose={() => setRaisingException(null)}
-          onAccessChange={onAuthFailure}
-        />
-      )}
+      <OverlayPresence value={operator && raisingException ? raisingException : null}>
+        {(activeException) => (
+          <ExceptionToNonconformityDrawer
+            access={access}
+            engagementId={engagement.id}
+            engagementTitle={engagement.title}
+            entry={activeException}
+            selectionLabel={formatSelectionLabel(activeException.selection, titles)}
+            onCreated={(created) => {
+              setRaisingException(null);
+              void queryClient.invalidateQueries({
+                queryKey: governanceKeys.engagementNonconformities(access, engagement.id),
+                exact: true,
+              });
+              void queryClient.invalidateQueries({ queryKey: governanceKeys.nonconformityLists(access) });
+              void queryClient.invalidateQueries({ queryKey: governanceKeys.selectorNonconformities(access), exact: true });
+              void queryClient.invalidateQueries({ queryKey: myWorkKeys.queue(access), exact: true });
+              void queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true });
+              toast.done("Nonconformity raised", { href: nonconformityHref(created.nonconformity.id) });
+            }}
+            onClose={() => setRaisingException(null)}
+            onAccessChange={onAuthFailure}
+          />
+        )}
+      </OverlayPresence>
 
-      {inspectedPolicy && (
-        <PolicyInspectDrawer
-          access={access}
-          engagementId={engagement.id}
-          target={inspectedPolicy}
-          summary={pinnedPolicies.find((policy) =>
-            policy.policyId === inspectedPolicy.policyId && policy.revision === inspectedPolicy.revision)}
-          isOpen={!policyFeedback}
-          canReview={access.role === "reviewer" && !locked}
-          canRespond={operator && !locked}
-          disposition={dispositionsByTarget.get(policyVersionSelectionKey(inspectedPolicy))}
-          followUps={inspectedPolicyFollowUps}
-          onClose={() => {
-            pendingInspectFocusRestoreRef.current = true;
-            setInspectedPolicy(null);
-          }}
-          onRecordDisposition={(target, label) => setPolicyFeedback({ target, label, mode: "disposition" })}
-          onOpenFollowUpDrawer={(target, label) => setPolicyFeedback({ target, label, mode: "follow_up" })}
-          onViewFollowUpThread={(followUpId) => {
-            clearActiveDrawers();
-            onOpenFollowUp(followUpId);
-          }}
-          onEngagementMissing={() => {
-            setInspectedPolicy(null);
-            refreshDetail();
-          }}
-          onAuthFailure={onAuthFailure}
-        />
-      )}
+      <OverlayPresence value={inspectedPolicy}>
+        {(activePolicy) => (
+          <PolicyInspectDrawer
+            access={access}
+            engagementId={engagement.id}
+            target={activePolicy}
+            summary={pinnedPolicies.find((policy) =>
+              policy.policyId === activePolicy.policyId && policy.revision === activePolicy.revision)}
+            isOpen={!policyFeedback}
+            canReview={access.role === "reviewer" && !locked}
+            canRespond={operator && !locked}
+            disposition={dispositionsByTarget.get(policyVersionSelectionKey(activePolicy))}
+            followUps={inspectedPolicyFollowUps}
+            onClose={() => {
+              pendingInspectFocusRestoreRef.current = true;
+              setInspectedPolicy(null);
+            }}
+            onRecordDisposition={(target, label) => setPolicyFeedback({ target, label, mode: "disposition" })}
+            onOpenFollowUpDrawer={(target, label) => setPolicyFeedback({ target, label, mode: "follow_up" })}
+            onViewFollowUpThread={(followUpId) => {
+              clearActiveDrawers();
+              onOpenFollowUp(followUpId);
+            }}
+            onEngagementMissing={() => {
+              setInspectedPolicy(null);
+              refreshDetail();
+            }}
+            onAuthFailure={onAuthFailure}
+          />
+        )}
+      </OverlayPresence>
 
-      {inspectedPolicyRosterId && (
-        <PolicyRosterInspectDrawer
-          access={access}
-          engagementId={engagement.id}
-          rosterId={inspectedPolicyRosterId}
-          summary={pinnedPolicyRosters.find((roster) => roster.id === inspectedPolicyRosterId)}
-          isOpen={!policyFeedback}
-          canReview={access.role === "reviewer" && !locked}
-          canRespond={operator && !locked}
-          disposition={dispositionsByTarget.get(policyRosterTargetKey(inspectedPolicyRosterId))}
-          followUps={inspectedRosterFollowUps}
-          onClose={() => {
-            pendingInspectFocusRestoreRef.current = true;
-            setInspectedPolicyRosterId(null);
-          }}
-          onRecordDisposition={(target, label) => setPolicyFeedback({ target, label, mode: "disposition" })}
-          onOpenFollowUpDrawer={(target, label) => setPolicyFeedback({ target, label, mode: "follow_up" })}
-          onViewFollowUpThread={(followUpId) => {
-            clearActiveDrawers();
-            onOpenFollowUp(followUpId);
-          }}
-          onEngagementMissing={() => {
-            setInspectedPolicyRosterId(null);
-            refreshDetail();
-          }}
-          onAuthFailure={onAuthFailure}
-        />
-      )}
+      <OverlayPresence value={inspectedPolicyRosterId}>
+        {(activeRosterId) => (
+          <PolicyRosterInspectDrawer
+            access={access}
+            engagementId={engagement.id}
+            rosterId={activeRosterId}
+            summary={pinnedPolicyRosters.find((roster) => roster.id === activeRosterId)}
+            isOpen={!policyFeedback}
+            canReview={access.role === "reviewer" && !locked}
+            canRespond={operator && !locked}
+            disposition={dispositionsByTarget.get(policyRosterTargetKey(activeRosterId))}
+            followUps={inspectedRosterFollowUps}
+            onClose={() => {
+              pendingInspectFocusRestoreRef.current = true;
+              setInspectedPolicyRosterId(null);
+            }}
+            onRecordDisposition={(target, label) => setPolicyFeedback({ target, label, mode: "disposition" })}
+            onOpenFollowUpDrawer={(target, label) => setPolicyFeedback({ target, label, mode: "follow_up" })}
+            onViewFollowUpThread={(followUpId) => {
+              clearActiveDrawers();
+              onOpenFollowUp(followUpId);
+            }}
+            onEngagementMissing={() => {
+              setInspectedPolicyRosterId(null);
+              refreshDetail();
+            }}
+            onAuthFailure={onAuthFailure}
+          />
+        )}
+      </OverlayPresence>
 
-      {policyFeedback && access.role === "reviewer" && !locked && (
-        <ReviewerFeedbackDrawers
-          access={access}
-          engagementId={engagement.id}
-          selection={policyFeedback.target}
-          selectionLabel={policyFeedback.label}
-          activeDrawer={policyFeedback.mode}
-          onClose={() => setPolicyFeedback(null)}
-          onCommitted={() => {
-            refreshLedger();
-            refreshDetail();
-          }}
-          onEngagementMissing={() => {
-            setPolicyFeedback(null);
-            refreshDetail();
-          }}
-          onAuthFailure={onAuthFailure}
-        />
-      )}
+      <OverlayPresence value={policyFeedback && access.role === "reviewer" && !locked ? policyFeedback : null}>
+        {(activeFeedback) => (
+          <ReviewerFeedbackDrawers
+            access={access}
+            engagementId={engagement.id}
+            selection={activeFeedback.target}
+            selectionLabel={activeFeedback.label}
+            activeDrawer={activeFeedback.mode}
+            onClose={() => setPolicyFeedback(null)}
+            onCommitted={() => {
+              refreshLedger();
+              refreshDetail();
+            }}
+            onEngagementMissing={() => {
+              setPolicyFeedback(null);
+              refreshDetail();
+            }}
+            onAuthFailure={onAuthFailure}
+          />
+        )}
+      </OverlayPresence>
 
-      {issuedCode && (
-        <OneTimeCodeDialog
-          member={{
-            memberId: issuedCode.memberId, displayName: issuedCode.name, contactEmail: null, role: "reviewer",
-            deactivatedAt: null, identityLinked: false, codeExpiresAt: issuedCode.code.expiresAt, lastSignedInAt: null,
-            exampleRoster: false,
-          }}
-          code={issuedCode.code}
-          onClose={() => {
-            setIssuedCode(undefined);
-            window.requestAnimationFrame(() => inviteButton.current?.focus());
-          }}
-        />
-      )}
+      <OverlayPresence value={issuedCode ?? null}>
+        {(activeCode) => (
+          <OneTimeCodeDialog
+            member={{
+              memberId: activeCode.memberId, displayName: activeCode.name, contactEmail: null, role: "reviewer",
+              deactivatedAt: null, identityLinked: false, codeExpiresAt: activeCode.code.expiresAt, lastSignedInAt: null,
+              exampleRoster: false,
+            }}
+            code={activeCode.code}
+            onClose={() => {
+              setIssuedCode(undefined);
+              scheduleDrawerFocus(() => (issuedCodeRef.current || invitingRef.current ? null : inviteButton.current));
+            }}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 
