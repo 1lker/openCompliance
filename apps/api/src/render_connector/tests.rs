@@ -131,6 +131,10 @@ fn seed_roster() -> Roster {
                 manager_id: None,
                 department: Some("Engineering".to_owned()),
                 title: Some("CTO".to_owned()),
+                sources: Vec::new(),
+                country: None,
+                candidate_id: None,
+                screening: None,
             },
             Person {
                 id: "wkr-ben".to_owned(),
@@ -142,6 +146,10 @@ fn seed_roster() -> Roster {
                 manager_id: Some("wkr-ana".to_owned()),
                 department: Some("Engineering".to_owned()),
                 title: Some("Engineer".to_owned()),
+                sources: Vec::new(),
+                country: None,
+                candidate_id: None,
+                screening: None,
             },
             Person {
                 id: "wkr-cleo".to_owned(),
@@ -153,8 +161,14 @@ fn seed_roster() -> Roster {
                 manager_id: Some("wkr-ana".to_owned()),
                 department: Some("Engineering".to_owned()),
                 title: Some("Engineer".to_owned()),
+                sources: Vec::new(),
+                country: None,
+                candidate_id: None,
+                screening: None,
             },
         ],
+        sources: Vec::new(),
+        conflicts: Vec::new(),
     }
 }
 

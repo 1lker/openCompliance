@@ -2,8 +2,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { InlineFact, InlineFacts, TightStack } from "../ui/layout";
-import { LifecycleText } from "../ui/status/LifecycleText";
-import { riskAcceptanceStateLabels } from "./acceptance";
+import { lifecycleEntry, LifecycleText } from "../ui/status/LifecycleText";
 import { riskLevels, treatmentStrategies, type Risk } from "./transport";
 
 /** Concise likelihood and impact pair for a table cell whose header names both. */
@@ -41,7 +40,7 @@ export function riskTreatmentLabel(risk: Pick<Risk, "treatment">): string | null
 /** Concise summary of acceptance state for peek navigation rows. */
 export function riskAcceptanceSummary(risk: Risk): string | undefined {
   if (risk.treatment?.strategy !== "accept") return undefined;
-  if (risk.acceptance) return riskAcceptanceStateLabels[risk.acceptance.state];
+  if (risk.acceptance) return lifecycleEntry("risk_acceptance", risk.acceptance.state).label;
   if (risk.ownerAcceptance) return "Accepted by owner";
   return "Needs acceptance";
 }

@@ -230,6 +230,7 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
             Provider::Jira,
             Provider::Linear,
             Provider::Snyk,
+            Provider::PeopleJoins,
         ]
     );
     let google_only = assembled(

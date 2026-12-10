@@ -104,6 +104,9 @@ async fn class_stats(
                  + (SELECT count(*) FROM gitlab_project_identities WHERE workspace_id = $1)
                  + (SELECT count(*) FROM gitlab_observed_mrs WHERE workspace_id = $1)
                  + (SELECT count(*) FROM gitlab_retrospective_approvals WHERE workspace_id = $1)
+                 + (SELECT count(*) FROM training_completion_snapshots WHERE workspace_id = $1)
+                 + (SELECT count(*) FROM people_joins_screening_imports WHERE workspace_id = $1)
+                 + (SELECT count(*) FROM people_joins_training_imports WHERE workspace_id = $1)
              )::bigint AS record_count,
              (SELECT min(due_at) FROM (
                  SELECT retention_due_at AS due_at FROM workspace_member_profiles
@@ -132,6 +135,15 @@ async fn class_stats(
                  WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
                  UNION ALL
                  SELECT retention_due_at AS due_at FROM gitlab_retrospective_approvals
+                 WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
+                 UNION ALL
+                 SELECT retention_due_at AS due_at FROM training_completion_snapshots
+                 WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
+                 UNION ALL
+                 SELECT retention_due_at AS due_at FROM people_joins_screening_imports
+                 WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
+                 UNION ALL
+                 SELECT retention_due_at AS due_at FROM people_joins_training_imports
                  WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
              ) combined) AS next_due_at"
         }
@@ -223,6 +235,15 @@ async fn max_class_anchor(
                  WHERE workspace_id = $1
                  UNION ALL
                  SELECT max(approved_at) AS anchor FROM gitlab_retrospective_approvals
+                 WHERE workspace_id = $1
+                 UNION ALL
+                 SELECT max(as_of) AS anchor FROM training_completion_snapshots
+                 WHERE workspace_id = $1
+                 UNION ALL
+                 SELECT max(imported_at) AS anchor FROM people_joins_screening_imports
+                 WHERE workspace_id = $1
+                 UNION ALL
+                 SELECT max(imported_at) AS anchor FROM people_joins_training_imports
                  WHERE workspace_id = $1
              ) anchors"
         }
@@ -540,6 +561,72 @@ async fn bulk_update_retention_due_at(
             .await?
             .rows_affected();
 
+            let training_snapshots = sqlx::query(
+                "WITH locked AS MATERIALIZED (
+                     SELECT provider
+                     FROM training_completion_snapshots
+                     WHERE workspace_id = $1
+                     ORDER BY provider COLLATE \"C\" ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE training_completion_snapshots t
+                 SET retention_due_at = CASE
+                     WHEN $2::integer IS NULL THEN NULL
+                     ELSE t.as_of + make_interval(days => $2)
+                 END
+                 FROM locked
+                 WHERE t.workspace_id = $1 AND t.provider = locked.provider",
+            )
+            .bind(workspace_id)
+            .bind(retention_days)
+            .execute(&mut *connection)
+            .await?
+            .rows_affected();
+
+            let pj_screening = sqlx::query(
+                "WITH locked AS MATERIALIZED (
+                     SELECT id
+                     FROM people_joins_screening_imports
+                     WHERE workspace_id = $1
+                     ORDER BY id ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE people_joins_screening_imports t
+                 SET retention_due_at = CASE
+                     WHEN $2::integer IS NULL THEN NULL
+                     ELSE t.imported_at + make_interval(days => $2)
+                 END
+                 FROM locked
+                 WHERE t.workspace_id = $1 AND t.id = locked.id",
+            )
+            .bind(workspace_id)
+            .bind(retention_days)
+            .execute(&mut *connection)
+            .await?
+            .rows_affected();
+
+            let pj_training = sqlx::query(
+                "WITH locked AS MATERIALIZED (
+                     SELECT id
+                     FROM people_joins_training_imports
+                     WHERE workspace_id = $1
+                     ORDER BY id ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE people_joins_training_imports t
+                 SET retention_due_at = CASE
+                     WHEN $2::integer IS NULL THEN NULL
+                     ELSE t.imported_at + make_interval(days => $2)
+                 END
+                 FROM locked
+                 WHERE t.workspace_id = $1 AND t.id = locked.id",
+            )
+            .bind(workspace_id)
+            .bind(retention_days)
+            .execute(&mut *connection)
+            .await?
+            .rows_affected();
+
             Ok((profiles
                 + google
                 + hr
@@ -548,7 +635,10 @@ async fn bulk_update_retention_due_at(
                 + bb_identities
                 + gl_identities
                 + gl_mrs
-                + gl_approvals) as i64)
+                + gl_approvals
+                + training_snapshots
+                + pj_screening
+                + pj_training) as i64)
         }
         EvidenceRetentionClass::ActivityLog => {
             let result = sqlx::query(

@@ -9,7 +9,7 @@
 use axum::{
     Json,
     extract::{Path, Query, State, rejection::QueryRejection},
-    http::{HeaderMap, HeaderValue, header},
+    http::HeaderMap,
 };
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
@@ -676,13 +676,9 @@ pub async fn export_engagement_policy_roster(
         ),
     };
     let filename = format!("{}.{ext}", roster_export_filename_stem(&snapshot));
-    let disposition = HeaderValue::from_str(&format!("attachment; filename=\"{filename}\""))
-        .map_err(|_| invalid())?;
-    Ok((
-        [
-            (header::CONTENT_TYPE, HeaderValue::from_static(content_type)),
-            (header::CONTENT_DISPOSITION, disposition),
-        ],
+    Ok(open_compliance_core::attachment::response(
+        content_type,
+        &filename,
         bytes,
     ))
 }

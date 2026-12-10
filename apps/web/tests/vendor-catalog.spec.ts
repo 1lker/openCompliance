@@ -1526,7 +1526,9 @@ test("catalogMark maps every connector-backed shipped vendor and every vendor ma
   const openapi = JSON.parse(readFileSync(join(webRoot, "openapi.json"), "utf8")) as {
     components: { schemas: { ConnectorProvider: { enum: string[] } } };
   };
-  const thirdPartyProviders = openapi.components.schemas.ConnectorProvider.enum.filter((provider) => provider !== "email_domain");
+  const thirdPartyProviders = openapi.components.schemas.ConnectorProvider.enum.filter(
+    (provider) => provider !== "email_domain" && provider !== "people_joins",
+  );
   const expectedConnectorCatalogIds: Record<string, string> = {
     github: "github",
     slack: "slack",

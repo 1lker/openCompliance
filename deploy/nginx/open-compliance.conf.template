@@ -1,13 +1,20 @@
 worker_processes auto;
 error_log /dev/stderr warn;
-pid /var/run/nginx.pid;
+pid /tmp/nginx.pid;
 
 events {
     worker_connections 1024;
 }
 
 http {
+    server_tokens off;
     access_log off;
+
+    client_body_temp_path /tmp/client_temp;
+    proxy_temp_path /tmp/proxy_temp;
+    fastcgi_temp_path /tmp/fastcgi_temp;
+    uwsgi_temp_path /tmp/uwsgi_temp;
+    scgi_temp_path /tmp/scgi_temp;
 
     map $http_host $request_authority {
         ~^(?<request_hostname>[^:]+):443$ $request_hostname;
@@ -31,20 +38,23 @@ http {
     }
 
     server {
-        listen 443 ssl default_server;
+        listen 8443 ssl default_server;
         server_name _;
         ssl_certificate /run/secrets/open_compliance_tls_certificate;
         ssl_certificate_key /run/secrets/open_compliance_tls_key;
         ssl_protocols TLSv1.2 TLSv1.3;
+        # AEAD-only TLS 1.2 suites (Mozilla Intermediate / RFC 9325); TLS 1.3 suites are always AEAD.
+        ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+        ssl_prefer_server_ciphers off;
+        ssl_session_tickets off;
 
         if ($open_compliance_authority = "") {
             return 421;
         }
 
+        # Only HSTS belongs at the TLS edge; Content-Security-Policy, X-Content-Type-Options,
+        # X-Frame-Options, Referrer-Policy, and Permissions-Policy are emitted by the API.
         add_header Strict-Transport-Security $hsts_policy always;
-        add_header X-Content-Type-Options "nosniff" always;
-        add_header Content-Security-Policy "frame-ancestors 'none'" always;
-        add_header Referrer-Policy "no-referrer" always;
 
         # The evidence store's object limit, the largest OPEN_COMPLIANCE_DOCUMENT_MAX_BYTES allows,
         # so the app's configured upload limit is the one that applies.
@@ -65,7 +75,7 @@ http {
             proxy_pass http://open_compliance_app;
         }
 
-        location ~ ^/api/(oidc|connectors/google-workspace)/callback$ {
+        location ~ ^/api/(oidc|connectors/[a-z0-9-]+)/callback$ {
             # Upstream errors can include the callback's authorization code and state.
             error_log /dev/null;
             proxy_pass http://open_compliance_app;

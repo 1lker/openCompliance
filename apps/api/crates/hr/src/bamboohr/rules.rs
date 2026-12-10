@@ -291,6 +291,8 @@ pub fn roster(inputs: &Inputs) -> Roster {
             as_of: inputs.observed_at,
             complete: false,
             people: Vec::new(),
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         };
     }
     let deduplicated = latest_by_id(&inputs.employees, |employee| &employee.id);
@@ -299,6 +301,8 @@ pub fn roster(inputs: &Inputs) -> Roster {
             as_of: inputs.observed_at,
             complete: false,
             people: Vec::new(),
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         };
     }
     let mut people: Vec<Person> = deduplicated
@@ -317,6 +321,10 @@ pub fn roster(inputs: &Inputs) -> Roster {
                 manager_id: trimmed(&employee.manager_id),
                 department: trimmed(&employee.department),
                 title: trimmed(&employee.job_title),
+                sources: Vec::new(),
+                country: None,
+                candidate_id: None,
+                screening: None,
             }
         })
         .collect();
@@ -325,6 +333,8 @@ pub fn roster(inputs: &Inputs) -> Roster {
         as_of: inputs.observed_at,
         complete: true,
         people,
+        sources: Vec::new(),
+        conflicts: Vec::new(),
     }
 }
 

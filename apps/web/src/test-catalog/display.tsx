@@ -119,10 +119,13 @@ export function requirementsByFramework(requirements: TestRequirement[]) {
 /** Disabled and never run are not outcomes: neither is shown as a pass. */
 export function EntryState({ entry, settingsHref }: { entry: TestCatalogEntry; settingsHref?: string }) {
   if (entry.state === "disabled") {
+    const provider = providerDisplay[entry.provider];
     return (
       <TightStack>
         <LifecycleText kind="test" state="disabled" />
-        <Text color="secondary">{providerDisplay[entry.provider].label} is not connected</Text>
+        <Text color="secondary">
+          {provider.setup.href !== null ? `${provider.label} is not connected` : "Needs HR roster and imports"}
+        </Text>
       </TightStack>
     );
   }
