@@ -470,6 +470,9 @@ export default function MyWork({
   const open = useCallback((item: WorkItem, mode: OpenMode = "peek") => {
     toast.clearFailures();
     if (mode === "action" || opensTaskInPlace(item, access)) {
+      if (peekKey !== null) {
+        onNavigateSearch(workPeekSearch(search, null), { unwindPeek: true, settled: true });
+      }
       setActionItem(item);
       return;
     }

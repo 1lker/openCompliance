@@ -6,7 +6,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
 import Iso27001IsmsWorkspace from "../iso27001-isms/Iso27001IsmsWorkspace";
 import { iso27001IsmsKeys, iso27001ReadinessQuery } from "../iso27001-isms/queries";
@@ -19,7 +19,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { starterKeys } from "../starter-controls/queries";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, Page } from "../ui/layout";
+import { ContentStack, Facts, NavigationRoot, Page } from "../ui/layout";
 import { InnerNavLayout } from "../ui/layout/InnerNavLayout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -213,6 +213,48 @@ export default function FrameworkPageShell({
       onNavigateSearch(`?${nextParams}`, options);
     },
     [onNavigateSearch],
+  );
+
+  const handleIsoRequirementBreadcrumbClick = useCallback(
+    (event: MouseEvent) => {
+      if (
+        event.defaultPrevented
+        || event.button !== 0
+        || event.metaKey
+        || event.ctrlKey
+        || event.shiftKey
+        || event.altKey
+      ) {
+        return;
+      }
+      if (!(event.target instanceof Element)) return;
+      const link = event.target.closest<HTMLAnchorElement>('nav[aria-label="Requirement navigation"] a[href]');
+      if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
+      const destination = new URL(link.href, window.location.origin);
+      if (
+        destination.origin !== window.location.origin
+        || destination.pathname.replace(/\/+$/, "") !== workspaceHref("frameworks")
+        || destination.hash
+      ) {
+        return;
+      }
+      if (
+        destination.searchParams.get("pack") !== targetKey
+        || destination.searchParams.has("section")
+        || destination.searchParams.has("requirement")
+      ) {
+        return;
+      }
+      event.preventDefault();
+      const nextParams = new URLSearchParams({ view: "frameworks" });
+      for (const [key, value] of destination.searchParams) {
+        if (key === "view") continue;
+        nextParams.append(key, value);
+      }
+      nextParams.set("section", "requirements");
+      onNavigateSearch(`?${nextParams}`, { settled: true });
+    },
+    [onNavigateSearch, targetKey],
   );
 
   const engagementId = isoRoute.engagementId;
@@ -448,6 +490,8 @@ export default function FrameworkPageShell({
           onSelect={selectIsoSection}
         >
           <PageHostProvider
+            title={activeIsoSection === "requirements" ? packSummary.name : undefined}
+            mark={activeIsoSection === "requirements" ? { kind: "framework", id: packSummary.framework } : undefined}
             areaBreadcrumbs={[
               { label: "Program" },
               { label: "Frameworks", href: workspaceHref("frameworks") },
@@ -456,18 +500,20 @@ export default function FrameworkPageShell({
             breadcrumbSuffix={activeIsoSectionLabel}
           >
             {activeIsoSection === "requirements" ? (
-              <GapView
-                access={access}
-                pack={pack}
-                search={search}
-                requirement={params.get("requirement")}
-                missing={parseMissingPart(params.get("missing"))}
-                period={params.get("period")}
-                onNavigateSearch={handleIsoGapNavigateSearch}
-                onAccessChange={onAccessChange}
-                onAddStarter={onAddStarter}
-                additions={additions}
-              />
+              <NavigationRoot onClick={handleIsoRequirementBreadcrumbClick}>
+                <GapView
+                  access={access}
+                  pack={pack}
+                  search={search}
+                  requirement={params.get("requirement")}
+                  missing={parseMissingPart(params.get("missing"))}
+                  period={params.get("period")}
+                  onNavigateSearch={handleIsoGapNavigateSearch}
+                  onAccessChange={onAccessChange}
+                  onAddStarter={onAddStarter}
+                  additions={additions}
+                />
+              </NavigationRoot>
             ) : (
               <Iso27001IsmsWorkspace
                 access={access}
@@ -502,6 +548,8 @@ export default function FrameworkPageShell({
   return (
     <ShellActionsContext.Provider value={childShellActions}>
       <PageHostProvider
+        title={viewingStatement ? undefined : packSummary.name}
+        mark={viewingStatement ? undefined : { kind: "framework", id: packSummary.framework }}
         areaBreadcrumbs={[
           { label: "Program" },
           { label: "Frameworks", href: workspaceHref("frameworks") },

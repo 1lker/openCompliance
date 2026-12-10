@@ -135,8 +135,8 @@ export function InnerNavLayout({
     return result;
   }, [nonEmptyGroups]);
 
-  if (isCompact) {
-    const picker = itemCount > 0 ? (
+  const picker =
+    isCompact && itemCount > 0 ? (
       <div className="oc-inner-nav-picker">
         <Selector
           label={label}
@@ -151,9 +151,6 @@ export function InnerNavLayout({
       </div>
     ) : undefined;
 
-    return <PageHostProvider sectionPicker={picker}>{children}</PageHostProvider>;
-  }
-
   const headingTitle = (
     <Text type="large" weight="semibold" display="block">
       {heading}
@@ -165,63 +162,67 @@ export function InnerNavLayout({
     </div>
   );
 
+  const panel = isCompact ? undefined : (
+    <LayoutPanel
+      ref={panelRef}
+      hasDivider
+      isScrollable
+      role="navigation"
+      label={label}
+      width={240}
+      padding={0}
+    >
+      <VStack gap={4} className="oc-inner-nav-body">
+        {headingNode}
+        {nonEmptyGroups.map((group, index) => {
+          const groupTitleId = group.title ? `${groupIdPrefix}-${group.id}` : undefined;
+          return (
+            <Fragment key={group.id}>
+              {index > 0 && <Divider />}
+              <VStack gap={1}>
+                {group.title && (
+                  <div className="oc-inner-nav-group-title">
+                    <Text id={groupTitleId} type="supporting" color="secondary" weight="medium">
+                      {group.title}
+                    </Text>
+                  </div>
+                )}
+                <List
+                  density={resolvedDensity}
+                  aria-labelledby={groupTitleId}
+                  aria-label={!groupTitleId && nonEmptyGroups.length === 1 ? label : undefined}
+                >
+                  {group.items.map((item) => {
+                    const isSelected = item.id === activeId;
+                    return (
+                      <ListItem
+                        key={item.id}
+                        label={item.label}
+                        href={item.href}
+                        startContent={item.startContent}
+                        endContent={item.endContent}
+                        isSelected={isSelected}
+                        aria-current={isSelected ? "page" : undefined}
+                        onClick={item.href ? undefined : (item.onClick ?? (() => onSelect(item.id)))}
+                      />
+                    );
+                  })}
+                </List>
+              </VStack>
+            </Fragment>
+          );
+        })}
+      </VStack>
+    </LayoutPanel>
+  );
+
   return (
-    <Layout
-      height="fill"
-      start={
-        <LayoutPanel
-          ref={panelRef}
-          hasDivider
-          isScrollable
-          role="navigation"
-          label={label}
-          width={240}
-          padding={0}
-        >
-          <VStack gap={4} className="oc-inner-nav-body">
-            {headingNode}
-            {nonEmptyGroups.map((group, index) => {
-              const groupTitleId = group.title ? `${groupIdPrefix}-${group.id}` : undefined;
-              return (
-                <Fragment key={group.id}>
-                  {index > 0 && <Divider />}
-                  <VStack gap={1}>
-                    {group.title && (
-                      <div className="oc-inner-nav-group-title">
-                        <Text id={groupTitleId} type="supporting" color="secondary" weight="medium">
-                          {group.title}
-                        </Text>
-                      </div>
-                    )}
-                    <List
-                      density={resolvedDensity}
-                      aria-labelledby={groupTitleId}
-                      aria-label={!groupTitleId && nonEmptyGroups.length === 1 ? label : undefined}
-                    >
-                      {group.items.map((item) => {
-                        const isSelected = item.id === activeId;
-                        return (
-                          <ListItem
-                            key={item.id}
-                            label={item.label}
-                            href={item.href}
-                            startContent={item.startContent}
-                            endContent={item.endContent}
-                            isSelected={isSelected}
-                            aria-current={isSelected ? "page" : undefined}
-                            onClick={item.href ? undefined : (item.onClick ?? (() => onSelect(item.id)))}
-                          />
-                        );
-                      })}
-                    </List>
-                  </VStack>
-                </Fragment>
-              );
-            })}
-          </VStack>
-        </LayoutPanel>
-      }
-      content={children}
-    />
+    <PageHostProvider sectionPicker={picker}>
+      <Layout
+        height={isNarrow ? "auto" : "fill"}
+        start={panel}
+        content={children}
+      />
+    </PageHostProvider>
   );
 }
