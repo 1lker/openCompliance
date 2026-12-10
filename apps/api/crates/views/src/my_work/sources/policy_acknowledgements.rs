@@ -22,7 +22,7 @@ pub(super) const SOURCE: Source = Source {
 
 fn query(grant_filter: &str) -> String {
     format!(
-        "SELECT assignment.id AS id,NULL::text AS parent_id,assignment.revision AS revision,
+        "SELECT assignment.id AS id,assignment.policy_id AS parent_id,assignment.revision AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,
                 assignment.title AS title,NULL::text AS detail,assignment.due_on AS due_on,
                 NULL::date AS waiting_since,

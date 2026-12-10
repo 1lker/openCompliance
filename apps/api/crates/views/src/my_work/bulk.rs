@@ -3,7 +3,7 @@
 //! locks target rows in canonical table and ascending ID order, and appends each kind's own
 //! revision, history, and activity records inside one database transaction.
 
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, num::NonZeroU64};
 
 use axum::{
     Json,
@@ -24,9 +24,11 @@ use crate::{
     control_register::{
         CONTROL_OWNERS, PAGE_SIZE, TODAY_UTC, current_control_definitions,
         evidence_requests::{REQUEST_AWAITING_SUBMISSION, roles::ASSIGNEES},
-        reviews::review_due_on,
+        reviews::{review_due_date_movable, review_due_on},
+        revisions::{move_next_review_revision, reassign_owner_revision},
     },
     errors::{self, conflict, forbidden, invalid, invalid_code, not_found, unprocessable},
+    github_inventory,
     limits::TEXT_MAX,
     remediation_tasks::{REMEDIATION_OWNERS, store::update_nonconformity_task},
     route_guard::{Admits, Internal},
@@ -358,6 +360,7 @@ async fn lock_targets(
     connection: &mut PgConnection,
     member: &Member,
     items: &[ParsedItem],
+    github_installation: Option<NonZeroU64>,
 ) -> Result<(), AppError> {
     let mut controls = BTreeSet::new();
     let mut nonconformities = BTreeSet::new();
@@ -411,29 +414,44 @@ async fn lock_targets(
         .map_err(errors::database_unavailable)?
         .ok_or_else(not_found)?;
     }
-    for task_id in remediations {
-        // Match remediation store lock order: vendor_findings before remediation_tasks.
-        sqlx::query_scalar::<_, i64>(
-            "SELECT id FROM vendor_findings
-             WHERE workspace_id = $1 AND remediation_task_id = $2
-             ORDER BY id FOR UPDATE",
-        )
-        .bind(&member.workspace_id)
-        .bind(task_id)
-        .fetch_all(&mut *connection)
-        .await
-        .map_err(errors::database_unavailable)?;
-        sqlx::query_scalar::<_, bool>(
-            "SELECT true FROM remediation_tasks
-             WHERE workspace_id = $1 AND id = $2 AND source_kind <> 'nonconformity'
-             FOR UPDATE",
-        )
-        .bind(&member.workspace_id)
-        .bind(task_id)
-        .fetch_optional(&mut *connection)
-        .await
-        .map_err(errors::database_unavailable)?
-        .ok_or_else(not_found)?;
+    if !remediations.is_empty() {
+        let organization_rules = github_inventory::organization_rule_ids();
+        let installation = github_installation.map(|id| id.to_string());
+        let current_org = github_inventory::current_organization_check(
+            "task.workspace_id",
+            "task.failure_check_id",
+            "$3",
+            "$4",
+        );
+        let lock_task_sql = format!(
+            "SELECT true FROM remediation_tasks task
+             WHERE task.workspace_id = $1 AND task.id = $2
+               AND task.source_kind <> 'nonconformity'
+               AND {current_org}
+             FOR UPDATE"
+        );
+        for task_id in remediations {
+            // Match remediation store lock order: vendor_findings before remediation_tasks.
+            sqlx::query_scalar::<_, i64>(
+                "SELECT id FROM vendor_findings
+                 WHERE workspace_id = $1 AND remediation_task_id = $2
+                 ORDER BY id FOR UPDATE",
+            )
+            .bind(&member.workspace_id)
+            .bind(task_id)
+            .fetch_all(&mut *connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+            sqlx::query_scalar::<_, bool>(&lock_task_sql)
+                .bind(&member.workspace_id)
+                .bind(task_id)
+                .bind(&organization_rules)
+                .bind(installation.as_deref())
+                .fetch_optional(&mut *connection)
+                .await
+                .map_err(errors::database_unavailable)?
+                .ok_or_else(not_found)?;
+        }
     }
     for risk_id in risks {
         sqlx::query_scalar::<_, bool>(
@@ -510,53 +528,15 @@ async fn assign_control_owner(
     owner_member_id: &str,
     per_item_request_id: &str,
 ) -> Result<Option<BulkSkipReason>, AppError> {
-    let (current_rev, current_owner) = sqlx::query_as::<_, (i32, Option<String>)>(&format!(
-        "SELECT current.revision, current.definition->>'ownerMemberId'
-         FROM ({definitions}) current
-         WHERE current.id = $2",
-        definitions = current_control_definitions(),
-    ))
-    .bind(&member.workspace_id)
-    .bind(control_id)
-    .fetch_optional(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)?;
-    if current_owner.as_deref() == Some(owner_member_id) {
-        return Ok(Some(BulkSkipReason::Unchanged));
-    }
-    let next_rev = current_rev
-        .checked_add(1)
-        .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
-    sqlx::query(&format!(
-        "INSERT INTO program_control_revisions
-             (workspace_id, control_id, revision, definition, revised_by_member_id, request_id)
-         SELECT $1, current.id, $3,
-                jsonb_set(current.definition, '{{ownerMemberId}}', to_jsonb($4::text), true),
-                $5, $6
-         FROM ({definitions}) current
-         WHERE current.id = $2",
-        definitions = current_control_definitions(),
-    ))
-    .bind(&member.workspace_id)
-    .bind(control_id)
-    .bind(next_rev)
-    .bind(owner_member_id)
-    .bind(&member.member_id)
-    .bind(per_item_request_id)
-    .execute(&mut *connection)
-    .await
-    .map_err(errors::database_input)?;
-    record_control_event(
+    let reassigned = reassign_owner_revision(
         connection,
         member,
-        "control_revised",
         control_id,
-        next_rev,
-        None,
+        owner_member_id,
+        per_item_request_id,
     )
     .await?;
-    Ok(None)
+    Ok(reassigned.is_none().then_some(BulkSkipReason::Unchanged))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -636,18 +616,30 @@ async fn assign_remediation_owner(
     member: &Member,
     task_id: i64,
     owner_member_id: &str,
+    github_installation: Option<NonZeroU64>,
 ) -> Result<Option<BulkSkipReason>, AppError> {
-    let (current_owner, is_open) = sqlx::query_as::<_, (Option<String>, bool)>(
+    let organization_rules = github_inventory::organization_rule_ids();
+    let current_org = github_inventory::current_organization_check(
+        "task.workspace_id",
+        "task.failure_check_id",
+        "$3",
+        "$4",
+    );
+    let (current_owner, is_open) = sqlx::query_as::<_, (Option<String>, bool)>(&format!(
         "SELECT task.owner_member_id,
                 (task.verified_at IS NULL
                  AND task.fixed_at IS NULL
                  AND (task.source_kind <> 'connector_check'
                       OR connector_check_fixed_by($1, task.failure_check_id) IS NULL)) AS is_open
          FROM remediation_tasks task
-         WHERE task.workspace_id = $1 AND task.id = $2 AND task.source_kind <> 'nonconformity'",
-    )
+         WHERE task.workspace_id = $1 AND task.id = $2
+           AND task.source_kind <> 'nonconformity'
+           AND {current_org}"
+    ))
     .bind(&member.workspace_id)
     .bind(task_id)
+    .bind(&organization_rules)
+    .bind(github_installation.map(|id| id.to_string()))
     .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?
@@ -1064,30 +1056,21 @@ async fn move_control_review_due_date(
     due_on: NaiveDate,
     per_item_request_id: &str,
 ) -> Result<Option<BulkSkipReason>, AppError> {
-    let (current_rev, current_due_on, movable) =
-        sqlx::query_as::<_, (i32, Option<NaiveDate>, bool)>(&format!(
-            "SELECT current.revision,
-                    {due_expr} AS due_on,
-                    (EXISTS (
-                        SELECT 1 FROM program_controls pc
-                        WHERE (pc.workspace_id, pc.id) = ($1, current.id)
-                          AND pc.review_interval_months IS NULL
-                     ) AND NOT EXISTS (
-                        SELECT 1 FROM program_control_reviews r
-                        WHERE (r.workspace_id, r.control_id) = ($1, current.id)
-                          AND r.sets_next_review
-                     )) AS movable
-             FROM ({definitions}) current
-             WHERE current.id = $2",
-            due_expr = review_due_on("$1", "current.id", "current.definition"),
-            definitions = current_control_definitions(),
-        ))
-        .bind(&member.workspace_id)
-        .bind(control_id)
-        .fetch_optional(&mut *connection)
-        .await
-        .map_err(errors::database_unavailable)?
-        .ok_or_else(not_found)?;
+    let (current_due_on, movable) = sqlx::query_as::<_, (Option<NaiveDate>, bool)>(&format!(
+        "SELECT {due_expr} AS due_on,
+                {movable_expr} AS movable
+         FROM ({definitions}) current
+         WHERE current.id = $2",
+        due_expr = review_due_on("$1", "current.id", "current.definition"),
+        movable_expr = review_due_date_movable("$1", "current.id", "current.definition"),
+        definitions = current_control_definitions(),
+    ))
+    .bind(&member.workspace_id)
+    .bind(control_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
     let Some(current_due_on) = current_due_on else {
         return Ok(Some(BulkSkipReason::NotOpen));
     };
@@ -1097,38 +1080,7 @@ async fn move_control_review_due_date(
     if current_due_on == due_on {
         return Ok(Some(BulkSkipReason::Unchanged));
     }
-    let next_rev = current_rev
-        .checked_add(1)
-        .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
-    let due_text = due_on.to_string();
-    sqlx::query(&format!(
-        "INSERT INTO program_control_revisions
-             (workspace_id, control_id, revision, definition, revised_by_member_id, request_id)
-         SELECT $1, current.id, $3,
-                jsonb_set(current.definition, '{{nextReviewOn}}', to_jsonb($4::text), true),
-                $5, $6
-         FROM ({definitions}) current
-         WHERE current.id = $2",
-        definitions = current_control_definitions(),
-    ))
-    .bind(&member.workspace_id)
-    .bind(control_id)
-    .bind(next_rev)
-    .bind(&due_text)
-    .bind(&member.member_id)
-    .bind(per_item_request_id)
-    .execute(&mut *connection)
-    .await
-    .map_err(errors::database_input)?;
-    record_control_event(
-        connection,
-        member,
-        "control_revised",
-        control_id,
-        next_rev,
-        None,
-    )
-    .await?;
+    move_next_review_revision(connection, member, control_id, due_on, per_item_request_id).await?;
     Ok(None)
 }
 
@@ -1190,20 +1142,31 @@ pub async fn bulk_assign_owner(
         &items,
     )
     .await?;
-    lock_targets(&mut tx, &member, &items).await?;
+    let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
+    lock_targets(&mut tx, &member, &items, github_installation).await?;
     let mut result = StoredBatchResult::default();
+    let mut reassigned_controls = BTreeSet::new();
+    let mut reassigned_vendors = BTreeSet::new();
     for (index, item) in items.iter().copied().enumerate() {
         let per_item_req = format!("{}:mywork:{index}", input.request_id);
         let skip = match item.kind {
             WorkKind::ControlReview | WorkKind::ControlOwner => {
-                assign_control_owner(
-                    &mut tx,
-                    &member,
-                    item.id,
-                    &input.owner_member_id,
-                    &per_item_req,
-                )
-                .await?
+                if reassigned_controls.contains(&item.id) {
+                    None
+                } else {
+                    let skip = assign_control_owner(
+                        &mut tx,
+                        &member,
+                        item.id,
+                        &input.owner_member_id,
+                        &per_item_req,
+                    )
+                    .await?;
+                    if skip.is_none() {
+                        reassigned_controls.insert(item.id);
+                    }
+                    skip
+                }
             }
             WorkKind::EvidenceRequest => {
                 let control_id = item.parent_id.ok_or_else(invalid)?;
@@ -1221,7 +1184,14 @@ pub async fn bulk_assign_owner(
                 .await?
             }
             WorkKind::RemediationTask => {
-                assign_remediation_owner(&mut tx, &member, item.id, &input.owner_member_id).await?
+                assign_remediation_owner(
+                    &mut tx,
+                    &member,
+                    item.id,
+                    &input.owner_member_id,
+                    github_installation,
+                )
+                .await?
             }
             WorkKind::CorrectiveAction => {
                 assign_corrective_action_owner(
@@ -1245,15 +1215,23 @@ pub async fn bulk_assign_owner(
                 .await?
             }
             WorkKind::VendorReview | WorkKind::VendorCertificate => {
-                assign_vendor_owner(
-                    &mut tx,
-                    &member,
-                    item.id,
-                    &input.owner_member_id,
-                    &per_item_req,
-                    &digest,
-                )
-                .await?
+                if reassigned_vendors.contains(&item.id) {
+                    None
+                } else {
+                    let skip = assign_vendor_owner(
+                        &mut tx,
+                        &member,
+                        item.id,
+                        &input.owner_member_id,
+                        &per_item_req,
+                        &digest,
+                    )
+                    .await?;
+                    if skip.is_none() {
+                        reassigned_vendors.insert(item.id);
+                    }
+                    skip
+                }
             }
             _ => return Err(invalid()),
         };
@@ -1317,7 +1295,8 @@ pub async fn bulk_move_due_date(
     if !upcoming {
         return Err(invalid_code(ErrorCode::InvalidDueDate));
     }
-    lock_targets(&mut tx, &member, &items).await?;
+    let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
+    lock_targets(&mut tx, &member, &items, github_installation).await?;
     let mut result = StoredBatchResult::default();
     for (index, item) in items.iter().copied().enumerate() {
         let per_item_req = format!("{}:mywork:{index}", input.request_id);

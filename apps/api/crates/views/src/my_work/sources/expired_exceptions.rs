@@ -1,6 +1,7 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
-    control_register::member_admitted, needs_attention::expired_exceptions,
+    control_register::{OPERATOR_MEMBER, member_admitted},
+    needs_attention::expired_exceptions,
     route_guard::MANAGE_PROGRAM,
 };
 
@@ -21,7 +22,6 @@ pub(super) const SOURCE: Source = Source {
 };
 
 fn query(filter: Option<&str>) -> String {
-    let follows_up = member_admitted(MANAGE_PROGRAM);
     let where_clause = filter.map_or_else(String::new, |clause| format!(" WHERE {clause}"));
     format!(
         "SELECT expired.id::text AS id,NULL::text AS parent_id,NULL::int AS revision,
@@ -29,7 +29,7 @@ fn query(filter: Option<&str>) -> String {
                 COALESCE(expired.title,expired.check_id) AS title,NULL::text AS detail,
                 (expired.expires_at AT TIME ZONE 'UTC')::date AS due_on,NULL::date AS waiting_since,
                 expired.owner_member_id AS owner_member_id,
-                ({follows_up}) AS owner_active,FALSE AS can_move_due_date
+                ({OPERATOR_MEMBER}) AS owner_active,FALSE AS can_move_due_date
          FROM ({expired}) expired{where_clause}",
         expired = expired_exceptions("$10", "$11"),
     )
@@ -47,6 +47,5 @@ fn everyone() -> String {
 }
 
 fn no_owner() -> String {
-    let follows_up = member_admitted(MANAGE_PROGRAM);
-    query(Some(&format!("NOT {follows_up}")))
+    query(Some(&format!("NOT {OPERATOR_MEMBER}")))
 }

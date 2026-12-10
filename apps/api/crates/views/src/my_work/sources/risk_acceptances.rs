@@ -1,6 +1,6 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
-    control_register::{date_overdue, member_admitted},
+    control_register::{OPERATOR_MEMBER, date_overdue, member_admitted},
     route_guard::{APPROVE, MANAGE_PROGRAM},
 };
 
@@ -78,13 +78,12 @@ fn everyone_decisions() -> String {
 }
 
 fn reviews_where(extra: &str) -> String {
-    let follows_up = member_admitted(MANAGE_PROGRAM);
     format!(
         "SELECT current.risk_id::text AS id,current.acceptance_id::text AS parent_id,current.revision AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,current.title AS title,
                 NULL::text AS detail,current.review_on AS due_on,NULL::date AS waiting_since,
                 current.owner_member_id AS owner_member_id,
-                ({follows_up}) AS owner_active,FALSE AS can_move_due_date
+                ({OPERATOR_MEMBER}) AS owner_active,FALSE AS can_move_due_date
          FROM ({CURRENT_ACCEPTANCES}) current
          WHERE current.decision='approved' AND {overdue}{extra}",
         overdue = date_overdue("current.review_on"),
@@ -103,6 +102,5 @@ fn everyone_reviews() -> String {
 }
 
 fn no_owner_reviews() -> String {
-    let follows_up = member_admitted(MANAGE_PROGRAM);
-    reviews_where(&format!(" AND NOT {follows_up}"))
+    reviews_where(&format!(" AND NOT {OPERATOR_MEMBER}"))
 }

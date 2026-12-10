@@ -199,7 +199,7 @@ fn no_owner_evidence_items() -> String {
 }
 
 fn policy_items_where(owner_clause: &str) -> String {
-    let manage_program_owner = MANAGE_PROGRAM.member_sql("owner");
+    let may_own = CONTROL_OWNERS.member_sql("owner");
     format!(
         "SELECT c.id::text AS id,
                 c.id::text AS parent_id,
@@ -215,7 +215,7 @@ fn policy_items_where(owner_clause: &str) -> String {
                     SELECT 1 FROM workspace_members owner
                     WHERE owner.workspace_id = $1
                       AND owner.member_id = c.definition->>'ownerMemberId'
-                      AND {manage_program_owner}
+                      AND {may_own}
                 ) AS owner_active,
                 FALSE AS can_move_due_date
          FROM unnest($16::text[], $17::text[], $18::boolean[])
@@ -262,13 +262,13 @@ fn everyone_policy_items() -> String {
 }
 
 fn no_owner_policy_items() -> String {
-    let manage_program_owner = MANAGE_PROGRAM.member_sql("owner");
+    let may_own = CONTROL_OWNERS.member_sql("owner");
     policy_items_where(&format!(
         "\n           AND NOT EXISTS (
                SELECT 1 FROM workspace_members owner
                WHERE owner.workspace_id = $1
                  AND owner.member_id = c.definition->>'ownerMemberId'
-                 AND {manage_program_owner}
+                 AND {may_own}
            )"
     ))
 }

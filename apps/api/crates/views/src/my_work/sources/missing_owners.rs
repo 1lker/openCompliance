@@ -3,21 +3,24 @@ use super::{
     evidence_requests, remediation_tasks,
 };
 use crate::{
-    control_register::{CONTROL_OWNERS, current_control_definitions, member_admitted},
+    control_register::{
+        CONTROL_OWNERS, current_control_definitions, member_admitted, reviews::review_due_on,
+    },
     remediation_tasks::REMEDIATION_OWNERS,
     route_guard::MANAGE_PROGRAM,
 };
 
 /// Controls whose owner is no longer a member who may own a control. Every member who manages the
-/// program is asked.
+/// program is asked. In team scopes (`everyone` and `no_owner`), controls with a scheduled review
+/// date surface in `control_reviews` instead so their urgency and Overview parity are preserved.
 pub(super) const CONTROLS: Source = Source {
     kind: WorkKind::ControlOwner,
     action: WorkAction::AssignOwner,
     asks: MANAGE_PROGRAM,
     grouped: false,
     items: controls,
-    everyone_items: Some(controls),
-    no_owner_items: Some(controls),
+    everyone_items: Some(controls_without_review_date),
+    no_owner_items: Some(controls_without_review_date),
 };
 
 /// Risks whose owner is not a current operator of the workspace. Every member who manages the
@@ -80,7 +83,7 @@ fn current_operator(owner: &str) -> String {
     )
 }
 
-fn controls() -> String {
+fn controls_where(extra: &str) -> String {
     format!(
         "SELECT control.id::text AS id,NULL::text AS parent_id,control.revision AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,
@@ -92,10 +95,21 @@ fn controls() -> String {
          WHERE NOT EXISTS (SELECT 1 FROM workspace_members member
                            WHERE member.workspace_id=$1
                              AND member.member_id=control.definition->>'ownerMemberId'
-                             AND {may_own})",
+                             AND {may_own}){extra}",
         controls = current_control_definitions(),
         may_own = CONTROL_OWNERS.member_sql("member"),
     )
+}
+
+fn controls() -> String {
+    controls_where("")
+}
+
+fn controls_without_review_date() -> String {
+    controls_where(&format!(
+        " AND {due_on} IS NULL",
+        due_on = review_due_on("$1", "control.id", "control.definition"),
+    ))
 }
 
 fn risks() -> String {
