@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { waitForFiniteAnimations } from "./support/animations";
 import { person } from "./support/people";
 
 type Notifications = components["schemas"]["Notifications"];
@@ -215,10 +216,11 @@ test("stops Spinner animation completely when prefers-reduced-motion: reduce is 
     const spinner = page.getByRole("progressbar", { name: "Loading sign-in options" });
     await expect(spinner).toBeVisible();
 
-    const normalAnimations = await page.evaluate(() =>
-      document.getAnimations().filter((animation) => animation.playState === "running").length,
-    );
-    expect(normalAnimations).toBeGreaterThan(0);
+    await expect.poll(async () =>
+      page.evaluate(() =>
+        document.getAnimations().filter((animation) => animation.playState === "running").length,
+      ),
+    ).toBeGreaterThan(0);
 
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect(spinner).toBeVisible();
@@ -228,7 +230,7 @@ test("stops Spinner animation completely when prefers-reduced-motion: reduce is 
   }
 });
 
-test("completes form drawer, alert dialog, peek, dropdown menu, dialog, page navigation, and toast with no motion under prefers-reduced-motion: reduce", async ({ page }) => {
+test("completes form drawer, alert dialog, peek, dropdown menu, dialog, page navigation, and toast with no motion under prefers-reduced-motion: reduce", { tag: "@webkit" }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await mockOperatorRoutes(page);
 
@@ -302,36 +304,6 @@ test("completes form drawer, alert dialog, peek, dropdown menu, dialog, page nav
   await expectNoMotion(page);
 });
 
-test("keeps loading skeletons static under prefers-reduced-motion: reduce", async ({ page }) => {
-  let releaseControls!: () => void;
-  const pendingControls = new Promise<void>((resolve) => { releaseControls = resolve; });
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
-  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route(/\/api\/controls(?:\?|$)/, async (route) => {
-    await pendingControls;
-    await route.fulfill({
-      json: { access: operator, controls: [sampleControl], nextBefore: null, hasMore: false, owners: [priya] },
-    }).catch(() => undefined);
-  });
-
-  try {
-    await page.goto("/controls");
-    await expect(page.getByRole("status", { name: "Loading controls", exact: true })).toBeAttached();
-    await expect.poll(async () =>
-      page.locator('[aria-busy="true"] .astryx-skeleton').evaluateAll((elements) =>
-        elements.filter((element) => {
-          const rect = element.getBoundingClientRect();
-          return rect.width > 0 && rect.height > 0;
-        }).length,
-      ),
-    ).toBeGreaterThan(0);
-    await expectNoMotion(page);
-  } finally {
-    releaseControls();
-  }
-});
-
 test("keeps page changes instant under normal motion while drawers still carry theme motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await mockOperatorRoutes(page);
@@ -352,16 +324,58 @@ test("keeps page changes instant under normal motion while drawers still carry t
   });
   expect(drawerDurationMs).toBeGreaterThanOrEqual(100);
   await page.keyboard.press("Escape");
-  await expect(drawer).toBeHidden();
+  await expect(drawer).toHaveCount(0);
+  await waitForFiniteAnimations(page);
+
+  await page.evaluate(() => {
+    const startedEvents: string[] = [];
+    const record = (kind: "animationstart" | "transitionstart", detail: string, target: EventTarget | null) => {
+      if (!(target instanceof Element)) return;
+      const main = document.querySelector('[role="main"]');
+      if (!main || (target !== main && !main.contains(target))) return;
+      if (target.closest('[role="progressbar"], .astryx-spinner')) return;
+      startedEvents.push(`${kind}:${target.tagName.toLowerCase()}:${detail}`);
+    };
+    const onAnimationStart = (event: AnimationEvent) => record("animationstart", event.animationName, event.target);
+    const onTransitionStart = (event: TransitionEvent) => record("transitionstart", event.propertyName, event.target);
+    document.addEventListener("animationstart", onAnimationStart, true);
+    document.addEventListener("transitionstart", onTransitionStart, true);
+    Object.assign(window, {
+      __ocMainNavTelemetry: {
+        startedEvents,
+        cleanup: () => {
+          document.removeEventListener("animationstart", onAnimationStart, true);
+          document.removeEventListener("transitionstart", onTransitionStart, true);
+        },
+      },
+    });
+  });
 
   const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   await nav.getByRole("link", { name: "Notifications", exact: true }).click();
   await expect(page).toHaveURL(/\/notifications(?:$|\?)/);
   await expect(page.getByRole("heading", { name: "Notifications", level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send test" })).toBeVisible();
 
   const mainMotion = await page.evaluate(() => {
+    const holder = window as unknown as {
+      __ocMainNavTelemetry?: { startedEvents: string[]; cleanup: () => void };
+    };
+    const startedEvents = [...(holder.__ocMainNavTelemetry?.startedEvents ?? [])];
+    holder.__ocMainNavTelemetry?.cleanup();
+    delete holder.__ocMainNavTelemetry;
+
     const main = document.querySelector('[role="main"]');
     const style = main ? getComputedStyle(main) : null;
+    const childMotion = main
+      ? Array.from(main.children).map((child) => {
+          const childStyle = getComputedStyle(child);
+          return {
+            animationName: childStyle.animationName,
+            transitionDuration: childStyle.transitionDuration,
+          };
+        })
+      : [];
     const mainAnimations = main
       ? document.getAnimations().filter((a) => {
           const target = (a.effect as KeyframeEffect | null)?.target;
@@ -369,14 +383,22 @@ test("keeps page changes instant under normal motion while drawers still carry t
         })
       : [];
     return {
-      animationName: style?.animationName ?? "none",
-      transitionDuration: style?.transitionDuration ?? "0s",
+      hasMain: main !== null,
+      hasRouteChildren: childMotion.length > 0,
+      startedEvents,
+      animationName: style?.animationName ?? "missing",
+      transitionDuration: style?.transitionDuration ?? "missing",
+      childMotion,
       runningOnMain: mainAnimations.filter((a) => a.playState === "running").length,
     };
   });
-  expect(mainMotion).toEqual({
-    animationName: "none",
-    transitionDuration: "0s",
-    runningOnMain: 0,
-  });
+  expect(mainMotion.hasMain).toBe(true);
+  expect(mainMotion.hasRouteChildren).toBe(true);
+  expect(mainMotion.startedEvents).toEqual([]);
+  expect(mainMotion.animationName).toBe("none");
+  expect(mainMotion.transitionDuration).toBe("0s");
+  expect(mainMotion.childMotion).toEqual(
+    Array(mainMotion.childMotion.length).fill({ animationName: "none", transitionDuration: "0s" }),
+  );
+  expect(mainMotion.runningOnMain).toBe(0);
 });

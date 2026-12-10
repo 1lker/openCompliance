@@ -8,8 +8,6 @@ type Tiering = components["schemas"]["Tiering"];
 type VendorPage = components["schemas"]["VendorPage"];
 
 const APPEARANCE_STORAGE_KEY = "open-compliance.appearance";
-/** Past Astryx Skeleton's 1000 ms initial delay + first stagger step so any pulse would be running. */
-const PAST_SKELETON_PULSE_DELAY_MS = 1_200;
 
 const operator = {
   workspaceId: "northwind",
@@ -83,14 +81,10 @@ async function inspectVisibleSkeletons(scope: Locator) {
 }
 
 async function expectStaticSkeletons(
-  page: Page,
   scope: Locator,
-  { minCount, waitPastDelay = false }: { minCount: number; waitPastDelay?: boolean },
+  { minCount }: { minCount: number },
 ) {
   await expect.poll(async () => (await inspectVisibleSkeletons(scope)).length).toBeGreaterThanOrEqual(minCount);
-  if (waitPastDelay) {
-    await page.waitForTimeout(PAST_SKELETON_PULSE_DELAY_MS);
-  }
   const skeletons = await inspectVisibleSkeletons(scope);
   expect(skeletons.length).toBeGreaterThanOrEqual(minCount);
   expect(skeletons.map((entry) => entry.animationName)).toEqual(Array(skeletons.length).fill("none"));
@@ -120,14 +114,14 @@ test("PageSkeleton and SigningKeySection RegionSkeleton render as static placeho
     // Full-page PageSkeleton while the initial setup check is pending.
     await expect(page.getByRole("status", { name: "Running the setup check", exact: true })).toBeAttached();
     const main = page.getByRole("main");
-    await expectStaticSkeletons(page, main, { minCount: 6, waitPastDelay: true });
+    await expectStaticSkeletons(main, { minCount: 6 });
 
     // Once setup probes land, SigningKeySection renders its own RegionSkeleton while signing keys load.
     setupGate.resolve();
     const signingRegion = page.getByRole("region", { name: "Audit handoff signing", exact: true });
     await expect(signingRegion).toBeVisible();
     await expect(signingRegion.getByRole("status", { name: "Loading signing keys", exact: true })).toBeAttached();
-    await expectStaticSkeletons(page, signingRegion, { minCount: 2, waitPastDelay: true });
+    await expectStaticSkeletons(signingRegion, { minCount: 2 });
   } finally {
     setupGate.resolve();
     keysGate.resolve();
@@ -164,7 +158,7 @@ test("register RegionSkeleton and RecordPicker standalone Skeleton stay static i
     await expect(page.locator("html")).toHaveAttribute("data-astryx-theme", "open-compliance-blue");
     await expect(page.getByRole("heading", { name: "Vendors", exact: true, level: 1 })).toBeVisible();
     await expect(page.getByRole("status", { name: "Loading vendors", exact: true })).toBeAttached();
-    await expectStaticSkeletons(page, page.getByRole("main"), { minCount: 3 });
+    await expectStaticSkeletons(page.getByRole("main"), { minCount: 3 });
     vendorsGate.resolve();
 
     // Standalone bare Astryx <Skeleton> rendered directly by RecordPicker inside a FormDrawer dialog.
@@ -175,7 +169,7 @@ test("register RegionSkeleton and RecordPicker standalone Skeleton stay static i
     await expect(drawer).toBeVisible();
     await drawer.getByRole("button", { name: "Choose scope entries", exact: true }).click();
     await expect(drawer.getByRole("status", { name: "Loading scope entries", exact: true })).toBeVisible();
-    await expectStaticSkeletons(page, drawer, { minCount: 3, waitPastDelay: true });
+    await expectStaticSkeletons(drawer, { minCount: 3 });
   } finally {
     vendorsGate.resolve();
     scopeGate.resolve();

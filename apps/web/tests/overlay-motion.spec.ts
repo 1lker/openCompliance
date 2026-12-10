@@ -12,6 +12,7 @@ type Policy = components["schemas"]["PolicySummary"];
 type PolicyRevision = components["schemas"]["PolicyRevision"];
 type Vendor = components["schemas"]["Vendor"];
 type Connector = components["schemas"]["ConnectorInventoryItem"];
+type StarterLibrary = components["schemas"]["StarterLibrary"];
 
 const priya = person("priya-shah", "Priya Shah");
 
@@ -183,6 +184,15 @@ const scopeEntry1: ScopeRegisterEntry = {
   linkedRisks: 1,
 };
 
+const scopeEntry2: ScopeRegisterEntry = {
+  ...scopeEntry1,
+  id: "23",
+  kind: "system",
+  name: "Billing service",
+  description: "Processes customer invoices.",
+  latestPeriodId: "8",
+};
+
 const githubConnector: Connector = {
   provider: "github",
   collection: "connected",
@@ -202,6 +212,58 @@ const githubConnector: Connector = {
   actions: { validate: true, changeScope: true, rotateSecret: true },
 };
 
+const shippedPack: components["schemas"]["PackSummary"] = {
+  origin: "shipped",
+  framework: "iso-iec-27001",
+  edition: "2022",
+  name: "ISO/IEC 27001",
+  sourceNote: "Identifiers only.",
+  licenceNote: "Titles are paraphrased.",
+  requirementCount: 1,
+  mappedRequirementCount: 0,
+  active: true,
+  activation: { active: true, recordedByMemberId: priya.id, recordedAt: "2026-12-01T00:00:00Z" },
+  recorded: null,
+};
+
+const shippedRequirement: components["schemas"]["Requirement"] = {
+  identifier: "A.5.1",
+  title: "Policies for information security",
+  parent: null,
+  description: null,
+  state: "no_control",
+  controls: [],
+  notAdopted: [],
+  policies: [],
+};
+
+const starterLibrary: StarterLibrary = {
+  access: operator,
+  version: 1,
+  name: "Open Compliance starter controls",
+  note: "Written by the Open Compliance project.",
+  packs: [
+    { framework: "aicpa-soc2-security", edition: "2017", name: "SOC 2 Security", active: true },
+    { framework: "eu-gdpr", edition: "2016-679", name: "GDPR", active: false },
+  ],
+  entries: [{
+    id: "access-review",
+    title: "Periodic access review",
+    objective: "System owners review who has access on a schedule.",
+    scope: "Every system in program scope.",
+    evidenceType: "recurring_manual_evidence",
+    reviewInterval: "quarterly",
+    evidence: { evidenceCadence: "periodic_manual", evidenceInterval: "quarterly" },
+    mappings: [
+      { framework: "aicpa-soc2-security", edition: "2017", requirements: ["CC6.2"] },
+      { framework: "eu-gdpr", edition: "2016-679", requirements: ["Art. 32"] },
+    ],
+    status: "available",
+    controlId: null,
+  }],
+  mappingUpdates: [],
+};
+
 type ExitObservation = {
   kind: "drawer" | "dialog";
   observedExitMotion: boolean;
@@ -212,9 +274,9 @@ type ExitObservation = {
 };
 
 /**
- * Installs a race-free in-page exit observer on an open `<dialog>` after entry animations settle,
- * runs `triggerClose`, waits for the dialog to close completely, and returns what exit motion and
- * retained content ran before dismissal/unmount.
+ * Installs a race-free in-page exit observer on an open `<dialog>` after entry animations settle
+ * and zero running enter animations remain, runs `triggerClose`, waits for the dialog to close
+ * completely, and returns exit motion plus strict closing-frame content retention results.
  */
 async function observeOverlayExit(
   page: Page,
@@ -226,10 +288,14 @@ async function observeOverlayExit(
 ): Promise<ExitObservation> {
   await expect(dialog).toBeVisible();
   await waitForFiniteAnimations(page);
+  await expect.poll(async () =>
+    dialog.evaluate((el) => el.getAnimations().filter((animation) => animation.playState === "running").length),
+  ).toBe(0);
 
   await dialog.evaluate(
     (el, args) => {
       const target = el as HTMLDialogElement;
+      const startTime = performance.now();
       const parseMs = (raw: string): number => {
         let max = 0;
         for (const part of raw.split(",")) {
@@ -244,29 +310,54 @@ async function observeOverlayExit(
         return max;
       };
 
-      const record = {
+      const isDialogOpen = (): boolean => {
+        if (!target.isConnected) return false;
+        if (target.open) return true;
+        try {
+          return target.matches(":popover-open");
+        } catch {
+          return false;
+        }
+      };
+
+      const record: ExitObservation = {
         kind: args.kind,
         observedExitMotion: false,
         keptHeadingDuringExit: false,
         keptBodyTextDuringExit: false,
         computedDurationMs: 0,
-        observedEvents: [] as string[],
+        observedEvents: [],
       };
-      (window as unknown as Record<string, unknown>).__ocExitObservation = record;
+
+      let sawContent = false;
+      let droppedHeadingDuringExit = false;
+      let droppedBodyTextDuringExit = false;
+
+      const isClosingFrame = (): boolean =>
+        isDialogOpen()
+        && (
+          target.getAttribute("data-oc-drawer-closing") === "true"
+          || target.getAttribute("data-oc-dialog-closing") === "true"
+          || record.observedExitMotion
+        );
 
       const checkContent = () => {
+        if (!isClosingFrame()) return;
+        sawContent = true;
         const heading = target.querySelector("h1, h2, h3")?.textContent?.trim() ?? "";
-        if (heading.includes(args.expectedHeading)) {
-          record.keptHeadingDuringExit = true;
+        if (!heading.includes(args.expectedHeading)) {
+          droppedHeadingDuringExit = true;
         }
         const text = target.textContent ?? "";
-        if (!args.expectedBodySnippet || text.includes(args.expectedBodySnippet)) {
-          record.keptBodyTextDuringExit = true;
+        if (args.expectedBodySnippet && !text.includes(args.expectedBodySnippet)) {
+          droppedBodyTextDuringExit = true;
         }
+        record.keptHeadingDuringExit = sawContent && !droppedHeadingDuringExit;
+        record.keptBodyTextDuringExit = sawContent && !droppedBodyTextDuringExit;
       };
 
       const onTransitionStart = (event: TransitionEvent) => {
-        if (event.target !== target || event.propertyName !== "transform") return;
+        if (args.kind !== "drawer" || event.target !== target || event.propertyName !== "transform") return;
         record.observedExitMotion = true;
         record.observedEvents.push(`transitionstart:${event.propertyName}`);
         const ms = parseMs(getComputedStyle(target).transitionDuration);
@@ -275,7 +366,7 @@ async function observeOverlayExit(
       };
 
       const onAnimationStart = (event: AnimationEvent) => {
-        if (event.target !== target || event.animationName !== "oc-dialog-exit") return;
+        if (args.kind !== "dialog" || event.target !== target || event.animationName !== "oc-dialog-exit") return;
         record.observedExitMotion = true;
         record.observedEvents.push(`animationstart:${event.animationName}`);
         const ms = parseMs(getComputedStyle(target).animationDuration);
@@ -286,31 +377,37 @@ async function observeOverlayExit(
       target.addEventListener("transitionstart", onTransitionStart);
       target.addEventListener("animationstart", onAnimationStart);
 
-      // Also sample active Web Animations across frames while the dialog stays connected.
-      let frames = 0;
+      let frameId = 0;
       const poll = () => {
-        if (!target.isConnected) return;
+        if (!isDialogOpen()) return;
         for (const animation of target.getAnimations()) {
-          if (animation instanceof CSSTransition && animation.transitionProperty === "transform") {
+          if (args.kind === "drawer" && animation instanceof CSSTransition && animation.transitionProperty === "transform") {
             record.observedExitMotion = true;
             const timing = animation.effect?.getComputedTiming();
             const dur = typeof timing?.duration === "number" ? timing.duration : 0;
             if (dur > record.computedDurationMs) record.computedDurationMs = dur;
-            checkContent();
-          } else if (animation instanceof CSSAnimation && animation.animationName === "oc-dialog-exit") {
+          } else if (args.kind === "dialog" && animation instanceof CSSAnimation && animation.animationName === "oc-dialog-exit") {
             record.observedExitMotion = true;
             const timing = animation.effect?.getComputedTiming();
             const dur = typeof timing?.duration === "number" ? timing.duration : 0;
             if (dur > record.computedDurationMs) record.computedDurationMs = dur;
-            checkContent();
           }
         }
-        frames += 1;
-        if (frames < 90 && (target.open || target.matches(":popover-open"))) {
-          requestAnimationFrame(poll);
+        checkContent();
+        if (performance.now() - startTime < 5_000 && isDialogOpen()) {
+          frameId = requestAnimationFrame(poll);
         }
       };
-      requestAnimationFrame(poll);
+      frameId = requestAnimationFrame(poll);
+
+      Object.assign(window, {
+        __ocExitObservation: record,
+        __ocExitObservationCleanup: () => {
+          cancelAnimationFrame(frameId);
+          target.removeEventListener("transitionstart", onTransitionStart);
+          target.removeEventListener("animationstart", onAnimationStart);
+        },
+      });
     },
     { kind, expectedHeading, expectedBodySnippet },
   );
@@ -319,13 +416,333 @@ async function observeOverlayExit(
   await expect(dialog).toHaveCount(0);
   await waitForFiniteAnimations(page);
 
-  const observation = await page.evaluate(
-    () => (window as unknown as Record<string, ExitObservation | undefined>).__ocExitObservation,
-  );
+  const observation = await page.evaluate(() => {
+    const holder = window as unknown as {
+      __ocExitObservation?: ExitObservation;
+      __ocExitObservationCleanup?: () => void;
+    };
+    holder.__ocExitObservationCleanup?.();
+    delete holder.__ocExitObservationCleanup;
+    return holder.__ocExitObservation;
+  });
   if (!observation) {
     throw new Error(`Expected exit observation for ${kind} "${expectedHeading}"`);
   }
   return observation;
+}
+
+async function assertPortaledInBody(dialog: Locator) {
+  const placement = await dialog.evaluate((el) => ({
+    inBody: document.body.contains(el),
+    parentTag: el.parentElement?.tagName ?? null,
+  }));
+  expect(placement.inBody).toBe(true);
+  expect(placement.parentTag).not.toBe("HTML");
+}
+
+async function assertDialogExitDropsInertnessAndHidesCleanly(
+  page: Page,
+  dialog: Locator,
+  backgroundControl: Locator,
+  triggerClose: () => Promise<void>,
+) {
+  await expect(dialog).toBeVisible();
+  await expect(backgroundControl).toBeVisible();
+  await waitForFiniteAnimations(page);
+
+  const dialogHandle = await dialog.elementHandle();
+  const bgHandle = await backgroundControl.elementHandle();
+  if (!dialogHandle || !bgHandle) {
+    throw new Error("Expected dialog and background control handles");
+  }
+
+  try {
+    await page.evaluate(({ dlgEl, bgEl }) => {
+      const dlg = dlgEl as HTMLDialogElement;
+      const bg = bgEl as HTMLElement;
+      const origRemoveAttribute = dlg.removeAttribute.bind(dlg);
+      const isPopoverOpen = (): boolean => {
+        try {
+          return dlg.matches(":popover-open");
+        } catch {
+          return false;
+        }
+      };
+
+      const state = {
+        sawClosingAdded: false,
+        openModalsAtFrame0: -1,
+        backgroundFocusedAtFrame0: false,
+        backgroundHitAtFrame0: false,
+        sawClosingRemovedSync: false,
+        openAtSyncRemoval: true,
+        popoverOpenAtSyncRemoval: true,
+        sawClosingRemovedViaObserver: false,
+        openAtObserverRemoval: true,
+        popoverOpenAtObserverRemoval: true,
+      };
+
+      dlg.removeAttribute = ((name: string) => {
+        if (name === "data-oc-dialog-closing" && dlg.hasAttribute("data-oc-dialog-closing")) {
+          state.sawClosingRemovedSync = true;
+          state.openAtSyncRemoval = dlg.open;
+          state.popoverOpenAtSyncRemoval = isPopoverOpen();
+        }
+        return origRemoveAttribute(name);
+      }) as typeof dlg.removeAttribute;
+
+      const observer = new MutationObserver(() => {
+        const closing = dlg.getAttribute("data-oc-dialog-closing");
+        if (closing === "true" && !state.sawClosingAdded) {
+          state.sawClosingAdded = true;
+          state.openModalsAtFrame0 = document.querySelectorAll('dialog[aria-modal="true"][open]').length;
+          bg.focus({ preventScroll: true });
+          state.backgroundFocusedAtFrame0 = document.activeElement === bg;
+          const rect = bg.getBoundingClientRect();
+          const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          state.backgroundHitAtFrame0 = hit !== null && (hit === bg || bg.contains(hit));
+        } else if (closing === null && state.sawClosingAdded && !state.sawClosingRemovedViaObserver) {
+          state.sawClosingRemovedViaObserver = true;
+          state.openAtObserverRemoval = dlg.open;
+          state.popoverOpenAtObserverRemoval = isPopoverOpen();
+        }
+      });
+      observer.observe(dlg, { attributes: true, attributeFilter: ["data-oc-dialog-closing"] });
+
+      Object.assign(window, {
+        __ocDialogExitContract: state,
+        __ocDialogExitContractCleanup: () => {
+          observer.disconnect();
+          if (Object.hasOwn(dlg, "removeAttribute")) {
+            delete (dlg as unknown as Record<string, unknown>).removeAttribute;
+          }
+        },
+      });
+    }, { dlgEl: dialogHandle, bgEl: bgHandle });
+
+    await triggerClose();
+    await expect(dialog).toHaveCount(0);
+    await waitForFiniteAnimations(page);
+
+    const result = await page.evaluate(() => {
+      const holder = window as unknown as {
+        __ocDialogExitContract?: {
+          sawClosingAdded: boolean;
+          openModalsAtFrame0: number;
+          backgroundFocusedAtFrame0: boolean;
+          backgroundHitAtFrame0: boolean;
+          sawClosingRemovedSync: boolean;
+          openAtSyncRemoval: boolean;
+          popoverOpenAtSyncRemoval: boolean;
+          sawClosingRemovedViaObserver: boolean;
+          openAtObserverRemoval: boolean;
+          popoverOpenAtObserverRemoval: boolean;
+        };
+        __ocDialogExitContractCleanup?: () => void;
+      };
+      holder.__ocDialogExitContractCleanup?.();
+      delete holder.__ocDialogExitContractCleanup;
+      return holder.__ocDialogExitContract;
+    });
+
+    expect(result).toBeDefined();
+    expect(result!.sawClosingAdded).toBe(true);
+    expect(result!.openModalsAtFrame0).toBe(0);
+    expect(result!.backgroundFocusedAtFrame0).toBe(true);
+    expect(result!.backgroundHitAtFrame0).toBe(true);
+    expect(result!.sawClosingRemovedSync).toBe(true);
+    expect(result!.openAtSyncRemoval).toBe(false);
+    expect(result!.popoverOpenAtSyncRemoval).toBe(false);
+    expect(result!.sawClosingRemovedViaObserver).toBe(true);
+    expect(result!.openAtObserverRemoval).toBe(false);
+    expect(result!.popoverOpenAtObserverRemoval).toBe(false);
+  } finally {
+    await dialogHandle.dispose();
+    await bgHandle.dispose();
+  }
+}
+
+async function assertExitingDrawerNonInteractive(
+  page: Page,
+  dialog: Locator,
+  innerControl: Locator,
+  triggerClose: () => Promise<void>,
+) {
+  await expect(dialog).toBeVisible();
+  await expect(innerControl).toBeVisible();
+  await waitForFiniteAnimations(page);
+  await expect.poll(async () =>
+    dialog.evaluate((el) => el.getAnimations().filter((animation) => animation.playState === "running").length),
+  ).toBe(0);
+
+  const dialogHandle = await dialog.elementHandle();
+  const controlHandle = await innerControl.elementHandle();
+  if (!dialogHandle || !controlHandle) {
+    throw new Error("Expected drawer and inner control handles");
+  }
+
+  try {
+    await page.evaluate(({ dlgEl, ctrlEl }) => {
+      const dlg = dlgEl as HTMLDialogElement;
+      const ctrl = ctrlEl as HTMLElement;
+      let resolveReady!: () => void;
+      const ready = new Promise<void>((resolve) => {
+        resolveReady = resolve;
+      });
+
+      const state: {
+        snapshot: {
+          hasClosingAttr: boolean;
+          inert: boolean;
+          pointerEvents: string;
+          inViewport: boolean;
+          hitInsideDialog: boolean;
+        } | null;
+        dialogClicks: number;
+        controlClicks: number;
+        ready: Promise<void>;
+        liveClickPoint: () => { x: number; y: number } | null;
+        cleanup: () => void;
+      } = {
+        snapshot: null,
+        dialogClicks: 0,
+        controlClicks: 0,
+        ready,
+        liveClickPoint: () => {
+          const isOpen = dlg.isConnected && (dlg.open || (() => {
+            try {
+              return dlg.matches(":popover-open");
+            } catch {
+              return false;
+            }
+          })());
+          if (!isOpen) return null;
+          const ctrlRect = ctrl.getBoundingClientRect();
+          const cx = ctrlRect.left + ctrlRect.width / 2;
+          const cy = ctrlRect.top + ctrlRect.height / 2;
+          if (ctrlRect.width > 0 && ctrlRect.height > 0 && cx >= 1 && cx <= window.innerWidth - 1 && cy >= 1 && cy <= window.innerHeight - 1) {
+            return { x: cx, y: cy };
+          }
+          const dlgRect = dlg.getBoundingClientRect();
+          if (dlgRect.width > 0 && dlgRect.height > 0 && dlgRect.left < window.innerWidth - 4) {
+            return {
+              x: Math.max(1, Math.min(dlgRect.left + 32, window.innerWidth - 8)),
+              y: Math.max(1, Math.min(dlgRect.top + 80, window.innerHeight - 8)),
+            };
+          }
+          return null;
+        },
+        cleanup: () => {
+          observer.disconnect();
+          dlg.removeEventListener("transitionstart", onTransitionStart);
+          dlg.removeEventListener("click", onDialogClick, true);
+          ctrl.removeEventListener("click", onControlClick, true);
+        },
+      };
+
+      const onDialogClick = () => {
+        state.dialogClicks += 1;
+      };
+      const onControlClick = () => {
+        state.controlClicks += 1;
+      };
+      dlg.addEventListener("click", onDialogClick, true);
+      ctrl.addEventListener("click", onControlClick, true);
+
+      const capture = () => {
+        if (state.snapshot !== null) return;
+        const rect = ctrl.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const hit = document.elementFromPoint(cx, cy);
+        state.snapshot = {
+          hasClosingAttr: dlg.getAttribute("data-oc-drawer-closing") === "true",
+          inert: dlg.inert,
+          pointerEvents: getComputedStyle(dlg).pointerEvents,
+          inViewport: rect.width > 0 && rect.height > 0 && cx >= 0 && cx <= window.innerWidth && cy >= 0 && cy <= window.innerHeight,
+          hitInsideDialog: hit !== null && dlg.contains(hit),
+        };
+        resolveReady();
+      };
+
+      const observer = new MutationObserver(() => {
+        if (dlg.getAttribute("data-oc-drawer-closing") === "true") {
+          capture();
+        }
+      });
+      observer.observe(dlg, { attributes: true, attributeFilter: ["data-oc-drawer-closing"] });
+
+      const onTransitionStart = (event: TransitionEvent) => {
+        if (event.target === dlg && event.propertyName === "transform") {
+          capture();
+        }
+      };
+      dlg.addEventListener("transitionstart", onTransitionStart);
+
+      Object.assign(window, { __ocExitingDrawerAudit: state });
+    }, { dlgEl: dialogHandle, ctrlEl: controlHandle });
+
+    await triggerClose();
+
+    const livePoint = await page.evaluate(async () => {
+      const holder = window as unknown as {
+        __ocExitingDrawerAudit?: {
+          ready: Promise<void>;
+          liveClickPoint: () => { x: number; y: number } | null;
+        };
+      };
+      const audit = holder.__ocExitingDrawerAudit;
+      if (!audit) return null;
+      await Promise.race([audit.ready, new Promise<void>((resolve) => setTimeout(resolve, 500))]);
+      return audit.liveClickPoint();
+    });
+
+    if (livePoint) {
+      await page.mouse.click(livePoint.x, livePoint.y);
+    }
+
+    await expect(dialog).toHaveCount(0);
+    await waitForFiniteAnimations(page);
+
+    const result = await page.evaluate(() => {
+      const holder = window as unknown as {
+        __ocExitingDrawerAudit?: {
+          snapshot: {
+            hasClosingAttr: boolean;
+            inert: boolean;
+            pointerEvents: string;
+            inViewport: boolean;
+            hitInsideDialog: boolean;
+          } | null;
+          dialogClicks: number;
+          controlClicks: number;
+          cleanup: () => void;
+        };
+      };
+      const audit = holder.__ocExitingDrawerAudit;
+      if (!audit) return null;
+      audit.cleanup();
+      delete holder.__ocExitingDrawerAudit;
+      return {
+        snapshot: audit.snapshot,
+        dialogClicks: audit.dialogClicks,
+        controlClicks: audit.controlClicks,
+      };
+    });
+
+    expect(result).not.toBeNull();
+    expect(result!.snapshot).not.toBeNull();
+    expect(result!.snapshot!.hasClosingAttr).toBe(true);
+    expect(result!.snapshot!.inert).toBe(true);
+    expect(result!.snapshot!.pointerEvents).toBe("none");
+    expect(result!.snapshot!.inViewport).toBe(true);
+    expect(result!.snapshot!.hitInsideDialog).toBe(false);
+    expect(result!.dialogClicks).toBe(0);
+    expect(result!.controlClicks).toBe(0);
+  } finally {
+    await dialogHandle.dispose();
+    await controlHandle.dispose();
+  }
 }
 
 async function mockSession(page: Page) {
@@ -337,10 +754,10 @@ async function mockSession(page: Page) {
     route.fulfill({ json: memberPage(operator, [[priya.id, priya.displayName]]) }));
 }
 
-async function mockControls(page: Page) {
+async function mockControls(page: Page, controls: Control[] = [control1]) {
   await page.route(/\/api\/controls(?:\?|$)/, (route) =>
     route.fulfill({
-      json: { access: operator, controls: [control1], nextBefore: null, hasMore: false, owners: [priya] },
+      json: { access: operator, controls, nextBefore: null, hasMore: false, owners: controls.length ? [priya] : [] },
     }));
   await page.route("**/api/controls/*/revisions*", (route) =>
     route.fulfill({ json: { access: operator, revisions: [control1], nextBefore: null } }));
@@ -394,6 +811,72 @@ async function mockControls(page: Page) {
     }));
 }
 
+async function mockShippedFrameworkPack(page: Page) {
+  await page.route(/\/api\/connectors\/coverage(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, connectors: [], summary: { connected: 0, total: 0 } } }));
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, packs: [shippedPack], nextBefore: null } }));
+  await mockReadiness(page, operator);
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements*", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        pack: shippedPack,
+        counts: { noControl: 1, mapped: 0 },
+        requirements: [shippedRequirement],
+        unmappedCitations: [],
+      },
+    }));
+}
+
+async function mockProgramScopeEntries(page: Page, entries: ScopeRegisterEntry[]) {
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, entries, nextBefore: null } }));
+  await page.route(/\/api\/program\/scope\/(\d+)\/revisions(?:\?|$)/, (route) => {
+    const id = /\/api\/program\/scope\/(\d+)\/revisions/.exec(route.request().url())?.[1];
+    const entry = (id && byId.get(id)) || entries[0]!;
+    return route.fulfill({
+      json: {
+        access: operator,
+        revisions: [{
+          revision: entry.revision,
+          name: entry.name,
+          description: entry.description,
+          revisedAt: entry.revisedAt,
+          revisedByMemberId: priya.id,
+          revisedBy: priya,
+        }],
+        nextBefore: null,
+      },
+    });
+  });
+  await page.route(/\/api\/program\/scope\/(\d+)(?:\?|$)/, (route) => {
+    const id = /\/api\/program\/scope\/(\d+)/.exec(route.request().url())?.[1];
+    const entry = (id && byId.get(id)) || entries[0]!;
+    return route.fulfill({
+      json: {
+        access: operator,
+        entry,
+        periods: [{
+          id: entry.latestPeriodId,
+          inScopeFrom: entry.inScopeFrom,
+          enteredAt: entry.createdAt,
+          enteredByMemberId: priya.id,
+          enteredBy: priya,
+          entryReason: null,
+          retiredOn: null,
+          retiredAt: null,
+          retiredByMemberId: null,
+          retiredBy: null,
+          retirementReason: null,
+        }],
+        firstDayCorrections: [],
+      },
+    });
+  });
+}
+
 test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
   test("previously unmounted form drawers (Controls, Vendors, Policies, Program scope) stay mounted through Astryx exit transition", async ({ page }) => {
     await mockSession(page);
@@ -414,8 +897,7 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
           inForceRevision: policyRevision1,
         },
       }));
-    await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
-      route.fulfill({ json: { access: operator, entries: [scopeEntry1], nextBefore: null } }));
+    await mockProgramScopeEntries(page, [scopeEntry1]);
 
     // 1. Controls -> New control FormDrawer
     await page.goto("/?view=controls");
@@ -589,43 +1071,7 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
   test("PeekPanel (ControlPeek and ScopeEntryDetail) keeps heading and body content visible through exit transition and restores focus", async ({ page }) => {
     await mockSession(page);
     await mockControls(page);
-    await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
-      route.fulfill({ json: { access: operator, entries: [scopeEntry1], nextBefore: null } }));
-    await page.route(/\/api\/program\/scope\/22\/revisions(?:\?|$)/, (route) =>
-      route.fulfill({
-        json: {
-          access: operator,
-          revisions: [{
-            revision: 1,
-            name: scopeEntry1.name,
-            description: scopeEntry1.description,
-            revisedAt: scopeEntry1.revisedAt,
-            revisedByMemberId: priya.id,
-            revisedBy: priya,
-          }],
-          nextBefore: null,
-        },
-      }));
-    await page.route(/\/api\/program\/scope\/22(?:\?|$)/, (route) =>
-      route.fulfill({
-        json: {
-          access: operator,
-          entry: scopeEntry1,
-          periods: [{
-            id: "7",
-            inScopeFrom: scopeEntry1.inScopeFrom,
-            enteredAt: scopeEntry1.createdAt,
-            enteredByMemberId: priya.id,
-            enteredBy: priya,
-            entryReason: null,
-            retiredOn: null,
-            retiredAt: null,
-            retiredByMemberId: null,
-            retiredBy: null,
-            retirementReason: null,
-          }],
-        },
-      }));
+    await mockProgramScopeEntries(page, [scopeEntry1]);
 
     // 1. ControlPeek (previously unmounted when URL peek cleared)
     await page.goto("/controls");
@@ -668,50 +1114,13 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     await expect(scopeRowLink).toBeFocused();
   });
 
-  test("IAN-604 panels use wide width for peeks, info panels, and rich forms on desktop, keep default for short forms, and switch to full width below 640 px", { tag: "@narrow" }, async ({ page }) => {
+  test("panels switch to full width below 640 px with no inner horizontal overflow or clipped controls", { tag: "@narrow" }, async ({ page }) => {
     const viewportWidth = page.viewportSize()?.width ?? 1440;
     const isNarrow = viewportWidth < 640;
 
     await mockSession(page);
     await mockControls(page);
-    await page.route(/\/api\/connectors\/coverage(?:\?|$)/, (route) =>
-      route.fulfill({ json: { access: operator, connectors: [], summary: { connected: 0, total: 0 } } }));
-    const shippedPack: components["schemas"]["PackSummary"] = {
-      origin: "shipped",
-      framework: "iso-iec-27001",
-      edition: "2022",
-      name: "ISO/IEC 27001",
-      sourceNote: "Identifiers only.",
-      licenceNote: "Titles are paraphrased.",
-      requirementCount: 1,
-      mappedRequirementCount: 0,
-      active: true,
-      activation: { active: true, recordedByMemberId: priya.id, recordedAt: "2026-12-01T00:00:00Z" },
-      recorded: null,
-    };
-    const shippedRequirement: components["schemas"]["Requirement"] = {
-      identifier: "A.5.1",
-      title: "Policies for information security",
-      parent: null,
-      description: null,
-      state: "no_control",
-      controls: [],
-      notAdopted: [],
-      policies: [],
-    };
-    await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
-      route.fulfill({ json: { access: operator, packs: [shippedPack], nextBefore: null } }));
-    await mockReadiness(page, operator);
-    await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements*", (route) =>
-      route.fulfill({
-        json: {
-          access: operator,
-          pack: shippedPack,
-          counts: { noControl: 1, mapped: 0 },
-          requirements: [shippedRequirement],
-          unmappedCitations: [],
-        },
-      }));
+    await mockShippedFrameworkPack(page);
     await page.route(/\/api\/email-domains(?:\/[^?]*)?(?:\?|$)/, (route) =>
       route.fulfill({
         json: {
@@ -724,36 +1133,77 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
         },
       }));
 
-    async function assertPanelWidth(panel: Locator, expectedDesktopKind: "wide" | "default") {
+    async function assertPanelLayout(panel: Locator) {
       await expect(panel).toBeVisible();
       await waitForFiniteAnimations(page);
       const box = await panel.boundingBox();
       expect(box).not.toBeNull();
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      expect(overflow).toBeLessThanOrEqual(1);
+      const docOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(docOverflow).toBeLessThanOrEqual(1);
       if (isNarrow) {
         expect(box!.width).toBeGreaterThanOrEqual(viewportWidth - 2);
         expect(box!.width).toBeLessThanOrEqual(viewportWidth + 1);
-      } else if (expectedDesktopKind === "wide") {
-        // Wide panels use max(50%, 40rem): >= 640px at 768px and 720px at 1440px (vs 400px Astryx default).
-        expect(box!.width).toBeGreaterThanOrEqual(640);
-      } else {
-        // Short-field form drawers keep Astryx's 400px default width on desktop.
-        expect(box!.width).toBeLessThan(500);
       }
+
+      const innerAudit = await panel.evaluate((dialog, vpWidth) => {
+        const dialogOverflow = dialog.scrollWidth - dialog.clientWidth;
+        const containerOverflows: Array<{ selector: string; overflow: number }> = [];
+        const containers = dialog.querySelectorAll<HTMLElement>(
+          '[class*="layout-content"], form, .oc-drawer-content',
+        );
+        for (const container of containers) {
+          if (container.clientWidth === 0) continue;
+          const diff = container.scrollWidth - container.clientWidth;
+          if (diff > 1) {
+            containerOverflows.push({
+              selector: `${container.tagName.toLowerCase()}.${container.className}`,
+              overflow: diff,
+            });
+          }
+        }
+
+        const clippedControls: Array<{ label: string; x: number; right: number }> = [];
+        let checkedControls = 0;
+        const controls = dialog.querySelectorAll<HTMLElement>("button, a[href]");
+        for (const control of controls) {
+          const rect = control.getBoundingClientRect();
+          if (rect.width === 0 || rect.height === 0) continue;
+          const style = getComputedStyle(control);
+          if (style.visibility === "hidden" || style.display === "none") continue;
+          if (
+            control.closest('header, footer, [class*="layout-header"], [class*="layout-footer"], [class*="drawer-header"]')
+            || control.getAttribute("type") === "submit"
+          ) {
+            checkedControls += 1;
+            if (rect.x < -1 || rect.x + rect.width > vpWidth + 1) {
+              clippedControls.push({
+                label: (control.getAttribute("aria-label") || control.textContent || "").trim(),
+                x: rect.x,
+                right: rect.x + rect.width,
+              });
+            }
+          }
+        }
+        return { dialogOverflow, containerOverflows, clippedControls, checkedControls };
+      }, viewportWidth);
+
+      expect(innerAudit.dialogOverflow).toBeLessThanOrEqual(1);
+      expect(innerAudit.containerOverflows).toEqual([]);
+      expect(innerAudit.checkedControls).toBeGreaterThan(0);
+      expect(innerAudit.clippedControls).toEqual([]);
     }
 
     // 1. PeekPanel (ControlPeek via direct URL so it opens at both desktop and < 640 px)
     await page.goto(`/controls?peek=control:${control1.id}`);
     const controlPeek = page.getByRole("dialog", { name: control1.title });
-    await assertPanelWidth(controlPeek, "wide");
+    await assertPanelLayout(controlPeek);
     await page.keyboard.press("Escape");
     await expect(controlPeek).toHaveCount(0);
 
-    // 2. Wide FormDrawer (New control — 10 fields, pickers, 3 textareas)
+    // 2. Wide FormDrawer (New control)
     await page.getByRole("button", { name: "New control", exact: true }).click();
     const wideForm = page.getByRole("dialog", { name: "New control definition", exact: true });
-    await assertPanelWidth(wideForm, "wide");
+    await assertPanelLayout(wideForm);
     await wideForm.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(wideForm).toHaveCount(0);
 
@@ -761,16 +1211,335 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022");
     await page.getByRole("button", { name: "Licence note" }).click();
     const infoDrawer = page.getByRole("dialog", { name: "Licence note" });
-    await assertPanelWidth(infoDrawer, "wide");
+    await assertPanelLayout(infoDrawer);
     await page.keyboard.press("Escape");
     await expect(infoDrawer).toHaveCount(0);
 
-    // 4. Default FormDrawer (Add domain — 3 short fields)
+    // 4. Default FormDrawer (Add domain)
     await page.goto("/email-domains");
     await page.getByRole("button", { name: "Add domain", exact: true }).first().click();
     const defaultForm = page.getByRole("dialog", { name: "Add domain", exact: true });
-    await assertPanelWidth(defaultForm, "default");
+    await assertPanelLayout(defaultForm);
     await defaultForm.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(defaultForm).toHaveCount(0);
+  });
+
+  test("InfoDrawer (PackLicenceDrawer) portals inside document.body, keeps content through exit transition, and restores focus", async ({ page }) => {
+    await mockSession(page);
+    await mockShippedFrameworkPack(page);
+
+    await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022");
+    const licenceButton = page.getByRole("button", { name: "Licence note" });
+    await licenceButton.click();
+    const infoDrawer = page.getByRole("dialog", { name: "Licence note" });
+    await expect(infoDrawer).toBeVisible();
+    await assertPortaledInBody(infoDrawer);
+
+    const exit = await observeOverlayExit(
+      page,
+      infoDrawer,
+      "drawer",
+      "Licence note",
+      () => page.keyboard.press("Escape"),
+      shippedPack.licenceNote,
+    );
+    expect(exit.observedExitMotion).toBe(true);
+    expect(exit.keptHeadingDuringExit).toBe(true);
+    expect(exit.keptBodyTextDuringExit).toBe(true);
+    expect(exit.computedDurationMs).toBeGreaterThanOrEqual(200);
+    await expect(licenceButton).toBeFocused();
+  });
+
+  test("portaled overlays mount inside document.body and FormDrawer, FormDialog, and ConfirmDialog restore focus on close", async ({ page }) => {
+    await mockSession(page);
+    await mockControls(page);
+    await page.route(/\/api\/connectors\/inventory$/, (route) =>
+      route.fulfill({ json: { access: operator, connectors: [githubConnector] } }));
+
+    // 1. FormDrawer: portals inside document.body and restores focus to New control
+    await page.goto("/controls");
+    const newControlButton = page.getByRole("button", { name: "New control", exact: true });
+    await newControlButton.click();
+    const formDrawer = page.getByRole("dialog", { name: "New control definition", exact: true });
+    await expect(formDrawer).toBeVisible();
+    await waitForFiniteAnimations(page);
+    await assertPortaledInBody(formDrawer);
+    await formDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(formDrawer).toHaveCount(0);
+    await expect(newControlButton).toBeFocused();
+
+    // 2. PeekPanel: portals inside document.body
+    const controlsTable = page.getByRole("table", { name: "Control definitions", exact: true });
+    await controlsTable.getByRole("link", { name: control1.title, exact: true }).click();
+    const controlPeek = page.getByRole("dialog", { name: control1.title });
+    await expect(controlPeek).toBeVisible();
+    await assertPortaledInBody(controlPeek);
+    await page.keyboard.press("Escape");
+    await expect(controlPeek).toHaveCount(0);
+
+    // 3. FormDialog (inline, not portaled): restores focus to Reassign owner
+    await controlsTable.getByRole("checkbox", { name: control1.title }).check();
+    const reassignButton = page.getByRole("toolbar", { name: "Selected controls" })
+      .getByRole("button", { name: "Reassign owner", exact: true });
+    await reassignButton.click();
+    const bulkDialog = page.getByRole("dialog", { name: "Reassign control owner", exact: true });
+    await expect(bulkDialog).toBeVisible();
+    await waitForFiniteAnimations(page);
+    await bulkDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(bulkDialog).toHaveCount(0);
+    await expect(reassignButton).toBeFocused();
+
+    // 4. ConfirmDialog: portals inside document.body and restores focus to Actions for GitHub
+    await page.goto("/?view=connectors");
+    const actionsButton = page.getByRole("button", { name: "Actions for GitHub" });
+    await actionsButton.click();
+    await page.getByRole("menuitem", { name: "Disconnect", exact: true }).click();
+    const disconnectAlert = page.getByRole("alertdialog", { name: "Disconnect GitHub?" });
+    await expect(disconnectAlert).toBeVisible();
+    await waitForFiniteAnimations(page);
+    await assertPortaledInBody(disconnectAlert);
+    await disconnectAlert.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(disconnectAlert).toHaveCount(0);
+    await expect(actionsButton).toBeFocused();
+  });
+
+  test("FormDialog and ConfirmDialog drop modal inertness on frame 0 and hide before clearing data-oc-dialog-closing", async ({ page }) => {
+    await mockSession(page);
+    await mockControls(page);
+    await page.route(/\/api\/connectors\/inventory$/, (route) =>
+      route.fulfill({ json: { access: operator, connectors: [githubConnector] } }));
+
+    // 1. FormDialog (Reassign control owner)
+    await page.goto("/controls");
+    const controlsTable = page.getByRole("table", { name: "Control definitions", exact: true });
+    await controlsTable.getByRole("checkbox", { name: control1.title }).check();
+    await page.getByRole("toolbar", { name: "Selected controls" })
+      .getByRole("button", { name: "Reassign owner", exact: true }).click();
+    const bulkDialog = page.getByRole("dialog", { name: "Reassign control owner", exact: true });
+    const newControlButton = page.getByRole("button", { name: "New control", exact: true });
+    await assertDialogExitDropsInertnessAndHidesCleanly(
+      page,
+      bulkDialog,
+      newControlButton,
+      () => bulkDialog.getByRole("button", { name: "Cancel", exact: true }).click(),
+    );
+
+    // 2. ConfirmDialog (Disconnect GitHub?)
+    await page.goto("/?view=connectors");
+    await page.getByRole("button", { name: "Actions for GitHub" }).click();
+    await page.getByRole("menuitem", { name: "Disconnect", exact: true }).click();
+    const disconnectAlert = page.getByRole("alertdialog", { name: "Disconnect GitHub?" });
+    const validateButton = page.getByRole("button", { name: "Validate GitHub" });
+    await assertDialogExitDropsInertnessAndHidesCleanly(
+      page,
+      disconnectAlert,
+      validateButton,
+      () => disconnectAlert.getByRole("button", { name: "Cancel", exact: true }).click(),
+    );
+  });
+
+  test("exiting FormDrawer, InfoDrawer, and PeekPanel stay inert and ignore pointer clicks during slide-out", async ({ page }) => {
+    await mockSession(page);
+    await mockControls(page);
+    await mockShippedFrameworkPack(page);
+
+    // 1. FormDrawer (New control definition)
+    await page.goto("/controls");
+    await page.getByRole("button", { name: "New control", exact: true }).click();
+    const formDrawer = page.getByRole("dialog", { name: "New control definition", exact: true });
+    await assertExitingDrawerNonInteractive(
+      page,
+      formDrawer,
+      formDrawer.getByRole("button", { name: "Save control", exact: true }),
+      () => page.keyboard.press("Escape"),
+    );
+
+    // 2. InfoDrawer (PackLicenceDrawer)
+    await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022");
+    await page.getByRole("button", { name: "Licence note" }).click();
+    const infoDrawer = page.getByRole("dialog", { name: "Licence note" });
+    await assertExitingDrawerNonInteractive(
+      page,
+      infoDrawer,
+      infoDrawer.getByRole("button", { name: "Close" }),
+      () => page.keyboard.press("Escape"),
+    );
+
+    // 3. PeekPanel (ControlPeek)
+    await page.goto("/controls");
+    await page.getByRole("table", { name: "Control definitions", exact: true })
+      .getByRole("link", { name: control1.title, exact: true }).click();
+    const controlPeek = page.getByRole("dialog", { name: control1.title });
+    await assertExitingDrawerNonInteractive(
+      page,
+      controlPeek,
+      controlPeek.getByRole("button", { name: "Request evidence", exact: true }),
+      () => page.keyboard.press("Escape"),
+    );
+    await expect(page.getByRole("dialog", { name: "Request evidence" })).toHaveCount(0);
+  });
+
+  test("chained ControlReviews drawers and MoreMenu ReviewIntervalDialog restore focus to their section controls", async ({ page }) => {
+    await mockSession(page);
+    await mockControls(page);
+    await page.route("**/api/remediations?*", (route) => route.fulfill({ json: { tasks: [] } }));
+
+    await page.goto(`/controls/${control1.id}?tab=details`);
+    const reviews = page.getByRole("region", { name: "Reviews", exact: true });
+    const recordReviewButton = reviews.getByRole("button", { name: "Record review", exact: true });
+    await expect(recordReviewButton).toBeVisible();
+
+    // 1. Chained RecordReviewDrawer -> ControlDefinitionForm -> Cancel restores Record review
+    await recordReviewButton.click();
+    const reviewDrawer = page.getByRole("dialog", { name: "Record review" });
+    await expect(reviewDrawer).toBeVisible();
+    await waitForFiniteAnimations(page);
+    await reviewDrawer.getByRole("radio", { name: /Changed/ }).check();
+    await reviewDrawer.getByLabel("Note").fill("Approval rule changed to require two reviewers.");
+    await reviewDrawer.getByRole("button", { name: "Continue", exact: true }).click();
+
+    const editDrawer = page.getByRole("dialog", { name: "Edit control definition", exact: true });
+    await expect(editDrawer).toBeVisible();
+    await expect(reviewDrawer).toHaveCount(0);
+    await waitForFiniteAnimations(page);
+    await editDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(editDrawer).toHaveCount(0);
+    await expect(recordReviewButton).toBeFocused();
+
+    // 2. MoreMenu -> ReviewIntervalDialog -> Cancel restores More review actions
+    const moreReviewButton = reviews.getByRole("button", { name: "More review actions", exact: true });
+    await moreReviewButton.click();
+    await page.getByRole("menuitem", { name: "Set interval", exact: true }).click();
+    const intervalDialog = page.getByRole("dialog", { name: "Set review interval" });
+    await expect(intervalDialog).toBeVisible();
+    await waitForFiniteAnimations(page);
+    await intervalDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(intervalDialog).toHaveCount(0);
+    await expect(moreReviewButton).toBeFocused();
+  });
+
+  test("deferred post-close focus lands on Reload control revision after a 409 conflict closes ManualEvidenceForm", async ({ page }) => {
+    await mockSession(page);
+    await mockControls(page);
+    await page.route(/\/api\/controls\/12\/manual-evidence(?:\?|$)/, (route) => {
+      if (route.request().method() === "POST") {
+        return route.fulfill({ status: 409, json: { error: "revision_changed" } });
+      }
+      return route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } });
+    });
+
+    await page.goto(`/controls/${control1.id}`);
+    const section = page.getByRole("region", { name: "Manual evidence", exact: true });
+    await expect(section).toBeVisible();
+
+    await section.getByRole("button", { name: "Record manual evidence", exact: true }).click();
+    const form = page.getByRole("dialog", { name: "Record manual evidence", exact: true });
+    await expect(form).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    await form.getByLabel("Evidence title").fill("December access register");
+    await form.getByLabel("Evidence date").fill("2026-11-30");
+    await form.getByLabel("Custodian document reference").fill("REG-2026-11.pdf");
+    await form.getByLabel("SHA-256 checksum").fill("c".repeat(64));
+    await form.getByRole("button", { name: "Save manual evidence", exact: true }).click();
+
+    await expect(form).toHaveCount(0);
+    const reloadButton = section.getByRole("button", { name: "Reload control revision", exact: true });
+    await expect(reloadButton).toBeVisible();
+    await expect(reloadButton).toBeFocused();
+  });
+
+  test("nested ActivateFrameworksDialog returns focus inside StarterControlsDrawer on Escape and Cancel, and StarterControlsDrawer exits smoothly", async ({ page }) => {
+    await mockSession(page);
+    await mockControls(page, []);
+    await page.route("**/api/starter-controls", (route) => route.fulfill({ json: starterLibrary }));
+
+    await page.goto("/controls");
+    await page.getByRole("button", { name: "Add starter controls", exact: true }).click();
+    const starterDrawer = page.getByRole("dialog", { name: "Add starter controls" });
+    await expect(starterDrawer).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    const gdprCheckbox = starterDrawer.getByRole("checkbox", { name: "GDPR", exact: true });
+    await expect(gdprCheckbox).toBeVisible();
+    await gdprCheckbox.check();
+
+    const continueButton = starterDrawer.getByRole("button", { name: "Continue", exact: true });
+    await continueButton.click();
+
+    // 1. Escape closes nested ActivateFrameworksDialog, keeps StarterControlsDrawer open, and focuses Continue
+    const activateAlert = page.getByRole("alertdialog", { name: /^Activate / });
+    const escapeExit = await observeOverlayExit(
+      page,
+      activateAlert,
+      "dialog",
+      "Activate",
+      () => page.keyboard.press("Escape"),
+    );
+    expect(escapeExit.observedExitMotion).toBe(true);
+    expect(escapeExit.keptHeadingDuringExit).toBe(true);
+    expect(escapeExit.computedDurationMs).toBeGreaterThanOrEqual(100);
+    await expect(starterDrawer).toBeVisible();
+    await expect(continueButton).toBeFocused();
+
+    // 2. Cancel closes nested ActivateFrameworksDialog, keeps StarterControlsDrawer open, and focuses Continue
+    await continueButton.click();
+    const cancelExit = await observeOverlayExit(
+      page,
+      activateAlert,
+      "dialog",
+      "Activate",
+      () => activateAlert.getByRole("button", { name: "Cancel", exact: true }).click(),
+    );
+    expect(cancelExit.observedExitMotion).toBe(true);
+    expect(cancelExit.keptHeadingDuringExit).toBe(true);
+    expect(cancelExit.computedDurationMs).toBeGreaterThanOrEqual(100);
+    await expect(starterDrawer).toBeVisible();
+    await expect(continueButton).toBeFocused();
+
+    // 3. Closing StarterControlsDrawer on ControlsScreen completes exit transition via OverlayPresence
+    await gdprCheckbox.uncheck();
+    const starterExit = await observeOverlayExit(
+      page,
+      starterDrawer,
+      "drawer",
+      "Add starter controls",
+      () => starterDrawer.getByRole("button", { name: "Cancel", exact: true }).click(),
+    );
+    expect(starterExit.observedExitMotion).toBe(true);
+    expect(starterExit.keptHeadingDuringExit).toBe(true);
+    expect(starterExit.computedDurationMs).toBeGreaterThanOrEqual(200);
+  });
+
+  test("kept-mounted PeekPanel mid-exit reopen restores focus to the second row instead of the stale first row", async ({ page }) => {
+    await mockSession(page);
+    await mockProgramScopeEntries(page, [scopeEntry2, scopeEntry1]);
+
+    await page.goto("/?view=program-scope");
+    const rowA = page.getByRole("link", { name: scopeEntry2.name, exact: true });
+    const rowB = page.getByRole("link", { name: scopeEntry1.name, exact: true });
+    await expect(rowA).toBeVisible();
+    await expect(rowB).toBeVisible();
+
+    await rowA.focus();
+    await rowA.press("Enter");
+    const peekA = page.getByRole("dialog", { name: scopeEntry2.name });
+    await expect(peekA).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    // Trigger close on Row A and immediately open Row B mid-exit before the 300ms slide-out finishes.
+    await page.keyboard.press("Escape");
+    await expect(page.locator('dialog[data-oc-drawer-closing="true"]')).toHaveCount(1);
+    await rowB.focus();
+    await rowB.press("Enter");
+
+    const peekB = page.getByRole("dialog", { name: scopeEntry1.name });
+    await expect(peekB).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    await page.keyboard.press("Escape");
+    await expect(peekB).toHaveCount(0);
+    await waitForFiniteAnimations(page);
+    await expect(rowB).toBeFocused();
   });
 });

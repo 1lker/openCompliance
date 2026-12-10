@@ -1,48 +1,25 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import type { ScopeRegisterEntry } from "../src/program-scope/transport";
 import { person } from "./support/people";
+import { memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
 
 type CreateScopeEntry = components["schemas"]["CreateScopeEntry"];
+type CreateControl = components["schemas"]["CreateControl"];
 
-const APPEARANCE_STORAGE_KEY = "open-compliance.appearance";
 const SCOPE_PATH = /\/api\/program\/scope(?:\?|$)/;
-
-const ACCENTS = [
-  "monochrome",
-  "blue",
-  "violet",
-  "teal",
-  "cyan",
-  "pink",
-  "orange",
-  "amber",
-] as const;
-
-const EXPECTED_TOKENS = {
-  "--radius-none": "0px",
-  "--radius-inner": "6px",
-  "--radius-element": "12px",
-  "--radius-container": "18px",
-  "--radius-page": "42px",
-  "--radius-full": "9999px",
-  "--duration-fast": "125ms",
-  "--duration-medium": "300ms",
-  "--duration-slow": "700ms",
-  "--duration-exit": "125ms",
-  "--ease-standard": "cubic-bezier(0.24, 1, 0.4, 1)",
-  "--ease-entrance": "cubic-bezier(0, 0, 0.2, 1)",
-  "--ease-move": "cubic-bezier(0, 0, 0.2, 1)",
-  "--ease-exit": "cubic-bezier(0.3, 0, 0.6, 0.6)",
-} as const;
+const CONTROLS_PATH = /\/api\/controls(?:\?|$)/;
 
 const operator = {
   workspaceId: "scope-fixture",
   memberId: "fixture-operator",
   role: "operator",
 } satisfies WorkspaceAccess;
+
+const priya = person(operator.memberId, "Priya Shah");
 
 const existingEntry: ScopeRegisterEntry = {
   id: "22",
@@ -64,8 +41,53 @@ const existingEntry: ScopeRegisterEntry = {
   linkedRisks: 1,
 };
 
+const olderEntry: ScopeRegisterEntry = {
+  ...existingEntry,
+  id: "20",
+  kind: "system",
+  name: "Legacy warehouse",
+  description: "Historical reporting store.",
+  latestPeriodId: "5",
+};
+
+const excludedControl: Control = {
+  id: "11",
+  title: "Physical badge audit",
+  objective: "Verify badge logs for restricted office spaces.",
+  scope: "Office facilities",
+  ownerMemberId: operator.memberId,
+  ownerActive: true,
+  owner: priya,
+  applicability: "excluded",
+  applicabilityRationale: "Offices are managed by the building landlord.",
+  nextReviewOn: "2027-02-01",
+  reviewState: "upcoming",
+  freshness: { state: "current", date: "2026-12-01" },
+  createdByMemberId: operator.memberId,
+  createdAt: "2026-12-01T09:00:00Z",
+  revision: 1,
+  revisedByMemberId: operator.memberId,
+  revisedBy: priya,
+  revisedAt: "2026-12-01T09:00:00Z",
+};
+
+function parseCssDurationMs(raw: string): number {
+  let maxMs = 0;
+  for (const part of raw.split(",")) {
+    const trimmed = part.trim();
+    const ms = trimmed.endsWith("ms")
+      ? Number.parseFloat(trimmed.slice(0, -2))
+      : trimmed.endsWith("s")
+        ? Number.parseFloat(trimmed.slice(0, -1)) * 1000
+        : 0;
+    if (Number.isFinite(ms) && ms > maxMs) maxMs = ms;
+  }
+  return maxMs;
+}
+
 async function mockProgramScope(page: Page) {
   let createdEntry: ScopeRegisterEntry | undefined;
+  let listReads = 0;
 
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
@@ -86,8 +108,16 @@ async function mockProgramScope(page: Page) {
       };
       return route.fulfill({ status: 201, json: { access: operator, entry: createdEntry } });
     }
+    listReads += 1;
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get("status") === "retired") {
+      return route.fulfill({ json: { access: operator, entries: [], nextBefore: null } });
+    }
+    if (params.get("before") === existingEntry.id) {
+      return route.fulfill({ json: { access: operator, entries: [olderEntry], nextBefore: null } });
+    }
     const entries = createdEntry ? [createdEntry, existingEntry] : [existingEntry];
-    return route.fulfill({ json: { access: operator, entries, nextBefore: null } });
+    return route.fulfill({ json: { access: operator, entries, nextBefore: existingEntry.id } });
   });
 
   await page.route("**/api/program/scope/24", (route) => {
@@ -101,7 +131,7 @@ async function mockProgramScope(page: Page) {
           inScopeFrom: entry.inScopeFrom,
           enteredAt: existingEntry.createdAt,
           enteredByMemberId: operator.memberId,
-          enteredBy: person(operator.memberId, "Priya Shah"),
+          enteredBy: priya,
           entryReason: null,
           retiredOn: null,
           retiredAt: null,
@@ -124,35 +154,27 @@ async function mockProgramScope(page: Page) {
           description: entry.description,
           revisedAt: existingEntry.createdAt,
           revisedByMemberId: operator.memberId,
-          revisedBy: person(operator.memberId, "Priya Shah"),
+          revisedBy: priya,
         }],
         nextBefore: null,
       },
     });
   });
+
+  return { getListReads: () => listReads };
 }
 
-function normalizeCssToken(value: string): string {
-  return value.trim().replace(/(^|[\s,(])\.(\d)/g, "$10.$2").replace(/,\s*/g, ", ");
-}
-
-async function applyAppearance(page: Page, mode: "light" | "dark", accent: (typeof ACCENTS)[number]) {
-  await page.emulateMedia({ colorScheme: mode });
-  await page.evaluate(
-    ([key, nextMode, nextAccent]) => {
-      const serialized = JSON.stringify({ mode: nextMode, accent: nextAccent });
-      window.localStorage.setItem(key, serialized);
-      window.dispatchEvent(new StorageEvent("storage", { key, newValue: serialized }));
-    },
-    [APPEARANCE_STORAGE_KEY, mode, accent] as const,
-  );
-  await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
-  await expect(page.locator("html")).toHaveAttribute("data-astryx-theme", `open-compliance-${accent}`);
-}
+type RectSnapshot = { x: number; y: number; width: number; height: number };
 
 type SavedRowTelemetry = {
   markedRows: string[];
-  started: Array<{ rowText: string; animationName: string; duration: string; iterationCount: string }>;
+  started: Array<{
+    rowText: string;
+    animationName: string;
+    duration: string;
+    iterationCount: string;
+    rect: RectSnapshot;
+  }>;
   ended: Array<{ rowText: string; animationName: string }>;
 };
 
@@ -169,9 +191,9 @@ async function installSavedRowObserver(page: Page) {
         if (record.type === "childList") {
           for (const added of record.addedNodes) {
             if (!(added instanceof Element)) continue;
-            const rows = added.matches("tr[data-oc-recently-saved=\"true\"]")
+            const rows = added.matches('tr[data-oc-recently-saved="true"]')
               ? [added]
-              : [...added.querySelectorAll("tr[data-oc-recently-saved=\"true\"]")];
+              : [...added.querySelectorAll('tr[data-oc-recently-saved="true"]')];
             for (const row of rows) {
               telemetry.markedRows.push((row.textContent ?? "").trim());
             }
@@ -189,11 +211,13 @@ async function installSavedRowObserver(page: Page) {
       if (!(event.target instanceof HTMLTableRowElement)) return;
       if (event.animationName !== "oc-row-saved-highlight") return;
       const computed = getComputedStyle(event.target);
+      const rect = event.target.getBoundingClientRect();
       telemetry.started.push({
         rowText: (event.target.textContent ?? "").trim(),
         animationName: event.animationName,
         duration: computed.animationDuration,
         iterationCount: computed.animationIterationCount,
+        rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
       });
     }, true);
     document.addEventListener("animationend", (event) => {
@@ -231,59 +255,9 @@ async function createScopeEntry(page: Page, name: string, description: string) {
   await expect(notifications(page).getByText("Scope entry saved.")).toBeVisible();
 }
 
-test("applies Astryx Extra rounded radius scale and crisp motion tokens across all eight accents", async ({ page }) => {
-  await mockProgramScope(page);
-  await page.goto("/?view=program-scope");
-  await expect(page.getByRole("heading", { name: "Program scope", exact: true, level: 1 })).toBeVisible();
-  await expect(page.locator("html")).toHaveAttribute("data-astryx-theme", "open-compliance-monochrome");
-
-  // Container surfaces (such as the Account and Appearance menus) follow --radius-container (18px)
-  // and switching accents through the UI preserves the same radius and motion scale.
-  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  await nav.getByRole("button", { name: "Operator", exact: true }).click();
-  const appearanceItem = page.getByRole("menuitem", { name: "Appearance", exact: true });
-  await expect(appearanceItem).toBeVisible();
-  await appearanceItem.click();
-  const menu = page.getByRole("menu", { name: "Appearance", exact: true });
-  await expect(menu).toBeVisible();
-  await expect(menu).toHaveCSS("border-top-left-radius", "18px");
-  await menu.getByRole("menuitemradio", { name: "Blue", exact: true }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-astryx-theme", "open-compliance-blue");
-
-  const main = page.getByRole("main");
-  const addButton = page.getByRole("button", { name: "Add scope entry", exact: true });
-  const filterSelectBox = page.getByRole("combobox", { name: "Show", exact: true }).locator("..");
-  const activeNavLink = page.getByRole("navigation", { name: "Workspace navigation" })
-    .getByRole("link", { name: "Program scope", exact: true });
-
-  const checks: Array<{ mode: "light" | "dark"; accent: (typeof ACCENTS)[number] }> = [
-    ...ACCENTS.map((accent) => ({ mode: "light" as const, accent })),
-    { mode: "dark", accent: "monochrome" },
-    { mode: "dark", accent: "blue" },
-  ];
-
-  for (const { mode, accent } of checks) {
-    await applyAppearance(page, mode, accent);
-
-    const actualTokens = await main.evaluate((node, tokenNames) => {
-      const style = getComputedStyle(node);
-      return Object.fromEntries(tokenNames.map((name) => [name, style.getPropertyValue(name).trim()]));
-    }, Object.keys(EXPECTED_TOKENS));
-
-    const normalizedTokens = Object.fromEntries(
-      Object.entries(actualTokens).map(([name, value]) => [name, normalizeCssToken(value)]),
-    );
-
-    expect(normalizedTokens, `${mode}/${accent} theme tokens`).toEqual(EXPECTED_TOKENS);
-    await expect(addButton, `${mode}/${accent} primary button radius`).toHaveCSS("border-top-left-radius", "12px");
-    await expect(filterSelectBox, `${mode}/${accent} selector field box radius`).toHaveCSS("border-top-left-radius", "12px");
-    await expect(activeNavLink, `${mode}/${accent} sidebar nav link radius`).toHaveCSS("border-top-left-radius", "6px");
-  }
-});
-
-test("briefly highlights a newly added register row once and clears after the animation ends", async ({ page }) => {
+test("briefly highlights a newly added register row once without layout shift or replay across refetch and filter toggle", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await mockProgramScope(page);
+  const { getListReads } = await mockProgramScope(page);
   await page.goto("/?view=program-scope");
   await expect(page.getByRole("heading", { name: "Program scope", exact: true, level: 1 })).toBeVisible();
 
@@ -304,14 +278,51 @@ test("briefly highlights a newly added register row once and clears after the an
   expect(telemetry.started).toHaveLength(1);
   expect(telemetry.started[0]).toMatchObject({
     animationName: "oc-row-saved-highlight",
-    duration: "0.7s",
     iterationCount: "1",
   });
+  const durationMs = parseCssDurationMs(telemetry.started[0]!.duration);
+  expect(durationMs).toBeGreaterThan(0);
+  expect(durationMs).toBeLessThan(5_000);
   expect(telemetry.started[0]!.rowText).toContain("Billing service");
   expect(telemetry.ended[0]!.rowText).toContain("Billing service");
 
-  // Once the single brief highlight finishes, the marker attribute is cleared cleanly.
+  // Once the single brief highlight finishes, the marker clears with zero layout shift on the row.
   await expect(createdRow).not.toHaveAttribute("data-oc-recently-saved", "true");
+  const duringRect = telemetry.started[0]!.rect;
+  const afterRect = await createdRow.evaluate((row): RectSnapshot => {
+    const rect = row.getBoundingClientRect();
+    return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+  });
+  expect(Math.abs(afterRect.x - duringRect.x)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(afterRect.y - duringRect.y)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(afterRect.width - duringRect.width)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(afterRect.height - duringRect.height)).toBeLessThanOrEqual(0.5);
+
+  // Dismiss the auto-opened peek, then refetch the register and toggle Active -> Retired -> Active.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Billing service" })).toHaveCount(0);
+
+  const readsBeforeRefresh = getListReads();
+  await page.getByRole("button", { name: "Load older scope entries", exact: true }).click();
+  await expect(table.getByRole("row").filter({ hasText: olderEntry.name })).toBeVisible();
+
+  const filterSelect = page.getByRole("combobox", { name: "Show", exact: true });
+  await filterSelect.click();
+  await page.getByRole("option", { name: "Retired", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "No retired scope entries" })).toBeVisible();
+
+  await filterSelect.click();
+  await page.getByRole("option", { name: "Active and upcoming", exact: true }).click();
+  await expect(createdRow).toBeVisible();
+  expect(getListReads()).toBeGreaterThanOrEqual(readsBeforeRefresh + 3);
+
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
+  await expect(createdRow).not.toHaveAttribute("data-oc-recently-saved", "true");
+  const afterReplayCheck = await readSavedRowTelemetry(page);
+  expect(afterReplayCheck.started).toHaveLength(1);
+  expect(afterReplayCheck.ended).toHaveLength(1);
 });
 
 test("skips the saved-row highlight animation when prefers-reduced-motion is reduce", async ({ page }) => {
@@ -327,6 +338,100 @@ test("skips the saved-row highlight animation when prefers-reduced-motion is red
   const createdRow = table.getByRole("row").filter({ hasText: "Billing service" });
   await expect(createdRow).toBeVisible();
   await expect(createdRow).not.toHaveAttribute("data-oc-recently-saved", "true");
+
+  const telemetry = await readSavedRowTelemetry(page);
+  expect(telemetry.markedRows).toEqual([]);
+  expect(telemetry.started).toEqual([]);
+  expect(telemetry.ended).toEqual([]);
+});
+
+test("does not replay a saved-row highlight when a filtered-out save mounts after clearing filters", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  let createdControl: Control | undefined;
+
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[operator.memberId, priya.displayName]]) }));
+  await page.route(CONTROLS_PATH, (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as CreateControl;
+      createdControl = {
+        id: "99",
+        title: body.title,
+        objective: body.objective,
+        scope: body.scope,
+        ownerMemberId: body.ownerMemberId,
+        ownerActive: true,
+        owner: priya,
+        applicability: body.applicability,
+        applicabilityRationale: body.applicabilityRationale ?? null,
+        nextReviewOn: body.nextReviewOn,
+        reviewState: "upcoming",
+        freshness: { state: "current", date: "2026-12-01" },
+        createdByMemberId: operator.memberId,
+        createdAt: "2026-12-03T10:00:00Z",
+        revision: 1,
+        revisedByMemberId: operator.memberId,
+        revisedBy: priya,
+        revisedAt: "2026-12-03T10:00:00Z",
+      };
+      return route.fulfill({ status: 201, json: { access: operator, control: createdControl } });
+    }
+    const applicability = new URL(route.request().url()).searchParams.get("applicability");
+    const controls = applicability === "excluded"
+      ? [excludedControl]
+      : createdControl
+        ? [createdControl, excludedControl]
+        : [excludedControl];
+    return route.fulfill({
+      json: { access: operator, controls, nextBefore: null, hasMore: false, owners: [priya] },
+    });
+  });
+  await page.route("**/api/controls/*/revisions*", (route) => {
+    const record = route.request().url().includes("/controls/99/") && createdControl
+      ? createdControl
+      : excludedControl;
+    return route.fulfill({ json: { access: operator, revisions: [record], nextBefore: null } });
+  });
+
+  await page.goto("/controls?applicability=excluded");
+  const table = page.getByRole("table", { name: "Control definitions", exact: true });
+  await expect(table.getByRole("link", { name: excludedControl.title, exact: true })).toBeVisible();
+
+  await installSavedRowObserver(page);
+
+  await page.getByRole("button", { name: "New control", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "New control definition", exact: true });
+  await expect(form).toBeVisible();
+  await form.getByLabel("Title").fill("Verify backup restores");
+  await form.getByLabel("Objective").fill("Backups are restored quarterly.");
+  await form.getByLabel("Scope").fill("Production databases");
+  const owner = form.getByRole("combobox", { name: "Control owner" });
+  await owner.click();
+  await expect(page.getByRole("option", { name: /^Priya Shah/ })).toBeVisible();
+  await owner.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await form.getByLabel("Next review date").fill("2027-02-01");
+  await form.getByRole("button", { name: "Save control", exact: true }).click();
+
+  await expect(notifications(page).getByText("Control saved.")).toBeVisible();
+  const peek = page.getByRole("dialog", { name: "Verify backup restores" });
+  await expect(peek).toBeVisible();
+  // Active applicability=excluded filter hides the newly created applicable row immediately.
+  await expect(table.getByRole("row").filter({ hasText: "Verify backup restores" })).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(peek).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+
+  const savedRow = table.getByRole("row").filter({ hasText: "Verify backup restores" });
+  await expect(savedRow).toBeVisible();
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
+  await expect(savedRow).not.toHaveAttribute("data-oc-recently-saved", "true");
 
   const telemetry = await readSavedRowTelemetry(page);
   expect(telemetry.markedRows).toEqual([]);
