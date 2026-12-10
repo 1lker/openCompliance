@@ -22,7 +22,9 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use url::Url;
 
-use super::rules::{LEAVER_GRACE_DAYS, PARAMETERS};
+use super::rules::{
+    APPROVED_UNMATCHED_ACCOUNTS, LEAVER_GRACE_DAYS, MFA_PARAMETERS, PARAMETERS, SSO_ENFORCED,
+};
 use crate::{
     connector_contract::Provider,
     hr_roster::{Person, Recorded, Roster, Status},
@@ -120,14 +122,55 @@ pub fn secret_file_with(contents: &str) -> (tempfile::TempDir, PathBuf) {
     (directory, path)
 }
 
-/// Builds a [`Settings`] with `leaver_grace_days` unset.
+/// Builds a [`Settings`] with `leaver_grace_days` and `approved_unmatched_accounts` unset.
 pub fn unset_settings() -> Settings {
     Settings::defaults(PARAMETERS.parameters)
 }
 
-/// Builds a [`Settings`] with `leaver_grace_days` set to `days`.
+/// Builds a [`Settings`] with `leaver_grace_days` set to `days` and `approved_unmatched_accounts`
+/// unset.
 pub fn settings_with_grace(days: u16) -> Settings {
     unset_settings().with(LEAVER_GRACE_DAYS.key, SettingValue::Days { days })
+}
+
+/// Builds a [`Settings`] with optional `leaver_grace_days` and optional
+/// `approved_unmatched_accounts` (`None` = unset, `Some(&[])` = confirmed none, `Some(&[...])` =
+/// operator list).
+pub fn settings_with_approved(grace_days: Option<u16>, approved: Option<&[&str]>) -> Settings {
+    let mut settings = unset_settings();
+    if let Some(days) = grace_days {
+        settings = settings.with_for(
+            PARAMETERS.parameters,
+            LEAVER_GRACE_DAYS.key,
+            SettingValue::Days { days },
+        );
+    }
+    if let Some(names) = approved {
+        settings = settings.with_for(
+            PARAMETERS.parameters,
+            APPROVED_UNMATCHED_ACCOUNTS.key,
+            SettingValue::Names {
+                names: names.iter().map(|name| (*name).to_owned()).collect(),
+            },
+        );
+    }
+    settings
+}
+
+/// Builds a [`Settings`] for `onepassword-mfa-not-disabled` with `sso_enforced` unset.
+pub fn unset_mfa_settings() -> Settings {
+    Settings::defaults(MFA_PARAMETERS.parameters)
+}
+
+/// Builds a [`Settings`] for `onepassword-mfa-not-disabled` with `sso_enforced` set.
+pub fn mfa_settings_with_sso(sso_enforced: bool) -> Settings {
+    unset_mfa_settings().with_for(
+        MFA_PARAMETERS.parameters,
+        SSO_ENFORCED.key,
+        SettingValue::Label {
+            label: if sso_enforced { "true" } else { "false" }.to_owned(),
+        },
+    )
 }
 
 /// Builds one HR [`Person`] for synthetic roster fixtures.

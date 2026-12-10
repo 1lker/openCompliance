@@ -14,8 +14,8 @@ export type Failure = { failed: true; message: string };
 
 const refusals: Record<string, string> = {
   connector_disconnected: "This connector is disconnected. Reconnect it first.",
-  unsupported_for_provider: "The deployment settings control this for this connector.",
-  secret_directory_not_configured: "Set OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY on the server to rotate references here.",
+  unsupported_for_provider: "Server settings control this connection. Ask the server administrator to enable it.",
+  secret_directory_not_configured: "Secret rotation is not enabled on this server. Ask the server administrator to configure a connector secret directory.",
   secret_reference_refused: "Use a file name or path inside the connector secret directory.",
   secret_reference_unreadable: "No readable credential was found at this reference.",
   secret_reference_unverified: "GitHub could not verify the new credential. The current reference stays in use.",

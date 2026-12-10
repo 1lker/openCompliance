@@ -16,16 +16,22 @@ use super::{
     client::{
         ClientSecret, OnePassword, TokenFailure, parse_region_origin, retry_after, valid_account_id,
     },
-    observe,
+    observe, observe_with_mfa,
     rules::{
-        AUDIT_EVENTS_SCOPE, AuditEventsSummary, Inputs, JUDGE, JudgedInputs, LEAVER_GRACE_DAYS,
-        LEAVER_GRACE_DAYS_PARAMETER, Outcome, PersonStanding, RULE, Receipt, RosterSnapshot,
-        SourceError, USERS_SCOPE, User, VaultState, assess, result, run_health,
+        APPROVED_UNMATCHED_ACCOUNTS, APPROVED_UNMATCHED_ACCOUNTS_PARAMETER, AUDIT_EVENTS_SCOPE,
+        AuditEventsSummary, Inputs, JUDGE, JUDGE_V1, JudgedInputs, JudgedInputsV2,
+        LEAVER_GRACE_DAYS, LEAVER_GRACE_DAYS_PARAMETER, MFA_JUDGE, MFA_PARAMETERS, MFA_RULE,
+        MfaAccountStanding, MfaJudgedInputs, MfaParameters, Outcome, PARAMETER_INPUTS,
+        PersonStanding, RULE, RULE_V1, RULE_VERSION, RULE_VERSION_V1, Receipt, RosterSnapshot,
+        SSO_ENFORCED, SSO_ENFORCED_PARAMETER, SourceError, USERS_SCOPE, UnmatchedActiveKey,
+        UnmatchedStanding, User, UserMfaEventState, VaultState, assess, assess_mfa, mfa_result,
+        result, run_health,
     },
     test_support::{
         ACCESS_TOKEN, ACCOUNT_ID, AUDIT_EVENTS_PATH, CLIENT_ID, CLIENT_SECRET, FakeOnePassword,
         Page, USERS_FIRST_PAGE, complete_roster, events_page, hr_person, incomplete_roster,
-        mfa_event, op_user, secret_file, secret_file_with, settings_with_grace, sign_in_event,
+        mfa_event, mfa_settings_with_sso, op_user, secret_file, secret_file_with,
+        settings_with_approved, settings_with_grace, sign_in_event, unset_mfa_settings,
         unset_settings, users_page,
     },
 };
@@ -37,6 +43,7 @@ use crate::{
         portable,
     },
     hr_roster::{self, Roster, Status as HrStatus},
+    test_settings::{Control, Settings, Value as SettingValue},
 };
 
 fn lookup<'a>(entries: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
@@ -697,7 +704,10 @@ fn evaluation_truth_table_mixed_fail_grace_unmatched_and_replay() {
     );
     assert_eq!(
         assessment_unset.missing_parameters,
-        vec![LEAVER_GRACE_DAYS_PARAMETER.to_owned()]
+        vec![
+            LEAVER_GRACE_DAYS_PARAMETER.to_owned(),
+            APPROVED_UNMATCHED_ACCOUNTS_PARAMETER.to_owned(),
+        ]
     );
     let check_unset = result(
         "northwind",
@@ -708,7 +718,10 @@ fn evaluation_truth_table_mixed_fail_grace_unmatched_and_replay() {
         &unset,
         now,
     );
-    assert_eq!(check_unset.blocking_settings(), [LEAVER_GRACE_DAYS.key]);
+    assert_eq!(
+        check_unset.blocking_settings(),
+        [LEAVER_GRACE_DAYS.key, APPROVED_UNMATCHED_ACCOUNTS.key]
+    );
     let bundle_unset = portable::export("northwind", &check_unset).unwrap();
     let verified_unset = bundle_unset.replay_judged([RULE], &[JUDGE]).unwrap();
     assert_eq!(
@@ -844,6 +857,7 @@ fn evaluation_truth_table_mixed_fail_grace_unmatched_and_replay() {
         overflow_inputs.outcome(
             &super::rules::Parameters {
                 leaver_grace_days: Some(30),
+                approved_unmatched_accounts: None,
             },
             now.date_naive()
         ),
@@ -1874,7 +1888,9 @@ fn hr_matching_edge_cases() {
         &settings,
     );
     assert_eq!(no_email.outcome, Outcome::InsufficientEvidence);
-    assert_eq!(no_email.undecided, 2);
+    // 2 HR people with no work email + 1 active unmatched 1Password account awaiting approval.
+    assert_eq!(no_email.undecided, 3);
+    assert_eq!(no_email.unmatched_waiting_approval, 1);
     assert!(
         no_email
             .people
@@ -1966,16 +1982,18 @@ fn hr_matching_edge_cases() {
             Some(day("2026-11-01")),
         )],
     ));
+    let absent_settings = settings_with_approved(Some(7), Some(&["other@northwind.example"]));
     let absent = assess(
         &base_inputs(
             now,
             vec![active_user("U1", "other@northwind.example")],
             Some(absent_roster),
         ),
-        &settings,
+        &absent_settings,
     );
     assert_eq!(absent.outcome, Outcome::Passed);
     assert_eq!(absent.leavers_satisfied, 1);
+    assert_eq!(absent.unmatched_active_approved, 1);
     assert_eq!(absent.people[0].standing, PersonStanding::LeaverNoAccount);
 
     // 5. RosterStatusUnknown: HrStatus::Other -> undecided.
@@ -2074,13 +2092,21 @@ fn hr_matching_edge_cases() {
 #[test]
 fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conflicts() {
     let now = fixed_time();
-    let settings = settings_with_grace(14);
-    let users = vec![
+    let settings = settings_with_approved(Some(14), Some(&[]));
+    let clean_users = vec![
         simple_user("U-BHR", "bhr@northwind.example", VaultState::Active),
         simple_user("U-DEEL", "deel-left@northwind.example", VaultState::Suspended),
         simple_user("U-CONV", "converted@northwind.example", VaultState::Active),
+    ];
+    let conflict_users = vec![
+        simple_user("U-BHR", "bhr@northwind.example", VaultState::Active),
         simple_user("U-CONF", "conflict@northwind.example", VaultState::Active),
     ];
+    let conflict_only_users = vec![simple_user(
+        "U-CONF",
+        "conflict@northwind.example",
+        VaultState::Active,
+    )];
 
     let evaluate_and_replay = |inputs: &Inputs| {
         let assessment = assess(inputs, &settings);
@@ -2152,7 +2178,7 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
     ]);
     let clean_inputs = base_inputs(
         now,
-        users.clone(),
+        clean_users.clone(),
         Some(RosterSnapshot::from_recorded(
             composed_clean.single().unwrap().clone(),
         )),
@@ -2245,7 +2271,7 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
     ]);
     let inc_inputs = base_inputs(
         now,
-        users.clone(),
+        clean_users,
         Some(RosterSnapshot::from_recorded(
             incomplete_multi.single().unwrap().clone(),
         )),
@@ -2267,7 +2293,8 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
     );
 
     // 3. Conflicting person between sources alongside enrolled active people prevents false Pass ->
-    //    InsufficientEvidence with `hr-roster-conflict-0` and offline replay parity.
+    //    InsufficientEvidence with `hr-roster-conflict-0` and offline replay parity (and excludes
+    //    the conflicting HR email from unmatched accounts so confirmed-none does not falsely fail).
     let conflict_with_pass = hr_roster::compose(vec![
         (
             Provider::Bamboohr,
@@ -2307,7 +2334,7 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
     ]);
     let conf_inputs = base_inputs(
         now,
-        users.clone(),
+        conflict_users,
         Some(RosterSnapshot::from_recorded(
             conflict_with_pass.single().unwrap().clone(),
         )),
@@ -2378,13 +2405,15 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
     ]);
     let fail_inputs = base_inputs(
         now,
-        users.clone(),
+        conflict_only_users.clone(),
         Some(RosterSnapshot::from_recorded(
             conflict_with_fail.single().unwrap().clone(),
         )),
     );
     let (fail_assessment, fail_check) = evaluate_and_replay(&fail_inputs);
     assert_eq!(fail_assessment.outcome, Outcome::Failed);
+    assert_eq!(fail_assessment.active_missing_or_suspended, 1);
+    assert!(fail_assessment.unmatched_accounts.is_empty());
     assert!(
         fail_check
             .observations()
@@ -2430,7 +2459,7 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
     ]);
     let all_conf_inputs = base_inputs(
         now,
-        users,
+        conflict_only_users,
         Some(RosterSnapshot::from_recorded(
             all_conflicting.single().unwrap().clone(),
         )),
@@ -2438,6 +2467,7 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
     let (all_conf_assessment, all_conf_check) = evaluate_and_replay(&all_conf_inputs);
     assert_eq!(all_conf_assessment.outcome, Outcome::InsufficientEvidence);
     assert_eq!(all_conf_assessment.undecided, 1);
+    assert!(all_conf_assessment.unmatched_accounts.is_empty());
     let summary_obs = all_conf_check
         .observations()
         .iter()
@@ -2455,4 +2485,1420 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
             .iter()
             .any(|obs| obs.key == "hr-roster-conflict-0")
     );
+}
+
+#[test]
+fn unmatched_accounts_approval_validation_normalization_and_v2_replay() {
+    // Both parameters of onepassword-enrolment-and-leavers@2 start unset.
+    assert!(LEAVER_GRACE_DAYS.default.is_none());
+    assert!(APPROVED_UNMATCHED_ACCOUNTS.default.is_none());
+    assert_eq!(RULE.version, RULE_VERSION);
+    assert_eq!(RULE_V1.version, RULE_VERSION_V1);
+
+    // Parameter validation: accepts valid emails and 1Password user IDs; rejects display names,
+    // whitespace, colons, invalid emails, and overlong IDs.
+    for valid in [
+        "bot@northwind.example",
+        "BREAKGLASS@NORTHWIND.EXAMPLE",
+        "OPUSER12345",
+        "svc_user-01",
+    ] {
+        assert!(
+            APPROVED_UNMATCHED_ACCOUNTS.accepts(&SettingValue::Names {
+                names: vec![valid.to_owned()],
+            }),
+            "expected valid identifier: {valid}"
+        );
+    }
+    let too_long_id = "a".repeat(65);
+    for invalid in [
+        "",
+        "   ",
+        "Service Bot",
+        "bot:admin",
+        "bad@",
+        "@northwind.example",
+        "bot@localhost",
+        too_long_id.as_str(),
+    ] {
+        assert!(
+            !APPROVED_UNMATCHED_ACCOUNTS.accepts(&SettingValue::Names {
+                names: vec![invalid.to_owned()],
+            }),
+            "expected rejected identifier: {invalid}"
+        );
+    }
+
+    let now = fixed_time(); // 2026-12-09
+    let roster = RosterSnapshot::from_recorded(complete_roster(
+        Provider::Rippling,
+        now,
+        vec![
+            hr_person("p1", HrStatus::Active, Some("ana@northwind.example"), None),
+            hr_person(
+                "p2",
+                HrStatus::Leaver,
+                Some("cleo@northwind.example"),
+                Some(day("2026-11-01")),
+            ),
+        ],
+    ));
+
+    // 1. Zero active unmatched accounts + suspended unmatched account -> passes even with
+    //    approved_unmatched_accounts unset.
+    let users_suspended_unmatched = vec![
+        simple_user("U1", "ana@northwind.example", VaultState::Active),
+        simple_user("U2", "cleo@northwind.example", VaultState::Suspended),
+        simple_user("U9", "old-bot@northwind.example", VaultState::Suspended),
+    ];
+    let inputs_susp = base_inputs(now, users_suspended_unmatched, Some(roster.clone()));
+    let assessment_susp = assess(&inputs_susp, &settings_with_grace(7));
+    assert_eq!(assessment_susp.outcome, Outcome::Passed);
+    assert_eq!(assessment_susp.unmatched_accounts_count, 1);
+    assert_eq!(
+        assessment_susp.unmatched_accounts[0].standing,
+        UnmatchedStanding::Suspended
+    );
+
+    // 2. Active unmatched account with approved_unmatched_accounts UNSET -> InsufficientEvidence
+    //    with SettingNotSet and blocking approved_unmatched_accounts.
+    let users_with_unmatched = vec![
+        simple_user("U1", "ana@northwind.example", VaultState::Active),
+        simple_user("U2", "cleo@northwind.example", VaultState::Suspended),
+        User {
+            id: "UBOT99".to_owned(),
+            email: "breakglass@northwind.example".to_owned(),
+            display_name: Some("BreakglassBot".to_owned()),
+            state: VaultState::Active,
+            raw_state: None,
+            create_time: None,
+        },
+    ];
+    let inputs_unmatched = base_inputs(now, users_with_unmatched.clone(), Some(roster.clone()));
+    let unset = settings_with_approved(Some(7), None);
+    let assessment_unset = assess(&inputs_unmatched, &unset);
+    assert_eq!(assessment_unset.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        assessment_unset.coverage_reasons,
+        vec![CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        assessment_unset.missing_parameters,
+        vec![APPROVED_UNMATCHED_ACCOUNTS_PARAMETER.to_owned()]
+    );
+    assert_eq!(assessment_unset.unmatched_waiting_approval, 1);
+    assert_eq!(
+        assessment_unset.unmatched_accounts[0].standing,
+        UnmatchedStanding::ApprovalNotSet
+    );
+    let check_unset = result(
+        "northwind",
+        ACCOUNT_ID,
+        "1Password (1Password.com (US))",
+        &inputs_unmatched,
+        &assessment_unset,
+        &unset,
+        now,
+    );
+    assert_eq!(
+        check_unset.blocking_settings(),
+        [APPROVED_UNMATCHED_ACCOUNTS.key]
+    );
+    let bundle_unset = portable::export("northwind", &check_unset).unwrap();
+    assert_eq!(
+        bundle_unset
+            .replay_judged([RULE], &[JUDGE])
+            .unwrap()
+            .outcome,
+        ContractOutcome::InsufficientEvidence
+    );
+
+    // 3. Confirmed none (`State::None`) -> active unmatched account FAILS.
+    let confirmed_none = settings_with_approved(Some(7), Some(&[]));
+    let assessment_fail = assess(&inputs_unmatched, &confirmed_none);
+    assert_eq!(assessment_fail.outcome, Outcome::Failed);
+    assert_eq!(assessment_fail.unmatched_active_unapproved, 1);
+    assert_eq!(assessment_fail.unmatched_active_approved, 0);
+    assert!(assessment_fail.missing_parameters.is_empty());
+    assert_eq!(
+        assessment_fail.unmatched_accounts[0].standing,
+        UnmatchedStanding::UnapprovedActive
+    );
+    let check_fail = result(
+        "northwind",
+        ACCOUNT_ID,
+        "1Password (1Password.com (US))",
+        &inputs_unmatched,
+        &assessment_fail,
+        &confirmed_none,
+        now,
+    );
+    assert!(check_fail.blocking_settings().is_empty());
+    let bundle_fail = portable::export("northwind", &check_fail).unwrap();
+    assert_eq!(
+        bundle_fail.replay_judged([RULE], &[JUDGE]).unwrap().outcome,
+        ContractOutcome::Failed
+    );
+
+    // 4. Approved by normalized email (mixed case + whitespace) -> Passed.
+    let approved_by_email =
+        settings_with_approved(Some(7), Some(&["  BREAKGLASS@Northwind.Example  "]));
+    let assessment_email_pass = assess(&inputs_unmatched, &approved_by_email);
+    assert_eq!(assessment_email_pass.outcome, Outcome::Passed);
+    assert_eq!(assessment_email_pass.unmatched_active_approved, 1);
+    assert_eq!(assessment_email_pass.unmatched_active_unapproved, 0);
+    assert_eq!(
+        assessment_email_pass.unmatched_accounts[0].standing,
+        UnmatchedStanding::Approved
+    );
+    let check_email_pass = result(
+        "northwind",
+        ACCOUNT_ID,
+        "1Password (1Password.com (US))",
+        &inputs_unmatched,
+        &assessment_email_pass,
+        &approved_by_email,
+        now,
+    );
+    let bundle_email_pass = portable::export("northwind", &check_email_pass).unwrap();
+    assert_eq!(
+        bundle_email_pass
+            .replay_judged([RULE], &[JUDGE])
+            .unwrap()
+            .outcome,
+        ContractOutcome::Passed
+    );
+
+    // 5. Approved by normalized user ID (case-insensitive) -> Passed; single-token display_name
+    //    passes identifier validation yet NEVER approves.
+    let approved_by_id = settings_with_approved(Some(7), Some(&["ubot99"]));
+    assert_eq!(
+        assess(&inputs_unmatched, &approved_by_id).outcome,
+        Outcome::Passed
+    );
+    let approved_by_display_name = settings_with_approved(Some(7), Some(&["BreakglassBot"]));
+    assert_eq!(
+        assess(&inputs_unmatched, &approved_by_display_name).outcome,
+        Outcome::Failed
+    );
+    let wrong_list = settings_with_approved(Some(7), Some(&["other@northwind.example"]));
+    assert_eq!(
+        assess(&inputs_unmatched, &wrong_list).outcome,
+        Outcome::Failed
+    );
+
+    // 6. Unknown-state unmatched account is always undecided (fail-closed) even when approved list
+    //    is set.
+    let users_unknown_unmatched = vec![
+        simple_user("U1", "ana@northwind.example", VaultState::Active),
+        simple_user("U2", "cleo@northwind.example", VaultState::Suspended),
+        User {
+            id: "UUNK".to_owned(),
+            email: "mystery@northwind.example".to_owned(),
+            display_name: None,
+            state: VaultState::Unknown,
+            raw_state: Some("RECOVERY_STARTED".to_owned()),
+            create_time: None,
+        },
+    ];
+    let assessment_unknown = assess(
+        &base_inputs(now, users_unknown_unmatched, Some(roster.clone())),
+        &confirmed_none,
+    );
+    assert_eq!(assessment_unknown.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        assessment_unknown.unmatched_accounts[0].standing,
+        UnmatchedStanding::VaultStateUnknown
+    );
+
+    // 7. HR leaver past grace CANNOT bypass leaver suspension via approved_unmatched_accounts.
+    let users_active_leaver = vec![
+        simple_user("U1", "ana@northwind.example", VaultState::Active),
+        simple_user("U2", "cleo@northwind.example", VaultState::Active),
+    ];
+    let inputs_active_leaver = base_inputs(now, users_active_leaver, Some(roster.clone()));
+    let leaver_listed = settings_with_approved(Some(7), Some(&["cleo@northwind.example", "U2"]));
+    let assessment_leaver = assess(&inputs_active_leaver, &leaver_listed);
+    assert_eq!(assessment_leaver.outcome, Outcome::Failed);
+    assert_eq!(assessment_leaver.leavers_active_past_grace, 1);
+    assert!(assessment_leaver.unmatched_accounts.is_empty());
+
+    // 8. Mixed failure (unapproved active unmatched + overdue active leaver with unset grace)
+    //    strips SettingNotSet and fails cleanly.
+    let users_mixed = vec![
+        simple_user("U1", "ana@northwind.example", VaultState::Active),
+        simple_user("U2", "cleo@northwind.example", VaultState::Active),
+        simple_user("UBOT", "breakglass@northwind.example", VaultState::Active),
+    ];
+    let inputs_mixed = base_inputs(now, users_mixed, Some(roster));
+    let mixed_settings = settings_with_approved(None, Some(&[]));
+    let assessment_mixed = assess(&inputs_mixed, &mixed_settings);
+    assert_eq!(assessment_mixed.outcome, Outcome::Failed);
+    assert_eq!(assessment_mixed.coverage, CoverageState::Complete);
+    assert!(assessment_mixed.coverage_reasons.is_empty());
+    assert!(assessment_mixed.missing_parameters.is_empty());
+    let check_mixed = result(
+        "northwind",
+        ACCOUNT_ID,
+        "1Password (1Password.com (US))",
+        &inputs_mixed,
+        &assessment_mixed,
+        &mixed_settings,
+        now,
+    );
+    assert!(check_mixed.blocking_settings().is_empty());
+    let bundle_mixed = portable::export("northwind", &check_mixed).unwrap();
+    assert_eq!(
+        bundle_mixed
+            .replay_judged([RULE], &[JUDGE])
+            .unwrap()
+            .outcome,
+        ContractOutcome::Failed
+    );
+
+    // 9. Offline Receipt::replay flips cleanly across unset -> none -> approved, AND legacy @1
+    //    receipts (no approved_unmatched_accounts, no mfa_* fields, standing omitted) still
+    //    deserialize and replay_recorded() to their @1 outcome!
+    let receipt = Receipt::new(inputs_unmatched.clone(), &unset);
+    assert_eq!(
+        receipt.replay_recorded(),
+        Some(Outcome::InsufficientEvidence)
+    );
+    assert_eq!(receipt.replay(&confirmed_none).outcome, Outcome::Failed);
+    assert_eq!(receipt.replay(&approved_by_email).outcome, Outcome::Passed);
+
+    let mut legacy_v1_json = serde_json::to_value(&receipt).unwrap();
+    legacy_v1_json["ruleVersion"] = json!(RULE_VERSION_V1);
+    legacy_v1_json["parameters"]
+        .as_object_mut()
+        .unwrap()
+        .remove("approvedUnmatchedAccounts");
+    for key in [
+        "mfaRuleVersion",
+        "mfaParameters",
+        "mfaAssessment",
+        "mfaCheckId",
+    ] {
+        legacy_v1_json.as_object_mut().unwrap().remove(key);
+    }
+    for key in [
+        "unmatchedActiveApproved",
+        "unmatchedActiveUnapproved",
+        "unmatchedWaitingApproval",
+    ] {
+        legacy_v1_json["assessment"]
+            .as_object_mut()
+            .unwrap()
+            .remove(key);
+    }
+    for account in legacy_v1_json["assessment"]["unmatchedAccounts"]
+        .as_array_mut()
+        .unwrap()
+    {
+        account.as_object_mut().unwrap().remove("standing");
+        account.as_object_mut().unwrap().remove("reason");
+    }
+    for key in [
+        "mfaStateByUserId",
+        "mfaStateByEmail",
+        "lastAccountMfaDisableAt",
+        "accountMfaDisableWithoutTime",
+        "unattributedUserMfaDisableEvents",
+    ] {
+        legacy_v1_json["inputs"]["auditEvents"]
+            .as_object_mut()
+            .unwrap()
+            .remove(key);
+    }
+    let legacy_v1: Receipt = serde_json::from_value(legacy_v1_json).unwrap();
+    assert_eq!(legacy_v1.replay_recorded(), Some(Outcome::Passed));
+    assert!(legacy_v1.mfa_assessment.is_none());
+
+    // Historical @1 portable bundle verifies via RULE_V1 + JUDGE_V1.
+    let v1_settings = Settings::defaults(&[LEAVER_GRACE_DAYS])
+        .with(LEAVER_GRACE_DAYS.key, SettingValue::Days { days: 7 });
+    let v1_check = crate::connector_contract::CheckResult::new(
+        crate::connector_contract::Collection {
+            rule: RULE_V1,
+            target: crate::connector_contract::Target {
+                id: ACCOUNT_ID.to_owned(),
+                name: "1Password (1Password.com (US))".to_owned(),
+            },
+            run: crate::connector_contract::CollectionRun {
+                requested_scope: vec!["users".to_owned()],
+                window_from: Some(now - chrono::Duration::days(120)),
+                as_of: now,
+                collector_version: super::COLLECTOR_VERSION,
+                started_at: now,
+                finished_at: now,
+            },
+            coverage: crate::connector_contract::Coverage::complete(),
+        },
+        ContractOutcome::Passed,
+        Vec::new(),
+        "historical v1 check".to_owned(),
+    )
+    .with_judged(
+        serde_json::to_value(JudgedInputs {
+            judged: true,
+            active_enrolled: 1,
+            leaver_satisfied: 1,
+            ..JudgedInputs::default()
+        })
+        .unwrap(),
+    )
+    .with_settings(v1_settings);
+    let v1_bundle = portable::export("northwind", &v1_check).unwrap();
+    assert_eq!(
+        v1_bundle
+            .replay_judged([RULE_V1], &[JUDGE_V1])
+            .unwrap()
+            .outcome,
+        ContractOutcome::Passed
+    );
+}
+
+#[test]
+fn judged_inputs_v2_compaction_tampering_and_overflow_safety() {
+    // Reject non-normalized, unsorted, duplicate, overflow, and inconsistent omitted digest inputs.
+    assert!(
+        !JudgedInputsV2 {
+            judged: true,
+            active_enrolled: 1,
+            unmatched_active: vec![UnmatchedActiveKey {
+                user_id: "UPPER".to_owned(),
+                email: "a@northwind.example".to_owned(),
+            }],
+            ..JudgedInputsV2::default()
+        }
+        .consistent()
+    );
+
+    assert!(
+        !JudgedInputsV2 {
+            judged: true,
+            active_enrolled: 1,
+            unmatched_active: vec![
+                UnmatchedActiveKey {
+                    user_id: "u2".to_owned(),
+                    email: "b@northwind.example".to_owned(),
+                },
+                UnmatchedActiveKey {
+                    user_id: "u1".to_owned(),
+                    email: "a@northwind.example".to_owned(),
+                },
+            ],
+            ..JudgedInputsV2::default()
+        }
+        .consistent()
+    );
+
+    assert!(
+        !JudgedInputsV2 {
+            judged: true,
+            active_enrolled: 1,
+            omitted_unmatched_unapproved: 1,
+            omitted_settings_digest: None,
+            ..JudgedInputsV2::default()
+        }
+        .consistent()
+    );
+
+    assert!(
+        !JudgedInputsV2 {
+            judged: true,
+            active_enrolled: 1,
+            omitted_unmatched_waiting: 1,
+            omitted_unmatched_approved: 1,
+            omitted_settings_digest: Some("a".repeat(64)),
+            ..JudgedInputsV2::default()
+        }
+        .consistent()
+    );
+
+    assert!(
+        !JudgedInputsV2 {
+            judged: true,
+            active_enrolled: u32::MAX,
+            omitted_unmatched_unapproved: 1,
+            omitted_settings_digest: Some("a".repeat(64)),
+            ..JudgedInputsV2::default()
+        }
+        .consistent()
+    );
+
+    // Huge fleet of 1500 active unmatched accounts compacts JudgedInputsV2 to fit <= 64 KiB,
+    // verifies cleanly offline, and rejects settings tampering!
+    let now = fixed_time();
+    let mut users = vec![simple_user(
+        "U0",
+        "ana@northwind.example",
+        VaultState::Active,
+    )];
+    for index in 0..1500usize {
+        users.push(simple_user(
+            &format!("UNMATCHEDUSER{index:012}"),
+            &format!("unmatched-service-account-{index:04}@northwind.example"),
+            VaultState::Active,
+        ));
+    }
+    let roster = RosterSnapshot::from_recorded(complete_roster(
+        Provider::Rippling,
+        now,
+        vec![hr_person(
+            "p0",
+            HrStatus::Active,
+            Some("ana@northwind.example"),
+            None,
+        )],
+    ));
+    let inputs = base_inputs(now, users, Some(roster));
+    let confirmed_none = settings_with_approved(Some(7), Some(&[]));
+    let assessment = assess(&inputs, &confirmed_none);
+    assert_eq!(assessment.outcome, Outcome::Failed);
+    assert_eq!(assessment.unmatched_active_unapproved, 1500);
+
+    let check = result(
+        "northwind",
+        ACCOUNT_ID,
+        "1Password (1Password.com (US))",
+        &inputs,
+        &assessment,
+        &confirmed_none,
+        now,
+    );
+    assert!(portable::fits("northwind", &check));
+    let bundle = portable::export("northwind", &check).unwrap();
+    let verified = bundle.replay_judged([RULE], &[JUDGE]).unwrap();
+    assert_eq!(verified.outcome, ContractOutcome::Failed);
+
+    let stored_judged: JudgedInputsV2 =
+        serde_json::from_value(bundle.record["judged"].clone()).unwrap();
+    assert!(stored_judged.omitted_unmatched_unapproved > 0);
+    assert!(stored_judged.omitted_settings_digest.is_some());
+
+    // Tampering with approved_unmatched_accounts breaks the settings digest guard on replay!
+    let tampered_params = super::rules::Parameters {
+        leaver_grace_days: Some(7),
+        approved_unmatched_accounts: Some(vec!["bot@northwind.example".to_owned()]),
+    };
+    assert_eq!(
+        stored_judged.outcome(&tampered_params, now.date_naive()),
+        None
+    );
+
+    // An empty approval list (`Some(vec![])`) can approve zero accounts: reject tampered
+    // `omitted_unmatched_approved > 0` even when the settings digest matches `"set:"`.
+    let forged_approved = JudgedInputsV2 {
+        judged: true,
+        active_enrolled: 1,
+        omitted_unmatched_approved: 1,
+        omitted_settings_digest: stored_judged.omitted_settings_digest.clone(),
+        ..JudgedInputsV2::default()
+    };
+    assert!(forged_approved.consistent());
+    let empty_approved_params = super::rules::Parameters {
+        leaver_grace_days: Some(7),
+        approved_unmatched_accounts: Some(Vec::new()),
+    };
+    assert_eq!(
+        forged_approved.outcome(&empty_approved_params, now.date_naive()),
+        None
+    );
+}
+
+#[tokio::test]
+async fn mfa_not_disabled_rule_covers_disable_reenrol_account_wide_sso_unset_and_replay() {
+    // Setting starts unset and declares Control::Boolean.
+    assert!(SSO_ENFORCED.default.is_none());
+    assert_eq!(PARAMETER_INPUTS.len(), 1);
+    assert_eq!(PARAMETER_INPUTS[0].rule_id, MFA_RULE.id);
+    assert_eq!(PARAMETER_INPUTS[0].key, SSO_ENFORCED.key);
+    assert_eq!(PARAMETER_INPUTS[0].input.control, Control::Boolean);
+    assert!(MFA_PARAMETERS.parameters.len() == 1);
+
+    let now = fixed_time();
+    let t_early = now - chrono::Duration::hours(6);
+    let t_disable = now - chrono::Duration::hours(4);
+    let t_later = now - chrono::Duration::hours(2);
+    let t_latest = now - chrono::Duration::hours(1);
+
+    // 1. Live client HTTP parsing test: user.mfa.disable followed by user.mfa.update (not create)
+    //    and failed user.mfa.create STILL fails; strictly later successful user.mfa.create passes;
+    //    failed user.mfa.disable is ignored; suspended user with disable does not fail; works
+    //    without an HR roster!
+    let fake = FakeOnePassword::start().await;
+    let (_dir, secret_path) = secret_file();
+    let config = Config::fixture(
+        "northwind",
+        fake.origin.clone(),
+        ACCOUNT_ID,
+        CLIENT_ID,
+        secret_path,
+    );
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(users_page(
+            vec![
+                op_user("U1", "ana@northwind.example", Some("Ana"), Some("ACTIVE")),
+                op_user("U2", "ben@northwind.example", Some("Ben"), Some("ACTIVE")),
+                op_user(
+                    "U3",
+                    "cleo@northwind.example",
+                    Some("Cleo"),
+                    Some("SUSPENDED"),
+                ),
+                op_user("U4", "dan@northwind.example", Some("Dan"), Some("ACTIVE")),
+            ],
+            None,
+        ))],
+    );
+    fake.set_first_events_pages(vec![Page::ok(events_page(
+        vec![
+            // U1: disabled at t_disable, then user.mfa.update at t_later (does NOT clear!),
+            // then failed user.mfa.create at t_latest (does NOT clear!) -> MUST FAIL!
+            mfa_event(
+                "e-u1-dis",
+                t_disable,
+                "user.mfa.disable",
+                Some("ADMIN"),
+                Some("U1"),
+                Some("ana@northwind.example"),
+            ),
+            mfa_event(
+                "e-u1-upd",
+                t_later,
+                "user.mfa.update",
+                Some("U1"),
+                Some("U1"),
+                Some("ana@northwind.example"),
+            ),
+            json!({
+                "id": "e-u1-create-fail",
+                "create_time": t_latest.to_rfc3339(),
+                "category": "mfa",
+                "action": "user.mfa.create",
+                "actor": { "type": "user", "id": "U1", "email": "ana@northwind.example" },
+                "targets": [{ "type": "user", "id": "U1", "user": { "email": "ana@northwind.example" } }],
+                "outcome": { "result": "failure" }
+            }),
+            // U2: disabled by user_id at t_disable, re-enrolled by email-only at t_later -> CLEAN!
+            mfa_event(
+                "e-u2-dis",
+                t_disable,
+                "user.mfa.disable",
+                Some("ADMIN"),
+                Some("U2"),
+                None,
+            ),
+            json!({
+                "id": "e-u2-create-ok",
+                "create_time": t_later.to_rfc3339(),
+                "category": "mfa",
+                "action": "user.mfa.create",
+                "actor": { "type": "user", "email": "BEN@NORTHWIND.EXAMPLE" },
+                "targets": [],
+                "outcome": { "result": "success" }
+            }),
+            // U3 (SUSPENDED): disabled with no create -> ignored (inactive).
+            mfa_event(
+                "e-u3-dis",
+                t_disable,
+                "user.mfa.disable",
+                Some("ADMIN"),
+                Some("U3"),
+                Some("cleo@northwind.example"),
+            ),
+            // U4: failed user.mfa.disable -> ignored (clean).
+            json!({
+                "id": "e-u4-dis-fail",
+                "create_time": t_disable.to_rfc3339(),
+                "category": "mfa",
+                "action": "user.mfa.disable",
+                "actor": { "type": "user", "id": "ADMIN" },
+                "targets": [{ "type": "user", "id": "U4", "user": { "email": "dan@northwind.example" } }],
+                "outcome": { "result": "denied" }
+            }),
+        ],
+        None,
+    ))]);
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    // Unset sso_enforced -> InsufficientEvidence + SettingNotSet even though U1 had a disable.
+    let collected_unset = observe_with_mfa(
+        &config,
+        None, // No HR roster needed!
+        &unset_settings(),
+        &unset_mfa_settings(),
+        deadline,
+    )
+    .await;
+    let mfa_unset = collected_unset.receipt.mfa_assessment.as_ref().unwrap();
+    assert_eq!(mfa_unset.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        mfa_unset.coverage_reasons,
+        vec![CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        mfa_unset.missing_parameters,
+        vec![SSO_ENFORCED_PARAMETER.to_owned()]
+    );
+    assert_eq!(mfa_unset.active_mfa_disabled, 1);
+    assert_eq!(mfa_unset.active_reenrolled, 1);
+    assert_eq!(mfa_unset.active_clean, 1);
+    assert_eq!(mfa_unset.suspended_accounts, 1);
+    let check_unset = mfa_result(
+        "northwind",
+        ACCOUNT_ID,
+        &config.target_name(),
+        &collected_unset.receipt.inputs,
+        mfa_unset,
+        &unset_mfa_settings(),
+        collected_unset.started_at,
+    );
+    assert_eq!(check_unset.blocking_settings(), [SSO_ENFORCED.key]);
+    let bundle_unset = portable::export("northwind", &check_unset).unwrap();
+    assert_eq!(
+        bundle_unset
+            .replay_judged([MFA_RULE], &[MFA_JUDGE])
+            .unwrap()
+            .outcome,
+        ContractOutcome::InsufficientEvidence
+    );
+
+    // sso_enforced = false -> U1 FAILS, U2 is Reenrolled, U3 is InactiveSuspended, U4 is Clean.
+    let sso_false = mfa_settings_with_sso(false);
+    let mfa_fail = collected_unset.receipt.replay_mfa(&sso_false);
+    assert_eq!(mfa_fail.outcome, Outcome::Failed);
+    assert_eq!(mfa_fail.active_mfa_disabled, 1);
+    let u1 = mfa_fail
+        .accounts
+        .iter()
+        .find(|a| a.user_id == "U1")
+        .unwrap();
+    let u2 = mfa_fail
+        .accounts
+        .iter()
+        .find(|a| a.user_id == "U2")
+        .unwrap();
+    let u3 = mfa_fail
+        .accounts
+        .iter()
+        .find(|a| a.user_id == "U3")
+        .unwrap();
+    let u4 = mfa_fail
+        .accounts
+        .iter()
+        .find(|a| a.user_id == "U4")
+        .unwrap();
+    assert_eq!(u1.standing, MfaAccountStanding::MfaDisabled);
+    assert_eq!(u2.standing, MfaAccountStanding::Reenrolled);
+    assert_eq!(u3.standing, MfaAccountStanding::InactiveSuspended);
+    assert_eq!(u4.standing, MfaAccountStanding::NoDisableEvent);
+    let check_fail = mfa_result(
+        "northwind",
+        ACCOUNT_ID,
+        &config.target_name(),
+        &collected_unset.receipt.inputs,
+        &mfa_fail,
+        &sso_false,
+        collected_unset.started_at,
+    );
+    let bundle_fail = portable::export("northwind", &check_fail).unwrap();
+    assert_eq!(
+        bundle_fail
+            .replay_judged([MFA_RULE], &[MFA_JUDGE])
+            .unwrap()
+            .outcome,
+        ContractOutcome::Failed
+    );
+
+    // sso_enforced = true -> NotApplicable with complete coverage (even with disable events!).
+    let sso_true = mfa_settings_with_sso(true);
+    let mfa_sso = collected_unset.receipt.replay_mfa(&sso_true);
+    assert_eq!(mfa_sso.outcome, Outcome::NotApplicable);
+    assert_eq!(mfa_sso.coverage, CoverageState::Complete);
+    assert!(mfa_sso.coverage_reasons.is_empty());
+    assert!(mfa_sso.missing_parameters.is_empty());
+    let check_sso = mfa_result(
+        "northwind",
+        ACCOUNT_ID,
+        &config.target_name(),
+        &collected_unset.receipt.inputs,
+        &mfa_sso,
+        &sso_true,
+        collected_unset.started_at,
+    );
+    let bundle_sso = portable::export("northwind", &check_sso).unwrap();
+    assert_eq!(
+        bundle_sso
+            .replay_judged([MFA_RULE], &[MFA_JUDGE])
+            .unwrap()
+            .outcome,
+        ContractOutcome::NotApplicable
+    );
+
+    // 2. Account-level account.mfa.disable fails active accounts without a strictly later
+    //    user.mfa.create, and passes once every active account re-enrols.
+    let mut acct_inputs = base_inputs(
+        now,
+        vec![
+            simple_user("U1", "ana@northwind.example", VaultState::Active),
+            simple_user("U2", "ben@northwind.example", VaultState::Active),
+            simple_user("U3", "cleo@northwind.example", VaultState::Suspended),
+        ],
+        None,
+    );
+    acct_inputs.audit_events = AuditEventsSummary {
+        events_scanned: 2,
+        mfa_events_total: 2,
+        account_mfa_disabled_events: 1,
+        last_account_mfa_disable_at: Some(t_disable),
+        mfa_state_by_user_id: BTreeMap::from([(
+            "U1".to_owned(),
+            UserMfaEventState {
+                create_count: 1,
+                last_create_at: Some(t_later),
+                ..UserMfaEventState::default()
+            },
+        )]),
+        ..AuditEventsSummary::default()
+    };
+    let acct_fail = assess_mfa(&acct_inputs, &sso_false);
+    assert_eq!(acct_fail.outcome, Outcome::Failed);
+    assert_eq!(acct_fail.active_reenrolled, 1);
+    assert_eq!(acct_fail.active_mfa_disabled, 1);
+
+    // Same-timestamp create (t_disable == t_disable) does NOT count as strictly later -> still Failed.
+    acct_inputs.audit_events.mfa_state_by_user_id.insert(
+        "U2".to_owned(),
+        UserMfaEventState {
+            create_count: 1,
+            last_create_at: Some(t_disable),
+            ..UserMfaEventState::default()
+        },
+    );
+    assert_eq!(
+        assess_mfa(&acct_inputs, &sso_false).outcome,
+        Outcome::Failed
+    );
+
+    // Strictly later create for U2 -> Passed (suspended U3 is out of scope)!
+    acct_inputs.audit_events.mfa_state_by_user_id.insert(
+        "U2".to_owned(),
+        UserMfaEventState {
+            create_count: 1,
+            last_create_at: Some(t_later),
+            ..UserMfaEventState::default()
+        },
+    );
+    let acct_pass = assess_mfa(&acct_inputs, &sso_false);
+    assert_eq!(acct_pass.outcome, Outcome::Passed);
+    assert_eq!(acct_pass.active_reenrolled, 2);
+    assert_eq!(acct_pass.active_mfa_disabled, 0);
+    let check_pass = mfa_result(
+        "northwind",
+        ACCOUNT_ID,
+        &config.target_name(),
+        &acct_inputs,
+        &acct_pass,
+        &sso_false,
+        now,
+    );
+    let bundle_pass = portable::export("northwind", &check_pass).unwrap();
+    assert_eq!(
+        bundle_pass
+            .replay_judged([MFA_RULE], &[MFA_JUDGE])
+            .unwrap()
+            .outcome,
+        ContractOutcome::Passed
+    );
+
+    // 3. Earlier create before disable, missing timestamps, unknown state, all-suspended, and
+    //    unattributed disable fail closed accurately.
+    let mut earlier_inputs = base_inputs(
+        now,
+        vec![simple_user(
+            "U1",
+            "ana@northwind.example",
+            VaultState::Active,
+        )],
+        None,
+    );
+    earlier_inputs.audit_events.mfa_state_by_user_id.insert(
+        "U1".to_owned(),
+        UserMfaEventState {
+            disable_count: 1,
+            last_disable_at: Some(t_disable),
+            create_count: 1,
+            last_create_at: Some(t_early),
+            ..UserMfaEventState::default()
+        },
+    );
+    assert_eq!(
+        assess_mfa(&earlier_inputs, &sso_false).outcome,
+        Outcome::Failed
+    );
+
+    // Missing disable timestamp with a create event -> TimestampAmbiguous -> InsufficientEvidence.
+    let mut ambig_inputs = base_inputs(
+        now,
+        vec![simple_user(
+            "U1",
+            "ana@northwind.example",
+            VaultState::Active,
+        )],
+        None,
+    );
+    ambig_inputs.audit_events.mfa_state_by_user_id.insert(
+        "U1".to_owned(),
+        UserMfaEventState {
+            disable_count: 1,
+            last_disable_at: None,
+            disable_without_time: true,
+            create_count: 1,
+            last_create_at: Some(t_later),
+            create_without_time: false,
+        },
+    );
+    let ambig = assess_mfa(&ambig_inputs, &sso_false);
+    assert_eq!(ambig.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        ambig.accounts[0].standing,
+        MfaAccountStanding::TimestampAmbiguous
+    );
+
+    // Unknown vault state -> VaultStateUnknown -> InsufficientEvidence.
+    let unknown_inputs = base_inputs(
+        now,
+        vec![
+            simple_user("U1", "ana@northwind.example", VaultState::Active),
+            User {
+                id: "UUNK".to_owned(),
+                email: "unk@northwind.example".to_owned(),
+                display_name: None,
+                state: VaultState::Unknown,
+                raw_state: Some("RECOVERY_STARTED".to_owned()),
+                create_time: None,
+            },
+        ],
+        None,
+    );
+    let unk = assess_mfa(&unknown_inputs, &sso_false);
+    assert_eq!(unk.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(unk.undecided, 1);
+
+    // All-suspended users -> InsufficientEvidence when sso_enforced=false, NotApplicable when true.
+    let all_susp = base_inputs(
+        now,
+        vec![simple_user(
+            "U3",
+            "cleo@northwind.example",
+            VaultState::Suspended,
+        )],
+        None,
+    );
+    assert_eq!(
+        assess_mfa(&all_susp, &sso_false).outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        assess_mfa(&all_susp, &sso_true).outcome,
+        Outcome::NotApplicable
+    );
+
+    // Unattributed user.mfa.disable -> InsufficientEvidence when no active user already failed.
+    let mut unattrib = base_inputs(
+        now,
+        vec![simple_user(
+            "U1",
+            "ana@northwind.example",
+            VaultState::Active,
+        )],
+        None,
+    );
+    unattrib.audit_events.unattributed_user_mfa_disable_events = 1;
+    assert_eq!(
+        assess_mfa(&unattrib, &sso_false).outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // Provider gap (ScimUnsupported) -> InsufficientEvidence with SourceUnavailable.
+    let mut scim_inputs = base_inputs(now, Vec::new(), None);
+    scim_inputs.users_error = Some(SourceError::ScimUnsupported);
+    let scim = assess_mfa(&scim_inputs, &sso_false);
+    assert_eq!(scim.outcome, Outcome::InsufficientEvidence);
+    assert!(scim.scim_unsupported);
+    assert_eq!(
+        scim.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+
+    // MfaJudgedInputs consistency & overflow checks.
+    assert!(
+        !MfaJudgedInputs {
+            judged: false,
+            active_clean: 1,
+            ..MfaJudgedInputs::default()
+        }
+        .consistent()
+    );
+    assert!(
+        !MfaJudgedInputs {
+            judged: true,
+            active_clean: u32::MAX,
+            active_reenrolled: 1,
+            ..MfaJudgedInputs::default()
+        }
+        .consistent()
+    );
+    assert_eq!(
+        MfaJudgedInputs {
+            judged: true,
+            active_clean: 1,
+            ..MfaJudgedInputs::default()
+        }
+        .outcome(&MfaParameters {
+            sso_enforced: Some(true)
+        }),
+        Some(ContractOutcome::NotApplicable)
+    );
+}
+
+#[tokio::test]
+async fn mfa_lone_failed_or_denied_disable_attempt_passes() {
+    let fake = FakeOnePassword::start().await;
+    let (_dir, secret_path) = secret_file();
+    let config = Config::fixture(
+        "northwind",
+        fake.origin.clone(),
+        ACCOUNT_ID,
+        CLIENT_ID,
+        secret_path,
+    );
+    let now = Utc::now();
+    let t_disable = now - chrono::Duration::hours(2);
+    let sso_false = mfa_settings_with_sso(false);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(users_page(
+            vec![op_user(
+                "U4",
+                "dan@northwind.example",
+                Some("Dan Lee"),
+                Some("ACTIVE"),
+            )],
+            None,
+        ))],
+    );
+
+    // A lone denied, failed, or timed-out user.mfa.disable leaves mfa_state_by_* empty while
+    // incrementing mfa_events_total and recording last_mfa_event_action in by_user_id. It must
+    // NEVER synthesize a disable state or fail onepassword-mfa-not-disabled@1.
+    for failed_result in ["denied", "failure", "timeout"] {
+        fake.set_first_events_pages(vec![Page::ok(events_page(
+            vec![json!({
+                "id": format!("evt-dis-{failed_result}"),
+                "create_time": t_disable.to_rfc3339(),
+                "category": "mfa",
+                "action": "user.mfa.disable",
+                "actor": { "type": "user", "id": "ADMIN" },
+                "targets": [{ "type": "user", "id": "U4", "user": { "email": "dan@northwind.example" } }],
+                "outcome": { "result": failed_result }
+            })],
+            None,
+        ))]);
+        let collected =
+            observe_with_mfa(&config, None, &unset_settings(), &sso_false, deadline).await;
+        assert_eq!(collected.receipt.inputs.audit_events.mfa_events_total, 1);
+        assert!(
+            collected
+                .receipt
+                .inputs
+                .audit_events
+                .mfa_state_by_user_id
+                .is_empty()
+        );
+        assert!(
+            collected
+                .receipt
+                .inputs
+                .audit_events
+                .mfa_state_by_email
+                .is_empty()
+        );
+        let mfa = collected.receipt.mfa_assessment.as_ref().unwrap();
+        assert_eq!(
+            mfa.outcome,
+            Outcome::Passed,
+            "lone {failed_result} user.mfa.disable must not fail MFA check"
+        );
+        assert_eq!(mfa.active_clean, 1);
+        assert_eq!(mfa.active_mfa_disabled, 0);
+        assert_eq!(mfa.accounts[0].standing, MfaAccountStanding::NoDisableEvent);
+        assert_eq!(mfa.accounts[0].mfa_disable_count, 0);
+
+        let check = mfa_result(
+            "northwind",
+            ACCOUNT_ID,
+            &config.target_name(),
+            &collected.receipt.inputs,
+            mfa,
+            &sso_false,
+            collected.started_at,
+        );
+        let bundle = portable::export("northwind", &check).unwrap();
+        assert_eq!(
+            bundle
+                .replay_judged([MFA_RULE], &[MFA_JUDGE])
+                .unwrap()
+                .outcome,
+            ContractOutcome::Passed
+        );
+    }
+
+    // A lone denied account.mfa.disable also passes cleanly.
+    fake.set_first_events_pages(vec![Page::ok(events_page(
+        vec![json!({
+            "id": "evt-acct-dis-denied",
+            "create_time": t_disable.to_rfc3339(),
+            "category": "mfa",
+            "action": "account.mfa.disable",
+            "actor": { "type": "user", "id": "ADMIN" },
+            "targets": [],
+            "outcome": { "result": "denied" }
+        })],
+        None,
+    ))]);
+    let collected_acct =
+        observe_with_mfa(&config, None, &unset_settings(), &sso_false, deadline).await;
+    let mfa_acct = collected_acct.receipt.mfa_assessment.as_ref().unwrap();
+    assert_eq!(mfa_acct.outcome, Outcome::Passed);
+    assert_eq!(mfa_acct.account_mfa_disabled_events, 0);
+}
+
+#[tokio::test]
+async fn mfa_create_remediation_requires_explicit_success_outcome() {
+    let fake = FakeOnePassword::start().await;
+    let (_dir, secret_path) = secret_file();
+    let config = Config::fixture(
+        "northwind",
+        fake.origin.clone(),
+        ACCOUNT_ID,
+        CLIENT_ID,
+        secret_path,
+    );
+    let now = Utc::now();
+    let t_disable = now - chrono::Duration::hours(3);
+    let t_create = now - chrono::Duration::hours(1);
+    let sso_false = mfa_settings_with_sso(false);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(users_page(
+            vec![op_user(
+                "U1",
+                "ana@northwind.example",
+                Some("Ana Silva"),
+                Some("ACTIVE"),
+            )],
+            None,
+        ))],
+    );
+
+    // Non-success outcomes and omitted outcome fields on user.mfa.create must NOT remediate a
+    // confirmed user.mfa.disable.
+    let non_success_outcomes = [
+        ("error", Some(json!({ "result": "error" }))),
+        ("canceled", Some(json!({ "result": "canceled" }))),
+        ("pending", Some(json!({ "result": "pending" }))),
+        ("unknown", Some(json!({ "result": "unknown" }))),
+        ("empty_object", Some(json!({}))),
+        ("omitted_outcome", None),
+    ];
+
+    for (label, create_outcome) in non_success_outcomes {
+        let mut create_event = json!({
+            "id": format!("evt-create-{label}"),
+            "create_time": t_create.to_rfc3339(),
+            "category": "mfa",
+            "action": "user.mfa.create",
+            "actor": { "type": "user", "id": "U1", "email": "ana@northwind.example" },
+            "targets": [{ "type": "user", "id": "U1", "user": { "email": "ana@northwind.example" } }],
+        });
+        if let Some(outcome) = create_outcome {
+            create_event["outcome"] = outcome;
+        }
+        fake.set_first_events_pages(vec![Page::ok(events_page(
+            vec![
+                mfa_event(
+                    "evt-dis-u1",
+                    t_disable,
+                    "user.mfa.disable",
+                    Some("ADMIN"),
+                    Some("U1"),
+                    Some("ana@northwind.example"),
+                ),
+                create_event,
+            ],
+            None,
+        ))]);
+        let collected =
+            observe_with_mfa(&config, None, &unset_settings(), &sso_false, deadline).await;
+        let mfa = collected.receipt.mfa_assessment.as_ref().unwrap();
+        assert_eq!(
+            mfa.outcome,
+            Outcome::Failed,
+            "user.mfa.create with outcome {label} must not clear MFA disable"
+        );
+        assert_eq!(mfa.active_mfa_disabled, 1);
+        assert_eq!(mfa.active_reenrolled, 0);
+        assert_eq!(mfa.accounts[0].standing, MfaAccountStanding::MfaDisabled);
+        assert_eq!(mfa.accounts[0].mfa_create_count, 0);
+    }
+
+    // Explicit case-insensitive "success" on user.mfa.create DOES remediate the disable.
+    fake.set_first_events_pages(vec![Page::ok(events_page(
+        vec![
+            mfa_event(
+                "evt-dis-u1",
+                t_disable,
+                "user.mfa.disable",
+                Some("ADMIN"),
+                Some("U1"),
+                Some("ana@northwind.example"),
+            ),
+            json!({
+                "id": "evt-create-success",
+                "create_time": t_create.to_rfc3339(),
+                "category": "mfa",
+                "action": "user.mfa.create",
+                "actor": { "type": "user", "id": "U1", "email": "ana@northwind.example" },
+                "targets": [{ "type": "user", "id": "U1", "user": { "email": "ana@northwind.example" } }],
+                "outcome": { "result": "  SUCCESS  " }
+            }),
+        ],
+        None,
+    ))]);
+    let collected_ok =
+        observe_with_mfa(&config, None, &unset_settings(), &sso_false, deadline).await;
+    let mfa_ok = collected_ok.receipt.mfa_assessment.as_ref().unwrap();
+    assert_eq!(mfa_ok.outcome, Outcome::Passed);
+    assert_eq!(mfa_ok.active_reenrolled, 1);
+    assert_eq!(mfa_ok.active_mfa_disabled, 0);
+    assert_eq!(mfa_ok.accounts[0].standing, MfaAccountStanding::Reenrolled);
+    assert_eq!(mfa_ok.accounts[0].mfa_create_count, 1);
+
+    // Disable events remain fail-closed when outcome is omitted.
+    fake.set_first_events_pages(vec![Page::ok(events_page(
+        vec![json!({
+            "id": "evt-dis-no-outcome",
+            "create_time": t_disable.to_rfc3339(),
+            "category": "mfa",
+            "action": "user.mfa.disable",
+            "actor": { "type": "user", "id": "ADMIN" },
+            "targets": [{ "type": "user", "id": "U1", "user": { "email": "ana@northwind.example" } }]
+        })],
+        None,
+    ))]);
+    let collected_fc =
+        observe_with_mfa(&config, None, &unset_settings(), &sso_false, deadline).await;
+    assert_eq!(
+        collected_fc
+            .receipt
+            .mfa_assessment
+            .as_ref()
+            .unwrap()
+            .outcome,
+        Outcome::Failed
+    );
+}
+
+#[tokio::test]
+async fn mfa_audit_events_errors_yield_insufficient_evidence_never_pass_or_na() {
+    let fake = FakeOnePassword::start().await;
+    let (_dir, secret_path) = secret_file();
+    let config = Config::fixture_with_backoff(
+        "northwind",
+        fake.origin.clone(),
+        ACCOUNT_ID,
+        CLIENT_ID,
+        secret_path,
+        Duration::from_millis(5),
+    );
+    let now = Utc::now();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(users_page(
+            vec![op_user(
+                "U1",
+                "ana@northwind.example",
+                Some("Ana Silva"),
+                Some("ACTIVE"),
+            )],
+            None,
+        ))],
+    );
+
+    struct GapCase {
+        label: &'static str,
+        expected_err: SourceError,
+        expected_reason: CoverageReason,
+        first_pages: Vec<Page>,
+        page2: Option<Page>,
+    }
+
+    let cases = [
+        GapCase {
+            label: "permission_denied",
+            expected_err: SourceError::ScopeDenied,
+            expected_reason: CoverageReason::MissingPermission,
+            first_pages: vec![Page::json_status(
+                StatusCode::FORBIDDEN,
+                json!({ "code": "permission_denied", "message": "missing audit-events.view" }),
+            )],
+            page2: None,
+        },
+        GapCase {
+            label: "authentication_empty_403",
+            expected_err: SourceError::Authentication,
+            expected_reason: CoverageReason::SourceUnavailable,
+            first_pages: vec![Page::empty(StatusCode::FORBIDDEN)],
+            page2: None,
+        },
+        GapCase {
+            label: "authentication_401",
+            expected_err: SourceError::Authentication,
+            expected_reason: CoverageReason::SourceUnavailable,
+            first_pages: vec![Page::json_status(
+                StatusCode::UNAUTHORIZED,
+                json!({ "code": "unauthenticated", "message": "token revoked" }),
+            )],
+            page2: None,
+        },
+        GapCase {
+            label: "rate_limited_429",
+            expected_err: SourceError::RateLimited,
+            expected_reason: CoverageReason::RateLimit,
+            first_pages: vec![Page::json_status(
+                StatusCode::TOO_MANY_REQUESTS,
+                json!({ "code": "slow_down" }),
+            )],
+            page2: None,
+        },
+        GapCase {
+            label: "pagination_gap_page2",
+            expected_err: SourceError::PaginationGap,
+            expected_reason: CoverageReason::PaginationGap,
+            first_pages: vec![Page::ok(events_page(
+                vec![sign_in_event(
+                    "evt-page1",
+                    now - chrono::Duration::hours(1),
+                    Some("U1"),
+                    Some("ana@northwind.example"),
+                    true,
+                    "success",
+                )],
+                Some("cursor-mfa-gap"),
+            ))],
+            page2: Some(Page::json_status(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!({ "code": "internal", "message": "page 2 failed" }),
+            )),
+        },
+    ];
+
+    for GapCase {
+        label,
+        expected_err,
+        expected_reason,
+        first_pages,
+        page2,
+    } in cases
+    {
+        fake.set_first_events_pages(first_pages);
+        if let Some(p2) = page2 {
+            fake.set(
+                &format!("{AUDIT_EVENTS_PATH}?page_token=cursor-mfa-gap"),
+                vec![p2],
+            );
+        }
+
+        for sso_enforced in [false, true] {
+            let mfa_settings = mfa_settings_with_sso(sso_enforced);
+            let collected =
+                observe_with_mfa(&config, None, &unset_settings(), &mfa_settings, deadline).await;
+            assert_eq!(
+                collected.receipt.inputs.audit_events_error,
+                Some(expected_err),
+                "case {label} sso={sso_enforced}"
+            );
+            let mfa = collected.receipt.mfa_assessment.as_ref().unwrap();
+            assert_eq!(
+                mfa.outcome,
+                Outcome::InsufficientEvidence,
+                "case {label} sso={sso_enforced} must never pass or report not_applicable"
+            );
+            assert_eq!(
+                mfa.coverage_reasons,
+                vec![expected_reason],
+                "case {label} sso={sso_enforced}"
+            );
+            assert!(mfa.accounts.is_empty());
+
+            let check = mfa_result(
+                "northwind",
+                ACCOUNT_ID,
+                &config.target_name(),
+                &collected.receipt.inputs,
+                mfa,
+                &mfa_settings,
+                collected.started_at,
+            );
+            let bundle = portable::export("northwind", &check).unwrap();
+            assert_eq!(
+                bundle
+                    .replay_judged([MFA_RULE], &[MFA_JUDGE])
+                    .unwrap()
+                    .outcome,
+                ContractOutcome::InsufficientEvidence,
+                "offline replay for {label} sso={sso_enforced}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn users_listing_rejects_internal_whitespace_and_control_characters() {
+    let fake = FakeOnePassword::start().await;
+    let client = OnePassword::new(fake.origin.clone()).unwrap();
+    let secret = ClientSecret::new(CLIENT_SECRET).unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let token = client.token(CLIENT_ID, &secret, deadline).await.unwrap();
+
+    for (label, id, email) in [
+        ("id_internal_space", "USER 1", "ana@northwind.example"),
+        ("id_control_char", "USER\n1", "ana@northwind.example"),
+        ("email_internal_space", "U1", "ana silva@northwind.example"),
+        ("email_control_char", "U1", "ana\t@northwind.example"),
+    ] {
+        fake.set(
+            USERS_FIRST_PAGE,
+            vec![Page::ok(users_page(
+                vec![op_user(id, email, Some("Ana"), Some("ACTIVE"))],
+                None,
+            ))],
+        );
+        let listing = client.users(ACCOUNT_ID, &token, deadline).await;
+        assert_eq!(
+            listing.error,
+            Some(SourceError::InvalidResponse),
+            "users() must reject {label} to keep JudgedInputsV2 consistent"
+        );
+    }
 }

@@ -87,6 +87,8 @@ pub const SHIPPED: &[CatalogRule] = &[
     google_directory::SUPER_ADMIN_COUNT_CATALOG,
     google_directory::ENFORCEMENT_POLICY_CATALOG,
     google_directory::LEAVERS_SUSPENDED_CATALOG,
+    google_directory::alert_center::ALERT_CENTER_ALERTS_TRIAGED_CATALOG,
+    google_directory::SYSTEM_ALERT_NOTIFICATIONS_CATALOG,
     google_directory::essential_eight::CATALOG[0],
     google_directory::essential_eight::CATALOG[1],
     google_directory::essential_eight::CATALOG[2],
@@ -300,6 +302,9 @@ pub const SHIPPED: &[CatalogRule] = &[
     azure::CATALOG[26],
     azure::CATALOG[27],
     azure::CATALOG[28],
+    azure::CATALOG[29],
+    azure::CATALOG[30],
+    azure::CATALOG[31],
     github_tests::rules::CATALOG[0],
     github_tests::rules::CATALOG[1],
     github_tests::rules::CATALOG[2],
@@ -378,6 +383,9 @@ pub const SHIPPED: &[CatalogRule] = &[
     aws::CATALOG_CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
     aws::CATALOG_S3_OBJECT_LOCK_COMPLIANCE,
     aws::CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    aws::CATALOG_IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
+    aws::CATALOG_IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+    aws::CATALOG_IDENTITY_CENTER_SESSION_DURATION,
     entra::CATALOG,
     entra::ESSENTIAL_EIGHT_CATALOG[0],
     entra::ESSENTIAL_EIGHT_CATALOG[1],
@@ -388,7 +396,9 @@ pub const SHIPPED: &[CatalogRule] = &[
     entra::M365_CATALOG[1],
     entra::M365_CATALOG[2],
     entra::M365_CATALOG[3],
+    entra::CATALOG_RISK_DETECTIONS_TRIAGED,
     okta_connector::rules::CATALOG,
+    okta_connector::log_streams::CATALOG,
     rippling::rules::CATALOG,
     rippling::leavers::END_DATE_CATALOG,
     jumpcloud_connector::rules::CATALOG[0],
@@ -558,6 +568,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     intune::rules::CATALOG[0],
     intune::rules::CATALOG[1],
     intune::rules::CATALOG[2],
+    intune::rules::CATALOG[3],
     jamf_pro::rules::CATALOG[0],
     jamf_pro::rules::CATALOG[1],
     kandji::rules::CATALOG[0],
@@ -589,7 +600,8 @@ pub const SHIPPED: &[CatalogRule] = &[
     microsoft_defender_endpoint::CATALOG,
     datadog::CATALOG,
     knowbe4::CATALOG,
-    onepassword::CATALOG,
+    onepassword::CATALOG[0],
+    onepassword::CATALOG[1],
     pagerduty_connector::CATALOG[0],
     pagerduty_connector::CATALOG[1],
     pagerduty_connector::CATALOG[2],
@@ -617,6 +629,8 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         google_directory::ENFORCEMENT_POLICY_V1,
         google_directory::LEAVERS_SUSPENDED,
         google_directory::LEAVERS_SUSPENDED_V1,
+        google_directory::alert_center::ALERT_CENTER_ALERTS_TRIAGED,
+        google_directory::SYSTEM_ALERT_NOTIFICATIONS,
     ]
     .into_iter()
     .chain(google_directory::essential_eight::RULES)
@@ -631,7 +645,10 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(aws::ESSENTIAL_EIGHT_V1)
     .chain(crate::entra::rules::RULES)
     .chain(entra::HISTORICAL_RULES)
-    .chain([crate::okta_connector::rules::RULE])
+    .chain([
+        crate::okta_connector::rules::RULE,
+        crate::okta_connector::log_streams::RULE,
+    ])
     .chain([
         crate::rippling::rules::RULE,
         crate::rippling::rules::RULE_V1,
@@ -646,13 +663,14 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::microsoft_defender_endpoint::RULE,
         crate::datadog::RULE,
         crate::knowbe4::RULE,
-        crate::onepassword::RULE,
         crate::bamboohr::RULE,
         crate::deel::RULE,
         crate::jira::RULE,
         crate::linear::RULE,
     ])
     .chain(pagerduty_connector::RULES)
+    .chain(crate::onepassword::RULES)
+    .chain(crate::onepassword::V1_RULES)
     .chain([slack::LEAVERS_DEACTIVATED])
     .chain(crate::jumpcloud_connector::rules::RULES)
     .chain(crate::jumpcloud_connector::rules::V1_RULES)
@@ -688,24 +706,28 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .into_iter()
         .chain([
             google_directory::LEAVERS_PARAMETERS,
+            google_directory::alert_center::PARAMETERS,
+            google_directory::SYSTEM_ALERT_NOTIFICATIONS_PARAMETERS,
             crate::rippling::rules::PARAMETERS,
             crate::crowdstrike_falcon::PARAMETERS,
             crate::microsoft_defender_endpoint::PARAMETERS,
             crate::datadog::PARAMETERS,
             crate::knowbe4::PARAMETERS,
-            crate::onepassword::PARAMETERS,
             crate::jira::PARAMETERS,
             crate::linear::PARAMETERS,
+            crate::okta_connector::log_streams::PARAMETERS,
             slack::LEAVERS_PARAMETERS,
         ])
         .chain(google_directory::essential_eight::PARAMETERS)
         .chain(entra::PARAMETERS)
         .chain(entra::M365_PARAMETERS)
+        .chain(entra::IDENTITY_PROTECTION_PARAMETERS)
         .chain(intune::rules::PARAMETERS)
         .chain(jamf_pro::rules::PARAMETERS)
         .chain(kandji::rules::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
         .chain(aws::PARAMETERS)
+        .chain(aws::IDENTITY_CENTER_PARAMETERS)
         .chain(gcp::PARAMETERS)
         .chain(azure::PARAMETERS)
         .chain(jumpcloud_connector::rules::PARAMETERS)
@@ -717,6 +739,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(bitbucket::PARAMETERS)
         .chain(gitlab::PARAMETERS)
         .chain(pagerduty_connector::PARAMETERS)
+        .chain(crate::onepassword::ALL_PARAMETERS)
         .chain(people_joins::PARAMETERS)
 }
 
@@ -730,17 +753,22 @@ pub fn parameters(rule_id: &str) -> Option<RuleParameters> {
 pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
     aws::PARAMETER_INPUTS
         .iter()
+        .chain(aws::IDENTITY_CENTER_PARAMETER_INPUTS)
         .chain(gcp::PARAMETER_INPUTS)
         .chain(azure::PARAMETER_INPUTS)
         .chain(entra::PARAMETER_INPUTS)
         .chain(entra::M365_PARAMETER_INPUTS)
+        .chain(entra::IDENTITY_PROTECTION_PARAMETER_INPUTS)
         .chain(google_directory::LEAVERS_PARAMETER_INPUTS)
         .chain(google_directory::essential_eight::PARAMETER_INPUTS)
+        .chain(google_directory::alert_center::PARAMETER_INPUTS)
         .chain(datadog::PARAMETER_INPUTS)
         .chain(knowbe4::PARAMETER_INPUTS)
+        .chain(onepassword::PARAMETER_INPUTS)
         .chain(pagerduty_connector::PARAMETER_INPUTS)
         .chain(crate::jira::PARAMETER_INPUTS)
         .chain(crate::linear::PARAMETER_INPUTS)
+        .chain(okta_connector::log_streams::PARAMETER_INPUTS)
         .chain(people_joins::PARAMETER_INPUTS)
         .copied()
 }
@@ -762,14 +790,16 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain([
             google_directory::LEAVERS_JUDGE,
             google_directory::LEAVERS_JUDGE_V1,
+            google_directory::alert_center::JUDGE,
+            google_directory::SYSTEM_ALERT_NOTIFICATIONS_JUDGE,
             crate::rippling::rules::JUDGE,
             crate::crowdstrike_falcon::JUDGE,
             crate::microsoft_defender_endpoint::JUDGE,
             crate::datadog::JUDGE,
             crate::knowbe4::JUDGE,
-            crate::onepassword::JUDGE,
             crate::jira::JUDGE,
             crate::linear::JUDGE,
+            crate::okta_connector::log_streams::JUDGE,
             slack::LEAVERS_JUDGE,
         ])
         .chain(google_directory::essential_eight::JUDGES)
@@ -777,11 +807,13 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(entra::JUDGES)
         .chain(entra::HISTORICAL_JUDGES)
         .chain(entra::M365_JUDGES)
+        .chain(entra::IDENTITY_PROTECTION_JUDGES)
         .chain(intune::rules::JUDGES)
         .chain(jamf_pro::rules::JUDGES)
         .chain(kandji::rules::JUDGES)
         .chain(github_tests::rules::JUDGES)
         .chain(aws::JUDGES)
+        .chain(aws::IDENTITY_CENTER_JUDGES)
         .chain(gcp::JUDGES)
         .chain(azure::JUDGES)
         .chain(azure::HISTORICAL_JUDGES)
@@ -794,6 +826,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(bitbucket::JUDGES)
         .chain(gitlab::JUDGES)
         .chain(pagerduty_connector::JUDGES)
+        .chain(crate::onepassword::JUDGES)
         .chain(people_joins::JUDGES)
         .collect()
 }

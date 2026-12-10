@@ -28,6 +28,7 @@ import {
   InlineFacts,
   InlineRow,
   ItemLines,
+  PageFailure,
   Region,
   Rows,
   TightStack,
@@ -77,6 +78,8 @@ const EVENT_LABELS: Record<DsrEventKind, string> = {
   clock_resumed: "Statutory clock resumed",
   deadline_extended: "Statutory deadline extended",
   workflow_updated: "Workflow progress updated",
+  accepted: "Request accepted and system tasks opened",
+  system_task_closed: "System remediation task closed",
   closed: "Response recorded and request closed",
   anonymised: "Identifying details anonymised",
   engagement_selected: "Selected for audit engagement",
@@ -548,12 +551,11 @@ export function DsrDetailRetentionSection({
           <TightStack>
             <Heading level={3}>Audit timeline</Heading>
             {currentCursor !== null && eventsQuery.isError && (
-              <Banner
-                status="warning"
-                role="status"
-                title={<Heading level={4}>Could not load older audit events</Heading>}
+              <PageFailure
+                kind="refresh"
+                title="Could not load older audit events"
                 description="Try loading this page of events again."
-                endContent={<Button label="Retry" variant="secondary" onClick={() => void eventsQuery.refetch()} />}
+                onRetry={() => void eventsQuery.refetch()}
               />
             )}
             {events.length === 0 ? (

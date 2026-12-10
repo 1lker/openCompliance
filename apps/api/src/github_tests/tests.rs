@@ -2519,10 +2519,7 @@ async fn session(
 }
 
 async fn harness(source: &Synthetic) -> Harness {
-    let pool = sqlx::PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
     let generation = crate::oidc_store::activate_policy(&pool, Some(&POLICY_FINGERPRINT), false)
         .await
         .unwrap()

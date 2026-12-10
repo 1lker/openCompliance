@@ -6,7 +6,7 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use serde_json::{Value, json};
-use sqlx::{Connection, PgConnection, PgPool};
+use sqlx::{PgConnection, PgPool};
 use tower::ServiceExt;
 
 use super::{WORKSPACE, content, roster};
@@ -98,14 +98,11 @@ async fn signed_in(
 /// connection holds a session advisory lock until the test drops it.
 async fn example_pool() -> (PgPool, PgConnection) {
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    let mut turn = PgConnection::connect(&url).await.unwrap();
-    sqlx::query("SELECT pg_advisory_lock(hashtext($1))")
-        .bind(WORKSPACE)
-        .execute(&mut turn)
-        .await
-        .unwrap();
-    let pool = PgPool::connect(&url).await.unwrap();
-    crate::test_support::migrate_once(&url, &pool).await;
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let turn = crate::test_support::acquire_serialized_test_turn(&url, WORKSPACE).await;
     super::seed(&pool, None).await.unwrap();
     (pool, turn)
 }

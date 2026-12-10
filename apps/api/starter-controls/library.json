@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 53,
+  "version": 58,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -1423,9 +1423,10 @@
         "mongodb-atlas-inactive-users-and-stale-invites@1",
         "ado-users-linked-to-current-people@1",
         "bitbucket-accounts-linked-to-current-people@1",
-        "onepassword-enrolment-and-leavers@1",
+        "onepassword-enrolment-and-leavers@2",
         "bamboohr.roster-complete@1",
-        "deel.roster-complete@1"
+        "deel.roster-complete@1",
+        "aws-identity-center-leavers-deactivated@1"
       ],
       "mappings": [
         {
@@ -2165,7 +2166,8 @@
         "mongodb-atlas-database-users-least-privilege@1",
         "mongodb-atlas-service-account-secret-hygiene@1",
         "ado-collection-admins-approved@1",
-        "bitbucket-workspace-admins-approved@1"
+        "bitbucket-workspace-admins-approved@1",
+        "aws-identity-center-privileged-access-approved@1"
       ],
       "mappings": [
         {
@@ -2481,7 +2483,9 @@
         "ado-advsec-secret-alerts-resolved@1",
         "bitbucket-workspace-2fa-required@1",
         "bitbucket-members-2fa@1",
-        "microsoft-entra-id-m365-sharepoint-external-sharing@1"
+        "microsoft-entra-id-m365-sharepoint-external-sharing@1",
+        "aws-identity-center-session-duration@1",
+        "onepassword-mfa-not-disabled@1"
       ],
       "mappings": [
         {
@@ -3587,6 +3591,7 @@
         "microsoft-intune.disk-encryption@1",
         "microsoft-intune.antimalware-policy@2",
         "microsoft-intune.defender-protection-state@2",
+        "microsoft-intune.defender-tamper-protection@1",
         "jamf-pro.filevault-enabled@1",
         "jamf-pro.antimalware-installed@1",
         "kandji.filevault-enabled@1",
@@ -3817,6 +3822,7 @@
       "connectorTests": [
         "microsoft-intune.antimalware-policy@2",
         "microsoft-intune.defender-protection-state@2",
+        "microsoft-intune.defender-tamper-protection@1",
         "jamf-pro.antimalware-installed@1",
         "crowdstrike-falcon-sensor-coverage@1",
         "microsoft-defender-endpoint-sensor-coverage@1"
@@ -5541,7 +5547,9 @@
       "connectorTests": [
         "azure-defender-plans-enabled@1",
         "azure-defender-alert-notifications@1",
+        "azure-defender-alerts-timely-triage@1",
         "azure-activitylog-diagnostic-setting@1",
+        "azure-event-log-immutability-and-access-protection@1",
         "aws-cloudtrail-all-regions@1",
         "aws-guardduty-enabled@1",
         "aws-config-recorder-enabled@1",
@@ -5549,6 +5557,7 @@
         "google-cloud.cloud-logging-app-control-events@2",
         "aws-cloudwatch-app-control-event-logging@2",
         "azure-monitor-dcr-windows-event-logging@1",
+        "azure-monitor-server-log-collection-and-alerts@1",
         "google-cloud.audit-logs-data-access@1",
         "azure-sql-auditing-enabled@1",
         "jumpcloud.directory-insights-enabled@1",
@@ -5570,8 +5579,13 @@
         "microsoft-entra-id-m365-security-alerts-triage@1",
         "microsoft-entra-id-m365-secure-score-controls@1",
         "microsoft-entra-id-m365-audit-log-activity@1",
+        "microsoft-entra-id-risk-detections-triaged@1",
+        "microsoft-intune.defender-tamper-protection@1",
         "datadog-log-retention-archives-and-detection-rules@1",
-        "pagerduty-audit-trail-available@1"
+        "pagerduty-audit-trail-available@1",
+        "okta.log-streaming-enabled@1",
+        "google-workspace.alert-center-alerts-triaged@1",
+        "google-workspace.system-alert-notifications@1"
       ],
       "mappings": [
         {
@@ -6445,8 +6459,12 @@
       "connectorTests": [
         "azure-defender-security-contact@1",
         "azure-defender-alert-notifications@1",
+        "azure-defender-alerts-timely-triage@1",
         "pagerduty-service-oncall-coverage@1",
-        "pagerduty-incident-acknowledgement-and-resolution@1"
+        "pagerduty-incident-acknowledgement-and-resolution@1",
+        "google-workspace.alert-center-alerts-triaged@1",
+        "google-workspace.system-alert-notifications@1",
+        "microsoft-entra-id-risk-detections-triaged@1"
       ],
       "mappings": [
         {
@@ -7124,7 +7142,9 @@
         "vercel-audit-log-drain-enabled-and-healthy@1",
         "heroku-enterprise-audit-archives-retained@1",
         "digitalocean-log-export-configured@2",
-        "datadog-log-retention-archives-and-detection-rules@1"
+        "datadog-log-retention-archives-and-detection-rules@1",
+        "okta.log-streaming-enabled@1",
+        "azure-event-log-immutability-and-access-protection@1"
       ],
       "mappings": [
         {

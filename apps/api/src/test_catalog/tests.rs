@@ -4463,8 +4463,9 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
             self,
             rules::{
                 ANTIMALWARE_POLICY, ANTIMALWARE_POLICY_PARAMETERS, DEFENDER_PROTECTION_STATE,
-                DISK_ENCRYPTION, EXCLUDED_DEVICE_IDS, INCLUDED_OWNER_TYPES, INCLUDED_PLATFORMS,
-                MAX_DAYS_SINCE_LAST_SYNC, RuleSettings, SELECTED_COMPLIANCE_POLICY_IDS,
+                DEFENDER_TAMPER_PROTECTION, DISK_ENCRYPTION, EXCLUDED_DEVICE_IDS,
+                INCLUDED_OWNER_TYPES, INCLUDED_PLATFORMS, MAX_DAYS_SINCE_LAST_SYNC, RuleSettings,
+                SELECTED_COMPLIANCE_POLICY_IDS,
             },
             test_support::{CLIENT_ID, TENANT_ID, configured_settings, passing_graph},
         },
@@ -4636,6 +4637,13 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
         &app,
         &fresh_operator,
         DEFENDER_PROTECTION_STATE.id,
+        &[MAX_DAYS_SINCE_LAST_SYNC.label, INCLUDED_OWNER_TYPES.label],
+    )
+    .await;
+    assert_unset_across_endpoints(
+        &app,
+        &fresh_operator,
+        DEFENDER_TAMPER_PROTECTION.id,
         &[MAX_DAYS_SINCE_LAST_SYNC.label, INCLUDED_OWNER_TYPES.label],
     )
     .await;

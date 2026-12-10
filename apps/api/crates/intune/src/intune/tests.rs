@@ -1,5 +1,5 @@
-//! Unit and synthetic fixture tests for the Microsoft Intune connector (`IAN-221`).
-//! Covers all three critical checks, every acceptance condition, error classification (401 vs 403
+//! Unit and synthetic fixture tests for the Microsoft Intune connector (`IAN-221`, `IAN-524`).
+//! Covers all four critical checks, every acceptance condition, error classification (401 vs 403
 //! naming the exact permission vs 429 vs failed page), operator parameter normalization, checked
 //! arithmetic, secret/recovery-key redaction, and offline portable export replay.
 
@@ -33,12 +33,14 @@ use super::{
     observe_with_fetch, observe_with_fetch_until,
     rules::{
         self, ANTIMALWARE_POLICY, ANTIMALWARE_POLICY_PARAMETERS, ANTIMALWARE_POLICY_V1,
-        AntimalwarePolicyParameters, AntimalwareStanding, CATALOG_DISK_ENCRYPTION,
-        DEFENDER_PROTECTION_PARAMETERS, DEFENDER_PROTECTION_STATE, DEFENDER_PROTECTION_STATE_V1,
+        AntimalwarePolicyParameters, AntimalwareStanding, CATALOG_DEFENDER_TAMPER_PROTECTION,
+        CATALOG_DISK_ENCRYPTION, DEFENDER_PROTECTION_PARAMETERS, DEFENDER_PROTECTION_STATE,
+        DEFENDER_PROTECTION_STATE_V1, DEFENDER_TAMPER_PARAMETERS, DEFENDER_TAMPER_PROTECTION,
         DISK_ENCRYPTION, DISK_ENCRYPTION_PARAMETERS, DefenderProtectionParameters,
-        DefenderStanding, DiskEncryptionParameters, DiskEncryptionStanding, EXCLUDED_DEVICE_IDS,
-        INCLUDED_OWNER_TYPES, INCLUDED_PLATFORMS, JUDGES, MAX_DAYS_SINCE_LAST_SYNC, Outcome,
-        RECEIPT_V1_VERSION, RULES, Receipt, RuleSettings, SELECTED_COMPLIANCE_POLICY_IDS, V1_RULES,
+        DefenderStanding, DefenderTamperParameters, DiskEncryptionParameters,
+        DiskEncryptionStanding, EXCLUDED_DEVICE_IDS, INCLUDED_OWNER_TYPES, INCLUDED_PLATFORMS,
+        JUDGES, MAX_DAYS_SINCE_LAST_SYNC, Outcome, RECEIPT_V1_VERSION, RECEIPT_V2_VERSION,
+        RECEIPT_VERSION, RULES, Receipt, RuleSettings, SELECTED_COMPLIANCE_POLICY_IDS, V1_RULES,
         granted_permissions,
     },
     run_health,
@@ -83,6 +85,14 @@ fn assert_all_replay(workspace: &str, collected: &super::Collected) {
     assert_eq!(
         replayed.defender_protection_state,
         collected.receipt.defender_protection_state.outcome
+    );
+    assert_eq!(
+        replayed.defender_tamper_protection,
+        collected
+            .receipt
+            .defender_tamper_protection
+            .as_ref()
+            .map(|assessment| assessment.outcome)
     );
 
     let checks = rules::results(
@@ -192,6 +202,26 @@ async fn all_devices_encrypted_compliant_and_protected_pass_and_drop_recovery_ke
     );
     assert_eq!(collected.receipt.defender_protection_state.in_scope, 1);
     assert_eq!(collected.receipt.defender_protection_state.protected, 1);
+    let tamper = collected
+        .receipt
+        .defender_tamper_protection
+        .as_ref()
+        .expect("defender tamper protection assessment recorded");
+    assert_eq!(tamper.outcome, Outcome::Passed);
+    assert_eq!(tamper.in_scope, 1);
+    assert_eq!(tamper.protected, 1);
+    assert_eq!(tamper.unprotected, 0);
+    assert_eq!(tamper.undecided, 0);
+    let win_tamper = tamper
+        .devices
+        .iter()
+        .find(|device| device.id == DEV_WIN_OK)
+        .expect("windows device in tamper protection receipt");
+    assert_eq!(win_tamper.device_name.as_deref(), Some("LAPTOP-WIN-01"));
+    assert_eq!(win_tamper.serial_number.as_deref(), Some("SN-WIN-01"));
+    assert_eq!(win_tamper.os_version.as_deref(), Some("10.0.22631.4460"));
+    assert!(win_tamper.last_sync_date_time.is_some());
+    assert_eq!(win_tamper.tamper_protection_enabled, Some(true));
     assert_eq!(collected.receipt.overall_outcome(), Outcome::Passed);
     assert_eq!(collected.health.state, HealthState::Verified);
 
@@ -1075,6 +1105,15 @@ async fn unset_operator_parameters_are_insufficient_and_inputs_are_normalized() 
         Outcome::InsufficientEvidence
     );
     assert_eq!(
+        unset
+            .receipt
+            .defender_tamper_protection
+            .as_ref()
+            .expect("tamper assessment present")
+            .outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
         unset.receipt.disk_encryption.coverage_reasons,
         [CoverageReason::SettingNotSet]
     );
@@ -1084,6 +1123,15 @@ async fn unset_operator_parameters_are_insufficient_and_inputs_are_normalized() 
     );
     assert_eq!(
         unset.receipt.defender_protection_state.coverage_reasons,
+        [CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        unset
+            .receipt
+            .defender_tamper_protection
+            .as_ref()
+            .expect("tamper assessment present")
+            .coverage_reasons,
         [CoverageReason::SettingNotSet]
     );
     assert!(
@@ -1131,6 +1179,10 @@ async fn unset_operator_parameters_are_insufficient_and_inputs_are_normalized() 
     );
     assert_eq!(
         unset_checks.defender_protection_state.blocking_settings(),
+        [MAX_DAYS_SINCE_LAST_SYNC.key, INCLUDED_OWNER_TYPES.key]
+    );
+    assert_eq!(
+        unset_checks.defender_tamper_protection.blocking_settings(),
         [MAX_DAYS_SINCE_LAST_SYNC.key, INCLUDED_OWNER_TYPES.key]
     );
     assert_all_replay("acme", &unset);
@@ -2634,6 +2686,9 @@ async fn explicit_empty_owner_types_and_platforms_report_missing_and_not_decided
             .with(INCLUDED_OWNER_TYPES.key, empty_names.clone()),
         defender_protection_state: configured_settings()
             .defender_protection_state
+            .with(INCLUDED_OWNER_TYPES.key, empty_names.clone()),
+        defender_tamper_protection: configured_settings()
+            .defender_tamper_protection
             .with(INCLUDED_OWNER_TYPES.key, empty_names),
     };
 
@@ -2663,6 +2718,15 @@ async fn explicit_empty_owner_types_and_platforms_report_missing_and_not_decided
     assert!(!def_params.decided());
     assert!(
         def_params
+            .missing()
+            .contains(&"includedOwnerTypes".to_owned())
+    );
+
+    let tamper_params =
+        DefenderTamperParameters::from_settings(&settings.defender_tamper_protection);
+    assert!(!tamper_params.decided());
+    assert!(
+        tamper_params
             .missing()
             .contains(&"includedOwnerTypes".to_owned())
     );
@@ -2713,6 +2777,21 @@ async fn explicit_empty_owner_types_and_platforms_report_missing_and_not_decided
             .standing,
         DefenderStanding::NotDecided
     );
+    let tamper_empty_owners = collected
+        .receipt
+        .defender_tamper_protection
+        .as_ref()
+        .expect("tamper assessment present");
+    assert_eq!(tamper_empty_owners.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        tamper_empty_owners
+            .devices
+            .iter()
+            .find(|d| d.id == DEV_WIN_OK)
+            .unwrap()
+            .standing,
+        DefenderStanding::NotDecided
+    );
 
     let checks = rules::results(
         "acme",
@@ -2744,6 +2823,13 @@ async fn explicit_empty_owner_types_and_platforms_report_missing_and_not_decided
     assert!(
         checks
             .defender_protection_state
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "parameter-includedOwnerTypes")
+    );
+    assert!(
+        checks
+            .defender_tamper_protection
             .observations()
             .iter()
             .any(|obs| obs.key == "parameter-includedOwnerTypes")
@@ -5283,4 +5369,1547 @@ async fn disk_encryption_evaluates_all_six_platforms_and_statement_avoids_mechan
             platform.as_str()
         );
     }
+}
+
+#[tokio::test]
+async fn defender_tamper_protection_standalone_pass_fail_and_independence_from_composite_rule() {
+    let now = Utc::now();
+    let recent = now - Duration::hours(2);
+
+    // 1. Standalone tamper protection passes even when composite defender-protection-state@2 fails
+    //    on other Defender flags (malwareProtectionEnabled=false, signatureUpdateOverdue=true,
+    //    critical productStatus) — proving the two rules evaluate independently with no new Graph
+    //    endpoint.
+    let mut degraded_other_flags = protection_state_json(
+        Some(false),
+        Some(false),
+        Some(true),
+        Some(true),
+        Some(recent),
+    );
+    degraded_other_flags["productStatus"] = json!("serviceNotRunning");
+    let graph_independent = FakeGraph::new()
+        .with_managed_devices(vec![managed_device_json(
+            DEV_WIN_OK,
+            "LAPTOP-WIN-01",
+            "SN-WIN-01",
+            "Windows",
+            "10.0.22631.4460",
+            Some(true),
+            "priya@northwind.example",
+            Some(recent),
+            "company",
+        )])
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
+        .with_policy_statuses(
+            POLICY_WIN_AV,
+            vec![policy_status_json(
+                DEV_WIN_OK,
+                "LAPTOP-WIN-01",
+                "priya@northwind.example",
+                "compliant",
+                Some(recent),
+            )],
+        )
+        .with_protection_state(DEV_WIN_OK, degraded_other_flags);
+
+    let independent =
+        observe_with_fetch(&graph_independent, TENANT_ID, &configured_settings()).await;
+    assert_eq!(
+        independent.receipt.defender_protection_state.outcome,
+        Outcome::Failed
+    );
+    let tamper_pass = independent
+        .receipt
+        .defender_tamper_protection
+        .as_ref()
+        .expect("tamper assessment present");
+    assert_eq!(tamper_pass.outcome, Outcome::Passed);
+    assert_eq!(tamper_pass.in_scope, 1);
+    assert_eq!(tamper_pass.protected, 1);
+    assert_eq!(tamper_pass.unprotected, 0);
+    assert_eq!(tamper_pass.undecided, 0);
+    assert_eq!(tamper_pass.devices[0].standing, DefenderStanding::Protected);
+    assert_eq!(tamper_pass.devices[0].tamper_protection_enabled, Some(true));
+    assert_all_replay("acme", &independent);
+
+    // 2. Any in-scope Windows device with tamperProtectionEnabled = false fails and names the
+    //    affected device in both the assessment reason and check observations.
+    let dev_off = "dev-win-tamper-off";
+    let graph_fail = FakeGraph::new()
+        .with_managed_devices(vec![
+            managed_device_json(
+                DEV_WIN_OK,
+                "LAPTOP-WIN-01",
+                "SN-WIN-01",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "priya@northwind.example",
+                Some(recent),
+                "company",
+            ),
+            managed_device_json(
+                dev_off,
+                "WORKSTATION-OFF-02",
+                "SN-OFF-02",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "sam@northwind.example",
+                Some(recent),
+                "company",
+            ),
+        ])
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
+        .with_policy_statuses(POLICY_WIN_AV, vec![])
+        .with_protection_state(
+            DEV_WIN_OK,
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
+        )
+        .with_protection_state(
+            dev_off,
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(false),
+                Some(recent),
+            ),
+        );
+    let failed = observe_with_fetch(&graph_fail, TENANT_ID, &configured_settings()).await;
+    let tamper_fail = failed
+        .receipt
+        .defender_tamper_protection
+        .as_ref()
+        .expect("tamper assessment present");
+    assert_eq!(tamper_fail.outcome, Outcome::Failed);
+    assert_eq!(tamper_fail.in_scope, 2);
+    assert_eq!(tamper_fail.protected, 1);
+    assert_eq!(tamper_fail.unprotected, 1);
+    assert_eq!(tamper_fail.undecided, 0);
+    assert!(tamper_fail.reason.contains("WORKSTATION-OFF-02"));
+    assert!(tamper_fail.reason.contains(dev_off));
+    let off_device = tamper_fail
+        .devices
+        .iter()
+        .find(|device| device.id == dev_off)
+        .unwrap();
+    assert_eq!(off_device.standing, DefenderStanding::ProtectionOff);
+    assert_eq!(off_device.tamper_protection_enabled, Some(false));
+    assert_eq!(off_device.outcome, Some(Outcome::Failed));
+
+    let checks = rules::results("acme", &failed.receipt, &failed.settings, failed.started_at);
+    let device_obs = checks
+        .defender_tamper_protection
+        .observations()
+        .iter()
+        .find(|obs| obs.key == format!("device-{dev_off}"))
+        .expect("failing device observation present");
+    assert!(device_obs.detail.contains("WORKSTATION-OFF-02"));
+    assert!(device_obs.detail.contains("SN-OFF-02"));
+    assert!(device_obs.detail.contains("10.0.22631.4460"));
+    assert!(device_obs.detail.contains("tamperProtectionEnabled=false"));
+    assert!(
+        checks
+            .defender_tamper_protection
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "scope-caveat"
+                && obs.detail.contains("ChannelAccess")
+                && obs.detail.contains("wevtutil")
+                && obs.detail.contains("SIEM"))
+    );
+    assert_all_replay("acme", &failed);
+
+    // 3. Partial-coverage caveat is explicit in rule statement and catalog metadata.
+    assert!(
+        DEFENDER_TAMPER_PROTECTION
+            .statement
+            .contains("ChannelAccess")
+    );
+    assert!(DEFENDER_TAMPER_PROTECTION.statement.contains("wevtutil"));
+    assert!(DEFENDER_TAMPER_PROTECTION.statement.contains("SIEM"));
+    assert!(
+        CATALOG_DEFENDER_TAMPER_PROTECTION.versions[0]
+            .checks
+            .contains("ChannelAccess")
+    );
+    assert!(
+        CATALOG_DEFENDER_TAMPER_PROTECTION.versions[0]
+            .checks
+            .contains("SIEM")
+    );
+}
+
+#[tokio::test]
+async fn defender_tamper_protection_insufficient_evidence_cases_never_pass() {
+    let now = Utc::now();
+    let recent = now - Duration::hours(2);
+    let stale = now - Duration::days(15);
+    let sentinel = DateTime::parse_from_rfc3339("0001-01-01T00:00:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
+
+    // (a) Null/missing windowsProtectionState (404 / 204 / empty) -> InsufficientEvidence naming device.
+    let graph_missing_state = FakeGraph::new()
+        .with_managed_devices(vec![managed_device_json(
+            DEV_WIN_OK,
+            "LAPTOP-MISSING-STATE",
+            "SN-MS-01",
+            "Windows",
+            "10.0.22631.4460",
+            Some(true),
+            "priya@northwind.example",
+            Some(recent),
+            "company",
+        )])
+        .with_compliance_policies(vec![]);
+    let res_missing =
+        observe_with_fetch(&graph_missing_state, TENANT_ID, &configured_settings()).await;
+    let tamper_missing = res_missing
+        .receipt
+        .defender_tamper_protection
+        .as_ref()
+        .unwrap();
+    assert_eq!(tamper_missing.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        tamper_missing.devices[0].standing,
+        DefenderStanding::ProtectionStateMissing
+    );
+    assert!(tamper_missing.reason.contains("LAPTOP-MISSING-STATE"));
+    assert!(tamper_missing.reason.contains(DEV_WIN_OK));
+    assert_all_replay("acme", &res_missing);
+
+    // (b) Null tamperProtectionEnabled -> InsufficientEvidence naming device.
+    let graph_null_flag = FakeGraph::new()
+        .with_managed_devices(vec![managed_device_json(
+            DEV_WIN_OK,
+            "LAPTOP-NULL-FLAG",
+            "SN-NF-01",
+            "Windows",
+            "10.0.22631.4460",
+            Some(true),
+            "priya@northwind.example",
+            Some(recent),
+            "company",
+        )])
+        .with_compliance_policies(vec![])
+        .with_protection_state(
+            DEV_WIN_OK,
+            protection_state_json(Some(true), Some(true), None, Some(false), Some(recent)),
+        );
+    let res_null = observe_with_fetch(&graph_null_flag, TENANT_ID, &configured_settings()).await;
+    let tamper_null = res_null
+        .receipt
+        .defender_tamper_protection
+        .as_ref()
+        .unwrap();
+    assert_eq!(tamper_null.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        tamper_null.devices[0].standing,
+        DefenderStanding::ProtectionFieldsUnknown
+    );
+    assert!(tamper_null.reason.contains("LAPTOP-NULL-FLAG"));
+    assert_all_replay("acme", &res_null);
+
+    // (c) Stale lastSyncDateTime (even when windowsProtectionState.lastReportedDateTime is fresh)
+    //     and Graph zero-date sentinel -> InsufficientEvidence naming device.
+    for stale_sync in [stale, sentinel] {
+        let graph_stale_sync = FakeGraph::new()
+            .with_managed_devices(vec![managed_device_json(
+                DEV_WIN_STALE,
+                "LAPTOP-STALE-SYNC",
+                "SN-SS-01",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "pat@northwind.example",
+                Some(stale_sync),
+                "company",
+            )])
+            .with_compliance_policies(vec![])
+            .with_protection_state(
+                DEV_WIN_STALE,
+                protection_state_json(
+                    Some(true),
+                    Some(true),
+                    Some(true),
+                    Some(false),
+                    Some(recent),
+                ),
+            );
+        let res_stale =
+            observe_with_fetch(&graph_stale_sync, TENANT_ID, &configured_settings()).await;
+        let tamper_stale = res_stale
+            .receipt
+            .defender_tamper_protection
+            .as_ref()
+            .unwrap();
+        assert_eq!(tamper_stale.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(
+            tamper_stale.devices[0].standing,
+            DefenderStanding::ReportStale
+        );
+        assert!(tamper_stale.devices[0].reason.contains("lastSyncDateTime"));
+        assert!(tamper_stale.reason.contains("LAPTOP-STALE-SYNC"));
+        assert_all_replay("acme", &res_stale);
+    }
+
+    // (d) Fresh lastSyncDateTime but stale windowsProtectionState.lastReportedDateTime ->
+    //     InsufficientEvidence naming device.
+    let graph_stale_report = FakeGraph::new()
+        .with_managed_devices(vec![managed_device_json(
+            DEV_WIN_STALE,
+            "LAPTOP-STALE-REPORT",
+            "SN-SR-01",
+            "Windows",
+            "10.0.22631.4460",
+            Some(true),
+            "pat@northwind.example",
+            Some(recent),
+            "company",
+        )])
+        .with_compliance_policies(vec![])
+        .with_protection_state(
+            DEV_WIN_STALE,
+            protection_state_json(Some(true), Some(true), Some(true), Some(false), Some(stale)),
+        );
+    let res_stale_report =
+        observe_with_fetch(&graph_stale_report, TENANT_ID, &configured_settings()).await;
+    let tamper_stale_report = res_stale_report
+        .receipt
+        .defender_tamper_protection
+        .as_ref()
+        .unwrap();
+    assert_eq!(tamper_stale_report.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        tamper_stale_report.devices[0].standing,
+        DefenderStanding::ReportStale
+    );
+    assert!(
+        tamper_stale_report.devices[0]
+            .reason
+            .contains("lastReportedDateTime")
+    );
+    assert_all_replay("acme", &res_stale_report);
+
+    // (e) Zero in-scope Windows devices (only macOS devices present) -> InsufficientEvidence.
+    let graph_no_windows = FakeGraph::new()
+        .with_managed_devices(vec![managed_device_json(
+            DEV_MAC_OK,
+            "MACBOOK-02",
+            "SN-MAC-02",
+            "macOS",
+            "15.2",
+            Some(true),
+            "omar@northwind.example",
+            Some(recent),
+            "company",
+        )])
+        .with_compliance_policies(vec![]);
+    let res_empty = observe_with_fetch(&graph_no_windows, TENANT_ID, &configured_settings()).await;
+    let tamper_empty = res_empty
+        .receipt
+        .defender_tamper_protection
+        .as_ref()
+        .unwrap();
+    assert_eq!(tamper_empty.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(tamper_empty.in_scope, 0);
+    assert_all_replay("acme", &res_empty);
+
+    // (f) Missing DeviceManagementManagedDevices.Read.All (HTTP 403) -> InsufficientEvidence naming
+    //     the exact permission.
+    let graph_403 = FakeGraph::new()
+        .err(managed_devices_url(), GraphError::Refused)
+        .with_compliance_policies(vec![]);
+    let res_403 = observe_with_fetch(&graph_403, TENANT_ID, &configured_settings()).await;
+    let tamper_403 = res_403.receipt.defender_tamper_protection.as_ref().unwrap();
+    assert_eq!(tamper_403.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        tamper_403.coverage_reasons,
+        vec![CoverageReason::MissingPermission]
+    );
+    assert!(tamper_403.reason.contains(MANAGED_DEVICES_READ));
+    let checks_403 = rules::results(
+        "acme",
+        &res_403.receipt,
+        &res_403.settings,
+        res_403.started_at,
+    );
+    assert!(
+        checks_403
+            .defender_tamper_protection
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains(MANAGED_DEVICES_READ))
+    );
+    assert_all_replay("acme", &res_403);
+
+    // (g) Incomplete @odata.nextLink pagination -> InsufficientEvidence with PaginationGap, never pass.
+    let page2_url =
+        "https://graph.microsoft.com/v1.0/deviceManagement/managedDevices?$skiptoken=tamper-p2";
+    let graph_gap = FakeGraph::new()
+        .ok(
+            managed_devices_url(),
+            json!({
+                "value": [managed_device_json(
+                    DEV_WIN_OK,
+                    "LAPTOP-WIN-01",
+                    "SN-WIN-01",
+                    "Windows",
+                    "10.0.22631.4460",
+                    Some(true),
+                    "priya@northwind.example",
+                    Some(recent),
+                    "company",
+                )],
+                "@odata.nextLink": page2_url,
+            }),
+        )
+        .err(page2_url, GraphError::Unavailable)
+        .with_compliance_policies(vec![])
+        .with_protection_state(
+            DEV_WIN_OK,
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
+        );
+    let res_gap = observe_with_fetch(&graph_gap, TENANT_ID, &configured_settings()).await;
+    let tamper_gap = res_gap.receipt.defender_tamper_protection.as_ref().unwrap();
+    assert_eq!(tamper_gap.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(tamper_gap.coverage, CoverageState::Partial);
+    assert_eq!(
+        tamper_gap.coverage_reasons,
+        vec![CoverageReason::PaginationGap]
+    );
+    assert_all_replay("acme", &res_gap);
+
+    // (h) HTTP 429 exhaustion on managedDevices or windowsProtectionState -> InsufficientEvidence
+    //     with RateLimit, never pass.
+    let graph_429 = FakeGraph::new()
+        .with_managed_devices(vec![managed_device_json(
+            DEV_WIN_OK,
+            "LAPTOP-WIN-01",
+            "SN-WIN-01",
+            "Windows",
+            "10.0.22631.4460",
+            Some(true),
+            "priya@northwind.example",
+            Some(recent),
+            "company",
+        )])
+        .with_compliance_policies(vec![])
+        .err(
+            windows_protection_state_url(DEV_WIN_OK),
+            GraphError::RateLimited,
+        );
+    let res_429 = observe_with_fetch(&graph_429, TENANT_ID, &configured_settings()).await;
+    let tamper_429 = res_429.receipt.defender_tamper_protection.as_ref().unwrap();
+    assert_eq!(tamper_429.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(tamper_429.coverage_reasons, vec![CoverageReason::RateLimit]);
+    assert_all_replay("acme", &res_429);
+}
+
+#[tokio::test]
+async fn defender_tamper_protection_collects_independently_validates_judge_and_preserves_legacy_receipts()
+ {
+    let now = Utc::now();
+    let recent = now - Duration::hours(1);
+
+    // 1. Configuring ONLY defender-tamper-protection (leaving defender-protection-state unset)
+    //    still reads windowsProtectionState for tamper-protection's in-scope Windows devices and
+    //    passes tamper protection while defender-protection-state stays InsufficientEvidence.
+    let mut tamper_only_settings = RuleSettings::defaults();
+    tamper_only_settings.defender_tamper_protection =
+        Settings::defaults(DEFENDER_TAMPER_PARAMETERS.parameters)
+            .with(MAX_DAYS_SINCE_LAST_SYNC.key, SettingValue::Days { days: 7 })
+            .with(
+                INCLUDED_OWNER_TYPES.key,
+                SettingValue::Names {
+                    names: vec!["company".to_owned()],
+                },
+            )
+            .with(
+                EXCLUDED_DEVICE_IDS.key,
+                SettingValue::Names {
+                    names: vec![DEV_LAB_EXCLUDED.to_owned()],
+                },
+            );
+    let collected_tamper_only =
+        observe_with_fetch(&passing_graph(now), TENANT_ID, &tamper_only_settings).await;
+    assert_eq!(
+        collected_tamper_only
+            .receipt
+            .defender_protection_state
+            .outcome,
+        Outcome::InsufficientEvidence
+    );
+    let tamper_only = collected_tamper_only
+        .receipt
+        .defender_tamper_protection
+        .as_ref()
+        .unwrap();
+    assert_eq!(tamper_only.outcome, Outcome::Passed);
+    assert_eq!(tamper_only.protected, 1);
+    assert_all_replay("acme", &collected_tamper_only);
+
+    // 2. Checked arithmetic overflow and unnormalized settings are rejected by the tamper judge.
+    let tamper_judge = JUDGES
+        .iter()
+        .find(|judge| {
+            judge.rule_id == DEFENDER_TAMPER_PROTECTION.id
+                && judge.rule_version == DEFENDER_TAMPER_PROTECTION.version
+        })
+        .expect("defender tamper judge registered");
+    let overflow_judged = json!({
+        "excludedDeviceIds": [DEV_LAB_EXCLUDED],
+        "windowsByOwner": [{
+            "ownerType": "company",
+            "protected": u32::MAX,
+            "oldestProtectedAt": recent.to_rfc3339(),
+            "unprotected": 0,
+            "newestUnprotectedAt": null,
+            "undecided": 1
+        }]
+    });
+    assert_eq!(
+        (tamper_judge.judge)(&portable::Judged {
+            settings: tamper_only_settings.defender_tamper_protection.clone(),
+            judged: &overflow_judged,
+            finished_at: now,
+        }),
+        None
+    );
+
+    let unnormalized_settings = Settings::defaults(DEFENDER_TAMPER_PARAMETERS.parameters)
+        .with(MAX_DAYS_SINCE_LAST_SYNC.key, SettingValue::Days { days: 7 })
+        .with(
+            INCLUDED_OWNER_TYPES.key,
+            SettingValue::Names {
+                names: vec!["COMPANY".to_owned()],
+            },
+        );
+    assert!(!unnormalized_settings.conforms(DEFENDER_TAMPER_PARAMETERS.parameters));
+    let valid_judged = json!({
+        "excludedDeviceIds": [],
+        "windowsByOwner": [{
+            "ownerType": "company",
+            "protected": 1,
+            "oldestProtectedAt": recent.to_rfc3339(),
+            "unprotected": 0,
+            "newestUnprotectedAt": null,
+            "undecided": 0
+        }]
+    });
+    assert_eq!(
+        (tamper_judge.judge)(&portable::Judged {
+            settings: unnormalized_settings,
+            judged: &valid_judged,
+            finished_at: now,
+        }),
+        None
+    );
+    assert_eq!(
+        DEFENDER_TAMPER_PARAMETERS.rule_id,
+        DEFENDER_TAMPER_PROTECTION.id
+    );
+
+    // 3. Historical @2 and @1 JSON receipts persisted before IAN-524 (without
+    //    `defenderTamperProtection` on `parameters` or top-level `Receipt`) deserialize cleanly
+    //    and replay offline to their exact historical outcomes.
+    let current = observe_with_fetch(&passing_graph(now), TENANT_ID, &configured_settings()).await;
+    assert_eq!(current.receipt.receipt_version, RECEIPT_VERSION);
+    for legacy_version in [RECEIPT_V2_VERSION, RECEIPT_V1_VERSION] {
+        let mut legacy_json = serde_json::to_value(&current.receipt).unwrap();
+        legacy_json["receiptVersion"] = json!(legacy_version);
+        legacy_json
+            .as_object_mut()
+            .unwrap()
+            .remove("defenderTamperProtection");
+        legacy_json["parameters"]
+            .as_object_mut()
+            .unwrap()
+            .remove("defenderTamperProtection");
+
+        let parsed: Receipt = serde_json::from_value(legacy_json)
+            .expect("legacy receipt without defenderTamperProtection must deserialize");
+        assert!(parsed.defender_tamper_protection.is_none());
+        assert!(!parsed.parameters.decided_for(DEFENDER_TAMPER_PROTECTION.id));
+        assert!(parsed.parameters.decided_for(DEFENDER_PROTECTION_STATE.id));
+        let replayed = parsed
+            .replay()
+            .expect("legacy receipt must replay cleanly offline");
+        assert_eq!(replayed.overall, Outcome::Passed);
+        assert_eq!(replayed.defender_tamper_protection, None);
+    }
+}
+
+#[tokio::test]
+async fn defender_rules_isolate_per_device_protection_state_errors_across_divergent_scopes() {
+    let now = Utc::now();
+    let recent = now - Duration::hours(1);
+    let healthy_state = || {
+        protection_state_json(
+            Some(true),
+            Some(true),
+            Some(true),
+            Some(false),
+            Some(recent),
+        )
+    };
+    let make_defender_settings = |owners: &[&str], excluded: &[&str]| {
+        let mut settings = Settings::defaults(DEFENDER_PROTECTION_PARAMETERS.parameters)
+            .with(MAX_DAYS_SINCE_LAST_SYNC.key, SettingValue::Days { days: 7 })
+            .with(
+                INCLUDED_OWNER_TYPES.key,
+                SettingValue::Names {
+                    names: owners.iter().map(|value| (*value).to_owned()).collect(),
+                },
+            );
+        if !excluded.is_empty() {
+            settings = settings.with(
+                EXCLUDED_DEVICE_IDS.key,
+                SettingValue::Names {
+                    names: excluded.iter().map(|value| (*value).to_owned()).collect(),
+                },
+            );
+        }
+        settings
+    };
+    let make_tamper_settings = |owners: &[&str], excluded: &[&str]| {
+        let mut settings = Settings::defaults(DEFENDER_TAMPER_PARAMETERS.parameters)
+            .with(MAX_DAYS_SINCE_LAST_SYNC.key, SettingValue::Days { days: 7 })
+            .with(
+                INCLUDED_OWNER_TYPES.key,
+                SettingValue::Names {
+                    names: owners.iter().map(|value| (*value).to_owned()).collect(),
+                },
+            );
+        if !excluded.is_empty() {
+            settings = settings.with(
+                EXCLUDED_DEVICE_IDS.key,
+                SettingValue::Names {
+                    names: excluded.iter().map(|value| (*value).to_owned()).collect(),
+                },
+            );
+        }
+        settings
+    };
+
+    // 1. HTTP 500 on a personal Windows device in scope of defender-protection-state ONLY does
+    //    not downgrade defender-tamper-protection (scoped to company only) or leak its device ID.
+    let dev_corp = "dev-corp-01";
+    let dev_def_only = "dev-def-only-99";
+    let mut settings_1 = configured_settings();
+    settings_1.defender_protection_state = make_defender_settings(&["company", "personal"], &[]);
+    settings_1.defender_tamper_protection = make_tamper_settings(&["company"], &[]);
+    let graph_1 = FakeGraph::new()
+        .with_managed_devices(vec![
+            managed_device_json(
+                dev_corp,
+                "CORP-WIN-01",
+                "SN-CORP-01",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "priya@northwind.example",
+                Some(recent),
+                "company",
+            ),
+            managed_device_json(
+                dev_def_only,
+                "BYOD-WIN-99",
+                "SN-BYOD-99",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "byod@northwind.example",
+                Some(recent),
+                "personal",
+            ),
+        ])
+        .with_compliance_policies(vec![])
+        .with_protection_state(dev_corp, healthy_state())
+        .err(
+            windows_protection_state_url(dev_def_only),
+            GraphError::Unavailable,
+        );
+    let collected_1 = observe_with_fetch(&graph_1, TENANT_ID, &settings_1).await;
+    assert_eq!(
+        collected_1.receipt.inputs.protection_states_error,
+        Some(SourceError::Unavailable)
+    );
+    assert_eq!(
+        collected_1
+            .receipt
+            .inputs
+            .protection_state_errors
+            .get(dev_def_only),
+        Some(&SourceError::Unavailable)
+    );
+    let defender_1 = &collected_1.receipt.defender_protection_state;
+    assert_eq!(defender_1.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(defender_1.coverage, CoverageState::Partial);
+    assert_eq!(
+        defender_1.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+    assert_eq!(defender_1.in_scope, 2);
+    assert_eq!(defender_1.protected, 1);
+    assert_eq!(defender_1.undecided, 1);
+
+    let tamper_1 = collected_1
+        .receipt
+        .defender_tamper_protection
+        .as_ref()
+        .expect("tamper assessment present");
+    assert_eq!(tamper_1.outcome, Outcome::Passed);
+    assert_eq!(tamper_1.coverage, CoverageState::Complete);
+    assert!(tamper_1.coverage_reasons.is_empty());
+    assert_eq!(tamper_1.in_scope, 1);
+    assert_eq!(tamper_1.protected, 1);
+    assert_eq!(tamper_1.unprotected, 0);
+    assert_eq!(tamper_1.undecided, 0);
+
+    let checks_1 = rules::results(
+        "acme",
+        &collected_1.receipt,
+        &collected_1.settings,
+        collected_1.started_at,
+    );
+    let def_err_obs_1 = checks_1
+        .defender_protection_state
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "source-windows-protection-state")
+        .expect("defender rule should report its in-scope protection-state error");
+    assert!(def_err_obs_1.detail.contains("1 device(s) not read"));
+    assert!(def_err_obs_1.detail.contains(dev_def_only));
+    assert!(!def_err_obs_1.detail.contains(dev_corp));
+    assert!(
+        !checks_1
+            .defender_tamper_protection
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "source-windows-protection-state")
+    );
+    assert!(
+        !checks_1
+            .defender_tamper_protection
+            .observations()
+            .iter()
+            .any(|obs| obs.key.contains(dev_def_only) || obs.detail.contains(dev_def_only))
+    );
+    assert_all_replay("acme", &collected_1);
+
+    // 2. Reverse direction: HTTP 500 on a company Windows device excluded ONLY from
+    //    defender-protection-state fails tamper protection while defender-protection-state passes
+    //    cleanly with no out-of-scope device ID leak.
+    let dev_tamper_only = "dev-tamper-only-99";
+    let mut settings_2 = configured_settings();
+    settings_2.defender_protection_state = make_defender_settings(&["company"], &[dev_tamper_only]);
+    settings_2.defender_tamper_protection = make_tamper_settings(&["company"], &[]);
+    let graph_2 = FakeGraph::new()
+        .with_managed_devices(vec![
+            managed_device_json(
+                dev_corp,
+                "CORP-WIN-01",
+                "SN-CORP-01",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "priya@northwind.example",
+                Some(recent),
+                "company",
+            ),
+            managed_device_json(
+                dev_tamper_only,
+                "LAB-WIN-99",
+                "SN-LAB-99",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "lab@northwind.example",
+                Some(recent),
+                "company",
+            ),
+        ])
+        .with_compliance_policies(vec![])
+        .with_protection_state(dev_corp, healthy_state())
+        .err(
+            windows_protection_state_url(dev_tamper_only),
+            GraphError::Unavailable,
+        );
+    let collected_2 = observe_with_fetch(&graph_2, TENANT_ID, &settings_2).await;
+    let defender_2 = &collected_2.receipt.defender_protection_state;
+    assert_eq!(defender_2.outcome, Outcome::Passed);
+    assert_eq!(defender_2.coverage, CoverageState::Complete);
+    assert!(defender_2.coverage_reasons.is_empty());
+    assert_eq!(defender_2.in_scope, 1);
+    assert_eq!(defender_2.protected, 1);
+    assert_eq!(defender_2.unprotected, 0);
+    assert_eq!(defender_2.undecided, 0);
+
+    let tamper_2 = collected_2
+        .receipt
+        .defender_tamper_protection
+        .as_ref()
+        .expect("tamper assessment present");
+    assert_eq!(tamper_2.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(tamper_2.coverage, CoverageState::Partial);
+    assert_eq!(
+        tamper_2.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+    assert_eq!(tamper_2.in_scope, 2);
+    assert_eq!(tamper_2.protected, 1);
+    assert_eq!(tamper_2.undecided, 1);
+
+    let checks_2 = rules::results(
+        "acme",
+        &collected_2.receipt,
+        &collected_2.settings,
+        collected_2.started_at,
+    );
+    assert!(
+        !checks_2
+            .defender_protection_state
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "source-windows-protection-state")
+    );
+    assert!(
+        !checks_2
+            .defender_protection_state
+            .observations()
+            .iter()
+            .filter(|obs| !obs.key.starts_with("setting-"))
+            .any(|obs| obs.key.contains(dev_tamper_only) || obs.detail.contains(dev_tamper_only))
+    );
+    let tamper_err_obs_2 = checks_2
+        .defender_tamper_protection
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "source-windows-protection-state")
+        .expect("tamper rule should report its in-scope protection-state error");
+    assert!(tamper_err_obs_2.detail.contains("1 device(s) not read"));
+    assert!(tamper_err_obs_2.detail.contains(dev_tamper_only));
+    assert!(!tamper_err_obs_2.detail.contains(dev_corp));
+    assert_all_replay("acme", &collected_2);
+
+    // 3. HTTP 500 on a tamper-in-scope device (read first in BTreeMap ID order) + HTTP 403 on a
+    //    defender-only device must NOT report missing permission on tamper protection.
+    let dev_tamper_500 = "dev-a-tamper-500";
+    let dev_def_403 = "dev-z-def-403";
+    let mut settings_3 = configured_settings();
+    settings_3.defender_protection_state = make_defender_settings(&["personal"], &[]);
+    settings_3.defender_tamper_protection = make_tamper_settings(&["company"], &[]);
+    let graph_3 = FakeGraph::new()
+        .with_managed_devices(vec![
+            managed_device_json(
+                dev_tamper_500,
+                "CORP-500",
+                "SN-CORP-500",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "priya@northwind.example",
+                Some(recent),
+                "company",
+            ),
+            managed_device_json(
+                dev_def_403,
+                "BYOD-403",
+                "SN-BYOD-403",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "byod@northwind.example",
+                Some(recent),
+                "personal",
+            ),
+        ])
+        .with_compliance_policies(vec![])
+        .err(
+            windows_protection_state_url(dev_tamper_500),
+            GraphError::Unavailable,
+        )
+        .err(
+            windows_protection_state_url(dev_def_403),
+            GraphError::Refused,
+        );
+    let collected_3 = observe_with_fetch(&graph_3, TENANT_ID, &settings_3).await;
+    assert_eq!(
+        collected_3.receipt.inputs.protection_states_error,
+        Some(SourceError::MissingPermission)
+    );
+    assert!(
+        collected_3
+            .receipt
+            .inputs
+            .missing_permissions
+            .iter()
+            .any(|perm| perm == MANAGED_DEVICES_READ)
+    );
+    assert_eq!(
+        collected_3
+            .receipt
+            .inputs
+            .protection_state_errors
+            .get(dev_tamper_500),
+        Some(&SourceError::Unavailable)
+    );
+    assert_eq!(
+        collected_3
+            .receipt
+            .inputs
+            .protection_state_errors
+            .get(dev_def_403),
+        Some(&SourceError::MissingPermission)
+    );
+
+    let tamper_3 = collected_3
+        .receipt
+        .defender_tamper_protection
+        .as_ref()
+        .expect("tamper assessment present");
+    assert_eq!(tamper_3.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(tamper_3.coverage, CoverageState::Partial);
+    assert_eq!(
+        tamper_3.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+    assert!(!tamper_3.reason.contains(MANAGED_DEVICES_READ));
+
+    let defender_3 = &collected_3.receipt.defender_protection_state;
+    assert_eq!(defender_3.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(defender_3.coverage, CoverageState::Partial);
+    assert_eq!(
+        defender_3.coverage_reasons,
+        vec![CoverageReason::MissingPermission]
+    );
+
+    let checks_3 = rules::results(
+        "acme",
+        &collected_3.receipt,
+        &collected_3.settings,
+        collected_3.started_at,
+    );
+    let tamper_obs_3 = checks_3
+        .defender_tamper_protection
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "source-windows-protection-state")
+        .expect("tamper should report its 500 error");
+    assert!(tamper_obs_3.detail.contains(dev_tamper_500));
+    assert!(!tamper_obs_3.detail.contains(dev_def_403));
+    assert!(!tamper_obs_3.detail.contains("403"));
+    assert!(!tamper_obs_3.detail.contains(MANAGED_DEVICES_READ));
+
+    let def_obs_3 = checks_3
+        .defender_protection_state
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "source-windows-protection-state")
+        .expect("defender should report its 403 error");
+    assert!(def_obs_3.detail.contains(dev_def_403));
+    assert!(def_obs_3.detail.contains("403"));
+    assert!(def_obs_3.detail.contains(MANAGED_DEVICES_READ));
+    assert!(!def_obs_3.detail.contains(dev_tamper_500));
+    assert_all_replay("acme", &collected_3);
+
+    // 4. When one Defender rule has included_owner_types unset while the other fails with HTTP
+    //    500, the unset rule reports SettingNotSet only and omits source-windows-protection-state.
+    let mut settings_4 = configured_settings();
+    settings_4.defender_protection_state =
+        Settings::defaults(DEFENDER_PROTECTION_PARAMETERS.parameters);
+    settings_4.defender_tamper_protection = make_tamper_settings(&["company"], &[]);
+    let graph_4 = FakeGraph::new()
+        .with_managed_devices(vec![managed_device_json(
+            dev_corp,
+            "CORP-WIN-01",
+            "SN-CORP-01",
+            "Windows",
+            "10.0.22631.4460",
+            Some(true),
+            "priya@northwind.example",
+            Some(recent),
+            "company",
+        )])
+        .with_compliance_policies(vec![])
+        .err(
+            windows_protection_state_url(dev_corp),
+            GraphError::Unavailable,
+        );
+    let collected_4 = observe_with_fetch(&graph_4, TENANT_ID, &settings_4).await;
+    let defender_4 = &collected_4.receipt.defender_protection_state;
+    assert_eq!(defender_4.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        defender_4.coverage_reasons,
+        vec![CoverageReason::SettingNotSet]
+    );
+    let checks_4 = rules::results(
+        "acme",
+        &collected_4.receipt,
+        &collected_4.settings,
+        collected_4.started_at,
+    );
+    assert!(
+        !checks_4
+            .defender_protection_state
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "source-windows-protection-state")
+    );
+    assert!(
+        checks_4
+            .defender_tamper_protection
+            .observations()
+            .iter()
+            .any(
+                |obs| obs.key == "source-windows-protection-state" && obs.detail.contains(dev_corp)
+            )
+    );
+    assert_all_replay("acme", &collected_4);
+}
+
+#[tokio::test]
+async fn defender_tamper_protection_rejects_future_and_unparseable_sync_and_report_timestamps() {
+    let now = Utc::now();
+    let recent = now - Duration::hours(1);
+    let settings = configured_settings();
+
+    // 1. Exact observed_at + 1s boundary for lastSyncDateTime and lastReportedDateTime (Decision
+    //    3: strict <= observed_at check) -> ReportStale / InsufficientEvidence + offline replay;
+    //    exact observed_at itself passes.
+    let graph_ok = FakeGraph::new()
+        .with_managed_devices(vec![managed_device_json(
+            DEV_WIN_OK,
+            "LAPTOP-BOUNDARY",
+            "SN-BND-01",
+            "Windows",
+            "10.0.22631.4460",
+            Some(true),
+            "priya@northwind.example",
+            Some(recent),
+            "company",
+        )])
+        .with_compliance_policies(vec![])
+        .with_protection_state(
+            DEV_WIN_OK,
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
+        );
+    let base = observe_with_fetch(&graph_ok, TENANT_ID, &settings).await;
+    let fixed_observed = base.receipt.inputs.observed_at;
+    let params = settings.parameters();
+
+    // Exact observed_at on both timestamps passes.
+    let mut snap_exact = base.receipt.inputs.clone();
+    snap_exact.managed_devices[0].last_sync_date_time = Some(fixed_observed);
+    snap_exact
+        .protection_states
+        .get_mut(DEV_WIN_OK)
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .last_reported_date_time = Some(fixed_observed);
+    let receipt_exact = Receipt::new(snap_exact, params.clone());
+    let tamper_exact = receipt_exact.defender_tamper_protection.as_ref().unwrap();
+    assert_eq!(tamper_exact.outcome, Outcome::Passed);
+    assert_eq!(
+        tamper_exact.devices[0].standing,
+        DefenderStanding::Protected
+    );
+
+    // Future lastSyncDateTime (observed_at + 1s) -> ReportStale / InsufficientEvidence + replay.
+    let mut snap_future_sync = base.receipt.inputs.clone();
+    snap_future_sync.managed_devices[0].last_sync_date_time =
+        Some(fixed_observed + Duration::seconds(1));
+    let receipt_future_sync = Receipt::new(snap_future_sync, params.clone());
+    let tamper_future_sync = receipt_future_sync
+        .defender_tamper_protection
+        .as_ref()
+        .unwrap();
+    assert_eq!(tamper_future_sync.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        tamper_future_sync.devices[0].standing,
+        DefenderStanding::ReportStale
+    );
+    assert!(
+        tamper_future_sync.devices[0]
+            .reason
+            .contains("lastSyncDateTime")
+    );
+    assert_eq!(
+        receipt_future_sync
+            .replay()
+            .unwrap()
+            .defender_tamper_protection,
+        Some(Outcome::InsufficientEvidence)
+    );
+    let checks_future_sync =
+        rules::results("acme", &receipt_future_sync, &settings, fixed_observed);
+    let bundle_future_sync =
+        portable::export("acme", &checks_future_sync.defender_tamper_protection).unwrap();
+    assert_eq!(
+        bundle_future_sync
+            .replay_judged(RULES, &JUDGES)
+            .unwrap()
+            .outcome,
+        ContractOutcome::InsufficientEvidence
+    );
+
+    // Future lastReportedDateTime (observed_at + 1s) -> ReportStale + offline replay.
+    let mut snap_future_report = base.receipt.inputs.clone();
+    snap_future_report
+        .protection_states
+        .get_mut(DEV_WIN_OK)
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .last_reported_date_time = Some(fixed_observed + Duration::seconds(1));
+    let receipt_future_report = Receipt::new(snap_future_report, params);
+    let tamper_future_report = receipt_future_report
+        .defender_tamper_protection
+        .as_ref()
+        .unwrap();
+    assert_eq!(tamper_future_report.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        tamper_future_report.devices[0].standing,
+        DefenderStanding::ReportStale
+    );
+    assert!(
+        tamper_future_report.devices[0]
+            .reason
+            .contains("lastReportedDateTime")
+    );
+    assert_eq!(
+        receipt_future_report
+            .replay()
+            .unwrap()
+            .defender_tamper_protection,
+        Some(Outcome::InsufficientEvidence)
+    );
+    let checks_future_report =
+        rules::results("acme", &receipt_future_report, &settings, fixed_observed);
+    let bundle_future_report =
+        portable::export("acme", &checks_future_report.defender_tamper_protection).unwrap();
+    assert_eq!(
+        bundle_future_report
+            .replay_judged(RULES, &JUDGES)
+            .unwrap()
+            .outcome,
+        ContractOutcome::InsufficientEvidence
+    );
+
+    // 2. Unparseable lastSyncDateTime -> ReportStale / InsufficientEvidence + offline replay.
+    let mut bad_sync_device = managed_device_json(
+        DEV_WIN_OK,
+        "LAPTOP-BAD-SYNC",
+        "SN-BS-01",
+        "Windows",
+        "10.0.22631.4460",
+        Some(true),
+        "priya@northwind.example",
+        Some(recent),
+        "company",
+    );
+    bad_sync_device["lastSyncDateTime"] = json!("not-a-timestamp");
+    let graph_bad_sync = FakeGraph::new()
+        .with_managed_devices(vec![bad_sync_device])
+        .with_compliance_policies(vec![])
+        .with_protection_state(
+            DEV_WIN_OK,
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
+        );
+    let res_bad_sync = observe_with_fetch(&graph_bad_sync, TENANT_ID, &settings).await;
+    let bad_sync_input = &res_bad_sync.receipt.inputs.managed_devices[0];
+    assert!(bad_sync_input.last_sync_unparseable);
+    let tamper_bad_sync = res_bad_sync
+        .receipt
+        .defender_tamper_protection
+        .as_ref()
+        .unwrap();
+    assert_eq!(tamper_bad_sync.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        tamper_bad_sync.devices[0].standing,
+        DefenderStanding::ReportStale
+    );
+    assert!(
+        tamper_bad_sync.devices[0]
+            .reason
+            .contains("lastSyncDateTime")
+    );
+    assert_all_replay("acme", &res_bad_sync);
+
+    // 3. Unparseable lastReportedDateTime -> ReportStale / InsufficientEvidence + offline replay.
+    let mut bad_report_state = protection_state_json(
+        Some(true),
+        Some(true),
+        Some(true),
+        Some(false),
+        Some(recent),
+    );
+    bad_report_state["lastReportedDateTime"] = json!("not-a-timestamp");
+    let graph_bad_report = FakeGraph::new()
+        .with_managed_devices(vec![managed_device_json(
+            DEV_WIN_OK,
+            "LAPTOP-BAD-REPORT",
+            "SN-BR-01",
+            "Windows",
+            "10.0.22631.4460",
+            Some(true),
+            "priya@northwind.example",
+            Some(recent),
+            "company",
+        )])
+        .with_compliance_policies(vec![])
+        .with_protection_state(DEV_WIN_OK, bad_report_state);
+    let res_bad_report = observe_with_fetch(&graph_bad_report, TENANT_ID, &settings).await;
+    assert!(
+        res_bad_report
+            .receipt
+            .inputs
+            .protection_states
+            .get(DEV_WIN_OK)
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .last_reported_unparseable
+    );
+    let tamper_bad_report = res_bad_report
+        .receipt
+        .defender_tamper_protection
+        .as_ref()
+        .unwrap();
+    assert_eq!(tamper_bad_report.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        tamper_bad_report.devices[0].standing,
+        DefenderStanding::ReportStale
+    );
+    assert!(
+        tamper_bad_report.devices[0]
+            .reason
+            .contains("lastReportedDateTime")
+    );
+    assert_all_replay("acme", &res_bad_report);
+}
+
+#[tokio::test]
+async fn defender_tamper_protection_owner_platform_unknown_and_fail_over_undecided_precedence() {
+    let now = Utc::now();
+    let recent = now - Duration::hours(1);
+    let settings = configured_settings();
+
+    // 1. OwnerTypeUnknown -> InsufficientEvidence + offline replay.
+    let graph_owner_unknown = FakeGraph::new()
+        .with_managed_devices(vec![managed_device_json(
+            DEV_WIN_OK,
+            "LAPTOP-OWNER-UNK",
+            "SN-OU-01",
+            "Windows",
+            "10.0.22631.4460",
+            Some(true),
+            "priya@northwind.example",
+            Some(recent),
+            "unrecognizedOwner",
+        )])
+        .with_compliance_policies(vec![]);
+    let res_owner = observe_with_fetch(&graph_owner_unknown, TENANT_ID, &settings).await;
+    let tamper_owner = res_owner
+        .receipt
+        .defender_tamper_protection
+        .as_ref()
+        .unwrap();
+    assert_eq!(tamper_owner.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(tamper_owner.in_scope, 1);
+    assert_eq!(tamper_owner.undecided, 1);
+    assert_eq!(
+        tamper_owner.devices[0].standing,
+        DefenderStanding::OwnerTypeUnknown
+    );
+    assert_all_replay("acme", &res_owner);
+
+    // 2. PlatformUnknown (empty and unrecognized OS) -> InsufficientEvidence + non-"Windows
+    //    device" wording + offline replay.
+    for os in ["", "BeOS"] {
+        let graph_platform_unknown = FakeGraph::new()
+            .with_managed_devices(vec![managed_device_json(
+                DEV_WIN_OK,
+                "DEVICE-OS-UNK",
+                "SN-PU-01",
+                os,
+                "",
+                Some(true),
+                "priya@northwind.example",
+                Some(recent),
+                "company",
+            )])
+            .with_compliance_policies(vec![]);
+        let res_platform = observe_with_fetch(&graph_platform_unknown, TENANT_ID, &settings).await;
+        let tamper_platform = res_platform
+            .receipt
+            .defender_tamper_protection
+            .as_ref()
+            .unwrap();
+        assert_eq!(tamper_platform.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(tamper_platform.in_scope, 1);
+        assert_eq!(tamper_platform.undecided, 1);
+        let platform_dev = &tamper_platform.devices[0];
+        assert_eq!(platform_dev.standing, DefenderStanding::PlatformUnknown);
+        assert!(!platform_dev.reason.contains("Windows device"));
+        let checks_platform = rules::results(
+            "acme",
+            &res_platform.receipt,
+            &res_platform.settings,
+            res_platform.started_at,
+        );
+        let obs_platform = checks_platform
+            .defender_tamper_protection
+            .observations()
+            .iter()
+            .find(|obs| obs.key == format!("device-{DEV_WIN_OK}"))
+            .expect("platform-unknown device observation present");
+        assert!(!obs_platform.label.contains("Windows device"));
+        assert!(obs_platform.label.contains("DEVICE-OS-UNK"));
+        assert_all_replay("acme", &res_platform);
+    }
+
+    // 3. tamperProtectionEnabled = false + null: confirmed failure takes precedence over
+    //    undecided (Outcome::Failed) in both live evaluation and offline replay.
+    let dev_off = "dev-win-tamper-off";
+    let dev_null = "dev-win-tamper-null";
+    let graph_mixed = FakeGraph::new()
+        .with_managed_devices(vec![
+            managed_device_json(
+                dev_off,
+                "WORKSTATION-OFF",
+                "SN-MIX-01",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "sam@northwind.example",
+                Some(recent),
+                "company",
+            ),
+            managed_device_json(
+                dev_null,
+                "WORKSTATION-NULL",
+                "SN-MIX-02",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "priya@northwind.example",
+                Some(recent),
+                "company",
+            ),
+        ])
+        .with_compliance_policies(vec![])
+        .with_protection_state(
+            dev_off,
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(false),
+                Some(recent),
+            ),
+        )
+        .with_protection_state(
+            dev_null,
+            protection_state_json(Some(true), Some(true), None, Some(false), Some(recent)),
+        );
+    let res_mixed = observe_with_fetch(&graph_mixed, TENANT_ID, &settings).await;
+    let tamper_mixed = res_mixed
+        .receipt
+        .defender_tamper_protection
+        .as_ref()
+        .unwrap();
+    assert_eq!(tamper_mixed.outcome, Outcome::Failed);
+    assert_eq!(tamper_mixed.in_scope, 2);
+    assert_eq!(tamper_mixed.protected, 0);
+    assert_eq!(tamper_mixed.unprotected, 1);
+    assert_eq!(tamper_mixed.undecided, 1);
+    let off_dev = tamper_mixed
+        .devices
+        .iter()
+        .find(|device| device.id == dev_off)
+        .unwrap();
+    assert_eq!(off_dev.standing, DefenderStanding::ProtectionOff);
+    assert_eq!(off_dev.outcome, Some(Outcome::Failed));
+    let null_dev = tamper_mixed
+        .devices
+        .iter()
+        .find(|device| device.id == dev_null)
+        .unwrap();
+    assert_eq!(null_dev.standing, DefenderStanding::ProtectionFieldsUnknown);
+    assert_eq!(null_dev.outcome, Some(Outcome::InsufficientEvidence));
+    assert_all_replay("acme", &res_mixed);
+}
+
+#[tokio::test]
+async fn defender_tamper_protection_large_windows_fleet_trims_observations_and_replays() {
+    let now = Utc::now();
+    let recent = now - Duration::hours(1);
+    let mut devices: Vec<Value> = (0..250)
+        .map(|index| {
+            managed_device_json(
+                &format!("dev-win-{index:04}"),
+                &format!("WIN-LAPTOP-{index:04}"),
+                &format!("SN-{index:04}"),
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                &format!("user{index}@northwind.example"),
+                Some(recent),
+                "company",
+            )
+        })
+        .collect();
+    devices.push(managed_device_json(
+        "dev-win-undecided",
+        "WIN-UNDECIDED",
+        "SN-ZZY-UNDECIDED",
+        "Windows",
+        "10.0.22631.4460",
+        Some(true),
+        "undecided@northwind.example",
+        Some(recent),
+        "company",
+    ));
+    devices.push(managed_device_json(
+        "dev-win-off",
+        "WIN-OFF",
+        "SN-ZZZ-OFF",
+        "Windows",
+        "10.0.22631.4460",
+        Some(true),
+        "broken@northwind.example",
+        Some(recent),
+        "company",
+    ));
+
+    let mut graph = FakeGraph::new()
+        .with_managed_devices(devices)
+        .with_compliance_policies(vec![]);
+    for index in 0..250 {
+        graph = graph.with_protection_state(
+            &format!("dev-win-{index:04}"),
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
+        );
+    }
+    graph = graph
+        .with_protection_state(
+            "dev-win-undecided",
+            protection_state_json(Some(true), Some(true), None, Some(false), Some(recent)),
+        )
+        .with_protection_state(
+            "dev-win-off",
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(false),
+                Some(recent),
+            ),
+        );
+
+    let collected = observe_with_fetch(&graph, TENANT_ID, &configured_settings()).await;
+    let tamper = collected
+        .receipt
+        .defender_tamper_protection
+        .as_ref()
+        .expect("tamper assessment present");
+    assert_eq!(tamper.outcome, Outcome::Failed);
+    assert_eq!(tamper.in_scope, 252);
+    assert_eq!(tamper.protected, 250);
+    assert_eq!(tamper.unprotected, 1);
+    assert_eq!(tamper.undecided, 1);
+
+    let checks = rules::results(
+        "acme",
+        &collected.receipt,
+        &collected.settings,
+        collected.started_at,
+    );
+    assert!(portable::fits("acme", &checks.defender_tamper_protection));
+    let observations = checks.defender_tamper_protection.observations();
+    assert!(
+        observations
+            .iter()
+            .any(|obs| obs.key == "devices-not-listed"),
+        "large fleet must trim device observations and emit devices-not-listed"
+    );
+    let has_off = observations
+        .iter()
+        .any(|obs| obs.key == "device-dev-win-off");
+    let has_undecided = observations
+        .iter()
+        .any(|obs| obs.key == "device-dev-win-undecided");
+    let has_tail_protected = observations
+        .iter()
+        .any(|obs| obs.key == "device-dev-win-0249");
+    let kept_protected = observations
+        .iter()
+        .filter(|obs| obs.key.starts_with("device-dev-win-0"))
+        .count();
+    assert!(
+        has_off,
+        "ProtectionOff device must be prioritized and kept after trimming"
+    );
+    assert!(
+        has_undecided,
+        "undecided device must be prioritized and kept after trimming"
+    );
+    assert!(
+        kept_protected > 0 && kept_protected < 250,
+        "protected devices should fill remaining budget and trim tail (kept {kept_protected})"
+    );
+    assert!(
+        !has_tail_protected,
+        "tail protected devices should be trimmed before ProtectionOff/undecided devices"
+    );
+
+    let bundle = portable::export("acme", &checks.defender_tamper_protection).unwrap();
+    let bytes = serde_json::to_vec(&bundle).unwrap();
+    let digest = open_compliance_google_workspace::portable::digest(&bytes);
+    let verified = portable::verify_judged(&bytes[..], &digest, RULES, &JUDGES)
+        .expect("large-fleet tamper portable export must verify offline with judge");
+    assert_eq!(verified.outcome, ContractOutcome::Failed);
+    let replayed = bundle
+        .replay_judged(RULES, &JUDGES)
+        .expect("large-fleet tamper bundle must replay offline with judge");
+    assert_eq!(replayed.outcome, ContractOutcome::Failed);
+    assert_all_replay("acme", &collected);
 }

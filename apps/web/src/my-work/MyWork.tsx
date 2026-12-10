@@ -62,6 +62,7 @@ export const kindLabels: Record<WorkKind, string> = {
   connector_attention: "Connection",
   risk_acceptance_decision: "Risk acceptance",
   risk_acceptance_review: "Risk acceptance review",
+  risk_owner_acceptance: "Residual risk acceptance",
   management_review: "Management review",
   internal_audit: "Internal audit",
   corrective_action: "Corrective action",
@@ -69,6 +70,12 @@ export const kindLabels: Record<WorkKind, string> = {
   setup_evidence: "Required evidence",
   setup_policy: "Required policy",
   setup_step: "Setup step",
+  processing_activity: "Processing activity",
+  data_subject_request: "Data subject request",
+  vulnerability: "Vulnerability",
+  change_record: "Change record",
+  security_incident: "Security incident",
+  incident_follow_up: "Incident follow-up",
 };
 
 const actionLabels: Record<WorkAction, string> = {
@@ -86,6 +93,7 @@ const actionLabels: Record<WorkAction, string> = {
   verify_fix: "Verify fix",
   decide_risk_acceptance: "Decide",
   review_risk_acceptance: "Review risk",
+  accept_residual_risk: "Accept residual risk",
   open_management_review: "Open review",
   open_internal_audit: "Open audit",
   open_corrective_action: "Open action",
@@ -93,6 +101,12 @@ const actionLabels: Record<WorkAction, string> = {
   collect_evidence: "Collect evidence",
   publish_policy: "Publish policy",
   complete_setup: "Open step",
+  open_processing_activity: "Open activity",
+  open_data_subject_request: "Open request",
+  open_vulnerability: "Open vulnerability",
+  open_change_record: "Open change",
+  open_incident: "Open incident",
+  open_incident_follow_up: "Open follow-up",
 };
 
 /** The next step an empty queue offers: the list that holds this role's work. */
@@ -221,10 +235,11 @@ function hasReason(item: WorkItem) {
 /** An evidence request is answered in a drawer over the queue, so any assignee can submit without leaving it. */
 export type OpenItem = (item: WorkItem) => void;
 
-/** The view a remediation task's record opens in: its check's, its control's (a control review names a revision), its vendor's or a finding's. */
-function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "findings" {
+/** The view a remediation task's record opens in: its check's, its DSR's, its control's (a control review names a revision), its vendor's or a finding's. */
+function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "findings" | "data-subject-requests" {
   if (item.checkId) return "evidence";
   if (!item.parentId) return "findings";
+  if (item.parentId.startsWith("dsr:")) return "data-subject-requests";
   return item.revision !== null ? "controls" : "vendors";
 }
 
@@ -411,6 +426,7 @@ const askedPhrases: Record<WorkKind, string> = {
   connector_attention: "connections that need attention",
   risk_acceptance_decision: "risk acceptances to decide",
   risk_acceptance_review: "risk acceptances due for review",
+  risk_owner_acceptance: "residual risks to accept",
   management_review: "management reviews",
   internal_audit: "internal audits",
   corrective_action: "corrective actions",
@@ -418,6 +434,12 @@ const askedPhrases: Record<WorkKind, string> = {
   setup_evidence: "required evidence",
   setup_policy: "required policies",
   setup_step: "setup steps",
+  processing_activity: "processing activities",
+  data_subject_request: "data subject requests",
+  vulnerability: "vulnerabilities",
+  change_record: "change records",
+  security_incident: "security incidents",
+  incident_follow_up: "incident follow-ups",
 };
 
 /** Who sends an external member their work, said after what arrives in an empty queue. */

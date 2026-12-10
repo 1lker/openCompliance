@@ -1,3 +1,4 @@
+import type { components } from "../generated/schema";
 import { decodeSelfReported, type SelfReportedSource, type WorkspaceAccess } from "../api";
 import type { DueDateDefaults, Severity, VendorSource } from "../connector-remediation/transport";
 import { declaredContentType, sha256, type Classification } from "../evidence-documents/transport";
@@ -8,6 +9,7 @@ import type { PersonRecord } from "../ui/Person";
 
 export { ApiError as RemediationApiError } from "../shared/apiError";
 export type { VendorSource };
+export type DataSubjectRequestSource = components["schemas"]["DataSubjectRequestSource"];
 
 export type TaskCheckResult = "passed" | "failed" | "insufficient_evidence" | "not_applicable";
 export type TaskObservation = { label: string; detail: string; recordedAt: string };
@@ -60,6 +62,7 @@ export type RemediationTaskRecord = {
   verifiedAt: string | null;
   verifiedBy: PersonRecord | null;
   vendor?: VendorSource | null;
+  dataSubjectRequest?: DataSubjectRequestSource | null;
   checkDetail: {
     result: TaskCheckResult;
     description: string;
@@ -80,7 +83,8 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 export function closesByFixDocument(task: Pick<RemediationTaskRecord, "sourceKind">): boolean {
   return task.sourceKind === "review_disposition"
     || task.sourceKind === "external_finding"
-    || task.sourceKind === "vendor_finding";
+    || task.sourceKind === "vendor_finding"
+    || task.sourceKind === "data_subject_request";
 }
 
 function isSeverity(value: unknown): value is Severity {
@@ -161,6 +165,35 @@ function decodeVendorSource(value: unknown): VendorSource | null {
     throw new ApiError(500);
   }
   return { vendorId, vendorName, reviewId, reviewedOn, findingId, findingTitle };
+}
+
+function decodeDataSubjectRequestSource(value: unknown): DataSubjectRequestSource | null {
+  if (value === null || value === undefined) return null;
+  const dsr = requireRecord(value);
+  const dsrId = requireText(dsr.dsrId);
+  const requesterRef = requireText(dsr.requesterRef);
+  const scopeEntryId = requireText(dsr.scopeEntryId);
+  const systemName = requireText(dsr.systemName);
+  const systemKind = requireText(dsr.systemKind);
+  if (
+    !dsrId.trim()
+    || !requesterRef.trim()
+    || !scopeEntryId.trim()
+    || !systemName.trim()
+    || !systemKind.trim()
+    || !Array.isArray(dsr.requestTypes)
+    || !dsr.requestTypes.every((item): item is string => typeof item === "string" && item.trim() !== "")
+  ) {
+    throw new ApiError(500);
+  }
+  return {
+    dsrId,
+    requesterRef,
+    requestTypes: dsr.requestTypes,
+    scopeEntryId,
+    systemName,
+    systemKind,
+  };
 }
 
 function decodeCheck(value: unknown): RemediationTaskRecord["checkDetail"] {
@@ -278,6 +311,9 @@ export function decodeRemediationTask(value: unknown, expectedId?: string): Reme
     verifiedAt: optionalText(task.verifiedAt),
     verifiedBy: decodePerson(task.verifiedBy),
     vendor: decodeVendorSource(task.vendor),
+    ...(task.dataSubjectRequest !== undefined
+      ? { dataSubjectRequest: decodeDataSubjectRequestSource(task.dataSubjectRequest) }
+      : {}),
     checkDetail: decodeCheck(task.checkDetail),
     history: decodeHistory(task.history),
   };

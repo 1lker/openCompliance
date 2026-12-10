@@ -32,14 +32,16 @@ pub enum Preset {
     ComplianceManager,
     ControlOwner,
     Contributor,
+    Approver,
 }
 
 /// Every preset, in the order the matrix and the docs list them.
-pub const PRESETS: [Preset; 4] = [
+pub const PRESETS: [Preset; 5] = [
     Preset::Administrator,
     Preset::ComplianceManager,
     Preset::ControlOwner,
     Preset::Contributor,
+    Preset::Approver,
 ];
 
 /// What a route requires of an internal member.
@@ -100,7 +102,7 @@ pub struct Grant {
 }
 
 /// The matrix: each preset with the capabilities it grants and how far.
-pub const MATRIX: [(Preset, &[Grant]); 4] = [
+pub const MATRIX: [(Preset, &[Grant]); 5] = [
     (
         Preset::Administrator,
         &[
@@ -155,6 +157,13 @@ pub const MATRIX: [(Preset, &[Grant]); 4] = [
         &[Grant {
             capability: Capability::Contribution,
             reach: Reach::AssignedWork,
+        }],
+    ),
+    (
+        Preset::Approver,
+        &[Grant {
+            capability: Capability::Approval,
+            reach: Reach::Workspace,
         }],
     ),
 ];

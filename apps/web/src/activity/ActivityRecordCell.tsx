@@ -30,7 +30,7 @@ import {
   withNumber,
   type NamedTarget,
 } from "./eventLabels";
-import { recordLinkFor } from "./recordLinks";
+import { isChangeEventKind, isProcessingEventKind, recordLinkFor } from "./recordLinks";
 import { oktaRosterDecisionLabels, reviewerEventKinds, scopeFirstDayCorrected, type ActivityEvent } from "./transport";
 
 export type InlinePersonRenderer = (member: PersonRecord | string, relationship?: string) => ReactNode;
@@ -57,6 +57,18 @@ function numberedIdContent(
     ? <>{label}: <bdi>{value}</bdi></>
     : <>{label} <bdi>{value}</bdi></>;
   return missingRecord ? <>{base}{` · ${MISSING_RECORD_TEXT}`}</> : base;
+}
+
+function registerFallbackLink(event: ActivityEvent): { href: string; label: string } | null {
+  if (isChangeEventKind(event.kind)) {
+    const link = recordLinkFor("change", null, event);
+    return link ? { href: link.href, label: "Change records" } : null;
+  }
+  if (isProcessingEventKind(event.kind)) {
+    const link = recordLinkFor("processing", null, event);
+    return link ? { href: link.href, label: "Processing activities" } : null;
+  }
+  return null;
 }
 
 /** Inline phrasing flow for narrow (360 px) rows so multi-detail events stay within the third layer. */
@@ -504,6 +516,7 @@ export function ActivityRecordDetails({
   const throttleText = signInThrottleSummary(event);
   const oidcText = oidcPolicySummary(event);
   const drillText = restoreDrillSummary(event);
+  const fallbackLink = named.length === 0 && ids.length === 0 ? registerFallbackLink(event) : null;
   const hasContent = named.length > 0
     || ids.length > 0
     || hasSetting
@@ -526,10 +539,25 @@ export function ActivityRecordDetails({
     || event.accessChangeReason !== null
     || event.retentionDueAt !== null;
 
-  if (!hasContent) return <>{empty}</>;
+  if (!hasContent) {
+    if (fallbackLink) {
+      return (
+        <WrittenText>
+          <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>
+        </WrittenText>
+      );
+    }
+    return <>{empty}</>;
+  }
 
   if (compact) {
     const primaryFacts: CompactFact[] = [];
+    if (fallbackLink) {
+      primaryFacts.push({
+        key: "register-fallback",
+        content: <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>,
+      });
+    }
     const setting = settingParts(event);
     if (setting) {
       const testLink = event.testRuleId ? recordLinkFor("test", event.testRuleId, event) : null;
@@ -770,6 +798,11 @@ export function ActivityRecordDetails({
       {throttleText !== null && <WrittenText><bdi>{throttleText}</bdi></WrittenText>}
       {oidcText !== null && <WrittenText color="secondary"><bdi>{oidcText}</bdi></WrittenText>}
       {drillText !== null && <WrittenText><bdi>{drillText}</bdi></WrittenText>}
+      {fallbackLink && (
+        <WrittenText>
+          <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>
+        </WrittenText>
+      )}
       {event.lifecycleEvent !== null ? (
         <LifecycleNamedTargets named={named} retentionDueAt={event.retentionDueAt} />
       ) : named.map((target, index) => (

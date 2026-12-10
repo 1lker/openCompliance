@@ -1914,15 +1914,11 @@ fn approval_rule_catalog_covers_all_four_shipped_rules() {
 // ---- DB-backed integration tests ----
 
 async fn db_pool_and_workspace(suffix: &str) -> (sqlx::PgPool, String, access::Member) {
-    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    let pool = sqlx::PgPool::connect(&url).await.unwrap();
-    open_compliance_core::test_support::migrate_once(
-        &url,
-        &pool,
+    let pool = open_compliance_core::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
         &open_compliance_migrations::MIGRATOR,
     )
-    .await
-    .unwrap();
+    .await;
     let unique = format!(
         "gitlab-test-{suffix}-{}",
         Utc::now().timestamp_nanos_opt().unwrap_or(0)

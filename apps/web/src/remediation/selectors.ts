@@ -13,19 +13,19 @@ import type {
 const apiErrorMessages = new Map<string, string>([
   [
     "invalid_remediation_owner",
-    "Select an active workspace operator to assign remediation ownership.",
+    "Select an active operator.",
   ],
   [
     "invalid_remediation_proof",
-    "Proof must come from a later complete passing scheduled run with the same GitHub installation, repository ID, rule version, and a later merged pull request.",
+    "Select a later passing scheduled run for the same repository.",
   ],
   [
     "remediation_conflict",
-    "This remediation task was already updated or verified, or the assignment request ID belongs to a different payload. Refresh to inspect the current state.",
+    "This remediation changed. Refresh to see the current state.",
   ],
   [
     "not_found",
-    "The failed scheduled run, task, or passing proof is unavailable in this workspace.",
+    "This remediation record is no longer available.",
   ],
 ]);
 

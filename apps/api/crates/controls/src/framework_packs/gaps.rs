@@ -1,6 +1,6 @@
 //! Requirement gap view and control-to-requirement mappings.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use axum::{
     Extension, Json,
@@ -19,7 +19,7 @@ use super::{
     Origin, PackPath, REQUIREMENT_IS_SECTION, WriteBinding, active_pack,
     format::RequirementDetails,
     packs,
-    readiness::{self, ControlEvidence, RequirementReadiness},
+    readiness::{self, ControlEvidence, PreloadedPack, RequirementReadiness},
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -28,7 +28,7 @@ use crate::{
     control_register::{
         ControlQuery, PAGE_SIZE,
         framework_references::Framework,
-        policies::links::{self as policy_links, PolicyStanding},
+        policies::links::PolicyStanding,
         revisions::{current_revision, require_control},
         starter_controls::adoption::{self as starter_adoption, NotAdoptedEntry},
     },
@@ -60,6 +60,8 @@ pub(crate) enum RequirementState {
 pub(crate) struct MappedControl {
     #[serde(skip)]
     requirement_id: i64,
+    #[serde(skip)]
+    control_row_id: i64,
     control_id: String,
     title: String,
     owner_member_id: String,
@@ -181,7 +183,7 @@ pub async fn requirements(
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Path(path) = path.map_err(|_| not_found())?;
     let Query(query) = query.map_err(|_| invalid())?;
-    let pack = active_pack(&mut tx, &member, &path, false).await?;
+    let pack = packs::active_summary_base(&mut tx, &member, &path).await?;
     let rows = sqlx::query_as::<_, RequirementRow>(&format!(
         "SELECT r.id, r.identifier, r.title, r.parent_identifier, r.description, r.details,
                 {REQUIREMENT_IS_SECTION} AS section
@@ -194,7 +196,7 @@ pub async fn requirements(
     .await
     .map_err(database_unavailable)?;
     let mappings = sqlx::query_as::<_, MappedControl>(&format!(
-        "SELECT m.requirement_id, c.id::text AS control_id,
+        "SELECT m.requirement_id, m.control_id AS control_row_id, c.id::text AS control_id,
                 COALESCE(latest.definition->>'title', c.title) AS title,
                 COALESCE(latest.definition->>'ownerMemberId', c.owner_member_id) AS owner_member_id,
                 COALESCE(latest.definition->>'applicability', c.applicability::text) AS applicability,
@@ -211,35 +213,55 @@ pub async fn requirements(
     .fetch_all(&mut *tx)
     .await
     .map_err(database_unavailable)?;
-    let unmapped_citations = sqlx::query_as::<_, UnmappedCitation>(&format!(
-        "SELECT DISTINCT c.id::text AS control_id,
-                COALESCE(latest.definition->>'title', c.title) AS control_title,
-                f.edition, f.reference_code, r.identifier AS requirement_identifier
-         FROM framework_packs p
-         JOIN control_framework_references f
-           ON f.workspace_id = p.workspace_id AND f.framework = p.legacy_framework
-         JOIN program_controls c ON (c.workspace_id, c.id) = (f.workspace_id, f.control_id)
-         {CONTROL_SNAPSHOT}
-         LEFT JOIN framework_pack_requirements r
-           ON (r.workspace_id, r.pack_id) = (p.workspace_id, p.id) AND upper(r.identifier) = f.reference_code
-         WHERE p.workspace_id = $1 AND p.id = $2
-           AND NOT EXISTS (
-               SELECT 1 FROM framework_requirement_mappings m
-               WHERE (m.workspace_id, m.requirement_id, m.control_id) = (r.workspace_id, r.id, c.id)
-           )
-         ORDER BY f.reference_code, control_id"
-    ))
-    .bind(&member.workspace_id)
-    .bind(pack.id)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(database_unavailable)?;
-    let mut policies = policy_links::for_requirements(&mut tx, &member, pack.id).await?;
+    let unmapped_citations = if pack.has_legacy_framework {
+        sqlx::query_as::<_, UnmappedCitation>(&format!(
+            "SELECT DISTINCT c.id::text AS control_id,
+                    COALESCE(latest.definition->>'title', c.title) AS control_title,
+                    f.edition, f.reference_code, r.identifier AS requirement_identifier
+             FROM framework_packs p
+             JOIN control_framework_references f
+               ON f.workspace_id = p.workspace_id AND f.framework = p.legacy_framework
+             JOIN program_controls c ON (c.workspace_id, c.id) = (f.workspace_id, f.control_id)
+             {CONTROL_SNAPSHOT}
+             LEFT JOIN framework_pack_requirements r
+               ON (r.workspace_id, r.pack_id) = (p.workspace_id, p.id) AND upper(r.identifier) = f.reference_code
+             WHERE p.workspace_id = $1 AND p.id = $2
+               AND NOT EXISTS (
+                   SELECT 1 FROM framework_requirement_mappings m
+                   WHERE (m.workspace_id, m.requirement_id, m.control_id) = (r.workspace_id, r.id, c.id)
+               )
+             ORDER BY f.reference_code, control_id"
+        ))
+        .bind(&member.workspace_id)
+        .bind(pack.id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(database_unavailable)?
+    } else {
+        Vec::new()
+    };
     let window = window.map(|Extension(window)| window);
-    let judged = readiness::compute(&mut tx, &member, pack.id, &path, window, None).await?;
-    let summary = packs::bare_summary(&mut tx, &member, &path)
-        .await?
-        .with_readiness(Some(judged.report.figure().clone()));
+    let preloaded = PreloadedPack {
+        requirements: rows
+            .iter()
+            .map(|row| {
+                (
+                    row.id,
+                    row.identifier.clone(),
+                    row.title.clone(),
+                    row.section,
+                )
+            })
+            .collect(),
+        mappings: mappings
+            .iter()
+            .map(|mapping| (mapping.requirement_id, mapping.control_row_id))
+            .collect(),
+    };
+    let judged = readiness::compute_with_preloaded(
+        &mut tx, &member, pack.id, &path, window, preloaded, true,
+    )
+    .await?;
     let mut not_adopted = if path.origin == Origin::Shipped {
         starter_adoption::not_adopted(&mut tx, &member, &path.framework, &path.edition).await?
     } else {
@@ -249,9 +271,7 @@ pub async fn requirements(
 
     let mut by_requirement: HashMap<i64, Vec<MappedControl>> = HashMap::new();
     for mut mapping in mappings {
-        if let Ok(id) = mapping.control_id.parse::<i64>()
-            && let Some((owner, evidence)) = judged.controls.get(&id)
-        {
+        if let Some((owner, evidence)) = judged.controls.get(&mapping.control_row_id) {
             mapping.owner = owner.clone();
             mapping.evidence = Some(evidence.clone());
         }
@@ -277,6 +297,19 @@ pub async fn requirements(
             counts.mapped += 1;
             RequirementState::Mapped
         };
+        let mut requirement_policies: BTreeMap<(i64, &str), &PolicyStanding> = BTreeMap::new();
+        for control in &controls {
+            if let Some(linked) = judged.policies_by_control.get(&control.control_row_id) {
+                for policy in linked {
+                    let key = (
+                        policy.policy_id().parse::<i64>().unwrap_or(i64::MAX),
+                        policy.policy_id(),
+                    );
+                    requirement_policies.entry(key).or_insert(policy);
+                }
+            }
+        }
+        let policies = requirement_policies.into_values().cloned().collect();
         requirements.push(Requirement {
             identifier: row.identifier.clone(),
             title: row.title.clone(),
@@ -291,9 +324,16 @@ pub async fn requirements(
             readiness: judged.requirements.get(&row.id).copied(),
             controls,
             not_adopted: not_adopted.remove(&row.identifier).unwrap_or_default(),
-            policies: policies.remove(&row.id).unwrap_or_default(),
+            policies,
         });
     }
+    let summary = pack
+        .summary
+        .with_counts(
+            (counts.mapped + counts.no_control) as i64,
+            counts.mapped as i64,
+        )
+        .with_readiness(Some(judged.report.figure().clone()));
     if let Some(section) = &section {
         requirements.retain(|requirement| section.contains(requirement.identifier.as_str()));
     }

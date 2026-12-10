@@ -1,6 +1,7 @@
 import { EMAIL_MAX, EXTERNAL_CODE_MAX, SELECTION_LIST_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { formatDate } from "../ui/format";
 import type {
+  DataSubjectRequestDetail,
   DataSubjectRequestSummary,
   DsrArt19Status,
   DsrEventKind,
@@ -36,6 +37,8 @@ export const DSR_EVENT_KINDS: readonly DsrEventKind[] = [
   "clock_resumed",
   "deadline_extended",
   "workflow_updated",
+  "accepted",
+  "system_task_closed",
   "closed",
   "anonymised",
   "engagement_selected",
@@ -234,6 +237,40 @@ export function systemExecutionLabel(status: DsrSystemExecutionStatus): string {
 
 export function isDsrClosed(request: Pick<DataSubjectRequestSummary, "closedAt" | "outcome">): boolean {
   return request.closedAt !== null || request.outcome !== null;
+}
+
+/** True when accepting this request opens one remediation task per affected system (IAN-483). */
+export function requiresSystemTasks(requestTypes: readonly DsrRightType[]): boolean {
+  return requestTypes.some((right) => right === "rectification" || right === "erasure" || right === "restriction");
+}
+
+/** True when identity verification allows accepting an erasure, rectification, or restriction request. */
+export function isIdentityVerifiedForAcceptance(status: DsrVerificationStatus): boolean {
+  return status === "verified" || status === "not_needed";
+}
+
+/** Number of linked affected-system remediation tasks that are still open (open or awaiting verification). */
+export function openSystemTaskCount(request: Pick<DataSubjectRequestDetail, "affectedSystems">): number {
+  return request.affectedSystems.filter(
+    (system) => system.remediationTask != null && system.remediationTask.status !== "verified",
+  ).length;
+}
+
+/** True when an open request meets every precondition to be accepted and open per-system tasks. */
+export function canAcceptDsr(
+  request: Pick<
+    DataSubjectRequestDetail,
+    "closedAt" | "outcome" | "acceptedAt" | "clockPaused" | "identityVerificationStatus" | "requestTypes" | "affectedSystems"
+  >,
+): boolean {
+  return (
+    !isDsrClosed(request)
+    && !request.acceptedAt
+    && requiresSystemTasks(request.requestTypes)
+    && !request.clockPaused
+    && isIdentityVerifiedForAcceptance(request.identityVerificationStatus)
+    && request.affectedSystems.length > 0
+  );
 }
 
 /** Human-readable title for a request in lists, peeks, and headers (never leaks PII). */

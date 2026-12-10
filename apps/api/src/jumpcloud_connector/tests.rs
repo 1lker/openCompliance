@@ -15,10 +15,7 @@ use open_compliance_connectors::{
 };
 use open_compliance_views::ops_metrics;
 use serde_json::{Value, json};
-use sqlx::{
-    PgPool,
-    postgres::{PgConnectOptions, PgPoolOptions},
-};
+use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt;
 
 use super::{
@@ -932,26 +929,25 @@ struct ScratchSchema {
 impl ScratchSchema {
     async fn open() -> Self {
         let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-        let admin_pool = PgPool::connect(&url).await.unwrap();
+        let admin_pool = crate::test_support::connect_test_pool(&url).await;
         let suffix = &access::random_token().unwrap()[..16];
         let schema = format!("jumpcloud_metrics_test_{suffix}");
         sqlx::query(&format!("CREATE SCHEMA \"{schema}\""))
             .execute(&admin_pool)
             .await
             .unwrap();
-        let options = url
-            .parse::<PgConnectOptions>()
-            .unwrap()
+        let options = crate::test_support::test_connect_options(&url)
             .options([("search_path", schema.as_str()), ("timezone", "UTC")]);
         let pool = PgPoolOptions::new()
             .max_connections(4)
             .connect_with(options)
             .await
             .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        crate::test_support::run_migrations_without_lock_timeout(
+            &pool,
+            &open_compliance_migrations::MIGRATOR,
+        )
+        .await;
         Self {
             admin_pool,
             pool,
