@@ -386,7 +386,20 @@ export function Page({
   );
 
   const showHeader = !hideHeader && resolvedTitle !== undefined;
-  const { headingId: resolvedHeadingId, areas, areaRefs } = useHeaderAreasController(headingId, showHeader);
+  const shellHeader = !isRecord ? shell?.header : undefined;
+  const shellHeadingId =
+    shellHeader?.headingId !== undefined
+    && (activeHost?.title !== undefined || title === undefined || title === shellHeader.title)
+      ? shellHeader.headingId
+      : undefined;
+  const effectiveHeadingId = shellHeadingId ?? headingId;
+  const aliasedHeadingId =
+    shellHeadingId !== undefined && headingId && headingId !== shellHeadingId ? headingId : undefined;
+  const { headingId: resolvedHeadingId, areas, areaRefs } = useHeaderAreasController(
+    effectiveHeadingId,
+    showHeader,
+    aliasedHeadingId,
+  );
   const contentWidth = CONTENT_WIDTH_BY_TYPE[effectiveType];
   const hasAnyTabs = Boolean(resolvedAreaTabs || tabs);
   const showLeadingContent = !insidePage && Boolean(activeHost?.leadingContent) && !(isBusy && !facts);

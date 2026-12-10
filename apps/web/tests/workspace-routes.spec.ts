@@ -162,12 +162,28 @@ test("leaves a screen whose code is still loading for the address the user opens
 test("moves back and forward across routes without reloading the workspace", { tag: "@webkit" }, async ({ page }) => {
   await mockSession(page, () => reviewer);
   await mockChecks(page, reviewer);
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      access: reviewer,
+      asOf: "2026-12-03T09:15:00Z",
+      dueSoonDays: 7,
+      asked: ["engagement"],
+      groups: {
+        overdue: { total: 0, items: [], nextCursor: null },
+        dueSoon: { total: 0, items: [], nextCursor: null },
+        upcoming: { total: 0, items: [], nextCursor: null },
+        waiting: { total: 0, items: [], nextCursor: null },
+        noDate: { total: 0, items: [], nextCursor: null },
+      },
+    },
+  }));
   let documentLoads = 0;
   page.on("load", () => {
     documentLoads += 1;
   });
   await page.goto("/");
-  await expect(pageHeading(page, "Overview")).toBeVisible();
+  await expect(page).toHaveURL("/my-work");
+  await expect(pageHeading(page, "My work")).toBeVisible();
 
   await (await openNavigation(page)).getByRole("link", { name: "Evidence", exact: true }).click();
   await expect(page).toHaveURL("/evidence");
@@ -180,8 +196,8 @@ test("moves back and forward across routes without reloading the workspace", { t
   await expect(page).toHaveURL("/evidence");
   await expect(pageHeading(page, "Evidence")).toBeVisible();
   await page.goBack();
-  await expect(page).toHaveURL("/");
-  await expect(pageHeading(page, "Overview")).toBeVisible();
+  await expect(page).toHaveURL("/my-work");
+  await expect(pageHeading(page, "My work")).toBeVisible();
   await page.goForward();
   await expect(page).toHaveURL("/evidence");
   await expect(pageHeading(page, "Evidence")).toBeVisible();

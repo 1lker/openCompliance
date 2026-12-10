@@ -586,6 +586,19 @@ test("aborts a held page on actor change and clears history on a mismatched resp
     access, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, repositoryCount: 0,
     latestCheckedAt: null, recentChecks: [],
   } }));
+  await page.route("**/api/my-work", (route) => route.fulfill({ json: {
+    access,
+    asOf: "2026-12-03T09:15:00Z",
+    dueSoonDays: 7,
+    asked: [],
+    groups: {
+      overdue: { total: 0, items: [], nextCursor: null },
+      dueSoon: { total: 0, items: [], nextCursor: null },
+      upcoming: { total: 0, items: [], nextCursor: null },
+      waiting: { total: 0, items: [], nextCursor: null },
+      noDate: { total: 0, items: [], nextCursor: null },
+    },
+  } }));
   await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404 }));
   await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
   await page.route(activityPath, async (route) => {
@@ -685,14 +698,14 @@ test("aborts a held page on actor change and clears history on a mismatched resp
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`before=${deepLinkBefore}`));
-  await (await workspaceNavigation(page)).getByRole("link", { name: "Overview", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Overview", level: 1, exact: true })).toBeVisible();
-  const otherOverview = page.waitForResponse("**/api/overview");
+  await (await workspaceNavigation(page)).getByRole("link", { name: "My work", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "My work", level: 1, exact: true })).toBeVisible();
+  const otherWork = page.waitForResponse("**/api/my-work");
   nextStartsEmpty = false;
   access = other;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await otherOverview;
-  await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
+  await otherWork;
+  await expect(page.getByRole("heading", { name: "My work", level: 1, exact: true })).toBeVisible();
   const otherDeepLinkHref = `/activity?before=${deepLinkBefore}&peek=3`;
   await page.getByRole("main").evaluate((main, href) => {
     const link = document.createElement("a");
@@ -734,12 +747,12 @@ test("opens Activity through workspace navigation and ignores an older page afte
   await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
   const held = deferred();
   const settled = deferred();
-  let activityReads = 0;
+  let olderReads = 0;
   await page.route(activityPath, async (route) => {
-    activityReads += 1;
     if (!new URL(route.request().url()).searchParams.has("before")) {
       return route.fulfill({ json: { access: operator, events: [first], nextBefore: first.id } });
     }
+    olderReads += 1;
     try {
       await held.promise;
       await route.fulfill({ status: 401, json: { error: "sign_in_required" } });
@@ -752,7 +765,8 @@ test("opens Activity through workspace navigation and ignores an older page afte
 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
-  expect(activityReads).toBe(0);
+  await expect(page.getByRole("region", { name: "Recent activity", exact: true })).toBeVisible();
+  expect(olderReads).toBe(0);
   await (await workspaceNavigation(page)).getByRole("link", { name: "Settings", exact: true }).click();
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
     await page.getByRole("combobox", { name: "Settings sections" }).click();
@@ -765,6 +779,7 @@ test("opens Activity through workspace navigation and ignores an older page afte
   const olderRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.has("before"));
   await nextActivityPage(page).click();
   await olderRequest;
+  await expect.poll(() => olderReads).toBe(1);
   try {
     await (await workspaceNavigation(page)).getByRole("link", { name: "Home", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
@@ -1475,6 +1490,58 @@ test("rejects invalid targets on policy distribution and audit policy activity e
     await expect(rows).toHaveCount(1);
     await expect(table).not.toContainText("invalid-policy-event-member");
   }
+});
+
+test("a scope first-day correction names the entry, both dates, the reason, and links to the entry", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  const corrected = {
+    ...first,
+    id: "9007199254741020",
+    kind: "scope_entry_first_day_corrected",
+    memberId: operator.memberId,
+    member: person(operator.memberId, "Priya Shah"),
+    actor: null,
+    previousMember: null,
+    scopeEntryId: "22",
+    scopeEntryName: "Payments API",
+    previousInScopeFrom: "2026-12-01",
+    inScopeFrom: "2025-01-01",
+    scopeFirstDayReason: "Recorded after FY25 audit period started.",
+  };
+  await page.route(activityPath, (route) => route.fulfill({
+    json: { access: operator, events: [corrected], nextBefore: null },
+  }));
+  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, entries: [{ id: "22", name: "Payments API" }], nextBefore: null },
+  }));
+
+  await page.goto("/activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(1);
+  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
+  await expect(rows.getByText("scope_entry_first_day_corrected", { exact: true })).toHaveCount(0);
+  await expect(rows.getByText("Scope entry first day corrected")).toBeVisible();
+  await expect(rows.getByText("Priya Shah")).toBeVisible();
+  await expect(rows.getByRole("link", { name: "Payments API", exact: true })).toHaveAttribute(
+    "href",
+    "/settings/program-scope?entry=22",
+  );
+  await expect(rows.locator('time[datetime="2026-12-01"]')).toHaveCount(1);
+  await expect(rows.locator('time[datetime="2025-01-01"]')).toHaveCount(1);
+  await expect(rows).toContainText("Recorded after FY25 audit period started.");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+  // Open the event peek and check both the deep link and the record filter action.
+  await rows.getByRole("link", { name: "Scope entry first day corrected" }).click();
+  const peek = page.getByRole("dialog", { name: "Scope entry first day corrected" });
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("link", { name: "Open scope entry", exact: true })).toHaveAttribute(
+    "href",
+    "/settings/program-scope?entry=22",
+  );
+  await peek.getByRole("button", { name: "Filter by this scope entry", exact: true }).click();
+  await expect(page).toHaveURL(/recordType=scope_entry/);
+  await expect(page).toHaveURL(/recordId=22/);
 });
 
 test("shows a check exception's reason code beside its free text in Activity rows and peek", { tag: "@narrow" }, async ({ page }) => {

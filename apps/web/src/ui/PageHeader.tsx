@@ -111,6 +111,8 @@ export function PageHeader({
 
 type HeaderAreas = {
   headingId: string | undefined;
+  /** Caller-supplied `headingId` superseded by the shell's stable `headingId`, so children resolve to the live `<h1>`. */
+  aliasedHeadingId?: string;
   actions: HTMLElement | null;
 };
 
@@ -118,13 +120,18 @@ type HeaderAreas = {
 const HeaderAreasContext = createContext<HeaderAreas | undefined>(undefined);
 const noAreas: HeaderAreas = { headingId: undefined, actions: null };
 
-export function useHeaderAreasController(providedHeadingId?: string, active = true) {
+export function useHeaderAreasController(
+  providedHeadingId?: string,
+  active = true,
+  aliasedHeadingId?: string,
+) {
   const generatedHeadingId = useId();
   const [actions, setActions] = useState<HTMLDivElement | null>(null);
   const headingId = active ? (providedHeadingId ?? generatedHeadingId) : undefined;
+  const resolvedAlias = active && aliasedHeadingId && aliasedHeadingId !== headingId ? aliasedHeadingId : undefined;
   const areas = useMemo(
-    () => (active ? { headingId, actions } : noAreas),
-    [active, headingId, actions],
+    () => (active ? { headingId, aliasedHeadingId: resolvedAlias, actions } : noAreas),
+    [active, headingId, resolvedAlias, actions],
   );
   const areaRefs = useMemo<HeaderAreaRefs>(
     () => ({ actions: setActions }),
@@ -138,6 +145,20 @@ export { HeaderAreasContext };
 /** The id of the `<h1>` rendered by the enclosing `Page` or `PageWithHeader`, for `aria-labelledby` (e.g. `NotSetUp`). */
 export function usePageHeadingId(): string | undefined {
   return useContext(HeaderAreasContext)?.headingId;
+}
+
+/**
+ * Resolves a `labelledBy` id inside a `Page`: when the enclosing `Page` kept the shell's stable
+ * `<h1>` id in place of a screen-local `headingId`, returns the live `<h1>` id so `aria-labelledby`
+ * stays bound to the rendered heading.
+ */
+export function useResolvedPageHeadingId(labelledBy?: string): string | undefined {
+  const areas = useContext(HeaderAreasContext);
+  if (!labelledBy) return undefined;
+  if (areas?.headingId && areas.aliasedHeadingId === labelledBy) {
+    return areas.headingId;
+  }
+  return labelledBy;
 }
 
 /** Draws a view's actions in the action area of its page header, wherever the screen renders it. */

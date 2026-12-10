@@ -592,7 +592,7 @@ Decided 9 Dec 2026 (`IAN-601`, closing `IAN-280`). The outer rail is short and f
 | Group | Header | Item | Label | Canonical URL | Active while viewing |
 | --- | --- | --- | --- | --- | --- |
 | Primary (`Workspace`) | hidden | `my-work` | `My work` | `/my-work` | `my-work` |
-| Primary (`Workspace`) | hidden | `overview` | `Home` (operator) / `Overview` (other roles) | `/` | `overview` |
+| Primary (`Workspace`) | hidden | `overview` | `Home` (operator) / `Overview` (public demo) | `/` | `overview` |
 | `Evidence` | visible | `evidence` | `Evidence` | `/evidence` | `evidence` |
 | `Evidence` | visible | `tests` | `Tests` | `/tests` | `tests` |
 | `Evidence` | visible | `connectors` | `Connectors` | `/connectors` (or `/connectors/coverage` when restricted from `connectors`) | `connectors`, `connector-coverage`, `prowler-scans`, and all connector pages |
@@ -614,7 +614,7 @@ Decided 9 Dec 2026 (`IAN-601`, closing `IAN-280`). The outer rail is short and f
 - **`Connectors` visibility:** Shown when the member can open `connectors` or `connector-coverage` (hidden for `control_owner`, `contributor`, `reviewer`, `tester`, and `participant`).
 - **Foot-pinned `Settings`:** Rendered inside `SideNav`'s `footer` directly above `.workspace-rail-dock` (never scrolling away) only when the member can open at least one of the 8 Settings sections (hidden for reviewers, testers, participants, demo workspace, and pure contributors).
 - **Non-operator rails (same groups and order):**
-  - **Reviewer (non-demo):** `My work`, `Overview` · **Evidence:** `Evidence`, `Tests`, `Vulnerabilities` · **Program:** `Vendors`, `Incidents`, `Changes` · **Privacy:** `Privacy` (`/privacy` → DSR tab only) · **Audits:** `Audits` (`/audits` → `Audit engagements` & `Internal audits`).
+  - **Reviewer (non-demo):** `My work` · **Evidence:** `Evidence`, `Tests`, `Vulnerabilities` · **Program:** `Vendors`, `Incidents`, `Changes` · **Privacy:** `Privacy` (`/privacy` → DSR tab only) · **Audits:** `Audits` (`/audits` → `Audit engagements` & `Internal audits`).
   - **Tester (non-demo):** `My work` · **Audits:** `Audits` (`/audits` → redirects to `/audits/findings`).
   - **Participant (non-demo):** `My work` · **Program:** `Assigned policies`, `Changes`.
   - **Public / unauthenticated shell:** `Overview`, `Evidence` (no `Settings`).

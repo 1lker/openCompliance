@@ -613,7 +613,7 @@ test("handles unconfigured/disabled import scope, mid-session disable 404, and r
   // 1. Unconfigured workspace still displays previously retained historical results read-only,
   // and filtering to an earlier revision keeps the disabled-import banner instead of falsely promising attachment on current revision
   const section = await openProwlerPanel(page);
-  await expectNotSetUp(section.getByRole("group", { name: "Prowler report import" }), { isOperator: true });
+  await expectNotSetUp(section.getByRole("group", { name: "Prowler report import" }), { isOperator: true, inSetupCheck: false });
   await expect(section.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
   await expect(section.getByText("Scanner reported: Fail")).toBeVisible();
   await expect(section.getByText("Freshness at import: Stale")).toBeVisible();
@@ -632,7 +632,9 @@ test("handles unconfigured/disabled import scope, mid-session disable 404, and r
 
   await configured.getByRole("combobox", { name: "Filter retained revisions" }).click();
   await page.getByRole("option", { name: "Revision 1 (read-only history)", exact: true }).click();
-  await expect(configured.getByText("Read-only scanner history")).toBeVisible();
+  const readOnlyBanner = configured.getByRole("status").filter({ hasText: "Read-only scanner history" });
+  await expect(readOnlyBanner).toBeVisible();
+  await expect(readOnlyBanner.getByRole("button")).toHaveCount(1);
   await expect(configured.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
   const list = configured.getByRole("list", { name: "Retained Prowler scanner results", exact: true });
   await expect(list.getByRole("listitem")).toHaveCount(1);

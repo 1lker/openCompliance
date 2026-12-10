@@ -1407,3 +1407,46 @@ test("external finding remediation enforces separation of duties while allowing 
   await expect(section.getByText("Verified", { exact: true })).toBeVisible();
   await expect(section.getByText(/Self-verified/)).toBeVisible();
 });
+
+test("offers Recheck access on denied findings view and reloads session and findings on click", async ({ page }) => {
+  await setupCommonRoutes(page, operatorAccess);
+  let sessionCalls = 0;
+  let listCalls = 0;
+  let allowAccess = false;
+
+  await page.route(sessionPath, (route) => {
+    sessionCalls += 1;
+    return route.fulfill({ json: operatorAccess });
+  });
+  await page.route(/\/api\/external-findings(\/|\?|$)/, (route) => {
+    listCalls += 1;
+    if (!allowAccess) {
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
+    return route.fulfill({
+      json: { findings: [sampleFinding1], nextAfter: null },
+    });
+  });
+
+  await page.goto("/external-findings");
+  const main = page.getByRole("main");
+  const deniedAlert = main.getByRole("alert").filter({
+    has: page.getByRole("heading", { name: "External findings unavailable", level: 2, exact: true }),
+  });
+  await expect(deniedAlert).toBeVisible();
+  await expect(page.getByRole("button", { name: "New finding", exact: true })).toHaveCount(0);
+  await expect(main.getByRole("table", { name: "Findings", exact: true })).toHaveCount(0);
+  const recheck = main.getByRole("button", { name: "Recheck access", exact: true });
+  await expect(recheck).toBeVisible();
+
+  const sessionCallsBefore = sessionCalls;
+  const listCallsBefore = listCalls;
+  allowAccess = true;
+  await recheck.click();
+
+  await expect(main.getByRole("table", { name: "Findings", exact: true }).getByRole("link", { name: sampleFinding1.title, exact: true })).toBeVisible();
+  await expect(deniedAlert).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New finding", exact: true })).toBeVisible();
+  expect(sessionCalls).toBeGreaterThan(sessionCallsBefore);
+  expect(listCalls).toBeGreaterThan(listCallsBefore);
+});

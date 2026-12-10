@@ -212,12 +212,14 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
       groups: Object.fromEntries(["overdue", "dueSoon", "upcoming", "waiting", "noDate"].map((key) => [key, { total: 0, items: [], nextCursor: null }])) } }));
 
     await page.goto("/");
+    await expect(page).toHaveURL("/my-work");
+    await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
     await expectRoleBadgeAndLinks(
       page,
       "alpha",
       "Reviewer",
-      ["My work", "Overview", "Evidence", "Audits"],
-      ["External findings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
+      ["My work", "Evidence", "Audits"],
+      ["Overview", "External findings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
     );
     await page.goto("/?view=findings");
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
@@ -403,8 +405,8 @@ test.describe("Isolated Docker Compose role & fixture boundaries", { tag: "@matr
         audPage,
         "alpha",
         "Reviewer",
-        ["My work", "Overview", "Evidence", "Audits"],
-        ["External findings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
+        ["My work", "Evidence", "Audits"],
+        ["Overview", "External findings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
       );
       await expectZeroAxeViolations(audPage);
       await expectNoHorizontalOverflow(audPage);

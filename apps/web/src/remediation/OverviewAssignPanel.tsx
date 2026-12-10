@@ -2,13 +2,13 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import type { FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { formatDateTime } from "../ui/format";
 import { Actions, ContentStack, FormRow, InlineRow } from "../ui/layout";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { EligibleFailureCandidate, RunsFetchErrorKind } from "./types";
 
 export interface OverviewAssignPanelProps {
@@ -56,7 +56,7 @@ export function OverviewAssignPanel({
     <ContentStack>
       <Heading level={3}>Assign remediation owner</Heading>
       {loadingRuns ? (
-        <Spinner label="Loading failed scheduled runs" />
+        <RegionSkeleton label="Loading failed scheduled runs" rows={2} />
       ) : (
         <>
           {runsError !== null && assignableFailures.length > 0 && (

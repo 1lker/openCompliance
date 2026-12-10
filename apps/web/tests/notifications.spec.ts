@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { expectNotSetUp } from "./support/notSetUp";
 import { notifications } from "./support/toast";
 
 type Notifications = components["schemas"]["Notifications"];
@@ -127,8 +128,9 @@ test("explains that nothing is sent until the server has a channel, and offers n
 
   await expect(page.getByRole("button", { name: "Refresh" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Send test" })).toHaveCount(0);
+  await expectNotSetUp(page.getByRole("group", { name: "Email and webhook notifications" }), { isOperator: true, inSetupCheck: false });
   await expect(page.locator('[data-status-form="plain"]')).toHaveCount(1);
-  await expect(page.getByRole("link", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
+  await expect(page.getByRole("link", { name: "Open Setup check" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Delivery log" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "No messages yet" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Reminders" })).toHaveCount(0);
@@ -190,7 +192,7 @@ test("keeps notifications away from reviewers", async ({ page }) => {
   expect(reads).toBe(0);
 });
 
-test("shows NotSetUp with a Setup check link for an unconfigured channel while keeping a configured channel and stored history readable", async ({ page }) => {
+test("shows NotSetUp without a Setup check link for an unconfigured channel while keeping a configured channel and stored history readable", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(notificationsPath, (route) => route.fulfill({
     json: log({
@@ -209,8 +211,8 @@ test("shows NotSetUp with a Setup check link for an unconfigured channel while k
   await expect(channelList.getByRole("listitem")).toHaveCount(1);
   await expect(channelList.getByRole("listitem").filter({ hasText: "Email" }).locator('[data-status-form="on"]')).toBeVisible();
   const unconfigured = page.getByRole("group", { name: "Webhook" });
-  await expect(unconfigured.locator('[data-status-form="plain"]')).toBeVisible();
-  await expect(unconfigured.getByRole("link", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
+  await expectNotSetUp(unconfigured, { isOperator: true, inSetupCheck: false });
+  await expect(unconfigured.getByRole("link", { name: "Open Setup check" })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Delivery log" }).getByRole("row").filter({ hasText: "Webhook endpoint" })).toBeVisible();
 
   // When neither channel is configured, stored historical deliveries still stay readable.
@@ -221,7 +223,8 @@ test("shows NotSetUp with a Setup check link for an unconfigured channel while k
   await page.goto("/notifications");
 
   await expect(page.getByRole("button", { name: "Send test" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
+  await expectNotSetUp(page.getByRole("group", { name: "Email and webhook notifications" }), { isOperator: true, inSetupCheck: false });
+  await expect(page.getByRole("link", { name: "Open Setup check" })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Delivery log" }).getByRole("row").filter({ hasText: "Webhook endpoint" })).toBeVisible();
 });
 

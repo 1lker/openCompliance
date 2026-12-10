@@ -173,7 +173,8 @@ async function loadCompletedHome(page: Page): Promise<SetupChecklist> {
       .or(queueRegion.getByRole("table"))
       .or(queueRegion.getByRole("list")),
   ).toBeVisible();
-  await expect(page.getByRole("region", { name: "Recent checks", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Coverage", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Recent activity", exact: true })).toBeVisible();
   await expect(checklistRegion(page)).toHaveCount(0);
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
   return checklist;
@@ -653,14 +654,14 @@ test(
       await expect(reviewerPage.locator('[aria-busy="true"]')).toHaveCount(0);
       await expect(checklistRegion(reviewerPage)).toHaveCount(0);
 
-      // Signed in as the reviewer, / shows the recorded-checks overview without any setup checklist.
+      // Signed in as the reviewer, / lands on My work without any setup checklist.
       await reviewerPage.goto("/");
-      await expect(reviewerPage).toHaveURL(/\/$/);
-      await expect(reviewerPage.getByRole("heading", { level: 1, name: "Overview", exact: true })).toBeVisible();
+      await expect(reviewerPage).toHaveURL(/\/my-work$/);
+      await expect(reviewerPage.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
       await expect(
         reviewerPage
-          .getByRole("heading", { level: 2, name: "No checks yet", exact: true })
-          .or(reviewerPage.getByRole("region", { name: "Check results", exact: true })),
+          .getByRole("heading", { level: 2, name: "Nothing is assigned to you", exact: true })
+          .or(reviewerPage.getByRole("table")),
       ).toBeVisible();
       await expect(reviewerPage.locator('[aria-busy="true"]')).toHaveCount(0);
       await expect(checklistRegion(reviewerPage)).toHaveCount(0);

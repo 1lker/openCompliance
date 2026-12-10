@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { useId, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import AboutDialog from "./about/AboutDialog";
 import type { WorkspaceAccess } from "./api";
 import { AppearanceMenu, AppearanceMenuItems, useAppearance } from "./appearance";
@@ -151,6 +151,7 @@ export default function WorkspaceShell({
   children: ReactNode;
 }) {
   const [aboutOpen, setAboutOpen] = useState(false);
+  const pageHeadingId = useId();
 
   const shouldCheckPrivacyPacks = Boolean(
     access
@@ -241,7 +242,7 @@ export default function WorkspaceShell({
     >
       <ShellPageContext.Provider
         value={{
-          header: hasOwnHeader ? undefined : { title, mark, description, actions },
+          header: hasOwnHeader ? undefined : { title, headingId: pageHeadingId, mark, description, actions },
           banners,
         }}
       >

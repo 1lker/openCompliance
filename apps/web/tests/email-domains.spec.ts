@@ -269,6 +269,35 @@ test("cannot edit the schedule while it is being turned off", async ({ page }) =
   await expect(pageHeader(page).getByRole("button", { name: "Enable schedule" })).toBeVisible();
 });
 
+test("disables Enable schedule while a run request is in flight and enables it once settled", async ({ page }) => {
+  const writes: Array<{ method: string; path: string; body: unknown }> = [];
+  let started = () => {};
+  const inFlight = new Promise<void>((resolve) => { started = resolve; });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await open(page, { ...listed, schedule: null, lastRun: null }, writes);
+  await page.route("**/api/email-domains/run", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    started();
+    await held;
+    return route.fallback();
+  });
+  const header = pageHeader(page);
+  const enableSchedule = header.getByRole("button", { name: "Enable schedule", exact: true });
+  const runNow = header.getByRole("button", { name: "Run now", exact: true });
+  await expect(enableSchedule).toBeEnabled();
+  try {
+    await runNow.click();
+    await inFlight;
+    await expect(enableSchedule).toBeDisabled();
+    await expect(runNow).toBeDisabled();
+  } finally {
+    release();
+  }
+  await expect(enableSchedule).toBeEnabled();
+  expect(writes).toEqual([{ method: "POST", path: "/api/email-domains/run", body: null }]);
+});
+
 test("keeps the schedule on when turning it off fails, and turns it off on Retry", async ({ page }) => {
   let failing = true;
   const deletes: number[] = [];

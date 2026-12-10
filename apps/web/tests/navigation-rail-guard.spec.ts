@@ -180,18 +180,18 @@ test("workflowNavGroups and pinnedFooterItem match the canonical IAN-601 navigat
 
 test("role and capability subsets preserve exact group order and never expose dead Privacy or Settings links", () => {
   expect(
-    resolveWorkflowNavGroups(reviewer, "overview").map((group) => ({
+    resolveWorkflowNavGroups(reviewer, "my-work").map((group) => ({
       id: group.id,
       items: group.items.map((item) => item.label),
     })),
   ).toEqual([
-    { id: "primary", items: ["My work", "Overview"] },
+    { id: "primary", items: ["My work"] },
     { id: "evidence", items: ["Evidence", "Tests", "Vulnerabilities"] },
     { id: "program", items: ["Vendors", "Incidents", "Changes"] },
     { id: "privacy", items: ["Privacy"] },
     { id: "audits", items: ["Audits"] },
   ]);
-  expect(resolvePinnedSettingsItem(reviewer, "overview")).toBeUndefined();
+  expect(resolvePinnedSettingsItem(reviewer, "my-work")).toBeUndefined();
 
   expect(
     resolveWorkflowNavGroups(tester, "my-work").map((group) => ({
@@ -335,10 +335,10 @@ test("live non-operator rails omit Settings and match exact role subsets", async
   );
 
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Overview", exact: true })).toBeVisible();
+  await expect(page).toHaveURL("/my-work");
+  await expect(page.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
   expect(await readRailLinkLabels(page)).toEqual([
     "My work",
-    "Overview",
     "Evidence",
     "Tests",
     "Vulnerabilities",

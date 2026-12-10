@@ -127,7 +127,7 @@ test.describe("Slack connection", () => {
     await open(page, operatorAccess, () => notConfigured);
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     const group = page.getByRole("group", { name: "Slack", exact: true });
-    await expectNotSetUp(group, { isOperator: true });
+    await expectNotSetUp(group, { isOperator: true, inSetupCheck: false });
     await expect(group.getByRole("heading")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Connect Slack" })).toHaveCount(0);
   });
@@ -186,7 +186,7 @@ test.describe("Slack connection", () => {
     await open(page, operatorAccess, () => enterpriseWithoutScopeOnWorkspaceServer);
     await expect(page.getByRole("table", { name: "Slack tests" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Reconnect" })).toHaveCount(0);
-    await expectNotSetUp(page.getByRole("group", { name: "Slack Enterprise install" }), { isOperator: true });
+    await expectNotSetUp(page.getByRole("group", { name: "Slack Enterprise install" }), { isOperator: true, inSetupCheck: false });
     await expect(page.getByRole("main").locator("[role=alert]")).toHaveCount(0);
   });
 
@@ -311,6 +311,27 @@ test.describe("Slack connection", () => {
     await page.getByRole("alertdialog").getByRole("button", { name: "Disconnect" }).click();
     await expect.poll(() => disconnects).toBe(1);
     await expect(header.getByRole("button", { name: "Connect Slack" })).toBeVisible();
+  });
+
+  test("a failed initial read shows a non-dismissable load failure with Retry and recovers when retried", async ({ page }) => {
+    let reads = 0;
+    await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+    await routeChecks(page, (route) => route.fulfill({ json: { access: operatorAccess, checks: [] } }));
+    await page.route("**/api/connectors/slack", (route) => {
+      reads += 1;
+      return reads === 1
+        ? route.fulfill({ status: 500, json: { error: "internal_error" } })
+        : route.fulfill({ json: connected });
+    });
+    await page.goto("/slack");
+    const main = page.getByRole("main");
+    const failure = main.getByRole("alert").filter({ hasText: "Could not load Slack" });
+    await expect(failure.getByRole("heading", { name: "Could not load Slack", level: 2 })).toBeVisible();
+    await expect(main.getByRole("button", { name: /dismiss|close/i })).toHaveCount(0);
+    await main.getByRole("button", { name: "Retry", exact: true }).click();
+    await expect(page.getByRole("table", { name: "Slack tests" })).toBeVisible();
+    expect(reads).toBe(2);
   });
 
   test("is an operator screen: a reviewer neither sees it in navigation nor reads it", async ({ page }) => {

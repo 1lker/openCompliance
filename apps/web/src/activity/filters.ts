@@ -66,6 +66,14 @@ export const ACTIVITY_RECORD_TYPES = [
     supportsRecordPicker: true,
   },
   {
+    value: "scope_entry",
+    label: "Scope entry",
+    singular: "scope entry",
+    plural: "scope entries",
+    supportsApiRecordId: true,
+    supportsRecordPicker: true,
+  },
+  {
     value: "risk",
     label: "Risk",
     singular: "risk",
@@ -260,6 +268,7 @@ export function isValidActivityRecordId(recordType: ActivityRecordType, raw: str
     case "policy":
     case "document":
     case "statement":
+    case "scope_entry":
     case "risk":
     case "incident":
     case "vulnerability":

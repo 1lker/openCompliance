@@ -151,23 +151,17 @@ test.describe("each role starts on its own work", () => {
 
   }
 
-  for (const access of [tester, participant]) {
-    test(`a signed-in ${access.role}, who has no Overview, opening the home path lands on My work`, async ({ page }) => {
+  for (const access of externalRoles) {
+    test(`a signed-in ${access.role} opening the home path or Overview lands on My work`, async ({ page }) => {
       const reads = await routeWorkspace(page, access);
-      await page.goto("/");
-      await expect(page).toHaveURL("/my-work");
-      await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+      for (const path of ["/", "/overview", "/?view=overview"]) {
+        await page.goto(path);
+        await expect(page, path).toHaveURL("/my-work");
+        await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+      }
       expect(reads.overview).toBe(0);
     });
   }
-
-  test("a signed-in reviewer opening the home path keeps the overview of recorded checks there", async ({ page }) => {
-    const reads = await routeWorkspace(page, reviewer);
-    await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
-    await expect(page).toHaveURL("/");
-    expect(reads.overview).toBeGreaterThan(0);
-  });
 
   test("an operator keeps landing on Home", async ({ page }) => {
     const reads = await routeWorkspace(page, operator);
@@ -179,28 +173,57 @@ test.describe("each role starts on its own work", () => {
 
   test("a link to a specific view keeps that view", async ({ page }) => {
     await routeWorkspace(page, reviewer);
-    await page.goto("/audits/engagements");
-    await expect(page.getByRole("heading", { level: 1, name: "Audit engagements" })).toBeVisible();
-    await expect(page).toHaveURL("/audits/engagements");
+    for (const [path, expectedUrl, heading] of [
+      ["/audits/engagements", "/audits/engagements", "Audit engagements"],
+      ["/audit-engagements", "/audits/engagements", "Audit engagements"],
+      ["/evidence", "/evidence", "Evidence"],
+      ["/?view=evidence", "/evidence", "Evidence"],
+    ] as const) {
+      await page.goto(path);
+      await expect(page, path).toHaveURL(expectedUrl);
+      await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+    }
+
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await routeWorkspace(page, tester);
+    await page.goto("/audits/findings");
+    await expect(page).toHaveURL("/audits/findings");
+    await expect(page.getByRole("heading", { level: 1, name: "External findings" })).toBeVisible();
+
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await routeWorkspace(page, participant);
+    await page.goto("/assigned-policies");
+    await expect(page).toHaveURL("/assigned-policies");
+    await expect(page.getByRole("heading", { level: 1, name: "Assigned policies" })).toBeVisible();
   });
 
-  test("a reviewer who landed on My work still reaches Overview from the rail and from My work", { tag: "@narrow" }, async ({ page }) => {
-    const reads = await routeWorkspace(page, reviewer, { signedIn: false });
-    await page.goto("/");
-    await page.getByLabel("Access code").fill("a".repeat(64));
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(page).toHaveURL("/my-work");
+  test("a reviewer's rail omits Overview and opening the home path from another view lands on My work", { tag: "@narrow" }, async ({ page }) => {
+    const reads = await routeWorkspace(page, reviewer);
+    await page.goto("/evidence");
+    await expect(page.getByRole("heading", { level: 1, name: "Evidence" })).toBeVisible();
+    const emptyMain = page.getByRole("main");
+    await expect(emptyMain.getByRole("heading", { level: 2, name: "No checks yet" })).toBeVisible();
+    await expect(emptyMain.getByRole("button")).toHaveCount(0);
+    await expect(emptyMain.getByRole("link")).toHaveCount(0);
     const navigation = await openNavigation(page);
-    await navigation.getByRole("link", { name: "Overview", exact: true }).click();
-    await expect(page).toHaveURL("/");
-    await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
-    await expect.poll(() => reads.overview).toBeGreaterThan(0);
+    await expect(navigation.getByRole("link", { name: "Overview", exact: true })).toHaveCount(0);
+    await expect(navigation.getByRole("link", { name: "Home", exact: true })).toHaveCount(0);
+    for (const label of ["My work", "Audits", "Evidence", "Vendors", "Tests"]) {
+      await expect(navigation.getByRole("link", { name: label, exact: true })).toBeVisible();
+    }
+    await closeNavigation(page);
 
-    await page.goBack();
+    await page.getByRole("main").evaluate((main) => {
+      const link = document.createElement("a");
+      link.href = "/";
+      link.textContent = "Home address";
+      main.appendChild(link);
+    });
+    await page.getByRole("link", { name: "Home address", exact: true }).click();
     await expect(page).toHaveURL("/my-work");
-    await page.getByRole("link", { name: "Program overview", exact: true }).click();
-    await expect(page).toHaveURL("/");
-    await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Program overview" })).toHaveCount(0);
+    expect(reads.overview).toBe(0);
   });
 });
 

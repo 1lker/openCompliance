@@ -13,6 +13,7 @@ import { useActionToast } from "../ui/feedback";
 import { DateText } from "../ui/DateText";
 import {
   Actions,
+  InlineFacts,
   ItemLines,
   Page,
   Region,
@@ -180,6 +181,12 @@ function opensInPlace(item: WorkItem, access: WorkspaceAccess) {
     && !isGroupedRow(item)) || opensTaskInPlace(item, access);
 }
 
+/**
+ * Kinds whose detail is a sentence a person wrote: the request's prompt, the follow-up, the exception's
+ * reason. The row names the kind and the record shows the sentence, so a row stays two layers at any width.
+ */
+const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>(["evidence_request", "review_follow_up", "exception_decision"]);
+
 function ItemTitle({ item, access, onOpen, asLink, isCurrent }: {
   item: QueueRow;
   access: WorkspaceAccess;
@@ -207,16 +214,22 @@ function ItemTitle({ item, access, onOpen, asLink, isCurrent }: {
   ) : (
     <Text id={workTitleTextId(item.rowKey)}>{title}</Text>
   );
+  const detailText = item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
+    ? checkSubjectText({ repository: item.detail, selfReported: item.selfReported })
+    : null;
+  const kind = <Text as="span" type="supporting" color="secondary">{kindLabels[item.kind]}</Text>;
   return (
-    <ItemLines>
-      {item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{label}</Mark> : label}
-      <Text type="supporting" color="secondary">{kindLabels[item.kind]}</Text>
-      {item.detail && !isGroupedRow(item) && (
-        <Text type="supporting" color="secondary" maxLines={2}>
-          {checkSubjectText({ repository: item.detail, selfReported: item.selfReported })}
-        </Text>
-      )}
-    </ItemLines>
+    <ItemLines
+      lead={item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{label}</Mark> : label}
+      supporting={detailText ? (
+        <InlineFacts
+          items={[
+            kind,
+            <Text key="detail" as="span" type="supporting" color="secondary" maxLines={2}>{detailText}</Text>,
+          ]}
+        />
+      ) : kind}
+    />
   );
 }
 
