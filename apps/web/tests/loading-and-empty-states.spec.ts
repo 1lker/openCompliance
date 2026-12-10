@@ -216,6 +216,174 @@ function walk(node: ts.Node, visit: (node: ts.Node) => void): void {
   ts.forEachChild(node, (child) => walk(child, visit));
 }
 
+const ALLOWED_ACTION_SPINNERS: ReadonlySet<string> = new Set([
+  // Busy-action click indicator inside ListItem endContent (DESIGN.md §4.5), not a page/region load spinner.
+  "src/example-roles/ExampleRoleChooser.tsx",
+]);
+
+const LOAD_FAILURE_COPY_RE = /could not (?:be )?(?:load(?:ed)?|refresh(?:ed)?|listed)|failed to load|load failed/i;
+const NON_LOAD_COPY_RE = /export failed|could not (?:export|download|generate|run)/i;
+
+// Strictly bounded to files owned by concurrent open PRs / sibling Wave 2 jobs (IAN-611).
+// Every entry must still match so the list shrinks automatically as upstream PRs land; never add free files here.
+const BUSY_BANNER_ALLOWLIST: ReadonlySet<string> = new Set([
+  "src/App.tsx",
+  "src/GitHubConnection.tsx",
+  "src/applicability-statements/ApplicabilityStatements.tsx",
+  "src/applicability-statements/StatementDetail.tsx",
+  "src/applicability-statements/StatementPeek.tsx",
+  "src/audit-engagements/EngagementDetailSheet.tsx",
+  "src/controls/ControlPeek.tsx",
+  "src/framework-packs/FrameworkPacks.tsx",
+  "src/iso27001-isms/Iso27001IsmsWorkspace.tsx",
+  "src/my-work/MyWork.tsx",
+  "src/remediation/RemediationTaskDrawer.tsx",
+  "src/risk-register/RiskRecordPage.tsx",
+  "src/routes/WorkspaceRouteOutlet.tsx",
+  "src/controls/ControlEvidencePeriods.tsx",
+  "src/vendors/VendorHistory.tsx",
+  "src/audit-engagements/EngagementPeek.tsx",
+  "src/entra-connection/EntraConnection.tsx",
+  "src/entra-connection/EntraNotice.tsx",
+  "src/okta-connection/OktaConnection.tsx",
+  "src/routes/router.tsx",
+  "src/github-connection/SettingsTests.tsx",
+  "src/jira-connection/JiraConnection.tsx",
+  "src/jira-connection/JiraNotice.tsx",
+  "src/linear-connection/LinearConnection.tsx",
+  "src/linear-connection/LinearNotice.tsx",
+  "src/test-catalog/TestPeek.tsx",
+  "src/test-catalog/TestRecord.tsx",
+  "src/starter-controls/StarterControlsDrawer.tsx",
+  "src/custom-rules/CustomRuleRecord.tsx",
+  "src/custom-rules/CustomRules.tsx",
+  "src/test-catalog/TestCatalog.tsx",
+]);
+
+// Verified non-load action-Retry / focus-receipt Banners whose dynamic title or heading ref cannot match the static regex.
+const NON_LOAD_RETRY_BANNER_EXCEPTIONS: Readonly<Record<string, number>> = {
+  "src/applicability-statements/StatementExportAction.tsx": 1,
+  "src/check-drafts/FollowUpDraft.tsx": 1,
+  "src/risk-register/RiskRegister.tsx": 1,
+};
+
+function staticStringValue(expr: ts.Expression): string | null {
+  const inner = unwrapExpr(expr);
+  if (ts.isStringLiteral(inner) || ts.isNoSubstitutionTemplateLiteral(inner)) return inner.text;
+  return null;
+}
+
+function importedCoreComponent(
+  ast: ts.SourceFile,
+  exportedName: string,
+  subpath: string,
+): { names: Set<string>; namespaces: Set<string> } {
+  const names = new Set<string>([exportedName]);
+  const namespaces = new Set<string>();
+  walk(ast, (node) => {
+    if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier)) return;
+    const source = node.moduleSpecifier.text;
+    if (source !== "@astryxdesign/core" && source !== subpath) return;
+    const clause = node.importClause;
+    if (!clause) return;
+    if (clause.name && source === subpath) names.add(clause.name.text);
+    const bindings = clause.namedBindings;
+    if (!bindings) return;
+    if (ts.isNamespaceImport(bindings)) {
+      namespaces.add(bindings.name.text);
+    } else if (ts.isNamedImports(bindings)) {
+      for (const spec of bindings.elements) {
+        const imported = spec.propertyName
+          ? (ts.isIdentifier(spec.propertyName) || ts.isStringLiteral(spec.propertyName) ? spec.propertyName.text : "")
+          : spec.name.text;
+        if (imported === exportedName) names.add(spec.name.text);
+      }
+    }
+  });
+  return { names, namespaces };
+}
+
+function matchesComponentTag(
+  tagName: ts.JsxTagNameExpression,
+  exportedName: string,
+  refs: { names: Set<string>; namespaces: Set<string> },
+): boolean {
+  if (ts.isIdentifier(tagName)) return refs.names.has(tagName.text);
+  if (ts.isPropertyAccessExpression(tagName) && ts.isIdentifier(tagName.expression)) {
+    return refs.namespaces.has(tagName.expression.text) && tagName.name.text === exportedName;
+  }
+  return false;
+}
+
+function findJsxAttribute(
+  node: ts.JsxOpeningElement | ts.JsxSelfClosingElement,
+  attrName: string,
+): ts.JsxAttribute | undefined {
+  return node.attributes.properties.find(
+    (prop): prop is ts.JsxAttribute =>
+      ts.isJsxAttribute(prop) && ts.isIdentifier(prop.name) && prop.name.text === attrName,
+  );
+}
+
+function hasStaticRetryLabel(node: ts.JsxOpeningElement | ts.JsxSelfClosingElement): boolean {
+  const labelAttr = findJsxAttribute(node, "label");
+  if (!labelAttr?.initializer) return false;
+  if (ts.isStringLiteral(labelAttr.initializer)) return labelAttr.initializer.text === "Retry";
+  if (ts.isJsxExpression(labelAttr.initializer) && labelAttr.initializer.expression) {
+    return staticStringValue(labelAttr.initializer.expression) === "Retry";
+  }
+  return false;
+}
+
+function endContentHasRetryButton(
+  attr: ts.JsxAttribute | undefined,
+  buttonRefs: { names: Set<string>; namespaces: Set<string> },
+): boolean {
+  if (!attr?.initializer) return false;
+  let found = false;
+  walk(attr.initializer, (child) => {
+    if (found) return;
+    if (!ts.isJsxOpeningElement(child) && !ts.isJsxSelfClosingElement(child)) return;
+    if (matchesComponentTag(child.tagName, "Button", buttonRefs) && hasStaticRetryLabel(child)) {
+      found = true;
+    }
+  });
+  return found;
+}
+
+function spinnerViolations(rel: string, text: string): string[] {
+  const ast = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const spinnerRefs = importedCoreComponent(ast, "Spinner", "@astryxdesign/core/Spinner");
+  const violations: string[] = [];
+  walk(ast, (node) => {
+    if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return;
+    if (!matchesComponentTag(node.tagName, "Spinner", spinnerRefs)) return;
+    const line = ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1;
+    violations.push(`${rel}:${line}: Spinner should use RegionSkeleton, PeekSkeleton, or PageSkeleton`);
+  });
+  return violations;
+}
+
+function loadFailureBannerViolations(rel: string, text: string): string[] {
+  const ast = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const bannerRefs = importedCoreComponent(ast, "Banner", "@astryxdesign/core/Banner");
+  const buttonRefs = importedCoreComponent(ast, "Button", "@astryxdesign/core/Button");
+  const violations: string[] = [];
+  walk(ast, (node) => {
+    if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return;
+    if (!matchesComponentTag(node.tagName, "Banner", bannerRefs)) return;
+    const titleAttr = findJsxAttribute(node, "title");
+    const descriptionAttr = findJsxAttribute(node, "description");
+    const combinedCopy = `${titleAttr?.getText(ast) ?? ""} ${descriptionAttr?.getText(ast) ?? ""}`;
+    const hasRetry = endContentHasRetryButton(findJsxAttribute(node, "endContent"), buttonRefs);
+    if (!NON_LOAD_COPY_RE.test(combinedCopy) && (LOAD_FAILURE_COPY_RE.test(combinedCopy) || hasRetry)) {
+      const line = ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1;
+      violations.push(`${rel}:${line}: load-failure Banner should use PageFailure`);
+    }
+  });
+  return violations;
+}
+
 async function mockSession(page: Page) {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
@@ -259,6 +427,96 @@ test("the EmptyState guard flags an aliased tag and a description that can resol
   const { count, violations } = emptyStateViolations("src/sample.tsx", sample);
   expect(count).toBe(5);
   expect(violations.map((violation) => Number(violation.split(":")[1]))).toEqual([2, 3, 4, 5]);
+});
+
+test("no screen file outside src/ui renders a loading Spinner", () => {
+  const files = collectFiles(srcRoot, /\.tsx$/).sort();
+  const violations: string[] = [];
+  const matchedAllowed = new Set<string>();
+
+  for (const file of files) {
+    const rel = `src/${relative(srcRoot, file).replaceAll("\\", "/")}`;
+    if (rel.startsWith("src/ui/")) continue;
+    const found = spinnerViolations(rel, readFileSync(file, "utf8"));
+    if (ALLOWED_ACTION_SPINNERS.has(rel)) {
+      if (found.length > 0) matchedAllowed.add(rel);
+      continue;
+    }
+    violations.push(...found);
+  }
+
+  expect([...matchedAllowed].sort()).toEqual([...ALLOWED_ACTION_SPINNERS].sort());
+  expect(violations).toEqual([]);
+});
+
+test("the Spinner guard flags direct, aliased, and namespace Spinner elements", () => {
+  const sample = [
+    'import { Spinner as BusySpinner } from "@astryxdesign/core/Spinner";',
+    'import * as Core from "@astryxdesign/core";',
+    'export const direct = <Spinner label="Loading controls" />;',
+    'export const aliased = <BusySpinner label="Loading controls" />;',
+    'export const namespaced = <Core.Spinner label="Loading controls" />;',
+    'export const skeleton = <RegionSkeleton label="Loading controls" rows={2} />;',
+  ].join("\n");
+  const violations = spinnerViolations("src/sample.tsx", sample);
+  expect(violations.map((violation) => Number(violation.split(":")[1]))).toEqual([3, 4, 5]);
+});
+
+test("no non-busy screen file outside src/ui renders a load-failure Banner", () => {
+  const files = collectFiles(srcRoot, /\.tsx$/).sort();
+  const violations: string[] = [];
+  const staleBusyAllowlist: string[] = [];
+  const exceptionMismatches: string[] = [];
+  const seenFiles = new Set<string>();
+
+  for (const file of files) {
+    const rel = `src/${relative(srcRoot, file).replaceAll("\\", "/")}`;
+    if (rel.startsWith("src/ui/")) continue;
+    seenFiles.add(rel);
+    const found = loadFailureBannerViolations(rel, readFileSync(file, "utf8"));
+
+    if (Object.hasOwn(NON_LOAD_RETRY_BANNER_EXCEPTIONS, rel)) {
+      const expectedCount = NON_LOAD_RETRY_BANNER_EXCEPTIONS[rel]!;
+      if (found.length !== expectedCount) {
+        exceptionMismatches.push(`${rel}: expected ${expectedCount}, found ${found.length}`);
+      }
+      continue;
+    }
+
+    if (BUSY_BANNER_ALLOWLIST.has(rel)) {
+      if (found.length === 0) staleBusyAllowlist.push(rel);
+      continue;
+    }
+
+    violations.push(...found);
+  }
+
+  for (const rel of BUSY_BANNER_ALLOWLIST) {
+    if (!seenFiles.has(rel)) staleBusyAllowlist.push(`${rel} (file missing)`);
+  }
+  for (const rel of Object.keys(NON_LOAD_RETRY_BANNER_EXCEPTIONS)) {
+    if (!seenFiles.has(rel)) exceptionMismatches.push(`${rel} (file missing)`);
+  }
+
+  expect(exceptionMismatches).toEqual([]);
+  expect(staleBusyAllowlist).toEqual([]);
+  expect(violations).toEqual([]);
+});
+
+test("the load-failure Banner guard flags direct and aliased load-failure Banners while permitting non-load banners", () => {
+  const sample = [
+    'import { Banner as B } from "@astryxdesign/core/Banner";',
+    'import { Button as Btn } from "@astryxdesign/core/Button";',
+    'export const directLoad = <Banner status="error" title="Could not load controls" endContent={<Button label="Retry" onClick={retry} />} />;',
+    'export const aliasedRetry = <B status="error" title={error} endContent={<Btn label={"Retry"} onClick={retry} />} />;',
+    'export const loadNoRetry = <Banner status="error" title="Earlier revisions could not be loaded." />;',
+    'export const exportRetry = <Banner status="error" title="Could not export the migration report." description="Some remaining pages could not be loaded." endContent={<Button label="Retry" onClick={retry} />} />;',
+    'export const revisionBanner = <Banner status="warning" title="The risk revision changed." description={error || "Reload the current risk revision."} endContent={<Button label="Reload risk revision" onClick={() => setError("Could not load the current risk revision.")} />} />;',
+    'export const formError = <Banner status="error" title="Changes could not be saved." description="Enter a valid name." />;',
+    'export const infoBanner = <Banner status="info" title="Revision 2 was saved." />;',
+  ].join("\n");
+  const violations = loadFailureBannerViolations("src/sample.tsx", sample);
+  expect(violations.map((violation) => Number(violation.split(":")[1]))).toEqual([3, 4, 5]);
 });
 
 test("every spacing token in src and PageSkeleton Bar height uses the Astryx scale", () => {

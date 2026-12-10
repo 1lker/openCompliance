@@ -932,3 +932,57 @@ test("renders plain-English failure messages instead of raw machine tokens such 
   await expect(toastRegion).toContainText(/time limit|next run/i);
   await expect(toastRegion).not.toContainText("run_budget_reached");
 });
+
+test("omits server environment variable names across connected mode, verify drawer, and token error states", async ({ page }) => {
+  await mockSession(page, adminWithSettings);
+  await mockCatalogAndRules(page, adminWithSettings);
+
+  let current = statusPayload(adminWithSettings, {
+    health: "revoked",
+    healthReason: null,
+    latestRun: null,
+  });
+  const connectErrorCodes = [
+    "gitlab_token_scope_must_be_read_api_only",
+    "gitlab_token_file_unreadable",
+    "gitlab_token_refused",
+  ] as const;
+  let connectAttempt = 0;
+
+  await page.route(gitlabPath, (route) => route.fulfill({ json: current }));
+  await page.route(`${gitlabPath}/connect`, (route) => {
+    const code = connectErrorCodes[Math.min(connectAttempt, connectErrorCodes.length - 1)]!;
+    connectAttempt += 1;
+    return route.fulfill({ status: 409, json: { error: code } });
+  });
+
+  await page.goto("/gitlab");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("region", { name: "Access" })).toBeVisible();
+  await expect(main.getByRole("status").filter({ hasText: /token/i })).toBeVisible();
+  await expect(main).not.toContainText(/OPEN_COMPLIANCE_[A-Z0-9_]+/);
+
+  // Token-refused run failure banner also avoids naming server environment variables.
+  current = statusPayload(adminWithSettings, {
+    health: "revoked",
+    latestRun: runSummary({ complete: false, failure: "gitlab_token_refused" }),
+  });
+  await page.reload();
+  await expect(main.getByRole("alert")).toBeVisible();
+  await expect(main).not.toContainText(/OPEN_COMPLIANCE_[A-Z0-9_]+/);
+
+  // Verify connection drawer and every token error response keep plain operator language.
+  await page.getByRole("button", { name: "GitLab connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Verify connection" }).click();
+  const drawer = page.getByRole("dialog", { name: "Verify GitLab connection" });
+  await expect(drawer).toBeVisible();
+  await expect(drawer).not.toContainText(/OPEN_COMPLIANCE_[A-Z0-9_]+/);
+
+  const drawerAlert = drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])');
+  for (let index = 0; index < connectErrorCodes.length; index += 1) {
+    await drawer.getByRole("button", { name: "Verify connection" }).click();
+    await expect(drawerAlert).toBeVisible();
+    await expect(drawer).not.toContainText(/OPEN_COMPLIANCE_[A-Z0-9_]+/);
+    await expect(drawer).not.toContainText(connectErrorCodes[index]!);
+  }
+});
