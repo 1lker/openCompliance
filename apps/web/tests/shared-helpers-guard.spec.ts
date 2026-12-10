@@ -615,6 +615,18 @@ test.describe("shared web helpers structural and contract guards", () => {
     ]);
   });
 
+  test("page and SplitView scroll restoration share one settle time, time bound and user-scroll rule", () => {
+    const sourceFiles = getSourceFiles();
+    assertScanCoverage(sourceFiles);
+
+    // The shared names, and the names the two local copies had before they were merged.
+    const scrollRestoreNames = new Set([
+      "SCROLL_RESTORE_SETTLE_MS", "SCROLL_RESTORE_TIMEOUT_MS", "SCROLL_EPSILON_PX", "USER_SCROLL_KEYS",
+      "RESTORE_SETTLE_MS", "RESTORE_TIMEOUT_MS", "SHRUNK_SETTLE_MS",
+    ]);
+    expect(filesDefiningName(sourceFiles, scrollRestoreNames)).toEqual(["src/ui/scrollRestore.ts"]);
+  });
+
   test("zero AbortSignal.timeout(...) literals or inline request-ID generators remain outside shared helpers", () => {
     const sourceFiles = getSourceFiles();
     assertScanCoverage(sourceFiles);
@@ -682,6 +694,8 @@ test.describe("shared web helpers structural and contract guards", () => {
       ["bodyLimit", sharedLimits.BODY_LIMIT],
       ["bodyLimit64k", sharedLimits.BODY_LIMIT_64K],
       ["bodyLimit256k", sharedLimits.BODY_LIMIT_256K],
+      ["bodyLimit2m", sharedLimits.BODY_LIMIT_2M],
+      ["bodyLimit2m", sharedLimits.CONTROL_IMPORT_MAX_BYTES],
       ["bodyLimit3m", sharedLimits.BODY_LIMIT_3M],
     ];
     for (const [key, value] of namedLimits) {
@@ -758,7 +772,6 @@ test.describe("shared web helpers structural and contract guards", () => {
       [sharedLimits.PROWLER_MAX_REPORT_BYTES, "apps/api/crates/controls/src/control_register/prowler/report.rs", "MAX_REPORT_BYTES"],
       [sharedLimits.EVIDENCE_OBJECT_MAX_BYTES, "apps/api/crates/core/src/evidence_store.rs", "MAX_OBJECT_BYTES"],
       [sharedLimits.EVIDENCE_OBJECT_MAX_BYTES, "apps/api/crates/controls/src/control_register/applicability_statements/export.rs", "MAX_DOWNLOAD_BYTES"],
-      [sharedLimits.CONTROL_IMPORT_MAX_BYTES, "apps/api/crates/controls/src/control_register/starter_controls/import.rs", "DEFAULT_BODY_LIMIT"],
       [sharedLimits.GOOGLE_EXPORT_MAX_BYTES, "apps/api/crates/google-workspace/src/google_workspace/portable.rs", "MAX_BYTES"],
       [sharedLimits.SHORT_REASON_MAX, "apps/api/crates/github/src/github_repositories.rs", "MAX_REASON_CHARS"],
       [sharedLimits.SHORT_REASON_MAX, "apps/api/crates/bitbucket/src/bitbucket/constants.rs", "MAX_REASON_CHARS"],

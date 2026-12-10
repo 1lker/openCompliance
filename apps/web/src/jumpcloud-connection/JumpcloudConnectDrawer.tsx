@@ -60,7 +60,7 @@ export default function JumpcloudConnectDrawer({
     <FormDrawer
       isOpen
       title={mode === "update" ? "Update JumpCloud connection" : "Connect JumpCloud"}
-      subtitle="Reads the API key from OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE on the server and seals it at rest. Single-organization administrators can leave both IDs empty."
+      subtitle="Reads the server-managed API key and seals it at rest. Single-organization administrators can leave both IDs empty."
       submitLabel={mode === "update" ? "Save connection" : "Connect JumpCloud"}
       isSubmitting={busy}
       isDirty={isDirty}

@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -6,7 +5,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { LoadedAt, metaLine, useHomeRead } from "../home/homeReads";
-import { Actions, ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, Region, TightStack } from "../ui/layout";
+import { Actions, ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, PageFailure, Region, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { evidenceHref } from "../WorkspaceOverview";
@@ -38,6 +37,7 @@ export function OverviewRemediationSection({
     refreshFailed,
     loadedAt,
     busyPage,
+    pageRetryDirection,
     feedback,
     showAssignForm,
     activeVerifyTaskId,
@@ -66,13 +66,39 @@ export function OverviewRemediationSection({
 
   const readFailed = state.kind === "error" || (state.kind === "ready" && refreshFailed);
   useHomeRead("remediations", { failed: readFailed, hasResult: Boolean(ready), retry: reload });
+  const assignPanelHandlesRunsError = showAssignForm
+    && activeVerifyTaskId === null
+    && !loadingRuns
+    && runsError !== null
+    && assignableFailures.length > 0;
   const proofPanelHandlesRunsError = activeVerifyTaskId !== null
     && !showAssignForm
     && !loadingRuns
     && runsError !== null
     && Boolean(ready?.page.tasks.some((task) => task.id === activeVerifyTaskId && task.proof == null));
   const showFeedback = Boolean(feedback)
-    && !(feedback?.source === "runs" && proofPanelHandlesRunsError);
+    && !(feedback?.source === "runs" && (proofPanelHandlesRunsError || assignPanelHandlesRunsError));
+  const feedbackAction = feedback?.source === "runs" ? (
+    <Button
+      label="Retry"
+      variant="secondary"
+      isDisabled={busyAction !== undefined || reloading || loadingRuns || loadingOlderRuns}
+      onClick={() => void fetchScheduleRuns(
+        runsRetryMode === "older" && runsNextBefore
+          ? { startBefore: runsNextBefore, append: true }
+          : { append: false },
+      )}
+    />
+  ) : feedback?.source === "remediations"
+    && pageRetryDirection !== null
+    && (pageRetryDirection === "latest" || Boolean(ready?.page.nextBefore)) ? (
+      <Button
+        label="Retry"
+        variant="secondary"
+        isDisabled={busyAction !== undefined || busyPage !== undefined || reloading}
+        onClick={() => void changePage(pageRetryDirection)}
+      />
+    ) : undefined;
 
   if (state.kind === "unavailable") return null;
 
@@ -112,11 +138,12 @@ export function OverviewRemediationSection({
       )}
 
       {showFeedback && feedback && (
-        <Banner
-          status={feedback.status}
-          role="alert"
+        <PageFailure
+          kind={feedback.status === "error" ? "load" : "refresh"}
+          announcement="alert"
           title={feedback.title}
           description={feedback.description}
+          action={feedbackAction}
         />
       )}
 
@@ -133,10 +160,17 @@ export function OverviewRemediationSection({
           runsComplete={runsComplete}
           runsNextBefore={runsNextBefore}
           runsError={runsError}
+          announceRunsError={!showFeedback}
+          suppressRunsError={showFeedback}
           busyAction={busyAction}
           onSelectFailureKey={setSelectedFailureKey}
           onSelectOwner={setSelectedOwner}
           onRefreshRuns={() => void fetchScheduleRuns({ append: false })}
+          onRetryRuns={
+            runsRetryMode === "older" && runsNextBefore
+              ? () => void fetchScheduleRuns({ startBefore: runsNextBefore, append: true })
+              : () => void fetchScheduleRuns({ append: false })
+          }
           onLoadOlderRuns={() => {
             if (runsNextBefore) void fetchScheduleRuns({ startBefore: runsNextBefore, append: true });
           }}
@@ -226,7 +260,6 @@ export function OverviewRemediationSection({
                         <Button
                           label={verifyingThis ? "Hide proof picker" : "Verify with passing run"}
                           variant="secondary"
-                          size="sm"
                           isDisabled={busyAction !== undefined || reloading}
                           onClick={() => toggleVerifyTask(task.id)}
                         />
@@ -280,7 +313,6 @@ export function OverviewRemediationSection({
                 {ready.older && (
                   <Button
                     label="Latest remediations"
-                    size="sm"
                     isLoading={busyPage === "latest"}
                     isDisabled={busyPage !== undefined || reloading}
                     onClick={() => void changePage("latest")}
@@ -289,7 +321,6 @@ export function OverviewRemediationSection({
                 {ready.page.nextBefore && (
                   <Button
                     label="Older remediations"
-                    size="sm"
                     isLoading={busyPage === "older"}
                     isDisabled={busyPage !== undefined || reloading}
                     onClick={() => void changePage("older")}

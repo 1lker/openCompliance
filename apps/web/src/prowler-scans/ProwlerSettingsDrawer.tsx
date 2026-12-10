@@ -1,10 +1,8 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fieldStatus, useActionToast, useServerError, type FieldProblem } from "../ui/feedback";
+import { PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import {
@@ -263,35 +261,25 @@ export function ProwlerSettingsDrawer({
       {settingsLoading && !settings ? (
         <RegionSkeleton label="Loading import settings" rows={4} />
       ) : !settings ? (
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={3} accessibilityLevel={2}>Could not load import settings</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={3}
+          accessibilityLevel={2}
+          title="Could not load import settings"
           description={prowlerRegisterErrorMessage(settingsError, "Retry loading workspace Prowler import settings.")}
-          endContent={
-            <Button
-              type="button"
-              label="Retry"
-              variant="secondary"
-              onClick={onRetrySettings}
-            />
-          }
+          onRetry={onRetrySettings}
         />
       ) : (
         <>
           {Boolean(catalogError) && (
-            <Banner
-              status="warning"
-              title={<Heading level={3} accessibilityLevel={2}>Check catalog unavailable</Heading>}
+            <PageFailure
+              kind="refresh"
+              headingLevel={3}
+              accessibilityLevel={2}
+              announcement="status"
+              title="Check catalog unavailable"
               description="You can still edit your account, regions and existing scope entries, or retry loading catalog suggestions."
-              endContent={
-                <Button
-                  type="button"
-                  label="Retry"
-                  variant="secondary"
-                  onClick={onRetryCatalog}
-                />
-              }
+              onRetry={onRetryCatalog}
             />
           )}
 

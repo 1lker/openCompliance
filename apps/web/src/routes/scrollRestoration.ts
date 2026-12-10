@@ -1,4 +1,10 @@
 import { isRecord } from "../shared/decoders";
+import {
+  SCROLL_EPSILON_PX,
+  SCROLL_RESTORE_SETTLE_MS,
+  SCROLL_RESTORE_TIMEOUT_MS,
+  USER_SCROLL_KEYS,
+} from "../ui/scrollRestore";
 import type { WorkspaceView } from "../workspace-session/types";
 import { viewForPath } from "./paths";
 
@@ -52,23 +58,10 @@ const ZERO_SCROLL: SavedScrollPosition = {
 
 const MAX_SAVED_ENTRIES = 200;
 const SESSION_TRANSFER_KEY = "open-compliance.scroll-restoration.v1";
-const RESTORE_TIMEOUT_MS = 4000;
 const SCHEDULED_RESTORE_TTL_MS = 5000;
 const SCHEDULED_BASE_ORIGIN = "https://open-compliance.invalid";
 const ROUTE_RESOLVE_FALLBACK_MS = 150;
-const SHRUNK_SETTLE_MS = 250;
 const IDLE_EMPTY_SETTLE_MS = 1200;
-const SCROLL_EPSILON_PX = 1;
-
-const USER_SCROLL_KEYS = new Set([
-  "ArrowUp",
-  "ArrowDown",
-  "PageUp",
-  "PageDown",
-  "Home",
-  "End",
-  " ",
-]);
 
 /**
  * Query parameters that switch the full-page surface under the same pathname (list <-> record page
@@ -637,7 +630,7 @@ export function installWorkspaceScrollRestoration(router: ScrollRestorationRoute
           if (cancelled) return;
           applyScrollSnapshot(target);
           finish();
-        }, hasSomeScrollRoom ? SHRUNK_SETTLE_MS : IDLE_EMPTY_SETTLE_MS);
+        }, hasSomeScrollRoom ? SCROLL_RESTORE_SETTLE_MS : IDLE_EMPTY_SETTLE_MS);
       } else {
         clearSettleTimer();
       }
@@ -652,7 +645,7 @@ export function installWorkspaceScrollRestoration(router: ScrollRestorationRoute
       if (cancelled) return;
       applyScrollSnapshot(target);
       finish();
-    }, RESTORE_TIMEOUT_MS);
+    }, SCROLL_RESTORE_TIMEOUT_MS);
 
     const resolveFallbackTimer = setTimeout(() => {
       if (cancelled || routeResolved) return;

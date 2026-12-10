@@ -1,7 +1,5 @@
 import { Card } from "@astryxdesign/core/Card";
 import { Grid } from "@astryxdesign/core/Grid";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 
@@ -30,38 +28,6 @@ export function Tile({ children }: { children?: ReactNode }) {
   return (
     <Card padding={4}>
       <VStack gap={1}>{children}</VStack>
-    </Card>
-  );
-}
-
-/** Semantic `<dl>` KPI tile inside `TileGrid` preserving `<dt>` / `<dd>` roles for screen readers and tests. */
-export function MetricTile({
-  icon,
-  label,
-  value,
-  meta,
-}: {
-  icon?: ReactNode;
-  label: string;
-  value: ReactNode;
-  meta?: ReactNode;
-}) {
-  return (
-    <Card padding={4}>
-      <VStack as="dl" gap={1}>
-        <HStack as="dt" gap={1.5} vAlign="center">
-          {icon}
-          <Text type="label" color="secondary">{label}</Text>
-        </HStack>
-        <dd>
-          <Text type="large" hasTabularNumbers>{value}</Text>
-        </dd>
-        {meta !== undefined && (
-          <dd>
-            <Text type="supporting" color="secondary" hasTabularNumbers>{meta}</Text>
-          </dd>
-        )}
-      </VStack>
     </Card>
   );
 }

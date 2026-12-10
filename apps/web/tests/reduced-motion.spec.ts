@@ -212,18 +212,28 @@ async function mockOperatorRoutes(page: Page) {
 }
 
 test("stops Spinner animation completely when prefers-reduced-motion: reduce is active", async ({ page }) => {
-  let releaseAuth!: () => void;
-  const pendingAuth = new Promise<void>((resolve) => { releaseAuth = resolve; });
+  let releaseSwitch!: () => void;
+  const pendingSwitch = new Promise<void>((resolve) => { releaseSwitch = resolve; });
   await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
-  await page.route("**/api/authentication", async (route) => {
-    await pendingAuth;
-    await route.fulfill({ json: { oidc: false } }).catch(() => undefined);
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/example/roster", (route) => route.fulfill({
+    json: {
+      workspaceId: "northwind",
+      members: [{ memberId: "priya-shah", displayName: "Priya Shah", role: "operator" }],
+    },
+  }));
+  await page.route("**/api/example/session", async (route) => {
+    await pendingSwitch;
+    await route.fulfill({ status: 204 }).catch(() => undefined);
   });
 
   try {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/", { waitUntil: "domcontentloaded" });
-    const spinner = page.getByRole("progressbar", { name: "Loading sign-in options" });
+    const chooser = page.getByRole("region", { name: "Example workspace" });
+    await chooser.getByRole("button", { name: /Priya Shah/ }).click();
+
+    const spinner = page.getByRole("progressbar", { name: "Entering as Priya Shah" });
     await expect(spinner).toBeVisible();
 
     await expect.poll(async () =>
@@ -236,7 +246,7 @@ test("stops Spinner animation completely when prefers-reduced-motion: reduce is 
     await expect(spinner).toBeVisible();
     await expectNoMotion(page);
   } finally {
-    releaseAuth();
+    releaseSwitch();
   }
 });
 

@@ -1,7 +1,5 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -15,6 +13,7 @@ import {
   ItemLines,
   MachineText,
   Page,
+  PageFailure,
   Region,
   RegisterTable,
   TightStack,
@@ -219,12 +218,12 @@ export default function MigrationsView({
   if (list.status === "unavailable") {
     return (
       <Page type="settings" title="Import" description={MIGRATIONS_DESCRIPTION}>
-        <Banner
-          status="warning"
-          role="alert"
-          title={<Heading level={2}>Import unavailable</Heading>}
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          title="Import unavailable"
           description="Could not confirm program management access for this workspace."
-          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       </Page>
     );
@@ -241,12 +240,11 @@ export default function MigrationsView({
   if (!list.imports) {
     return (
       <Page type="settings" title="Import" description={MIGRATIONS_DESCRIPTION}>
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load imports"
           description="Try loading the workspace import history again."
-          endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
+          onRetry={list.retry}
         />
       </Page>
     );
@@ -256,11 +254,10 @@ export default function MigrationsView({
   const count = imports.length;
   const storageNotSetUp = list.settings !== undefined && !list.settings.documentStorageAvailable;
   const notice = list.status === "error" && !list.pagingError ? (
-    <Banner
-      status="warning"
-      role="status"
+    <PageFailure
+      kind="refresh"
       title="Could not refresh imports. Showing the last loaded list."
-      endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
+      onRetry={list.retry}
     />
   ) : undefined;
 
@@ -299,11 +296,10 @@ export default function MigrationsView({
         >
           <ImportHistoryTable imports={imports} onOpen={openReport} />
           {list.pagingError && (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind="load"
               title="Could not load older imports."
-              endContent={<Button label="Retry" variant="secondary" onClick={list.loadMore} />}
+              onRetry={list.loadMore}
             />
           )}
         </Region>

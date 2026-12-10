@@ -18,6 +18,7 @@ import {
   InlineFacts,
   ItemLines,
   MachineText,
+  PageFailure,
   TightStack,
 } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -78,11 +79,10 @@ export default function RiskSnapshotDrawer({
           endContent={<Button label="Close" variant="secondary" onClick={onClose} />}
         />
       ) : detailQuery.isError && !snapshot ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load risk assessment snapshot"
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
+          onRetry={() => void detailQuery.refetch()}
         />
       ) : snapshot ? (
         <>

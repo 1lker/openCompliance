@@ -33,7 +33,7 @@ async function lintFixture(
 // through. The fixture holds every spelling they must catch, one per line, linted as a screen under src.
 test("the feedback lint rules catch every spelling of a toast, an alert paragraph and a success banner", async () => {
   const { flagged, expected } = await lintFixture("feedback-screen.txt", {
-    ruleFilter: (ruleId) => ruleId !== "oc-layout/screen-owns-no-layout",
+    ruleFilter: (ruleId) => !ruleId?.startsWith("oc-layout/"),
   });
   expect(flagged).toEqual(expected);
 });
@@ -43,7 +43,7 @@ test("the feedback lint rules catch every spelling of a toast, an alert paragrap
 // computed prop and a spread cannot get past it.
 test("the drawer lint rule refuses every import of Astryx's Drawer outside src/ui/overlay", async () => {
   const { flagged, expected } = await lintFixture("drawer-screen.txt", {
-    ruleFilter: (ruleId) => ruleId !== "oc-layout/screen-owns-no-layout",
+    ruleFilter: (ruleId) => !ruleId?.startsWith("oc-layout/"),
   });
   expect(flagged).toEqual(expected);
 });
@@ -55,6 +55,47 @@ test("the layout lint rule catches every spelling of layout props, raw elements,
     ruleFilter: (ruleId) => ruleId === "oc-layout/screen-owns-no-layout",
   });
   expect(flagged).toEqual(expected);
+});
+
+// IAN-612: Heading level >= 4 is forbidden everywhere under src, and size="sm" action controls are forbidden outside src/ui.
+test("the hierarchy lint rules catch deep headings and small action controls across all spellings", async () => {
+  const { flagged, expected } = await lintFixture("hierarchy-screen.txt", {
+    ruleFilter: (ruleId) => ruleId === "oc-layout/no-deep-heading" || ruleId === "oc-layout/no-small-buttons",
+  });
+  expect(flagged).toEqual(expected);
+});
+
+test("no-deep-heading applies inside src/ui while no-small-buttons permits small buttons inside src/ui", async () => {
+  const eslint = new ESLint({ cwd: webRoot });
+  const headingSource = [
+    'import { Heading } from "@astryxdesign/core/Heading";',
+    "export const ok = <Heading level={3}>Allowed</Heading>;",
+    "export const deep = <Heading level={4}>Too deep</Heading>;",
+  ].join("\n");
+  const [uiHeading] = await eslint.lintText(headingSource, { filePath: "src/ui/Anything.tsx" });
+  expect(
+    uiHeading?.messages
+      .filter(({ ruleId, severity }) => severity === 2 && ruleId === "oc-layout/no-deep-heading")
+      .map(({ line }) => line),
+  ).toEqual([3]);
+
+  const buttonSource = [
+    'import { Button } from "@astryxdesign/core/Button";',
+    'import { MoreMenu } from "@astryxdesign/core/MoreMenu";',
+    'export const a = <Button label="Copy" size="sm" />;',
+    'export const b = <MoreMenu label="Actions" size="sm" items={[]} />;',
+  ].join("\n");
+  const [uiButton] = await eslint.lintText(buttonSource, { filePath: "src/ui/Anything.tsx" });
+  expect(
+    uiButton?.messages.filter(({ ruleId, severity }) => severity === 2 && ruleId === "oc-layout/no-small-buttons"),
+  ).toEqual([]);
+
+  const [screenButton] = await eslint.lintText(buttonSource, { filePath: "src/controls/Anything.tsx" });
+  expect(
+    screenButton?.messages
+      .filter(({ ruleId, severity }) => severity === 2 && ruleId === "oc-layout/no-small-buttons")
+      .map(({ line }) => line),
+  ).toEqual([3, 4]);
 });
 
 test("a form drawer of a screen's own fails on its import, whatever its purpose is spelled as", async () => {

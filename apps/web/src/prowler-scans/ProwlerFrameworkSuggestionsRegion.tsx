@@ -1,7 +1,5 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
@@ -21,6 +19,7 @@ import {
   InlineFacts,
   ItemLines,
   MachineText,
+  PageFailure,
   Region,
   RegisterTable,
   TightStack,
@@ -532,49 +531,48 @@ export function ProwlerFrameworkSuggestionsRegion({
       aria-busy={suggestions.state.kind === "loading" || suggestions.isFetching || undefined}
     >
       {suggestions.state.kind === "denied" && (
-        <Banner
-          status="warning"
-          role="alert"
-          title={<Heading level={3}>Framework suggestions unavailable</Heading>}
+        <PageFailure
+          kind="denied"
+          headingLevel={3}
+          title="Framework suggestions unavailable"
           description="Your role is not permitted to view framework suggestions for this Prowler scan."
         />
       )}
 
       {suggestions.state.kind === "unauthorized" && (
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={3}>Sign-in required</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={3}
+          title="Sign-in required"
           description="Your session expired. Sign in again to view framework suggestions for this scan."
-          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       )}
 
       {suggestions.state.kind === "not_found" && (
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={3}>Framework suggestions not found</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={3}
+          title="Framework suggestions not found"
           description="This scan import could not be found in the current workspace."
         />
       )}
 
       {suggestions.state.kind === "unavailable" && (
-        <Banner
-          status="warning"
-          role="alert"
-          title={<Heading level={3}>Framework suggestions unavailable</Heading>}
+        <PageFailure
+          kind="denied"
+          headingLevel={3}
+          title="Framework suggestions unavailable"
           description="The framework suggestions response could not be verified for this workspace."
-          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       )}
 
       {suggestions.state.kind === "error" && !suggestions.state.page && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load framework suggestions."
-          endContent={<Button label="Retry" variant="secondary" onClick={suggestions.retry} />}
+          onRetry={suggestions.retry}
         />
       )}
 
@@ -617,14 +615,14 @@ export function ProwlerFrameworkSuggestionsRegion({
           </FilterBar>
 
           {suggestions.state.kind === "error" && suggestions.state.page && (
-            <Banner
-              status="warning"
-              role="alert"
+            <PageFailure
+              kind="refresh"
+              announcement="alert"
               title={suggestions.pageNumber === 1
                 ? "Could not refresh framework suggestions."
                 : "Could not load the next page of framework suggestions."}
               description="Showing the last loaded page."
-              endContent={<Button label="Retry" variant="secondary" onClick={suggestions.retry} />}
+              onRetry={suggestions.retry}
             />
           )}
 

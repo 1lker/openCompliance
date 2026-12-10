@@ -75,10 +75,11 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
 
   await expect(heading("Home")).toBeVisible();
   await expect(signIn).toHaveCount(0);
-  const results = page.getByRole("region", { name: "Check results", exact: true });
-  await expect(results.getByRole("term").filter({ hasText: "Total checks" }).locator("+ dd")).toHaveText("3");
-  await expect(page.getByRole("region", { name: "Recent checks", exact: true })
-    .getByRole("link", { name: `${checkTitle} ${repository}`, exact: true })).toBeVisible();
+  const results = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results");
+  await expect(results.getByRole("term")).toHaveCount(0);
+  await expect(results.getByRole("link", { name: "Failed: 1 of 3 checks", exact: true })).toBeVisible();
+  await expect(results.getByRole("link", { name: "Insufficient evidence: 1 of 3 checks", exact: true })).toBeVisible();
+  await expect(results.getByRole("link", { name: "Passed: 1 of 3 checks", exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
   const navigation = async () => {

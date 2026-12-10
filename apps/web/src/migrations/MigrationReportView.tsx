@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useState } from "react";
@@ -11,7 +10,7 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, ItemLines, Page, Region, TightStack } from "../ui/layout";
+import { ContentStack, Facts, ItemLines, Page, PageFailure, Region, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -82,12 +81,12 @@ export default function MigrationReportView({
   if (vm.status === "unavailable") {
     return (
       <Page type="record" title="Migration report" breadcrumbs={breadcrumbs}>
-        <Banner
-          status="warning"
-          role="alert"
-          title={<Heading level={2}>Migration report unavailable</Heading>}
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          title="Migration report unavailable"
           description="Could not confirm program management access for this workspace."
-          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       </Page>
     );
@@ -104,12 +103,11 @@ export default function MigrationReportView({
   if (!vm.report) {
     return (
       <Page type="record" title="Migration report" breadcrumbs={breadcrumbs}>
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load the migration report"
           description="Try reading the report again."
-          endContent={<Button label="Retry" variant="secondary" onClick={vm.retry} />}
+          onRetry={vm.retry}
         />
       </Page>
     );
@@ -312,11 +310,10 @@ export default function MigrationReportView({
           <>
             <SourceLinksTable links={report.sourceLinks} sourcePlatform={summary.sourcePlatform} />
             {vm.pagingError === "links" && (
-              <Banner
-                status="error"
-                role="alert"
+              <PageFailure
+                kind="load"
                 title="Could not load more migrated records."
-                endContent={<Button label="Retry" variant="secondary" onClick={() => void vm.loadMoreLinks()} />}
+                onRetry={() => void vm.loadMoreLinks()}
               />
             )}
           </>
@@ -347,11 +344,10 @@ export default function MigrationReportView({
           <>
             <FindingsTable items={report.unresolvedItems} ariaLabel="Unresolved items" showCategory />
             {vm.pagingError === "unresolved" && (
-              <Banner
-                status="error"
-                role="alert"
+              <PageFailure
+                kind="load"
                 title="Could not load more unresolved items."
-                endContent={<Button label="Retry" variant="secondary" onClick={() => void vm.loadMoreUnresolved()} />}
+                onRetry={() => void vm.loadMoreUnresolved()}
               />
             )}
           </>

@@ -1,5 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -16,7 +14,7 @@ import {
   type TestSetting,
 } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
-import { Actions, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, InlineRow, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -320,12 +318,11 @@ export function GitlabEmergencySettingsRegion({
       ) : loading && rows.length === 0 ? (
         <RegionSkeleton label="Loading emergency-change settings" rows={3} />
       ) : error && rows.length === 0 ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Emergency-change settings could not be loaded"
           description="Try again, or review each setting on its test page."
-          endContent={<Button label="Retry" onClick={onRetry} />}
+          onRetry={onRetry}
         />
       ) : (
         <RegisterTable

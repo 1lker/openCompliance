@@ -19,7 +19,7 @@ import { DateField } from "../ui/DateField";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, Page, Region, SettingsGroup } from "../ui/layout";
+import { ContentStack, Facts, Page, PageFailure, Region, SettingsGroup } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import {
   fileInputDescription,
@@ -264,12 +264,10 @@ export default function MigrationRehearsal({
         }}
       />
     ) : serverError ? (
-      <Banner
-        status="error"
-        role="alert"
-        collapsible={false}
+      <PageFailure
+        kind="load"
         title={serverError}
-        endContent={file ? (
+        action={file ? (
           <Button
             label="Retry"
             variant="secondary"
@@ -484,12 +482,10 @@ export default function MigrationRehearsal({
       }}
     />
   ) : serverError ? (
-    <Banner
-      status="error"
-      role="alert"
-      collapsible={false}
+    <PageFailure
+      kind="load"
       title={serverError}
-      endContent={(
+      action={(
         <Button
           label="Retry"
           variant="secondary"

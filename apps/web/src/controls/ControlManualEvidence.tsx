@@ -8,7 +8,7 @@ import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { Identifier } from "../ui/Identifier";
-import { Actions, DividerRows, InlineFacts, InlineRow, Region, TightStack } from "../ui/layout";
+import { Actions, DividerRows, InlineFacts, InlineRow, PageFailure, Region, TightStack } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { EvidenceAcceptanceText, EvidenceDates, EvidenceFile } from "./ManualEvidenceDetails";
@@ -86,11 +86,10 @@ export default function ControlManualEvidence({
         <RegionSkeleton label="Loading manual evidence" rows={2} />
       )}
       {vm.listError && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load manual evidence."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void vm.load()} />}
+          onRetry={() => void vm.load()}
         />
       )}
       {vm.page?.evidence.length ? (

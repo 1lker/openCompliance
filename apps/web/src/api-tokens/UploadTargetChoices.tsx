@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -11,6 +10,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { withRequestTimeout } from "../shared/timeouts";
+import { PageFailure } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { apiTokenUploadTargetKeys, type UploadTargetKind } from "./queries";
 import type { UploadTargetPage } from "./transport";
@@ -110,8 +110,14 @@ export function UploadTargetChoices<T>({ label, description, subject, emptyTitle
 }) {
   const { query, outOfScope } = targets;
   if (outOfScope) {
-    return <Banner status="warning" role="status" title={`The ${subject} cannot be read.`}
-      description="Reload the page to read them again." />;
+    return (
+      <PageFailure
+        kind="denied"
+        announcement="status"
+        title={`The ${subject} cannot be read.`}
+        description="Reload the page to read them again."
+      />
+    );
   }
   if (query.isPending) {
     return <RegionSkeleton label={`Loading ${subject}`} rows={3} />;
@@ -121,10 +127,10 @@ export function UploadTargetChoices<T>({ label, description, subject, emptyTitle
       isLoading={query.isFetching && !query.isFetchingNextPage} onClick={() => void query.refetch()} />
   );
   if (!query.data) {
-    return <Banner status="error" role="alert" title={`Could not load the ${subject}.`} endContent={retryButton} />;
+    return <PageFailure kind="load" title={`Could not load the ${subject}.`} action={retryButton} />;
   }
   const refreshError = query.isError && !query.isFetchNextPageError ? (
-    <Banner status="error" role="alert" title={`Could not load the ${subject}.`} endContent={retryButton} />
+    <PageFailure kind="load" title={`Could not load the ${subject}.`} action={retryButton} />
   ) : null;
   if (!choices.length) {
     return (
@@ -157,9 +163,14 @@ export function UploadTargetChoices<T>({ label, description, subject, emptyTitle
         ))}
       </CheckboxList>
       {query.isFetchNextPageError && (
-        <Banner status="error" role="alert" title={`Could not load more ${subject}.`}
-          endContent={<Button label="Retry" aria-label={`Retry loading more ${subject}`} variant="secondary"
-            isLoading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()} />} />
+        <PageFailure
+          kind="load"
+          title={`Could not load more ${subject}.`}
+          action={(
+            <Button label="Retry" aria-label={`Retry loading more ${subject}`} variant="secondary"
+              isLoading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()} />
+          )}
+        />
       )}
       {query.hasNextPage && !query.isFetchNextPageError && (
         <Button label={loadMoreLabel} variant="ghost" isLoading={query.isFetchingNextPage}

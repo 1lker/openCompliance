@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -17,6 +16,7 @@ import {
   InlineRow,
   ItemLines,
   MachineText,
+  PageFailure,
   Region,
   RegisterTable,
 } from "../ui/layout";
@@ -506,9 +506,9 @@ export function ProwlerFindingsRegion({
         </FilterBar>
 
         {findingsQuery.refreshError && (
-          <Banner
-            status="warning"
-            role="alert"
+          <PageFailure
+            kind="refresh"
+            announcement="alert"
             title="Could not refresh findings"
             description={
               findingsQuery.refreshError.kind === "error"
@@ -517,9 +517,7 @@ export function ProwlerFindingsRegion({
                 ? findingsQuery.refreshError.message
                 : "Refresh failed. The previous page remains visible."
             }
-            endContent={
-              <Button label="Retry" variant="secondary" onClick={findingsQuery.retry} />
-            }
+            onRetry={findingsQuery.retry}
           />
         )}
 
@@ -530,46 +528,40 @@ export function ProwlerFindingsRegion({
         {(findingsQuery.state.kind === "error"
           || findingsQuery.state.kind === "conflict"
           || findingsQuery.state.kind === "not_found") && (
-          <Banner
-            status={findingsQuery.state.kind === "conflict" ? "warning" : "error"}
-            role="alert"
+          <PageFailure
+            kind={findingsQuery.state.kind === "conflict" ? "refresh" : "load"}
+            announcement="alert"
             title={
               findingsQuery.state.kind === "not_found"
                 ? "Findings not found"
                 : "Could not load findings"
             }
             description={findingsQuery.state.message}
-            endContent={(
-              <InlineRow>
-                {filtered && findingsQuery.state.kind === "not_found" && (
-                  <Button
-                    label="Clear filters"
-                    variant="ghost"
-                    onClick={() => onFiltersChange(EMPTY_FINDINGS_FILTERS)}
-                  />
-                )}
-                <Button label="Retry" variant="secondary" onClick={findingsQuery.retry} />
-              </InlineRow>
-            )}
+            onRetry={findingsQuery.retry}
+            action={filtered && findingsQuery.state.kind === "not_found" ? (
+              <Button
+                label="Clear filters"
+                variant="ghost"
+                onClick={() => onFiltersChange(EMPTY_FINDINGS_FILTERS)}
+              />
+            ) : undefined}
           />
         )}
 
         {findingsQuery.state.kind === "denied" && (
-          <Banner
-            status="warning"
-            role="alert"
+          <PageFailure
+            kind="denied"
             title="Findings unavailable"
             description="Your role is not permitted to view findings for this Prowler scan."
           />
         )}
 
         {findingsQuery.state.kind === "unauthorized" && (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Sign-in required"
             description="Your session could not be verified to view findings for this scan."
-            endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+            action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
           />
         )}
 

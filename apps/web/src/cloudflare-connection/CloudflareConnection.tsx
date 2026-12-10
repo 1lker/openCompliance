@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -24,6 +23,7 @@ import {
   InlineRow,
   MachineText,
   Page,
+  PageFailure,
   PageHeaderMenu,
   Region,
   RegisterTable,
@@ -157,11 +157,13 @@ function PageNotice({ connection, refreshFailure }: {
 
   if (refreshFailure) {
     return (
-      <Banner status="warning" role="status" title="Cloudflare data could not be refreshed"
-        description={refreshFailure.loadedAt
-          ? <>Showing results loaded at <DateText value={refreshFailure.loadedAt} withTime />.</>
-          : "Try again."}
-        endContent={<Button label="Retry" onClick={refreshFailure.retry} />} />
+      <PageFailure
+        kind="refresh"
+        title="Cloudflare data could not be refreshed"
+        loadedAt={refreshFailure.loadedAt ?? undefined}
+        description={refreshFailure.loadedAt ? undefined : "Try again."}
+        onRetry={refreshFailure.retry}
+      />
     );
   }
   if (connection.disconnected) {
@@ -391,9 +393,13 @@ export default function CloudflareConnection({ access }: {
   if (load.kind === "error") {
     return (
       <Page type="connection" mark={CLOUDFLARE_MARK} actions={null}>
-        <Banner status="error" role="alert" title={<Heading level={2}>Could not load the Cloudflare connection</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load the Cloudflare connection"
           description="The connection and the latest result could not be read. Try again."
-          endContent={<Button label="Retry" onClick={() => refresh()} />} />
+          onRetry={() => refresh()}
+        />
       </Page>
     );
   }

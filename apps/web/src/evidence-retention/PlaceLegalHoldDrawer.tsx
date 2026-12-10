@@ -1,8 +1,6 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -19,8 +17,10 @@ import { codePointLength } from "../shared/decoders";
 import { RETENTION_RECORD_ID_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
+import { PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { meets, viewRequirements } from "../workspace-session/capabilities";
 import { focusFirstInvalid } from "./formFocus";
 import { usePlaceLegalHoldMutation } from "./queries";
@@ -184,7 +184,7 @@ export function PeopleRecordField({
       {mode === "member" && canPickMember ? (
         canReadMembers ? (
           membersQuery.isPending ? (
-            <Spinner label="Loading workspace members" />
+            <RegionSkeleton label="Loading workspace members" rows={2} />
           ) : membersQuery.isError ? (
             canReadAssignmentMembers ? (
               <PersonPicker
@@ -199,12 +199,11 @@ export function PeopleRecordField({
                 isDisabled={isDisabled}
               />
             ) : (
-              <Banner
-                status="error"
-                role="alert"
+              <PageFailure
+                kind="load"
                 title="Workspace members could not be loaded"
                 description="Try loading members again, or switch to Directory, HR, or code-host identity ID to enter member:<memberId> manually."
-                endContent={(
+                action={(
                   <Button
                     label="Retry"
                     variant="secondary"

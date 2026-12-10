@@ -21,6 +21,7 @@ import {
   InlineFacts,
   InlineRow,
   ItemLines,
+  PageFailure,
   RegisterTable,
   TightStack,
 } from "../ui/layout";
@@ -111,12 +112,11 @@ function AuditPeek({
       {detailQuery.isLoading && !detail ? (
         <PeekSkeleton label="Loading internal audit" />
       ) : detailQuery.isError && !detail ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load internal audit"
           description="It may not exist or may not be shared with you."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
+          onRetry={() => void detailQuery.refetch()}
         />
       ) : detail && audit ? (
         <>
@@ -397,20 +397,19 @@ export default function InternalAuditsSection({
       </FilterBar>
 
       {list.status === "unavailable" ? (
-        <Banner
-          status="warning"
-          role="alert"
+        <PageFailure
+          kind="denied"
           title="Internal audits are not available in this workspace"
         />
       ) : (
         <>
           {list.status === "error" && (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind={list.loaded ? "refresh" : "load"}
+              announcement="alert"
               title="Internal audits could not be loaded"
               description={list.loaded ? "Showing the last loaded list." : undefined}
-              endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
+              onRetry={list.retry}
             />
           )}
 

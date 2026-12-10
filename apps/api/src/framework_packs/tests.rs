@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use axum::http::StatusCode;
+use axum::{extract::DefaultBodyLimit, http::StatusCode};
 use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -1569,4 +1569,92 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
         .map(|pack| pack["origin"].as_str().unwrap())
         .collect();
     assert_eq!(assigned, ["shipped"], "{list}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn framework_pack_imports_validate_long_chain_and_enforce_body_limit() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+
+    // 8,000 chained CSV requirements (~185 KiB, well under BODY_LIMIT_2M) validate and import cleanly.
+    let mut csv = String::from("identifier,title,parent\nR0,Requirement 0,\n");
+    for i in 1..8_000 {
+        csv.push_str(&format!("R{i},Requirement {i},R{}\n", i - 1));
+    }
+    let body = |request_id: &str| {
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": request_id,
+            "format": "csv",
+            "framework": "chained-pack",
+            "name": "Chained Pack",
+            "edition": "1",
+            "sourceNote": "Internal",
+            "licenceNote": "Internal use",
+            "content": csv,
+        })
+    };
+
+    let (status, preview) = call(
+        &app,
+        &format!("{PACKS}/imports/preview"),
+        Some(&operator),
+        Some(body("preview-chain-8k")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["problems"], json!([]));
+    assert_eq!(preview["requirements"].as_array().unwrap().len(), 8_000);
+
+    let (status, imported) = call(
+        &app,
+        &format!("{PACKS}/imports"),
+        Some(&operator),
+        Some(body("import-chain-8k")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    assert_eq!(imported["pack"]["framework"], "chained-pack");
+    assert_eq!(imported["pack"]["requirementCount"], 1);
+
+    // Payloads above BODY_LIMIT_2M are refused on both preview and import routes even when an
+    // outer router raises the default body limit above 2 MiB, proving the explicit per-route
+    // DefaultBodyLimit::max(limits::BODY_LIMIT_2M) layers enforce the cap rather than Axum's
+    // implicit default.
+    let wider_app = app.layer(DefaultBodyLimit::max(crate::limits::BODY_LIMIT_3M));
+    let oversized = json!({
+        "workspaceId": workspace,
+        "memberId": "operator",
+        "requestId": "oversized-pack",
+        "format": "json",
+        "content": "x".repeat(crate::limits::BODY_LIMIT_2M + 1024),
+    });
+    assert!(oversized.to_string().len() > crate::limits::BODY_LIMIT_2M);
+    assert!(oversized.to_string().len() < crate::limits::BODY_LIMIT_3M);
+    for path in [
+        format!("{PACKS}/imports/preview"),
+        format!("{PACKS}/imports"),
+    ] {
+        assert_eq!(
+            call(&wider_app, &path, Some(&operator), Some(oversized.clone())).await,
+            (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"})),
+            "{path}"
+        );
+    }
 }
