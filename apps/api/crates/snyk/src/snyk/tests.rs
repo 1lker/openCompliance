@@ -21,8 +21,8 @@ use super::{
         MONITORED_RULE, Outcome, PARAMETER_INPUTS, PARAMETERS, RULES, Receipt, RepositoryStanding,
         RuleSettings, SCAN_WINDOW_DAYS, SLA_PARAMETERS, SLA_RULE, ScopeSource, assess_monitored,
         assess_sla, issues_permission_granted, monitored_result, org_permission_granted,
-        projects_permission_granted, scan_complete_for_feed, sla_result,
-        valid_in_scope_repository, vulnerability_feed_findings,
+        projects_permission_granted, scan_complete_for_feed, sla_result, valid_in_scope_repository,
+        vulnerability_feed_findings,
     },
     test_support::{
         API_TOKEN, FakeSnyk, IGNORE_TRAIL_ID, ISSUE_CRIT_IGNORED_ID, ISSUE_CRIT_OVERDUE_ID,
@@ -129,11 +129,15 @@ async fn fixture_scanned_and_clean_passes_both_rules_and_replays() {
     let config = Config::with_origin_for_test("northwind", Region::Us01, None, fake.origin, path);
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
 
-    let collected = collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let collected =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
     assert_eq!(collected.failure, None);
     assert_eq!(collected.health.state, HealthState::Verified);
     assert_eq!(collected.receipt.monitored.outcome, Outcome::Passed);
-    assert_eq!(collected.receipt.monitored.coverage, CoverageState::Complete);
+    assert_eq!(
+        collected.receipt.monitored.coverage,
+        CoverageState::Complete
+    );
     assert_eq!(collected.receipt.monitored.in_scope_repositories, 2);
     assert_eq!(collected.receipt.monitored.monitored_recent, 2);
     assert_eq!(collected.receipt.sla.outcome, Outcome::Passed);
@@ -144,7 +148,10 @@ async fn fixture_scanned_and_clean_passes_both_rules_and_replays() {
         collected.receipt.replay(),
         Some((Outcome::Passed, Outcome::Passed))
     );
-    assert!(scan_complete_for_feed(&collected.receipt.inputs, collected.failure));
+    assert!(scan_complete_for_feed(
+        &collected.receipt.inputs,
+        collected.failure
+    ));
 
     let mon_check = monitored_result(
         "northwind",
@@ -172,7 +179,8 @@ async fn fixture_scanned_with_ignored_critical_passes_and_records_triage_trail()
     let config = Config::with_origin_for_test("northwind", Region::Us01, None, fake.origin, path);
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
 
-    let collected = collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let collected =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
     assert_eq!(collected.health.state, HealthState::Verified);
     assert_eq!(collected.receipt.monitored.outcome, Outcome::Passed);
     assert_eq!(collected.receipt.sla.outcome, Outcome::Passed);
@@ -180,7 +188,10 @@ async fn fixture_scanned_with_ignored_critical_passes_and_records_triage_trail()
     assert_eq!(collected.receipt.sla.ignored_count, 1);
     assert_eq!(collected.receipt.sla.ignored_critical, 1);
     assert_eq!(collected.receipt.sla.ignored_issues.len(), 1);
-    assert_eq!(collected.receipt.sla.ignored_issues[0].id, ISSUE_CRIT_IGNORED_ID);
+    assert_eq!(
+        collected.receipt.sla.ignored_issues[0].id,
+        ISSUE_CRIT_IGNORED_ID
+    );
     assert_eq!(
         collected.receipt.sla.ignored_issues[0].ignore_id.as_deref(),
         Some(IGNORE_TRAIL_ID)
@@ -218,10 +229,14 @@ async fn fixture_never_scanned_fails_monitored_and_leaves_sla_insufficient() {
     let config = Config::with_origin_for_test("northwind", Region::Us01, None, fake.origin, path);
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
 
-    let collected = collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let collected =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
     assert_eq!(collected.health.state, HealthState::Verified);
     assert_eq!(collected.receipt.monitored.outcome, Outcome::Failed);
-    assert_eq!(collected.receipt.monitored.coverage, CoverageState::Complete);
+    assert_eq!(
+        collected.receipt.monitored.coverage,
+        CoverageState::Complete
+    );
     assert_eq!(collected.receipt.monitored.monitored_recent, 1);
     assert_eq!(collected.receipt.monitored.never_scanned, 2);
     // An empty finding list NEVER passes SLA when any in-scope repository is never scanned!
@@ -261,7 +276,8 @@ async fn fixture_stale_scan_is_insufficient_evidence_on_both_rules() {
     let config = Config::with_origin_for_test("northwind", Region::Us01, None, fake.origin, path);
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
 
-    let collected = collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let collected =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
     assert_eq!(collected.health.state, HealthState::Verified);
     assert_eq!(
         collected.receipt.monitored.outcome,
@@ -301,7 +317,8 @@ async fn fixture_stale_scan_is_insufficient_evidence_on_both_rules() {
 }
 
 #[tokio::test]
-async fn fixture_critical_and_high_past_deadline_fails_sla_and_filters_inactive_env_resolved_info() {
+async fn fixture_critical_and_high_past_deadline_fails_sla_and_filters_inactive_env_resolved_info()
+{
     let fake = FakeSnyk::start().await;
     fake.critical_and_high_past_deadline();
     let (_dir, path) = token_file();
@@ -314,9 +331,13 @@ async fn fixture_critical_and_high_past_deadline_fails_sla_and_filters_inactive_
         Some(vec!["https://github.com/Northwind/Payments-API.git"]),
     );
 
-    let collected = collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let collected =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
     assert_eq!(collected.health.state, HealthState::Verified);
-    assert_eq!(collected.receipt.monitored.scope_source, ScopeSource::Parameter);
+    assert_eq!(
+        collected.receipt.monitored.scope_source,
+        ScopeSource::Parameter
+    );
     assert_eq!(collected.receipt.monitored.outcome, Outcome::Passed);
     assert_eq!(collected.receipt.sla.outcome, Outcome::Failed);
     assert_eq!(collected.receipt.sla.open_critical, 2);
@@ -328,8 +349,14 @@ async fn fixture_critical_and_high_past_deadline_fails_sla_and_filters_inactive_
     assert_eq!(collected.receipt.sla.orphan_issue_count, 0);
     // Overdue findings appear first in deterministic ordering.
     assert!(collected.receipt.sla.open_findings[0].overdue);
-    assert_eq!(collected.receipt.sla.open_findings[0].id, ISSUE_CRIT_OVERDUE_ID);
-    assert_eq!(collected.receipt.sla.open_findings[1].id, ISSUE_HIGH_OVERDUE_ID);
+    assert_eq!(
+        collected.receipt.sla.open_findings[0].id,
+        ISSUE_CRIT_OVERDUE_ID
+    );
+    assert_eq!(
+        collected.receipt.sla.open_findings[1].id,
+        ISSUE_HIGH_OVERDUE_ID
+    );
     assert!(!collected.receipt.sla.open_findings[2].overdue);
     assert_eq!(
         collected.receipt.replay(),
@@ -372,17 +399,27 @@ async fn fixtures_unreadable_listings_401_403_429_500_and_empty_orgs_classify_ac
 
     // 401 wrong region / refused token
     fake.unreadable_revoked_401();
-    let revoked = collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let revoked =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
     assert_eq!(revoked.failure, Some(Failure::TokenRefused));
     assert_eq!(revoked.health.state, HealthState::Revoked);
-    assert_eq!(revoked.receipt.monitored.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        revoked.receipt.monitored.outcome,
+        Outcome::InsufficientEvidence
+    );
     assert_eq!(revoked.receipt.sla.outcome, Outcome::InsufficientEvidence);
     assert_eq!(
         revoked.receipt.monitored.coverage_reasons,
         vec![CoverageReason::SourceUnavailable]
     );
-    assert_eq!(org_permission_granted(&revoked.receipt.inputs, revoked.failure), None);
-    assert!(!scan_complete_for_feed(&revoked.receipt.inputs, revoked.failure));
+    assert_eq!(
+        org_permission_granted(&revoked.receipt.inputs, revoked.failure),
+        None
+    );
+    assert!(!scan_complete_for_feed(
+        &revoked.receipt.inputs,
+        revoked.failure
+    ));
 
     // 403 missing org.project.snapshot.read on /issues while targets & projects succeed
     fake.unreadable_missing_permission_403_issues();
@@ -395,7 +432,10 @@ async fn fixtures_unreadable_listings_401_403_429_500_and_empty_orgs_classify_ac
         Some(CoverageReason::MissingPermission)
     );
     assert_eq!(missing_perm.receipt.monitored.outcome, Outcome::Passed);
-    assert_eq!(missing_perm.receipt.sla.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        missing_perm.receipt.sla.outcome,
+        Outcome::InsufficientEvidence
+    );
     assert_eq!(
         missing_perm.receipt.sla.coverage_reasons,
         vec![CoverageReason::MissingPermission]
@@ -427,10 +467,14 @@ async fn fixtures_unreadable_listings_401_403_429_500_and_empty_orgs_classify_ac
 
     // 429 rate-limited
     fake.unreadable_rate_limited_429();
-    let limited = collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let limited =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
     assert_eq!(limited.health.state, HealthState::Degraded);
     assert_eq!(limited.health.reason, Some(CoverageReason::RateLimit));
-    assert_eq!(limited.receipt.monitored.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        limited.receipt.monitored.outcome,
+        Outcome::InsufficientEvidence
+    );
     assert_eq!(limited.receipt.sla.outcome, Outcome::InsufficientEvidence);
     assert_eq!(
         limited.receipt.sla.coverage_reasons,
@@ -451,16 +495,26 @@ async fn fixtures_unreadable_listings_401_403_429_500_and_empty_orgs_classify_ac
         server_err.receipt.monitored.outcome,
         Outcome::InsufficientEvidence
     );
-    assert_eq!(server_err.receipt.sla.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        server_err.receipt.sla.outcome,
+        Outcome::InsufficientEvidence
+    );
 
     // Empty organizations list: never pass on empty!
     fake.empty_orgs();
-    let empty = collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let empty =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
     assert_eq!(empty.failure, None);
     assert_eq!(empty.health.state, HealthState::Verified);
-    assert_eq!(empty.receipt.monitored.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        empty.receipt.monitored.outcome,
+        Outcome::InsufficientEvidence
+    );
     assert_eq!(empty.receipt.sla.outcome, Outcome::InsufficientEvidence);
-    assert!(!scan_complete_for_feed(&empty.receipt.inputs, empty.failure));
+    assert!(!scan_complete_for_feed(
+        &empty.receipt.inputs,
+        empty.failure
+    ));
 }
 
 #[tokio::test]
@@ -471,7 +525,8 @@ async fn fixture_multi_org_partial_failure_still_fails_known_overdue_critical() 
     let config = Config::with_origin_for_test("northwind", Region::Us01, None, fake.origin, path);
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
 
-    let collected = collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let collected =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
     assert_eq!(collected.health.state, HealthState::Degraded);
     assert_eq!(
         collected.health.reason,
@@ -542,9 +597,13 @@ async fn operator_settings_unset_state_none_vs_unset_and_validation_work_accurat
 
     // 2. scan_window_days set, critical_days/high_days unset on clean 0-critical/0-high scan -> Passes!
     let clean_no_deadlines = configured_settings(Some(7), None, None, None);
-    let clean =
-        collect_with_settings(&config, Vec::new(), &clean_no_deadlines, default_test_deadline())
-            .await;
+    let clean = collect_with_settings(
+        &config,
+        Vec::new(),
+        &clean_no_deadlines,
+        default_test_deadline(),
+    )
+    .await;
     assert_eq!(clean.receipt.monitored.outcome, Outcome::Passed);
     assert_eq!(clean.receipt.sla.outcome, Outcome::Passed);
 
@@ -568,9 +627,17 @@ async fn operator_settings_unset_state_none_vs_unset_and_validation_work_accurat
             .state,
         State::None
     );
-    let deferred =
-        collect_with_settings(&config, Vec::new(), &confirmed_empty, default_test_deadline()).await;
-    assert_eq!(deferred.receipt.monitored.scope_source, ScopeSource::SnykTargets);
+    let deferred = collect_with_settings(
+        &config,
+        Vec::new(),
+        &confirmed_empty,
+        default_test_deadline(),
+    )
+    .await;
+    assert_eq!(
+        deferred.receipt.monitored.scope_source,
+        ScopeSource::SnykTargets
+    );
     assert_eq!(deferred.receipt.monitored.in_scope_repositories, 2);
     assert_eq!(deferred.receipt.monitored.outcome, Outcome::Passed);
 
@@ -582,9 +649,17 @@ async fn operator_settings_unset_state_none_vs_unset_and_validation_work_accurat
         Some(60),
         Some(vec!["northwind/payments-api"]),
     );
-    let blocked_crit =
-        collect_with_settings(&config, Vec::new(), &unset_critical, default_test_deadline()).await;
-    assert_eq!(blocked_crit.receipt.sla.outcome, Outcome::InsufficientEvidence);
+    let blocked_crit = collect_with_settings(
+        &config,
+        Vec::new(),
+        &unset_critical,
+        default_test_deadline(),
+    )
+    .await;
+    assert_eq!(
+        blocked_crit.receipt.sla.outcome,
+        Outcome::InsufficientEvidence
+    );
     assert_eq!(
         blocked_crit.receipt.sla.coverage_reasons,
         vec![CoverageReason::SettingNotSet]
@@ -620,7 +695,10 @@ async fn operator_settings_unset_state_none_vs_unset_and_validation_work_accurat
     assert!(!valid_in_scope_repository(""));
     assert!(!valid_in_scope_repository("single-word"));
     assert!(!valid_in_scope_repository("northwind/bad\nrepo"));
-    assert!(!valid_in_scope_repository(&format!("northwind/{}", "a".repeat(260))));
+    assert!(!valid_in_scope_repository(&format!(
+        "northwind/{}",
+        "a".repeat(260)
+    )));
 }
 
 #[test]
@@ -711,7 +789,10 @@ fn edge_cases_future_clock_skew_orphan_project_and_scm_expected_repo_missing() {
     assert_eq!(orphan_sla.outcome, Outcome::InsufficientEvidence);
     assert_eq!(orphan_sla.orphan_issue_count, 1);
     assert_eq!(orphan_sla.coverage, CoverageState::Partial);
-    assert_eq!(orphan_sla.coverage_reasons, vec![CoverageReason::PaginationGap]);
+    assert_eq!(
+        orphan_sla.coverage_reasons,
+        vec![CoverageReason::PaginationGap]
+    );
     assert!(orphan_inputs.all_listings_complete());
     assert!(
         !scan_complete_for_feed(&orphan_inputs, None),
@@ -750,7 +831,8 @@ async fn replay_rejects_tampering_and_large_fleets_stay_under_64kib_with_failing
     let (_dir, path) = token_file();
     let config = Config::with_origin_for_test("northwind", Region::Us01, None, fake.origin, path);
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
-    let collected = collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let collected =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
 
     // Tampered receipt rule version returns None.
     let mut bad_receipt = collected.receipt.clone();
@@ -910,7 +992,8 @@ async fn zero_secret_leakage_and_catalog_hygiene() {
     let path_str = path.display().to_string();
     let config = Config::with_origin_for_test("northwind", Region::Us01, None, fake.origin, path);
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
-    let collected = collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let collected =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
 
     let receipt_json = serde_json::to_string(&collected.receipt).unwrap();
     let mon_json = serde_json::to_string(
@@ -941,7 +1024,10 @@ async fn zero_secret_leakage_and_catalog_hygiene() {
         .unwrap(),
     )
     .unwrap();
-    let feed_debug = format!("{:?}", vulnerability_feed_findings(&collected.receipt.inputs));
+    let feed_debug = format!(
+        "{:?}",
+        vulnerability_feed_findings(&collected.receipt.inputs)
+    );
     let config_debug = format!("{config:?}");
 
     for payload in [
@@ -1019,7 +1105,12 @@ async fn empty_orgs_with_scm_or_override_repos_stays_insufficient_evidence_and_r
         (
             "override_with_window",
             Vec::new(),
-            configured_settings(Some(7), Some(14), Some(30), Some(vec!["northwind/payments-api"])),
+            configured_settings(
+                Some(7),
+                Some(14),
+                Some(30),
+                Some(vec!["northwind/payments-api"]),
+            ),
         ),
     ] {
         let collected =
@@ -1070,8 +1161,16 @@ async fn empty_orgs_with_scm_or_override_repos_stays_insufficient_evidence_and_r
             &collected.sla_settings,
             collected.started_at,
         );
-        verify_portable_round_trip("northwind", &mon_check, ContractOutcome::InsufficientEvidence);
-        verify_portable_round_trip("northwind", &sla_check, ContractOutcome::InsufficientEvidence);
+        verify_portable_round_trip(
+            "northwind",
+            &mon_check,
+            ContractOutcome::InsufficientEvidence,
+        );
+        verify_portable_round_trip(
+            "northwind",
+            &sla_check,
+            ContractOutcome::InsufficientEvidence,
+        );
     }
 }
 
@@ -1139,7 +1238,10 @@ fn multi_org_empty_target_stays_not_decided_when_another_org_targets_or_orgs_fai
         receipt_targets_err.monitored.repositories[0].standing,
         RepositoryStanding::NotDecided
     );
-    assert_eq!(receipt_targets_err.sla.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        receipt_targets_err.sla.outcome,
+        Outcome::InsufficientEvidence
+    );
     assert_eq!(
         receipt_targets_err.replay(),
         Some((Outcome::InsufficientEvidence, Outcome::InsufficientEvidence))
@@ -1158,8 +1260,16 @@ fn multi_org_empty_target_stays_not_decided_when_another_org_targets_or_orgs_fai
         &settings.sla,
         now,
     );
-    verify_portable_round_trip("northwind", &mon_check, ContractOutcome::InsufficientEvidence);
-    verify_portable_round_trip("northwind", &sla_check, ContractOutcome::InsufficientEvidence);
+    verify_portable_round_trip(
+        "northwind",
+        &mon_check,
+        ContractOutcome::InsufficientEvidence,
+    );
+    verify_portable_round_trip(
+        "northwind",
+        &sla_check,
+        ContractOutcome::InsufficientEvidence,
+    );
 
     // Case 2: Page 2 of `/orgs` failed (`orgs_error = PaginationGap`), so another org may hold an
     // active project for the same repository.
@@ -1311,7 +1421,10 @@ fn exact_deadline_and_scan_window_boundaries() {
     };
 
     // Exact scan_window_days (7d) and exact critical_days (14d) MUST PASS.
-    let exact = Receipt::new(make_inputs(ChronoDuration::days(7), ChronoDuration::days(14)));
+    let exact = Receipt::new(make_inputs(
+        ChronoDuration::days(7),
+        ChronoDuration::days(14),
+    ));
     assert_eq!(exact.monitored.outcome, Outcome::Passed);
     assert_eq!(exact.monitored.monitored_recent, 1);
     assert_eq!(exact.monitored.stale_scan, 0);
@@ -1319,7 +1432,13 @@ fn exact_deadline_and_scan_window_boundaries() {
     assert_eq!(exact.sla.overdue_critical, 0);
     verify_portable_round_trip(
         "northwind",
-        &monitored_result("northwind", &exact.inputs, &exact.monitored, &settings.monitored, now),
+        &monitored_result(
+            "northwind",
+            &exact.inputs,
+            &exact.monitored,
+            &settings.monitored,
+            now,
+        ),
         ContractOutcome::Passed,
     );
     verify_portable_round_trip(
@@ -1349,7 +1468,13 @@ fn exact_deadline_and_scan_window_boundaries() {
     );
     verify_portable_round_trip(
         "northwind",
-        &sla_result("northwind", &stale_by_1s.inputs, &stale_by_1s.sla, &settings.sla, now),
+        &sla_result(
+            "northwind",
+            &stale_by_1s.inputs,
+            &stale_by_1s.sla,
+            &settings.sla,
+            now,
+        ),
         ContractOutcome::InsufficientEvidence,
     );
 

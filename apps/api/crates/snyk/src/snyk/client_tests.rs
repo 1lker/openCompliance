@@ -170,7 +170,10 @@ fn config_validates_workspace_region_token_file_and_optional_org_id() {
         );
     }
 
-    assert_eq!(parse_org_id("11111111-2222-4333-8444-555555555501").as_deref(), Some(ORG_NORTHWIND_ID));
+    assert_eq!(
+        parse_org_id("11111111-2222-4333-8444-555555555501").as_deref(),
+        Some(ORG_NORTHWIND_ID)
+    );
     assert_eq!(parse_org_id("11111111222243338444555555555501"), None);
     assert_eq!(parse_org_id("11111111-2222-4333-8444-55555555550g"), None);
 }
@@ -195,7 +198,10 @@ fn config_debug_redacts_token_file_and_official_origin_enforces_four_hosts() {
 
     for region in Region::ALL {
         let origin = region.api_origin();
-        assert!(is_official_origin(&origin), "official origin {origin} must pass");
+        assert!(
+            is_official_origin(&origin),
+            "official origin {origin} must pass"
+        );
         assert!(SnykClient::new(origin).is_ok());
     }
 
@@ -269,13 +275,8 @@ async fn scanned_and_clean_sends_exact_get_requests_and_never_leaks_secrets() {
     let fake = FakeSnyk::start().await;
     fake.scanned_and_clean();
     let (_dir, path) = token_file();
-    let config = Config::with_origin_for_test(
-        "northwind",
-        Region::Us01,
-        None,
-        fake.origin.clone(),
-        path,
-    );
+    let config =
+        Config::with_origin_for_test("northwind", Region::Us01, None, fake.origin.clone(), path);
 
     let observed = observe(
         &config,
@@ -400,15 +401,16 @@ async fn issues_fixture_preserves_ignored_info_cvss_tenths_and_drops_resolved_an
     let fake = FakeSnyk::start().await;
     fake.critical_and_high_past_deadline();
     let (_dir, path) = token_file();
-    let config = Config::with_origin_for_test(
-        "northwind",
-        Region::Us01,
-        None,
-        fake.origin.clone(),
-        path,
-    );
+    let config =
+        Config::with_origin_for_test("northwind", Region::Us01, None, fake.origin.clone(), path);
 
-    let observed = observe(&config, Vec::new(), SnykParameters::default(), long_deadline()).await;
+    let observed = observe(
+        &config,
+        Vec::new(),
+        SnykParameters::default(),
+        long_deadline(),
+    )
+    .await;
     assert_eq!(observed.failure, None);
     assert!(observed.inputs.all_listings_complete());
 
@@ -476,7 +478,13 @@ async fn pinned_org_uses_single_org_endpoint_and_classifies_404_as_org_not_found
         path.clone(),
     );
 
-    let ok = observe(&config, Vec::new(), SnykParameters::default(), long_deadline()).await;
+    let ok = observe(
+        &config,
+        Vec::new(),
+        SnykParameters::default(),
+        long_deadline(),
+    )
+    .await;
     assert_eq!(ok.failure, None);
     assert_eq!(ok.inputs.orgs.len(), 1);
     assert_eq!(
@@ -502,11 +510,15 @@ async fn pinned_org_uses_single_org_endpoint_and_classifies_404_as_org_not_found
     assert_eq!(missing.failure, Some(Failure::OrgNotFound));
     assert_eq!(missing.inputs.orgs_error, Some(SourceError::OrgNotFound));
     assert_eq!(missing.health.state, HealthState::Degraded);
-    assert_eq!(missing.health.reason, Some(CoverageReason::SourceUnavailable));
+    assert_eq!(
+        missing.health.reason,
+        Some(CoverageReason::SourceUnavailable)
+    );
 }
 
 #[tokio::test]
-async fn cursor_pagination_supports_string_and_object_links_missing_rest_prefix_and_missing_version() {
+async fn cursor_pagination_supports_string_and_object_links_missing_rest_prefix_and_missing_version()
+ {
     let fake = FakeSnyk::start().await;
     fake.clear_routes();
     let now = Utc::now();
@@ -583,7 +595,11 @@ async fn cursor_pagination_supports_string_and_object_links_missing_rest_prefix_
     let ids: Vec<&str> = listing.items.iter().map(|item| item.id.as_str()).collect();
     assert_eq!(
         ids,
-        vec![PROJECT_PAYMENTS_NPM_ID, PROJECT_WEB_NPM_ID, PROJECT_STALE_ID]
+        vec![
+            PROJECT_PAYMENTS_NPM_ID,
+            PROJECT_WEB_NPM_ID,
+            PROJECT_STALE_ID
+        ]
     );
     assert_eq!(fake.requests().len(), 3);
 }
@@ -621,7 +637,9 @@ async fn cursor_pagination_rejects_cross_origin_scheme_downgrade_and_traversal_l
             group_id: Some(GROUP_NORTHWIND_ID),
             is_personal: false,
         })],
-        Some(json!("https://attacker.example/rest/orgs?starting_after=exfil")),
+        Some(json!(
+            "https://attacker.example/rest/orgs?starting_after=exfil"
+        )),
     ))]);
 
     let client = SnykClient::new_for_test(fake.origin.clone()).unwrap();
@@ -656,10 +674,16 @@ async fn resolve_next_link_rejects_encoded_traversal_endpoint_jump_and_version_t
         format!("/orgs/{ORG_NORTHWIND_ID}/projects?starting_after=c2"),
         // Downgraded, blank, case-variant, or duplicated version query params.
         format!("/rest/orgs/{ORG_NORTHWIND_ID}/issues?version=2023-01-01&starting_after=c2"),
-        format!("/rest/orgs/{ORG_NORTHWIND_ID}/issues?version={API_VERSION}~beta&starting_after=c2"),
+        format!(
+            "/rest/orgs/{ORG_NORTHWIND_ID}/issues?version={API_VERSION}~beta&starting_after=c2"
+        ),
         format!("/rest/orgs/{ORG_NORTHWIND_ID}/issues?version=&starting_after=c2"),
-        format!("/rest/orgs/{ORG_NORTHWIND_ID}/issues?version=&version={API_VERSION}&starting_after=c2"),
-        format!("/rest/orgs/{ORG_NORTHWIND_ID}/issues?version={API_VERSION}&version={API_VERSION}&starting_after=c2"),
+        format!(
+            "/rest/orgs/{ORG_NORTHWIND_ID}/issues?version=&version={API_VERSION}&starting_after=c2"
+        ),
+        format!(
+            "/rest/orgs/{ORG_NORTHWIND_ID}/issues?version={API_VERSION}&version={API_VERSION}&starting_after=c2"
+        ),
         format!("/rest/orgs/{ORG_NORTHWIND_ID}/issues?VERSION={API_VERSION}&starting_after=c2"),
         "?version=2023-01-01&starting_after=c2".to_owned(),
     ] {
@@ -703,7 +727,9 @@ async fn resolve_next_link_rejects_encoded_traversal_endpoint_jump_and_version_t
     let exact_same = prod_client
         .resolve_next_link(
             &current,
-            &format!("/rest/orgs/{ORG_NORTHWIND_ID}/issues?version={API_VERSION}&starting_after=cursor-4"),
+            &format!(
+                "/rest/orgs/{ORG_NORTHWIND_ID}/issues?version={API_VERSION}&starting_after=cursor-4"
+            ),
         )
         .unwrap();
     assert_eq!(exact_same.path(), current.path());
@@ -952,15 +978,16 @@ async fn unreadable_401_403_secret_missing_empty_orgs_and_multi_org_partial_fail
 
     // 3. HTTP 401 revoked / wrong region.
     let (_dir, path) = token_file();
-    let config = Config::with_origin_for_test(
-        "northwind",
-        Region::Eu01,
-        None,
-        fake.origin.clone(),
-        path,
-    );
+    let config =
+        Config::with_origin_for_test("northwind", Region::Eu01, None, fake.origin.clone(), path);
     fake.unreadable_revoked_401();
-    let revoked = observe(&config, Vec::new(), SnykParameters::default(), long_deadline()).await;
+    let revoked = observe(
+        &config,
+        Vec::new(),
+        SnykParameters::default(),
+        long_deadline(),
+    )
+    .await;
     assert_eq!(revoked.failure, Some(Failure::TokenRefused));
     assert_eq!(revoked.health.state, HealthState::Revoked);
     assert_eq!(revoked.health.reason, None);
@@ -971,8 +998,13 @@ async fn unreadable_401_403_secret_missing_empty_orgs_and_multi_org_partial_fail
 
     // 4. HTTP 403 on `/issues` only preserves targets & projects and records snapshot permission.
     fake.unreadable_missing_permission_403_issues();
-    let denied_issues =
-        observe(&config, Vec::new(), SnykParameters::default(), long_deadline()).await;
+    let denied_issues = observe(
+        &config,
+        Vec::new(),
+        SnykParameters::default(),
+        long_deadline(),
+    )
+    .await;
     assert_eq!(denied_issues.failure, None);
     assert_eq!(denied_issues.health.state, HealthState::Degraded);
     assert_eq!(
@@ -990,8 +1022,13 @@ async fn unreadable_401_403_secret_missing_empty_orgs_and_multi_org_partial_fail
     // 5. HTTP 403 on `/orgs` records `org.read`.
     fake.clear_routes();
     fake.set_orgs(vec![Page::status(StatusCode::FORBIDDEN)]);
-    let denied_orgs =
-        observe(&config, Vec::new(), SnykParameters::default(), long_deadline()).await;
+    let denied_orgs = observe(
+        &config,
+        Vec::new(),
+        SnykParameters::default(),
+        long_deadline(),
+    )
+    .await;
     assert_eq!(denied_orgs.failure, None);
     assert_eq!(
         denied_orgs.inputs.missing_permissions,
@@ -1002,8 +1039,13 @@ async fn unreadable_401_403_secret_missing_empty_orgs_and_multi_org_partial_fail
     fake.scanned_and_clean();
     fake.set_targets(ORG_NORTHWIND_ID, vec![Page::status(StatusCode::FORBIDDEN)]);
     fake.set_projects(ORG_NORTHWIND_ID, vec![Page::status(StatusCode::FORBIDDEN)]);
-    let denied_projects =
-        observe(&config, Vec::new(), SnykParameters::default(), long_deadline()).await;
+    let denied_projects = observe(
+        &config,
+        Vec::new(),
+        SnykParameters::default(),
+        long_deadline(),
+    )
+    .await;
     assert_eq!(
         denied_projects.inputs.missing_permissions,
         vec![PERM_VIEW_PROJECTS.to_owned()]
@@ -1011,8 +1053,13 @@ async fn unreadable_401_403_secret_missing_empty_orgs_and_multi_org_partial_fail
 
     // 7. Persistent HTTP 500 on `/orgs` sets Failure::Unavailable.
     fake.unreadable_server_error_500();
-    let unavailable =
-        observe(&config, Vec::new(), SnykParameters::default(), long_deadline()).await;
+    let unavailable = observe(
+        &config,
+        Vec::new(),
+        SnykParameters::default(),
+        long_deadline(),
+    )
+    .await;
     assert_eq!(unavailable.failure, Some(Failure::Unavailable));
     assert_eq!(unavailable.health.state, HealthState::Degraded);
     assert_eq!(
@@ -1022,7 +1069,13 @@ async fn unreadable_401_403_secret_missing_empty_orgs_and_multi_org_partial_fail
 
     // 8. Empty orgs list succeeds cleanly with 0 orgs.
     fake.empty_orgs();
-    let empty = observe(&config, Vec::new(), SnykParameters::default(), long_deadline()).await;
+    let empty = observe(
+        &config,
+        Vec::new(),
+        SnykParameters::default(),
+        long_deadline(),
+    )
+    .await;
     assert_eq!(empty.failure, None);
     assert_eq!(empty.health.state, HealthState::Verified);
     assert!(empty.inputs.orgs.is_empty());
@@ -1030,7 +1083,13 @@ async fn unreadable_401_403_secret_missing_empty_orgs_and_multi_org_partial_fail
 
     // 9. Multi-org partial failure retains Org 1's overdue finding and records Org 2's 403.
     fake.multi_org_partial_failure();
-    let partial = observe(&config, Vec::new(), SnykParameters::default(), long_deadline()).await;
+    let partial = observe(
+        &config,
+        Vec::new(),
+        SnykParameters::default(),
+        long_deadline(),
+    )
+    .await;
     assert_eq!(partial.failure, None);
     assert_eq!(partial.health.state, HealthState::Degraded);
     assert_eq!(
@@ -1058,17 +1117,33 @@ async fn unreadable_401_403_secret_missing_empty_orgs_and_multi_org_partial_fail
     // 10. Mid-run HTTP 401 revocation stops querying remaining endpoints/orgs and marks all
     // skipped endpoints incomplete with SourceError::Authentication.
     fake.multi_org_partial_failure();
-    fake.set_targets(ORG_NORTHWIND_ID, vec![Page::status(StatusCode::UNAUTHORIZED)]);
+    fake.set_targets(
+        ORG_NORTHWIND_ID,
+        vec![Page::status(StatusCode::UNAUTHORIZED)],
+    );
     fake.clear_requests();
-    let mid_revoked =
-        observe(&config, Vec::new(), SnykParameters::default(), long_deadline()).await;
+    let mid_revoked = observe(
+        &config,
+        Vec::new(),
+        SnykParameters::default(),
+        long_deadline(),
+    )
+    .await;
     assert_eq!(mid_revoked.failure, Some(Failure::TokenRefused));
     assert_eq!(mid_revoked.health.state, HealthState::Revoked);
     assert_eq!(mid_revoked.inputs.org_errors.len(), 2);
     assert!(!mid_revoked.inputs.targets_complete());
     assert!(!mid_revoked.inputs.projects_complete());
-    assert!(!mid_revoked.inputs.projects_complete_for_org(ORG_NORTHWIND_ID));
-    assert!(!mid_revoked.inputs.projects_complete_for_org(ORG_PLATFORM_ID));
+    assert!(
+        !mid_revoked
+            .inputs
+            .projects_complete_for_org(ORG_NORTHWIND_ID)
+    );
+    assert!(
+        !mid_revoked
+            .inputs
+            .projects_complete_for_org(ORG_PLATFORM_ID)
+    );
     assert!(!mid_revoked.inputs.issues_complete());
     // Only GET /orgs and GET /orgs/{org1}/targets ran before stopping.
     assert_eq!(fake.requests().len(), 2);
@@ -1078,17 +1153,18 @@ async fn unreadable_401_403_secret_missing_empty_orgs_and_multi_org_partial_fail
 async fn never_scanned_stale_and_ignored_fixtures_parse_with_expected_shapes() {
     let fake = FakeSnyk::start().await;
     let (_dir, path) = token_file();
-    let config = Config::with_origin_for_test(
-        "northwind",
-        Region::Us01,
-        None,
-        fake.origin.clone(),
-        path,
-    );
+    let config =
+        Config::with_origin_for_test("northwind", Region::Us01, None, fake.origin.clone(), path);
 
     // Never scanned: includes empty target (0 projects) and inactive-only target.
     fake.never_scanned();
-    let never = observe(&config, Vec::new(), SnykParameters::default(), long_deadline()).await;
+    let never = observe(
+        &config,
+        Vec::new(),
+        SnykParameters::default(),
+        long_deadline(),
+    )
+    .await;
     assert!(never.inputs.all_listings_complete());
     assert_eq!(never.inputs.targets.len(), 3);
     assert!(
@@ -1116,7 +1192,13 @@ async fn never_scanned_stale_and_ignored_fixtures_parse_with_expected_shapes() {
 
     // Stale scan: one 30-day-old active project and one null-timestamp active project.
     fake.stale_scan();
-    let stale = observe(&config, Vec::new(), SnykParameters::default(), long_deadline()).await;
+    let stale = observe(
+        &config,
+        Vec::new(),
+        SnykParameters::default(),
+        long_deadline(),
+    )
+    .await;
     assert!(stale.inputs.all_listings_complete());
     let old_project = stale
         .inputs
@@ -1135,18 +1217,36 @@ async fn never_scanned_stale_and_ignored_fixtures_parse_with_expected_shapes() {
 
     // Scanned with ignored critical issue.
     fake.scanned_with_ignored_critical();
-    let ignored = observe(&config, Vec::new(), SnykParameters::default(), long_deadline()).await;
+    let ignored = observe(
+        &config,
+        Vec::new(),
+        SnykParameters::default(),
+        long_deadline(),
+    )
+    .await;
     assert!(ignored.inputs.all_listings_complete());
     assert_eq!(ignored.inputs.issues.len(), 1);
     assert!(ignored.inputs.issues[0].ignored);
-    assert_eq!(ignored.inputs.issues[0].ignore_id.as_deref(), Some(IGNORE_TRAIL_ID));
+    assert_eq!(
+        ignored.inputs.issues[0].ignore_id.as_deref(),
+        Some(IGNORE_TRAIL_ID)
+    );
 
     // Malformed JSON on page 1 classifies as InvalidResponse.
     fake.clear_routes();
     fake.set_orgs(vec![Page::raw(StatusCode::OK, b"{not valid json".to_vec())]);
-    let malformed = observe(&config, Vec::new(), SnykParameters::default(), long_deadline()).await;
+    let malformed = observe(
+        &config,
+        Vec::new(),
+        SnykParameters::default(),
+        long_deadline(),
+    )
+    .await;
     assert_eq!(malformed.failure, None);
-    assert_eq!(malformed.inputs.orgs_error, Some(SourceError::InvalidResponse));
+    assert_eq!(
+        malformed.inputs.orgs_error,
+        Some(SourceError::InvalidResponse)
+    );
 
     // Malformed target item (missing display_name) classifies as InvalidResponse.
     fake.scanned_and_clean();
@@ -1163,7 +1263,13 @@ async fn never_scanned_stale_and_ignored_fixtures_parse_with_expected_shapes() {
             None,
         ))],
     );
-    let bad_target = observe(&config, Vec::new(), SnykParameters::default(), long_deadline()).await;
+    let bad_target = observe(
+        &config,
+        Vec::new(),
+        SnykParameters::default(),
+        long_deadline(),
+    )
+    .await;
     assert_eq!(bad_target.inputs.org_errors.len(), 1);
     assert_eq!(
         bad_target.inputs.org_errors[0].targets_error,

@@ -246,7 +246,8 @@ pub async fn store_run(
 ) -> Result<RunSummary, RunError> {
     connector_inventory::lock_provider(&mut *connection, config.workspace(), Provider::Snyk)
         .await?;
-    if connector_inventory::disconnected_held(connection, config.workspace(), Provider::Snyk).await?
+    if connector_inventory::disconnected_held(connection, config.workspace(), Provider::Snyk)
+        .await?
     {
         return Err(RunError::Disconnected);
     }
@@ -275,8 +276,14 @@ pub async fn rule_scope_decided(
         .bind(scope_id)
         .fetch_optional(connection)
         .await?;
-        return Ok(latest
-            .is_some_and(|Json(receipt)| receipt.inputs.parameters.monitored.scan_window_days.is_some()));
+        return Ok(latest.is_some_and(|Json(receipt)| {
+            receipt
+                .inputs
+                .parameters
+                .monitored
+                .scan_window_days
+                .is_some()
+        }));
     }
 
     if rule_id == SLA_RULE.id {

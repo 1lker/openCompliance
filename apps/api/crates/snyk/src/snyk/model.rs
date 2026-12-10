@@ -25,11 +25,8 @@ pub const PERM_VIEW_PROJECT_HISTORY: &str = "View Project history (org.project.s
 pub const MONITORED_PERMISSIONS: [&str; 2] = [PERM_VIEW_ORG, PERM_VIEW_PROJECTS];
 
 /// Read-only permissions required for `snyk.critical-high-within-sla@1`.
-pub const SLA_PERMISSIONS: [&str; 3] = [
-    PERM_VIEW_ORG,
-    PERM_VIEW_PROJECTS,
-    PERM_VIEW_PROJECT_HISTORY,
-];
+pub const SLA_PERMISSIONS: [&str; 3] =
+    [PERM_VIEW_ORG, PERM_VIEW_PROJECTS, PERM_VIEW_PROJECT_HISTORY];
 
 /// Official Snyk regional REST API deployments.
 /// Source: <https://docs.snyk.io/developer-tools/snyk-api/rest-api/about-the-rest-api.md#api-urls>

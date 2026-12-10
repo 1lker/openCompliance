@@ -474,7 +474,13 @@ pub async fn collect_with_settings(
     settings: &RuleSettings,
     deadline: tokio::time::Instant,
 ) -> Collected {
-    let observed = observe(config, expected_repositories, settings.parameters(), deadline).await;
+    let observed = observe(
+        config,
+        expected_repositories,
+        settings.parameters(),
+        deadline,
+    )
+    .await;
     let receipt = Receipt::new(observed.inputs);
     Collected {
         started_at: observed.started_at,

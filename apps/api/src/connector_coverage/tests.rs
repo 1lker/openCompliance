@@ -5388,13 +5388,9 @@ async fn snyk_coverage_tracks_unset_settings_and_decided_runs() {
             .await
             .unwrap()
     };
-    let clean_collected = crate::snyk::collect_with_settings(
-        &config,
-        Vec::new(),
-        &resolved,
-        crate::snyk::deadline(),
-    )
-    .await;
+    let clean_collected =
+        crate::snyk::collect_with_settings(&config, Vec::new(), &resolved, crate::snyk::deadline())
+            .await;
     {
         let mut tx = pool.begin().await.unwrap();
         crate::snyk::store_run(

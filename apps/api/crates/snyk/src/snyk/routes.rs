@@ -16,9 +16,7 @@ use utoipa::ToSchema;
 use super::{
     Config, Failure, Trigger,
     model::{PERM_VIEW_ORG, PERM_VIEW_PROJECT_HISTORY, PERM_VIEW_PROJECTS, Region},
-    rules::{
-        self, MonitoredAssessment, Outcome, Receipt, RuleSettings, SlaAssessment,
-    },
+    rules::{self, MonitoredAssessment, Outcome, Receipt, RuleSettings, SlaAssessment},
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -35,7 +33,8 @@ use crate::{
 
 /// Static non-secret display hint describing how the server loads the Snyk API token.
 /// Never contains a host filesystem path or secret value.
-pub const CREDENTIAL_SOURCE_HINT: &str = "Enterprise Service Account API token file on the server (OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE)";
+pub const CREDENTIAL_SOURCE_HINT: &str =
+    "Enterprise Service Account API token file on the server (OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE)";
 
 /// Each Snyk Enterprise read-only permission the connector requires and why.
 pub const PERMISSION_PURPOSES: [(&str, &str); 3] = [
@@ -341,9 +340,9 @@ async fn read_connection(
         })
     });
 
-    let disconnected =
-        connector_inventory::collection_state(tx, &workspace, Provider::Snyk, true).await?
-            == CollectionState::Disconnected;
+    let disconnected = connector_inventory::collection_state(tx, &workspace, Provider::Snyk, true)
+        .await?
+        == CollectionState::Disconnected;
 
     let rule_settings = RuleSettings::resolve(tx, &workspace).await?;
     let params = rule_settings.parameters();

@@ -731,8 +731,11 @@ fn assess_monitored_with(
     override_repos: &[String],
 ) -> (MonitoredAssessment, MonitoredJudgedSummary) {
     let mut coverage = monitored_coverage(inputs);
-    let (scope_source, scope_entries) =
-        resolve_scope(override_repos, &inputs.expected_repositories, &inputs.targets);
+    let (scope_source, scope_entries) = resolve_scope(
+        override_repos,
+        &inputs.expected_repositories,
+        &inputs.targets,
+    );
 
     let targets_by_id: BTreeMap<&str, &SnykTarget> = inputs
         .targets
@@ -1401,7 +1404,10 @@ pub fn org_permission_granted(inputs: &Inputs, failure: Option<Failure>) -> Opti
     if failure.is_some() {
         return None;
     }
-    if inputs.missing_permissions.iter().any(|p| p == PERM_VIEW_ORG)
+    if inputs
+        .missing_permissions
+        .iter()
+        .any(|p| p == PERM_VIEW_ORG)
         || inputs.orgs_error == Some(SourceError::PermissionDenied)
     {
         return Some(false);
@@ -1781,9 +1787,10 @@ fn judge_monitored(judged: &Judged<'_>) -> Option<ContractOutcome> {
     let parsed = serde_json::from_value::<MonitoredJudged>(judged.judged.clone())
         .ok()
         .filter(|value| value.consistent(&expected_overrides))?;
-    parsed
-        .summary
-        .outcome(judged.settings.days(SCAN_WINDOW_DAYS.key), judged.finished_at)
+    parsed.summary.outcome(
+        judged.settings.days(SCAN_WINDOW_DAYS.key),
+        judged.finished_at,
+    )
 }
 
 fn judge_sla(judged: &Judged<'_>) -> Option<ContractOutcome> {
@@ -1887,7 +1894,11 @@ fn error_observations(
     }
     for (idx, org_error) in inputs.org_errors.iter().enumerate() {
         for (suffix, endpoint, maybe_err) in [
-            ("targets", "GET /orgs/{org_id}/targets", org_error.targets_error),
+            (
+                "targets",
+                "GET /orgs/{org_id}/targets",
+                org_error.targets_error,
+            ),
             (
                 "projects",
                 "GET /orgs/{org_id}/projects",

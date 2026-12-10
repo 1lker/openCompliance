@@ -5846,7 +5846,9 @@ async fn snyk_probe_reports_configured_unreadable_refusals_and_workspace_scope()
     );
 
     std::fs::write(&token_path, "valid-snyk-service-account-token\n").unwrap();
-    let ok_probe = snyk::probes(&setup, Scope::Workspace("northwind")).await.remove(0);
+    let ok_probe = snyk::probes(&setup, Scope::Workspace("northwind"))
+        .await
+        .remove(0);
     assert_probe(&ok_probe, ProbeId::SnykConnection, Status::Ok, "configured");
     assert!(
         !serde_json::to_string(&ok_probe)

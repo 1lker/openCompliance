@@ -421,7 +421,8 @@ impl FakeSnyk {
     pub async fn start() -> Self {
         let inner = Arc::new(Mutex::new(Inner::default()));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let origin = Url::parse(&format!("http://{}/rest", listener.local_addr().unwrap())).unwrap();
+        let origin =
+            Url::parse(&format!("http://{}/rest", listener.local_addr().unwrap())).unwrap();
         let app = handle.with_state(inner.clone());
         tokio::spawn(async move {
             axum::serve(listener, app.into_make_service())
@@ -560,7 +561,10 @@ impl FakeSnyk {
             ORG_NORTHWIND_ID,
             vec![Page::ok(json_api_list(projects, None))],
         );
-        self.set_issues(ORG_NORTHWIND_ID, vec![Page::ok(json_api_list(issues, None))]);
+        self.set_issues(
+            ORG_NORTHWIND_ID,
+            vec![Page::ok(json_api_list(issues, None))],
+        );
     }
 
     /// Scenario 2: Scanned with ignored critical issue — active fresh scans, 1 critical open
@@ -582,7 +586,10 @@ impl FakeSnyk {
             project_status: Some("active"),
             cvss_score: Some(9.8),
         })];
-        self.set_issues(ORG_NORTHWIND_ID, vec![Page::ok(json_api_list(issues, None))]);
+        self.set_issues(
+            ORG_NORTHWIND_ID,
+            vec![Page::ok(json_api_list(issues, None))],
+        );
     }
 
     /// Scenario 3: Never scanned — includes an empty target with 0 projects (only visible with
@@ -644,7 +651,10 @@ impl FakeSnyk {
             ORG_NORTHWIND_ID,
             vec![Page::ok(json_api_list(projects, None))],
         );
-        self.set_issues(ORG_NORTHWIND_ID, vec![Page::ok(json_api_list(vec![], None))]);
+        self.set_issues(
+            ORG_NORTHWIND_ID,
+            vec![Page::ok(json_api_list(vec![], None))],
+        );
     }
 
     /// Scenario 4: Stale scan — one active project scanned 30 days ago and another active project
@@ -699,7 +709,10 @@ impl FakeSnyk {
             ORG_NORTHWIND_ID,
             vec![Page::ok(json_api_list(projects, None))],
         );
-        self.set_issues(ORG_NORTHWIND_ID, vec![Page::ok(json_api_list(vec![], None))]);
+        self.set_issues(
+            ORG_NORTHWIND_ID,
+            vec![Page::ok(json_api_list(vec![], None))],
+        );
     }
 
     /// Scenario 5: Critical and high past deadline — active fresh scans with overdue critical,
@@ -870,7 +883,10 @@ impl FakeSnyk {
             ORG_NORTHWIND_ID,
             vec![Page::ok(json_api_list(projects, None))],
         );
-        self.set_issues(ORG_NORTHWIND_ID, vec![Page::ok(json_api_list(issues, None))]);
+        self.set_issues(
+            ORG_NORTHWIND_ID,
+            vec![Page::ok(json_api_list(issues, None))],
+        );
     }
 
     /// Scenario 6: Unreadable listing — HTTP 401 wrong region / refused token.

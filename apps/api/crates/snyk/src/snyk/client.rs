@@ -957,8 +957,7 @@ impl SnykClient {
             }
         }
 
-        if has_unsafe_path_component(resolved.path())
-            || resolved.path() != current_page_url.path()
+        if has_unsafe_path_component(resolved.path()) || resolved.path() != current_page_url.path()
         {
             return Err(SourceError::InvalidResponse);
         }

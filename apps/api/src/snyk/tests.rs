@@ -243,14 +243,7 @@ async fn snyk_role_boundaries_and_cross_workspace_isolation() {
         Role::Participant,
     )
     .await;
-    let other_operator = sign_in(
-        &pool,
-        &deployment,
-        &other_workspace,
-        "sam",
-        Role::Operator,
-    )
-    .await;
+    let other_operator = sign_in(&pool, &deployment, &other_workspace, "sam", Role::Operator).await;
 
     // 1. Unauthenticated requests get 401 on all three Snyk routes.
     for (method, path, body) in [
@@ -472,7 +465,10 @@ async fn snyk_end_to_end_fixtures_offline_replay_tamper_and_zero_secret_leakage(
             "RTS-1774-ART-10",
             "RTS-1774-ART-34",
         ] {
-            assert!(reqs.contains(&expected), "{rule_id} missing {expected}: {reqs:?}");
+            assert!(
+                reqs.contains(&expected),
+                "{rule_id} missing {expected}: {reqs:?}"
+            );
         }
     }
 
@@ -695,7 +691,10 @@ async fn snyk_end_to_end_fixtures_offline_replay_tamper_and_zero_secret_leakage(
     let (status, forbidden_view) = get(&deployment, "/api/connectors/snyk", &operator).await;
     assert_eq!(status, StatusCode::OK, "{forbidden_view}");
     assert_eq!(forbidden_view["health"], "degraded");
-    assert_eq!(forbidden_view["latestRun"]["monitored"]["outcome"], "passed");
+    assert_eq!(
+        forbidden_view["latestRun"]["monitored"]["outcome"],
+        "passed"
+    );
     assert_eq!(
         forbidden_view["latestRun"]["sla"]["outcome"],
         "insufficient_evidence"
@@ -807,7 +806,11 @@ async fn snyk_feeds_ian121_vulnerabilities_register_preserving_invariants() {
     .await;
     assert_eq!(status, StatusCode::OK, "{page1}");
     let items1 = page1["vulnerabilities"].as_array().unwrap();
-    assert_eq!(items1.len(), 3, "only 3 active open unignored non-info issues should land: {page1}");
+    assert_eq!(
+        items1.len(),
+        3,
+        "only 3 active open unignored non-info issues should land: {page1}"
+    );
 
     let find_by_key = |items: &[Value], issue_id: &str| -> Value {
         let key = key_for(issue_id);
@@ -1254,9 +1257,7 @@ async fn snyk_schedule_conflict_inventory_disconnect_reconnect_and_shared_views(
     assert!(snyk_metrics.scheduler_lag_seconds >= 300.0);
     let rendered = open_compliance_views::ops_metrics::render(&snapshot);
     assert!(rendered.contains("open_compliance_scheduler_lag_seconds{connector=\"snyk\"}"));
-    assert!(
-        rendered.contains("open_compliance_connector_failed_runs_total{connector=\"snyk\"}")
-    );
+    assert!(rendered.contains("open_compliance_connector_failed_runs_total{connector=\"snyk\"}"));
 
     // 5. Disconnect in inventory blocks runs & enabling schedule with 409; reconnect restores.
     let (status, _) = post(
@@ -1465,7 +1466,12 @@ async fn snyk_first_ever_disconnect_reconnect_supersession_and_request_id_namesp
         "pre-disconnect claim must be fenced out after disconnect+reconnect, got {fenced_result:?}"
     );
     assert_eq!(
-        count(&pool, "SELECT count(*) FROM snyk_runs WHERE workspace_id = $1", &workspace).await,
+        count(
+            &pool,
+            "SELECT count(*) FROM snyk_runs WHERE workspace_id = $1",
+            &workspace
+        )
+        .await,
         0
     );
     assert_eq!(
@@ -1478,7 +1484,12 @@ async fn snyk_first_ever_disconnect_reconnect_supersession_and_request_id_namesp
         0
     );
     assert_eq!(
-        count(&pool, "SELECT count(*) FROM vulnerabilities WHERE workspace_id = $1", &workspace).await,
+        count(
+            &pool,
+            "SELECT count(*) FROM vulnerabilities WHERE workspace_id = $1",
+            &workspace
+        )
+        .await,
         0
     );
     assert_eq!(
@@ -1516,13 +1527,12 @@ async fn snyk_first_ever_disconnect_reconnect_supersession_and_request_id_namesp
             .unwrap()
             .expect("claim 2 supersedes expired claim 1")
     };
-    let claim_2_lease: Option<DateTime<Utc>> = sqlx::query_scalar(
-        "SELECT lease_until FROM snyk_check_schedules WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let claim_2_lease: Option<DateTime<Utc>> =
+        sqlx::query_scalar("SELECT lease_until FROM snyk_check_schedules WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert!(claim_2_lease.is_some());
 
     let superseded = run(
@@ -1539,16 +1549,20 @@ async fn snyk_first_ever_disconnect_reconnect_supersession_and_request_id_namesp
         "superseded claim must return RunError::Superseded, got {superseded:?}"
     );
     assert_eq!(
-        count(&pool, "SELECT count(*) FROM snyk_runs WHERE workspace_id = $1", &workspace).await,
+        count(
+            &pool,
+            "SELECT count(*) FROM snyk_runs WHERE workspace_id = $1",
+            &workspace
+        )
+        .await,
         0
     );
-    let lease_after_superseded: Option<DateTime<Utc>> = sqlx::query_scalar(
-        "SELECT lease_until FROM snyk_check_schedules WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let lease_after_superseded: Option<DateTime<Utc>> =
+        sqlx::query_scalar("SELECT lease_until FROM snyk_check_schedules WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(
         lease_after_superseded, claim_2_lease,
         "superseded claim cleanup must not release the newer claim's lease"
