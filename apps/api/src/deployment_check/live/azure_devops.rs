@@ -4,7 +4,6 @@
 
 use std::{io, sync::Arc};
 
-use open_compliance_connectors::secret_file;
 use open_compliance_core::server_secret::{self, EncryptionSecret};
 
 use crate::{
@@ -15,7 +14,10 @@ use crate::{
     },
 };
 
-use super::{ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace};
+use super::{
+    ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace,
+    secret_file_parses,
+};
 
 /// Why the deployment's Azure DevOps Services settings were refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,10 +117,8 @@ pub(crate) async fn credential_readable(config: &Config) -> bool {
     let Some(path) = config.secret_file() else {
         return config.auth_kind() == AuthKind::EntraManagedIdentity;
     };
-    let Ok(buffer) = secret_file::read(path).await else {
-        return false;
-    };
-    SecretMaterial::parse_for(config.auth_kind(), buffer.as_str()).is_some()
+    let auth_kind = config.auth_kind();
+    secret_file_parses(path, |raw| SecretMaterial::parse_for(auth_kind, raw)).await
 }
 
 async fn check(config: &Config) -> Probe {

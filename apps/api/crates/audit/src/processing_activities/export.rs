@@ -6,7 +6,6 @@
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Utc};
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 
 use super::types::{
     DpiaStatus, LinkedControlRef, LinkedScopeRef, LinkedVendorRef, ProcessingActivityRole,
@@ -14,6 +13,7 @@ use super::types::{
 };
 use crate::{
     AppError, ErrorCode,
+    canonical_json::sha256_prefixed,
     errors::{invalid, unprocessable},
     evidence_store::MAX_OBJECT_BYTES,
 };
@@ -263,17 +263,11 @@ pub fn render_export(
         return Err(unprocessable(ErrorCode::ExportTooLarge));
     }
 
-    let digest = Sha256::digest(&bytes);
-    let mut hex = String::with_capacity(7 + 64);
-    hex.push_str("sha256:");
-    for byte in digest {
-        use std::fmt::Write as _;
-        let _ = write!(hex, "{byte:02x}");
-    }
+    let content_digest = sha256_prefixed(&bytes);
 
     Ok(RenderedExport {
         bytes,
-        content_digest: hex,
+        content_digest,
         activity_count,
         state_revised_at,
     })

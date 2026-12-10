@@ -12,6 +12,7 @@ pub mod github_store;
 pub mod github_tests;
 pub mod github_window_store;
 pub mod portable_bundle;
+mod routes;
 
 use open_compliance_connectors::{
     checks, collection_catch_up, connector_contract, connector_inventory, hr_roster, test_settings,
@@ -21,3 +22,5 @@ use open_compliance_core::{
     people, valid_id, validation,
 };
 use open_compliance_github_client::{github_approval, github_source, github_transport};
+
+pub use routes::routes;

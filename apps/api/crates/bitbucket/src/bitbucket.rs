@@ -33,7 +33,7 @@ use self::{
 };
 use crate::{
     access::{self, AccessPolicy},
-    config::{Lookup, setting},
+    config::{Lookup, invalid_setting, setting},
     secret_file,
     server_secret::{self, EncryptionSecret, Purpose},
     valid_id,
@@ -113,10 +113,6 @@ impl fmt::Debug for Config {
     }
 }
 
-fn invalid_config(key: &str, reason: &str) -> io::Error {
-    io::Error::other(format!("{key} {reason}"))
-}
-
 impl Config {
     /// Environment settings that enable Bitbucket Cloud for a deployment.
     pub const SETTINGS: [&str; 2] = SETTINGS;
@@ -180,7 +176,7 @@ impl Config {
             .map(|id| id.trim().to_owned())
             .filter(|id| valid_id(id) && id != access::DEMO_WORKSPACE)
             .ok_or_else(|| {
-                invalid_config(
+                invalid_setting(
                     WORKSPACE_ENV,
                     "must name the private workspace that owns the Bitbucket Cloud connector",
                 )
@@ -190,7 +186,7 @@ impl Config {
             .filter(|path| !path.is_empty())
             .map(PathBuf::from)
             .ok_or_else(|| {
-                invalid_config(
+                invalid_setting(
                     TOKEN_FILE_ENV,
                     "must name the regular file holding the scoped Bitbucket Cloud API token",
                 )
@@ -203,10 +199,10 @@ impl Config {
                 }
                 secret_file::SecretFileError::Unreadable => "could not be read or is empty",
             };
-            invalid_config(TOKEN_FILE_ENV, reason)
+            invalid_setting(TOKEN_FILE_ENV, reason)
         })?;
         let parsed = ApiToken::parse(buffer.as_str()).ok_or_else(|| {
-            invalid_config(
+            invalid_setting(
                 TOKEN_FILE_ENV,
                 "does not hold a valid Bitbucket Cloud scoped API token",
             )

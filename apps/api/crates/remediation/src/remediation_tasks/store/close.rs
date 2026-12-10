@@ -1,0 +1,216 @@
+use chrono::{DateTime, Utc};
+use sqlx::{FromRow, Postgres, Transaction};
+
+use super::{
+    dsr::{complete_dsr_system_on_task_close, lock_dsr_parent},
+    fix::lock_vendor_finding,
+    models::RemediationTask,
+    queries::task,
+    types::{ClosedBy, Error, SourceKind},
+};
+use crate::access::{self, Member};
+
+#[derive(FromRow)]
+struct CloseTask {
+    source_kind: SourceKind,
+    closure_note: Option<String>,
+    failure_check_id: Option<String>,
+    verified_at: Option<DateTime<Utc>>,
+    proof_check_id: Option<String>,
+    fix_document_id: Option<i64>,
+}
+
+/// Closes a task whose source closes by decision, or a connector task whose connector is
+/// disconnected (without proof), with the operator's written reason. A replay with the same note
+/// returns the task; a different note, an already-proven connector task, a task whose connector is
+/// still connected, or a task of any other source is refused.
+pub(crate) async fn close(
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    id: i64,
+    note: &str,
+) -> Result<RemediationTask, Error> {
+    let workspace = member.workspace_id.as_str();
+    lock_vendor_finding(tx, workspace, id).await?;
+    lock_dsr_parent(tx, workspace, id).await?;
+    let CloseTask {
+        source_kind: kind,
+        closure_note: recorded,
+        failure_check_id,
+        verified_at,
+        proof_check_id,
+        fix_document_id,
+    } = sqlx::query_as::<_, CloseTask>(
+        "SELECT source_kind, closure_note, failure_check_id, verified_at, proof_check_id,
+                fix_document_id
+         FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::NotFound)?;
+    if let Some(recorded) = recorded {
+        return if recorded == note {
+            task(tx, workspace, id).await
+        } else {
+            Err(Error::Conflict)
+        };
+    }
+    match kind.closed_by() {
+        ClosedBy::Decision => {
+            if fix_document_id.is_some() && verified_at.is_none() {
+                return Err(Error::FixRecorded);
+            }
+            if verified_at.is_some() {
+                return Err(Error::Conflict);
+            }
+            sqlx::query(
+                "UPDATE remediation_tasks SET closure_note = $3, verified_by = $4, verified_at = statement_timestamp()
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace)
+            .bind(id)
+            .bind(note)
+            .bind(&member.member_id)
+            .execute(&mut **tx)
+            .await
+            .map_err(Error::InputStorage)?;
+            sqlx::query(
+                "INSERT INTO remediation_task_history (workspace_id, task_id, kind, actor_member_id, note)
+                 VALUES ($1, $2, 'verified', $3, $4)",
+            )
+            .bind(workspace)
+            .bind(id)
+            .bind(&member.member_id)
+            .bind(note)
+            .execute(&mut **tx)
+            .await
+            .map_err(Error::InputStorage)?;
+            if kind == SourceKind::DataSubjectRequest {
+                complete_dsr_system_on_task_close(
+                    tx,
+                    workspace,
+                    &member.member_id,
+                    id,
+                    "decision",
+                    Some(note),
+                    true,
+                )
+                .await?;
+            }
+            task(tx, workspace, id).await
+        }
+        ClosedBy::Run => {
+            if verified_at.is_some() || proof_check_id.is_some() {
+                return Err(Error::Conflict);
+            }
+            if kind == SourceKind::ConnectorCheck
+                && let Some(check_id) = failure_check_id.as_deref()
+            {
+                let proven = sqlx::query_scalar::<_, Option<String>>(
+                    "SELECT connector_check_fixed_by($1, $2)",
+                )
+                .bind(workspace)
+                .bind(check_id)
+                .fetch_one(&mut **tx)
+                .await?;
+                if proven.is_some() {
+                    return Err(Error::Conflict);
+                }
+            }
+            let provider = match kind {
+                SourceKind::GithubScheduledCheck => Some("github".to_owned()),
+                SourceKind::ConnectorCheck => match failure_check_id.as_deref() {
+                    Some(check_id) => {
+                        sqlx::query_scalar::<_, String>(
+                            "SELECT provider FROM connector_check_records
+                             WHERE workspace_id = $1 AND check_id = $2
+                               AND target_id NOT LIKE 'prowler:%'",
+                        )
+                        .bind(workspace)
+                        .bind(check_id)
+                        .fetch_optional(&mut **tx)
+                        .await?
+                    }
+                    None => None,
+                },
+                _ => None,
+            };
+            let Some(provider) = provider else {
+                return Err(Error::ConnectorConnected);
+            };
+            let disconnected_at = if provider == "slack" {
+                // Disconnecting Slack deletes its `slack_connections` row, so locking
+                // `slack_connections` acquires no lock while disconnected. Serialize against
+                // `slack_connector::store::{connect, disconnect}` on the `workspaces` row, which
+                // always exists: `FOR SHARE` conflicts with the `FOR NO KEY UPDATE` lock taken on
+                // Slack connect/disconnect, and under Read Committed the following
+                // `connector_disconnected_at` query reads a fresh statement snapshot after any
+                // concurrent reconnect commits (PostgreSQL Explicit Locking & Read Committed docs:
+                // https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS
+                // https://www.postgresql.org/docs/current/transaction-iso.html#XACT-READ-COMMITTED).
+                sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR SHARE")
+                    .bind(workspace)
+                    .execute(&mut **tx)
+                    .await?;
+                sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
+                    "SELECT connector_disconnected_at($1, 'slack')",
+                )
+                .bind(workspace)
+                .fetch_one(&mut **tx)
+                .await?
+            } else {
+                // Hold the connector inventory row FOR SHARE so a concurrent reconnect serializes
+                // with closing a task without proof.
+                sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
+                    "SELECT disconnected_at FROM connector_inventory
+                     WHERE workspace_id = $1 AND provider = $2 FOR SHARE",
+                )
+                .bind(workspace)
+                .bind(&provider)
+                .fetch_optional(&mut **tx)
+                .await?
+                .flatten()
+            };
+            let Some(disconnected_at) = disconnected_at else {
+                return Err(Error::ConnectorConnected);
+            };
+            sqlx::query(
+                "UPDATE remediation_tasks
+                 SET closure_note = $3, closed_connector_disconnected_at = $4,
+                     verified_by = $5, verified_at = statement_timestamp()
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace)
+            .bind(id)
+            .bind(note)
+            .bind(disconnected_at)
+            .bind(&member.member_id)
+            .execute(&mut **tx)
+            .await
+            .map_err(Error::InputStorage)?;
+            sqlx::query(
+                "INSERT INTO remediation_task_history (workspace_id, task_id, kind, actor_member_id, note)
+                 VALUES ($1, $2, 'closed_without_proof', $3, $4)",
+            )
+            .bind(workspace)
+            .bind(id)
+            .bind(&member.member_id)
+            .bind(note)
+            .execute(&mut **tx)
+            .await
+            .map_err(Error::InputStorage)?;
+            access::event(
+                tx,
+                workspace,
+                &member.member_id,
+                "remediation_closed_without_proof",
+                failure_check_id.as_deref(),
+            )
+            .await?;
+            task(tx, workspace, id).await
+        }
+        _ => Err(Error::NotEligible),
+    }
+}

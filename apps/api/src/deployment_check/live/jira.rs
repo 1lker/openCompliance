@@ -4,14 +4,15 @@
 
 use std::{path::Path, sync::Arc};
 
-use open_compliance_connectors::secret_file;
-
 use crate::{
     access::AccessPolicy,
     jira::{Config, SETTINGS, client::ApiToken},
 };
 
-use super::{ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace};
+use super::{
+    ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace,
+    has_setting_prefix, secret_file_parses,
+};
 
 const WORKSPACE: &str = SETTINGS[0];
 const CLOUD_ID: &str = SETTINGS[1];
@@ -50,12 +51,6 @@ pub(crate) fn load_with(
             issue: classify(policy, shared_oidc, &error.to_string()),
         },
     }
-}
-
-fn has_setting_prefix(message: &str, key: &str) -> bool {
-    message
-        .strip_prefix(key)
-        .is_some_and(|rest| rest.starts_with(' '))
 }
 
 fn classify(policy: &AccessPolicy, shared_oidc: bool, message: &str) -> Issue {
@@ -112,10 +107,7 @@ pub(super) async fn probes(
 /// Checks that the API token file is a readable regular file holding a valid Jira API token,
 /// without printing or logging its contents.
 pub(crate) async fn token_readable(path: &Path) -> bool {
-    let Ok(buffer) = secret_file::read(path).await else {
-        return false;
-    };
-    ApiToken::parse(buffer.as_str()).is_some()
+    secret_file_parses(path, ApiToken::parse).await
 }
 
 async fn check(config: &Config) -> Probe {

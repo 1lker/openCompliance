@@ -90,7 +90,7 @@ fn non_negative_u64(value: i64) -> u64 {
 
 /// Reads scheduler lag, last complete collection timestamp, failed run count, and due schedule
 /// count for every connector provider in a single database round-trip.
-pub async fn connector_snapshots(
+pub(crate) async fn connector_snapshots(
     connection: &mut PgConnection,
 ) -> Result<Vec<ConnectorSnapshot>, sqlx::Error> {
     let rows: Vec<ConnectorRow> = sqlx::query_as(
@@ -1943,7 +1943,7 @@ pub async fn connector_snapshots(
 }
 
 /// Reads permanent notification failures per channel plus due notification and collection-alert queues.
-pub async fn notification_and_alert_counts(
+pub(crate) async fn notification_and_alert_counts(
     connection: &mut PgConnection,
 ) -> Result<NotificationAndAlertCounts, sqlx::Error> {
     sqlx::query_as(

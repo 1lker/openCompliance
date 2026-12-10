@@ -6,7 +6,11 @@ use std::io;
 use chrono::NaiveDate;
 use sqlx::PgConnection;
 
-use crate::{AppError, ErrorCode, config::setting, errors};
+use crate::{
+    AppError, ErrorCode,
+    config::{invalid_setting, setting},
+    errors,
+};
 
 /// Longest access window, in days including both ends, that the deployment allows.
 pub(crate) const MAX_WINDOW_SETTING: &str = "OPEN_COMPLIANCE_AUDIT_ACCESS_MAX_DAYS";
@@ -28,9 +32,10 @@ pub fn configure() -> io::Result<Option<MaxAccessWindow>> {
                 .filter(|days| *days > 0)
                 .map(MaxAccessWindow)
                 .ok_or_else(|| {
-                    io::Error::other(format!(
-                        "{MAX_WINDOW_SETTING} must be a whole number of days greater than zero"
-                    ))
+                    invalid_setting(
+                        MAX_WINDOW_SETTING,
+                        "must be a whole number of days greater than zero",
+                    )
                 })
         })
         .transpose()

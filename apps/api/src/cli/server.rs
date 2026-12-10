@@ -1,0 +1,219 @@
+//! HTTP server startup, listener binding, evidence verification, and graceful shutdown.
+
+use std::{any::Any, env, error::Error, io, path::Path, sync::Arc};
+
+use sqlx::PgPool;
+use tokio::net::TcpListener;
+
+use super::schedulers;
+use crate::{
+    AppState, approval_example, audit_engagement, checks,
+    config::DueSoonWindow,
+    connector_contract, control_register, evidence_documents,
+    evidence_store::EvidenceStore,
+    github_inventory, github_routes, handoff_package, installation_identity, my_work, oidc_routes,
+    ops_metrics, platform_migration,
+    route_guard_app::app,
+    runtime_config::{
+        DEFAULT_BIND, RuntimeAccess, environment_evidence_store, runtime_access_configuration,
+    },
+    signin_throttle, vendors,
+};
+
+pub(super) struct StartupConfig {
+    pub(super) prowler: Option<control_register::prowler::ImportScope>,
+    pub(super) due_soon: Option<DueSoonWindow>,
+    pub(super) control_import: Option<control_register::starter_controls::import::ImportBodyLimit>,
+    pub(super) audit_access_window: Option<audit_engagement::team::MaxAccessWindow>,
+    pub(super) runtime_access: RuntimeAccess,
+    pub(super) evidence_store: Option<EvidenceStore>,
+    pub(super) document_limits: evidence_documents::settings::DocumentLimits,
+    pub(super) migration_uploads: platform_migration::uploads::MigrationUploadConfig,
+    pub(super) handoff_signing: Option<Arc<handoff_package::signing::SigningSecret>>,
+    pub(super) api_token_settings: open_compliance_core::api_tokens::Settings,
+    pub(super) sign_in_throttle: signin_throttle::SignInThrottle,
+    pub(super) metrics_settings: ops_metrics::Settings,
+}
+
+impl StartupConfig {
+    pub(super) fn load() -> Result<Self, Box<dyn Error>> {
+        let prowler = control_register::prowler::configure()?;
+        let due_soon = my_work::configure()?;
+        let control_import = control_register::starter_controls::configure()?;
+        let audit_access_window = audit_engagement::team::configure()?;
+        vendors::tiering::require_valid()?;
+        vendors::catalog::require_valid()?;
+        vendors::questions::require_valid()?;
+        open_compliance_connectors::lifecycle_catalog::require_valid()?;
+        control_register::policy_templates::require_valid()?;
+        let runtime_access = runtime_access_configuration()?;
+        let evidence_store = environment_evidence_store(true)?;
+        let document_limits = evidence_documents::settings::configure()?;
+        let migration_uploads = platform_migration::uploads::configure()?;
+        let handoff_signing = handoff_package::signing::configure()?;
+        let api_token_settings = open_compliance_core::api_tokens::configure()?;
+        let sign_in_throttle = signin_throttle::SignInThrottle::from_env()?;
+        let metrics_settings = ops_metrics::configure(runtime_access.policy.public_demo)?;
+        Ok(Self {
+            prowler,
+            due_soon,
+            control_import,
+            audit_access_window,
+            runtime_access,
+            evidence_store,
+            document_limits,
+            migration_uploads,
+            handoff_signing,
+            api_token_settings,
+            sign_in_throttle,
+            metrics_settings,
+        })
+    }
+}
+
+pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Box<dyn Error>> {
+    if let Some(store) = &startup.evidence_store {
+        let digests = sqlx::query_scalar::<_, String>(
+            "SELECT artifact_digest FROM github_change_captures
+              WHERE artifact_digest IS NOT NULL AND tombstoned_at IS NULL
+             UNION SELECT content_digest FROM evidence_document_versions
+              WHERE tombstoned_at IS NULL
+             UNION SELECT content_digest FROM external_finding_report_files
+             UNION SELECT source_sha256 FROM prowler_scan_imports
+              WHERE tombstoned_at IS NULL
+             UNION SELECT redacted_content_digest FROM evidence_redactions
+              WHERE redacted_content_digest IS NOT NULL AND tombstoned_at IS NULL",
+        )
+        .fetch_all(&pool)
+        .await?;
+        store.verify_references(digests).await.map_err(|_| {
+            io::Error::other("The private evidence directory is missing required artifacts")
+        })?;
+    } else if sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM github_change_captures
+                         WHERE artifact_digest IS NOT NULL AND tombstoned_at IS NULL)
+             OR EXISTS (SELECT 1 FROM evidence_document_versions WHERE tombstoned_at IS NULL)
+             OR EXISTS (SELECT 1 FROM external_finding_report_files)
+             OR EXISTS (SELECT 1 FROM prowler_scan_imports WHERE tombstoned_at IS NULL)
+             OR EXISTS (SELECT 1 FROM evidence_redactions
+                         WHERE redacted_content_digest IS NOT NULL AND tombstoned_at IS NULL)",
+    )
+    .fetch_one(&pool)
+    .await?
+    {
+        return Err(io::Error::other(
+            "OPEN_COMPLIANCE_EVIDENCE_DIRECTORY is required for this database",
+        )
+        .into());
+    }
+
+    let RuntimeAccess {
+        policy: mut access,
+        seed_demo,
+        seed_example,
+    } = startup.runtime_access;
+    let evidence_store = startup.evidence_store;
+    let (oidc, github) = if seed_example {
+        approval_example::seed(&pool, evidence_store.as_ref()).await?;
+        access.approval_example = true;
+        (None, None)
+    } else {
+        let oidc = oidc_routes::configure(&access, &pool)
+            .await?
+            .map(|(provider, policy)| {
+                access.oidc = Some(policy);
+                Arc::new(provider)
+            });
+        (
+            oidc,
+            github_routes::configure(&access, access.oidc.is_some())?.map(Arc::new),
+        )
+    };
+    if let Some(connection) = github.as_deref() {
+        github_inventory::load_at_startup(&pool, connection).await?;
+    }
+    let hr_connectors = open_compliance_hr::load_hr_connectors(&access, access.oidc.is_some())?;
+    if seed_demo {
+        checks::seed_demo(&pool).await?;
+    }
+    connector_contract::google::record_stored_runs(&pool).await?;
+
+    let bind = env::var("APP_BIND").unwrap_or_else(|_| DEFAULT_BIND.into());
+    let web_dist = env::var("WEB_DIST").unwrap_or_else(|_| "apps/web/dist".into());
+    let listener = TcpListener::bind(bind).await?;
+    tracing::info!(address = %listener.local_addr()?, "Listening");
+    let metrics_listener = match startup.metrics_settings.bind {
+        Some(address) => {
+            let token = startup.metrics_settings.token.clone();
+            let listener = ops_metrics::MetricsListener::bind(address, token).await?;
+            tracing::info!(address = %listener.local_addr()?, "Metrics listening");
+            Some(listener)
+        }
+        None => None,
+    };
+
+    let state = AppState {
+        pool,
+        evidence_store,
+        access,
+        oidc,
+        github: github.map(|connection| connection as Arc<dyn Any + Send + Sync>),
+    };
+    let identity =
+        installation_identity::reconcile_on_startup(&state.pool, state.access.origin()).await?;
+    if identity.collection_paused {
+        tracing::warn!(
+            mode = identity.mode.as_str(),
+            restored_from_backup_at = ?identity.restored_from_backup_at,
+            "Installation collection is paused until an administrator confirms this instance"
+        );
+    }
+    if seed_example {
+        approval_example::content::seed(&state).await?;
+    }
+
+    let router = app(state.clone(), Path::new(&web_dist));
+    let extensions = schedulers::StartupExtensions {
+        prowler: startup.prowler,
+        due_soon: startup.due_soon,
+        control_import: startup.control_import,
+        audit_access_window: startup.audit_access_window,
+        document_limits: startup.document_limits,
+        migration_uploads: startup.migration_uploads,
+        handoff_signing: startup.handoff_signing,
+        api_token_settings: startup.api_token_settings,
+        sign_in_throttle: startup.sign_in_throttle,
+        metrics_settings: startup.metrics_settings,
+    };
+    let (router, tasks) =
+        schedulers::start_and_layer(&state, router, extensions, hr_connectors).await?;
+    let metrics_server = metrics_listener.map(|listener| listener.spawn(state));
+    let result = axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown())
+    .await;
+    if let Some(server) = metrics_server {
+        server.shutdown().await;
+    }
+    tasks.abort_all().await;
+    result?;
+    Ok(())
+}
+
+async fn shutdown() {
+    let interrupt = tokio::signal::ctrl_c();
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        if let Ok(mut terminate) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                _ = interrupt => {}
+                _ = terminate.recv() => {}
+            }
+            return;
+        }
+    }
+    let _ = interrupt.await;
+}

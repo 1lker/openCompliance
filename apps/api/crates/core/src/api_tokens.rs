@@ -27,7 +27,7 @@ use utoipa::ToSchema;
 use crate::{
     AppError, AppState, ErrorCode,
     access::Member,
-    config::{Lookup, setting},
+    config::{Lookup, invalid_setting, setting},
     route_guard,
 };
 
@@ -152,9 +152,7 @@ pub fn configure_from(lookup: Lookup<'_>) -> io::Result<Settings> {
                 .parse::<i32>()
                 .ok()
                 .filter(|number| *number > 0)
-                .ok_or_else(|| {
-                    io::Error::other(format!("{key} must be a whole number greater than zero"))
-                })
+                .ok_or_else(|| invalid_setting(key, "must be a whole number greater than zero"))
         })
     };
     let settings = Settings {
@@ -163,14 +161,16 @@ pub fn configure_from(lookup: Lookup<'_>) -> io::Result<Settings> {
         requests_per_minute: read(REQUESTS_PER_MINUTE_SETTING, INTERIM_REQUESTS_PER_MINUTE)?,
     };
     if settings.default_days > settings.max_days {
-        return Err(io::Error::other(format!(
-            "{DEFAULT_DAYS_SETTING} must not be more than {MAX_DAYS_SETTING}"
-        )));
+        return Err(invalid_setting(
+            DEFAULT_DAYS_SETTING,
+            &format!("must not be more than {MAX_DAYS_SETTING}"),
+        ));
     }
     if latest_expiry(today(), settings.max_days).is_none() {
-        return Err(io::Error::other(format!(
-            "{MAX_DAYS_SETTING} must keep the latest expiry on or before {LAST_EXPIRY}"
-        )));
+        return Err(invalid_setting(
+            MAX_DAYS_SETTING,
+            &format!("must keep the latest expiry on or before {LAST_EXPIRY}"),
+        ));
     }
     Ok(settings)
 }

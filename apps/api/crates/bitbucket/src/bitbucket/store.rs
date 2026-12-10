@@ -260,7 +260,7 @@ pub async fn still_connected(
 /// Returns whether this workspace currently has an active, non-disconnected Bitbucket Cloud
 /// connection in both `bitbucket_connections` and `connector_inventory` (holding the inventory
 /// row `FOR SHARE` for the caller's transaction).
-pub async fn is_actively_connected(
+pub(crate) async fn is_actively_connected(
     conn: &mut PgConnection,
     workspace: &str,
 ) -> Result<bool, sqlx::Error> {
@@ -492,7 +492,7 @@ pub async fn list_repositories(
         .collect())
 }
 
-pub async fn stored_repository_decisions(
+pub(crate) async fn stored_repository_decisions(
     conn: &mut PgConnection,
     workspace: &str,
 ) -> Result<Vec<StoredRepositoryDecision>, sqlx::Error> {
@@ -518,7 +518,7 @@ pub async fn stored_repository_decisions(
 /// `true`; missing visibility stays `NULL` so the visibility rule fails closed. When
 /// `listing_complete` is true, any stored repository absent from `listed` is marked
 /// `accessible = false`.
-pub async fn sync_repositories(
+pub(crate) async fn sync_repositories(
     conn: &mut PgConnection,
     workspace: &str,
     listed: &[RepositoryInfo],
@@ -655,7 +655,7 @@ pub async fn decide_repository(
 }
 
 /// Checks whether a repository UUID exists in this workspace.
-pub async fn repository_exists(
+pub(crate) async fn repository_exists(
     conn: &mut PgConnection,
     workspace: &str,
     repository_uuid: &str,
@@ -683,7 +683,7 @@ pub struct PrCheckpoint {
     pub checkpoint: DateTime<Utc>,
 }
 
-pub async fn list_pr_checkpoints(
+pub(crate) async fn list_pr_checkpoints(
     conn: &mut PgConnection,
     workspace: &str,
 ) -> Result<Vec<PrCheckpoint>, sqlx::Error> {
@@ -731,7 +731,7 @@ pub async fn advance_pr_checkpoint(
 }
 
 /// Lists retained open emergency pull requests awaiting retrospective approval or SLA expiry.
-pub async fn list_open_emergency_prs(
+pub(crate) async fn list_open_emergency_prs(
     conn: &mut PgConnection,
     workspace: &str,
 ) -> Result<Vec<PullRequestObserved>, sqlx::Error> {
@@ -751,7 +751,7 @@ pub async fn list_open_emergency_prs(
 /// still awaiting retrospective approval inside its SLA window, and removes any for that
 /// repository that were approved or expired. Never touches other repositories so an incomplete
 /// repository cannot lose its retained open emergencies (325-51).
-pub async fn sync_open_emergency_prs_for_repo(
+pub(crate) async fn sync_open_emergency_prs_for_repo(
     conn: &mut PgConnection,
     workspace: &str,
     repository_uuid: &str,
@@ -794,7 +794,7 @@ pub async fn sync_open_emergency_prs_for_repo(
 }
 
 /// Prunes retained open emergency PRs belonging to repositories that are no longer selected.
-pub async fn prune_unselected_open_emergency_prs(
+pub(crate) async fn prune_unselected_open_emergency_prs(
     conn: &mut PgConnection,
     workspace: &str,
     selected_repository_uuids: &[&str],
@@ -823,7 +823,7 @@ pub async fn prune_unselected_open_emergency_prs(
 /// `audit::evidence_retention::engine`: acquires `L3(S, PR)` before pre-locking existing
 /// `bitbucket_workspace_identities` (`PR.6`) rows in ascending `user_uuid COLLATE "C"` order so
 /// upserts of kept rows never invert locks against stale deletes or `rules::update_rule`.
-pub async fn sync_workspace_identities(
+pub(crate) async fn sync_workspace_identities(
     conn: &mut PgConnection,
     workspace: &str,
     identities: &[(String, Option<String>, Option<String>)],
@@ -913,7 +913,7 @@ pub async fn sync_workspace_identities(
 }
 
 /// Returns whether `normalized_user_uuid` matches an identity previously read for this workspace.
-pub async fn is_known_workspace_identity(
+pub(crate) async fn is_known_workspace_identity(
     conn: &mut PgConnection,
     workspace: &str,
     normalized_user_uuid: &str,
@@ -931,7 +931,7 @@ pub async fn is_known_workspace_identity(
 }
 
 /// Records observed PR authors so `POST /retrospective-approvals` refuses self-approvals with 400.
-pub async fn upsert_pr_authors(
+pub(crate) async fn upsert_pr_authors(
     conn: &mut PgConnection,
     workspace: &str,
     authors: &[(&str, i64, String)],
@@ -960,7 +960,7 @@ pub async fn upsert_pr_authors(
 
 /// Returns the observed author UUID for `(repository_uuid, pull_request_id)` if the connector has
 /// read that pull request (checking `bitbucket_pr_authors` and `bitbucket_open_emergency_prs`).
-pub async fn observed_pr_author(
+pub(crate) async fn observed_pr_author(
     conn: &mut PgConnection,
     workspace: &str,
     repository_uuid: &str,
@@ -1014,7 +1014,7 @@ struct RetrospectiveRow {
 /// `(workspace, repository_uuid, pull_request_id)` using the database's current server timestamp
 /// (`statement_timestamp()`). A later valid approval replaces an earlier one (`ON CONFLICT DO
 /// UPDATE`) and never locks the record (325-48).
-pub async fn upsert_retrospective_approval(
+pub(crate) async fn upsert_retrospective_approval(
     conn: &mut PgConnection,
     member: &Member,
     repository_uuid: &str,
@@ -1053,7 +1053,7 @@ pub async fn upsert_retrospective_approval(
     })
 }
 
-pub async fn list_retrospective_approvals(
+pub(crate) async fn list_retrospective_approvals(
     conn: &mut PgConnection,
     workspace: &str,
 ) -> Result<Vec<RetrospectiveApprovalRecord>, sqlx::Error> {
@@ -1186,7 +1186,7 @@ pub async fn evidence_document_version(
     }
 }
 
-pub async fn insert_manual_evidence(
+pub(crate) async fn insert_manual_evidence(
     conn: &mut PgConnection,
     member: &Member,
     new: NewManualEvidence<'_>,
@@ -1221,7 +1221,7 @@ pub async fn insert_manual_evidence(
 }
 
 /// Returns the latest manual evidence record per `(rule_id, target_id)` in this workspace.
-pub async fn latest_manual_evidence(
+pub(crate) async fn latest_manual_evidence(
     conn: &mut PgConnection,
     workspace: &str,
 ) -> Result<Vec<ManualEvidenceRecord>, sqlx::Error> {

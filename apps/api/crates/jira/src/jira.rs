@@ -27,7 +27,7 @@ use self::{
 };
 use crate::{
     access,
-    config::setting,
+    config::{invalid_setting, setting},
     connector_contract::{
         CheckResult, Provider,
         health::{self, HealthChange, HealthState},
@@ -96,10 +96,6 @@ impl fmt::Debug for Config {
             .field("auth_mode", &self.auth_mode())
             .finish_non_exhaustive()
     }
-}
-
-fn invalid(key: &str, problem: &str) -> io::Error {
-    io::Error::other(format!("{key} {problem}"))
 }
 
 impl Config {
@@ -181,12 +177,14 @@ impl Config {
         }
         let workspace = read(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
-            .ok_or_else(|| invalid(WORKSPACE, "must name the workspace that owns the connector"))?;
+            .ok_or_else(|| {
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
+            })?;
         let cloud_id = read(CLOUD_ID)
             .as_deref()
             .and_then(client::parse_cloud_id)
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     CLOUD_ID,
                     "must be the Atlassian Cloud ID UUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)",
                 )
@@ -196,7 +194,7 @@ impl Config {
             .filter(|file| !file.is_empty())
             .map(PathBuf::from)
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     TOKEN_FILE,
                     "must name the Jira API token file on the server",
                 )
@@ -205,7 +203,7 @@ impl Config {
             Some(raw) => {
                 let trimmed = raw.trim().to_owned();
                 if !client::valid_email(&trimmed) {
-                    return Err(invalid(
+                    return Err(invalid_setting(
                         ACCOUNT_EMAIL,
                         "must be a valid Atlassian account email address",
                     ));
@@ -217,7 +215,7 @@ impl Config {
         let (site_url, site_host) = match read(SITE_URL) {
             Some(raw) => {
                 let (url, host) = client::parse_site_url(&raw).ok_or_else(|| {
-                    invalid(
+                    invalid_setting(
                         SITE_URL,
                         "must be an https://<subdomain>.atlassian.net URL with no path, query, or fragment",
                     )

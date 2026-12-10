@@ -23,7 +23,8 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
+use chrono::{DateTime, NaiveDateTime, Utc};
+use open_compliance_connectors::http::retry_after_header;
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, Method, StatusCode, header, redirect::Policy};
 use serde::Deserialize;
@@ -39,6 +40,9 @@ use super::{
         VulnerabilityEntry, sanitize_text,
     },
 };
+
+#[cfg(test)]
+pub(crate) use open_compliance_connectors::http::retry_after;
 
 /// The production Microsoft Defender for Endpoint API origin.
 pub const API_ORIGIN: &str = "https://api.security.microsoft.com";
@@ -97,32 +101,6 @@ pub struct HuntingResult<T> {
     pub permission_granted: Option<bool>,
     /// Set only on `Unauthorized` or `Authentication` so HTTP 401 surfaces as `Revoked`.
     pub auth_error: Option<SourceError>,
-}
-
-/// Parses an HTTP `Retry-After` header value: delay-seconds or an RFC 9110 HTTP-date
-/// (IMF-fixdate, asctime, or obsolete RFC 850). A date already in the past returns zero.
-pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let value = value.trim();
-    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return value.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
-fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
-    if year > now.year() + 50 {
-        year -= 100;
-    }
-    at.with_year(year).map(|at| at.and_utc())
 }
 
 #[derive(Deserialize)]
@@ -570,11 +548,7 @@ impl DefenderClient {
                 if retries > BACKOFF_DOUBLINGS {
                     return Err(SourceError::RateLimited);
                 }
-                let named = response
-                    .headers()
-                    .get(header::RETRY_AFTER)
-                    .and_then(|value| value.to_str().ok())
-                    .and_then(|value| retry_after(value, Utc::now()))
+                let named = retry_after_header(response.headers(), Utc::now())
                     .filter(|wait| !wait.is_zero());
                 let wait = named.unwrap_or_else(|| self.backoff_unit * 2u32.pow(retries));
                 if wait >= deadline.saturating_duration_since(Instant::now()) {

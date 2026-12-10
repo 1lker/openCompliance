@@ -151,22 +151,22 @@ const fn days(key: &'static str, label: &'static str, description: &'static str)
 
 /// The days each group may stay open. None has a default: no published source states one for
 /// these exact parameters, so each starts unset.
-pub const CRITICAL_DAYS: Parameter = days(
+pub(crate) const CRITICAL_DAYS: Parameter = days(
     "critical_days",
     "Days to fix a critical alert",
     "How many days a critical Dependabot alert may stay open, from when GitHub opened it to the end of the run.",
 );
-pub const HIGH_DAYS: Parameter = days(
+pub(crate) const HIGH_DAYS: Parameter = days(
     "high_days",
     "Days to fix a high alert",
     "How many days a high severity Dependabot alert may stay open, from when GitHub opened it to the end of the run.",
 );
-pub const MEDIUM_DAYS: Parameter = days(
+pub(crate) const MEDIUM_DAYS: Parameter = days(
     "medium_days",
     "Days to fix a medium alert",
     "How many days a medium severity Dependabot alert may stay open, from when GitHub opened it to the end of the run.",
 );
-pub const LOW_DAYS: Parameter = days(
+pub(crate) const LOW_DAYS: Parameter = days(
     "low_days",
     "Days to fix a low alert",
     "How many days a low severity Dependabot alert may stay open, from when GitHub opened it to the end of the run.",
@@ -181,7 +181,7 @@ pub const CODE_SCANNING_HIGH_DAYS: Parameter = days(
     "Days to fix a high alert",
     "How many days a code scanning alert of high security severity may stay open, from when GitHub opened it to the end of the run.",
 );
-pub const SECRET_DAYS: Parameter = days(
+pub(crate) const SECRET_DAYS: Parameter = days(
     "resolution_days",
     "Days to resolve a secret alert",
     "How many days a secret scanning alert may stay open, from when GitHub opened it to the end of the run.",

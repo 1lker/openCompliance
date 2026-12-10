@@ -13,7 +13,7 @@ pub struct AgendaItemDef {
 }
 
 /// The 8 required ISO/IEC 27001:2022 clause 9.3.2 management review agenda inputs, in canonical order.
-pub const MANAGEMENT_REVIEW_AGENDA_ITEMS: [AgendaItemDef; 8] = [
+pub(crate) const MANAGEMENT_REVIEW_AGENDA_ITEMS: [AgendaItemDef; 8] = [
     AgendaItemDef {
         key: "prior_actions",
         label: "Follow-up on actions from prior management reviews",
@@ -48,7 +48,7 @@ pub const MANAGEMENT_REVIEW_AGENDA_ITEMS: [AgendaItemDef; 8] = [
     },
 ];
 
-pub fn is_valid_agenda_key(key: &str) -> bool {
+pub(crate) fn is_valid_agenda_key(key: &str) -> bool {
     MANAGEMENT_REVIEW_AGENDA_ITEMS
         .iter()
         .any(|item| item.key == key)

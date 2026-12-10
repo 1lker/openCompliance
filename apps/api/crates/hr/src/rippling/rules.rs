@@ -18,18 +18,20 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        format_when,
         portable::{self, Judge, Judged},
+        rebuilt_coverage,
     },
     hr_roster::{Person, Roster, Status},
     test_settings::{self, Kind, Parameter, RuleParameters, Settings},
 };
 
 /// Lists workers: the roster, and the person each device belongs to.
-pub const WORKERS_SCOPE: &str = "workers.read";
+pub(crate) const WORKERS_SCOPE: &str = "workers.read";
 /// Lists departments, for the department of each person in the roster.
-pub const DEPARTMENTS_SCOPE: &str = "departments.read";
+pub(crate) const DEPARTMENTS_SCOPE: &str = "departments.read";
 /// Lists the devices Rippling IT manages, with their encryption state.
-pub const DEVICES_SCOPE: &str = "devices.read";
+pub(crate) const DEVICES_SCOPE: &str = "devices.read";
 /// Every scope the connector reads with; each is read-only.
 pub const SCOPES: [&str; 3] = [WORKERS_SCOPE, DEPARTMENTS_SCOPE, DEVICES_SCOPE];
 /// The scopes the disk encryption check itself needs.
@@ -91,8 +93,8 @@ pub(crate) const COLLECTOR_VERSION: &str = "rippling-collector@1";
 const ACTIVE_DEVICE: &str = "ACTIVE";
 
 /// The research's parameter names, as a run without them reports.
-pub const PLATFORMS_PARAMETER: &str = "inScopePlatforms";
-pub const SYNC_WINDOW_PARAMETER: &str = "maxDaysSinceMdmSync";
+pub(crate) const PLATFORMS_PARAMETER: &str = "inScopePlatforms";
+pub(crate) const SYNC_WINDOW_PARAMETER: &str = "maxDaysSinceMdmSync";
 
 fn valid_platform(name: &str) -> bool {
     Platform::parse(name).is_some()
@@ -717,23 +719,6 @@ pub fn granted(inputs: &Inputs) -> [(&'static str, Option<bool>); 3] {
     ]
 }
 
-fn rebuilt_coverage(assessment: &Assessment) -> Coverage {
-    let observed_any = assessment.coverage == CoverageState::Partial;
-    assessment
-        .coverage_reasons
-        .iter()
-        .fold(Coverage::complete(), |coverage, reason| {
-            coverage.and(observed_any, *reason)
-        })
-}
-
-fn when(value: Option<DateTime<Utc>>) -> String {
-    value.map_or_else(
-        || "never".to_owned(),
-        |value| value.format("%-d %b %Y, %H:%M UTC").to_string(),
-    )
-}
-
 fn device_detail(device: &DeviceResult) -> String {
     let standing = match device.standing {
         Standing::Encrypted => "Disk encrypted.",
@@ -758,8 +743,8 @@ fn device_detail(device: &DeviceResult) -> String {
         "Platform {}; worker {}; last device management sync {}; last check-in {}. {standing}",
         device.platform.as_deref().unwrap_or("unknown"),
         device.worker_email.as_deref().unwrap_or("unknown"),
-        when(device.last_mdm_sync_at),
-        when(device.last_checkin_at),
+        format_when(device.last_mdm_sync_at, "never"),
+        format_when(device.last_checkin_at, "never"),
     )
 }
 
@@ -1028,7 +1013,7 @@ pub fn result(
                     started_at,
                     finished_at,
                 },
-                coverage: rebuilt_coverage(assessment),
+                coverage: rebuilt_coverage(assessment.coverage, &assessment.coverage_reasons),
             },
             assessment.outcome.contract(),
             observations,

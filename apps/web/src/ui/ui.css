@@ -219,22 +219,37 @@ html, body {
   inline-size: 100%;
 }
 
-.oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > .oc-portal-slot > :not(.oc-actions):not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > .oc-actions > :not(.oc-actions):not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])) {
+.oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app) > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > .workspace-app > :not(.oc-actions):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-actions > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-actions > :is(.oc-portal-slot, .workspace-app) > :not(.oc-actions):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions > :is(.oc-portal-slot, .workspace-app) > :not(.oc-actions):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])) {
+  flex: 1 1 100%;
+  inline-size: 100%;
+}
+
+/* When a stretched action row holds one button beside a compact menu trigger or segmented control, keep them on one row. */
+.oc-actions-stretched[data-oc-inline-with-compact="true"] > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched[data-oc-inline-with-compact="true"] > :is(.oc-portal-slot, .workspace-app) > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched[data-oc-inline-with-compact="true"] > .oc-portal-slot > .workspace-app > :not(.oc-actions):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-actions[data-oc-inline-with-compact="true"] > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-actions[data-oc-inline-with-compact="true"] > :is(.oc-portal-slot, .workspace-app) > :not(.oc-actions):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions[data-oc-inline-with-compact="true"] > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions[data-oc-inline-with-compact="true"] > :is(.oc-portal-slot, .workspace-app) > :not(.oc-actions):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])) {
   flex: 1 1 auto;
   inline-size: auto;
 }
 
 .oc-actions-stretched > [role="radiogroup"],
-.oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):has([role="radiogroup"]),
-.oc-actions-stretched > .oc-portal-slot > [role="radiogroup"],
-.oc-actions-stretched > .oc-portal-slot > :not(.oc-actions):has([role="radiogroup"]),
+.oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):has([role="radiogroup"]),
+.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app) > [role="radiogroup"],
+.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app) > :not(.oc-actions):not(.workspace-app):has([role="radiogroup"]),
 .oc-actions-stretched > .oc-actions > [role="radiogroup"],
-.oc-actions-stretched > .oc-actions > :not(.oc-actions):has([role="radiogroup"]),
+.oc-actions-stretched > .oc-actions > :not(.oc-actions):not(.workspace-app):has([role="radiogroup"]),
 .oc-actions-stretched > .oc-portal-slot > .oc-actions > [role="radiogroup"],
-.oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):has([role="radiogroup"]) {
+.oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):not(.workspace-app):has([role="radiogroup"]) {
   flex: none;
   inline-size: fit-content;
 }
@@ -246,13 +261,13 @@ html, body {
 }
 
 .oc-actions-stretched > .oc-action-fixed,
-.oc-actions-stretched > .oc-portal-slot > .oc-action-fixed,
+.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app) > .oc-action-fixed,
 .oc-actions-stretched > .oc-actions > .oc-action-fixed,
 .oc-actions-stretched > .oc-portal-slot > .oc-actions > .oc-action-fixed,
-.oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):has([aria-haspopup="menu"]),
-.oc-actions-stretched > .oc-portal-slot > :not(.oc-actions):has([aria-haspopup="menu"]),
-.oc-actions-stretched > .oc-actions > :not(.oc-actions):has([aria-haspopup="menu"]),
-.oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):has([aria-haspopup="menu"]),
+.oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):has([aria-haspopup="menu"]),
+.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app) > :not(.oc-actions):not(.workspace-app):has([aria-haspopup="menu"]),
+.oc-actions-stretched > .oc-actions > :not(.oc-actions):not(.workspace-app):has([aria-haspopup="menu"]),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):not(.workspace-app):has([aria-haspopup="menu"]),
 .oc-actions-stretched [aria-haspopup="menu"] {
   flex: none;
   inline-size: auto;
@@ -975,6 +990,16 @@ a:has(.oc-break-at-separators) {
   align-items: flex-start;
   overflow-y: auto;
   max-block-size: calc(var(--spacing-11) * 4);
+}
+
+/* Keyboard-focusable scroll regions in read-only overlays show an inset focus ring only on keyboard focus. */
+.oc-scroll-region:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.oc-scroll-region:focus-visible {
+  outline: var(--focus-outline-width, 2px) solid var(--focus-outline-color, var(--color-accent));
+  outline-offset: calc(-1 * var(--focus-outline-width, 2px));
 }
 
 /*

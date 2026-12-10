@@ -8,7 +8,10 @@ use crate::{
     netlify::{Config, client::Token},
 };
 
-use super::{ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace};
+use super::{
+    ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace,
+    has_setting_prefix, text_file_parses,
+};
 
 /// Why the deployment's Netlify settings were refused before reading the token file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,11 +50,11 @@ fn classify(policy: &AccessPolicy, shared_oidc: bool, message: &str) -> Issue {
     if !shared_oidc {
         return Issue::SignInRequired;
     }
-    if message.starts_with("OPEN_COMPLIANCE_NETLIFY_WORKSPACE ") {
+    if has_setting_prefix(message, "OPEN_COMPLIANCE_NETLIFY_WORKSPACE") {
         Issue::Workspace
-    } else if message.starts_with("OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG ") {
+    } else if has_setting_prefix(message, "OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG") {
         Issue::AccountSlug
-    } else if message.starts_with("OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE ") {
+    } else if has_setting_prefix(message, "OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE") {
         Issue::TokenFile
     } else {
         Issue::Invalid
@@ -87,11 +90,7 @@ pub(super) async fn probes(
 /// Checks that the API token file is readable and holds a usable bearer token, without printing
 /// or logging its contents.
 pub(crate) async fn token_readable(path: &Path) -> bool {
-    tokio::fs::read_to_string(path)
-        .await
-        .ok()
-        .and_then(|value| Token::new(&value))
-        .is_some()
+    text_file_parses(path, Token::new).await
 }
 
 async fn check(config: &Config) -> Probe {

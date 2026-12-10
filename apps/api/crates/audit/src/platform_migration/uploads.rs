@@ -21,7 +21,7 @@ use sqlx::{FromRow, PgConnection};
 use crate::{
     AppError, ErrorCode,
     access::Member,
-    config::{Lookup, setting},
+    config::{Lookup, invalid_setting, setting},
     errors::{self, not_found},
 };
 
@@ -87,9 +87,10 @@ pub(crate) fn configure_from(lookup: Lookup<'_>) -> io::Result<MigrationUploadCo
                 .ok()
                 .filter(|bytes| *bytes > 0)
                 .ok_or_else(|| {
-                    io::Error::other(format!(
-                        "{MAX_ARCHIVE_BYTES_SETTING} must be a whole number of bytes greater than zero"
-                    ))
+                    invalid_setting(
+                        MAX_ARCHIVE_BYTES_SETTING,
+                        "must be a whole number of bytes greater than zero",
+                    )
                 })
         })
         .transpose()?;
