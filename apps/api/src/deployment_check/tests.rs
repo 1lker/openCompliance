@@ -47,6 +47,7 @@ fn base_report() -> Report {
         deel: OptionalConfiguration::Disabled,
         jira: OptionalConfiguration::Disabled,
         linear: OptionalConfiguration::Disabled,
+        snyk: OptionalConfiguration::Disabled,
     }
 }
 
@@ -1217,6 +1218,111 @@ async fn jira_and_linear_offline_checks_validate_settings_and_token_files() {
     std::fs::write(&linear_secret, "linear-oauth-client-secret-valid\n").unwrap();
     assert_eq!(
         OptionalConfiguration::linear(load_linear_oauth()).await,
+        OptionalConfiguration::Configured
+    );
+}
+
+#[tokio::test]
+async fn snyk_offline_check_validates_settings_region_org_id_and_token_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let token_file = directory.path().join("snyk-token");
+    let policy =
+        crate::access::AccessPolicy::new("https://compliance.example.com", false, false).unwrap();
+
+    let mut ready = base_report();
+    ready.snyk = OptionalConfiguration::Configured;
+    assert!(ready.ready());
+    assert_eq!(serde_json::to_value(&ready).unwrap()["snyk"], "configured");
+
+    let mut invalid = base_report();
+    invalid.snyk = OptionalConfiguration::Invalid;
+    assert!(!invalid.ready());
+    assert_eq!(serde_json::to_value(&invalid).unwrap()["snyk"], "invalid");
+
+    // Disabled when all settings unset.
+    assert_eq!(
+        OptionalConfiguration::snyk(crate::snyk::Config::from_settings(
+            &policy,
+            true,
+            lookup(&[]),
+        ))
+        .await,
+        OptionalConfiguration::Disabled
+    );
+
+    // Invalid region, demo workspace, and invalid org UUID all refuse.
+    for bad in [
+        vec![
+            ("OPEN_COMPLIANCE_SNYK_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_SNYK_REGION", "SNYK-XX-99"),
+            (
+                "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE",
+                token_file.to_str().unwrap(),
+            ),
+        ],
+        vec![
+            ("OPEN_COMPLIANCE_SNYK_WORKSPACE", "demo"),
+            ("OPEN_COMPLIANCE_SNYK_REGION", "SNYK-US-01"),
+            (
+                "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE",
+                token_file.to_str().unwrap(),
+            ),
+        ],
+        vec![
+            ("OPEN_COMPLIANCE_SNYK_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_SNYK_REGION", "SNYK-EU-01"),
+            (
+                "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE",
+                token_file.to_str().unwrap(),
+            ),
+            ("OPEN_COMPLIANCE_SNYK_ORG_ID", "not-a-uuid"),
+        ],
+    ] {
+        assert_eq!(
+            OptionalConfiguration::snyk(crate::snyk::Config::from_settings(
+                &policy,
+                true,
+                lookup(&bad),
+            ))
+            .await,
+            OptionalConfiguration::Invalid
+        );
+    }
+
+    let entries = [
+        ("OPEN_COMPLIANCE_SNYK_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_SNYK_REGION", "snyk-eu-01"),
+        (
+            "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE",
+            token_file.to_str().unwrap(),
+        ),
+        (
+            "OPEN_COMPLIANCE_SNYK_ORG_ID",
+            "11111111-2222-4333-8444-555555555501",
+        ),
+    ];
+    let load = || crate::snyk::Config::from_settings(&policy, true, lookup(&entries));
+    // Missing token file -> Invalid.
+    assert_eq!(
+        OptionalConfiguration::snyk(load()).await,
+        OptionalConfiguration::Invalid
+    );
+    // Blank token file -> Invalid.
+    std::fs::write(&token_file, "  \n").unwrap();
+    assert_eq!(
+        OptionalConfiguration::snyk(load()).await,
+        OptionalConfiguration::Invalid
+    );
+    // Whitespace inside token -> Invalid.
+    std::fs::write(&token_file, "bad token\n").unwrap();
+    assert_eq!(
+        OptionalConfiguration::snyk(load()).await,
+        OptionalConfiguration::Invalid
+    );
+    // Valid token file -> Configured.
+    std::fs::write(&token_file, "snyk-offline-service-account-token\n").unwrap();
+    assert_eq!(
+        OptionalConfiguration::snyk(load()).await,
         OptionalConfiguration::Configured
     );
 }

@@ -209,7 +209,7 @@ test.describe("unknown workspace addresses (IAN-345)", () => {
     });
 
     await page.goto("/does-not-exist?ref=check");
-    await page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /Marco Alvarez · Participant/ }).click();
+    await page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /Marco Alvarez\s+Participant/ }).click();
 
     await expect(page).toHaveURL(/\/does-not-exist\?ref=check$/);
     await expect(page.getByRole("heading", { level: 1, name: "Page not found", exact: true })).toBeVisible();

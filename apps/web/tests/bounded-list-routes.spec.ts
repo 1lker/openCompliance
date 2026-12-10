@@ -66,6 +66,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/connectors/deel/joiners-and-leavers": "the joiners and leavers of a period are drawn from the latest Deel roster, which every run reads in full",
   "/api/connectors/jira": "the scopes are the fixed shipped Jira Cloud set; the latest run lists the sampled change and access tickets evaluated within the configured audit period, which every run reads in full",
   "/api/connectors/linear": "the scopes are the fixed shipped Linear set; the latest run lists the sampled change and access issues evaluated within the configured audit period, which every run reads in full",
+  "/api/connectors/snyk": "the permissions and tests are the fixed shipped Snyk set; the latest run lists the accessible organizations, in-scope repositories, open critical/high findings and ignored triage trail evaluated in full",
   "/api/example/roster": "the bundled example workspace has a fixed roster",
   "/api/vendors/catalog": "the starter vendor catalog ships with the product and has a fixed size",
   "/api/vendors/{id}": "a vendor returns its 30 newest reviews and the first page of its revisions; older ones page through /revisions",

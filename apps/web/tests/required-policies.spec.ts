@@ -4,6 +4,7 @@ import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 import { observeLayoutShift } from "./support/layoutShift";
+import { selectElementText } from "./support/selection";
 import { expectOneToastOnly } from "./support/toast";
 
 type Schemas = components["schemas"];
@@ -268,8 +269,29 @@ test("required policies list each policy control with its requirements, status a
   await expect(page.getByRole("heading", { name: "Required policies", exact: true })).toBeVisible();
   await expect(page.getByText("5 listed · 4 missing", { exact: true })).toBeVisible();
   const missing = table.getByRole("row").filter({ hasText: "Access control policy" });
-  await expect(missing).toContainText(/SOC 2\s*·\s*Expected by auditors\s*·\s*CC6\.1/);
-  await expect(missing).toContainText(/ISO\/IEC 27001\s*·\s*Required when the control is applicable\s*·\s*A\.5\.15, A\.8\.3/);
+  await expect(missing).toContainText(/SOC 2\s+Expected by auditors\s+CC6\.1/);
+  await expect(missing).toContainText(/ISO\/IEC 27001\s+Required when the control is applicable\s+A\.5\.15, A\.8\.3/);
+  const factLines = missing.locator(".oc-facts-line");
+  await expect(factLines.first()).toBeVisible();
+  const factLineCount = await factLines.count();
+  expect(factLineCount).toBeGreaterThan(0);
+  for (let i = 0; i < factLineCount; i += 1) {
+    const line = factLines.nth(i);
+    const facts = line.locator(".oc-fact");
+    const factCount = await facts.count();
+    expect(factCount).toBeGreaterThanOrEqual(2);
+    const factTexts: string[] = [];
+    for (let j = 0; j < factCount; j += 1) {
+      const text = (await facts.nth(j).textContent())?.trim() ?? "";
+      expect(text.length).toBeGreaterThan(0);
+      expect(text).not.toContain("·");
+      factTexts.push(text);
+    }
+    const selected = await selectElementText(line);
+    for (const text of factTexts) expect(selected).toContain(text);
+    expect(selected).not.toContain("·");
+    expect(await line.ariaSnapshot()).not.toContain("·");
+  }
   await expect(missing).toContainText("Missing");
   await expect(missing).toContainText("No policy linked");
   const draft = table.getByRole("row").filter({ hasText: "Incident response policy" });
@@ -279,10 +301,10 @@ test("required policies list each policy control with its requirements, status a
   await expect(draft.getByRole("button", { name: "Link policy" })).toHaveCount(1);
   const inForce = table.getByRole("row").filter({ hasText: "Information security policy" });
   await expect(inForce.getByText("In force")).toHaveCount(1);
-  await expect(inForce).toContainText(/SOC 2\s*·\s*Expected by auditors\s*·\s*CC2\.2/);
-  await expect(inForce).toContainText(/ISO\/IEC 27001\s*·\s*Required\s*·\s*A\.5\.1/);
+  await expect(inForce).toContainText(/SOC 2\s+Expected by auditors\s+CC2\.2/);
+  await expect(inForce).toContainText(/ISO\/IEC 27001\s+Required\s+A\.5\.1/);
   const dataProtectionRow = table.getByRole("row").filter({ hasText: "Data protection policy" });
-  await expect(dataProtectionRow).toContainText(/GDPR\s*·\s*Required when proportionate\s*·\s*ART-24/);
+  await expect(dataProtectionRow).toContainText(/GDPR\s+Required when proportionate\s+ART-24/);
   await expect(inForce).toContainText("Revision 1");
   await expect(inForce).toContainText("4 of 6");
   await expect(inForce.getByRole("button", { name: "Link policy" })).toHaveCount(0);
@@ -332,8 +354,8 @@ test("a listed policy whose starter control is not adopted is missing and adds t
   await fixture(page);
   const row = riskRow(page);
   await expect(row).toContainText("Missing");
-  await expect(row).toContainText(/SOC 2\s*·\s*Expected by auditors\s*·\s*CC3\.2/);
-  await expect(row).toContainText(/ISO\/IEC 27001\s*·\s*Required\s*·\s*6\.1\.2/);
+  await expect(row).toContainText(/SOC 2\s+Expected by auditors\s+CC3\.2/);
+  await expect(row).toContainText(/ISO\/IEC 27001\s+Required\s+6\.1\.2/);
   await expect(row.getByRole("button", { name: "Link policy" })).toHaveCount(0);
   const add = row.getByRole("button", { name: "Add control", exact: true });
   await add.click();
