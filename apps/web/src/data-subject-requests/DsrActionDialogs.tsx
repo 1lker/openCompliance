@@ -32,7 +32,6 @@ import {
 import {
   ART19_STATUS_LABELS,
   DSR_ART19_STATUSES,
-  DSR_MAX_RETENTION_DAYS,
   DSR_MIN_RETENTION_DAYS,
   DSR_OUTCOMES,
   DSR_TEXT_MAX,
@@ -913,13 +912,13 @@ function AnonymiseRequestDialogBody({ access, request, onClose, onSaved, onAcces
       title={`Anonymise ${request.requesterRef}?`}
       description="Identifying requester details will be permanently removed. The pseudonymous reference, statutory deadline, response date, and compliance audit trail stay recorded."
       error={mutation.error || undefined}
-      actionLabel={mutation.error ? "Retry anonymisation" : "Anonymise request"}
+      actionLabel={mutation.error ? "Retry anonymization" : "Anonymise request"}
       cancelLabel="Cancel"
       isBusy={mutation.busy}
       onConfirm={() => {
         void mutation.run(
           (signal) => anonymiseDataSubjectRequest(access, request.id, signal),
-          "This request could not be anonymised. Try again.",
+          "This request could not be anonymized. Try again.",
           (response) => onSaved(response.request, `${request.requesterRef} anonymised.`),
         );
       }}
@@ -938,7 +937,7 @@ export type DsrSettingsDialogProps = {
 
 /**
  * Single-field workspace retention settings dialog (Dialog width 480).
- * Retention has no default (`null` when unset) and accepts 1..=65,535 days (`DueSoonWindow` `u16` bound).
+ * Retention has no default (`null` when unset); the server enforces its upper bound.
  */
 export function DsrSettingsDialog(props: DsrSettingsDialogProps) {
   return (
@@ -961,10 +960,10 @@ function DsrSettingsDialogBody({ access, settings, onClose, onSaved, onAccessCha
   const retentionError = parsedRetention !== null
     && (
       !WHOLE_NUMBER_RE.test(retentionTrimmed)
+      || !Number.isSafeInteger(parsedRetention)
       || parsedRetention < DSR_MIN_RETENTION_DAYS
-      || parsedRetention > DSR_MAX_RETENTION_DAYS
     )
-    ? `Leave blank for no retention period, or enter a whole number from ${DSR_MIN_RETENTION_DAYS} to ${DSR_MAX_RETENTION_DAYS.toLocaleString("en")} days.`
+    ? "Leave blank for no retention period, or enter a positive whole number of days."
     : "";
 
   function submit() {
@@ -988,7 +987,7 @@ function DsrSettingsDialogBody({ access, settings, onClose, onSaved, onAccessCha
   return (
     <FormDialog
       title="Retention settings"
-      subtitle="Workspace retention period before closed requests can be anonymised."
+      subtitle="Workspace retention period before closed requests can be anonymized."
       onClose={onClose}
       onSubmit={submit}
       submitLabel="Save settings"
@@ -999,8 +998,8 @@ function DsrSettingsDialogBody({ access, settings, onClose, onSaved, onAccessCha
     >
       <Text color="secondary">
         {settings.retentionDays === null
-          ? "The retention period is currently not set. No closed requests are anonymised until a period is configured."
-          : `Closed requests older than ${settings.retentionDays.toLocaleString("en")} ${settings.retentionDays === 1 ? "day" : "days"} become eligible for anonymisation while keeping the statutory deadline audit trail.`}
+          ? "The retention period is currently not set. No closed requests are anonymized until a period is configured."
+          : `Closed requests older than ${settings.retentionDays.toLocaleString("en")} ${settings.retentionDays === 1 ? "day" : "days"} become eligible for anonymization while keeping the statutory deadline audit trail.`}
       </Text>
       <FormLayout defaultOptionality="required">
         <TextInput
@@ -1009,7 +1008,7 @@ function DsrSettingsDialogBody({ access, settings, onClose, onSaved, onAccessCha
           type="text"
           inputMode="numeric"
           placeholder="Not set"
-          description={`Enter ${DSR_MIN_RETENTION_DAYS} to ${DSR_MAX_RETENTION_DAYS.toLocaleString("en")} days after closure, or leave blank to keep unset.`}
+          description="Days after closure; leave blank to keep records until you set a period."
           value={retentionText}
           onChange={(value) => { setRetentionText(value); mutation.clearErrors(); }}
           status={submitted && retentionError ? { type: "error", message: retentionError } : undefined}
@@ -1058,22 +1057,22 @@ function RunRetentionDialogBody({
   return (
     <ConfirmDialog
       onClose={onClose}
-      title="Apply retention anonymisation?"
+      title="Apply retention anonymization?"
       description={`${countText} Identifying requester details will be permanently removed while keeping pseudonymous references, statutory deadlines, and the compliance audit trail.`}
       error={mutation.error || undefined}
-      actionLabel={mutation.error ? "Retry retention run" : "Anonymise eligible requests"}
+      actionLabel={mutation.error ? "Retry retention run" : "Anonymize eligible requests"}
       cancelLabel="Cancel"
       isBusy={mutation.busy}
       onConfirm={() => {
         void mutation.run(
           (signal) => runDataSubjectRequestRetention(access, signal),
-          "Retention anonymisation could not run. Try again.",
+          "Retention anonymization could not run. Try again.",
           (result) => {
             const message = result.anonymisedCount === 0
-              ? "No closed requests needed anonymisation."
+              ? "No closed requests needed anonymization."
               : result.anonymisedCount === 1
-                ? "1 closed request anonymised."
-                : `${result.anonymisedCount} closed requests anonymised.`;
+                ? "1 closed request anonymized."
+                : `${result.anonymisedCount} closed requests anonymized.`;
             onCompleted(result, message);
           },
         );
