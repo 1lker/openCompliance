@@ -247,7 +247,7 @@ export default function MicrosoftDefenderEndpointComputersRegion({
     <Region
       title="Managed computers"
       meta={regionMeta}
-      description="Managed computers from the workspace's shared device roster matched against Microsoft Defender for Endpoint machines by Entra device ID or exact hostname."
+      description="Matched against the device roster by Entra device ID or hostname."
       actions={<Link href={testHref(SENSOR_COVERAGE_RULE_ID)} hasUnderline>Test settings</Link>}
     >
       <Facts placement="page" aria-label="Sensor coverage settings">
@@ -295,7 +295,7 @@ export default function MicrosoftDefenderEndpointComputersRegion({
           level={3}
           title="Unmatched Defender machines"
           meta={unmatchedMachines.length === 1 ? "1 machine" : `${unmatchedMachines.length} machines`}
-          description="Defender machines returned for this tenant that did not uniquely match a managed computer on the device roster."
+          description="Not uniquely matched to a device roster computer."
         >
           <UnmatchedMachinesTable machines={unmatchedMachines} />
         </Region>

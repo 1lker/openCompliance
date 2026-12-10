@@ -100780,6 +100780,7 @@
         "required": [
           "permission",
           "purpose",
+          "optional",
           "granted"
         ],
         "properties": {
@@ -100789,6 +100790,10 @@
               "null"
             ],
             "description": "Whether the latest run was allowed under this permission; null before Defender has answered."
+          },
+          "optional": {
+            "type": "boolean",
+            "description": "Whether this permission is optional; an ungranted optional permission never degrades\nconnection health or blocks checks."
           },
           "permission": {
             "type": "string"
@@ -100806,6 +100811,8 @@
           "finishedAt",
           "outcome",
           "failure",
+          "graphFailure",
+          "machinesError",
           "checkId",
           "assessment"
         ],
@@ -100823,13 +100830,35 @@
               },
               {
                 "$ref": "#/components/schemas/MicrosoftDefenderEndpointRunFailure",
-                "description": "Why token acquisition failed before Defender could be called; null once a token was issued."
+                "description": "Why WindowsDefenderATP token acquisition failed before Defender could be called; null once a token was issued."
               }
             ]
           },
           "finishedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "graphFailure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MicrosoftDefenderEndpointRunFailure",
+                "description": "Why Microsoft Graph token acquisition failed before Graph Security endpoints could be called; null once a Graph token was issued or when Graph was not requested."
+              }
+            ]
+          },
+          "machinesError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MicrosoftDefenderEndpointSourceError",
+                "description": "Why `GET /api/machines` failed, if it did; null when machines were read cleanly (including when the device roster is missing or incomplete)."
+              }
+            ]
           },
           "outcome": {
             "$ref": "#/components/schemas/MicrosoftDefenderEndpointOutcome"
@@ -100932,6 +100961,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "MicrosoftDefenderEndpointSourceError": {
+        "type": "string",
+        "description": "Why the Defender machines listing could not be read in full.",
+        "enum": [
+          "authentication",
+          "consent_missing",
+          "unauthorized",
+          "permission_denied",
+          "wrong_audience",
+          "no_machines_in_retention",
+          "out_of_licence",
+          "endpoint_not_found",
+          "rate_limited",
+          "pagination_gap",
+          "unavailable",
+          "invalid_response"
+        ]
       },
       "MicrosoftDefenderEndpointUnmatchedComputer": {
         "type": "object",

@@ -424,7 +424,7 @@ export const connections = {
     notSetUp: {
       access: operator, configured: false, tenantId: null, clientId: null, credentialSource: null,
       health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
-      permissions: [{ permission: "Machine.Read.All", purpose: "List every Defender for Endpoint machine with its onboarding state, health status, Entra device ID and lastSeen timestamp.", granted: null }],
+      permissions: [{ permission: "Machine.Read.All", purpose: "List every Defender for Endpoint machine with its onboarding state, health status, Entra device ID and lastSeen timestamp.", optional: false, granted: null }],
       settings: { maxDaysSinceLastSeen: 7, excludedDeviceNames: null },
       latestRun: null,
     },
@@ -432,11 +432,11 @@ export const connections = {
       access: operator, configured: true, tenantId: "bbbbbbbb-cccc-dddd-eeee-ffffffffffff", clientId: "11111111-2222-3333-4444-555555555555",
       credentialSource: "client_secret", health: "verified", disconnected: false,
       schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
-      permissions: [{ permission: "Machine.Read.All", purpose: "List every Defender for Endpoint machine with its onboarding state, health status, Entra device ID and lastSeen timestamp.", granted: true }],
+      permissions: [{ permission: "Machine.Read.All", purpose: "List every Defender for Endpoint machine with its onboarding state, health status, Entra device ID and lastSeen timestamp.", optional: false, granted: true }],
       settings: { maxDaysSinceLastSeen: 7, excludedDeviceNames: [] },
       latestRun: {
         trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
-        outcome: "passed", failure: null, checkId: "check-defender-endpoint-1",
+        outcome: "passed", failure: null, graphFailure: null, machinesError: null, checkId: "check-defender-endpoint-1",
         assessment: {
           outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
           rosterSource: "Microsoft Intune", rosterAsOf: "2026-12-05T08:00:00Z",
