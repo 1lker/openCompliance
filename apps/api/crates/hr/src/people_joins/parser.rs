@@ -224,10 +224,9 @@ pub fn valid_work_email(value: &str) -> bool {
     if looks_like_url(trimmed) {
         return false;
     }
-    if trimmed
-        .chars()
-        .any(|ch| ch.is_control() || ch.is_whitespace() || matches!(ch, '/' | ':' | '?' | '#' | '\\'))
-    {
+    if trimmed.chars().any(|ch| {
+        ch.is_control() || ch.is_whitespace() || matches!(ch, '/' | ':' | '?' | '#' | '\\')
+    }) {
         return false;
     }
     let Some((local, domain)) = trimmed.split_once('@') else {

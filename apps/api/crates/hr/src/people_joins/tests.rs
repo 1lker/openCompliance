@@ -1314,12 +1314,20 @@ fn parser_rejects_urls_across_every_field_and_enforces_csv_jsonb_size_cap() {
     let scr_email_csv = format!("work_email,status\n{report_url},completed\n");
     let err = parse_screening_csv(scr_email_csv.as_bytes()).unwrap_err();
     assert_eq!(err, ImportParseError::InvalidEmail { row: 2 });
-    assert!(!serde_json::to_string(&err).unwrap().contains("vendor.invalid"));
+    assert!(
+        !serde_json::to_string(&err)
+            .unwrap()
+            .contains("vendor.invalid")
+    );
 
     let trn_email_csv = format!("work_email,status\n{report_url},completed\n");
     let err = parse_training_csv(trn_email_csv.as_bytes()).unwrap_err();
     assert_eq!(err, ImportParseError::InvalidEmail { row: 2 });
-    assert!(!serde_json::to_string(&err).unwrap().contains("vendor.invalid"));
+    assert!(
+        !serde_json::to_string(&err)
+            .unwrap()
+            .contains("vendor.invalid")
+    );
 
     let err = parse_screening_records(&[RawScreeningRecord {
         work_email: Some(report_url.to_owned()),
@@ -1354,21 +1362,34 @@ fn parser_rejects_urls_across_every_field_and_enforces_csv_jsonb_size_cap() {
         let scr_person_csv = format!("person_id,status\n{url},completed\n");
         let err = parse_screening_csv(scr_person_csv.as_bytes()).unwrap_err();
         assert_eq!(err, ImportParseError::InvalidRow { row: 2 });
-        assert!(!serde_json::to_string(&err).unwrap().contains("vendor.invalid"));
+        assert!(
+            !serde_json::to_string(&err)
+                .unwrap()
+                .contains("vendor.invalid")
+        );
 
         let scr_cand_csv = format!("candidate_id,status\n{url},completed\n");
         let err = parse_screening_csv(scr_cand_csv.as_bytes()).unwrap_err();
         assert_eq!(err, ImportParseError::InvalidRow { row: 2 });
-        assert!(!serde_json::to_string(&err).unwrap().contains("vendor.invalid"));
+        assert!(
+            !serde_json::to_string(&err)
+                .unwrap()
+                .contains("vendor.invalid")
+        );
 
         let trn_content_csv =
             format!("work_email,content_name,status\nalice@example.test,{url},completed\n");
         let err = parse_training_csv(trn_content_csv.as_bytes()).unwrap_err();
         assert_eq!(err, ImportParseError::InvalidRow { row: 2 });
-        assert!(!serde_json::to_string(&err).unwrap().contains("vendor.invalid"));
+        assert!(
+            !serde_json::to_string(&err)
+                .unwrap()
+                .contains("vendor.invalid")
+        );
     }
 
-    let rec_url_csv = format!("work_email,record_id,status\nalice@example.test,{report_url},completed\n");
+    let rec_url_csv =
+        format!("work_email,record_id,status\nalice@example.test,{report_url},completed\n");
     assert_eq!(
         parse_screening_csv(rec_url_csv.as_bytes()).unwrap_err(),
         ImportParseError::InvalidRecordId { row: 2 }

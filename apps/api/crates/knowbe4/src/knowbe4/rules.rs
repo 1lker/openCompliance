@@ -797,10 +797,7 @@ impl JudgedInputs {
     }
 }
 
-pub(crate) fn latest_by_key<'a, T, K: Ord>(
-    items: &'a [T],
-    key: impl Fn(&'a T) -> K,
-) -> Vec<&'a T> {
+pub(crate) fn latest_by_key<'a, T, K: Ord>(items: &'a [T], key: impl Fn(&'a T) -> K) -> Vec<&'a T> {
     let mut latest = BTreeMap::new();
     for item in items {
         latest.insert(key(item), item);

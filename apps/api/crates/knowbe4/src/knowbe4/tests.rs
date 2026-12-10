@@ -2861,12 +2861,7 @@ async fn training_snapshot_fails_closed_on_errors_and_anonymized_console_without
     //    `training_snapshot_from_run` MUST still fail closed (`complete: false, records: []`).
     fake.set(
         USERS_FIRST_PAGE,
-        vec![Page::ok(json!([user_json(
-            101,
-            None,
-            Some("active"),
-            &[]
-        )]))],
+        vec![Page::ok(json!([user_json(101, None, Some("active"), &[])]))],
     );
     fake.set(
         ENROLLMENTS_FIRST_PAGE,

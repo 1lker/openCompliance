@@ -1805,7 +1805,10 @@ impl TrainingOnHireJudgedInputs {
                 && self.undecided_joiners == 0
                 && self.conflicts == 0;
         }
-        if self.incomplete_days_since_start.keys().any(|&days| days < 0)
+        if self
+            .incomplete_days_since_start
+            .keys()
+            .any(|&days| days < 0)
             || self.no_record_days_since_start.keys().any(|&days| days < 0)
         {
             return false;

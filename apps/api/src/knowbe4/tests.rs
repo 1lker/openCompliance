@@ -1903,7 +1903,9 @@ async fn training_snapshot_persists_clean_failed_anonymized_without_roster_and_m
         store_run(&mut conn, &config, RunTrigger::Manual, Some("priya"), clean)
             .await
             .unwrap();
-        let snaps = training_roster::latest(&mut conn, &workspace).await.unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
         assert_eq!(snaps.len(), 1);
         assert_eq!(snaps[0].0, Provider::Knowbe4);
         assert!(snaps[0].1.complete);
@@ -1930,7 +1932,9 @@ async fn training_snapshot_persists_clean_failed_anonymized_without_roster_and_m
         )
         .await
         .unwrap();
-        let snaps = training_roster::latest(&mut conn, &workspace).await.unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
         assert_eq!(snaps.len(), 1);
         assert!(snaps[0].1.complete);
         assert_eq!(snaps[0].1.as_of, t2);
@@ -1952,7 +1956,9 @@ async fn training_snapshot_persists_clean_failed_anonymized_without_roster_and_m
         )
         .await
         .unwrap();
-        let snaps = training_roster::latest(&mut conn, &workspace).await.unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
         assert_eq!(snaps.len(), 1);
         assert!(!snaps[0].1.complete);
         assert_eq!(snaps[0].1.as_of, t3);
@@ -1975,7 +1981,9 @@ async fn training_snapshot_persists_clean_failed_anonymized_without_roster_and_m
         )
         .await
         .unwrap();
-        let snaps = training_roster::latest(&mut conn, &workspace).await.unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
         assert!(snaps[0].1.complete);
         assert_eq!(snaps[0].1.as_of, t4);
         assert!(!snaps[0].1.records.is_empty());
@@ -1985,12 +1993,7 @@ async fn training_snapshot_persists_clean_failed_anonymized_without_roster_and_m
     //    `complete: false, records: []`.
     fake.set(
         USERS_FIRST_PAGE,
-        vec![Page::ok(json!([user_json(
-            101,
-            None,
-            Some("active"),
-            &[]
-        )]))],
+        vec![Page::ok(json!([user_json(101, None, Some("active"), &[])]))],
     );
     let mut anonymized = observe(&config, None, &settings, deadline()).await;
     assert!(!anonymized.receipt.assessment.anonymized_console);
@@ -2007,7 +2010,9 @@ async fn training_snapshot_persists_clean_failed_anonymized_without_roster_and_m
         )
         .await
         .unwrap();
-        let snaps = training_roster::latest(&mut conn, &workspace).await.unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
         assert_eq!(snaps.len(), 1);
         assert!(!snaps[0].1.complete);
         assert_eq!(snaps[0].1.as_of, t5);
