@@ -233,10 +233,11 @@ function hasReason(item: WorkItem) {
 /** An evidence request is answered in a drawer over the queue, so any assignee can submit without leaving it. */
 export type OpenItem = (item: WorkItem) => void;
 
-/** The view a remediation task's record opens in: its check's, its control's (a control review names a revision), its vendor's or a finding's. */
-function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "findings" {
+/** The view a remediation task's record opens in: its check's, its DSR's, its control's (a control review names a revision), its vendor's or a finding's. */
+function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "findings" | "data-subject-requests" {
   if (item.checkId) return "evidence";
   if (!item.parentId) return "findings";
+  if (item.parentId.startsWith("dsr:")) return "data-subject-requests";
   return item.revision !== null ? "controls" : "vendors";
 }
 

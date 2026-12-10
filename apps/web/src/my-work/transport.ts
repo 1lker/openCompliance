@@ -343,9 +343,11 @@ export function workItemHref(item: WorkItem): string {
     case "evidence_request":
       return item.parentId ? evidenceRequestHref(item.parentId, item.id) : views.controls.href;
     case "remediation_task":
-      // A control review's item names its control, with the revision to open; a vendor finding's
-      // names its vendor; a task with neither check nor parent belongs to an external finding.
+      // A control review's item names its control, with the revision to open; a DSR item names
+      // its request as `dsr:<id>`; a vendor finding's names its vendor; a task with neither check
+      // nor parent belongs to an external finding.
       if (item.checkId) return evidenceHref(item.checkId);
+      if (item.parentId?.startsWith("dsr:")) return dsrDetailHref(item.parentId.slice(4));
       if (item.parentId && item.revision !== null) return scopedControlHref(item.parentId, item.revision);
       return item.parentId ? vendorHref(item.parentId, item.id) : views.findings.href;
     case "exception_decision":
