@@ -1228,3 +1228,134 @@ async fn an_engagement_whose_access_starts_after_it_ends_is_refused_and_nothing_
     .unwrap();
     assert_eq!(saved, 0);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reviewer_signed_in_recognizes_role_switch_and_active_session_but_not_unvisited_invite() {
+    let team = Team::new().await;
+    let selection = team.check("approval").await;
+    let id = team
+        .create("signed-in-status", None, std::slice::from_ref(&selection))
+        .await;
+
+    let mut signed_in_code = None;
+    for (member_id, display_name, email) in [
+        ("unvisited", "Unvisited Reviewer", "unvisited@halden.example"),
+        ("session-only", "Session Reviewer", "session@halden.example"),
+        ("role-switched", "Preview Reviewer", "preview@halden.example"),
+        ("signed-in", "Code Reviewer", "code@halden.example"),
+    ] {
+        let (status, invited) = team
+            .invite(
+                &id,
+                &format!("invite-{member_id}"),
+                json!({
+                    "kind": "new",
+                    "newMemberId": member_id,
+                    "displayName": display_name,
+                    "contactEmail": email,
+                }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{member_id}: {invited}");
+        assert_eq!(
+            invited["reviewer"]["signedIn"],
+            false,
+            "{member_id} right after invite: {invited}"
+        );
+        if member_id == "signed-in" {
+            signed_in_code = Some(invited["accessCode"]["code"].as_str().unwrap().to_owned());
+        }
+    }
+
+    let signed_in_of = |member_id: &str| {
+        let app = team.app.clone();
+        let operator = team.operator.clone();
+        let path = format!("{ENGAGEMENTS}/{id}");
+        let member_id = member_id.to_owned();
+        async move {
+            let (status, detail) = call(&app, &path, &operator, None).await;
+            assert_eq!(status, StatusCode::OK, "{detail}");
+            detail["reviewers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|reviewer| reviewer["memberId"] == member_id)
+                .unwrap_or_else(|| panic!("reviewer {member_id} missing: {detail}"))["signedIn"]
+                .as_bool()
+                .unwrap()
+        }
+    };
+
+    for member_id in ["unvisited", "session-only", "role-switched", "signed-in"] {
+        assert!(
+            !signed_in_of(member_id).await,
+            "{member_id} should start signedIn=false"
+        );
+    }
+
+    // An expired session or an event in another workspace does not count as signed in.
+    let expired_digest = Sha256::digest(format!("{}:expired", team.workspace).as_bytes());
+    sqlx::query(
+        "INSERT INTO sessions (digest, workspace_id, member_id, expires_at)
+         VALUES ($1, $2, 'unvisited', now() - interval '1 minute')",
+    )
+    .bind(expired_digest.as_slice())
+    .bind(&team.workspace)
+    .execute(&team.pool)
+    .await
+    .unwrap();
+    let other = Team::on(team.pool.clone()).await;
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, previous_member_id, kind)
+         VALUES ($1, 'unvisited', 'operator', 'example_role_switched')",
+    )
+    .bind(&other.workspace)
+    .execute(&team.pool)
+    .await
+    .unwrap();
+    assert!(!signed_in_of("unvisited").await);
+
+    // An active session marks the reviewer as signed in even with no access_events row.
+    let active_digest = Sha256::digest(format!("{}:active", team.workspace).as_bytes());
+    sqlx::query(
+        "INSERT INTO sessions (digest, workspace_id, member_id, expires_at)
+         VALUES ($1, $2, 'session-only', now() + interval '1 hour')",
+    )
+    .bind(active_digest.as_slice())
+    .bind(&team.workspace)
+    .execute(&team.pool)
+    .await
+    .unwrap();
+    assert!(signed_in_of("session-only").await);
+    assert!(!signed_in_of("unvisited").await);
+
+    // An example_role_switched event marks the reviewer as signed in even without an active session.
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, previous_member_id, kind)
+         VALUES ($1, 'role-switched', 'operator', 'example_role_switched')",
+    )
+    .bind(&team.workspace)
+    .execute(&team.pool)
+    .await
+    .unwrap();
+    assert!(signed_in_of("role-switched").await);
+
+    // A normal signed_in event marks the reviewer as signed in even after their session ends.
+    let response = send(
+        &team.app,
+        "/api/session",
+        None,
+        Some(json!({"code": signed_in_code.unwrap()})),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert!(signed_in_of("signed-in").await);
+    sqlx::query("DELETE FROM sessions WHERE workspace_id = $1 AND member_id = 'signed-in'")
+        .bind(&team.workspace)
+        .execute(&team.pool)
+        .await
+        .unwrap();
+    assert!(signed_in_of("signed-in").await);
+    assert!(!signed_in_of("unvisited").await);
+}
