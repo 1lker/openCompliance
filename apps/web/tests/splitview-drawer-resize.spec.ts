@@ -20,16 +20,43 @@ const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "oper
 const recordedAt = "2026-12-03T10:00:00Z";
 const digest = `sha256:${"a".repeat(64)}`;
 
+const failedCheckObservations: Check["observations"] = Array.from({ length: 14 }, (_, index) => {
+  const num = String(index + 1).padStart(2, "0");
+  return {
+    id: `obs-${num}`,
+    label: `Pull request approval verification ${num}`,
+    source: `github://northwind/dispatch/pull/${400 + index}`,
+    recordedAt: `2026-12-03T12:${num}:00Z`,
+    detail: `Recorded merge verification ${num} for commit ${num}abc91 showing missing independent reviewer sign-off before deployment to production.`,
+  };
+});
+
 const failedCheck: Check = {
-  id: "check-42",
+  id: "check-10",
   title: "Production change approval",
   repository: "northwind/dispatch",
   status: "failed",
   description: "Recorded approval verification for a pull request.",
   rule: "Independent approval must precede the merge.",
   checkedAt: "2026-12-03T13:11:12Z",
-  observations: [],
+  observations: failedCheckObservations,
 };
+
+const evidenceChecks: Check[] = Array.from({ length: 24 }, (_, index) => {
+  const num = index + 1;
+  if (num === 10) return failedCheck;
+  const padded = String(num).padStart(2, "0");
+  return {
+    id: `check-${padded}`,
+    title: `Automated compliance check ${padded}`,
+    repository: `northwind/service-${padded}`,
+    status: num % 3 === 0 ? "failed" : "passed",
+    description: `Recorded verification summary for service ${padded}.`,
+    rule: "Production repositories must retain verified change records.",
+    checkedAt: `2026-12-03T11:${padded}:00Z`,
+    observations: [],
+  };
+});
 
 const isoPack: PackSummary = {
   origin: "shipped",
@@ -38,7 +65,7 @@ const isoPack: PackSummary = {
   name: "ISO/IEC 27001",
   sourceNote: "Identifiers only.",
   licenceNote: "Titles are paraphrased.",
-  requirementCount: 2,
+  requirementCount: 3,
   mappedRequirementCount: 0,
   active: true,
   activation: { active: true, recordedByMemberId: operator.memberId, recordedAt },
@@ -82,7 +109,7 @@ function makeRequirement(
 const isoGaps: GapView = {
   access: operator,
   pack: isoPack,
-  counts: { noControl: 2, mapped: 0 },
+  counts: { noControl: 3, mapped: 0 },
   requirements: [
     makeRequirement("A", "Annex A reference controls", null, "section"),
     makeRequirement("A.5", "Organizational controls", "A", "section"),
@@ -94,6 +121,8 @@ const isoGaps: GapView = {
       "no_control",
       "Rules to control physical and logical access to information are established and applied.",
     ),
+    makeRequirement("A.6", "People controls", "A", "section"),
+    makeRequirement("A.6.1", "Screening", "A.6", "no_control"),
   ],
   unmappedCitations: [],
 };
@@ -103,16 +132,20 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function mockEvidenceWorkspace(page: Page) {
+  const byId = new Map(evidenceChecks.map((check) => [check.id, check]));
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [failedCheck] } }));
-  await page.route(`**/api/checks/${failedCheck.id}/review`, (route) => {
+  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: evidenceChecks } }));
+  await page.route("**/api/checks/*/review", (route) => {
+    const match = /\/api\/checks\/([^/]+)\/review/.exec(route.request().url());
+    const id = match?.[1] ? decodeURIComponent(match[1]) : failedCheck.id;
+    const check = byId.get(id) ?? failedCheck;
     const response: ReviewResponse = {
       ...operator,
-      checkId: failedCheck.id,
+      checkId: check.id,
       evidenceRevisionDigest: digest,
-      evidence: failedCheck,
+      evidence: check,
       disposition: "pending_review",
       currentDisposition: null,
       dispositionHistory: [],
@@ -120,40 +153,52 @@ async function mockEvidenceWorkspace(page: Page) {
     };
     return route.fulfill({ json: response });
   });
-  await page.route(`**/api/checks/${failedCheck.id}/exceptions*`, (route) =>
-    route.fulfill({
+  await page.route("**/api/checks/*/exceptions*", (route) => {
+    const match = /\/api\/checks\/([^/]+)\/exceptions/.exec(route.request().url());
+    const checkId = match?.[1] ? decodeURIComponent(match[1]) : failedCheck.id;
+    return route.fulfill({
       json: {
         access: operator,
-        checkId: failedCheck.id,
+        checkId,
         evidenceRevisionDigest: digest,
         eligible: true,
         exception: null,
         earlier: [],
       },
-    }),
-  );
-  await page.route(`**/api/retention/records/connector_receipts/${failedCheck.id}/status`, (route) => {
+    });
+  });
+  await page.route("**/api/retention/records/connector_receipts/*/status", (route) => {
+    const match = /\/connector_receipts\/([^/]+)\/status/.exec(route.request().url());
+    const recordId = match?.[1] ? decodeURIComponent(match[1]) : failedCheck.id;
     const response: RecordRetentionStatusResponse = {
       access: operator,
       evidenceClass: "connector_receipts",
-      recordId: failedCheck.id,
+      recordId,
       retentionDueAt: null,
       tombstonedAt: null,
       blockers: [],
     };
     return route.fulfill({ json: response });
   });
-  await page.route(
-    `**/api/checks/${failedCheck.id}/revisions/${encodeURIComponent(digest)}/redactions*`,
-    (route) => {
-      const response: CheckRedactionListResponse = {
+  await page.route("**/api/checks/*/revisions/*/redactions*", (route) => {
+    const response: CheckRedactionListResponse = {
+      access: operator,
+      originalDigest: digest,
+      redactions: [],
+      nextBefore: null,
+    };
+    return route.fulfill({ json: response });
+  });
+  await page.route("**/api/documents*", (route) =>
+    route.fulfill({
+      json: {
         access: operator,
-        originalDigest: digest,
-        redactions: [],
+        documents: [],
+        total: 0,
         nextBefore: null,
-      };
-      return route.fulfill({ json: response });
-    },
+        limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] },
+      },
+    }),
   );
   await page.route("**/api/workspace/members*", (route) =>
     route.fulfill({ json: memberPage(operator, [[operator.memberId, "Priya Shah"]]) }),
@@ -205,7 +250,10 @@ async function setViewportAndWait(page: Page, size: { width: number; height: num
  * Resizes across the 1024 px SplitView breakpoint (`1440 -> 768 -> 1440`, and when starting on the
  * 360 px project, `360 -> 1440 -> 768 -> 1440 -> 360`), verifying `assertPreserved` at every step.
  */
-async function resizeAcrossSplitBreakpoint(page: Page, assertPreserved: () => Promise<void>) {
+async function resizeAcrossSplitBreakpoint(
+  page: Page,
+  assertPreserved: (viewport: { width: number; height: number }) => Promise<void>,
+) {
   const initial = page.viewportSize() ?? { width: 1440, height: 1000 };
   const steps = initial.width >= 1024
     ? [
@@ -219,10 +267,10 @@ async function resizeAcrossSplitBreakpoint(page: Page, assertPreserved: () => Pr
         initial,
       ];
 
-  await assertPreserved();
+  await assertPreserved(initial);
   for (const step of steps) {
     await setViewportAndWait(page, step);
-    await assertPreserved();
+    await assertPreserved(step);
   }
 }
 
@@ -242,15 +290,83 @@ async function expectDirtyClosePrompt(page: Page, drawer: Locator, assertPreserv
   await expect(drawer).toBeHidden();
 }
 
+async function expectSplitResizeControl(page: Page, label: string, width: number) {
+  const control = page.getByRole("separator", { name: label, exact: true });
+  if (width >= 1024) {
+    await expect(control).toBeVisible();
+  } else {
+    await expect(control).toHaveCount(0);
+  }
+}
+
+type EvidenceScrollSnapshot = {
+  listTop: number;
+  listMax: number;
+  detailTop: number;
+  detailMax: number;
+  compactTop: number;
+  compactMax: number;
+  shellTop: number;
+  shellMax: number;
+};
+
+async function readEvidenceScroll(page: Page): Promise<EvidenceScrollSnapshot> {
+  return page.evaluate(() => {
+    const shell = document.querySelector<HTMLElement>('.astryx-layout-content[role="main"]');
+    const compact = shell?.querySelector<HTMLElement>(".oc-split-panes") ?? null;
+    const list = shell?.querySelector<HTMLElement>(".oc-split-list-pane .astryx-layout-content") ?? null;
+    const detail = shell?.querySelector<HTMLElement>('.oc-split-panes > [role="complementary"]') ?? null;
+    const maxOf = (el: HTMLElement | null) => (el ? Math.max(0, el.scrollHeight - el.clientHeight) : 0);
+    return {
+      listTop: list?.scrollTop ?? 0,
+      listMax: maxOf(list),
+      detailTop: detail?.scrollTop ?? 0,
+      detailMax: maxOf(detail),
+      compactTop: compact?.scrollTop ?? 0,
+      compactMax: maxOf(compact),
+      shellTop: shell?.scrollTop ?? 0,
+      shellMax: maxOf(shell),
+    };
+  });
+}
+
+async function setEvidenceScroll(
+  page: Page,
+  targets: { list?: number; detail?: number; compact?: number; shell?: number },
+): Promise<EvidenceScrollSnapshot> {
+  await page.evaluate((next) => {
+    const shell = document.querySelector<HTMLElement>('.astryx-layout-content[role="main"]');
+    const compact = shell?.querySelector<HTMLElement>(".oc-split-panes") ?? null;
+    const list = shell?.querySelector<HTMLElement>(".oc-split-list-pane .astryx-layout-content") ?? null;
+    const detail = shell?.querySelector<HTMLElement>('.oc-split-panes > [role="complementary"]') ?? null;
+    if (next.list !== undefined && list) list.scrollTop = next.list;
+    if (next.detail !== undefined && detail) detail.scrollTop = next.detail;
+    if (next.compact !== undefined && compact) compact.scrollTop = next.compact;
+    if (next.shell !== undefined && shell) shell.scrollTop = next.shell;
+  }, targets);
+  // Wait one animation frame so native scroll events flush to listeners before resizing or navigating.
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+  return readEvidenceScroll(page);
+}
+
 test(
-  "Evidence Propose exception drawer keeps typed input and discard confirmation across the 1024 px split breakpoint",
+  "Evidence Propose exception drawer keeps typed input, discard confirmation, selection, focus, and list continuity across the 1024 px split breakpoint",
   { tag: "@narrow" },
   async ({ page }) => {
     await mockEvidenceWorkspace(page);
-    await page.goto(`/evidence?check=${failedCheck.id}`);
+    await page.goto("/evidence");
+
+    const selectedCheckLink = page.getByRole("link", { name: `${failedCheck.title} ${failedCheck.repository}`, exact: true });
+    await selectedCheckLink.click();
+    await expect(page).toHaveURL(new RegExp(`[?&]check=${failedCheck.id}(?:&|$)`));
+    await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
+    const detailHeading = page.getByRole("heading", { level: 2, name: failedCheck.title, exact: true });
+    await expect(detailHeading).toBeVisible();
 
     const governance = page.getByRole("region", { name: "Exception governance", exact: true });
-    await governance.getByRole("button", { name: "Propose exception", exact: true }).click();
+    const proposeButton = governance.getByRole("button", { name: "Propose exception", exact: true });
+    await proposeButton.focus();
+    await proposeButton.click();
 
     const drawer = page.getByRole("dialog", { name: "Propose exception", exact: true });
     await expect(drawer).toBeVisible();
@@ -260,25 +376,72 @@ test(
     const rationaleField = drawer.getByRole("textbox", { name: /^Proposal rationale/ });
     await rationaleField.fill(draftRationale);
 
-    const assertPreserved = async () => {
+    const assertDrawerPreserved = async () => {
       await expect(drawer).toBeVisible();
       await expect(rationaleField).toHaveValue(draftRationale);
     };
 
-    await resizeAcrossSplitBreakpoint(page, assertPreserved);
-    await expectDirtyClosePrompt(page, drawer, assertPreserved);
+    await resizeAcrossSplitBreakpoint(page, assertDrawerPreserved);
+    await expectDirtyClosePrompt(page, drawer, assertDrawerPreserved);
+
+    await expect(proposeButton).toBeFocused();
+    await expect(proposeButton).toBeInViewport();
+    await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
+    await expect(detailHeading).toBeVisible();
+
+    // Verify SplitView keeps the list pane mounted (preserving list focus) and toggles its ResizeHandle across 1024 px.
+    await selectedCheckLink.focus();
+    await expect(selectedCheckLink).toBeFocused();
+    await resizeAcrossSplitBreakpoint(page, async ({ width }) => {
+      await expect(selectedCheckLink).toBeFocused();
+      await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
+      await expectSplitResizeControl(page, "Resize selected check", width);
+    });
   },
 );
 
 test(
-  "Evidence Create redacted derivative drawer keeps typed input and discard confirmation across the 1024 px split breakpoint",
+  "Evidence Create redacted derivative drawer preserves input, pane scroll positions, opener visibility, and compact Back scroll restoration across 1024 px",
   { tag: "@narrow" },
   async ({ page }) => {
     await mockEvidenceWorkspace(page);
     await page.goto(`/evidence?check=${failedCheck.id}`);
 
     const detail = page.getByRole("article", { name: failedCheck.title, exact: true });
-    await detail.getByRole("button", { name: "Create redacted derivative", exact: true }).click();
+    const createButton = detail.getByRole("button", { name: "Create redacted derivative", exact: true });
+    await expect(createButton).toBeVisible();
+
+    const initial = page.viewportSize() ?? { width: 1440, height: 1000 };
+    let savedListTop = 0;
+    let savedDetailTop = 0;
+    let savedShellTop = 0;
+
+    if (initial.width >= 1024) {
+      const bounds = await readEvidenceScroll(page);
+      expect(bounds.listMax).toBeGreaterThan(250);
+      expect(bounds.detailMax).toBeGreaterThan(300);
+
+      await createButton.scrollIntoViewIfNeeded();
+      await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+      const afterDetailScroll = await readEvidenceScroll(page);
+      const desiredList = Math.min(300, Math.floor(bounds.listMax * 0.6));
+      const desiredDetail = afterDetailScroll.detailTop >= 200
+        ? afterDetailScroll.detailTop
+        : Math.min(500, Math.floor(bounds.detailMax * 0.6));
+      const scrolled = await setEvidenceScroll(page, { list: desiredList, detail: desiredDetail });
+      savedListTop = scrolled.listTop;
+      savedDetailTop = scrolled.detailTop;
+      expect(savedListTop).toBeGreaterThanOrEqual(200);
+      expect(savedDetailTop).toBeGreaterThanOrEqual(200);
+      await expect(createButton).toBeInViewport();
+    } else {
+      await createButton.scrollIntoViewIfNeeded();
+      await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+      savedShellTop = (await readEvidenceScroll(page)).shellTop;
+      expect(savedShellTop).toBeGreaterThanOrEqual(150);
+    }
+
+    await createButton.click();
 
     const drawer = page.getByRole("dialog", { name: "Create redacted derivative", exact: true });
     await expect(drawer).toBeVisible();
@@ -291,23 +454,96 @@ test(
     await customPathsField.fill(customPaths);
     await reasonField.fill(redactionReason);
 
-    const assertPreserved = async () => {
+    const assertDrawerPreserved = async () => {
       await expect(drawer).toBeVisible();
       await expect(customPathsField).toHaveValue(customPaths);
       await expect(reasonField).toHaveValue(redactionReason);
     };
 
-    await resizeAcrossSplitBreakpoint(page, assertPreserved);
-    await expectDirtyClosePrompt(page, drawer, assertPreserved);
+    await resizeAcrossSplitBreakpoint(page, assertDrawerPreserved);
+    await expectDirtyClosePrompt(page, drawer, assertDrawerPreserved);
+
+    await expect(createButton).toBeFocused();
+    await expect(createButton).toBeInViewport();
+
+    if (initial.width >= 1024) {
+      await expect
+        .poll(async () => {
+          const current = await readEvidenceScroll(page);
+          return Math.abs(current.listTop - savedListTop) <= 4 && Math.abs(current.detailTop - savedDetailTop) <= 4;
+        })
+        .toBe(true);
+
+      // Closing a drawer on the compact side of 1024 px also keeps the returned focus target in view.
+      await createButton.click();
+      await expect(drawer).toBeVisible();
+      await setViewportAndWait(page, { width: 768, height: 1024 });
+      await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(drawer).toBeHidden();
+      await expect(createButton).toBeFocused();
+      await expect(createButton).toBeInViewport();
+
+      // Compact 768 px scroll survives 768 -> 1440 -> 768 while desktop pane offsets stay intact.
+      const compactBounds = await readEvidenceScroll(page);
+      expect(compactBounds.compactMax).toBeGreaterThan(300);
+      const compactTarget = Math.min(500, Math.floor(compactBounds.compactMax * 0.5));
+      const compactScrolled = await setEvidenceScroll(page, { compact: compactTarget });
+      expect(compactScrolled.compactTop).toBeGreaterThanOrEqual(250);
+
+      await setViewportAndWait(page, initial);
+      await expectSplitResizeControl(page, "Resize selected check", initial.width);
+      await expect
+        .poll(async () => {
+          const current = await readEvidenceScroll(page);
+          return Math.abs(current.listTop - savedListTop) <= 4 && Math.abs(current.detailTop - savedDetailTop) <= 4;
+        })
+        .toBe(true);
+
+      await setViewportAndWait(page, { width: 768, height: 1024 });
+      await expectSplitResizeControl(page, "Resize selected check", 768);
+      await expect
+        .poll(async () => Math.abs((await readEvidenceScroll(page)).compactTop - compactScrolled.compactTop))
+        .toBeLessThanOrEqual(4);
+
+      // Compact 768 px vertical scroll is tracked and restored on Browser Back from another Evidence section.
+      await page.getByRole("tab", { name: "Documents", exact: true }).click();
+      await expect(page).toHaveURL(/\/evidence\?section=documents/);
+      await expect(page.getByRole("tab", { name: "Documents", exact: true })).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("button", { name: "Upload document", exact: true })).toBeVisible();
+
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`/evidence\\?check=${failedCheck.id}`));
+      await expect(page.getByRole("heading", { level: 2, name: failedCheck.title, exact: true })).toBeVisible();
+      await expect
+        .poll(async () => Math.abs((await readEvidenceScroll(page)).compactTop - compactScrolled.compactTop), {
+          timeout: 5000,
+        })
+        .toBeLessThanOrEqual(4);
+    } else {
+      await expect
+        .poll(async () => Math.abs((await readEvidenceScroll(page)).shellTop - savedShellTop))
+        .toBeLessThanOrEqual(4);
+    }
   },
 );
 
 test(
-  "Frameworks Map control drawer keeps typed input, discard confirmation, and detail opener focus across the 1024 px split breakpoint",
+  "Frameworks Map control drawer keeps typed input, discard confirmation, list state, focus, and ResizeHandle state across the 1024 px split breakpoint",
   { tag: "@narrow" },
   async ({ page }) => {
     await mockFrameworksWorkspace(page);
     await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
+
+    const peopleSection = page.getByRole("treeitem", { name: /A\.6 People controls/ });
+    const screeningItem = page.getByRole("treeitem", { name: /A\.6\.1 Screening/ });
+    await expect(peopleSection).toHaveAttribute("aria-expanded", "true");
+    await expect(screeningItem).toBeVisible();
+
+    // Collapse A.6 so local TreeList expansion state differs from its initial mount default.
+    await peopleSection.focus();
+    await peopleSection.press("ArrowLeft");
+    await expect(peopleSection).toHaveAttribute("aria-expanded", "false");
+    await expect(screeningItem).toHaveCount(0);
 
     const detail = page.getByRole("region", { name: /A\.5\.15 Access control/ });
     const mapButton = detail.getByRole("button", { name: "Map control", exact: true });
@@ -327,14 +563,28 @@ test(
     const controlCheckbox = drawer.getByRole("checkbox", { name: quarterlyControl.title, exact: true });
     await controlCheckbox.check();
 
-    const assertPreserved = async () => {
+    const assertDrawerPreserved = async () => {
       await expect(drawer).toBeVisible();
       await expect(searchField).toHaveValue(searchQuery);
       await expect(controlCheckbox).toBeChecked();
     };
 
-    await resizeAcrossSplitBreakpoint(page, assertPreserved);
-    await expectDirtyClosePrompt(page, drawer, assertPreserved);
+    await resizeAcrossSplitBreakpoint(page, assertDrawerPreserved);
+    await expectDirtyClosePrompt(page, drawer, assertDrawerPreserved);
     await expect(mapButton).toBeFocused();
+
+    // Verify SplitView embedded kept the list pane mounted (TreeList collapsed state + list focus) and toggled ResizeHandle.
+    await expect(peopleSection).toHaveAttribute("aria-expanded", "false");
+    await expect(screeningItem).toHaveCount(0);
+
+    const requirementsSearch = page.getByRole("textbox", { name: "Search requirements", exact: true });
+    await requirementsSearch.focus();
+    await expect(requirementsSearch).toBeFocused();
+    await resizeAcrossSplitBreakpoint(page, async ({ width }) => {
+      await expect(requirementsSearch).toBeFocused();
+      await expect(peopleSection).toHaveAttribute("aria-expanded", "false");
+      await expect(screeningItem).toHaveCount(0);
+      await expectSplitResizeControl(page, "Resize selected requirement", width);
+    });
   },
 );
