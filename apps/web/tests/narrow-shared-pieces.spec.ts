@@ -245,7 +245,7 @@ async function mockScopeRoutes(page: Page) {
   await page.route("**/api/program/scope/22/revisions", (route) =>
     route.fulfill({ json: { access: operator, revisions: scopeRevisions, nextBefore: null } }));
   await page.route("**/api/program/scope/22/open-work", (route) =>
-    route.fulfill({ json: { access: operator, total: 0, requests: [] } }));
+    route.fulfill({ json: { access: operator, evidenceRequests: [], openEvidenceRequests: 0 } }));
 }
 
 async function mockPolicyInspectEngagement(page: Page) {
