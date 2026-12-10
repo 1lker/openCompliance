@@ -47980,16 +47980,6 @@
               }
             }
           },
-          "404": {
-            "description": "Program scope unavailable for this role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
           "500": {
             "description": "Program scope could not be read",
             "content": {
