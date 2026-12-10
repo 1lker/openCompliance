@@ -20,6 +20,7 @@ mod registers;
 mod review_follow_ups;
 pub(crate) mod seed;
 mod setup;
+mod team_queue;
 
 const MY_WORK: &str = "/api/my-work";
 const ALL_ROLES: [Role; 4] = [

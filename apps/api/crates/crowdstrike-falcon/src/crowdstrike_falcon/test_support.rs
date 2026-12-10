@@ -1,6 +1,6 @@
 //! Synthetic CrowdStrike Falcon tenant and fixture builders for tests: OAuth2 client-credentials
-//! token issuance (`POST /oauth2/token`) and paginated host listings
-//! (`GET /devices/combined/devices/v1`). No test calls a live CrowdStrike API.
+//! token issuance (`POST /oauth2/token`), Hosts, Alerts v2, Discover, Network Scan, Sensor Update
+//! Policies, and Spotlight Vulnerabilities. No test calls a live CrowdStrike API.
 
 use std::{
     collections::HashMap,
@@ -20,8 +20,16 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use url::Url;
 
-use super::rules::{
-    EXCLUDED_SERIAL_NUMBERS, MAX_COMPUTERS_WITHOUT_SERIAL, MAX_DAYS_SINCE_LAST_SEEN, PARAMETERS,
+use super::{
+    client::{
+        ALERTS_QUERY_FILTER, ALERTS_QUERY_MAX_WINDOW, ALERTS_QUERY_PAGE_LIMIT,
+        DISCOVER_HOSTS_FILTER, DISCOVER_PAGE_LIMIT, NETSCAN_PAGE_LIMIT,
+        SENSOR_UPDATE_POLICIES_PAGE_LIMIT, SPOTLIGHT_CLOSED_FILTER, SPOTLIGHT_CLOSED_PROBE_LIMIT,
+        SPOTLIGHT_OPEN_FILTER, SPOTLIGHT_PAGE_LIMIT, SPOTLIGHT_SORT,
+    },
+    rules::{
+        EXCLUDED_SERIAL_NUMBERS, MAX_COMPUTERS_WITHOUT_SERIAL, MAX_DAYS_SINCE_LAST_SEEN, PARAMETERS,
+    },
 };
 use crate::{
     connector_contract::Provider,
@@ -36,6 +44,106 @@ pub const ACCESS_TOKEN: &str = "falcon-fixture-bearer-token-3c8f1a";
 
 /// Default hosts page path (page 1, `limit=10000`, `offset` omitted).
 pub const HOSTS_FIRST_PAGE: &str = "/devices/combined/devices/v1?limit=10000";
+/// Alerts v2 entity hydration POST path.
+pub const ALERTS_ENTITIES_PATH: &str = "/alerts/entities/alerts/v2";
+
+fn path_with_query(path: &str, pairs: &[(&str, String)]) -> String {
+    let mut url = Url::parse("https://api.crowdstrike.com").unwrap();
+    url.set_path(path);
+    {
+        let mut query = url.query_pairs_mut();
+        for (key, value) in pairs {
+            query.append_pair(key, value);
+        }
+    }
+    match url.query() {
+        Some(q) => format!("{}?{q}", url.path()),
+        None => url.path().to_owned(),
+    }
+}
+
+pub fn alerts_query_path(offset: Option<usize>) -> String {
+    let limit = match offset {
+        Some(off) => ALERTS_QUERY_PAGE_LIMIT.min(ALERTS_QUERY_MAX_WINDOW.saturating_sub(off)),
+        None => ALERTS_QUERY_PAGE_LIMIT,
+    };
+    let mut pairs = vec![
+        ("filter", ALERTS_QUERY_FILTER.to_owned()),
+        ("limit", limit.to_string()),
+    ];
+    if let Some(offset) = offset {
+        pairs.push(("offset", offset.to_string()));
+    }
+    path_with_query("/alerts/queries/alerts/v2", &pairs)
+}
+
+pub fn discover_hosts_path(after: Option<&str>) -> String {
+    let mut pairs = vec![
+        ("filter", DISCOVER_HOSTS_FILTER.to_owned()),
+        ("limit", DISCOVER_PAGE_LIMIT.to_string()),
+    ];
+    if let Some(after) = after {
+        pairs.push(("after", after.to_owned()));
+    }
+    path_with_query("/discover/combined/hosts/v1", &pairs)
+}
+
+pub fn netscan_scans_query_path(offset: Option<usize>) -> String {
+    let mut pairs = vec![("limit", NETSCAN_PAGE_LIMIT.to_string())];
+    if let Some(offset) = offset {
+        pairs.push(("offset", offset.to_string()));
+    }
+    path_with_query("/netscan/queries/scans/v1", &pairs)
+}
+
+pub fn netscan_scans_entities_path(ids: &[&str]) -> String {
+    let pairs: Vec<(&str, String)> = ids.iter().map(|id| ("ids", (*id).to_owned())).collect();
+    path_with_query("/netscan/entities/scans/v1", &pairs)
+}
+
+pub fn netscan_runs_query_path(offset: Option<usize>) -> String {
+    let mut pairs = vec![("limit", NETSCAN_PAGE_LIMIT.to_string())];
+    if let Some(offset) = offset {
+        pairs.push(("offset", offset.to_string()));
+    }
+    path_with_query("/netscan/queries/scan-runs/v1", &pairs)
+}
+
+pub fn netscan_runs_entities_path(ids: &[&str]) -> String {
+    let pairs: Vec<(&str, String)> = ids.iter().map(|id| ("ids", (*id).to_owned())).collect();
+    path_with_query("/netscan/entities/scan-runs/v1", &pairs)
+}
+
+pub fn sensor_update_policies_path(offset: Option<&str>) -> String {
+    let mut pairs = vec![("limit", SENSOR_UPDATE_POLICIES_PAGE_LIMIT.to_string())];
+    if let Some(offset) = offset {
+        pairs.push(("offset", offset.to_owned()));
+    }
+    path_with_query("/policy/combined/sensor-update/v2", &pairs)
+}
+
+pub fn spotlight_vulnerabilities_path(after: Option<&str>) -> String {
+    let mut pairs = vec![
+        ("filter", SPOTLIGHT_OPEN_FILTER.to_owned()),
+        ("facet", "host_info".to_owned()),
+        ("sort", SPOTLIGHT_SORT.to_owned()),
+        ("limit", SPOTLIGHT_PAGE_LIMIT.to_string()),
+    ];
+    if let Some(after) = after {
+        pairs.push(("after", after.to_owned()));
+    }
+    path_with_query("/spotlight/combined/vulnerabilities/v1", &pairs)
+}
+
+pub fn spotlight_closed_probe_path() -> String {
+    let pairs = [
+        ("filter", SPOTLIGHT_CLOSED_FILTER.to_owned()),
+        ("facet", "host_info".to_owned()),
+        ("sort", SPOTLIGHT_SORT.to_owned()),
+        ("limit", SPOTLIGHT_CLOSED_PROBE_LIMIT.to_string()),
+    ];
+    path_with_query("/spotlight/combined/vulnerabilities/v1", &pairs)
+}
 
 /// Roster computer IDs for the Northwind fixture (one per case).
 pub const COVERED: &str = "dev-covered";
@@ -136,7 +244,7 @@ pub fn secret_file_with(contents: &str) -> (tempfile::TempDir, PathBuf) {
     (directory, path)
 }
 
-/// Builds a [`Settings`] with all three CrowdStrike Falcon parameters unset.
+/// Builds a [`Settings`] with all three CrowdStrike Falcon sensor coverage parameters unset.
 pub fn unset_settings() -> Settings {
     Settings::defaults(PARAMETERS.parameters)
 }
@@ -302,13 +410,70 @@ pub fn hosts_page(
     })
 }
 
+/// Builds a cursor (`after`)-paginated CrowdStrike response body (Discover, Spotlight).
+pub fn after_page(
+    resources: Vec<Value>,
+    after: Option<&str>,
+    limit: Option<usize>,
+    total: Option<usize>,
+    errors: Vec<Value>,
+) -> Value {
+    let mut pagination = serde_json::Map::new();
+    if let Some(after) = after {
+        pagination.insert("after".to_owned(), json!(after));
+    }
+    if let Some(limit) = limit {
+        pagination.insert("limit".to_owned(), json!(limit));
+    }
+    if let Some(total) = total {
+        pagination.insert("total".to_owned(), json!(total));
+    }
+    json!({
+        "meta": {
+            "pagination": Value::Object(pagination),
+        },
+        "resources": resources,
+        "errors": errors,
+    })
+}
+
+/// Builds an offset-paginated CrowdStrike response body (Alerts v2, Netscan, Sensor Update Policy).
+pub fn offset_page(
+    resources: Vec<Value>,
+    offset: Option<usize>,
+    limit: Option<usize>,
+    total: Option<usize>,
+    errors: Vec<Value>,
+) -> Value {
+    let mut pagination = serde_json::Map::new();
+    if let Some(offset) = offset {
+        pagination.insert("offset".to_owned(), json!(offset));
+    }
+    if let Some(limit) = limit {
+        pagination.insert("limit".to_owned(), json!(limit));
+    }
+    if let Some(total) = total {
+        pagination.insert("total".to_owned(), json!(total));
+    }
+    json!({
+        "meta": {
+            "pagination": Value::Object(pagination),
+        },
+        "resources": resources,
+        "errors": errors,
+    })
+}
+
 #[derive(Default)]
 struct Inner {
     token_pages: Vec<Page>,
     token_hits: usize,
     refuse_client: bool,
     pages: HashMap<String, Vec<Page>>,
+    post_pages: HashMap<String, Vec<Page>>,
     hits: HashMap<String, usize>,
+    post_hits: HashMap<String, usize>,
+    post_bodies: HashMap<String, Vec<Value>>,
     secrets: Vec<String>,
 }
 
@@ -352,6 +517,91 @@ impl FakeFalcon {
             .insert(path.to_owned(), pages);
     }
 
+    /// Scripts responses for `POST {path}` (including query string), repeating the last page.
+    pub fn set_post(&self, path: &str, pages: Vec<Page>) {
+        self.inner
+            .lock()
+            .unwrap()
+            .post_pages
+            .insert(path.to_owned(), pages);
+    }
+
+    /// Scripts empty 200 OK listings for all five non-host endpoints (Alerts v2, Discover,
+    /// Network Scan scans & runs, Sensor Update Policies, Spotlight) so tests focused on Hosts
+    /// or sensor coverage observe clean connection health without masking unscripted errors.
+    pub fn serve_extra_endpoints_empty(&self) {
+        self.set(
+            &alerts_query_path(None),
+            vec![Page::ok(offset_page(
+                Vec::new(),
+                Some(0),
+                Some(ALERTS_QUERY_PAGE_LIMIT),
+                Some(0),
+                Vec::new(),
+            ))],
+        );
+        self.set(
+            &discover_hosts_path(None),
+            vec![Page::ok(after_page(
+                Vec::new(),
+                None,
+                Some(DISCOVER_PAGE_LIMIT),
+                Some(0),
+                Vec::new(),
+            ))],
+        );
+        self.set(
+            &netscan_scans_query_path(None),
+            vec![Page::ok(offset_page(
+                Vec::new(),
+                Some(0),
+                Some(NETSCAN_PAGE_LIMIT),
+                Some(0),
+                Vec::new(),
+            ))],
+        );
+        self.set(
+            &netscan_runs_query_path(None),
+            vec![Page::ok(offset_page(
+                Vec::new(),
+                Some(0),
+                Some(NETSCAN_PAGE_LIMIT),
+                Some(0),
+                Vec::new(),
+            ))],
+        );
+        self.set(
+            &sensor_update_policies_path(None),
+            vec![Page::ok(offset_page(
+                Vec::new(),
+                Some(0),
+                Some(SENSOR_UPDATE_POLICIES_PAGE_LIMIT),
+                Some(0),
+                Vec::new(),
+            ))],
+        );
+        self.set(
+            &spotlight_vulnerabilities_path(None),
+            vec![Page::ok(after_page(
+                Vec::new(),
+                None,
+                Some(SPOTLIGHT_PAGE_LIMIT),
+                Some(0),
+                Vec::new(),
+            ))],
+        );
+        self.set(
+            &spotlight_closed_probe_path(),
+            vec![Page::ok(after_page(
+                Vec::new(),
+                None,
+                Some(SPOTLIGHT_CLOSED_PROBE_LIMIT),
+                Some(0),
+                Vec::new(),
+            ))],
+        );
+    }
+
     /// Configures `GET /devices/combined/devices/v1?limit=10000` to return 403 Forbidden.
     pub fn deny_hosts_scope(&self) {
         self.set(
@@ -371,6 +621,7 @@ impl FakeFalcon {
     /// Serves the Northwind hosts fixture matching `COVERED` (recent), `STALE` (30 days old),
     /// `NO_SERIAL` (by hostname, recent), plus one unmatched Falcon host.
     pub fn serve_northwind(&self, as_of: DateTime<Utc>) {
+        self.serve_extra_endpoints_empty();
         self.set(
             HOSTS_FIRST_PAGE,
             vec![Page::ok(hosts_page(
@@ -410,6 +661,7 @@ impl FakeFalcon {
 
     /// Serves recent Falcon hosts for every non-excluded computer in [`northwind_roster`].
     pub fn serve_all_covered(&self, as_of: DateTime<Utc>) {
+        self.serve_extra_endpoints_empty();
         self.set(
             HOSTS_FIRST_PAGE,
             vec![Page::ok(hosts_page(
@@ -459,6 +711,26 @@ impl FakeFalcon {
             .get(path)
             .copied()
             .unwrap_or(0)
+    }
+
+    pub fn post_hits(&self, path: &str) -> usize {
+        self.inner
+            .lock()
+            .unwrap()
+            .post_hits
+            .get(path)
+            .copied()
+            .unwrap_or(0)
+    }
+
+    pub fn posted_bodies(&self, path: &str) -> Vec<Value> {
+        self.inner
+            .lock()
+            .unwrap()
+            .post_bodies
+            .get(path)
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// Every client secret and issued bearer token observed by this synthetic server.
@@ -530,6 +802,26 @@ async fn handle(
         .path_and_query()
         .map(|path| path.as_str().to_owned())
         .unwrap_or_default();
+    if method == Method::POST {
+        let hit = {
+            let hits = inner.post_hits.entry(key.clone()).or_default();
+            *hits += 1;
+            *hits
+        };
+        if let Ok(parsed) = serde_json::from_slice::<Value>(&body) {
+            inner
+                .post_bodies
+                .entry(key.clone())
+                .or_default()
+                .push(parsed);
+        }
+        let Some(pages) = inner.post_pages.get(&key) else {
+            return StatusCode::NOT_FOUND.into_response();
+        };
+        let page = pages[(hit - 1).min(pages.len() - 1)].clone();
+        return page.into_response();
+    }
+
     let hit = {
         let hits = inner.hits.entry(key.clone()).or_default();
         *hits += 1;

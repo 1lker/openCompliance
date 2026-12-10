@@ -6748,6 +6748,49 @@
       ]
     },
     {
+      "rule": "crowdstrike-falcon-alerts-triaged",
+      "source": {
+        "file": "tests-crowdstrike-falcon.json",
+        "test": "crowdstrike-falcon-alerts-triaged"
+      },
+      "review": "Evidences directly that every currently open CrowdStrike Falcon security alert at or above the operator's minimum severity (status != 'closed' from GET /alerts/queries/alerts/v2 hydrated via POST /alerts/entities/alerts/v2) is within the operator's per-severity triage SLA window, with overdue alerts in status 'new', 'in_progress', or 'reopened' enumerated by composite_id, severity, status, host, and age. Maps directly to timely analysis of security events to identify incidents (ISM-1228). Omits CC7.3 because the check evaluates currently open alerts against operator SLA hours only and does not verify alert-rule enablement, historical triage timeliness on already-closed alerts, or remediation action; omits A.5.25 and A.5.26 because alert triage status does not prove full incident classification or post-incident response procedures; and omits US packs pending pack-wide direct-mapping review.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1228"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "crowdstrike-falcon-discover-asset-discovery",
+      "source": {
+        "file": "tests-crowdstrike-falcon.json",
+        "test": "crowdstrike-falcon-discover-asset-discovery"
+      },
+      "review": "Evidences directly that CrowdStrike Falcon Discover (GET /discover/combined/hosts/v1 with FQL entity_type filter) is active and discovering managed and unmanaged network assets within the operator's configured discovery cadence window (default 14 days per ISM-1807), and optionally verifies completed recurring scheduled Falcon Network Scan runs when active network scanning is required. Maps directly to fortnightly automated asset discovery (ISM-1807). Omits A.5.9 and CIR-12.4.1 because verifying recent Discover activity does not establish asset ownership, reconcile full inventory completeness, or record inventory changes; omits CC2.1, CC7.1, and A.8.8 because asset discovery does not itself perform vulnerability assessment or configuration-change monitoring; and omits US packs pending pack-wide direct-mapping review.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1807"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "crowdstrike-falcon-edr-telemetry-coverage",
+      "source": {
+        "file": "tests-crowdstrike-falcon.json",
+        "test": "crowdstrike-falcon-edr-telemetry-coverage"
+      },
+      "review": "Evidences that enrolled CrowdStrike Falcon EDR sensors report healthy, non-reduced-functionality telemetry within the operator's staleness window (GET /devices/combined/devices/v1, with optional MDM workstation reconciliation) alongside a self-attested Falcon Insight XDR entitlement boolean. Carries no direct framework mappings (remains linked via starter controls in library.json): omits ISM-0109, ISM-1906, and ISM-1907 because sensor health and a self-attested XDR boolean verify neither timely event-log analysis nor that workstations, internet-facing servers, and non-internet-facing servers are each present and reconciled against an external server inventory; omits ISO/IEC 27001 A.8.15/A.8.16 and SOC 2 CC7.2 because sensor health does not verify centralised log retention or SIEM correlation rules; and omits US packs pending pack-wide direct-mapping review.",
+      "mappings": []
+    },
+    {
       "rule": "crowdstrike-falcon-sensor-coverage",
       "source": {
         "file": "tests-crowdstrike-falcon.json",
@@ -6775,6 +6818,61 @@
           "edition": "1.1-2026-03",
           "requirements": [
             "3.1.5.1"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "crowdstrike-falcon-sensor-uninstall-protection",
+      "source": {
+        "file": "tests-crowdstrike-falcon.json",
+        "test": "crowdstrike-falcon-sensor-uninstall-protection"
+      },
+      "review": "Evidences that every in-scope enrolled CrowdStrike Falcon host (GET /devices/combined/devices/v1, excluding non-computer mobile and pod sensors) enforces an applied, non-exempt, enabled sensor update policy (GET /policy/combined/sensor-update/v2) with settings.uninstall_protection set to ENABLED. Carries no direct framework mappings (remains linked via starter controls in library.json): omits ISM-1815 because verifying Falcon sensor uninstall protection inspects no OS event-log ACLs or centralised SIEM archive immutability; omits CC6.8 and A.8.7 because the check verifies uninstall protection on enrolled Falcon hosts only without managed device-roster completeness reconciliation or anti-malware prevention policy inspection (crowdstrike-falcon-sensor-coverage remains the fleet CC6.8/A.8.7 check); omits CC7.1 and A.8.15 because sensor uninstall protection does not prove general system-monitoring configuration or full event-logging coverage; and omits US packs pending pack-wide direct-mapping review.",
+      "mappings": []
+    },
+    {
+      "rule": "crowdstrike-falcon-spotlight-scanner-active",
+      "source": {
+        "file": "tests-crowdstrike-falcon.json",
+        "test": "crowdstrike-falcon-spotlight-scanner-active"
+      },
+      "review": "Evidences directly that CrowdStrike Falcon Spotlight (GET /spotlight/combined/vulnerabilities/v1 joined with active Falcon hosts from GET /devices/combined/devices/v1) is actively evaluating endpoints with up-to-date vulnerability assessments within the operator's evaluation-age window, without treating zero vulnerability records as a pass. Maps directly to continuous vulnerability scanning and technical vulnerability management requirements (CC7.1, A.8.8, ISM-1808, CIR-6.10.1, RTS-1774-ART-10, RTS-1774-ART-34). Partial coverage for ISM-1808: verifies continuous sensor-based vulnerability assessment on Falcon-monitored hosts only and does not verify external perimeter/unauthenticated network scanning or CVE remediation SLAs; omits US packs pending pack-wide direct-mapping review.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1808"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.10.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-10",
+            "RTS-1774-ART-34"
           ]
         }
       ]

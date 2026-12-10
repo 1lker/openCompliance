@@ -13,6 +13,8 @@ pub(super) const MANAGEMENT_REVIEWS: Source = Source {
     asks: MANAGE_PROGRAM,
     grouped: false,
     items: management_reviews,
+    everyone_items: Some(management_reviews),
+    no_owner_items: None,
 };
 
 /// Planned or in-progress internal audits (by their planned date), and the workspace's internal
@@ -23,6 +25,8 @@ pub(super) const INTERNAL_AUDITS: Source = Source {
     asks: MANAGE_PROGRAM,
     grouped: false,
     items: internal_audits,
+    everyone_items: Some(internal_audits),
+    no_owner_items: None,
 };
 
 /// Open nonconformities and corrective actions (status `open` or `action_completed`), governed by
@@ -35,6 +39,8 @@ pub(super) const CORRECTIVE_ACTIONS: Source = Source {
     asks: ASSIGNED_WORK,
     grouped: false,
     items: corrective_actions,
+    everyone_items: Some(everyone_corrective_actions),
+    no_owner_items: None,
 };
 
 /// SQL expression for the effective management review cadence due date on table alias `cadence`:
@@ -94,7 +100,9 @@ fn management_reviews() -> String {
         "SELECT review.id::text AS id, NULL::text AS parent_id, latest.revision AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
                 latest.title AS title, NULL::text AS detail,
-                latest.review_date AS due_on, NULL::date AS waiting_since
+                latest.review_date AS due_on, NULL::date AS waiting_since,
+                NULL::text AS owner_member_id, NULL::boolean AS owner_active,
+                FALSE AS can_move_due_date
          FROM management_reviews review
          JOIN LATERAL (
              SELECT revision, title, review_date, status
@@ -107,7 +115,9 @@ fn management_reviews() -> String {
          SELECT 'cadence'::text AS id, NULL::text AS parent_id, NULL::int AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
                 'Scheduled management review'::text AS title, NULL::text AS detail,
-                effective.due_on AS due_on, NULL::date AS waiting_since
+                effective.due_on AS due_on, NULL::date AS waiting_since,
+                NULL::text AS owner_member_id, NULL::boolean AS owner_active,
+                FALSE AS can_move_due_date
          FROM program_governance_cadences cadence
          CROSS JOIN LATERAL (SELECT {EFFECTIVE_MANAGEMENT_REVIEW_DUE} AS due_on) effective
          WHERE cadence.workspace_id = $1
@@ -129,7 +139,9 @@ fn internal_audits() -> String {
         "SELECT audit.id::text AS id, NULL::text AS parent_id, latest.revision AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
                 latest.title AS title, NULL::text AS detail,
-                latest.planned_date AS due_on, NULL::date AS waiting_since
+                latest.planned_date AS due_on, NULL::date AS waiting_since,
+                NULL::text AS owner_member_id, NULL::boolean AS owner_active,
+                FALSE AS can_move_due_date
          FROM internal_audits audit
          JOIN LATERAL (
              SELECT revision, title, planned_date, status
@@ -142,7 +154,9 @@ fn internal_audits() -> String {
          SELECT 'cadence'::text AS id, NULL::text AS parent_id, NULL::int AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
                 'Scheduled internal audit'::text AS title, NULL::text AS detail,
-                effective.due_on AS due_on, NULL::date AS waiting_since
+                effective.due_on AS due_on, NULL::date AS waiting_since,
+                NULL::text AS owner_member_id, NULL::boolean AS owner_active,
+                FALSE AS can_move_due_date
          FROM program_governance_cadences cadence
          CROSS JOIN LATERAL (SELECT {EFFECTIVE_INTERNAL_AUDIT_DUE} AS due_on) effective
          WHERE cadence.workspace_id = $1
@@ -159,14 +173,14 @@ fn internal_audits() -> String {
     )
 }
 
-fn corrective_actions() -> String {
-    let viewer_manages_program = MANAGE_PROGRAM.member_sql("viewer");
-    let owner_admitted = REMEDIATION_OWNERS.member_sql("owner");
+fn corrective_actions_where(filter: &str) -> String {
     format!(
         "SELECT nc.id::text AS id, NULL::text AS parent_id, latest.revision AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
                 latest.title AS title, NULL::text AS detail,
-                latest.due_on AS due_on, NULL::date AS waiting_since
+                latest.due_on AS due_on, NULL::date AS waiting_since,
+                latest.owner_member_id AS owner_member_id,
+                TRUE AS owner_active, TRUE AS can_move_due_date
          FROM nonconformities nc
          JOIN LATERAL (
              SELECT revision, title, due_on, status, owner_member_id
@@ -176,22 +190,40 @@ fn corrective_actions() -> String {
          ) latest ON TRUE
          WHERE nc.workspace_id = $1
            AND latest.status <> 'closed'
-           AND (
-               latest.owner_member_id = $2
-               OR (
-                   EXISTS (
-                       SELECT 1 FROM workspace_members viewer
-                       WHERE viewer.workspace_id = $1
-                         AND viewer.member_id = $2
-                         AND {viewer_manages_program}
-                   )
-                   AND EXISTS (
-                       SELECT 1 FROM workspace_members owner
-                       WHERE owner.workspace_id = $1
-                         AND owner.member_id = latest.owner_member_id
-                         AND {owner_admitted}
-                   )
-               )
-           )"
+           AND ({filter})"
     )
+}
+
+fn corrective_actions() -> String {
+    let viewer_manages_program = MANAGE_PROGRAM.member_sql("viewer");
+    let owner_admitted = REMEDIATION_OWNERS.member_sql("owner");
+    corrective_actions_where(&format!(
+        "latest.owner_member_id = $2
+         OR (
+             EXISTS (
+                 SELECT 1 FROM workspace_members viewer
+                 WHERE viewer.workspace_id = $1
+                   AND viewer.member_id = $2
+                   AND {viewer_manages_program}
+             )
+             AND EXISTS (
+                 SELECT 1 FROM workspace_members owner
+                 WHERE owner.workspace_id = $1
+                   AND owner.member_id = latest.owner_member_id
+                   AND {owner_admitted}
+             )
+         )"
+    ))
+}
+
+fn everyone_corrective_actions() -> String {
+    let owner_admitted = REMEDIATION_OWNERS.member_sql("owner");
+    corrective_actions_where(&format!(
+        "EXISTS (
+             SELECT 1 FROM workspace_members owner
+             WHERE owner.workspace_id = $1
+               AND owner.member_id = latest.owner_member_id
+               AND {owner_admitted}
+         )"
+    ))
 }

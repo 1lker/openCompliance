@@ -186,6 +186,11 @@ fn last_seen_boundary_and_forward_clock_skew_are_accepted() {
         last_seen: Some(last_seen),
         status: Some("normal".to_owned()),
         reduced_functionality_mode: Some("no".to_owned()),
+        product_type_desc: None,
+        groups: Vec::new(),
+        tags: Vec::new(),
+        sensor_update_policy: None,
+        internet_exposure: None,
     };
     let inputs = Inputs {
         observed_at: observed,
@@ -194,8 +199,7 @@ fn last_seen_boundary_and_forward_clock_skew_are_accepted() {
             make_host("aid-exact", "SN-EXACT", observed - ChronoDuration::days(7)),
             make_host("aid-skew", "SN-SKEW", observed + ChronoDuration::minutes(2)),
         ],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(observed)
     };
     let settings = settings_with(Some(7), None, Some(vec![]));
     let assessment = assess(&inputs, &settings);
@@ -362,6 +366,7 @@ async fn missing_serial_limit_unset_over_limit_min_gt_zero_and_hostname_fallback
         ],
     );
     let fake = FakeFalcon::start().await;
+    fake.serve_extra_endpoints_empty();
     fake.set(
         HOSTS_FIRST_PAGE,
         vec![Page::ok(hosts_page(
@@ -550,9 +555,13 @@ fn hostname_fallback_is_exact_and_refuses_serial_conflicts_and_claimed_hosts() {
         last_seen: Some(now - ChronoDuration::hours(1)),
         status: Some("normal".to_owned()),
         reduced_functionality_mode: Some("no".to_owned()),
+        product_type_desc: None,
+        groups: Vec::new(),
+        tags: Vec::new(),
+        sensor_update_policy: None,
+        internet_exposure: None,
     };
     let inputs = Inputs {
-        observed_at: now,
         roster: Some(roster),
         hosts: vec![
             make_host("aid-fqdn", None, Some("laptop-01.corp.example")),
@@ -563,8 +572,7 @@ fn hostname_fallback_is_exact_and_refuses_serial_conflicts_and_claimed_hosts() {
             ),
             make_host("aid-claimed", Some("SN-CLAIMED"), Some("owner.example")),
         ],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(now)
     };
     let settings = settings_with(Some(7), Some(5), Some(vec![]));
     let assessment = assess(&inputs, &settings);
@@ -593,13 +601,17 @@ fn ambiguous_serial_hostname_and_cross_computer_collisions_stay_undecided() {
         last_seen: Some(now - ChronoDuration::hours(1)),
         status: Some("normal".to_owned()),
         reduced_functionality_mode: Some("no".to_owned()),
+        product_type_desc: None,
+        groups: Vec::new(),
+        tags: Vec::new(),
+        sensor_update_policy: None,
+        internet_exposure: None,
     };
     let settings = settings_with(Some(7), Some(5), Some(vec![]));
 
     // 1. Multiple Falcon hosts share one serial number.
     let dup_serial = assess(
         &Inputs {
-            observed_at: now,
             roster: Some(complete_roster(
                 Provider::Rippling,
                 now,
@@ -614,8 +626,7 @@ fn ambiguous_serial_hostname_and_cross_computer_collisions_stay_undecided() {
                 make_host("aid-a", Some("SN-DUP"), Some("h1")),
                 make_host("aid-b", Some("SN-DUP"), Some("h2")),
             ],
-            hosts_error: None,
-            missing_scopes: Vec::new(),
+            ..Inputs::empty(now)
         },
         &settings,
     );
@@ -625,7 +636,6 @@ fn ambiguous_serial_hostname_and_cross_computer_collisions_stay_undecided() {
     // 2. Multiple Falcon hosts share one hostname on fallback.
     let dup_host = assess(
         &Inputs {
-            observed_at: now,
             roster: Some(complete_roster(
                 Provider::Rippling,
                 now,
@@ -640,8 +650,7 @@ fn ambiguous_serial_hostname_and_cross_computer_collisions_stay_undecided() {
                 make_host("aid-a", None, Some("shared.example")),
                 make_host("aid-b", None, Some("shared.example")),
             ],
-            hosts_error: None,
-            missing_scopes: Vec::new(),
+            ..Inputs::empty(now)
         },
         &settings,
     );
@@ -651,7 +660,6 @@ fn ambiguous_serial_hostname_and_cross_computer_collisions_stay_undecided() {
     // 3. Two distinct roster computers resolve to the same Falcon device_id.
     let collision = assess(
         &Inputs {
-            observed_at: now,
             roster: Some(complete_roster(
                 Provider::Rippling,
                 now,
@@ -661,8 +669,7 @@ fn ambiguous_serial_hostname_and_cross_computer_collisions_stay_undecided() {
                 ],
             )),
             hosts: vec![make_host("aid-single", Some("SN-SAME"), None)],
-            hosts_error: None,
-            missing_scopes: Vec::new(),
+            ..Inputs::empty(now)
         },
         &settings,
     );
@@ -681,7 +688,6 @@ fn mobile_platforms_are_out_of_scope_and_other_platform_is_undecided() {
     let settings = settings_with(Some(7), None, Some(vec![]));
     let mobile_only = assess(
         &Inputs {
-            observed_at: now,
             roster: Some(complete_roster(
                 Provider::Rippling,
                 now,
@@ -692,9 +698,7 @@ fn mobile_platforms_are_out_of_scope_and_other_platform_is_undecided() {
                     roster_device("m4", Some("SN-CHR"), None, Platform::Chromeos),
                 ],
             )),
-            hosts: Vec::new(),
-            hosts_error: None,
-            missing_scopes: Vec::new(),
+            ..Inputs::empty(now)
         },
         &settings,
     );
@@ -709,7 +713,6 @@ fn mobile_platforms_are_out_of_scope_and_other_platform_is_undecided() {
 
     let with_other = assess(
         &Inputs {
-            observed_at: now,
             roster: Some(complete_roster(
                 Provider::Rippling,
                 now,
@@ -728,9 +731,13 @@ fn mobile_platforms_are_out_of_scope_and_other_platform_is_undecided() {
                 last_seen: Some(now - ChronoDuration::hours(1)),
                 status: Some("normal".to_owned()),
                 reduced_functionality_mode: Some("no".to_owned()),
+                product_type_desc: None,
+                groups: Vec::new(),
+                tags: Vec::new(),
+                sensor_update_policy: None,
+                internet_exposure: None,
             }],
-            hosts_error: None,
-            missing_scopes: Vec::new(),
+            ..Inputs::empty(now)
         },
         &settings,
     );
@@ -759,19 +766,22 @@ fn excluded_serial_numbers_unset_invariance_none_and_operator_list() {
         last_seen: Some(now - ChronoDuration::hours(1)),
         status: Some("normal".to_owned()),
         reduced_functionality_mode: Some("no".to_owned()),
+        product_type_desc: None,
+        groups: Vec::new(),
+        tags: Vec::new(),
+        sensor_update_policy: None,
+        internet_exposure: None,
     };
 
     // 1. All covered + excludedSerialNumbers Unset -> Passed.
     let all_covered_inputs = Inputs {
-        observed_at: now,
         roster: Some(complete_roster(
             Provider::Rippling,
             now,
             vec![roster_device("c1", Some("SN-1"), None, Platform::Macos)],
         )),
         hosts: vec![covered_host.clone()],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(now)
     };
     let unset_exclusions = settings_with(Some(7), None, None);
     let res = assess(&all_covered_inputs, &unset_exclusions);
@@ -782,7 +792,6 @@ fn excluded_serial_numbers_unset_invariance_none_and_operator_list() {
 
     // 2. Failing computer WITH serial + Unset -> InsufficientEvidence naming excludedSerialNumbers.
     let failing_with_serial = Inputs {
-        observed_at: now,
         roster: Some(complete_roster(
             Provider::Rippling,
             now,
@@ -792,8 +801,7 @@ fn excluded_serial_numbers_unset_invariance_none_and_operator_list() {
             ],
         )),
         hosts: vec![covered_host.clone()],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(now)
     };
     let waiting = assess(&failing_with_serial, &unset_exclusions);
     assert_eq!(waiting.outcome, Outcome::InsufficientEvidence);
@@ -842,7 +850,6 @@ fn excluded_serial_numbers_unset_invariance_none_and_operator_list() {
 
     // 3. Failing computer WITHOUT serial + Unset -> Failed (cannot be excluded by serial).
     let failing_without_serial = Inputs {
-        observed_at: now,
         roster: Some(complete_roster(
             Provider::Rippling,
             now,
@@ -853,9 +860,7 @@ fn excluded_serial_numbers_unset_invariance_none_and_operator_list() {
                 Platform::Linux,
             )],
         )),
-        hosts: Vec::new(),
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(now)
     };
     let unset_exclusions_allow_missing = settings_with(Some(7), Some(1), None);
     let failed = assess(&failing_without_serial, &unset_exclusions_allow_missing);
@@ -899,7 +904,6 @@ fn all_three_parameters_have_no_default_and_unset_window_names_parameter() {
 
     let now = Utc::now();
     let inputs = Inputs {
-        observed_at: now,
         roster: Some(complete_roster(
             Provider::Rippling,
             now,
@@ -915,9 +919,13 @@ fn all_three_parameters_have_no_default_and_unset_window_names_parameter() {
             last_seen: Some(now - ChronoDuration::hours(1)),
             status: Some("normal".to_owned()),
             reduced_functionality_mode: Some("no".to_owned()),
+            product_type_desc: None,
+            groups: Vec::new(),
+            tags: Vec::new(),
+            sensor_update_policy: None,
+            internet_exposure: None,
         }],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(now)
     };
     let assessment = assess(&inputs, &unset);
     assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
@@ -1939,15 +1947,18 @@ fn fleet_of_400_computers_exports_within_64_kib_and_passes_verify_judged() {
             last_seen,
             status: Some("normal".to_owned()),
             reduced_functionality_mode: Some("no".to_owned()),
+            product_type_desc: None,
+            groups: Vec::new(),
+            tags: Vec::new(),
+            sensor_update_policy: None,
+            internet_exposure: None,
         });
     }
 
     let inputs = Inputs {
-        observed_at: now,
         roster: Some(complete_roster(Provider::Rippling, now, devices)),
         hosts,
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(now)
     };
     let settings = settings_with(Some(7), None, Some(vec![]));
     let assessment = assess(&inputs, &settings);
@@ -2253,6 +2264,11 @@ fn hostname_fallback_never_steals_host_from_excluded_ambiguous_or_other_roster_d
         last_seen: Some(recent),
         status: Some("normal".to_owned()),
         reduced_functionality_mode: Some("no".to_owned()),
+        product_type_desc: None,
+        groups: Vec::new(),
+        tags: Vec::new(),
+        sensor_update_policy: None,
+        internet_exposure: None,
     };
 
     // Case A: excluded computer's Falcon host cannot be stolen by a serial-less sibling sharing
@@ -2266,11 +2282,9 @@ fn hostname_fallback_never_steals_host_from_excluded_ambiguous_or_other_roster_d
         ],
     );
     let excluded_inputs = Inputs {
-        observed_at: observed,
         roster: Some(excluded_roster),
         hosts: vec![make_host("aid-1", Some("SN-EX"), Some("k.example"))],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(observed)
     };
     let excluded_settings = settings_with(Some(7), Some(1), Some(vec!["SN-EX"]));
     let excluded_receipt = Receipt::new(excluded_inputs, &excluded_settings);
@@ -2290,14 +2304,12 @@ fn hostname_fallback_never_steals_host_from_excluded_ambiguous_or_other_roster_d
         ],
     );
     let ambiguous_inputs = Inputs {
-        observed_at: observed,
         roster: Some(ambiguous_roster),
         hosts: vec![
             make_host("aid-1", Some("SN-1"), Some("s.example")),
             make_host("aid-2", Some("SN-1"), Some("o.example")),
         ],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(observed)
     };
     let none_excluded = settings_with(Some(7), Some(2), Some(vec![]));
     let ambiguous_receipt = Receipt::new(ambiguous_inputs, &none_excluded);
@@ -2319,14 +2331,12 @@ fn hostname_fallback_never_steals_host_from_excluded_ambiguous_or_other_roster_d
         ],
     );
     let other_inputs = Inputs {
-        observed_at: observed,
         roster: Some(other_roster),
         hosts: vec![
             make_host("aid-oth", Some("SN-O"), Some("o.example")),
             make_host("aid-ios", Some("SN-I"), Some("i.example")),
         ],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(observed)
     };
     let other_receipt = Receipt::new(other_inputs, &none_excluded);
     let other_map = standings_by_id(&other_receipt);
@@ -2469,6 +2479,11 @@ fn zero_in_scope_complete_rosters_and_zero_boundaries_verify_portably() {
         last_seen: Some(last_seen),
         status: Some("normal".to_owned()),
         reduced_functionality_mode: Some("no".to_owned()),
+        product_type_desc: None,
+        groups: Vec::new(),
+        tags: Vec::new(),
+        sensor_update_policy: None,
+        internet_exposure: None,
     };
 
     // 1. Complete rosters with zero in-scope computers (empty, mobile-only, and all-excluded)
@@ -2503,11 +2518,8 @@ fn zero_in_scope_complete_rosters_and_zero_boundaries_verify_portably() {
     ];
     for (roster, settings, expected_excluded) in zero_cases {
         let inputs = Inputs {
-            observed_at: observed,
             roster: Some(roster),
-            hosts: Vec::new(),
-            hosts_error: None,
-            missing_scopes: Vec::new(),
+            ..Inputs::empty(observed)
         };
         let receipt = verify_inputs_portable(inputs, &settings);
         let assessment = &receipt.assessment;
@@ -2525,15 +2537,13 @@ fn zero_in_scope_complete_rosters_and_zero_boundaries_verify_portably() {
         vec![roster_device("d1", Some("SN-1"), None, Platform::Macos)],
     );
     let zero_serial_inputs = Inputs {
-        observed_at: observed,
         roster: Some(one_device.clone()),
         hosts: vec![make_host(
             "aid-1",
             "SN-1",
             observed - ChronoDuration::hours(1),
         )],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(observed)
     };
     let zero_serial_settings = settings_with(Some(7), Some(0), Some(vec![]));
     let passed = verify_inputs_portable(zero_serial_inputs, &zero_serial_settings);
@@ -2545,25 +2555,21 @@ fn zero_in_scope_complete_rosters_and_zero_boundaries_verify_portably() {
     // 3. `maxDaysSinceLastSeen = 0`: `last_seen == observed` passes; 1 second older fails.
     let zero_days_settings = settings_with(Some(0), Some(0), Some(vec![]));
     let at_zero = Inputs {
-        observed_at: observed,
         roster: Some(one_device.clone()),
         hosts: vec![make_host("aid-1", "SN-1", observed)],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(observed)
     };
     let at_zero_receipt = verify_inputs_portable(at_zero, &zero_days_settings);
     assert_eq!(at_zero_receipt.assessment.outcome, Outcome::Passed);
 
     let past_zero = Inputs {
-        observed_at: observed,
         roster: Some(one_device),
         hosts: vec![make_host(
             "aid-1",
             "SN-1",
             observed - ChronoDuration::seconds(1),
         )],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(observed)
     };
     let past_zero_receipt = verify_inputs_portable(past_zero, &zero_days_settings);
     assert_eq!(past_zero_receipt.assessment.outcome, Outcome::Failed);
@@ -2852,6 +2858,7 @@ async fn normal_last_page_completes_cleanly() {
 
     // (a) Full page 1 with cursor followed by short last page 2 (no cursor, no `total`) -> Complete + Passed.
     let normal_last = FakeFalcon::start().await;
+    normal_last.serve_extra_endpoints_empty();
     normal_last.set(
         HOSTS_FIRST_PAGE,
         vec![Page::ok(hosts_page(
@@ -2891,6 +2898,7 @@ async fn normal_last_page_completes_cleanly() {
 
     // (b) Exact full single page whose `total` confirms all hosts were read -> Complete + Passed.
     let exact_total = FakeFalcon::start().await;
+    exact_total.serve_extra_endpoints_empty();
     exact_total.set(
         HOSTS_FIRST_PAGE,
         vec![Page::ok(hosts_page(
@@ -3013,4 +3021,521 @@ async fn multi_mdm_incomplete_roster_names_only_incomplete_source_and_legacy_sin
         Some("Rippling")
     );
     assert_eq!(replayed.replay_recorded(), Some(Outcome::Passed));
+}
+
+#[tokio::test]
+async fn stalled_duplicate_offset_pages_fail_closed_with_pagination_gap() {
+    use super::{
+        client::{ALERTS_QUERY_PAGE_LIMIT, SENSOR_UPDATE_POLICIES_PAGE_LIMIT},
+        test_support::{alerts_query_path, offset_page, sensor_update_policies_path},
+    };
+
+    let fake = FakeFalcon::start().await;
+    fake.serve_all_covered(Utc::now());
+
+    // Server reports total = 2 but ignores offset on page 2 and repeats the same alert ID.
+    let repeated_alert_page = offset_page(
+        vec![json!("alert-dup-1")],
+        Some(0),
+        Some(ALERTS_QUERY_PAGE_LIMIT),
+        Some(2),
+        Vec::new(),
+    );
+    fake.set(
+        &alerts_query_path(None),
+        vec![Page::ok(repeated_alert_page.clone())],
+    );
+    fake.set(
+        &alerts_query_path(Some(1)),
+        vec![Page::ok(repeated_alert_page)],
+    );
+
+    // Server reports total = 2 but ignores offset on page 2 and repeats the same policy ID.
+    let repeated_policy_page = offset_page(
+        vec![json!({
+            "id": "pol-dup-1",
+            "name": "Duplicate Policy",
+            "platform_name": "Windows",
+            "enabled": true,
+            "settings": { "build": "7.18", "uninstall_protection": "ENABLED" }
+        })],
+        Some(0),
+        Some(SENSOR_UPDATE_POLICIES_PAGE_LIMIT),
+        Some(2),
+        Vec::new(),
+    );
+    fake.set(
+        &sensor_update_policies_path(None),
+        vec![Page::ok(repeated_policy_page.clone())],
+    );
+    fake.set(
+        &sensor_update_policies_path(Some("1")),
+        vec![Page::ok(repeated_policy_page)],
+    );
+
+    let (_dir, secret_path) = secret_file();
+    let config = Config::fixture_with_backoff(
+        WORKSPACE,
+        fake.origin.clone(),
+        CLIENT_ID,
+        secret_path,
+        FAST_BACKOFF,
+    );
+    let collected = super::observe_all(
+        &config,
+        None,
+        &rules::RuleSettings::defaults(),
+        super::deadline(),
+    )
+    .await;
+
+    assert_eq!(
+        collected.receipt.inputs.alerts_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(
+        collected.receipt.inputs.sensor_update_policies_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(fake.hits(&alerts_query_path(Some(2))), 0);
+    assert_eq!(fake.hits(&sensor_update_policies_path(Some("2"))), 0);
+}
+
+#[tokio::test]
+async fn unrelated_scope_403_does_not_contaminate_sensor_coverage_observations() {
+    use super::test_support::alerts_query_path;
+
+    let now = Utc::now();
+    let fake = FakeFalcon::start().await;
+    fake.serve_all_covered(now);
+    fake.set(
+        &alerts_query_path(None),
+        vec![Page::json_status(
+            StatusCode::FORBIDDEN,
+            json!({"errors": [{"code": 403, "message": "missing Alerts: READ"}]}),
+        )],
+    );
+
+    let (_dir, secret_path) = secret_file();
+    let config = Config::fixture_with_backoff(
+        WORKSPACE,
+        fake.origin.clone(),
+        CLIENT_ID,
+        secret_path,
+        FAST_BACKOFF,
+    );
+    let sensor_settings = settings_with(Some(7), Some(1), Some(vec!["SN-LOANER-05"]));
+    let rule_settings = rules::RuleSettings::with_sensor_coverage(sensor_settings.clone());
+    let collected = super::observe_all(
+        &config,
+        Some(northwind_roster(now)),
+        &rule_settings,
+        super::deadline(),
+    )
+    .await;
+
+    assert_eq!(collected.receipt.inputs.hosts_error, None);
+    assert_eq!(
+        collected.receipt.inputs.alerts_error,
+        Some(SourceError::ScopeDenied)
+    );
+    assert!(
+        collected
+            .receipt
+            .inputs
+            .missing_scopes
+            .iter()
+            .any(|scope| scope == rules::ALERTS_SCOPE)
+    );
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+
+    let check = rules::result(
+        WORKSPACE,
+        config.base_url(),
+        &config.target_name(),
+        &collected.receipt.inputs,
+        &collected.receipt.assessment,
+        &sensor_settings,
+        collected.started_at,
+    );
+    assert!(
+        check
+            .observations()
+            .iter()
+            .all(|obs| !obs.key.starts_with("scope-")),
+        "unrelated 403 must not emit scope-* observations on sensor-coverage: {:?}",
+        check.observations()
+    );
+    let (bundle, _) = verify_portable(&config, &collected);
+    let bundle_json = serde_json::to_string(&bundle).unwrap();
+    assert!(!bundle_json.contains(rules::ALERTS_SCOPE));
+
+    // Even when Hosts: READ is also denied alongside Alerts: READ, emit ONLY scope-Hosts: READ.
+    let mut both_denied = Inputs::empty(now);
+    both_denied.hosts_error = Some(SourceError::ScopeDenied);
+    both_denied.alerts_error = Some(SourceError::ScopeDenied);
+    both_denied.missing_scopes = vec![HOSTS_SCOPE.to_owned(), rules::ALERTS_SCOPE.to_owned()];
+    let denied_assessment = assess(&both_denied, &sensor_settings);
+    let denied_check = rules::result(
+        WORKSPACE,
+        config.base_url(),
+        &config.target_name(),
+        &both_denied,
+        &denied_assessment,
+        &sensor_settings,
+        now,
+    );
+    let scope_keys: Vec<&str> = denied_check
+        .observations()
+        .iter()
+        .filter(|obs| obs.key.starts_with("scope-"))
+        .map(|obs| obs.key.as_str())
+        .collect();
+    assert_eq!(scope_keys, [format!("scope-{HOSTS_SCOPE}")]);
+}
+
+#[test]
+fn frozen_pre_pr_receipt_deserializes_replays_and_isolates_scopes_and_coverage() {
+    use super::{
+        alerts_triaged, discover_asset_discovery, edr_telemetry_coverage,
+        sensor_uninstall_protection, spotlight_scanner_active,
+    };
+
+    // Literal pre-PR Receipt JSON matching origin/main (1a2ccd80d): omits `multiRuleCollected`,
+    // all new Host/Inputs/Receipt fields, and `roster.{providers,incompleteProviders}`.
+    let frozen_json = json!({
+        "ruleVersion": "crowdstrike-falcon-sensor-coverage@1",
+        "inputs": {
+            "observedAt": "2026-12-01T12:00:00Z",
+            "roster": {
+                "provider": "rippling",
+                "roster": {
+                    "asOf": "2026-12-01T11:55:00Z",
+                    "complete": true,
+                    "devices": [{
+                        "id": "dev-legacy-1",
+                        "serialNumber": "SN-LEGACY-01",
+                        "hostname": "legacy-mac.corp.example",
+                        "entraDeviceId": null,
+                        "platform": "macos",
+                        "sourcePlatform": "macOS"
+                    }]
+                }
+            },
+            "hosts": [{
+                "deviceId": "aid-legacy-1",
+                "serialNumber": "SN-LEGACY-01",
+                "hostname": "legacy-mac.corp.example",
+                "platformName": "Mac",
+                "osVersion": "macOS 15.1",
+                "agentVersion": "7.18.18804.0",
+                "lastSeen": "2026-12-01T11:00:00Z",
+                "status": "normal",
+                "reducedFunctionalityMode": "no"
+            }],
+            "hostsError": null,
+            "missingScopes": []
+        },
+        "parameters": {
+            "maxDaysSinceLastSeen": 7,
+            "maxComputersWithoutSerial": 0,
+            "excludedSerialNumbers": []
+        },
+        "assessment": {
+            "outcome": "passed",
+            "coverage": "complete",
+            "coverageReasons": [],
+            "missingParameters": [],
+            "rosterSource": "Rippling",
+            "rosterComplete": true,
+            "inScope": 1,
+            "covered": 1,
+            "stale": 0,
+            "unmatched": 0,
+            "undecided": 0,
+            "excluded": 0,
+            "withoutSerial": 0,
+            "computers": [{
+                "deviceId": "dev-legacy-1",
+                "serialNumber": "SN-LEGACY-01",
+                "hostname": "legacy-mac.corp.example",
+                "platform": "macos",
+                "matchedFalconDeviceId": "aid-legacy-1",
+                "matchedBy": "serial",
+                "agentVersion": "7.18.18804.0",
+                "lastSeen": "2026-12-01T11:00:00Z",
+                "standing": "covered",
+                "reason": "Matched a Falcon host reporting within the last-seen window."
+            }],
+            "unmatchedComputers": [],
+            "unmatchedHosts": []
+        }
+    });
+
+    let receipt: Receipt = serde_json::from_value(frozen_json).unwrap();
+    assert!(!receipt.inputs.multi_rule_collected);
+    assert!(receipt.inputs.spotlight_summary.is_none());
+    assert!(!receipt.inputs.has_spotlight_records());
+    assert!(receipt.inputs.hosts[0].internet_exposure.is_none());
+    assert!(receipt.inputs.hosts[0].sensor_update_policy.is_none());
+    assert!(receipt.alerts_triaged.is_none());
+    assert!(receipt.discover_asset_discovery.is_none());
+    assert!(receipt.edr_telemetry_coverage.is_none());
+    assert!(receipt.sensor_uninstall_protection.is_none());
+    assert!(receipt.spotlight_scanner_active.is_none());
+
+    let sensor_settings = settings_with(Some(7), Some(0), Some(vec![]));
+    assert_eq!(receipt.replay_recorded(), Some(Outcome::Passed));
+    assert_eq!(receipt.replay(&sensor_settings).outcome, Outcome::Passed);
+    assert_eq!(
+        receipt.replay(&unset_settings()).outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        receipt.stored_outcome_for(rules::RULE_ID),
+        Some(Outcome::Passed)
+    );
+    assert_eq!(
+        receipt.replay_rule(rules::RULE_ID, Some(&sensor_settings)),
+        Some(Outcome::Passed)
+    );
+
+    let defaults = rules::RuleSettings::defaults();
+    for (rule_id, rule_settings) in [
+        (alerts_triaged::RULE_ID, Some(&defaults.alerts_triaged)),
+        (
+            discover_asset_discovery::RULE_ID,
+            Some(&defaults.discover_asset_discovery),
+        ),
+        (
+            edr_telemetry_coverage::RULE_ID,
+            Some(&defaults.edr_telemetry_coverage),
+        ),
+        (sensor_uninstall_protection::RULE_ID, None),
+        (
+            spotlight_scanner_active::RULE_ID,
+            Some(&defaults.spotlight_scanner_active),
+        ),
+    ] {
+        assert_eq!(
+            receipt.stored_outcome_for(rule_id),
+            None,
+            "pre-PR receipt must not claim stored outcome for {rule_id}"
+        );
+        assert_eq!(
+            receipt.replay_rule(rule_id, rule_settings),
+            None,
+            "pre-PR receipt must not replay {rule_id}"
+        );
+    }
+
+    // Legacy single-rule receipt also must not trigger secondary endpoint health degradation.
+    let health = rules::run_health(&receipt.inputs, None, true);
+    assert_eq!(health.state, HealthState::Verified);
+    assert_eq!(health.reason, None);
+}
+
+#[test]
+fn spotlight_accumulator_and_optional_netscan_run_health_invariants() {
+    use super::rules::{
+        MAX_CLOCK_SKEW, SpotlightAccumulator, SpotlightExposureClaim, SpotlightVulnerability,
+        summarize_spotlight,
+    };
+
+    let now = Utc.with_ymd_and_hms(2026, 12, 10, 12, 0, 0).unwrap();
+    let valid_updated = now - ChronoDuration::hours(2);
+    let valid_created = now - ChronoDuration::hours(6);
+    let skew_ok = now + MAX_CLOCK_SKEW;
+    let far_future = now + MAX_CLOCK_SKEW + ChronoDuration::seconds(1);
+
+    let mut acc = SpotlightAccumulator::new(now);
+    assert!(!acc.has_records());
+
+    // Open record with exposure No, then duplicate ID ignored.
+    assert!(acc.push(
+        "v-1",
+        Some("AID-1"),
+        Some("open"),
+        Some(valid_created),
+        Some(valid_updated),
+        Some("srv-1.corp"),
+        Some("Linux"),
+        Some("No"),
+    ));
+    assert!(acc.has_records());
+    assert!(acc.push(
+        " v-1 ",
+        Some("AID-1"),
+        Some("open"),
+        Some(far_future),
+        Some(far_future),
+        Some("srv-1.corp"),
+        Some("Windows"),
+        Some("Yes"),
+    ));
+
+    // Reopen record for same host with Pending exposure + valid +2m clock skew -> merges Pending > No.
+    assert!(acc.push(
+        "v-2",
+        Some("aid-1"),
+        Some("reopen"),
+        Some(valid_created),
+        Some(skew_ok),
+        Some("ignored-second-hostname"),
+        Some("IgnoredSecondPlatform"),
+        Some("Pending"),
+    ));
+
+    // Closed record with far-future updated_timestamp -> increments future_timestamp_records,
+    // does NOT fold far_future into newest_updated_timestamp, still merges host exposure.
+    assert!(acc.push(
+        "v-3",
+        Some("aid-2"),
+        Some("closed"),
+        Some(valid_created),
+        Some(far_future),
+        Some("edge.corp"),
+        Some("Linux"),
+        Some("Yes"),
+    ));
+
+    // Expired record with fresher timestamp and Yes exposure -> MUST NOT update timestamps or host_exposures.
+    assert!(acc.push(
+        "v-4",
+        Some("aid-expired"),
+        Some("expired"),
+        Some(now),
+        Some(now),
+        Some("decomm.corp"),
+        Some("Windows"),
+        Some("Yes"),
+    ));
+
+    // Unknown status record -> MUST NOT update timestamps, MUST still merge host_info.internet_exposure.
+    assert!(acc.push(
+        "v-5",
+        Some("aid-unknown"),
+        Some("suppressed"),
+        Some(now),
+        Some(now),
+        Some("mystery.corp"),
+        Some("Mac"),
+        Some("Pending"),
+    ));
+
+    // Hostname-only record (no aid) -> keyed by normalized hostname.
+    assert!(acc.push(
+        "v-6",
+        None,
+        Some("open"),
+        Some(valid_created),
+        Some(valid_updated),
+        Some("NoAid.Corp."),
+        Some("Linux"),
+        Some("unexpected-value"),
+    ));
+
+    let summary = acc.finish();
+    assert_eq!(summary.evaluated_records, 6);
+    assert_eq!(summary.open_records, 3);
+    assert_eq!(summary.closed_records, 1);
+    assert_eq!(summary.expired_records, 1);
+    assert_eq!(summary.unknown_status_records, 1);
+    assert_eq!(summary.future_timestamp_records, 1);
+    assert_eq!(summary.newest_updated_timestamp, Some(skew_ok));
+    assert_eq!(summary.newest_created_timestamp, Some(valid_created));
+    assert_eq!(summary.host_exposures.len(), 4);
+    assert!(
+        summary
+            .host_exposures
+            .iter()
+            .all(|h| h.aid.as_deref() != Some("aid-expired"))
+    );
+
+    let aid1 = summary
+        .host_exposures
+        .iter()
+        .find(|h| h.aid.as_deref() == Some("aid-1"))
+        .unwrap();
+    assert_eq!(aid1.hostname.as_deref(), Some("srv-1.corp"));
+    assert_eq!(aid1.platform.as_deref(), Some("Linux"));
+    assert_eq!(
+        aid1.internet_exposure,
+        Some(SpotlightExposureClaim::Pending)
+    );
+
+    let aid_unknown = summary
+        .host_exposures
+        .iter()
+        .find(|h| h.aid.as_deref() == Some("aid-unknown"))
+        .unwrap();
+    assert_eq!(
+        aid_unknown.internet_exposure,
+        Some(SpotlightExposureClaim::Pending)
+    );
+
+    let no_aid = summary
+        .host_exposures
+        .iter()
+        .find(|h| h.aid.is_none())
+        .unwrap();
+    assert_eq!(
+        no_aid.internet_exposure,
+        Some(SpotlightExposureClaim::Unknown)
+    );
+
+    // `summarize_spotlight` and `Inputs::has_spotlight_records` reflect summary records.
+    let mut inputs = Inputs::empty(now);
+    assert!(!inputs.has_spotlight_records());
+    inputs.spotlight_summary = Some(summary);
+    assert!(inputs.has_spotlight_records());
+
+    let empty_summary = summarize_spotlight(&[], now).unwrap();
+    assert_eq!(empty_summary.evaluated_records, 0);
+    let single = summarize_spotlight(
+        &[SpotlightVulnerability {
+            id: "v-mem".to_owned(),
+            aid: Some("aid-mem".to_owned()),
+            status: Some("open".to_owned()),
+            created_timestamp: Some(valid_created),
+            updated_timestamp: Some(valid_updated),
+            cve_id: None,
+            cve_severity: None,
+            hostname: Some("mem.corp".to_owned()),
+            platform_name: Some("Linux".to_owned()),
+            internet_exposure: Some("Yes".to_owned()),
+        }],
+        now,
+    )
+    .unwrap();
+    assert_eq!(single.evaluated_records, 1);
+    assert_eq!(single.open_records, 1);
+    assert_eq!(
+        single.host_exposures[0].internet_exposure,
+        Some(SpotlightExposureClaim::Yes)
+    );
+
+    // Optional NetScan non-401 errors must not degrade health when require_network_scans == false,
+    // while 401 Authentication still revokes health.
+    for non_auth in [
+        SourceError::Unavailable,
+        SourceError::RateLimited,
+        SourceError::PaginationGap,
+        SourceError::InvalidResponse,
+        SourceError::ScopeDenied,
+    ] {
+        let mut opt = Inputs::empty(now);
+        opt.netscan_error = Some(non_auth);
+        let optional_health = rules::run_health(&opt, None, false);
+        assert_eq!(optional_health.state, HealthState::Verified, "{non_auth:?}");
+        assert_eq!(optional_health.reason, None, "{non_auth:?}");
+
+        let required_health = rules::run_health(&opt, None, true);
+        assert_eq!(required_health.state, HealthState::Degraded, "{non_auth:?}");
+    }
+    let mut auth_err = Inputs::empty(now);
+    auth_err.netscan_error = Some(SourceError::Authentication);
+    let revoked = rules::run_health(&auth_err, None, false);
+    assert_eq!(revoked.state, HealthState::Revoked);
+    assert_eq!(revoked.reason, None);
 }
