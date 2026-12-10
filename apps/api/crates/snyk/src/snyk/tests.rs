@@ -2,18 +2,19 @@
 //! offline receipt and portable bundle replay, tamper detection, large-fleet trimming, and secret
 //! hygiene.
 
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use chrono::{Duration as ChronoDuration, Utc};
+use open_compliance_core::access::AccessPolicy;
 use serde_json::{Value as JsonValue, json};
 use sha2::{Digest, Sha256};
 use tokio::time::Instant;
 
 use super::{
-    Config, Failure, collect_with_settings,
+    API_TOKEN_FILE, Config, Failure, REGION, WORKSPACE, collect_with_settings,
     model::{
-        ExpectedRepository, Inputs, OrgObservationError, Region, SnykIssue, SnykOrg,
-        SnykParameters, SnykProject, SnykTarget, SourceError,
+        DisposedVulnerability, ExpectedRepository, Inputs, OrgObservationError, Region, SnykIssue,
+        SnykOrg, SnykParameters, SnykProject, SnykTarget, SourceError, VulnerabilityDisposition,
     },
     routes::{CREDENTIAL_SOURCE_HINT, PERMISSION_PURPOSES},
     rules::{
@@ -24,10 +25,12 @@ use super::{
         projects_permission_granted, scan_complete_for_feed, sla_result, valid_in_scope_repository,
         vulnerability_feed_findings,
     },
+    store::receipt_rule_decided,
     test_support::{
         API_TOKEN, FakeSnyk, IGNORE_TRAIL_ID, ISSUE_CRIT_IGNORED_ID, ISSUE_CRIT_OVERDUE_ID,
-        ISSUE_HIGH_OVERDUE_ID, ORG_NORTHWIND_ID, ORG_PLATFORM_ID, PROJECT_PAYMENTS_NPM_ID,
-        TARGET_PAYMENTS_ID, UNKNOWN_SECRET_SENTINEL, token_file,
+        ISSUE_CRIT_RECENT_ID, ISSUE_HIGH_OVERDUE_ID, ISSUE_LOW_CLEAN_ID, ORG_NORTHWIND_ID,
+        ORG_PLATFORM_ID, PROJECT_PAYMENTS_CODE_ID, PROJECT_PAYMENTS_NPM_ID, TARGET_PAYMENTS_ID,
+        TARGET_WEB_ID, UNKNOWN_SECRET_SENTINEL, token_file,
     },
 };
 use crate::{
@@ -129,8 +132,14 @@ async fn fixture_scanned_and_clean_passes_both_rules_and_replays() {
     let config = Config::with_origin_for_test("northwind", Region::Us01, None, fake.origin, path);
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
 
-    let collected =
-        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let collected = collect_with_settings(
+        &config,
+        Vec::new(),
+        Vec::new(),
+        &settings,
+        default_test_deadline(),
+    )
+    .await;
     assert_eq!(collected.failure, None);
     assert_eq!(collected.health.state, HealthState::Verified);
     assert_eq!(collected.receipt.monitored.outcome, Outcome::Passed);
@@ -172,40 +181,55 @@ async fn fixture_scanned_and_clean_passes_both_rules_and_replays() {
 }
 
 #[tokio::test]
-async fn fixture_scanned_with_ignored_critical_passes_and_records_triage_trail() {
+async fn fixture_scanned_with_ignored_critical_counts_until_open_compliance_disposition() {
     let fake = FakeSnyk::start().await;
     fake.scanned_with_ignored_critical();
     let (_dir, path) = token_file();
     let config = Config::with_origin_for_test("northwind", Region::Us01, None, fake.origin, path);
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
 
-    let collected =
-        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    // 1. Without an Open Compliance disposition, a Snyk ignore is informational only and the
+    //    60-day-old critical finding still fails SLA without duplicating into `ignored_issues`.
+    let collected = collect_with_settings(
+        &config,
+        Vec::new(),
+        Vec::new(),
+        &settings,
+        default_test_deadline(),
+    )
+    .await;
     assert_eq!(collected.health.state, HealthState::Verified);
     assert_eq!(collected.receipt.monitored.outcome, Outcome::Passed);
-    assert_eq!(collected.receipt.sla.outcome, Outcome::Passed);
-    assert_eq!(collected.receipt.sla.overdue_critical, 0);
+    assert_eq!(collected.receipt.sla.outcome, Outcome::Failed);
+    assert_eq!(collected.receipt.sla.open_critical, 1);
+    assert_eq!(collected.receipt.sla.overdue_critical, 1);
     assert_eq!(collected.receipt.sla.ignored_count, 1);
     assert_eq!(collected.receipt.sla.ignored_critical, 1);
-    assert_eq!(collected.receipt.sla.ignored_issues.len(), 1);
+    assert_eq!(collected.receipt.sla.open_findings.len(), 1);
     assert_eq!(
-        collected.receipt.sla.ignored_issues[0].id,
+        collected.receipt.sla.open_findings[0].id,
         ISSUE_CRIT_IGNORED_ID
     );
+    assert!(collected.receipt.sla.open_findings[0].ignored_in_snyk);
     assert_eq!(
-        collected.receipt.sla.ignored_issues[0].ignore_id.as_deref(),
+        collected.receipt.sla.open_findings[0].ignore_id.as_deref(),
         Some(IGNORE_TRAIL_ID)
+    );
+    assert!(
+        collected.receipt.sla.ignored_issues.is_empty(),
+        "Snyk-ignored critical finding still counted in open_findings must not duplicate into ignored_issues"
     );
     assert_eq!(
         collected.receipt.replay(),
-        Some((Outcome::Passed, Outcome::Passed))
+        Some((Outcome::Passed, Outcome::Failed))
     );
 
-    // Vulnerability feed keeps ignored finding in seen_keys (ignored_upstream = true) so it is
-    // never falsely closed as fixed.
+    // Vulnerability feed carries `ignored_upstream = true` AND `upstream_ignore_id` so the finding
+    // enters `/vulnerabilities` as open with informational Snyk ignore history and never auto-closes.
     let feed = vulnerability_feed_findings(&collected.receipt.inputs);
     assert_eq!(feed.len(), 1);
     assert!(feed[0].ignored_upstream);
+    assert_eq!(feed[0].upstream_ignore_id.as_deref(), Some(IGNORE_TRAIL_ID));
     assert_eq!(
         feed[0].external_key,
         format!("snyk:{ORG_NORTHWIND_ID}:{ISSUE_CRIT_IGNORED_ID}")
@@ -218,7 +242,49 @@ async fn fixture_scanned_with_ignored_critical_passes_and_records_triage_trail()
         &collected.sla_settings,
         collected.started_at,
     );
-    verify_portable_round_trip("northwind", &sla_check, ContractOutcome::Passed);
+    verify_portable_round_trip("northwind", &sla_check, ContractOutcome::Failed);
+
+    // 2. With an active Open Compliance `Accepted` disposition, the finding leaves SLA counts,
+    //    moves to `ignored_issues` with `disposition = Some(Accepted)`, and SLA passes.
+    let disposed = collect_with_settings(
+        &config,
+        Vec::new(),
+        vec![DisposedVulnerability {
+            external_key: format!("snyk:{ORG_NORTHWIND_ID}:{ISSUE_CRIT_IGNORED_ID}"),
+            disposition: VulnerabilityDisposition::Accepted,
+        }],
+        &settings,
+        default_test_deadline(),
+    )
+    .await;
+    assert_eq!(disposed.receipt.monitored.outcome, Outcome::Passed);
+    assert_eq!(disposed.receipt.sla.outcome, Outcome::Passed);
+    assert_eq!(disposed.receipt.sla.open_critical, 0);
+    assert_eq!(disposed.receipt.sla.overdue_critical, 0);
+    assert!(disposed.receipt.sla.open_findings.is_empty());
+    assert_eq!(disposed.receipt.sla.ignored_count, 1);
+    assert_eq!(disposed.receipt.sla.ignored_critical, 1);
+    assert_eq!(disposed.receipt.sla.ignored_issues.len(), 1);
+    assert_eq!(
+        disposed.receipt.sla.ignored_issues[0].disposition,
+        Some(VulnerabilityDisposition::Accepted)
+    );
+    assert_eq!(
+        disposed.receipt.sla.ignored_issues[0].ignore_id.as_deref(),
+        Some(IGNORE_TRAIL_ID)
+    );
+    assert_eq!(
+        disposed.receipt.replay(),
+        Some((Outcome::Passed, Outcome::Passed))
+    );
+    let disposed_sla_check = sla_result(
+        "northwind",
+        &disposed.receipt.inputs,
+        &disposed.receipt.sla,
+        &disposed.sla_settings,
+        disposed.started_at,
+    );
+    verify_portable_round_trip("northwind", &disposed_sla_check, ContractOutcome::Passed);
 }
 
 #[tokio::test]
@@ -229,8 +295,14 @@ async fn fixture_never_scanned_fails_monitored_and_leaves_sla_insufficient() {
     let config = Config::with_origin_for_test("northwind", Region::Us01, None, fake.origin, path);
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
 
-    let collected =
-        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let collected = collect_with_settings(
+        &config,
+        Vec::new(),
+        Vec::new(),
+        &settings,
+        default_test_deadline(),
+    )
+    .await;
     assert_eq!(collected.health.state, HealthState::Verified);
     assert_eq!(collected.receipt.monitored.outcome, Outcome::Failed);
     assert_eq!(
@@ -276,8 +348,14 @@ async fn fixture_stale_scan_is_insufficient_evidence_on_both_rules() {
     let config = Config::with_origin_for_test("northwind", Region::Us01, None, fake.origin, path);
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
 
-    let collected =
-        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let collected = collect_with_settings(
+        &config,
+        Vec::new(),
+        Vec::new(),
+        &settings,
+        default_test_deadline(),
+    )
+    .await;
     assert_eq!(collected.health.state, HealthState::Verified);
     assert_eq!(
         collected.receipt.monitored.outcome,
@@ -331,8 +409,14 @@ async fn fixture_critical_and_high_past_deadline_fails_sla_and_filters_inactive_
         Some(vec!["https://github.com/Northwind/Payments-API.git"]),
     );
 
-    let collected =
-        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let collected = collect_with_settings(
+        &config,
+        Vec::new(),
+        Vec::new(),
+        &settings,
+        default_test_deadline(),
+    )
+    .await;
     assert_eq!(collected.health.state, HealthState::Verified);
     assert_eq!(
         collected.receipt.monitored.scope_source,
@@ -340,24 +424,35 @@ async fn fixture_critical_and_high_past_deadline_fails_sla_and_filters_inactive_
     );
     assert_eq!(collected.receipt.monitored.outcome, Outcome::Passed);
     assert_eq!(collected.receipt.sla.outcome, Outcome::Failed);
-    assert_eq!(collected.receipt.sla.open_critical, 2);
-    assert_eq!(collected.receipt.sla.overdue_critical, 1);
+    // Snyk-ignored 60-day critical counts in SLA until accepted/false-positive in Open Compliance.
+    assert_eq!(collected.receipt.sla.open_critical, 3);
+    assert_eq!(collected.receipt.sla.overdue_critical, 2);
     assert_eq!(collected.receipt.sla.open_high, 1);
     assert_eq!(collected.receipt.sla.overdue_high, 1);
     assert_eq!(collected.receipt.sla.ignored_count, 1);
     assert_eq!(collected.receipt.sla.open_info, 1);
     assert_eq!(collected.receipt.sla.orphan_issue_count, 0);
-    // Overdue findings appear first in deterministic ordering.
+    // Overdue findings appear first in deterministic ordering (oldest critical first).
     assert!(collected.receipt.sla.open_findings[0].overdue);
     assert_eq!(
         collected.receipt.sla.open_findings[0].id,
+        ISSUE_CRIT_IGNORED_ID
+    );
+    assert!(collected.receipt.sla.open_findings[0].ignored_in_snyk);
+    assert_eq!(
+        collected.receipt.sla.open_findings[1].id,
         ISSUE_CRIT_OVERDUE_ID
     );
     assert_eq!(
-        collected.receipt.sla.open_findings[1].id,
+        collected.receipt.sla.open_findings[2].id,
         ISSUE_HIGH_OVERDUE_ID
     );
-    assert!(!collected.receipt.sla.open_findings[2].overdue);
+    assert!(!collected.receipt.sla.open_findings[3].overdue);
+    assert_eq!(
+        collected.receipt.sla.open_findings[3].id,
+        ISSUE_CRIT_RECENT_ID
+    );
+    assert!(collected.receipt.sla.ignored_issues.is_empty());
     assert_eq!(
         collected.receipt.replay(),
         Some((Outcome::Passed, Outcome::Failed))
@@ -399,8 +494,14 @@ async fn fixtures_unreadable_listings_401_403_429_500_and_empty_orgs_classify_ac
 
     // 401 wrong region / refused token
     fake.unreadable_revoked_401();
-    let revoked =
-        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let revoked = collect_with_settings(
+        &config,
+        Vec::new(),
+        Vec::new(),
+        &settings,
+        default_test_deadline(),
+    )
+    .await;
     assert_eq!(revoked.failure, Some(Failure::TokenRefused));
     assert_eq!(revoked.health.state, HealthState::Revoked);
     assert_eq!(
@@ -423,8 +524,14 @@ async fn fixtures_unreadable_listings_401_403_429_500_and_empty_orgs_classify_ac
 
     // 403 missing org.project.snapshot.read on /issues while targets & projects succeed
     fake.unreadable_missing_permission_403_issues();
-    let missing_perm =
-        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let missing_perm = collect_with_settings(
+        &config,
+        Vec::new(),
+        Vec::new(),
+        &settings,
+        default_test_deadline(),
+    )
+    .await;
     assert_eq!(missing_perm.failure, None);
     assert_eq!(missing_perm.health.state, HealthState::Degraded);
     assert_eq!(
@@ -467,8 +574,14 @@ async fn fixtures_unreadable_listings_401_403_429_500_and_empty_orgs_classify_ac
 
     // 429 rate-limited
     fake.unreadable_rate_limited_429();
-    let limited =
-        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let limited = collect_with_settings(
+        &config,
+        Vec::new(),
+        Vec::new(),
+        &settings,
+        default_test_deadline(),
+    )
+    .await;
     assert_eq!(limited.health.state, HealthState::Degraded);
     assert_eq!(limited.health.reason, Some(CoverageReason::RateLimit));
     assert_eq!(
@@ -483,8 +596,14 @@ async fn fixtures_unreadable_listings_401_403_429_500_and_empty_orgs_classify_ac
 
     // 500 server error
     fake.unreadable_server_error_500();
-    let server_err =
-        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let server_err = collect_with_settings(
+        &config,
+        Vec::new(),
+        Vec::new(),
+        &settings,
+        default_test_deadline(),
+    )
+    .await;
     assert_eq!(server_err.failure, Some(Failure::Unavailable));
     assert_eq!(server_err.health.state, HealthState::Degraded);
     assert_eq!(
@@ -502,8 +621,14 @@ async fn fixtures_unreadable_listings_401_403_429_500_and_empty_orgs_classify_ac
 
     // Empty organizations list: never pass on empty!
     fake.empty_orgs();
-    let empty =
-        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let empty = collect_with_settings(
+        &config,
+        Vec::new(),
+        Vec::new(),
+        &settings,
+        default_test_deadline(),
+    )
+    .await;
     assert_eq!(empty.failure, None);
     assert_eq!(empty.health.state, HealthState::Verified);
     assert_eq!(
@@ -525,8 +650,14 @@ async fn fixture_multi_org_partial_failure_still_fails_known_overdue_critical() 
     let config = Config::with_origin_for_test("northwind", Region::Us01, None, fake.origin, path);
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
 
-    let collected =
-        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let collected = collect_with_settings(
+        &config,
+        Vec::new(),
+        Vec::new(),
+        &settings,
+        default_test_deadline(),
+    )
+    .await;
     assert_eq!(collected.health.state, HealthState::Degraded);
     assert_eq!(
         collected.health.reason,
@@ -567,8 +698,14 @@ async fn operator_settings_unset_state_none_vs_unset_and_validation_work_accurat
 
     // 1. All settings unset -> SettingNotSet with blocking_settings = ["scan_window_days"].
     let all_unset = RuleSettings::defaults();
-    let collected_unset =
-        collect_with_settings(&config, Vec::new(), &all_unset, default_test_deadline()).await;
+    let collected_unset = collect_with_settings(
+        &config,
+        Vec::new(),
+        Vec::new(),
+        &all_unset,
+        default_test_deadline(),
+    )
+    .await;
     assert_eq!(
         collected_unset.receipt.monitored.outcome,
         Outcome::InsufficientEvidence
@@ -600,6 +737,7 @@ async fn operator_settings_unset_state_none_vs_unset_and_validation_work_accurat
     let clean = collect_with_settings(
         &config,
         Vec::new(),
+        Vec::new(),
         &clean_no_deadlines,
         default_test_deadline(),
     )
@@ -630,6 +768,7 @@ async fn operator_settings_unset_state_none_vs_unset_and_validation_work_accurat
     let deferred = collect_with_settings(
         &config,
         Vec::new(),
+        Vec::new(),
         &confirmed_empty,
         default_test_deadline(),
     )
@@ -651,6 +790,7 @@ async fn operator_settings_unset_state_none_vs_unset_and_validation_work_accurat
     );
     let blocked_crit = collect_with_settings(
         &config,
+        Vec::new(),
         Vec::new(),
         &unset_critical,
         default_test_deadline(),
@@ -715,7 +855,10 @@ fn edge_cases_future_clock_skew_orphan_project_and_scm_expected_repo_missing() {
             canonical_slug: "northwind/payments-api".to_owned(),
             display_name: "northwind/payments-api".to_owned(),
             web_url: Some("https://github.com/northwind/payments-api".to_owned()),
+            host: Some("github.com".to_owned()),
+            base_path: None,
         }],
+        register_dispositions: Vec::new(),
         missing_permissions: Vec::new(),
         orgs_error: None,
         orgs: vec![SnykOrg {
@@ -814,6 +957,8 @@ fn edge_cases_future_clock_skew_orphan_project_and_scm_expected_repo_missing() {
         canonical_slug: "northwind/untracked-service".to_owned(),
         display_name: "northwind/untracked-service".to_owned(),
         web_url: Some("https://gitlab.com/northwind/untracked-service".to_owned()),
+        host: Some("gitlab.com".to_owned()),
+        base_path: None,
     });
     let mon_missing = assess_monitored(&missing_scm);
     assert_eq!(mon_missing.outcome, Outcome::Failed);
@@ -831,8 +976,14 @@ async fn replay_rejects_tampering_and_large_fleets_stay_under_64kib_with_failing
     let (_dir, path) = token_file();
     let config = Config::with_origin_for_test("northwind", Region::Us01, None, fake.origin, path);
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
-    let collected =
-        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let collected = collect_with_settings(
+        &config,
+        Vec::new(),
+        Vec::new(),
+        &settings,
+        default_test_deadline(),
+    )
+    .await;
 
     // Tampered receipt rule version returns None.
     let mut bad_receipt = collected.receipt.clone();
@@ -929,6 +1080,7 @@ async fn replay_rejects_tampering_and_large_fleets_stay_under_64kib_with_failing
         observed_at: now,
         parameters: settings.parameters(),
         expected_repositories: Vec::new(),
+        register_dispositions: Vec::new(),
         missing_permissions: Vec::new(),
         orgs_error: None,
         orgs: vec![SnykOrg {
@@ -992,8 +1144,14 @@ async fn zero_secret_leakage_and_catalog_hygiene() {
     let path_str = path.display().to_string();
     let config = Config::with_origin_for_test("northwind", Region::Us01, None, fake.origin, path);
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
-    let collected =
-        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let collected = collect_with_settings(
+        &config,
+        Vec::new(),
+        Vec::new(),
+        &settings,
+        default_test_deadline(),
+    )
+    .await;
 
     let receipt_json = serde_json::to_string(&collected.receipt).unwrap();
     let mon_json = serde_json::to_string(
@@ -1063,8 +1221,8 @@ async fn zero_secret_leakage_and_catalog_hygiene() {
         );
     }
 
-    // Permissions setup text names all 3 permissions, Enterprise/Group Viewer, and refuses
-    // Organization Collaborator.
+    // Permissions setup text names all 3 permission codes and keeps purposes plain English
+    // without raw HTTP verbs/paths, environment variables, or server-file references.
     let combined_purposes: String = PERMISSION_PURPOSES
         .iter()
         .map(|(perm, purpose)| format!("{perm}: {purpose}"))
@@ -1073,8 +1231,17 @@ async fn zero_secret_leakage_and_catalog_hygiene() {
     assert!(combined_purposes.contains("org.read"));
     assert!(combined_purposes.contains("org.project.read"));
     assert!(combined_purposes.contains("org.project.snapshot.read"));
-    assert!(combined_purposes.contains("Group Viewer"));
-    assert!(combined_purposes.contains("Organization Collaborator"));
+    for (_, purpose) in PERMISSION_PURPOSES {
+        assert!(
+            !purpose.contains("GET /") && !purpose.contains("OPEN_COMPLIANCE_"),
+            "permission purpose must stay plain English without raw REST paths or env vars: {purpose}"
+        );
+    }
+    assert!(
+        !CREDENTIAL_SOURCE_HINT.contains("OPEN_COMPLIANCE_")
+            && !CREDENTIAL_SOURCE_HINT.contains("file on the server"),
+        "credential source hint must not leak env var or server file phrasing: {CREDENTIAL_SOURCE_HINT}"
+    );
 }
 
 #[tokio::test]
@@ -1089,6 +1256,8 @@ async fn empty_orgs_with_scm_or_override_repos_stays_insufficient_evidence_and_r
         canonical_slug: "northwind/payments-api".to_owned(),
         display_name: "Northwind/Payments-API".to_owned(),
         web_url: Some("https://github.com/Northwind/Payments-API".to_owned()),
+        host: Some("github.com".to_owned()),
+        base_path: None,
     }];
 
     for (label, expected, settings) in [
@@ -1113,8 +1282,14 @@ async fn empty_orgs_with_scm_or_override_repos_stays_insufficient_evidence_and_r
             ),
         ),
     ] {
-        let collected =
-            collect_with_settings(&config, expected, &settings, default_test_deadline()).await;
+        let collected = collect_with_settings(
+            &config,
+            expected,
+            Vec::new(),
+            &settings,
+            default_test_deadline(),
+        )
+        .await;
         assert_eq!(collected.failure, None, "{label}");
         assert!(collected.receipt.inputs.orgs.is_empty(), "{label}");
         assert!(!collected.receipt.inputs.targets_complete(), "{label}");
@@ -1188,7 +1363,10 @@ fn multi_org_empty_target_stays_not_decided_when_another_org_targets_or_orgs_fai
             canonical_slug: "northwind/payments-api".to_owned(),
             display_name: "Northwind/Payments-API".to_owned(),
             web_url: Some("https://github.com/Northwind/Payments-API".to_owned()),
+            host: Some("github.com".to_owned()),
+            base_path: None,
         }],
+        register_dispositions: Vec::new(),
         missing_permissions: Vec::new(),
         orgs_error: None,
         orgs: vec![
@@ -1309,8 +1487,14 @@ async fn forged_portable_bundle_with_in_scope_override_count_mismatch_is_rejecte
         Some(30),
         Some(vec!["northwind/payments-api", "northwind/web-app"]),
     );
-    let collected =
-        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let collected = collect_with_settings(
+        &config,
+        Vec::new(),
+        Vec::new(),
+        &settings,
+        default_test_deadline(),
+    )
+    .await;
     assert_eq!(collected.receipt.monitored.outcome, Outcome::Passed);
     assert_eq!(collected.receipt.monitored.in_scope_repositories, 2);
     assert_eq!(collected.receipt.sla.outcome, Outcome::Passed);
@@ -1362,6 +1546,7 @@ fn exact_deadline_and_scan_window_boundaries() {
         observed_at: now,
         parameters: settings.parameters(),
         expected_repositories: Vec::new(),
+        register_dispositions: Vec::new(),
         missing_permissions: Vec::new(),
         orgs_error: None,
         orgs: vec![SnykOrg {
@@ -1496,5 +1681,1002 @@ fn exact_deadline_and_scan_window_boundaries() {
             now,
         ),
         ContractOutcome::Failed,
+    );
+}
+
+fn minimal_org() -> SnykOrg {
+    SnykOrg {
+        id: ORG_NORTHWIND_ID.to_owned(),
+        name: "Northwind".to_owned(),
+        slug: Some("northwind".to_owned()),
+        group_id: None,
+        is_personal: false,
+    }
+}
+
+fn minimal_project(
+    id: &str,
+    target_id: &str,
+    name: &str,
+    status: &str,
+    last_scanned_at: Option<chrono::DateTime<Utc>>,
+) -> SnykProject {
+    SnykProject {
+        id: id.to_owned(),
+        org_id: ORG_NORTHWIND_ID.to_owned(),
+        target_id: Some(target_id.to_owned()),
+        name: name.to_owned(),
+        status: status.to_owned(),
+        project_type: Some("npm".to_owned()),
+        origin: Some("github-cloud-app".to_owned()),
+        target_file: Some("package.json".to_owned()),
+        target_reference: Some("main".to_owned()),
+        recurring_test_frequency: Some("daily".to_owned()),
+        created_at: last_scanned_at,
+        last_scanned_at,
+        issue_counts_updated_at: last_scanned_at,
+        dependency_total_updated_at: None,
+        cli_monitored_at: None,
+    }
+}
+
+fn minimal_issue(
+    id: &str,
+    severity: &str,
+    issue_type: Option<&str>,
+    ignored: bool,
+    ignore_id: Option<&str>,
+    created_at: chrono::DateTime<Utc>,
+    scan_item_id: &str,
+) -> SnykIssue {
+    SnykIssue {
+        id: id.to_owned(),
+        org_id: ORG_NORTHWIND_ID.to_owned(),
+        key: format!("SNYK-JS-{id}"),
+        title: format!("Synthetic {severity} finding {id}"),
+        description: Some("Detailed advisory body.".to_owned()),
+        issue_type: issue_type.map(str::to_owned),
+        effective_severity_level: severity.to_owned(),
+        status: "open".to_owned(),
+        ignored,
+        ignore_id: ignore_id.map(str::to_owned),
+        created_at,
+        updated_at: Some(created_at),
+        project_status: Some("active".to_owned()),
+        scan_item_id: scan_item_id.to_owned(),
+        scan_item_type: "project".to_owned(),
+        problems: Vec::new(),
+        severities: Vec::new(),
+        fix_available: true,
+    }
+}
+
+#[test]
+fn snyk_ignore_is_informational_and_only_open_compliance_dispositions_exempt_sla() {
+    let now = Utc::now();
+    let settings = configured_settings(Some(7), Some(14), Some(30), None);
+    let base_inputs = Inputs {
+        region: Region::Us01,
+        configured_org_id: None,
+        observed_at: now,
+        parameters: settings.parameters(),
+        expected_repositories: Vec::new(),
+        register_dispositions: Vec::new(),
+        missing_permissions: Vec::new(),
+        orgs_error: None,
+        orgs: vec![minimal_org()],
+        targets: vec![SnykTarget {
+            id: TARGET_PAYMENTS_ID.to_owned(),
+            org_id: ORG_NORTHWIND_ID.to_owned(),
+            display_name: "northwind/payments-api".to_owned(),
+            url: Some("https://github.com/northwind/payments-api".to_owned()),
+            is_private: true,
+            integration_type: Some("github-cloud-app".to_owned()),
+            created_at: Some(now - ChronoDuration::days(90)),
+        }],
+        projects: vec![minimal_project(
+            PROJECT_PAYMENTS_NPM_ID,
+            TARGET_PAYMENTS_ID,
+            "northwind/payments-api:package.json",
+            "active",
+            Some(now - ChronoDuration::hours(2)),
+        )],
+        issues: vec![
+            // Overdue critical ignored in Snyk (NOT disposed in Open Compliance).
+            minimal_issue(
+                ISSUE_CRIT_IGNORED_ID,
+                "critical",
+                Some("package_vulnerability"),
+                true,
+                Some(IGNORE_TRAIL_ID),
+                now - ChronoDuration::days(45),
+                PROJECT_PAYMENTS_NPM_ID,
+            ),
+            // Overdue high NOT ignored in Snyk.
+            minimal_issue(
+                ISSUE_HIGH_OVERDUE_ID,
+                "high",
+                Some("package_vulnerability"),
+                false,
+                None,
+                now - ChronoDuration::days(40),
+                PROJECT_PAYMENTS_NPM_ID,
+            ),
+            // Medium ignored in Snyk (lower severity informational record).
+            minimal_issue(
+                ISSUE_LOW_CLEAN_ID,
+                "medium",
+                Some("package_vulnerability"),
+                true,
+                Some("55555555-2222-4333-8444-555555555502"),
+                now - ChronoDuration::days(20),
+                PROJECT_PAYMENTS_NPM_ID,
+            ),
+        ],
+        org_errors: Vec::new(),
+    };
+
+    // 1. Without Open Compliance dispositions: Snyk-ignored critical counts toward SLA & repo
+    //    open counts, stays strictly in `open_findings` (not `ignored_issues`), and fails SLA.
+    let without_dispositions = Receipt::new(base_inputs.clone());
+    assert_eq!(without_dispositions.monitored.outcome, Outcome::Passed);
+    assert_eq!(without_dispositions.monitored.repositories[0].open_critical, 1);
+    assert_eq!(without_dispositions.monitored.repositories[0].open_high, 1);
+    assert_eq!(without_dispositions.monitored.repositories[0].open_medium, 1);
+    assert_eq!(without_dispositions.monitored.repositories[0].ignored_count, 2);
+
+    assert_eq!(without_dispositions.sla.outcome, Outcome::Failed);
+    assert_eq!(without_dispositions.sla.open_critical, 1);
+    assert_eq!(without_dispositions.sla.overdue_critical, 1);
+    assert_eq!(without_dispositions.sla.open_high, 1);
+    assert_eq!(without_dispositions.sla.overdue_high, 1);
+    assert_eq!(without_dispositions.sla.ignored_count, 2);
+    assert_eq!(without_dispositions.sla.ignored_critical, 1);
+    assert_eq!(without_dispositions.sla.open_findings.len(), 2);
+    assert_eq!(
+        without_dispositions.sla.open_findings[0].id,
+        ISSUE_CRIT_IGNORED_ID
+    );
+    assert!(without_dispositions.sla.open_findings[0].ignored_in_snyk);
+    assert_eq!(
+        without_dispositions.sla.open_findings[0].ignore_id.as_deref(),
+        Some(IGNORE_TRAIL_ID)
+    );
+    // Strictly disjoint: only the lower-severity medium ignore enters `ignored_issues`.
+    assert_eq!(without_dispositions.sla.ignored_issues.len(), 1);
+    assert_eq!(
+        without_dispositions.sla.ignored_issues[0].id,
+        ISSUE_LOW_CLEAN_ID
+    );
+    assert_eq!(without_dispositions.sla.ignored_issues[0].disposition, None);
+
+    let failed_check = sla_result(
+        "northwind",
+        &without_dispositions.inputs,
+        &without_dispositions.sla,
+        &settings.sla,
+        now,
+    );
+    let obs_text: String = failed_check
+        .observations()
+        .iter()
+        .map(|obs| format!("{}: {}", obs.key, obs.detail))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(obs_text.contains("counts toward SLA until accepted or marked false positive"));
+    assert!(obs_text.contains("Informational Snyk ignore record"));
+    assert!(!obs_text.contains("without breaching SLA"));
+    assert!(!obs_text.contains("unignored"));
+    verify_portable_round_trip("northwind", &failed_check, ContractOutcome::Failed);
+
+    // 2. With Open Compliance dual-control dispositions (Accepted on critical, FalsePositive on
+    //    high): both leave SLA and repo open counts, Snyk-ignored accepted moves into
+    //    `ignored_issues` with `disposition = Some(Accepted)`, non-ignored FP does not inflate
+    //    `ignored_issues`, and SLA passes and replays offline.
+    let mut disposed_inputs = base_inputs;
+    disposed_inputs.register_dispositions = vec![
+        DisposedVulnerability {
+            external_key: format!("snyk:{ORG_NORTHWIND_ID}:{ISSUE_CRIT_IGNORED_ID}")
+                .to_ascii_uppercase(),
+            disposition: VulnerabilityDisposition::Accepted,
+        },
+        DisposedVulnerability {
+            external_key: format!("snyk:{ORG_NORTHWIND_ID}:{ISSUE_HIGH_OVERDUE_ID}"),
+            disposition: VulnerabilityDisposition::FalsePositive,
+        },
+    ];
+    let with_dispositions = Receipt::new(disposed_inputs);
+    assert_eq!(with_dispositions.monitored.repositories[0].open_critical, 0);
+    assert_eq!(with_dispositions.monitored.repositories[0].open_high, 0);
+    assert_eq!(with_dispositions.monitored.repositories[0].open_medium, 1);
+    assert_eq!(with_dispositions.monitored.repositories[0].ignored_count, 2);
+
+    assert_eq!(with_dispositions.sla.outcome, Outcome::Passed);
+    assert_eq!(with_dispositions.sla.open_critical, 0);
+    assert_eq!(with_dispositions.sla.open_high, 0);
+    assert_eq!(with_dispositions.sla.overdue_critical, 0);
+    assert_eq!(with_dispositions.sla.overdue_high, 0);
+    assert!(with_dispositions.sla.open_findings.is_empty());
+    assert_eq!(with_dispositions.sla.ignored_count, 2);
+    assert_eq!(with_dispositions.sla.ignored_critical, 1);
+    assert_eq!(with_dispositions.sla.ignored_issues.len(), 2);
+    assert_eq!(
+        with_dispositions.sla.ignored_issues[0].id,
+        ISSUE_CRIT_IGNORED_ID
+    );
+    assert_eq!(
+        with_dispositions.sla.ignored_issues[0].disposition,
+        Some(VulnerabilityDisposition::Accepted)
+    );
+    assert_eq!(
+        with_dispositions.sla.ignored_issues[1].id,
+        ISSUE_LOW_CLEAN_ID
+    );
+    assert_eq!(with_dispositions.sla.ignored_issues[1].disposition, None);
+    assert_eq!(
+        with_dispositions.replay(),
+        Some((Outcome::Passed, Outcome::Passed))
+    );
+
+    let passed_check = sla_result(
+        "northwind",
+        &with_dispositions.inputs,
+        &with_dispositions.sla,
+        &settings.sla,
+        now,
+    );
+    let passed_obs_text: String = passed_check
+        .observations()
+        .iter()
+        .map(|obs| obs.detail.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        passed_obs_text
+            .contains("Excluded from SLA by Open Compliance disposition (accepted).")
+    );
+    verify_portable_round_trip("northwind", &passed_check, ContractOutcome::Passed);
+}
+
+#[test]
+fn license_issues_excluded_from_sla_and_register_feed() {
+    let now = Utc::now();
+    let settings = configured_settings(Some(7), Some(14), Some(30), None);
+    let inputs = Inputs {
+        region: Region::Us01,
+        configured_org_id: None,
+        observed_at: now,
+        parameters: settings.parameters(),
+        expected_repositories: Vec::new(),
+        register_dispositions: Vec::new(),
+        missing_permissions: Vec::new(),
+        orgs_error: None,
+        orgs: vec![minimal_org()],
+        targets: vec![SnykTarget {
+            id: TARGET_PAYMENTS_ID.to_owned(),
+            org_id: ORG_NORTHWIND_ID.to_owned(),
+            display_name: "northwind/payments-api".to_owned(),
+            url: Some("https://github.com/northwind/payments-api".to_owned()),
+            is_private: true,
+            integration_type: Some("github-cloud-app".to_owned()),
+            created_at: Some(now - ChronoDuration::days(60)),
+        }],
+        projects: vec![minimal_project(
+            PROJECT_PAYMENTS_NPM_ID,
+            TARGET_PAYMENTS_ID,
+            "northwind/payments-api:package.json",
+            "active",
+            Some(now - ChronoDuration::hours(2)),
+        )],
+        issues: vec![
+            // Overdue critical license issue on active project — defensively excluded.
+            minimal_issue(
+                ISSUE_CRIT_OVERDUE_ID,
+                "critical",
+                Some("license"),
+                false,
+                None,
+                now - ChronoDuration::days(90),
+                PROJECT_PAYMENTS_NPM_ID,
+            ),
+            // License issue with an unknown project ID — must not create an orphan PaginationGap.
+            minimal_issue(
+                ISSUE_HIGH_OVERDUE_ID,
+                "high",
+                Some("LICENSE"),
+                false,
+                None,
+                now - ChronoDuration::days(90),
+                "99999999-2222-4333-8444-555555555599",
+            ),
+            // Regular low security finding — kept in repo counts and register feed.
+            minimal_issue(
+                ISSUE_LOW_CLEAN_ID,
+                "low",
+                Some("package_vulnerability"),
+                false,
+                None,
+                now - ChronoDuration::days(3),
+                PROJECT_PAYMENTS_NPM_ID,
+            ),
+        ],
+        org_errors: Vec::new(),
+    };
+
+    let receipt = Receipt::new(inputs);
+    assert_eq!(receipt.monitored.outcome, Outcome::Passed);
+    assert_eq!(receipt.monitored.repositories[0].open_critical, 0);
+    assert_eq!(receipt.monitored.repositories[0].open_high, 0);
+    assert_eq!(receipt.monitored.repositories[0].open_low, 1);
+
+    assert_eq!(receipt.sla.outcome, Outcome::Passed);
+    assert_eq!(receipt.sla.open_critical, 0);
+    assert_eq!(receipt.sla.overdue_critical, 0);
+    assert_eq!(receipt.sla.orphan_issue_count, 0);
+    assert!(receipt.sla.open_findings.is_empty());
+    assert!(scan_complete_for_feed(&receipt.inputs, None));
+
+    let feed = vulnerability_feed_findings(&receipt.inputs);
+    assert_eq!(feed.len(), 1);
+    assert_eq!(
+        feed[0].external_key,
+        format!("snyk:{ORG_NORTHWIND_ID}:{ISSUE_LOW_CLEAN_ID}")
+    );
+}
+
+#[test]
+fn multi_project_repo_requires_all_active_projects_fresh_and_names_stale_project() {
+    let now = Utc::now();
+    let settings = configured_settings(Some(7), Some(14), Some(30), None);
+    let fresh_scan = now - ChronoDuration::hours(2);
+    let stale_scan = now - ChronoDuration::days(20);
+
+    let make_inputs = |second_project_name: &str,
+                       second_project_status: &str,
+                       second_project_scan: Option<chrono::DateTime<Utc>>| Inputs {
+        region: Region::Us01,
+        configured_org_id: None,
+        observed_at: now,
+        parameters: settings.parameters(),
+        expected_repositories: Vec::new(),
+        register_dispositions: Vec::new(),
+        missing_permissions: Vec::new(),
+        orgs_error: None,
+        orgs: vec![minimal_org()],
+        targets: vec![SnykTarget {
+            id: TARGET_PAYMENTS_ID.to_owned(),
+            org_id: ORG_NORTHWIND_ID.to_owned(),
+            display_name: "northwind/payments-api".to_owned(),
+            url: Some("https://github.com/northwind/payments-api".to_owned()),
+            is_private: true,
+            integration_type: Some("github-cloud-app".to_owned()),
+            created_at: Some(now - ChronoDuration::days(60)),
+        }],
+        projects: vec![
+            minimal_project(
+                PROJECT_PAYMENTS_NPM_ID,
+                TARGET_PAYMENTS_ID,
+                "northwind/payments-api:package.json",
+                "active",
+                Some(fresh_scan),
+            ),
+            minimal_project(
+                PROJECT_PAYMENTS_CODE_ID,
+                TARGET_PAYMENTS_ID,
+                second_project_name,
+                second_project_status,
+                second_project_scan,
+            ),
+        ],
+        issues: Vec::new(),
+        org_errors: Vec::new(),
+    };
+
+    // 1. One fresh active project + one stale active project -> StaleScan naming the stale project,
+    //    `last_scanned_at` = oldest active scan, both rules InsufficientEvidence, replays cleanly.
+    let stale_receipt = Receipt::new(make_inputs(
+        "northwind/payments-api:Dockerfile",
+        "active",
+        Some(stale_scan),
+    ));
+    assert_eq!(stale_receipt.monitored.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(stale_receipt.monitored.stale_scan, 1);
+    assert_eq!(stale_receipt.sla.outcome, Outcome::InsufficientEvidence);
+    let stale_repo = &stale_receipt.monitored.repositories[0];
+    assert_eq!(stale_repo.standing, RepositoryStanding::StaleScan);
+    assert_eq!(stale_repo.last_scanned_at, Some(stale_scan));
+    assert_eq!(
+        stale_repo.stale_projects,
+        vec!["northwind/payments-api:Dockerfile"]
+    );
+    assert!(stale_repo.reason.contains("northwind/payments-api:Dockerfile"));
+    let mon_check = monitored_result(
+        "northwind",
+        &stale_receipt.inputs,
+        &stale_receipt.monitored,
+        &settings.monitored,
+        now,
+    );
+    assert!(mon_check.observations().iter().any(|obs| {
+        obs.key == "repo-0" && obs.detail.contains("northwind/payments-api:Dockerfile")
+    }));
+    verify_portable_round_trip("northwind", &mon_check, ContractOutcome::InsufficientEvidence);
+    verify_portable_round_trip(
+        "northwind",
+        &sla_result(
+            "northwind",
+            &stale_receipt.inputs,
+            &stale_receipt.sla,
+            &settings.sla,
+            now,
+        ),
+        ContractOutcome::InsufficientEvidence,
+    );
+
+    // 2. One fresh active project + one active project with missing (`None`) scan timestamp ->
+    //    `last_scanned_at` MUST be `None` (never displaying the sibling fresh scan beside StaleScan),
+    //    names the missing-scan project, and blocks both rules.
+    let missing_receipt = Receipt::new(make_inputs(
+        "northwind/payments-api:Cargo.toml",
+        "active",
+        None,
+    ));
+    assert_eq!(
+        missing_receipt.monitored.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(missing_receipt.sla.outcome, Outcome::InsufficientEvidence);
+    let missing_repo = &missing_receipt.monitored.repositories[0];
+    assert_eq!(missing_repo.standing, RepositoryStanding::StaleScan);
+    assert_eq!(missing_repo.last_scanned_at, None);
+    assert_eq!(
+        missing_repo.stale_projects,
+        vec!["northwind/payments-api:Cargo.toml"]
+    );
+    assert!(missing_repo.reason.contains("northwind/payments-api:Cargo.toml"));
+    verify_portable_round_trip(
+        "northwind",
+        &monitored_result(
+            "northwind",
+            &missing_receipt.inputs,
+            &missing_receipt.monitored,
+            &settings.monitored,
+            now,
+        ),
+        ContractOutcome::InsufficientEvidence,
+    );
+
+    // 3. One fresh active project + one stale INACTIVE project -> Passes (inactive ignored).
+    let inactive_sibling = Receipt::new(make_inputs(
+        "northwind/payments-api:legacy.dockerfile",
+        "inactive",
+        Some(stale_scan),
+    ));
+    assert_eq!(inactive_sibling.monitored.outcome, Outcome::Passed);
+    assert_eq!(inactive_sibling.sla.outcome, Outcome::Passed);
+    assert!(inactive_sibling.monitored.repositories[0].stale_projects.is_empty());
+    assert_eq!(
+        inactive_sibling.monitored.repositories[0].last_scanned_at,
+        Some(fresh_scan)
+    );
+}
+
+#[test]
+fn target_matching_isolates_scm_providers_excludes_container_targets_and_handles_gitlab_subpath() {
+    let now = Utc::now();
+    let fresh = now - ChronoDuration::hours(2);
+    let settings = configured_settings(Some(7), Some(14), Some(30), None);
+
+    let github_target_id = TARGET_PAYMENTS_ID;
+    let gitlab_target_id = TARGET_WEB_ID;
+    let container_target_id = "22222222-2222-4333-8444-555555555591";
+    let self_managed_gitlab_target_id = "22222222-2222-4333-8444-555555555592";
+    let wrong_gitlab_host_target_id = "22222222-2222-4333-8444-555555555593";
+
+    let gh_proj_id = PROJECT_PAYMENTS_NPM_ID;
+    let gl_proj_id = PROJECT_PAYMENTS_CODE_ID;
+    let cr_proj_id = "33333333-2222-4333-8444-555555555591";
+    let sm_gl_proj_id = "33333333-2222-4333-8444-555555555592";
+
+    // 1. Container registry target (`github-cr`) and GitLab target MUST NOT satisfy GitHub repo.
+    let cr_only_inputs = Inputs {
+        region: Region::Us01,
+        configured_org_id: None,
+        observed_at: now,
+        parameters: settings.parameters(),
+        expected_repositories: vec![ExpectedRepository {
+            provider: "github".to_owned(),
+            canonical_slug: "acme/api".to_owned(),
+            display_name: "acme/api".to_owned(),
+            web_url: Some("https://github.com/acme/api".to_owned()),
+            host: Some("github.com".to_owned()),
+            base_path: None,
+        }],
+        register_dispositions: Vec::new(),
+        missing_permissions: Vec::new(),
+        orgs_error: None,
+        orgs: vec![minimal_org()],
+        targets: vec![
+            SnykTarget {
+                id: container_target_id.to_owned(),
+                org_id: ORG_NORTHWIND_ID.to_owned(),
+                display_name: "acme/api".to_owned(),
+                url: None,
+                is_private: true,
+                integration_type: Some("github-cr".to_owned()),
+                created_at: Some(fresh),
+            },
+            SnykTarget {
+                id: gitlab_target_id.to_owned(),
+                org_id: ORG_NORTHWIND_ID.to_owned(),
+                display_name: "acme/api".to_owned(),
+                url: Some("https://gitlab.com/acme/api".to_owned()),
+                is_private: true,
+                integration_type: Some("gitlab".to_owned()),
+                created_at: Some(fresh),
+            },
+        ],
+        projects: vec![
+            minimal_project(cr_proj_id, container_target_id, "acme/api:img", "active", Some(fresh)),
+            minimal_project(gl_proj_id, gitlab_target_id, "acme/api:pkg", "active", Some(fresh)),
+        ],
+        issues: vec![minimal_issue(
+            ISSUE_CRIT_OVERDUE_ID,
+            "critical",
+            Some("package_vulnerability"),
+            false,
+            None,
+            now - ChronoDuration::days(45),
+            gl_proj_id,
+        )],
+        org_errors: Vec::new(),
+    };
+    let cr_only = Receipt::new(cr_only_inputs);
+    assert_eq!(cr_only.monitored.outcome, Outcome::Failed);
+    assert_eq!(cr_only.monitored.never_scanned, 1);
+    assert!(cr_only.monitored.repositories[0].target_ids.is_empty());
+    assert_eq!(cr_only.monitored.repositories[0].open_critical, 0);
+    // Out-of-scope GitLab overdue critical must NOT bleed into GitHub-only SLA check.
+    assert_eq!(cr_only.sla.open_critical, 0);
+    assert_eq!(cr_only.sla.outcome, Outcome::InsufficientEvidence);
+
+    // 2. Both GitHub `acme/api` (live `url: None` target!) and GitLab `acme/api` in scope, PLUS
+    //    self-managed GitLab with `/gitlab` base path (matching `git.corp.example/gitlab/acme/svc`
+    //    and rejecting `gitlab.com/acme/svc`): disambiguated `canonical_key`s AND accurate
+    //    `target.id`-keyed open issue counts per repository!
+    let multi_scm_inputs = Inputs {
+        region: Region::Us01,
+        configured_org_id: None,
+        observed_at: now,
+        parameters: settings.parameters(),
+        expected_repositories: vec![
+            ExpectedRepository {
+                provider: "github".to_owned(),
+                canonical_slug: "acme/api".to_owned(),
+                display_name: "acme/api".to_owned(),
+                web_url: Some("https://github.com/acme/api".to_owned()),
+                host: Some("github.com".to_owned()),
+                base_path: None,
+            },
+            ExpectedRepository {
+                provider: "gitlab".to_owned(),
+                canonical_slug: "acme/api".to_owned(),
+                display_name: "acme/api".to_owned(),
+                web_url: Some("https://gitlab.com/acme/api".to_owned()),
+                host: Some("gitlab.com".to_owned()),
+                base_path: None,
+            },
+            ExpectedRepository {
+                provider: "gitlab".to_owned(),
+                canonical_slug: "acme/service".to_owned(),
+                display_name: "acme/service".to_owned(),
+                web_url: Some("https://git.corp.example/gitlab/acme/service".to_owned()),
+                host: Some("git.corp.example".to_owned()),
+                base_path: Some("gitlab".to_owned()),
+            },
+        ],
+        register_dispositions: Vec::new(),
+        missing_permissions: Vec::new(),
+        orgs_error: None,
+        orgs: vec![minimal_org()],
+        targets: vec![
+            // Live Snyk GitHub target with `url: None` must still match on ScmFamily + display_name.
+            SnykTarget {
+                id: github_target_id.to_owned(),
+                org_id: ORG_NORTHWIND_ID.to_owned(),
+                display_name: "acme/api".to_owned(),
+                url: None,
+                is_private: true,
+                integration_type: Some("github-cloud-app".to_owned()),
+                created_at: Some(fresh),
+            },
+            SnykTarget {
+                id: gitlab_target_id.to_owned(),
+                org_id: ORG_NORTHWIND_ID.to_owned(),
+                display_name: "acme/api".to_owned(),
+                url: Some("https://gitlab.com/acme/api".to_owned()),
+                is_private: true,
+                integration_type: Some("gitlab".to_owned()),
+                created_at: Some(fresh),
+            },
+            SnykTarget {
+                id: self_managed_gitlab_target_id.to_owned(),
+                org_id: ORG_NORTHWIND_ID.to_owned(),
+                display_name: "acme/service".to_owned(),
+                url: Some("https://git.corp.example/gitlab/acme/service".to_owned()),
+                is_private: true,
+                integration_type: Some("gitlab".to_owned()),
+                created_at: Some(fresh),
+            },
+            // Wrong host (`gitlab.com`) must NOT match self-managed `git.corp.example` entry.
+            SnykTarget {
+                id: wrong_gitlab_host_target_id.to_owned(),
+                org_id: ORG_NORTHWIND_ID.to_owned(),
+                display_name: "acme/service".to_owned(),
+                url: Some("https://gitlab.com/acme/service".to_owned()),
+                is_private: true,
+                integration_type: Some("gitlab".to_owned()),
+                created_at: Some(fresh),
+            },
+        ],
+        projects: vec![
+            minimal_project(gh_proj_id, github_target_id, "gh-api:pkg", "active", Some(fresh)),
+            minimal_project(gl_proj_id, gitlab_target_id, "gl-api:pkg", "active", Some(fresh)),
+            minimal_project(
+                sm_gl_proj_id,
+                self_managed_gitlab_target_id,
+                "sm-svc:pkg",
+                "active",
+                Some(fresh),
+            ),
+        ],
+        issues: vec![
+            minimal_issue(
+                ISSUE_CRIT_RECENT_ID,
+                "critical",
+                Some("package_vulnerability"),
+                false,
+                None,
+                now - ChronoDuration::days(2),
+                gh_proj_id,
+            ),
+            minimal_issue(
+                ISSUE_HIGH_OVERDUE_ID,
+                "high",
+                Some("package_vulnerability"),
+                false,
+                None,
+                now - ChronoDuration::days(5),
+                gl_proj_id,
+            ),
+        ],
+        org_errors: Vec::new(),
+    };
+    let multi = Receipt::new(multi_scm_inputs);
+    assert_eq!(multi.monitored.outcome, Outcome::Passed);
+    assert_eq!(multi.monitored.in_scope_repositories, 3);
+    let gh_repo = multi
+        .monitored
+        .repositories
+        .iter()
+        .find(|repo| repo.canonical_key == "github:acme/api")
+        .expect("disambiguated github:acme/api");
+    assert_eq!(gh_repo.target_ids, vec![github_target_id]);
+    assert_eq!(gh_repo.open_critical, 1);
+    assert_eq!(gh_repo.open_high, 0);
+
+    let gl_repo = multi
+        .monitored
+        .repositories
+        .iter()
+        .find(|repo| repo.canonical_key == "gitlab:acme/api")
+        .expect("disambiguated gitlab:acme/api");
+    assert_eq!(gl_repo.target_ids, vec![gitlab_target_id]);
+    assert_eq!(gl_repo.open_critical, 0);
+    assert_eq!(gl_repo.open_high, 1);
+
+    let sm_repo = multi
+        .monitored
+        .repositories
+        .iter()
+        .find(|repo| repo.canonical_key == "acme/service")
+        .expect("unique self-managed GitLab repo keeps plain slug");
+    assert_eq!(sm_repo.target_ids, vec![self_managed_gitlab_target_id]);
+    assert_eq!(multi.sla.outcome, Outcome::Passed);
+    assert_eq!(multi.sla.open_critical, 1);
+    assert_eq!(multi.sla.open_high, 1);
+
+    // 3. `ScopeSource::Parameter` URL overrides on two distinct hosts do NOT collapse and reject
+    //    `github-cr` container targets while replaying portable bundles cleanly.
+    let override_settings = configured_settings(
+        Some(7),
+        Some(14),
+        Some(30),
+        Some(vec![
+            "https://github.com/acme/api",
+            "https://gitlab.com/acme/api",
+        ]),
+    );
+    let override_inputs = Inputs {
+        region: Region::Us01,
+        configured_org_id: None,
+        observed_at: now,
+        parameters: override_settings.parameters(),
+        expected_repositories: Vec::new(),
+        register_dispositions: Vec::new(),
+        missing_permissions: Vec::new(),
+        orgs_error: None,
+        orgs: vec![minimal_org()],
+        targets: vec![
+            SnykTarget {
+                id: github_target_id.to_owned(),
+                org_id: ORG_NORTHWIND_ID.to_owned(),
+                display_name: "acme/api".to_owned(),
+                url: None,
+                is_private: true,
+                integration_type: Some("github-cloud-app".to_owned()),
+                created_at: Some(fresh),
+            },
+            SnykTarget {
+                id: container_target_id.to_owned(),
+                org_id: ORG_NORTHWIND_ID.to_owned(),
+                display_name: "acme/api".to_owned(),
+                url: None,
+                is_private: true,
+                integration_type: Some("gitlab-cr".to_owned()),
+                created_at: Some(fresh),
+            },
+        ],
+        projects: vec![
+            minimal_project(gh_proj_id, github_target_id, "gh-api:pkg", "active", Some(fresh)),
+            minimal_project(cr_proj_id, container_target_id, "gl-cr:img", "active", Some(fresh)),
+        ],
+        issues: Vec::new(),
+        org_errors: Vec::new(),
+    };
+    let override_receipt = Receipt::new(override_inputs);
+    assert_eq!(override_receipt.monitored.scope_source, ScopeSource::Parameter);
+    assert_eq!(override_receipt.monitored.in_scope_repositories, 2);
+    assert_eq!(override_receipt.monitored.monitored_recent, 1);
+    assert_eq!(override_receipt.monitored.never_scanned, 1);
+    assert_eq!(override_receipt.monitored.outcome, Outcome::Failed);
+    verify_portable_round_trip(
+        "northwind",
+        &monitored_result(
+            "northwind",
+            &override_receipt.inputs,
+            &override_receipt.monitored,
+            &override_settings.monitored,
+            now,
+        ),
+        ContractOutcome::Failed,
+    );
+}
+
+#[test]
+fn receipt_json_omits_issue_description_and_replays_offline() {
+    let now = Utc::now();
+    let settings = configured_settings(Some(7), Some(14), Some(30), None);
+    let sentinel_markdown = "SENSITIVE_MARKDOWN_BODY_MUST_NOT_BLOAT_RECEIPT_JSONB";
+    let mut issue = minimal_issue(
+        ISSUE_CRIT_RECENT_ID,
+        "critical",
+        Some("package_vulnerability"),
+        false,
+        None,
+        now - ChronoDuration::days(2),
+        PROJECT_PAYMENTS_NPM_ID,
+    );
+    issue.description = Some(sentinel_markdown.to_owned());
+
+    let inputs = Inputs {
+        region: Region::Us01,
+        configured_org_id: None,
+        observed_at: now,
+        parameters: settings.parameters(),
+        expected_repositories: Vec::new(),
+        register_dispositions: Vec::new(),
+        missing_permissions: Vec::new(),
+        orgs_error: None,
+        orgs: vec![minimal_org()],
+        targets: vec![SnykTarget {
+            id: TARGET_PAYMENTS_ID.to_owned(),
+            org_id: ORG_NORTHWIND_ID.to_owned(),
+            display_name: "northwind/payments-api".to_owned(),
+            url: Some("https://github.com/northwind/payments-api".to_owned()),
+            is_private: true,
+            integration_type: Some("github-cloud-app".to_owned()),
+            created_at: Some(now - ChronoDuration::days(30)),
+        }],
+        projects: vec![minimal_project(
+            PROJECT_PAYMENTS_NPM_ID,
+            TARGET_PAYMENTS_ID,
+            "northwind/payments-api:package.json",
+            "active",
+            Some(now - ChronoDuration::hours(2)),
+        )],
+        issues: vec![issue],
+        org_errors: Vec::new(),
+    };
+
+    let receipt = Receipt::new(inputs);
+    // In-memory vulnerability feed still sees the truncated advisory description.
+    let feed = vulnerability_feed_findings(&receipt.inputs);
+    assert_eq!(feed.len(), 1);
+    assert!(feed[0].description.contains(sentinel_markdown));
+
+    // Serialized receipt JSON omits `description` entirely while deserializing & replaying cleanly.
+    let serialized = serde_json::to_string(&receipt).unwrap();
+    assert!(!serialized.contains(sentinel_markdown));
+    let json_val: JsonValue = serde_json::from_str(&serialized).unwrap();
+    assert!(
+        json_val["inputs"]["issues"][0].get("description").is_none(),
+        "serialized receipt must omit SnykIssue.description"
+    );
+
+    let round_tripped: Receipt = serde_json::from_str(&serialized).unwrap();
+    assert_eq!(round_tripped.inputs.issues[0].description, None);
+    assert_eq!(round_tripped.replay(), receipt.replay());
+    assert_eq!(round_tripped.replay(), Some((Outcome::Passed, Outcome::Passed)));
+}
+
+#[test]
+fn config_refuses_approval_example() {
+    let mut approval_policy =
+        AccessPolicy::new("https://compliance.example", false, false).unwrap();
+    approval_policy.approval_example = true;
+    let map: HashMap<&str, &str> = [
+        (WORKSPACE, "northwind"),
+        (REGION, "SNYK-US-01"),
+        (API_TOKEN_FILE, "/run/secrets/snyk_api_token"),
+    ]
+    .into_iter()
+    .collect();
+    let err = Config::from_settings(&approval_policy, true, |key| {
+        map.get(key).map(|value| (*value).to_owned())
+    })
+    .unwrap_err();
+    assert!(
+        err.to_string().contains("approval example"),
+        "expected approval example refusal, got: {err}"
+    );
+}
+
+#[test]
+fn rule_scope_decided_replays_and_invalidates_on_tightened_settings_and_changed_scope() {
+    let now = Utc::now();
+    let initial_settings = configured_settings(Some(7), Some(14), Some(30), None);
+
+    // Clean run with 5-day-old scan -> decided for both rules under 7-day window.
+    let clean_receipt = Receipt::new(Inputs {
+        region: Region::Us01,
+        configured_org_id: None,
+        observed_at: now,
+        parameters: initial_settings.parameters(),
+        expected_repositories: Vec::new(),
+        register_dispositions: Vec::new(),
+        missing_permissions: Vec::new(),
+        orgs_error: None,
+        orgs: vec![minimal_org()],
+        targets: vec![SnykTarget {
+            id: TARGET_PAYMENTS_ID.to_owned(),
+            org_id: ORG_NORTHWIND_ID.to_owned(),
+            display_name: "northwind/payments-api".to_owned(),
+            url: Some("https://github.com/northwind/payments-api".to_owned()),
+            is_private: true,
+            integration_type: Some("github-cloud-app".to_owned()),
+            created_at: Some(now - ChronoDuration::days(30)),
+        }],
+        projects: vec![minimal_project(
+            PROJECT_PAYMENTS_NPM_ID,
+            TARGET_PAYMENTS_ID,
+            "northwind/payments-api:package.json",
+            "active",
+            Some(now - ChronoDuration::days(5)),
+        )],
+        issues: Vec::new(),
+        org_errors: Vec::new(),
+    });
+    assert!(receipt_rule_decided(
+        &clean_receipt,
+        "passed",
+        "passed",
+        &initial_settings,
+        MONITORED_RULE.id,
+    ));
+    assert!(receipt_rule_decided(
+        &clean_receipt,
+        "passed",
+        "passed",
+        &initial_settings,
+        SLA_RULE.id,
+    ));
+
+    // Tightening `scan_window_days` to 3 days invalidates BOTH rules (`5d > 3d`).
+    let tightened = configured_settings(Some(3), Some(14), Some(30), None);
+    assert_eq!(
+        clean_receipt.replay_with_settings(&tightened),
+        Some((Outcome::InsufficientEvidence, Outcome::InsufficientEvidence))
+    );
+    assert!(!receipt_rule_decided(
+        &clean_receipt,
+        "passed",
+        "passed",
+        &tightened,
+        MONITORED_RULE.id,
+    ));
+    assert!(!receipt_rule_decided(
+        &clean_receipt,
+        "passed",
+        "passed",
+        &tightened,
+        SLA_RULE.id,
+    ));
+
+    // Modifying `in_scope_repositories` invalidates BOTH rules until re-run.
+    let changed_scope = configured_settings(
+        Some(7),
+        Some(14),
+        Some(30),
+        Some(vec!["northwind/payments-api"]),
+    );
+    assert!(!receipt_rule_decided(
+        &clean_receipt,
+        "passed",
+        "passed",
+        &changed_scope,
+        MONITORED_RULE.id,
+    ));
+    assert!(!receipt_rule_decided(
+        &clean_receipt,
+        "passed",
+        "passed",
+        &changed_scope,
+        SLA_RULE.id,
+    ));
+
+    // Failed monitored run (1 NeverScanned + 1 fresh 5-day-old repo): tightening `scan_window_days`
+    // to 3 days introduces a new stale repo (`stale_scan: 0 -> 1`) and invalidates `covers` even
+    // though monitored still replays as Failed!
+    let mut failed_inputs = clean_receipt.inputs.clone();
+    failed_inputs.targets.push(SnykTarget {
+        id: TARGET_WEB_ID.to_owned(),
+        org_id: ORG_NORTHWIND_ID.to_owned(),
+        display_name: "northwind/web-app".to_owned(),
+        url: Some("https://github.com/northwind/web-app".to_owned()),
+        is_private: true,
+        integration_type: Some("github-cloud-app".to_owned()),
+        created_at: Some(now - ChronoDuration::days(30)),
+    });
+    let failed_monitored = Receipt::new(failed_inputs);
+    assert_eq!(failed_monitored.monitored.outcome, Outcome::Failed);
+    assert_eq!(failed_monitored.monitored.stale_scan, 0);
+    assert_eq!(failed_monitored.sla.outcome, Outcome::InsufficientEvidence);
+    assert!(receipt_rule_decided(
+        &failed_monitored,
+        "failed",
+        "insufficient_evidence",
+        &initial_settings,
+        MONITORED_RULE.id,
+    ));
+    assert!(
+        !receipt_rule_decided(
+            &failed_monitored,
+            "failed",
+            "insufficient_evidence",
+            &initial_settings,
+            SLA_RULE.id,
+        ),
+        "never-scanned SLA outcome is insufficient_evidence and must never count as decided"
+    );
+    assert!(
+        !receipt_rule_decided(
+            &failed_monitored,
+            "failed",
+            "insufficient_evidence",
+            &tightened,
+            MONITORED_RULE.id,
+        ),
+        "tightening scan_window_days after a Failed run introducing newly stale repos must invalidate coverage"
     );
 }

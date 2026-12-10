@@ -6,17 +6,22 @@ use std::{sync::Arc, time::Duration};
 use sqlx::PgPool;
 
 use super::{
-    Config, Trigger, collect_with_settings,
-    model::ExpectedRepository,
+    Config, Trigger, finalize_observed,
+    model::{DisposedVulnerability, ExpectedRepository, VulnerabilityDisposition},
+    observe,
     rules::RuleSettings,
-    store::{Claim, RunError, RunSummary, claim_due, lock_claim, release, write_run},
+    store::{
+        Claim, RunError, RunSummary, SNYK_SCANNER_NAME, claim_due, lock_claim, release, write_run,
+    },
 };
 use crate::{
     connector_contract::{
         Provider,
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
     },
-    connector_inventory, repository_scope,
+    connector_inventory,
+    repository_scope::{self, ActiveScmConfig},
+    vulnerability_feed,
 };
 
 /// When a run that is about to take the lease must stop reading: its budget is the lease.
@@ -30,6 +35,7 @@ pub fn deadline() -> tokio::time::Instant {
 pub async fn run(
     pool: &PgPool,
     config: &Config,
+    active_scm: &ActiveScmConfig,
     claim: &Claim,
     deadline: tokio::time::Instant,
     trigger: Trigger,
@@ -50,7 +56,7 @@ pub async fn run(
         }
         let rule_settings = RuleSettings::resolve(&mut connection, config.workspace()).await?;
         let expected_repositories: Vec<ExpectedRepository> =
-            repository_scope::selected_repositories(&mut connection, config.workspace())
+            repository_scope::selected_repositories(&mut connection, config.workspace(), active_scm)
                 .await?
                 .into_iter()
                 .map(|repo| ExpectedRepository {
@@ -58,12 +64,20 @@ pub async fn run(
                     canonical_slug: repo.canonical_slug,
                     display_name: repo.display_name,
                     web_url: repo.web_url,
+                    host: repo.host,
+                    base_path: repo.base_path,
                 })
                 .collect();
         drop(connection);
 
-        let collected =
-            collect_with_settings(config, expected_repositories, &rule_settings, deadline).await;
+        // HTTP collection always runs strictly outside any database transaction.
+        let observed = observe(
+            config,
+            expected_repositories,
+            rule_settings.parameters(),
+            deadline,
+        )
+        .await;
 
         let mut tx = pool.begin().await?;
         if !connector_inventory::lock_connected_since(
@@ -79,6 +93,21 @@ pub async fn run(
         if !lock_claim(&mut tx, claim).await? {
             return Err(RunError::Superseded);
         }
+        // Load active Open Compliance dual-control dispositions inside the commit transaction so
+        // SLA evaluation reads the exact same snapshot and UTC date as `sync_scanner_findings`.
+        let register_dispositions: Vec<DisposedVulnerability> =
+            vulnerability_feed::active_dispositions(&mut tx, config.workspace(), SNYK_SCANNER_NAME)
+                .await?
+                .into_iter()
+                .filter_map(|(external_key, status)| {
+                    Some(DisposedVulnerability {
+                        external_key,
+                        disposition: VulnerabilityDisposition::parse(&status)?,
+                    })
+                })
+                .collect();
+        let collected = finalize_observed(observed, register_dispositions, &rule_settings);
+
         let summary = write_run(&mut tx, config, trigger, member, collected).await?;
         release(&mut tx, claim).await?;
         tx.commit().await?;
@@ -101,12 +130,13 @@ pub async fn run(
 pub async fn run_logged(
     pool: &PgPool,
     config: &Config,
+    active_scm: &ActiveScmConfig,
     claim: &Claim,
     deadline: tokio::time::Instant,
     trigger: Trigger,
     member: Option<&str>,
 ) {
-    match run(pool, config, claim, deadline, trigger, member).await {
+    match run(pool, config, active_scm, claim, deadline, trigger, member).await {
         Ok(_) | Err(RunError::Disconnected) => {}
         Err(RunError::Superseded) => {
             tracing::warn!(
@@ -118,14 +148,23 @@ pub async fn run_logged(
 }
 
 /// Runs Snyk checks whenever the operator's schedule is due.
-pub async fn schedule(pool: PgPool, config: Arc<Config>) {
+pub async fn schedule(pool: PgPool, config: Arc<Config>, active_scm: ActiveScmConfig) {
     let mut tick = tokio::time::interval(POLL_INTERVAL);
     loop {
         tick.tick().await;
         let deadline = deadline();
         match claim_due(&pool, config.workspace()).await {
             Ok(Some(claim)) => {
-                run_logged(&pool, &config, &claim, deadline, Trigger::Scheduled, None).await;
+                run_logged(
+                    &pool,
+                    &config,
+                    &active_scm,
+                    &claim,
+                    deadline,
+                    Trigger::Scheduled,
+                    None,
+                )
+                .await;
             }
             Ok(None) => {}
             Err(_) => tracing::error!("Snyk schedule could not be read"),

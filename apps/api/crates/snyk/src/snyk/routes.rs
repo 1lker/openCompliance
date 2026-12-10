@@ -28,27 +28,27 @@ use crate::{
     },
     connector_inventory::{self, CollectionState, ConnectedFence},
     errors,
+    repository_scope::ScmDeploymentScope,
     vulnerability_feed::FeedSyncSummary,
 };
 
 /// Static non-secret display hint describing how the server loads the Snyk API token.
-/// Never contains a host filesystem path or secret value.
-pub const CREDENTIAL_SOURCE_HINT: &str =
-    "Enterprise Service Account API token file on the server (OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE)";
+/// Never contains a host filesystem path, environment variable name, or secret value.
+pub const CREDENTIAL_SOURCE_HINT: &str = "Snyk Enterprise Service Account API token";
 
 /// Each Snyk Enterprise read-only permission the connector requires and why.
 pub const PERMISSION_PURPOSES: [(&str, &str); 3] = [
     (
         PERM_VIEW_ORG,
-        "List accessible Snyk organizations via GET /orgs (or read a pinned organization via GET /orgs/{org_id}). Granted by Group Viewer or a custom read-only org role; never use Organization Collaborator.",
+        "List accessible Snyk organizations and confirm the configured organization exists.",
     ),
     (
         PERM_VIEW_PROJECTS,
-        "Read imported repository targets (GET /orgs/{org_id}/targets?exclude_empty=false) and active project scan timestamps (GET /orgs/{org_id}/projects). Read-only GET requests only.",
+        "List monitored repositories and active Snyk projects with their latest scan timestamps.",
     ),
     (
         PERM_VIEW_PROJECT_HISTORY,
-        "Read open project vulnerability issues and ignored triage records via GET /orgs/{org_id}/issues?status=open&scan_item.type=project alongside org.read and org.project.read.",
+        "Read open security findings and Snyk ignore status for active projects.",
     ),
 ];
 
@@ -506,6 +506,7 @@ pub async fn read(
 pub async fn run_now(
     State(state): State<AppState>,
     snyk: Snyk,
+    scm_scope: Option<Extension<Arc<ScmDeploymentScope>>>,
     headers: HeaderMap,
     payload: Result<Json<OperatorRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Connection>), AppError> {
@@ -514,6 +515,10 @@ pub async fn run_now(
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
     let config = configured_for(&snyk, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let active_scm = scm_scope
+        .as_ref()
+        .map(|Extension(scope)| scope.for_workspace(config.workspace()))
+        .unwrap_or_default();
     let deadline = super::deadline();
     let ConnectedFence::Connected(inventory_fence) =
         connector_inventory::lock_connected_fence(&mut tx, &member.workspace_id, Provider::Snyk)
@@ -536,6 +541,7 @@ pub async fn run_now(
         super::run_logged(
             &pool,
             &config,
+            &active_scm,
             &claim,
             deadline,
             Trigger::Manual,

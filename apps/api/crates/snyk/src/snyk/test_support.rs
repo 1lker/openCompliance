@@ -568,7 +568,8 @@ impl FakeSnyk {
     }
 
     /// Scenario 2: Scanned with ignored critical issue — active fresh scans, 1 critical open
-    /// finding marked `ignored: true` with an ignore trail ID, 0 unignored critical/high findings.
+    /// finding marked `ignored: true` with an ignore trail ID (informational in Snyk; counts in
+    /// SLA unless accepted or marked false positive in Open Compliance).
     pub fn scanned_with_ignored_critical(&self) {
         self.scanned_and_clean();
         let now = Utc::now();

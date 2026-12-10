@@ -14,20 +14,18 @@ use sqlx::{PgConnection, PgPool, types::Json};
 use super::{
     COLLECTED, Collected, Config, Failure, Trigger,
     rules::{
-        self, CRITICAL_DAYS, HIGH_DAYS, MONITORED_PARAMETERS, MONITORED_RULE, Outcome, Receipt,
-        SCAN_WINDOW_DAYS, SLA_PARAMETERS, SLA_RULE,
+        self, MONITORED_RULE, MONITORED_RULE_VERSION, Outcome, Receipt, RuleSettings, SLA_RULE,
+        SLA_RULE_VERSION, normalize_repository_overrides,
     },
 };
 use crate::{
     access,
-    connector_contract::{
-        CheckResult, CoverageReason, Provider, health, schedule::LEASE_SECONDS, store,
-    },
-    connector_inventory, test_settings,
+    connector_contract::{CheckResult, Provider, health, schedule::LEASE_SECONDS, store},
+    connector_inventory,
     vulnerability_feed::{self, FeedSyncSummary, SyncContext},
 };
 
-const SNYK_SCANNER_NAME: &str = "Snyk";
+pub(crate) const SNYK_SCANNER_NAME: &str = "Snyk";
 
 #[derive(Debug)]
 pub enum RunError {
@@ -100,17 +98,19 @@ pub(crate) async fn write_run(
     collected: Collected,
 ) -> Result<RunSummary, RunError> {
     let receipt = &collected.receipt;
-    let monitored = rules::monitored_result(
+    let monitored = rules::monitored_result_with_judged(
         config.workspace(),
         &receipt.inputs,
         &receipt.monitored,
+        &collected.monitored_judged,
         &collected.monitored_settings,
         collected.started_at,
     );
-    let sla = rules::sla_result(
+    let sla = rules::sla_result_with_judged(
         config.workspace(),
         &receipt.inputs,
         &receipt.sla,
+        &collected.sla_judged,
         &collected.sla_settings,
         collected.started_at,
     );
@@ -155,62 +155,81 @@ pub(crate) async fn write_run(
     .fetch_one(&mut *connection)
     .await?;
 
-    let actor_member_id = match member {
-        Some(actor) => Some(actor.to_owned()),
-        None => {
-            let schedule_actor = sqlx::query_scalar::<_, Option<String>>(
-                "SELECT updated_by_member_id FROM snyk_check_schedules WHERE workspace_id = $1",
-            )
-            .bind(config.workspace())
-            .fetch_optional(&mut *connection)
-            .await?
-            .flatten();
-            vulnerability_feed::resolve_scheduled_actor(
-                connection,
-                config.workspace(),
-                schedule_actor.as_deref(),
-            )
-            .await?
-        }
-    };
+    let findings = rules::vulnerability_feed_findings(&receipt.inputs);
+    let scan_complete =
+        complete && rules::scan_complete_for_feed(&receipt.inputs, collected.failure);
+    let should_sync = !(findings.is_empty() && !scan_complete);
 
-    let vulnerability_sync = if let Some(actor) = actor_member_id.as_deref() {
-        let findings = rules::vulnerability_feed_findings(&receipt.inputs);
-        let scan_complete =
-            complete && rules::scan_complete_for_feed(&receipt.inputs, collected.failure);
-        let request_id = format!("snyk:run:{run_id}");
-        let snapshot_digest = canonical_inputs_digest_hex(receipt);
-        let summary = vulnerability_feed::sync_scanner_findings(
-            connection,
-            &SyncContext {
-                workspace_id: config.workspace(),
-                scanner_name: SNYK_SCANNER_NAME,
-                actor_member_id: actor,
-                request_id: &request_id,
-                snapshot_digest_hex: &snapshot_digest,
-                scan_complete,
-            },
-            &findings,
-        )
-        .await?;
-        if let Some(batch_id) = summary
-            .batch_id
-            .as_deref()
-            .and_then(|id| id.parse::<i64>().ok())
-        {
-            sqlx::query(
-                "UPDATE snyk_runs SET vulnerability_batch_id = $2
-                 WHERE id = $1 AND workspace_id = $3",
-            )
-            .bind(run_id)
-            .bind(batch_id)
-            .bind(config.workspace())
-            .execute(&mut *connection)
-            .await?;
-        }
-        summary
-    } else {
+    let vulnerability_sync = if !should_sync {
         FeedSyncSummary::default()
+    } else {
+        let actor_member_id = match member {
+            Some(actor) => Some(actor.to_owned()),
+            None => {
+                let schedule_actor = sqlx::query_scalar::<_, Option<String>>(
+                    "SELECT updated_by_member_id FROM snyk_check_schedules WHERE workspace_id = $1",
+                )
+                .bind(config.workspace())
+                .fetch_optional(&mut *connection)
+                .await?
+                .flatten();
+                vulnerability_feed::resolve_scheduled_actor(
+                    connection,
+                    config.workspace(),
+                    schedule_actor.as_deref(),
+                )
+                .await?
+            }
+        };
+
+        if let Some(actor) = actor_member_id.as_deref() {
+            let close_missing_key_prefixes: Vec<String> = match config.org_id() {
+                Some(org_id) => vec![format!("snyk:{org_id}:")],
+                None => receipt
+                    .inputs
+                    .orgs
+                    .iter()
+                    .map(|org| format!("snyk:{}:", org.id))
+                    .collect(),
+            };
+            let request_id = format!("snyk:run:{run_id}");
+            let snapshot_digest = canonical_inputs_digest_hex(receipt);
+            let summary = vulnerability_feed::sync_scanner_findings(
+                connection,
+                &SyncContext {
+                    workspace_id: config.workspace(),
+                    scanner_name: SNYK_SCANNER_NAME,
+                    actor_member_id: actor,
+                    request_id: &request_id,
+                    snapshot_digest_hex: &snapshot_digest,
+                    scan_complete,
+                    close_missing_key_prefixes: &close_missing_key_prefixes,
+                },
+                &findings,
+            )
+            .await?;
+            if let Some(batch_id) = summary
+                .batch_id
+                .as_deref()
+                .and_then(|id| id.parse::<i64>().ok())
+            {
+                sqlx::query(
+                    "UPDATE snyk_runs SET vulnerability_batch_id = $2
+                     WHERE id = $1 AND workspace_id = $3",
+                )
+                .bind(run_id)
+                .bind(batch_id)
+                .bind(config.workspace())
+                .execute(&mut *connection)
+                .await?;
+            }
+            summary
+        } else {
+            tracing::warn!(
+                "Snyk vulnerability register sync skipped because no workspace operator actor was found"
+            );
+            FeedSyncSummary::default()
+        }
     };
 
     if let Some(member) = member {
@@ -254,66 +273,107 @@ pub async fn store_run(
     write_run(connection, config, trigger, member, collected).await
 }
 
-/// Whether both the current test settings and the latest recorded run for `(workspace, scope_id)`
-/// had the required parameters decided for `rule_id`, so the rule counts toward connector coverage.
+/// Pure helper for [`rule_scope_decided`]: returns `true` only when the recorded run matches
+/// current rule versions, current `scan_window_days` is set, recorded normalized
+/// `in_scope_repositories` equals current settings, the recorded outcome column is `"passed"` or
+/// `"failed"`, and replaying the receipt under `current_settings` yields the exact same decided
+/// outcome without introducing newly stale repositories.
+pub(crate) fn receipt_rule_decided(
+    receipt: &Receipt,
+    recorded_monitored_outcome: &str,
+    recorded_sla_outcome: &str,
+    current_settings: &RuleSettings,
+    rule_id: &str,
+) -> bool {
+    if receipt.monitored_rule_version != MONITORED_RULE_VERSION
+        || receipt.sla_rule_version != SLA_RULE_VERSION
+    {
+        return false;
+    }
+    let current_params = current_settings.parameters();
+    let Some((replayed_monitored, replayed_sla)) =
+        receipt.replay_assessments_with_settings(current_settings)
+    else {
+        return false;
+    };
+
+    if rule_id == MONITORED_RULE.id {
+        if current_params.monitored.scan_window_days.is_none() {
+            return false;
+        }
+        let recorded_overrides = normalize_repository_overrides(
+            &receipt.inputs.parameters.monitored.in_scope_repositories,
+        );
+        if recorded_overrides != current_params.monitored.in_scope_repositories {
+            return false;
+        }
+        let recorded = match recorded_monitored_outcome {
+            "passed" => Outcome::Passed,
+            "failed" => Outcome::Failed,
+            _ => return false,
+        };
+        return replayed_monitored.outcome == recorded
+            && replayed_monitored.stale_scan == receipt.monitored.stale_scan;
+    }
+
+    if rule_id == SLA_RULE.id {
+        if current_params.sla.scan_window_days.is_none() {
+            return false;
+        }
+        let recorded_overrides =
+            normalize_repository_overrides(&receipt.inputs.parameters.sla.in_scope_repositories);
+        if recorded_overrides != current_params.sla.in_scope_repositories {
+            return false;
+        }
+        let recorded = match recorded_sla_outcome {
+            "passed" => Outcome::Passed,
+            "failed" => Outcome::Failed,
+            _ => return false,
+        };
+        return replayed_sla.outcome == recorded
+            && replayed_sla.monitored_recent_repositories
+                == receipt.sla.monitored_recent_repositories;
+    }
+
+    false
+}
+
+/// Whether the latest recorded run for `(workspace, scope_id)` reached a decided outcome
+/// (`passed` or `failed`) for `rule_id` and replays identically under current test settings so
+/// the rule counts toward connector coverage.
 pub async fn rule_scope_decided(
     connection: &mut PgConnection,
     workspace: &str,
     scope_id: &str,
     rule_id: &str,
 ) -> Result<bool, sqlx::Error> {
-    if rule_id == MONITORED_RULE.id {
-        let settings = test_settings::resolve(connection, workspace, &MONITORED_PARAMETERS).await?;
-        if settings.days(SCAN_WINDOW_DAYS.key).is_none() {
-            return Ok(false);
-        }
-        let latest = sqlx::query_scalar::<_, Json<Receipt>>(
-            "SELECT receipt FROM snyk_runs
-             WHERE workspace_id = $1 AND scope_id = $2
-             ORDER BY id DESC LIMIT 1",
-        )
-        .bind(workspace)
-        .bind(scope_id)
-        .fetch_optional(connection)
-        .await?;
-        return Ok(latest.is_some_and(|Json(receipt)| {
-            receipt
-                .inputs
-                .parameters
-                .monitored
-                .scan_window_days
-                .is_some()
-        }));
+    if rule_id != MONITORED_RULE.id && rule_id != SLA_RULE.id {
+        return Ok(false);
     }
-
-    if rule_id == SLA_RULE.id {
-        let settings = test_settings::resolve(connection, workspace, &SLA_PARAMETERS).await?;
-        if settings.days(SCAN_WINDOW_DAYS.key).is_none() {
-            return Ok(false);
-        }
-        let current_critical = settings.days(CRITICAL_DAYS.key);
-        let current_high = settings.days(HIGH_DAYS.key);
-        let latest = sqlx::query_scalar::<_, Json<Receipt>>(
-            "SELECT receipt FROM snyk_runs
-             WHERE workspace_id = $1 AND scope_id = $2
-             ORDER BY id DESC LIMIT 1",
-        )
-        .bind(workspace)
-        .bind(scope_id)
-        .fetch_optional(connection)
-        .await?;
-        return Ok(latest.is_some_and(|Json(receipt)| {
-            receipt.inputs.parameters.sla.scan_window_days.is_some()
-                && !receipt
-                    .sla
-                    .coverage_reasons
-                    .contains(&CoverageReason::SettingNotSet)
-                && (receipt.sla.open_critical == 0 || current_critical.is_some())
-                && (receipt.sla.open_high == 0 || current_high.is_some())
-        }));
-    }
-
-    Ok(false)
+    let current_settings = RuleSettings::resolve(connection, workspace).await?;
+    let latest = sqlx::query_as::<_, (String, String, Json<serde_json::Value>)>(
+        "SELECT monitored_outcome, sla_outcome, receipt
+         FROM snyk_runs
+         WHERE workspace_id = $1 AND scope_id = $2
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(scope_id)
+    .fetch_optional(&mut *connection)
+    .await?;
+    let Some((monitored_outcome, sla_outcome, Json(raw_receipt))) = latest else {
+        return Ok(false);
+    };
+    let Ok(receipt) = serde_json::from_value::<Receipt>(raw_receipt) else {
+        return Ok(false);
+    };
+    Ok(receipt_rule_decided(
+        &receipt,
+        &monitored_outcome,
+        &sla_outcome,
+        &current_settings,
+        rule_id,
+    ))
 }
 
 /// The enabled schedule interval in hours for `workspace`, if any.

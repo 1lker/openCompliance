@@ -24,13 +24,16 @@ use utoipa::ToSchema;
 
 use self::client::{ApiToken, SnykClient};
 pub use self::model::{
-    ExpectedRepository, Inputs, MONITORED_PERMISSIONS, MonitoredParameters, OrgObservationError,
-    PERM_VIEW_ORG, PERM_VIEW_PROJECT_HISTORY, PERM_VIEW_PROJECTS, Region, SLA_PERMISSIONS,
-    SlaParameters, SnykIssue, SnykOrg, SnykParameters, SnykProblem, SnykProject, SnykSeverity,
-    SnykTarget, SourceError, is_official_origin, parse_org_id,
+    DisposedVulnerability, ExpectedRepository, Inputs, MONITORED_PERMISSIONS, MonitoredParameters,
+    OrgObservationError, PERM_VIEW_ORG, PERM_VIEW_PROJECT_HISTORY, PERM_VIEW_PROJECTS, Region,
+    SLA_PERMISSIONS, SlaParameters, SnykIssue, SnykOrg, SnykParameters, SnykProblem, SnykProject,
+    SnykSeverity, SnykTarget, SourceError, VulnerabilityDisposition, is_official_origin,
+    parse_org_id,
 };
 pub use self::{
-    rules::{CATALOG, JUDGES, PARAMETER_INPUTS, PARAMETERS, RULES, Receipt, RuleSettings},
+    rules::{
+        CATALOG, EvaluatedRun, JUDGES, PARAMETER_INPUTS, PARAMETERS, RULES, Receipt, RuleSettings,
+    },
     schedule::{deadline, run, run_logged, schedule},
     store::{
         Claim, RunError, RunSummary, claim_due, claim_now, interval_hours, rule_scope_decided,
@@ -122,7 +125,7 @@ impl Config {
     }
 
     /// Reads deployment settings at startup. Returns `Ok(None)` when no Snyk setting is present.
-    /// Refuses public demo mode and starting without shared OIDC sign-in.
+    /// Refuses public demo mode, approval example mode, and starting without shared OIDC sign-in.
     pub fn load(policy: &access::AccessPolicy, shared_oidc: bool) -> io::Result<Option<Arc<Self>>> {
         Self::from_settings(policy, shared_oidc, setting)
     }
@@ -138,6 +141,11 @@ impl Config {
         if policy.public_demo {
             return Err(io::Error::other(
                 "the Snyk connector is unavailable in public demo mode",
+            ));
+        }
+        if policy.approval_example {
+            return Err(io::Error::other(
+                "the Snyk connector is unavailable in approval example mode",
             ));
         }
         if !shared_oidc {
@@ -275,6 +283,8 @@ pub struct Collected {
     pub monitored_settings: Settings,
     pub sla_settings: Settings,
     pub receipt: Receipt,
+    pub(crate) monitored_judged: serde_json::Value,
+    pub(crate) sla_judged: serde_json::Value,
     pub failure: Option<Failure>,
     pub health: HealthChange,
 }
@@ -331,6 +341,7 @@ pub async fn observe(
         observed_at: started_at,
         parameters,
         expected_repositories,
+        register_dispositions: Vec::new(),
         missing_permissions: Vec::new(),
         orgs_error: None,
         orgs: Vec::new(),
@@ -466,11 +477,35 @@ pub async fn observe(
     }
 }
 
+/// Evaluates an [`Observed`] Snyk HTTP snapshot with in-transaction Open Compliance
+/// vulnerability register dispositions and resolved rule settings into a [`Collected`] run in a
+/// single pass (reusing the compact judged payloads during persistence).
+pub fn finalize_observed(
+    mut observed: Observed,
+    register_dispositions: Vec<DisposedVulnerability>,
+    settings: &RuleSettings,
+) -> Collected {
+    observed.inputs.register_dispositions = register_dispositions;
+    let (receipt, monitored_judged, sla_judged) = EvaluatedRun::new(observed.inputs).into_parts();
+    Collected {
+        started_at: observed.started_at,
+        monitored_settings: settings.monitored.clone(),
+        sla_settings: settings.sla.clone(),
+        receipt,
+        monitored_judged,
+        sla_judged,
+        failure: observed.failure,
+        health: observed.health,
+    }
+}
+
 /// Collects Snyk REST API (`2024-10-15`) data over HTTP using resolved workspace test settings
-/// and evaluates both Snyk rules into an offline-replayable [`Receipt`].
+/// and active Open Compliance vulnerability dispositions, evaluating both Snyk rules once into an
+/// offline-replayable [`Receipt`].
 pub async fn collect_with_settings(
     config: &Config,
     expected_repositories: Vec<ExpectedRepository>,
+    register_dispositions: Vec<DisposedVulnerability>,
     settings: &RuleSettings,
     deadline: tokio::time::Instant,
 ) -> Collected {
@@ -481,15 +516,7 @@ pub async fn collect_with_settings(
         deadline,
     )
     .await;
-    let receipt = Receipt::new(observed.inputs);
-    Collected {
-        started_at: observed.started_at,
-        monitored_settings: settings.monitored.clone(),
-        sla_settings: settings.sla.clone(),
-        receipt,
-        failure: observed.failure,
-        health: observed.health,
-    }
+    finalize_observed(observed, register_dispositions, settings)
 }
 
 #[cfg(test)]

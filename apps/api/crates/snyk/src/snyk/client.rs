@@ -4,19 +4,19 @@
 //! - `GET /orgs?version=2024-10-15&limit=100` (or `GET /orgs/{org_id}?version=2024-10-15`)
 //! - `GET /orgs/{org_id}/targets?version=2024-10-15&limit=100&exclude_empty=false`
 //! - `GET /orgs/{org_id}/projects?version=2024-10-15&limit=100&meta.latest_issue_counts=true&meta.latest_dependency_total=true`
-//! - `GET /orgs/{org_id}/issues?version=2024-10-15&limit=100&status=open&scan_item.type=project`
+//! - `GET /orgs/{org_id}/issues?version=2024-10-15&limit=100&status=open`
 //!
 //! Strictly HTTP `GET` with redirects disabled (`Policy::none()`), `Accept: application/vnd.api+json`,
 //! and `Authorization: token <API_TOKEN>` marked sensitive and wiped on drop. Cursor pagination
 //! follows JSON:API `links.next` strictly within the configured origin and `/rest` base prefix,
-//! preserves `version=2024-10-15`, rejects cursor cycles and empty next links, and caps every
-//! response body to [`MAX_RESPONSE_BODY_BYTES`].
+//! preserves `version=2024-10-15` and initial non-cursor filter parameters, rejects cursor cycles
+//! and empty next links, enforces a bounded page cap ([`MAX_PAGES`]), and caps every response body
+//! to [`MAX_RESPONSE_BODY_BYTES`].
 
 use std::{collections::BTreeSet, fmt, time::Duration};
 
-use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
-use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
-use reqwest::{Client, Response, StatusCode, header, redirect::Policy};
+use chrono::{DateTime, Utc};
+use reqwest::{Client, StatusCode, header};
 use serde::{Deserialize, Deserializer, de};
 use tokio::time::Instant;
 #[cfg(any(test, feature = "test-support"))]
@@ -27,7 +27,16 @@ use super::model::{
     SnykIssue, SnykOrg, SnykProblem, SnykProject, SnykSeverity, SnykTarget, SourceError,
     is_official_origin,
 };
-use crate::{evidence_store, secret_file};
+#[cfg(test)]
+pub(crate) use crate::http_support::{ratelimit_reset, retry_after};
+pub use crate::http_support::{MAX_PAGES, MAX_RESPONSE_BODY_BYTES};
+use crate::{
+    http_support::{
+        self, BACKOFF_DOUBLINGS, BACKOFF_UNIT, BodyReadError, REQUEST_TIMEOUT, RedactedHeaderToken,
+        backoff_delay, build_hardened_client, rate_limit_wait,
+    },
+    limits::TEXT_MAX,
+};
 
 /// Verified Snyk REST API version parameter required on every request.
 /// Source: <https://docs.snyk.io/developer-tools/snyk-api/rest-api/about-the-rest-api.md>
@@ -37,21 +46,12 @@ pub const API_VERSION: &str = "2024-10-15";
 /// Source: <https://api.snyk.io/rest/openapi/2024-10-15>
 pub const MAX_PAGE_LIMIT: usize = 100;
 
-/// Maximum response body bytes buffered from one Snyk HTTP response, matching the repository's
-/// shared object cap (`evidence_store::MAX_OBJECT_BYTES`, 8 MiB).
-pub const MAX_RESPONSE_BODY_BYTES: usize = evidence_store::MAX_OBJECT_BYTES;
-
 /// JSON:API media type required by Snyk REST API endpoints.
 pub const ACCEPT_JSON_API: &str = "application/vnd.api+json";
 
-/// Minimum integer treated as a Unix epoch timestamp rather than relative delta seconds
-/// (September 2001). Prevents past/current-second epoch timestamps under clock skew from being
-/// misread as multi-decade delays.
-const UNIX_EPOCH_THRESHOLD: u64 = 1_000_000_000;
-
 /// Snyk Service Account API token held in memory only for one run; formatted as
 /// `token <secret>`, redacted in `Debug`, marked sensitive on HTTP headers, and wiped on drop.
-pub struct ApiToken(String);
+pub struct ApiToken(RedactedHeaderToken);
 
 impl fmt::Debug for ApiToken {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -59,33 +59,15 @@ impl fmt::Debug for ApiToken {
     }
 }
 
-impl Drop for ApiToken {
-    fn drop(&mut self) {
-        secret_file::wipe_string(&mut self.0);
-    }
-}
-
 impl ApiToken {
     /// Trims surrounding whitespace; returns `None` when empty or containing whitespace,
     /// control characters, or non-ASCII bytes.
     pub fn new(value: &str) -> Option<Self> {
-        let trimmed = value.trim();
-        if trimmed.is_empty() || !trimmed.bytes().all(|byte| byte.is_ascii_graphic()) {
-            return None;
-        }
-        let mut formatted = format!("token {trimmed}");
-        if header::HeaderValue::from_str(&formatted).is_err() {
-            secret_file::wipe_string(&mut formatted);
-            return None;
-        }
-        Some(Self(formatted))
+        RedactedHeaderToken::with_scheme("token", value).map(Self)
     }
 
     fn header_value(&self) -> Result<header::HeaderValue, SourceError> {
-        let mut value =
-            header::HeaderValue::from_str(&self.0).map_err(|_| SourceError::Authentication)?;
-        value.set_sensitive(true);
-        Ok(value)
+        self.0.header_value().ok_or(SourceError::Authentication)
     }
 }
 
@@ -187,6 +169,13 @@ fn trimmed(value: Option<String>) -> Option<String> {
     value
         .map(|text| text.trim().to_owned())
         .filter(|text| !text.is_empty())
+}
+
+fn truncate_chars(text: String, max_chars: usize) -> String {
+    match text.char_indices().nth(max_chars) {
+        Some((byte_idx, _)) => text[..byte_idx].to_owned(),
+        None => text,
+    }
 }
 
 fn is_safe_path_segment(value: &str) -> bool {
@@ -538,9 +527,9 @@ struct RawIssueRelationships {
 }
 
 impl RawIssue {
-    /// Converts a raw JSON:API issue into a [`SnykIssue`]. Defensively drops non-open or
-    /// non-project (`environment`) items (`Ok(None)`) while rejecting malformed required fields
-    /// with `Err(SourceError::InvalidResponse)`.
+    /// Converts a raw JSON:API issue into a [`SnykIssue`]. Filters out non-open, non-project
+    /// (`environment`), and license (`attributes.type == "license"`) items (`Ok(None)`) while
+    /// rejecting malformed required fields with `Err(SourceError::InvalidResponse)`.
     fn into_open_project_issue(self, org_id: &str) -> Result<Option<SnykIssue>, SourceError> {
         let id = trimmed(self.id).ok_or(SourceError::InvalidResponse)?;
         let attributes = self.attributes.ok_or(SourceError::InvalidResponse)?;
@@ -562,8 +551,13 @@ impl RawIssue {
         let scan_item_type = trimmed(scan_item.item_type)
             .map(|value| value.to_ascii_lowercase())
             .ok_or(SourceError::InvalidResponse)?;
+        let issue_type =
+            trimmed(attributes.issue_type).map(|value| value.to_ascii_lowercase());
 
-        if status != "open" || scan_item_type != "project" {
+        if status != "open"
+            || scan_item_type != "project"
+            || issue_type.as_deref() == Some("license")
+        {
             return Ok(None);
         }
 
@@ -572,6 +566,8 @@ impl RawIssue {
             .and_then(|rel| rel.data)
             .and_then(|data| trimmed(data.id));
         let key = trimmed(attributes.key).unwrap_or_else(|| id.clone());
+        let description =
+            trimmed(attributes.description).map(|text| truncate_chars(text, TEXT_MAX));
         let problems = attributes
             .problems
             .unwrap_or_default()
@@ -614,8 +610,8 @@ impl RawIssue {
             org_id: org_id.to_owned(),
             key,
             title,
-            description: trimmed(attributes.description),
-            issue_type: trimmed(attributes.issue_type).map(|value| value.to_ascii_lowercase()),
+            description,
+            issue_type,
             effective_severity_level,
             status,
             ignored: attributes.ignored.unwrap_or(false),
@@ -630,87 +626,6 @@ impl RawIssue {
             severities,
             fix_available,
         }))
-    }
-}
-
-/// Parses a `Retry-After` header: delay-seconds or an RFC 9110 HTTP-date.
-pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let value = value.trim();
-    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return value.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
-/// Parses a `Ratelimit-Reset` integer header, distinguishing Unix epoch seconds
-/// (`value >= 1_000_000_000`) from relative delta seconds (`value < 1_000_000_000`).
-pub(crate) fn ratelimit_reset(value: &str, now_unix: i64) -> Option<Duration> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() || !trimmed.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    let parsed = trimmed.parse::<u64>().ok()?;
-    let now_unix_u64 = u64::try_from(now_unix).unwrap_or(0);
-    let seconds = if parsed >= UNIX_EPOCH_THRESHOLD {
-        parsed.saturating_sub(now_unix_u64)
-    } else {
-        parsed
-    };
-    Some(Duration::from_secs(seconds))
-}
-
-fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
-    if year > now.year() + 50 {
-        year -= 100;
-    }
-    at.with_year(year).map(|at| at.and_utc())
-}
-
-async fn read_bounded_body(
-    mut response: Response,
-    deadline: Instant,
-    max_bytes: usize,
-    rate_limited: bool,
-) -> Result<Vec<u8>, FetchError> {
-    if response
-        .content_length()
-        .is_some_and(|len| len > max_bytes as u64)
-    {
-        return Err(FetchError::InvalidResponse);
-    }
-    let mut bytes = Vec::new();
-    loop {
-        match tokio::time::timeout_at(deadline, response.chunk()).await {
-            Ok(Ok(Some(chunk))) => {
-                if bytes
-                    .len()
-                    .checked_add(chunk.len())
-                    .is_none_or(|total| total > max_bytes)
-                {
-                    return Err(FetchError::InvalidResponse);
-                }
-                bytes.extend_from_slice(&chunk);
-            }
-            Ok(Ok(None)) => return Ok(bytes),
-            Ok(Err(_)) => {
-                return Err(if rate_limited {
-                    FetchError::RateLimited
-                } else {
-                    FetchError::Unavailable
-                });
-            }
-            Err(_) if rate_limited => return Err(FetchError::RateLimited),
-            Err(_) => return Err(FetchError::Unavailable),
-        }
     }
 }
 
@@ -766,6 +681,7 @@ pub struct SnykClient {
     client: Client,
     base_url: Url,
     page_limit: usize,
+    max_pages: usize,
     backoff_unit: Duration,
     max_response_body_bytes: usize,
 }
@@ -805,17 +721,13 @@ impl SnykClient {
         base_url.set_path(&normalized_path);
         base_url.set_query(None);
         base_url.set_fragment(None);
-        let client = Client::builder()
-            .https_only(https_only)
-            .redirect(Policy::none())
-            .timeout(REQUEST_TIMEOUT)
-            .user_agent("Open Compliance")
-            .build()
+        let client = build_hardened_client(https_only, REQUEST_TIMEOUT)
             .map_err(|_| SourceError::Unavailable)?;
         Ok(Self {
             client,
             base_url,
             page_limit: MAX_PAGE_LIMIT,
+            max_pages: MAX_PAGES,
             backoff_unit: BACKOFF_UNIT,
             max_response_body_bytes: MAX_RESPONSE_BODY_BYTES,
         })
@@ -825,6 +737,13 @@ impl SnykClient {
     pub fn with_page_limit(mut self, page_limit: usize) -> Self {
         assert!(page_limit > 0 && page_limit <= MAX_PAGE_LIMIT);
         self.page_limit = page_limit;
+        self
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_max_pages(mut self, max_pages: usize) -> Self {
+        assert!(max_pages > 0);
+        self.max_pages = max_pages;
         self
     }
 
@@ -975,15 +894,37 @@ impl SnykClient {
                 }
             }
         }
+        let resolved_pairs: Vec<(String, String)> = resolved
+            .query_pairs()
+            .map(|(key, value)| (key.into_owned(), value.into_owned()))
+            .collect();
+        let present_keys: BTreeSet<String> = resolved_pairs
+            .iter()
+            .map(|(key, _)| key.to_ascii_lowercase())
+            .collect();
+        let extra_from_current: Vec<(String, String)> = current_page_url
+            .query_pairs()
+            .filter(|(key, _)| {
+                !key.eq_ignore_ascii_case("version")
+                    && !key.eq_ignore_ascii_case("starting_after")
+                    && !key.eq_ignore_ascii_case("ending_before")
+                    && !present_keys.contains(&key.to_ascii_lowercase())
+            })
+            .map(|(key, value)| (key.into_owned(), value.into_owned()))
+            .collect();
         if version_count == 0 {
-            let kept_pairs: Vec<(String, String)> = resolved
-                .query_pairs()
-                .map(|(key, value)| (key.into_owned(), value.into_owned()))
-                .collect();
             let mut query = resolved.query_pairs_mut();
             query.clear();
             query.append_pair("version", API_VERSION);
-            for (key, value) in kept_pairs {
+            for (key, value) in resolved_pairs {
+                query.append_pair(&key, &value);
+            }
+            for (key, value) in extra_from_current {
+                query.append_pair(&key, &value);
+            }
+        } else if !extra_from_current.is_empty() {
+            let mut query = resolved.query_pairs_mut();
+            for (key, value) in extra_from_current {
                 query.append_pair(&key, &value);
             }
         }
@@ -991,19 +932,8 @@ impl SnykClient {
     }
 
     fn wait_for_rate_limit(&self, headers: &header::HeaderMap, retries: u32) -> Duration {
-        let now = Utc::now();
-        headers
-            .get(header::RETRY_AFTER)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| retry_after(value, now))
-            .or_else(|| {
-                headers
-                    .get("ratelimit-reset")
-                    .and_then(|value| value.to_str().ok())
-                    .and_then(|value| ratelimit_reset(value, now.timestamp()))
-            })
-            .filter(|wait| !wait.is_zero())
-            .unwrap_or_else(|| self.backoff_unit.saturating_mul(2u32.pow(retries)))
+        rate_limit_wait(headers, Utc::now())
+            .unwrap_or_else(|| backoff_delay(self.backoff_unit, retries))
     }
 
     async fn fetch_get(
@@ -1035,7 +965,7 @@ impl SnykClient {
                 Ok(Err(err)) => {
                     let transient = err.is_timeout() || err.is_connect();
                     if transient && retries <= BACKOFF_DOUBLINGS {
-                        let wait = self.backoff_unit.saturating_mul(2u32.pow(retries));
+                        let wait = backoff_delay(self.backoff_unit, retries);
                         if wait < deadline.saturating_duration_since(Instant::now()) {
                             tokio::time::sleep(wait).await;
                             retries += 1;
@@ -1053,14 +983,24 @@ impl SnykClient {
             };
             match response.status() {
                 StatusCode::OK => {
-                    return read_bounded_body(
+                    return http_support::read_bounded_body(
                         response,
                         deadline,
                         self.max_response_body_bytes,
-                        rate_limited,
                     )
-                    .await;
+                    .await
+                    .map_err(|err| match err {
+                        BodyReadError::TooLarge => FetchError::InvalidResponse,
+                        BodyReadError::TimedOut | BodyReadError::Transport => {
+                            if rate_limited {
+                                FetchError::RateLimited
+                            } else {
+                                FetchError::Unavailable
+                            }
+                        }
+                    });
                 }
+                StatusCode::BAD_REQUEST => return Err(FetchError::InvalidResponse),
                 StatusCode::UNAUTHORIZED => return Err(FetchError::Authentication),
                 StatusCode::FORBIDDEN => return Err(FetchError::PermissionDenied),
                 StatusCode::NOT_FOUND => return Err(FetchError::NotFound),
@@ -1084,7 +1024,7 @@ impl SnykClient {
                             FetchError::Unavailable
                         });
                     }
-                    let wait = self.backoff_unit.saturating_mul(2u32.pow(retries));
+                    let wait = backoff_delay(self.backoff_unit, retries);
                     if wait >= deadline.saturating_duration_since(Instant::now()) {
                         return Err(if rate_limited {
                             FetchError::RateLimited
@@ -1201,17 +1141,25 @@ impl SnykClient {
                         error: Some(SourceError::InvalidResponse),
                     };
                 }
-                Ok(Some(raw_next)) => match self.resolve_next_link(&url, &raw_next) {
-                    Ok(next_url) => {
-                        url = next_url;
-                    }
-                    Err(error) => {
+                Ok(Some(raw_next)) => {
+                    if pages_fetched >= self.max_pages {
                         return Listing {
                             items,
-                            error: Some(error),
+                            error: Some(SourceError::PaginationGap),
                         };
                     }
-                },
+                    match self.resolve_next_link(&url, &raw_next) {
+                        Ok(next_url) => {
+                            url = next_url;
+                        }
+                        Err(error) => {
+                            return Listing {
+                                items,
+                                error: Some(error),
+                            };
+                        }
+                    }
+                }
             }
         }
     }
@@ -1329,9 +1277,9 @@ impl SnykClient {
         .await
     }
 
-    /// Reads all open project issues (both unignored and ignored — omitting the `ignored` filter)
-    /// for one organization via
-    /// `GET /orgs/{org_id}/issues?version=2024-10-15&limit=100&status=open&scan_item.type=project`.
+    /// Reads all open issues (omitting both `ignored` and `scan_item.type` filters, and filtering
+    /// client-side to `scan_item.type == "project"` non-license issues) for one organization via
+    /// `GET /orgs/{org_id}/issues?version=2024-10-15&limit=100&status=open`.
     pub async fn list_issues(
         &self,
         org_id: &str,
@@ -1341,11 +1289,7 @@ impl SnykClient {
         let limit_text = self.page_limit.to_string();
         let url = match self.endpoint_url(
             &["orgs", org_id, "issues"],
-            &[
-                ("limit", &limit_text),
-                ("status", "open"),
-                ("scan_item.type", "project"),
-            ],
+            &[("limit", &limit_text), ("status", "open")],
         ) {
             Ok(url) => url,
             Err(error) => {

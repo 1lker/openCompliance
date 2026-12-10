@@ -9,6 +9,7 @@ use std::{
 use axum::http::StatusCode;
 use chrono::{Duration as ChronoDuration, TimeZone, Utc};
 use open_compliance_core::access::AccessPolicy;
+use reqwest::header::{self, HeaderMap, HeaderValue};
 use serde_json::json;
 use tokio::time::Instant;
 use url::Url;
@@ -21,15 +22,19 @@ use super::{
     test_support::{
         API_TOKEN, FakeSnyk, GROUP_NORTHWIND_ID, IGNORE_TRAIL_ID, ISSUE_CLOUD_ENV_ID,
         ISSUE_CRIT_IGNORED_ID, ISSUE_CRIT_OVERDUE_ID, ISSUE_CRIT_RECENT_ID, ISSUE_HIGH_OVERDUE_ID,
-        ISSUE_INACTIVE_PROJECT_ID, ISSUE_INFO_ID, ISSUE_LOW_CLEAN_ID, ISSUE_RESOLVED_ID,
+        ISSUE_INACTIVE_PROJECT_ID, ISSUE_INFO_ID, ISSUE_LOW_CLEAN_ID, ISSUE_RESOLVED_ID, IssueSpec,
         ORG_NORTHWIND_ID, ORG_PLATFORM_ID, OrgSpec, PROJECT_INACTIVE_ID, PROJECT_NULL_SCAN_ID,
         PROJECT_PAYMENTS_NPM_ID, PROJECT_STALE_ID, PROJECT_WEB_NPM_ID, Page, ProjectSpec,
         TARGET_EMPTY_ID, TARGET_INACTIVE_ID, TARGET_PAYMENTS_ID, TARGET_WEB_ID, TargetSpec,
-        UNKNOWN_SECRET_SENTINEL, json_api_list, org_json, project_json, target_json, token_file,
-        token_file_with,
+        UNKNOWN_SECRET_SENTINEL, issue_json, json_api_list, org_json, project_json, target_json,
+        token_file, token_file_with,
     },
 };
-use crate::connector_contract::{CoverageReason, health::HealthState};
+use crate::{
+    connector_contract::{CoverageReason, health::HealthState},
+    http_support::rate_limit_wait,
+    limits::TEXT_MAX,
+};
 
 fn prod_policy() -> AccessPolicy {
     AccessPolicy::new("https://compliance.example", false, false).unwrap()
@@ -326,7 +331,10 @@ async fn scanned_and_clean_sends_exact_get_requests_and_never_leaks_secrets() {
             .starts_with(&format!("/rest/orgs/{ORG_NORTHWIND_ID}/issues?"))
     );
     assert!(requests[3].1.contains("status=open"));
-    assert!(requests[3].1.contains("scan_item.type=project"));
+    assert!(
+        !requests[3].1.contains("scan_item.type="),
+        "issues query must omit scan_item.type and filter client-side to project security issues"
+    );
     assert!(
         !requests[3].1.contains("ignored="),
         "issues query must omit ignored filter so both unignored and ignored open issues are returned"
@@ -653,7 +661,7 @@ async fn cursor_pagination_rejects_cross_origin_scheme_downgrade_and_traversal_l
 async fn resolve_next_link_rejects_encoded_traversal_endpoint_jump_and_version_tampering() {
     let prod_client = SnykClient::new(Region::Us01.api_origin()).unwrap();
     let current = Url::parse(&format!(
-        "https://api.snyk.io/rest/orgs/{ORG_NORTHWIND_ID}/issues?version={API_VERSION}&limit=100&status=open&scan_item.type=project"
+        "https://api.snyk.io/rest/orgs/{ORG_NORTHWIND_ID}/issues?version={API_VERSION}&limit=100&status=open"
     ))
     .unwrap();
 
@@ -1274,5 +1282,432 @@ async fn never_scanned_stale_and_ignored_fixtures_parse_with_expected_shapes() {
     assert_eq!(
         bad_target.inputs.org_errors[0].targets_error,
         Some(SourceError::InvalidResponse)
+    );
+}
+
+#[tokio::test]
+async fn pagination_preserves_initial_query_parameters_on_minimal_next_links() {
+    let fake = FakeSnyk::start().await;
+    let client = SnykClient::new_for_test(fake.origin.clone()).unwrap();
+    let token = ApiToken::new(API_TOKEN).unwrap();
+    let now = Utc::now();
+
+    // 1. `/targets`: minimal next link omits `/rest`, `version`, `limit`, and `exclude_empty`.
+    fake.clear_routes();
+    fake.clear_requests();
+    let t1 = target_json(&TargetSpec {
+        id: TARGET_PAYMENTS_ID,
+        display_name: "northwind/payments-api",
+        url: Some("https://github.com/northwind/payments-api"),
+        is_private: true,
+        integration_type: "github-cloud-app",
+    });
+    let t2 = target_json(&TargetSpec {
+        id: TARGET_WEB_ID,
+        display_name: "northwind/web-app",
+        url: Some("https://github.com/northwind/web-app"),
+        is_private: true,
+        integration_type: "github-cloud-app",
+    });
+    fake.set_route(
+        &format!("/rest/orgs/{ORG_NORTHWIND_ID}/targets"),
+        None,
+        vec![Page::ok(json_api_list(
+            vec![t1],
+            Some(json!(format!(
+                "/orgs/{ORG_NORTHWIND_ID}/targets?starting_after=t-page-2"
+            ))),
+        ))],
+    );
+    fake.set_route(
+        &format!("/rest/orgs/{ORG_NORTHWIND_ID}/targets"),
+        Some("t-page-2"),
+        vec![Page::ok(json_api_list(vec![t2], None))],
+    );
+    let targets = client
+        .list_targets(ORG_NORTHWIND_ID, &token, long_deadline())
+        .await;
+    assert_eq!(targets.error, None);
+    assert_eq!(targets.items.len(), 2);
+    let target_reqs = fake.requests();
+    assert_eq!(target_reqs.len(), 2);
+    assert!(target_reqs[1].1.contains(&format!("version={API_VERSION}")));
+    assert!(target_reqs[1].1.contains("starting_after=t-page-2"));
+    assert!(target_reqs[1].1.contains("exclude_empty=false"));
+    assert!(target_reqs[1].1.contains("limit=100"));
+
+    // 2. `/projects`: query-only next link preserves `meta.latest_issue_counts`,
+    //    `meta.latest_dependency_total`, and `limit`.
+    fake.clear_routes();
+    fake.clear_requests();
+    let p1 = project_json(&ProjectSpec {
+        id: PROJECT_PAYMENTS_NPM_ID,
+        target_id: TARGET_PAYMENTS_ID,
+        name: "payments:package.json",
+        status: "active",
+        project_type: "npm",
+        issue_counts_updated_at: Some(now),
+        dependency_total_updated_at: None,
+        cli_monitored_at: None,
+    });
+    let p2 = project_json(&ProjectSpec {
+        id: PROJECT_WEB_NPM_ID,
+        target_id: TARGET_WEB_ID,
+        name: "web:package.json",
+        status: "active",
+        project_type: "npm",
+        issue_counts_updated_at: Some(now),
+        dependency_total_updated_at: None,
+        cli_monitored_at: None,
+    });
+    fake.set_route(
+        &format!("/rest/orgs/{ORG_NORTHWIND_ID}/projects"),
+        None,
+        vec![Page::ok(json_api_list(
+            vec![p1],
+            Some(json!("?starting_after=p-page-2")),
+        ))],
+    );
+    fake.set_route(
+        &format!("/rest/orgs/{ORG_NORTHWIND_ID}/projects"),
+        Some("p-page-2"),
+        vec![Page::ok(json_api_list(vec![p2], None))],
+    );
+    let projects = client
+        .list_projects(ORG_NORTHWIND_ID, &token, long_deadline())
+        .await;
+    assert_eq!(projects.error, None);
+    assert_eq!(projects.items.len(), 2);
+    let project_reqs = fake.requests();
+    assert_eq!(project_reqs.len(), 2);
+    assert!(project_reqs[1].1.contains(&format!("version={API_VERSION}")));
+    assert!(project_reqs[1].1.contains("starting_after=p-page-2"));
+    assert!(project_reqs[1].1.contains("meta.latest_issue_counts=true"));
+    assert!(project_reqs[1].1.contains("meta.latest_dependency_total=true"));
+    assert!(project_reqs[1].1.contains("limit=100"));
+
+    // 3. `/issues`: 3-page minimal cursor links preserve `status=open` and `limit=100` across
+    //    every page without re-attaching stale `starting_after` cursors.
+    fake.clear_routes();
+    fake.clear_requests();
+    let i1 = issue_json(&IssueSpec {
+        id: ISSUE_CRIT_OVERDUE_ID,
+        key: "SNYK-JS-PAGE-1",
+        title: "Page 1 issue",
+        severity: "critical",
+        status: "open",
+        ignored: false,
+        ignore_id: None,
+        created_at: now - ChronoDuration::days(5),
+        scan_item_id: PROJECT_PAYMENTS_NPM_ID,
+        scan_item_type: "project",
+        project_status: Some("active"),
+        cvss_score: Some(9.0),
+    });
+    let i2 = issue_json(&IssueSpec {
+        id: ISSUE_HIGH_OVERDUE_ID,
+        key: "SNYK-JS-PAGE-2",
+        title: "Page 2 issue",
+        severity: "high",
+        status: "open",
+        ignored: false,
+        ignore_id: None,
+        created_at: now - ChronoDuration::days(4),
+        scan_item_id: PROJECT_PAYMENTS_NPM_ID,
+        scan_item_type: "project",
+        project_status: Some("active"),
+        cvss_score: Some(7.5),
+    });
+    let i3 = issue_json(&IssueSpec {
+        id: ISSUE_LOW_CLEAN_ID,
+        key: "SNYK-JS-PAGE-3",
+        title: "Page 3 issue",
+        severity: "low",
+        status: "open",
+        ignored: false,
+        ignore_id: None,
+        created_at: now - ChronoDuration::days(1),
+        scan_item_id: PROJECT_PAYMENTS_NPM_ID,
+        scan_item_type: "project",
+        project_status: Some("active"),
+        cvss_score: Some(3.1),
+    });
+    fake.set_route(
+        &format!("/rest/orgs/{ORG_NORTHWIND_ID}/issues"),
+        None,
+        vec![Page::ok(json_api_list(
+            vec![i1],
+            Some(json!(format!(
+                "/rest/orgs/{ORG_NORTHWIND_ID}/issues?version={API_VERSION}&starting_after=i-page-2"
+            ))),
+        ))],
+    );
+    fake.set_route(
+        &format!("/rest/orgs/{ORG_NORTHWIND_ID}/issues"),
+        Some("i-page-2"),
+        vec![Page::ok(json_api_list(
+            vec![i2],
+            Some(json!("?starting_after=i-page-3")),
+        ))],
+    );
+    fake.set_route(
+        &format!("/rest/orgs/{ORG_NORTHWIND_ID}/issues"),
+        Some("i-page-3"),
+        vec![Page::ok(json_api_list(vec![i3], None))],
+    );
+    let issues = client
+        .list_issues(ORG_NORTHWIND_ID, &token, long_deadline())
+        .await;
+    assert_eq!(issues.error, None);
+    assert_eq!(issues.items.len(), 3);
+    let issue_reqs = fake.requests();
+    assert_eq!(issue_reqs.len(), 3);
+    for (idx, cursor) in [(1, "i-page-2"), (2, "i-page-3")] {
+        assert!(issue_reqs[idx].1.contains(&format!("version={API_VERSION}")));
+        assert!(issue_reqs[idx].1.contains("status=open"));
+        assert!(issue_reqs[idx].1.contains("limit=100"));
+        assert!(issue_reqs[idx].1.contains(&format!("starting_after={cursor}")));
+    }
+    assert!(
+        !issue_reqs[2].1.contains("i-page-2"),
+        "previous page cursor must not leak onto subsequent page URLs: {}",
+        issue_reqs[2].1
+    );
+}
+
+#[tokio::test]
+async fn pagination_enforces_max_pages_cap_with_pagination_gap() {
+    let fake = FakeSnyk::start().await;
+    let client = SnykClient::new_for_test(fake.origin.clone())
+        .unwrap()
+        .with_max_pages(2);
+    let token = ApiToken::new(API_TOKEN).unwrap();
+
+    let org1 = org_json(&OrgSpec {
+        id: ORG_NORTHWIND_ID,
+        name: "Northwind 1",
+        slug: "northwind-1",
+        group_id: None,
+        is_personal: false,
+    });
+    let org2 = org_json(&OrgSpec {
+        id: ORG_PLATFORM_ID,
+        name: "Northwind 2",
+        slug: "northwind-2",
+        group_id: None,
+        is_personal: false,
+    });
+    let org3 = org_json(&OrgSpec {
+        id: "11111111-2222-4333-8444-555555555503",
+        name: "Northwind 3",
+        slug: "northwind-3",
+        group_id: None,
+        is_personal: false,
+    });
+
+    // 3 pages when max_pages = 2 -> stops after page 2 with PaginationGap.
+    fake.clear_routes();
+    fake.clear_requests();
+    fake.set_route(
+        "/rest/orgs",
+        None,
+        vec![Page::ok(json_api_list(
+            vec![org1.clone()],
+            Some(json!("?starting_after=p2")),
+        ))],
+    );
+    fake.set_route(
+        "/rest/orgs",
+        Some("p2"),
+        vec![Page::ok(json_api_list(
+            vec![org2.clone()],
+            Some(json!("?starting_after=p3")),
+        ))],
+    );
+    fake.set_route(
+        "/rest/orgs",
+        Some("p3"),
+        vec![Page::ok(json_api_list(vec![org3], None))],
+    );
+    let capped = client.list_orgs(&token, long_deadline()).await;
+    assert_eq!(capped.error, Some(SourceError::PaginationGap));
+    assert_eq!(capped.items.len(), 2);
+    assert_eq!(fake.requests().len(), 2);
+
+    // Exactly 2 pages when max_pages = 2 -> completes cleanly without PaginationGap.
+    fake.clear_routes();
+    fake.clear_requests();
+    fake.set_route(
+        "/rest/orgs",
+        None,
+        vec![Page::ok(json_api_list(
+            vec![org1],
+            Some(json!("?starting_after=p2")),
+        ))],
+    );
+    fake.set_route(
+        "/rest/orgs",
+        Some("p2"),
+        vec![Page::ok(json_api_list(vec![org2], None))],
+    );
+    let exact = client.list_orgs(&token, long_deadline()).await;
+    assert_eq!(exact.error, None);
+    assert_eq!(exact.items.len(), 2);
+    assert_eq!(fake.requests().len(), 2);
+}
+
+#[tokio::test]
+async fn issues_request_omits_scan_item_type_maps_400_to_invalid_response_and_excludes_license_issues()
+{
+    let fake = FakeSnyk::start().await;
+    let client = SnykClient::new_for_test(fake.origin.clone()).unwrap();
+    let token = ApiToken::new(API_TOKEN).unwrap();
+    let now = Utc::now();
+
+    fake.clear_routes();
+    fake.clear_requests();
+
+    let mut security_issue = issue_json(&IssueSpec {
+        id: ISSUE_CRIT_OVERDUE_ID,
+        key: "SNYK-JS-SEC-1",
+        title: "Security vulnerability with long markdown description",
+        severity: "critical",
+        status: "open",
+        ignored: false,
+        ignore_id: None,
+        created_at: now - ChronoDuration::days(10),
+        scan_item_id: PROJECT_PAYMENTS_NPM_ID,
+        scan_item_type: "project",
+        project_status: Some("active"),
+        cvss_score: Some(9.8),
+    });
+    let oversized_desc = "é".repeat(TEXT_MAX + 500);
+    security_issue["attributes"]["description"] = json!(oversized_desc);
+
+    let mut license_issue = issue_json(&IssueSpec {
+        id: "44444444-2222-4333-8444-555555555591",
+        key: "snyk:lic:npm:gpl-3.0",
+        title: "GPL-3.0 license issue",
+        severity: "high",
+        status: "open",
+        ignored: false,
+        ignore_id: None,
+        created_at: now - ChronoDuration::days(100),
+        scan_item_id: PROJECT_PAYMENTS_NPM_ID,
+        scan_item_type: "project",
+        project_status: Some("active"),
+        cvss_score: None,
+    });
+    license_issue["attributes"]["type"] = json!("LICENSE");
+
+    let env_issue = issue_json(&IssueSpec {
+        id: ISSUE_CLOUD_ENV_ID,
+        key: "SNYK-CLOUD-ENV-1",
+        title: "Non-project environment issue",
+        severity: "critical",
+        status: "open",
+        ignored: false,
+        ignore_id: None,
+        created_at: now - ChronoDuration::days(30),
+        scan_item_id: "66666666-2222-4333-8444-555555555501",
+        scan_item_type: "environment",
+        project_status: None,
+        cvss_score: Some(9.5),
+    });
+
+    fake.set_issues(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_list(
+            vec![security_issue, license_issue, env_issue],
+            None,
+        ))],
+    );
+
+    let listing = client
+        .list_issues(ORG_NORTHWIND_ID, &token, long_deadline())
+        .await;
+    assert_eq!(listing.error, None);
+    assert_eq!(listing.items.len(), 1);
+    assert_eq!(listing.items[0].id, ISSUE_CRIT_OVERDUE_ID);
+    assert_eq!(
+        listing.items[0]
+            .description
+            .as_deref()
+            .unwrap()
+            .chars()
+            .count(),
+        TEXT_MAX
+    );
+
+    let reqs = fake.requests();
+    assert_eq!(reqs.len(), 1);
+    assert!(reqs[0].1.contains("status=open"));
+    assert!(
+        !reqs[0].1.contains("scan_item.type"),
+        "GET /issues must not send scan_item.type query parameter: {}",
+        reqs[0].1
+    );
+
+    // HTTP 400 Bad Request maps strictly to InvalidResponse (NOT Unavailable).
+    fake.clear_routes();
+    fake.set_issues(ORG_NORTHWIND_ID, vec![Page::status(StatusCode::BAD_REQUEST)]);
+    fake.set_org(ORG_NORTHWIND_ID, vec![Page::status(StatusCode::BAD_REQUEST)]);
+    let bad_issues = client
+        .list_issues(ORG_NORTHWIND_ID, &token, long_deadline())
+        .await;
+    assert_eq!(bad_issues.error, Some(SourceError::InvalidResponse));
+
+    let bad_org = client
+        .get_org(ORG_NORTHWIND_ID, &token, long_deadline())
+        .await;
+    assert_eq!(bad_org, Err(SourceError::InvalidResponse));
+}
+
+#[tokio::test]
+async fn retry_after_zero_falls_back_to_ratelimit_reset_headers() {
+    let now = Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
+
+    let mut zero_retry_headers = HeaderMap::new();
+    zero_retry_headers.insert(header::RETRY_AFTER, HeaderValue::from_static("0"));
+    zero_retry_headers.insert("ratelimit-reset", HeaderValue::from_static("30"));
+    assert_eq!(
+        rate_limit_wait(&zero_retry_headers, now),
+        Some(Duration::from_secs(30))
+    );
+
+    let mut past_date_headers = HeaderMap::new();
+    past_date_headers.insert(
+        header::RETRY_AFTER,
+        HeaderValue::from_static("Wed, 09 Dec 2026 11:00:00 GMT"),
+    );
+    past_date_headers.insert("x-ratelimit-reset", HeaderValue::from_static("25"));
+    assert_eq!(
+        rate_limit_wait(&past_date_headers, now),
+        Some(Duration::from_secs(25))
+    );
+
+    // End-to-end client check: `Retry-After: 0` paired with `Ratelimit-Reset: 60` must honor the
+    // 60s reset window and fail fast against a 2s deadline instead of retrying after 1ms backoff.
+    let fake = FakeSnyk::start().await;
+    fake.clear_routes();
+    fake.clear_requests();
+    fake.set_orgs(vec![
+        Page::status(StatusCode::TOO_MANY_REQUESTS)
+            .header("retry-after", "0")
+            .header("ratelimit-reset", "60"),
+        Page::ok(json_api_list(vec![], None)),
+    ]);
+    let client = SnykClient::new_for_test(fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(1));
+    let token = ApiToken::new(API_TOKEN).unwrap();
+    let result = client
+        .list_orgs(&token, Instant::now() + Duration::from_secs(2))
+        .await;
+    assert_eq!(result.error, Some(SourceError::RateLimited));
+    assert_eq!(
+        fake.requests().len(),
+        1,
+        "client must fail fast using Ratelimit-Reset: 60 instead of falling through to 1ms backoff"
     );
 }

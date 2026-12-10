@@ -157,12 +157,12 @@ pub enum SourceError {
     /// Snyk rate-limited requests (HTTP 429) beyond retry budget or run deadline.
     RateLimited,
     /// Pagination stopped early due to a later-page failure, repeated cursor cycle, empty next
-    /// link, or run deadline expiry mid-listing.
+    /// link, page cap exhaustion, or run deadline expiry mid-listing.
     PaginationGap,
     /// Snyk was unreachable, returned 5xx/redirect/unexpected 4xx, or timed out on page 1.
     Unavailable,
-    /// Snyk returned malformed JSON, missing required fields, invalid timestamps, an oversized
-    /// response body, or an untrusted cross-origin `links.next` URL.
+    /// Snyk returned HTTP 400, malformed JSON, missing required fields, invalid timestamps, an
+    /// oversized response body, or an untrusted cross-origin `links.next` URL.
     InvalidResponse,
 }
 
@@ -317,8 +317,8 @@ pub struct SnykSeverity {
     pub version: Option<String>,
 }
 
-/// One open project issue returned by
-/// `GET /orgs/{org_id}/issues?status=open&scan_item.type=project`.
+/// One open project security issue returned by `GET /orgs/{org_id}/issues?status=open`
+/// (filtered client-side to `scan_item.type == "project"` and non-license issues).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SnykIssue {
@@ -326,7 +326,9 @@ pub struct SnykIssue {
     pub org_id: String,
     pub key: String,
     pub title: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Truncated raw advisory description kept in memory for vulnerabilities register sync and
+    /// omitted from persisted `snyk_runs.receipt` JSONB.
+    #[serde(default, skip_serializing)]
     pub description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issue_type: Option<String>,
@@ -364,6 +366,47 @@ pub struct ExpectedRepository {
     pub display_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub web_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_path: Option<String>,
+}
+
+/// Active Open Compliance dual-control disposition taking a finding out of
+/// `snyk.critical-high-within-sla@1`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = SnykVulnerabilityDisposition)]
+pub enum VulnerabilityDisposition {
+    Accepted,
+    FalsePositive,
+}
+
+impl VulnerabilityDisposition {
+    /// Parses a stored vulnerability register disposition status.
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "accepted" => Some(Self::Accepted),
+            "false_positive" => Some(Self::FalsePositive),
+            _ => None,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Accepted => "accepted",
+            Self::FalsePositive => "false_positive",
+        }
+    }
+}
+
+/// One active Open Compliance dual-control disposition (`accepted` unexpired or
+/// `false_positive`) captured inside the run commit transaction so receipts replay offline.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DisposedVulnerability {
+    pub external_key: String,
+    pub disposition: VulnerabilityDisposition,
 }
 
 /// Operator-configured parameters for `snyk.repositories-monitored@1`.
@@ -450,6 +493,8 @@ pub struct Inputs {
     pub parameters: SnykParameters,
     #[serde(default)]
     pub expected_repositories: Vec<ExpectedRepository>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub register_dispositions: Vec<DisposedVulnerability>,
     #[serde(default)]
     pub missing_permissions: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
