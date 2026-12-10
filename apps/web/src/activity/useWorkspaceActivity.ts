@@ -3,12 +3,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { listMembers } from "../members/transport";
-import { isProgramRecordId } from "../program-scope/transport";
+import { decodeDescendingCursorPage, isProgramRecordId, isScopeStatus } from "../program-scope/transport";
 import { sameAccess, sessionScopeKey } from "../shared/access";
 import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
 import { isNonBlankString, isRecord } from "../shared/decoders";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
-import { withRequestTimeout } from "../shared/timeouts";
+import { PAGE_WALK_BATCH_PAGES, walkPages } from "../shared/pagedWalk";
+import { REQUEST_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { UNNAMED_PERSON_LABEL } from "../ui/personName";
 import { meets, sectionRequirements, viewRequirements } from "../workspace-session/capabilities";
@@ -22,7 +23,6 @@ import {
 import {
   activityFilterScopeKey,
   DEFAULT_ACTIVITY_FILTERS,
-  isValidActivityRecordId,
   recordTypeSupportsRecordPicker,
   type ActivityQueryFilters,
   type ActivityRecordType,
@@ -262,8 +262,6 @@ type RecordEndpointSpec = {
   key: string;
   idField?: string;
   scopeCheck?: "access" | "itemWorkspaceId";
-  cursorParam?: "before";
-  itemDescription?: (item: Record<string, unknown>) => string | undefined;
 };
 
 const RECORD_ENDPOINTS: Partial<Record<ActivityRecordType, RecordEndpointSpec>> = {
@@ -274,12 +272,7 @@ const RECORD_ENDPOINTS: Partial<Record<ActivityRecordType, RecordEndpointSpec>> 
   engagement: { path: "/api/audit-engagements", key: "engagements" },
   finding: { path: "/api/external-findings", key: "findings", scopeCheck: "itemWorkspaceId" },
   statement: { path: "/api/program/applicability-statements", key: "statements" },
-  scope_entry: {
-    path: "/api/program/scope?status=all",
-    key: "entries",
-    cursorParam: "before",
-    itemDescription: (item) => (item.status === "retired" ? "Retired" : undefined),
-  },
+  scope_entry: { path: "/api/program/scope?status=all", key: "entries" },
   risk: { path: "/api/program/risks", key: "risks" },
   incident: { path: "/api/incidents", key: "incidents" },
   vulnerability: { path: "/api/vulnerabilities", key: "vulnerabilities" },
@@ -307,16 +300,20 @@ function recordItemLabel(item: Record<string, unknown>, id: string): string {
   return id;
 }
 
-async function fetchRecordListPage(
+function invalidActivityRecordList(): Error {
+  return new Error("Invalid activity record list");
+}
+
+async function fetchRecordListPayload(
   url: string,
   access: WorkspaceAccess,
-  spec: RecordEndpointSpec,
+  scopeCheck: "access" | "itemWorkspaceId",
   signal: AbortSignal,
-): Promise<{ body: Record<string, unknown>; list: unknown[] }> {
+): Promise<Record<string, unknown>> {
   signal.throwIfAborted();
   const response = await fetch(url, {
     cache: "no-store",
-    signal: withRequestTimeout(signal),
+    signal,
   });
   signal.throwIfAborted();
   if (!response.ok) throw new ApiError(response.status);
@@ -325,13 +322,12 @@ async function fetchRecordListPage(
     payload = await response.json();
   } catch {
     signal.throwIfAborted();
-    throw new Error("Invalid activity record list");
+    throw invalidActivityRecordList();
   }
   signal.throwIfAborted();
   if (!isRecord(payload)) {
-    throw new Error("Invalid activity record list");
+    throw invalidActivityRecordList();
   }
-  const scopeCheck = spec.scopeCheck ?? "access";
   if (scopeCheck === "access") {
     let responseAccess: WorkspaceAccess;
     try {
@@ -343,11 +339,58 @@ async function fetchRecordListPage(
       throw new ActivityScopeError();
     }
   }
-  const list = payload[spec.key];
-  if (!Array.isArray(list)) {
-    throw new Error("Invalid activity record list");
+  return payload;
+}
+
+type ScopeChoiceItem = {
+  id: string;
+  choice: FilterChoice;
+};
+
+function decodeScopeChoice(raw: unknown): ScopeChoiceItem {
+  if (!isRecord(raw) || !isProgramRecordId(raw.id) || !isScopeStatus(raw.status)) {
+    throw invalidActivityRecordList();
   }
-  return { body: payload, list };
+  const description = raw.status === "retired" ? "Retired" : undefined;
+  return {
+    id: raw.id,
+    choice: makeFilterChoice(raw.id, recordItemLabel(raw, raw.id), description),
+  };
+}
+
+async function fetchAllScopeChoices(
+  access: WorkspaceAccess,
+  spec: RecordEndpointSpec,
+  signal: AbortSignal,
+): Promise<FilterChoice[]> {
+  const collected: FilterChoice[] = [];
+  const walk = await walkPages({
+    maxPages: PAGE_WALK_BATCH_PAGES,
+    fullPageSize: REGISTER_PAGE_SIZE,
+    timeoutMs: REQUEST_TIMEOUT_MS,
+    signal,
+    visitPage: async (cursor, walkSignal) => {
+      const url = cursor === null
+        ? spec.path
+        : `${spec.path}&${new URLSearchParams({ before: cursor })}`;
+      const body = await fetchRecordListPayload(url, access, "access", walkSignal);
+      const page = decodeDescendingCursorPage(
+        body,
+        spec.key,
+        cursor,
+        decodeScopeChoice,
+        invalidActivityRecordList,
+      );
+      for (const item of page.items) {
+        collected.push(item.choice);
+      }
+      return { kind: "next", nextCursor: page.nextBefore, itemCount: page.items.length };
+    },
+  });
+  if (walk.kind !== "complete") {
+    throw invalidActivityRecordList();
+  }
+  return collected;
 }
 
 /**
@@ -387,68 +430,17 @@ export function useActivityRecordChoices(
     staleTime: 60_000,
     queryFn: async ({ signal }) => {
       if (!recordType || !spec) return [] as FilterChoice[];
-      const scopeCheck = spec.scopeCheck ?? "access";
-      const idField = spec.idField ?? "id";
-
-      if (spec.cursorParam === "before") {
-        let cursor: string | null = null;
-        const seenCursors = new Set<string>();
-        const byId = new Map<string, FilterChoice>();
-        do {
-          const url = cursor === null
-            ? spec.path
-            : `${spec.path}${spec.path.includes("?") ? "&" : "?"}before=${encodeURIComponent(cursor)}`;
-          const { body, list } = await fetchRecordListPage(url, access, spec, signal);
-          if (list.length > REGISTER_PAGE_SIZE) {
-            throw new Error("Invalid activity record list");
-          }
-          let pageBound: bigint | null = cursor === null ? null : BigInt(cursor);
-          let lastId: string | null = null;
-          for (const raw of list) {
-            if (!isRecord(raw)) {
-              if (scopeCheck === "itemWorkspaceId") throw new ActivityScopeError();
-              throw new Error("Invalid activity record list");
-            }
-            if (scopeCheck === "itemWorkspaceId") {
-              if (typeof raw.workspaceId !== "string" || raw.workspaceId !== access.workspaceId) {
-                throw new ActivityScopeError();
-              }
-            }
-            const rawId = raw[idField];
-            if (!isProgramRecordId(rawId) || !isValidActivityRecordId(recordType, rawId)) {
-              throw new Error("Invalid activity record list");
-            }
-            const numericId = BigInt(rawId);
-            if (pageBound !== null && numericId >= pageBound) {
-              throw new Error("Invalid activity record list");
-            }
-            pageBound = numericId;
-            lastId = rawId;
-            if (!byId.has(rawId)) {
-              byId.set(rawId, makeFilterChoice(rawId, recordItemLabel(raw, rawId), spec.itemDescription?.(raw)));
-            }
-          }
-          const { nextBefore } = body;
-          if (nextBefore === null) {
-            cursor = null;
-          } else {
-            if (
-              !isProgramRecordId(nextBefore)
-              || !isValidActivityRecordId(recordType, nextBefore)
-              || lastId === null
-              || nextBefore !== lastId
-              || seenCursors.has(nextBefore)
-            ) {
-              throw new Error("Invalid activity record list");
-            }
-            seenCursors.add(nextBefore);
-            cursor = nextBefore;
-          }
-        } while (cursor !== null);
-        return [...byId.values()];
+      if (recordType === "scope_entry") {
+        return fetchAllScopeChoices(access, spec, signal);
       }
 
-      const { list } = await fetchRecordListPage(spec.path, access, spec, signal);
+      const scopeCheck = spec.scopeCheck ?? "access";
+      const idField = spec.idField ?? "id";
+      const payload = await fetchRecordListPayload(spec.path, access, scopeCheck, withRequestTimeout(signal));
+      const list = payload[spec.key];
+      if (!Array.isArray(list)) {
+        throw invalidActivityRecordList();
+      }
       const out: FilterChoice[] = [];
       for (const raw of list) {
         if (!isRecord(raw)) {
@@ -463,7 +455,7 @@ export function useActivityRecordChoices(
         }
         const id = typeof record[idField] === "string" ? record[idField] : null;
         if (!id) continue;
-        out.push(makeFilterChoice(id, recordItemLabel(record, id), spec.itemDescription?.(record)));
+        out.push(makeFilterChoice(id, recordItemLabel(record, id)));
       }
       return out;
     },
