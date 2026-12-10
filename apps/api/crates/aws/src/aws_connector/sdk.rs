@@ -67,6 +67,7 @@ mod resources;
 mod sigv4;
 mod storage;
 mod threat_detection;
+mod xml;
 
 #[cfg(test)]
 pub(crate) use threat_detection::{parse_guardduty_finding, parse_security_hub_threat_finding};

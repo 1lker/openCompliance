@@ -16,7 +16,7 @@ use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
 use sha2::Sha256;
 use url::Url;
 
-use super::{DENIED, Session};
+use super::{DENIED, Session, xml};
 use crate::{
     aws_connector::{
         REPORT_BACKOFF_BASE, REPORT_BACKOFF_MAX,
@@ -438,7 +438,10 @@ pub(super) fn extract_error_code(headers: &HeaderMap, body: &str) -> Option<Stri
             }
         }
     }
-    xml_first_text(body, "Code").and_then(|code| clean_error_code(&code))
+    xml::first_text(body, "Code")
+        .ok()
+        .flatten()
+        .and_then(|code| clean_error_code(&code))
 }
 
 /// Classifies an AWS HTTP error strictly:
@@ -855,107 +858,60 @@ pub(super) async fn post_form_with_retry(
     .await
 }
 
-/// Decodes the five standard XML character entities.
-fn xml_unescape(text: &str) -> String {
-    text.replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
-}
-
-/// Finds all inner slices bounded by `<tag ...>...</tag>` (ignoring optional namespace
-/// prefixes such as `<s3:Bucket>`). Returns `Err(())` if an opening tag is never closed.
-pub(super) fn xml_blocks<'a>(xml: &'a str, tag: &str) -> Result<Vec<&'a str>, ()> {
-    let mut blocks = Vec::new();
-    let mut cursor = 0;
-    let bytes = xml.as_bytes();
-    while cursor < bytes.len() {
-        let Some(rel_lt) = xml[cursor..].find('<') else {
-            break;
-        };
-        let open_start = cursor + rel_lt;
-        let Some(rel_gt) = xml[open_start..].find('>') else {
-            return Err(());
-        };
-        let open_end = open_start + rel_gt;
-        let tag_content = xml[open_start + 1..open_end].trim();
-        if tag_content.starts_with('/')
-            || tag_content.starts_with('?')
-            || tag_content.starts_with('!')
-        {
-            cursor = open_end + 1;
-            continue;
-        }
-        let self_closing = tag_content.ends_with('/');
-        let raw_name = tag_content
-            .trim_end_matches('/')
-            .split_whitespace()
-            .next()
-            .unwrap_or("");
-        let local_name = raw_name.rsplit(':').next().unwrap_or(raw_name);
-        if local_name != tag {
-            cursor = open_end + 1;
-            continue;
-        }
-        if self_closing {
-            blocks.push("");
-            cursor = open_end + 1;
-            continue;
-        }
-        // Find matching closing tag `</raw_name>` (handles optional namespace prefix).
-        let close_needle = format!("</{raw_name}>");
-        let Some(rel_close) = xml[open_end + 1..].find(&close_needle) else {
-            return Err(());
-        };
-        let body_start = open_end + 1;
-        let body_end = body_start + rel_close;
-        blocks.push(&xml[body_start..body_end]);
-        cursor = body_end + close_needle.len();
-    }
-    Ok(blocks)
-}
-
-pub(super) fn xml_first_text(xml: &str, tag: &str) -> Option<String> {
-    xml_blocks(xml, tag)
-        .ok()?
-        .into_iter()
-        .next()
-        .map(|s| xml_unescape(s.trim()))
-}
-
 /// Parses an S3 `ListAllMyBucketsResult` XML page (`s3:ListAllMyBuckets`).
-pub(super) fn parse_s3_buckets_xml(xml: &str) -> Result<Page<S3Bucket>, CallError> {
-    if !xml.contains("ListAllMyBucketsResult") {
-        return Err(CallError::Unavailable);
+pub(super) fn parse_s3_buckets_xml(xml_body: &str) -> Result<Page<S3Bucket>, CallError> {
+    let Some(root) =
+        xml::single_direct_child(xml_body, "ListAllMyBucketsResult").map_err(|()| CallError::Unavailable)?
+    else {
+        return Ok(Page {
+            items: Vec::new(),
+            next: None,
+        });
+    };
+    let mut items = Vec::new();
+    for buckets_xml in xml::direct_children(root, "Buckets")
+        .map_err(|()| CallError::Unavailable)?
+        .into_iter()
+        .flatten()
+    {
+        for bucket_opt in
+            xml::direct_children(buckets_xml, "Bucket").map_err(|()| CallError::Unavailable)?
+        {
+            let Some(block) = bucket_opt else {
+                return Err(CallError::Unavailable);
+            };
+            let name = xml::direct_text(block, "Name")
+                .map_err(|()| CallError::Unavailable)?
+                .ok_or(CallError::Unavailable)?;
+            let region =
+                xml::direct_text(block, "BucketRegion").map_err(|()| CallError::Unavailable)?;
+            items.push(S3Bucket { name, region });
+        }
     }
-    let bucket_blocks = xml_blocks(xml, "Bucket").map_err(|()| CallError::Unavailable)?;
-    let mut items = Vec::with_capacity(bucket_blocks.len());
-    for block in bucket_blocks {
-        let name = xml_first_text(block, "Name")
-            .filter(|name| !name.is_empty())
-            .ok_or(CallError::Unavailable)?;
-        let region = xml_first_text(block, "BucketRegion").filter(|r| !r.is_empty());
-        items.push(S3Bucket { name, region });
-    }
-    let next = xml_first_text(xml, "ContinuationToken").filter(|t| !t.is_empty());
+    let next =
+        xml::direct_raw_token(root, "ContinuationToken").map_err(|()| CallError::Unavailable)?;
     Ok(Page { items, next })
 }
 
 /// Parses an S3 `ObjectLockConfiguration` XML response (`s3:GetBucketObjectLockConfiguration`).
-pub(super) fn parse_s3_object_lock_xml(xml: &str) -> Result<S3ObjectLock, CallError> {
-    if !xml.contains("ObjectLockConfiguration") {
-        return Err(CallError::Unavailable);
-    }
-    // Validate that well-formed tags close properly.
-    let _ = xml_blocks(xml, "ObjectLockConfiguration").map_err(|()| CallError::Unavailable)?;
-    let enabled = xml_first_text(xml, "ObjectLockEnabled").filter(|v| !v.is_empty());
-    let mode = xml_first_text(xml, "Mode").filter(|v| !v.is_empty());
-    let days = match xml_first_text(xml, "Days").filter(|v| !v.is_empty()) {
+pub(super) fn parse_s3_object_lock_xml(xml_body: &str) -> Result<S3ObjectLock, CallError> {
+    let Some(root) = xml::single_direct_child(xml_body, "ObjectLockConfiguration")
+        .map_err(|()| CallError::Unavailable)?
+    else {
+        return Ok(S3ObjectLock {
+            enabled: None,
+            mode: None,
+            days: None,
+            years: None,
+        });
+    };
+    let enabled = xml::direct_text(root, "ObjectLockEnabled").map_err(|()| CallError::Unavailable)?;
+    let mode = xml::first_text(root, "Mode").map_err(|()| CallError::Unavailable)?;
+    let days = match xml::first_text(root, "Days").map_err(|()| CallError::Unavailable)? {
         None => None,
         Some(raw) => Some(raw.parse::<i32>().map_err(|_| CallError::Unavailable)?),
     };
-    let years = match xml_first_text(xml, "Years").filter(|v| !v.is_empty()) {
+    let years = match xml::first_text(root, "Years").map_err(|()| CallError::Unavailable)? {
         None => None,
         Some(raw) => Some(raw.parse::<i32>().map_err(|_| CallError::Unavailable)?),
     };
