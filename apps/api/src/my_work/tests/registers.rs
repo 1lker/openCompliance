@@ -1463,7 +1463,12 @@ async fn daily_digest_includes_all_five_registers_and_incident_follow_ups_withou
     )
     .await;
 
-    let member = Member::new(&ws, "priya-shah", Role::Operator, &UNCHANGED_INTERNAL_MEMBER);
+    let member = Member::new(
+        &ws,
+        "priya-shah",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    );
     let mut conn = pool.acquire().await.unwrap();
     let work = due_work(&mut conn, &member, Some(7), None).await.unwrap();
     let message = Message::digest(work).expect("Priya has due and overdue items across registers");
