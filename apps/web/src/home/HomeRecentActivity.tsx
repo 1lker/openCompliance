@@ -406,6 +406,7 @@ export default function HomeRecentActivity({
           isCompact
           headingLevel={3}
           title="No recent activity yet"
+          description="Workspace changes appear here."
         />
       ) : (
         <DividerRows as="ul" kind="log" aria-labelledby={HEADING_ID}>

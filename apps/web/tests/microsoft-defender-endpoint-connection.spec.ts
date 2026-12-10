@@ -786,6 +786,7 @@ test("surfaces all 6 token failure modes, missing permission, missing parameters
     await expect(alert, failure).toBeVisible();
     const text = (await alert.innerText()).trim();
     expect(text, failure).not.toContain(failure);
+    expect(text, failure).not.toMatch(/\bHTTP\s+[45]\d\d\b/i);
     failureTexts.push(text);
   }
   expect(new Set(failureTexts).size).toBe(6);
@@ -1017,6 +1018,10 @@ test("surfaces all 6 token failure modes, missing permission, missing parameters
     await expect(banner, item.label).toBeVisible();
     const text = (await banner.innerText()).trim();
     expect(text, item.label).toMatch(item.expectToken);
+    expect(text, item.label).not.toMatch(/\bHTTP\s+[45]\d\d\b/i);
+    if (item.label === "retention_404") {
+      expect(await page.getByRole("region", { name: "Managed computers" }).innerText()).not.toMatch(/\bHTTP\s+[45]\d\d\b/i);
+    }
     if (item.label === "incomplete_roster") {
       await expect(facts).toContainText(/Jamf Pro.*incomplete/i);
     }

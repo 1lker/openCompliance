@@ -360,7 +360,7 @@ export function IncidentSettingsDrawer({
               <Fragment key={tier.severity}>
                 {index > 0 && <Divider />}
                 <ContentStack>
-                  <Heading level={4} accessibilityLevel={3}>{tierHeading}</Heading>
+                  <Heading level={3}>{tierHeading}</Heading>
                   <TextInput
                     label={`${tier.code.toUpperCase()} label`}
                     value={tier.label}

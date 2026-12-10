@@ -139,9 +139,9 @@ Operators can link a specific control revision as a treatment control for the cu
 
 Operators can record a Statement of Applicability by explicitly selecting one current or historical revision per control. Each statement captures the original control title, scope, applicability, and rationale. Operators may add a separate rationale and report the implementation status for each entry. The statement preserves the selected definitions and authored fields as controls change. Implementation status records the operator's report alongside the control definition.
 
-Statements hold 1–250 controls, and list and detail pages return up to 30 records. Reuse the same request ID as the original operator to retry an unchanged statement. The order of selections does not affect retries.
+Statements hold one or more controls within the 3 MiB request body limit, and list and detail pages return up to 30 records. Reuse the same request ID as the original operator to retry an unchanged statement. The order of selections does not affect retries.
 
-Operators can download the entire statement as a versioned JSON attachment. The export includes every selected control in detail-view order and returns identical bytes for the same saved statement. State and provenance remain those recorded in the statement. The download is limited to 250 entries and 8 MiB.
+Operators can download the entire statement as a versioned JSON attachment. The export includes every selected control in detail-view order and returns identical bytes for the same saved statement. State and provenance remain those recorded in the statement. The download is limited to 8 MiB.
 
 When creating an audit engagement, an operator can attach one saved Statement of Applicability as a selection. The assigned reviewer can read its exact pinned entries while the reviewer grant and session are active. The statement retains its own recorded date independently of the engagement observation period. The handoff includes the full statement when selected and retains the existing 8 MiB download limit. Statement reads record the engagement ID, statement ID, actor, and time so operators can tell which configuration record was accessed. Each successful export records the acting operator, time, and statement ID in workspace activity.
 

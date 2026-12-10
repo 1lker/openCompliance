@@ -60,8 +60,6 @@ export const SCOPE_NAME_MAX = 120;
 export const SCOPE_DESCRIPTION_MAX = 1000;
 /** Longest long-form DPIA or policy body, in characters (`RecordDpia.*.maxLength: 16000`, `apps/api/crates/controls/src/control_register/policies.rs:32` `CONTENT_MAX`). */
 export const LONG_CONTENT_MAX = 16_000;
-/** Maximum entries in an applicability statement (`CreateApplicabilityStatement.entries` `maxItems: 250`). */
-export const STATEMENT_ENTRIES_MAX = 250;
 /** Maximum selections in an audit engagement or period preview batch (`PeriodPreviewRequest.records` / `AttachGitHubWindowSample.samples` `maxItems: 50`). */
 export const SELECTION_LIST_MAX = 50;
 /** Maximum linked items per record (scope entries, framework citations, vulnerability references; `openapi.json` `maxItems: 30`). */

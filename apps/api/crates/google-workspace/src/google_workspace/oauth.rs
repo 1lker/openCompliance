@@ -351,15 +351,20 @@ impl DirectoryGrant {
         directory.collect(scope, self.0.secret()).await
     }
 
-    /// The administrator collection, full user/policy reading, and Essential Eight Chrome/device
-    /// reading under the same access token.
+    /// The administrator collection, full user/policy reading, Essential Eight Chrome/device
+    /// reading, and system-defined security alert policies under the same access token.
     pub async fn collect_all(
         self,
         directory: &Directory,
         customer_id: &str,
         expected: &[String],
         granted: &[String],
-    ) -> (admins::Collection, Reading, EssentialEightReading) {
+    ) -> (
+        admins::Collection,
+        Reading,
+        EssentialEightReading,
+        super::system_alerts::SystemAlertsReading,
+    ) {
         self.collect_all_with_policy_schemas(directory, customer_id, expected, granted, &[])
             .await
     }
@@ -373,7 +378,12 @@ impl DirectoryGrant {
         expected: &[String],
         granted: &[String],
         extra_policy_schemas: &[String],
-    ) -> (admins::Collection, Reading, EssentialEightReading) {
+    ) -> (
+        admins::Collection,
+        Reading,
+        EssentialEightReading,
+        super::system_alerts::SystemAlertsReading,
+    ) {
         let collection = directory
             .collect_admins(customer_id, expected, granted, self.0.secret())
             .await;
@@ -386,7 +396,10 @@ impl DirectoryGrant {
                 extra_policy_schemas,
             )
             .await;
-        (collection, reading, essential_eight)
+        let system_alerts = directory
+            .read_system_alert_policies(customer_id, granted, self.0.secret())
+            .await;
+        (collection, reading, essential_eight, system_alerts)
     }
 }
 

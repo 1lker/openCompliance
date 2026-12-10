@@ -788,6 +788,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::program_scope::revisions::append,
         control_register::program_scope::periods::retire,
         control_register::program_scope::periods::reenter,
+        control_register::program_scope::periods::correct_first_day,
         control_register::program_scope::periods::coverage,
         control_register::program_scope::periods::open_work,
         control_register::program_risks::list,
@@ -1253,6 +1254,8 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         data_subject_requests::resume_clock,
         data_subject_requests::extend_deadline,
         data_subject_requests::update_workflow,
+        data_subject_requests::accept,
+        data_subject_requests::reassign_system_task_owner,
         data_subject_requests::record_response,
         data_subject_requests::anonymise,
         data_subject_requests::run_retention,
@@ -3670,6 +3673,16 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             )),
         )
         .route(
+            "/program/scope/{id}/first-day",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_scope::periods::correct_first_day,
+            )
+            .layer(DefaultBodyLimit::max(
+                control_register::program_scope::BODY_LIMIT,
+            )),
+        )
+        .route(
             "/program/scope/{id}/coverage",
             route_guard::get(
                 Members(MANAGE_PROGRAM),
@@ -5520,6 +5533,21 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(
                     data_subject_requests::WORKFLOW_BODY_LIMIT,
                 )),
+        )
+        .route(
+            "/data-subject-requests/{id}/accept",
+            route_guard::post(Members(PRIVACY), data_subject_requests::accept)
+                .layer(DefaultBodyLimit::max(
+                    data_subject_requests::ACCEPT_BODY_LIMIT,
+                )),
+        )
+        .route(
+            "/data-subject-requests/{id}/systems/{scopeEntryId}/owner",
+            route_guard::post(
+                Members(PRIVACY),
+                data_subject_requests::reassign_system_task_owner,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/data-subject-requests/{id}/response",

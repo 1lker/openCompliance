@@ -100,7 +100,14 @@ pub async fn run(state: AppState, config: Arc<Config>) {
     }
 }
 
-fn unread(error: SourceError) -> (Collection, Reading, EssentialEightReading) {
+fn unread(
+    error: SourceError,
+) -> (
+    Collection,
+    Reading,
+    EssentialEightReading,
+    open_compliance_google_workspace::system_alerts::SystemAlertsReading,
+) {
     (
         Collection {
             administrators: Err(error),
@@ -108,6 +115,7 @@ fn unread(error: SourceError) -> (Collection, Reading, EssentialEightReading) {
         },
         Reading::unread(error),
         EssentialEightReading::unread(error),
+        open_compliance_google_workspace::system_alerts::SystemAlertsReading::unread(error),
     )
 }
 
@@ -168,7 +176,7 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
 
     let started_at = Utc::now();
     let mut refused = None;
-    let ((collection, reading, essential_eight), granted) = match &stored {
+    let ((collection, reading, essential_eight, system_alerts), granted) = match &stored {
         None => (unread(SourceError::Authentication), Vec::new()),
         Some(stored) => {
             match stored.token(seal, workspace) {
@@ -216,6 +224,7 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
             }
         }
     };
+    let alert_center = config.collect_alert_center().await;
     let health = if stored.is_none() || refused.is_some() {
         HealthChange {
             state: HealthState::Revoked,
@@ -257,6 +266,8 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
         config.customer(),
         &reading,
         &essential_eight,
+        &system_alerts,
+        &alert_center,
         &granted,
         started_at,
     )
