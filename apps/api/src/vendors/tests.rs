@@ -2594,7 +2594,7 @@ async fn list_filters_by_status_tier_and_owner_and_scopes_owners_by_role() {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn tiering_questions_serve_plain_help_alongside_framework_sources() {
     let fx = fixture(None).await;
-    let vendor = fx.create("Help Host", "Cloud hosting", "none", "none").await;
+    let vendor = fx.create("tier-help", "Help Host", "none", "none").await;
 
     for path in [VENDORS.to_owned(), format!("{VENDORS}/{}", vendor["id"].as_str().unwrap())] {
         let (status, body) = call(&fx.app, &path, Some(&fx.operator), None).await;

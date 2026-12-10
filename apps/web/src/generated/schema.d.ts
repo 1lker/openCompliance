@@ -29394,6 +29394,8 @@ export interface components {
             tier: components["schemas"]["Tier"];
         };
         TierQuestion: {
+            /** @description Plain-language help explaining what a Yes answer means for this vendor. */
+            help?: string;
             id: string;
             options: components["schemas"]["TierOption"][];
             /** @description Framework references the question rests on. */

@@ -133966,6 +133966,10 @@
           "options"
         ],
         "properties": {
+          "help": {
+            "type": "string",
+            "description": "Plain-language help explaining what a Yes answer means for this vendor."
+          },
           "id": {
             "type": "string"
           },
