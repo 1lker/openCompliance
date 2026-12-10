@@ -4206,7 +4206,12 @@ async fn checklist_steps_four_to_six_derive_from_approval_implementation_and_clo
         })),
     )
     .await;
-    assert_eq!(std_created.status, StatusCode::CREATED, "{}", std_created.text);
+    assert_eq!(
+        std_created.status,
+        StatusCode::CREATED,
+        "{}",
+        std_created.text
+    );
     assert_eq!(
         std_created.body["change"]["checklist"],
         json!([false, true, false, true, false, false])
