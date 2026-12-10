@@ -757,9 +757,14 @@ async fn legacy_v2_intune_run_reads_cleanly_with_null_tamper_and_scoped_decided_
 
     let mut conn = pool.acquire().await.unwrap();
     assert!(
-        !rule_scope_decided(&mut conn, &workspace, TENANT_ID, DEFENDER_TAMPER_PROTECTION.id)
-            .await
-            .unwrap()
+        !rule_scope_decided(
+            &mut conn,
+            &workspace,
+            TENANT_ID,
+            DEFENDER_TAMPER_PROTECTION.id
+        )
+        .await
+        .unwrap()
     );
     for rule_id in [
         DISK_ENCRYPTION.id,

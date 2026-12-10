@@ -1,6 +1,6 @@
 //! Data types, DTO schemas, and input normalization for Data Subject Requests (IAN-97).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -20,6 +20,7 @@ use crate::{
     evidence_store::MAX_OBJECT_BYTES,
     limits::{BODY_LIMIT as CORE_BODY_LIMIT, EXTERNAL_CODE_MAX, TEXT_MAX, TITLE_MAX},
     people::{NamesPeople, PersonRef},
+    remediation_tasks::store::FindingRemediation,
     valid_id,
     validation::{positive_id, single_line_text, text},
 };
@@ -42,6 +43,8 @@ pub const CREATE_UPDATE_BODY_LIMIT: usize = BODY_LIMIT
 pub const WORKFLOW_BODY_LIMIT: usize = BODY_LIMIT + MAX_AFFECTED_SYSTEMS * (NOTE_MAX * 4 + 256);
 /// Derived body limit for `/response` payloads (four `TEXT_MAX` UTF-8 fields plus metadata).
 pub const RESPONSE_BODY_LIMIT: usize = BODY_LIMIT + 4 * TEXT_MAX * 4;
+/// Derived body limit for `/accept` payloads (up to `MAX_AFFECTED_SYSTEMS` per-system assignees).
+pub const ACCEPT_BODY_LIMIT: usize = BODY_LIMIT + MAX_AFFECTED_SYSTEMS * 128;
 
 /// Distinguishes an omitted JSON field (`None`) from an explicit `null` (`Some(None)`) or value
 /// (`Some(Some(T))`) so optional fields can be cleared explicitly without `COALESCE` traps.
@@ -103,6 +106,15 @@ impl DsrRightType {
 
     /// GDPR Art. 19 recipient notification applies to rectification, erasure, and restriction.
     pub const fn requires_art19_check(self) -> bool {
+        matches!(
+            self,
+            Self::Rectification | Self::Erasure | Self::Restriction
+        )
+    }
+
+    /// Accepting a rectification, erasure, or restriction request opens one remediation task per
+    /// affected system (IAN-483).
+    pub const fn requires_system_tasks(self) -> bool {
         matches!(
             self,
             Self::Rectification | Self::Erasure | Self::Restriction
@@ -478,6 +490,20 @@ pub struct DsrAffectedSystem {
     pub completed_on: Option<NaiveDate>,
     #[schema(required = true)]
     pub note: Option<String>,
+    /// Remediation task opened when the request was accepted; omitted before acceptance or on
+    /// request types that do not open system tasks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub remediation_task: Option<FindingRemediation>,
+}
+
+impl NamesPeople for DsrAffectedSystem {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        match &mut self.remediation_task {
+            Some(task) => task.people(),
+            None => Vec::new(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -491,6 +517,8 @@ pub enum DsrEventKind {
     ClockResumed,
     DeadlineExtended,
     WorkflowUpdated,
+    Accepted,
+    SystemTaskClosed,
     Closed,
     Anonymised,
     EngagementSelected,
@@ -508,6 +536,8 @@ impl DsrEventKind {
             Self::ClockResumed => "clock_resumed",
             Self::DeadlineExtended => "deadline_extended",
             Self::WorkflowUpdated => "workflow_updated",
+            Self::Accepted => "accepted",
+            Self::SystemTaskClosed => "system_task_closed",
             Self::Closed => "closed",
             Self::Anonymised => "anonymised",
             Self::EngagementSelected => "engagement_selected",
@@ -525,6 +555,8 @@ impl DsrEventKind {
             "clock_resumed" => Some(Self::ClockResumed),
             "deadline_extended" => Some(Self::DeadlineExtended),
             "workflow_updated" => Some(Self::WorkflowUpdated),
+            "accepted" => Some(Self::Accepted),
+            "system_task_closed" => Some(Self::SystemTaskClosed),
             "closed" => Some(Self::Closed),
             "anonymised" => Some(Self::Anonymised),
             "engagement_selected" => Some(Self::EngagementSelected),
@@ -634,6 +666,12 @@ pub struct DataSubjectRequestDetail {
     pub effective_due_on_at_close: Option<NaiveDate>,
     #[schema(required = true)]
     pub closed_by: Option<PersonRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub accepted_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub accepted_by: Option<PersonRef>,
     #[schema(required = true)]
     pub anonymised_by: Option<PersonRef>,
     pub created_by: PersonRef,
@@ -661,7 +699,11 @@ impl NamesPeople for DataSubjectRequestDetail {
         people.push(&mut self.created_by);
         people.push(&mut self.updated_by);
         people.extend(self.closed_by.as_mut());
+        people.extend(self.accepted_by.as_mut());
         people.extend(self.anonymised_by.as_mut());
+        for system in &mut self.affected_systems {
+            people.extend(system.people());
+        }
         for pause in &mut self.pauses {
             people.extend(pause.people());
         }
@@ -1024,6 +1066,36 @@ pub struct SelectDsrEngagement {
     pub engagement_id: String,
 }
 
+/// Optional per-system assignee override supplied when accepting an erasure, rectification, or
+/// restriction data subject request.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DsrSystemAssignment {
+    pub scope_entry_id: String,
+    pub owner_member_id: String,
+}
+
+/// Request body for `POST /api/data-subject-requests/{id}/accept`.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AcceptDataSubjectRequest {
+    pub workspace_id: String,
+    pub member_id: String,
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub request_id: String,
+    #[serde(default)]
+    pub system_assignments: Vec<DsrSystemAssignment>,
+}
+
+/// Request body for `POST /api/data-subject-requests/{id}/systems/{scopeEntryId}/owner`.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReassignDsrSystemTaskOwner {
+    pub workspace_id: String,
+    pub member_id: String,
+    pub owner_member_id: String,
+}
+
 /// One evidence record targeted by a DSR erasure execution.
 #[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1291,6 +1363,34 @@ pub fn deadline_error(error: DeadlineError) -> AppError {
         }
         DeadlineError::ExtensionAlreadyApplied => conflict(ErrorCode::ExtensionAlreadyApplied),
     }
+}
+
+pub fn normalize_system_assignments(
+    items: &[DsrSystemAssignment],
+) -> Result<BTreeMap<i64, String>, AppError> {
+    if items.len() > MAX_AFFECTED_SYSTEMS {
+        return Err(invalid());
+    }
+    let mut map = BTreeMap::new();
+    for item in items {
+        let scope_id = positive_id(&item.scope_entry_id)?;
+        validate_member_id(&item.owner_member_id)?;
+        if map.insert(scope_id, item.owner_member_id.clone()).is_some() {
+            return Err(invalid());
+        }
+    }
+    Ok(map)
+}
+
+pub fn accept_request_digest(
+    dsr_id: i64,
+    assignments: &BTreeMap<i64, String>,
+) -> Result<[u8; 32], AppError> {
+    let bytes = serde_json::to_vec(&(dsr_id, assignments)).map_err(|_| invalid())?;
+    let mut hasher = Sha256::new();
+    hasher.update(b"accept_dsr\0");
+    hasher.update(bytes);
+    Ok(hasher.finalize().into())
 }
 
 pub fn require_summary(value: &str) -> Result<String, AppError> {

@@ -1806,11 +1806,9 @@ async fn collect_audit_log_activity(
     required_workloads: Option<&BTreeSet<String>>,
     lease: Option<(&str, Lease<'_>)>,
 ) -> Result<Read<AuditLogActivityCollection>, PopulateStop> {
-    let queries_listing = list_all_with_lease(
-        fetch,
-        audit_log_queries_url(),
-        || renew_m365_lease(fetch, lease),
-    )
+    let queries_listing = list_all_with_lease(fetch, audit_log_queries_url(), || {
+        renew_m365_lease(fetch, lease)
+    })
     .await?;
     if let Some(error) = queries_listing.gap {
         return Ok(Read::now(Err(error)));
@@ -1851,7 +1849,8 @@ async fn collect_audit_log_activity(
         }
         renew_m365_lease(fetch, lease).await?;
         let url = audit_log_query_records_url(&query.id);
-        let rec_listing = list_all_with_lease(fetch, url, || renew_m365_lease(fetch, lease)).await?;
+        let rec_listing =
+            list_all_with_lease(fetch, url, || renew_m365_lease(fetch, lease)).await?;
         if let Some(error) = rec_listing.gap {
             return Ok(Read::now(Err(error)));
         }
@@ -1899,7 +1898,8 @@ async fn collect_audit_log_activity(
         }
         renew_m365_lease(fetch, lease).await?;
         let url = audit_log_query_records_url(&query.id);
-        let rec_listing = list_all_with_lease(fetch, url, || renew_m365_lease(fetch, lease)).await?;
+        let rec_listing =
+            list_all_with_lease(fetch, url, || renew_m365_lease(fetch, lease)).await?;
         if let Some(error) = rec_listing.gap {
             return Ok(Read::now(Err(error)));
         }

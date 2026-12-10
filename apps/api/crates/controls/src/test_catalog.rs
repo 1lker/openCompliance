@@ -85,6 +85,8 @@ pub const SHIPPED: &[CatalogRule] = &[
     google_directory::SUPER_ADMIN_COUNT_CATALOG,
     google_directory::ENFORCEMENT_POLICY_CATALOG,
     google_directory::LEAVERS_SUSPENDED_CATALOG,
+    google_directory::alert_center::ALERT_CENTER_ALERTS_TRIAGED_CATALOG,
+    google_directory::SYSTEM_ALERT_NOTIFICATIONS_CATALOG,
     google_directory::essential_eight::CATALOG[0],
     google_directory::essential_eight::CATALOG[1],
     google_directory::essential_eight::CATALOG[2],
@@ -388,6 +390,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     entra::M365_CATALOG[3],
     entra::CATALOG_RISK_DETECTIONS_TRIAGED,
     okta_connector::rules::CATALOG,
+    okta_connector::log_streams::CATALOG,
     rippling::rules::CATALOG,
     rippling::leavers::END_DATE_CATALOG,
     jumpcloud_connector::rules::CATALOG[0],
@@ -613,6 +616,8 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         google_directory::ENFORCEMENT_POLICY,
         google_directory::ENFORCEMENT_POLICY_V1,
         google_directory::LEAVERS_SUSPENDED,
+        google_directory::alert_center::ALERT_CENTER_ALERTS_TRIAGED,
+        google_directory::SYSTEM_ALERT_NOTIFICATIONS,
     ]
     .into_iter()
     .chain(google_directory::essential_eight::RULES)
@@ -627,7 +632,10 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(aws::ESSENTIAL_EIGHT_V1)
     .chain(crate::entra::rules::RULES)
     .chain(entra::HISTORICAL_RULES)
-    .chain([crate::okta_connector::rules::RULE])
+    .chain([
+        crate::okta_connector::rules::RULE,
+        crate::okta_connector::log_streams::RULE,
+    ])
     .chain([
         crate::rippling::rules::RULE,
         crate::rippling::rules::RULE_V1,
@@ -683,6 +691,8 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .into_iter()
         .chain([
             google_directory::LEAVERS_PARAMETERS,
+            google_directory::alert_center::PARAMETERS,
+            google_directory::SYSTEM_ALERT_NOTIFICATIONS_PARAMETERS,
             crate::rippling::rules::PARAMETERS,
             crate::crowdstrike_falcon::PARAMETERS,
             crate::microsoft_defender_endpoint::PARAMETERS,
@@ -691,6 +701,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
             crate::onepassword::PARAMETERS,
             crate::jira::PARAMETERS,
             crate::linear::PARAMETERS,
+            crate::okta_connector::log_streams::PARAMETERS,
             slack::LEAVERS_PARAMETERS,
         ])
         .chain(google_directory::essential_eight::PARAMETERS)
@@ -731,11 +742,13 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(entra::M365_PARAMETER_INPUTS)
         .chain(entra::IDENTITY_PROTECTION_PARAMETER_INPUTS)
         .chain(google_directory::essential_eight::PARAMETER_INPUTS)
+        .chain(google_directory::alert_center::PARAMETER_INPUTS)
         .chain(datadog::PARAMETER_INPUTS)
         .chain(knowbe4::PARAMETER_INPUTS)
         .chain(pagerduty_connector::PARAMETER_INPUTS)
         .chain(crate::jira::PARAMETER_INPUTS)
         .chain(crate::linear::PARAMETER_INPUTS)
+        .chain(okta_connector::log_streams::PARAMETER_INPUTS)
         .copied()
 }
 
@@ -755,6 +768,8 @@ pub fn replay_judges() -> Vec<Judge> {
         .into_iter()
         .chain([
             google_directory::LEAVERS_JUDGE,
+            google_directory::alert_center::JUDGE,
+            google_directory::SYSTEM_ALERT_NOTIFICATIONS_JUDGE,
             crate::rippling::rules::JUDGE,
             crate::crowdstrike_falcon::JUDGE,
             crate::microsoft_defender_endpoint::JUDGE,
@@ -763,6 +778,7 @@ pub fn replay_judges() -> Vec<Judge> {
             crate::onepassword::JUDGE,
             crate::jira::JUDGE,
             crate::linear::JUDGE,
+            crate::okta_connector::log_streams::JUDGE,
             slack::LEAVERS_JUDGE,
         ])
         .chain(google_directory::essential_eight::JUDGES)
