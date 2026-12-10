@@ -85,6 +85,7 @@ pub(crate) const QUERY_ISSUES: &str = r#"query TicketingIssues($teamIds: [ID!], 
       title
       url
       createdAt
+      updatedAt
       completedAt
       team { id key name }
       state { id name type }
@@ -288,6 +289,7 @@ pub struct ListedIssue {
     pub title: String,
     pub current_state: String,
     pub created_at: Option<DateTime<Utc>>,
+    pub updated_at: Option<DateTime<Utc>>,
     pub completed_at: Option<DateTime<Utc>>,
     pub requester: Option<Actor>,
 }
@@ -458,6 +460,8 @@ struct RawIssue {
     title: Option<String>,
     #[serde(default)]
     created_at: Option<String>,
+    #[serde(default)]
+    updated_at: Option<String>,
     #[serde(default)]
     completed_at: Option<String>,
     #[serde(default)]
@@ -1341,6 +1345,7 @@ impl LinearClient {
                     .map(|name| name.trim().to_owned())
                     .unwrap_or_default();
                 let created_at = raw.created_at.as_deref().and_then(parse_linear_timestamp);
+                let updated_at = raw.updated_at.as_deref().and_then(parse_linear_timestamp);
                 let completed_at = raw.completed_at.as_deref().and_then(parse_linear_timestamp);
                 let requester = raw.creator.and_then(RawUser::into_actor);
 
@@ -1413,6 +1418,7 @@ impl LinearClient {
                         title,
                         current_state,
                         created_at,
+                        updated_at,
                         completed_at,
                         requester,
                     },

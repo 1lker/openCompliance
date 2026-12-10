@@ -148,10 +148,11 @@ impl Parameters {
     /// Effective upstream issue collection lookback in days, widened by
     /// `retrospective_approval_days` when both emergency settings are configured.
     pub fn effective_collection_days(&self) -> Option<u32> {
+        let normalized = self.normalized();
         effective_collection_days(
-            self.lookback_days,
-            self.emergency_label.as_deref(),
-            self.retrospective_approval_days,
+            normalized.lookback_days,
+            normalized.emergency_label.as_deref(),
+            normalized.retrospective_approval_days,
         )
     }
 

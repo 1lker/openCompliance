@@ -395,6 +395,7 @@ pub fn issue_json_with_labels_page(
         "title": title,
         "url": format!("https://linear.app/{ORGANIZATION}/issue/{identifier}"),
         "createdAt": linear_ts(created_at),
+        "updatedAt": linear_ts(completed_at.unwrap_or(created_at)),
         "completedAt": completed_at.map(linear_ts),
         "team": { "id": team_id, "key": team_key, "name": "Engineering" },
         "state": { "id": format!("state-{state_name}"), "name": state_name, "type": "completed" },
@@ -404,6 +405,14 @@ pub fn issue_json_with_labels_page(
             "pageInfo": page_info_json(labels_has_next, labels_end_cursor),
         }
     })
+}
+
+/// Sets `updatedAt` on a fixture issue JSON node.
+pub fn with_updated_at(mut node: Value, updated_at: DateTime<Utc>) -> Value {
+    if let Some(obj) = node.as_object_mut() {
+        obj.insert("updatedAt".to_owned(), Value::String(linear_ts(updated_at)));
+    }
+    node
 }
 
 /// Marks a fixture issue, label, history, or attachment JSON node as archived so [`FakeLinear`]

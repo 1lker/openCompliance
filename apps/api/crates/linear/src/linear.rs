@@ -43,6 +43,7 @@ use crate::{
     connector_inventory::{self, CollectionState, SecretReference},
     installation_identity, secret_file,
     test_settings::{self, Settings},
+    ticketing_approval,
 };
 
 pub use self::{
@@ -418,7 +419,9 @@ struct CollectContext<'a> {
 struct IssueFilter<'a> {
     team_keys: &'a [String],
     ticket_labels: &'a [String],
+    standard_lookback_days: u32,
     collection_days: u32,
+    emergency_label: Option<&'a str>,
     fetch_attachments: bool,
 }
 
@@ -451,14 +454,17 @@ async fn collect_issues_with_auth(
         }
     };
 
-    let window = ChronoDuration::try_days(i64::from(filter.collection_days))
-        .unwrap_or_else(ChronoDuration::zero);
     let skew = ChronoDuration::seconds(i64::from(LEASE_SECONDS));
-    let updated_after = ctx
-        .started_at
-        .checked_sub_signed(window)
-        .and_then(|start| start.checked_sub_signed(skew))
-        .unwrap_or(ctx.started_at);
+    let standard_window_start =
+        ticketing_approval::window_from_days(ctx.started_at, Some(filter.standard_lookback_days));
+    let updated_after =
+        ticketing_approval::window_from_days(ctx.started_at, Some(filter.collection_days))
+            .and_then(|start| start.checked_sub_signed(skew))
+            .unwrap_or(ctx.started_at);
+    let widened_for_emergency = filter.collection_days > filter.standard_lookback_days
+        && filter.emergency_label.is_some();
+    let standard_updated_cutoff =
+        standard_window_start.and_then(|start| start.checked_sub_signed(skew));
 
     let listing = ctx
         .config
@@ -497,6 +503,16 @@ async fn collect_issues_with_auth(
                 .labels
                 .iter()
                 .any(|label| label_set.contains(&label.trim().to_ascii_lowercase()))
+        {
+            continue;
+        }
+        let is_emergency =
+            ticketing_approval::matched_emergency_label(&listed.labels, filter.emergency_label)
+                .is_some();
+        if widened_for_emergency
+            && !is_emergency
+            && standard_updated_cutoff
+                .is_some_and(|cutoff| listed.updated_at.is_some_and(|updated| updated < cutoff))
         {
             continue;
         }
@@ -639,7 +655,12 @@ async fn collect_all_with_auth(
     if let Some(params) = change_params {
         let team_keys = params.team_keys.as_deref().unwrap_or(&[]);
         let ticket_labels = params.ticket_labels.as_deref().unwrap_or(&[]);
+        let standard_lookback_days = params.lookback_days.unwrap_or(1);
         let collection_days = params.effective_collection_days().unwrap_or(1);
+        let emergency_label = params
+            .emergency_label
+            .as_deref()
+            .filter(|label| !label.trim().is_empty());
         collect_issues_with_auth(
             ctx,
             auth,
@@ -647,7 +668,9 @@ async fn collect_all_with_auth(
             IssueFilter {
                 team_keys,
                 ticket_labels,
+                standard_lookback_days,
                 collection_days,
+                emergency_label,
                 fetch_attachments: true,
             },
             IssueCollectSink {
@@ -674,7 +697,9 @@ async fn collect_all_with_auth(
                 IssueFilter {
                     team_keys,
                     ticket_labels,
+                    standard_lookback_days: collection_days,
                     collection_days,
+                    emergency_label: None,
                     fetch_attachments: false,
                 },
                 IssueCollectSink {
@@ -1106,7 +1131,15 @@ pub async fn rule_scope_decided(
 /// scope that covers `settings` AND replaying `receipt` under `settings` reaches a decided outcome
 /// (`passed` or `failed`).
 pub(crate) fn receipt_decides_under(receipt: &Receipt, settings: &Settings) -> bool {
-    let requested = Parameters::from_settings(settings);
+    let requested = Parameters::from_settings(settings).normalized();
+    if !ticketing_approval::rule_version_supports_emergency_settings(
+        &receipt.rule_version,
+        rules::RULE_VERSION_V1,
+        requested.emergency_label.as_deref(),
+        requested.retrospective_approval_days,
+    ) {
+        return false;
+    }
     if !receipt.parameters.covers(&requested) {
         return false;
     }

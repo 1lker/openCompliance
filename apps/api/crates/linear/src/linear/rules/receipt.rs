@@ -15,7 +15,10 @@ use super::{
         Parameters, ReplayError,
     },
 };
-use crate::{test_settings::Settings, ticketing_approval::OverlapCoverageMode};
+use crate::{
+    test_settings::Settings,
+    ticketing_approval::{OverlapCoverageMode, rule_version_supports_emergency_settings},
+};
 
 /// Stored sub-receipt for the separate Linear access-request approval check
 /// (`linear.access-request-approvals@1`). Never holds tokens, descriptions, comments, or emails.
@@ -154,15 +157,6 @@ impl Receipt {
         )
     }
 
-    pub fn new_with_access(
-        inputs: Inputs,
-        settings: &Settings,
-        access_inputs: Inputs,
-        access_settings: &Settings,
-    ) -> Self {
-        Self::build_with_access(inputs, settings, access_inputs, access_settings).0
-    }
-
     pub(crate) fn build_with_access(
         inputs: Inputs,
         settings: &Settings,
@@ -198,10 +192,12 @@ impl Receipt {
         {
             return Err(ReplayError::UnsupportedVersion);
         }
-        if self.rule_version == RULE_VERSION_V1
-            && (self.parameters.emergency_label.is_some()
-                || self.parameters.retrospective_approval_days.is_some())
-        {
+        if !rule_version_supports_emergency_settings(
+            &self.rule_version,
+            RULE_VERSION_V1,
+            self.parameters.emergency_label.as_deref(),
+            self.parameters.retrospective_approval_days,
+        ) {
             return Err(ReplayError::UnsupportedVersion);
         }
         if self.observed_at != self.inputs.observed_at
@@ -232,6 +228,14 @@ impl Receipt {
             return Err(ReplayError::UnsupportedVersion);
         }
         let parameters = Parameters::from_settings(settings).normalized();
+        if !rule_version_supports_emergency_settings(
+            &self.rule_version,
+            RULE_VERSION_V1,
+            parameters.emergency_label.as_deref(),
+            parameters.retrospective_approval_days,
+        ) {
+            return Err(ReplayError::UnsupportedVersion);
+        }
         evaluate_checked(&self.inputs, &parameters, self.overlap_mode())
             .map(|(assessment, _)| assessment)
     }

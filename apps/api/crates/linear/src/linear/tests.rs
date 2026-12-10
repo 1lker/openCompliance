@@ -34,7 +34,7 @@ use super::{
         issue_history_data, issue_json, issue_json_with_labels_page, issues_data, linear_ts,
         page_info_json, query_field_includes_archived, settings_with, state_transition_json,
         team_json, teams_data, token_file, token_file_with, unset_access_settings, unset_settings,
-        user_json, with_archived_at, with_emergency_settings,
+        user_json, with_archived_at, with_emergency_settings, with_updated_at,
     },
 };
 use crate::{
@@ -44,6 +44,7 @@ use crate::{
         health::HealthState,
         portable::{self, Judged},
     },
+    test_settings::MAX_DAYS,
 };
 
 fn private_policy() -> AccessPolicy {
@@ -4792,13 +4793,14 @@ async fn emergency_retrospective_approvals_linear_live_matrix_half_settings_v1_c
         None
     );
 
-    // Stored @1 Linear Receipt (`lookback_days = 30`) replays cleanly; it does NOT cover
-    // `emg_settings` whose widened effective window (`30 + 3 = 33`) exceeds 30 days, while it DOES
-    // cover an emergency configuration whose widened window fits within 30 days (`27 + 3 <= 30`).
+    // Stored @1 Linear Receipt (`lookback_days = 30`) replays under unset emergency settings,
+    // but both `replay_with_settings` and `receipt_decides_under` reject any `@2` emergency
+    // settings — even when `req_effective <= 30` — matching Jira identically.
     let mut v1_receipt = half_days_pre_ok.clone();
     v1_receipt.rule_version = RULE_VERSION_V1.to_owned();
     v1_receipt.parameters = Parameters::from_settings(&default_settings());
     assert!(v1_receipt.replay().is_ok());
+    assert!(receipt_decides_under(&v1_receipt, &default_settings()));
     assert!(!receipt_decides_under(&v1_receipt, &emg_settings));
     let emg_within_30 = with_emergency_settings(
         settings_with(
@@ -4811,7 +4813,11 @@ async fn emergency_retrospective_approvals_linear_live_matrix_half_settings_v1_c
         Some("emergency"),
         Some(3),
     );
-    assert!(receipt_decides_under(&v1_receipt, &emg_within_30));
+    assert!(!receipt_decides_under(&v1_receipt, &emg_within_30));
+    assert_eq!(
+        v1_receipt.replay_with_settings(&emg_within_30),
+        Err(ReplayError::UnsupportedVersion)
+    );
 
     // 6. 64 KiB binary-search priority retains RetrospectivelyApproved ahead of ordinary Approved.
     let mut large_tickets = Vec::with_capacity(260);
@@ -5849,8 +5855,14 @@ fn emergency_retrospective_days_exceeding_lookback_linear() {
 
 #[tokio::test]
 async fn emergency_retrospective_days_exceeding_lookback_live_observe_linear() {
+    assert!(
+        QUERY_ISSUES.contains("updatedAt"),
+        "QUERY_ISSUES must select updatedAt for widened non-emergency skip"
+    );
+
     let as_of = Utc::now();
     let emg_impl = as_of - ChronoDuration::days(3) - ChronoDuration::hours(1);
+    let old_non_emg_impl = as_of - ChronoDuration::days(3);
     let std_approved = as_of - ChronoDuration::hours(3);
     let std_impl = as_of - ChronoDuration::hours(2);
 
@@ -5860,6 +5872,7 @@ async fn emergency_retrospective_days_exceeding_lookback_live_observe_linear() {
         "",
         vec![Page::data(issues_data(
             vec![
+                // Expired unapproved emergency ticket in [now - 4d, now - 1d): MUST fetch details.
                 issue_json(
                     "iss-801",
                     "ENG-801",
@@ -5872,6 +5885,7 @@ async fn emergency_retrospective_days_exceeding_lookback_live_observe_linear() {
                     Some(emg_impl),
                     vec!["change", "emergency"],
                 ),
+                // In-window passing standard change: MUST fetch details.
                 issue_json(
                     "iss-802",
                     "ENG-802",
@@ -5883,6 +5897,37 @@ async fn emergency_retrospective_days_exceeding_lookback_live_observe_linear() {
                     std_approved - ChronoDuration::hours(1),
                     Some(std_impl),
                     vec!["change"],
+                ),
+                // Out-of-window non-emergency issue (updatedAt < now - 1d - skew): no details page
+                // is configured on FakeLinear (404 -> UnreadableHistory / Degraded if requested!).
+                issue_json(
+                    "iss-803",
+                    "ENG-803",
+                    "team-eng-1",
+                    "ENG",
+                    "Old non-emergency change",
+                    "Deployed",
+                    Some(user_json(CREATOR_ID, "Alice Chen")),
+                    old_non_emg_impl - ChronoDuration::hours(2),
+                    Some(old_non_emg_impl),
+                    vec!["change"],
+                ),
+                // Non-emergency issue implemented 3d ago but commented 1h ago (updatedAt inside the
+                // standard cutoff): MUST fetch details, then be dropped by evaluation.
+                with_updated_at(
+                    issue_json(
+                        "iss-804",
+                        "ENG-804",
+                        "team-eng-1",
+                        "ENG",
+                        "Old non-emergency change with recent comment",
+                        "Deployed",
+                        Some(user_json(CREATOR_ID, "Alice Chen")),
+                        old_non_emg_impl - ChronoDuration::hours(2),
+                        Some(old_non_emg_impl),
+                        vec!["change"],
+                    ),
+                    as_of - ChronoDuration::hours(1),
                 ),
             ],
             false,
@@ -5934,6 +5979,33 @@ async fn emergency_retrospective_days_exceeding_lookback_live_observe_linear() {
             None,
         ))],
     );
+    fake.set_issue_details(
+        "iss-804",
+        vec![Page::data(issue_details_data(
+            "iss-804",
+            vec![
+                state_transition_json(
+                    "h-804-1",
+                    old_non_emg_impl - ChronoDuration::hours(1),
+                    Some("In Review"),
+                    Some("Approved"),
+                    Some(user_json(APPROVER_ID, "Priya Shah")),
+                ),
+                state_transition_json(
+                    "h-804-2",
+                    old_non_emg_impl,
+                    Some("Approved"),
+                    Some("Deployed"),
+                    Some(user_json(CREATOR_ID, "Alice Chen")),
+                ),
+            ],
+            false,
+            None,
+            Vec::new(),
+            false,
+            None,
+        ))],
+    );
 
     let (_dir, path) = token_file();
     let config = Config::fixture("northwind", fake.origin.clone(), ORGANIZATION, path);
@@ -5949,6 +6021,7 @@ async fn emergency_retrospective_days_exceeding_lookback_live_observe_linear() {
         Some(3),
     );
     let collected = observe(&config, &settings, super::deadline()).await;
+    assert_eq!(collected.health.state, HealthState::Verified);
     assert_eq!(collected.receipt.assessment.outcome, Outcome::Failed);
     assert_eq!(collected.receipt.assessment.sampled_tickets, 2);
     assert_eq!(collected.receipt.assessment.approved, 1);
@@ -5957,10 +6030,31 @@ async fn emergency_retrospective_days_exceeding_lookback_live_observe_linear() {
         collected.receipt.assessment.tickets_without_approval,
         vec!["ENG-801"]
     );
+    assert!(
+        collected
+            .receipt
+            .inputs
+            .tickets
+            .iter()
+            .all(|ticket| ticket.identifier != "ENG-803"),
+        "out-of-window non-emergency issue must not bloat receipt inputs"
+    );
     assert_eq!(
         collected.receipt.replay().unwrap(),
         collected.receipt.assessment
     );
+
+    // Count TicketingIssueDetails fetches: iss-801, iss-802, iss-804 fetched; iss-803 skipped.
+    assert_eq!(fake.hits("details:iss-801"), 1);
+    assert_eq!(fake.hits("details:iss-802"), 1);
+    assert_eq!(fake.hits("details:iss-803"), 0);
+    assert_eq!(fake.hits("details:iss-804"), 1);
+    let detail_fetches = fake
+        .queries()
+        .iter()
+        .filter(|query| query.contains("query TicketingIssueDetails"))
+        .count();
+    assert_eq!(detail_fetches, 3);
 
     // Verify TicketingIssues query widened updatedAfter to L + R = 4 days (plus skew).
     let updated_after_raw = fake
@@ -6288,4 +6382,136 @@ fn access_request_self_approved_linear() {
         created,
     );
     assert_eq!(verify_portable("northwind", &access_res), Outcome::Failed);
+}
+
+#[test]
+fn v1_receipt_rejects_emergency_settings_in_replay_with_settings_and_decided_under_linear() {
+    let observed_at = Utc.with_ymd_and_hms(2026, 12, 10, 12, 0, 0).unwrap();
+    let implemented_at = observed_at - ChronoDuration::days(2);
+    let approved_after = observed_at - ChronoDuration::days(1);
+    let alice = Actor {
+        id: CREATOR_ID.to_owned(),
+        name: Some("Alice Chen".to_owned()),
+    };
+    let priya = Actor {
+        id: APPROVER_ID.to_owned(),
+        name: Some("Priya Shah".to_owned()),
+    };
+
+    // Stored @1 Failed receipt where an emergency-labeled issue was approved 1 day after deploy.
+    // Under @2 emergency settings (L=14, R=7 => effective 21 <= 30) it would flip to Passed if @1
+    // were mistakenly allowed to replay under @2 emergency parameters.
+    let base_30 = settings_with(
+        Some(vec!["ENG"]),
+        Some(vec!["change"]),
+        Some(vec!["Approved"]),
+        Some(vec!["Deployed"]),
+        Some(30),
+    );
+    let inputs = Inputs {
+        observed_at,
+        queried: true,
+        listing_error: None,
+        missing_scopes: Vec::new(),
+        missing_teams: Vec::new(),
+        organization_mismatch: false,
+        tickets: vec![ObservedTicket {
+            issue_id: "iss-v1-emg".to_owned(),
+            identifier: "ENG-701".to_owned(),
+            team_key: "ENG".to_owned(),
+            labels: vec!["change".to_owned(), "emergency".to_owned()],
+            title: "Emergency hotfix approved after deploy".to_owned(),
+            current_state: "Deployed".to_owned(),
+            created_at: Some(implemented_at - ChronoDuration::hours(2)),
+            completed_at: Some(implemented_at),
+            requester: Some(alice.clone()),
+            history: HistoryFetch::Ok {
+                transitions: vec![
+                    StateTransition {
+                        created_at: implemented_at,
+                        from_state: Some("In Progress".to_owned()),
+                        to_state: Some("Deployed".to_owned()),
+                        actor: Some(alice),
+                    },
+                    StateTransition {
+                        created_at: approved_after,
+                        from_state: Some("Deployed".to_owned()),
+                        to_state: Some("Approved".to_owned()),
+                        actor: Some(priya),
+                    },
+                ],
+            },
+            attachments: AttachmentsFetch::Ok { links: Vec::new() },
+        }],
+    };
+
+    let mut v1_failed = Receipt::new(inputs, &base_30);
+    v1_failed.rule_version = RULE_VERSION_V1.to_owned();
+    assert_eq!(v1_failed.assessment.outcome, Outcome::Failed);
+    assert_eq!(v1_failed.replay().unwrap(), v1_failed.assessment);
+    assert!(receipt_decides_under(&v1_failed, &base_30));
+
+    let emg_within_30 = with_emergency_settings(
+        settings_with(
+            Some(vec!["ENG"]),
+            Some(vec!["change"]),
+            Some(vec!["Approved"]),
+            Some(vec!["Deployed"]),
+            Some(14),
+        ),
+        Some("emergency"),
+        Some(7),
+    );
+    let retro_zero = with_emergency_settings(base_30.clone(), None, Some(0));
+    let label_only = with_emergency_settings(base_30.clone(), Some("emergency"), None);
+
+    // Scope covers emg_within_30 (14 + 7 <= 30), yet @1 must reject all emergency settings.
+    assert!(
+        v1_failed
+            .parameters
+            .covers(&Parameters::from_settings(&emg_within_30))
+    );
+    for emergency_settings in [&emg_within_30, &retro_zero, &label_only] {
+        assert_eq!(
+            v1_failed.replay_with_settings(emergency_settings),
+            Err(ReplayError::UnsupportedVersion)
+        );
+        assert!(!receipt_decides_under(&v1_failed, emergency_settings));
+    }
+}
+
+#[test]
+fn linear_parameters_effective_collection_days_normalizes_lookback_and_label() {
+    let zero_lookback = Parameters {
+        team_keys: Some(vec!["ENG".to_owned()]),
+        ticket_labels: Some(vec!["change".to_owned()]),
+        approved_states: Some(vec!["Approved".to_owned()]),
+        implemented_states: Some(vec!["Deployed".to_owned()]),
+        lookback_days: Some(0),
+        emergency_label: Some("emergency".to_owned()),
+        retrospective_approval_days: Some(7),
+    };
+    assert_eq!(zero_lookback.effective_collection_days(), None);
+
+    let over_max_lookback = Parameters {
+        lookback_days: Some(u32::from(MAX_DAYS) + 1),
+        ..zero_lookback.clone()
+    };
+    assert_eq!(over_max_lookback.effective_collection_days(), None);
+
+    let valid_unnormalized = Parameters {
+        lookback_days: Some(7),
+        emergency_label: Some("  Emergency ".to_owned()),
+        retrospective_approval_days: Some(14),
+        ..zero_lookback.clone()
+    };
+    assert_eq!(valid_unnormalized.effective_collection_days(), Some(21));
+
+    let blank_label = Parameters {
+        lookback_days: Some(7),
+        emergency_label: Some("   ".to_owned()),
+        retrospective_approval_days: Some(14),
+        ..zero_lookback
+    };
+    assert_eq!(blank_label.effective_collection_days(), Some(7));
 }
