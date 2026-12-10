@@ -939,30 +939,158 @@ pub(crate) fn validate(
             );
         }
     }
-    for (index, requirement) in file.requirements.iter().enumerate() {
-        let mut visited = HashSet::from([requirement.identifier.as_str()]);
-        let mut current = requirement.parent.as_deref();
-        while let Some(parent) = current {
-            if !visited.insert(parent) {
-                problems.push(
-                    PackProblem::new(
-                        ProblemCode::ParentCycle,
-                        line_of(index),
-                        Some(&requirement.identifier),
-                    )
-                    .in_field("parent"),
-                );
-                break;
-            }
-            current = parents.get(parent).copied().flatten();
-        }
-    }
+    detect_parent_cycles(&file.requirements, csv_lines, &mut problems);
 
     if !problems.is_empty() {
         return Err(problems);
     }
     let digest = digest(&file);
     Ok(ValidPack { file, digest })
+}
+
+/// Detects parent cycles in a single iterative linear pass (`O(N)` time and heap memory, zero
+/// recursion), preserving the exact errors and file-order emission of per-requirement ancestor
+/// walks (including nodes feeding into a downstream cycle and shadowed duplicate identifiers).
+/// Returns the number of parent-edge steps performed so tests can verify strict linear work
+/// without wall-clock timing bounds.
+fn detect_parent_cycles(
+    requirements: &[RequirementEntry],
+    csv_lines: Option<&[usize]>,
+    problems: &mut Vec<PackProblem>,
+) -> usize {
+    const UNVISITED: u8 = 0;
+    const VISITING: u8 = 1;
+    const ACYCLIC: u8 = 2;
+    const CYCLIC: u8 = 3;
+
+    let line_of = |index: usize| Some(csv_lines.map_or(index + 1, |lines| lines[index]));
+
+    let mut id_to_idx: HashMap<&str, usize> = HashMap::with_capacity(requirements.len());
+    let mut latest_parent: Vec<Option<&str>> = Vec::with_capacity(requirements.len());
+    let mut has_duplicates = false;
+    for requirement in requirements {
+        if let Some(&idx) = id_to_idx.get(requirement.identifier.as_str()) {
+            has_duplicates = true;
+            latest_parent[idx] = requirement.parent.as_deref();
+        } else {
+            let idx = latest_parent.len();
+            id_to_idx.insert(requirement.identifier.as_str(), idx);
+            latest_parent.push(requirement.parent.as_deref());
+        }
+    }
+
+    let node_count = latest_parent.len();
+    let next: Vec<Option<usize>> = latest_parent
+        .iter()
+        .map(|parent| parent.and_then(|name| id_to_idx.get(name).copied()))
+        .collect();
+
+    let mut state = vec![UNVISITED; node_count];
+    let mut path = Vec::new();
+    let mut steps: usize = 0;
+    for start in 0..node_count {
+        if state[start] != UNVISITED {
+            continue;
+        }
+        path.clear();
+        let mut current = Some(start);
+        let outcome = loop {
+            let Some(node) = current else {
+                break ACYCLIC;
+            };
+            match state[node] {
+                UNVISITED => {
+                    state[node] = VISITING;
+                    path.push(node);
+                    steps = steps.saturating_add(1);
+                    current = next[node];
+                }
+                VISITING | CYCLIC => break CYCLIC,
+                ACYCLIC => break ACYCLIC,
+                _ => unreachable!(),
+            }
+        };
+        for &node in &path {
+            state[node] = outcome;
+        }
+    }
+
+    // When duplicate identifiers exist, an earlier shadowed row (`id -> p`) can form a cycle via
+    // `p`'s acyclic chain reaching `id` even though the final `id` entry is acyclic. An iterative
+    // Euler tour over the acyclic forest answers ancestor queries in O(1) time.
+    let (tin, tout) = if has_duplicates {
+        let mut children: Vec<Vec<usize>> = vec![Vec::new(); node_count];
+        let mut roots = Vec::new();
+        for node in 0..node_count {
+            if state[node] != ACYCLIC {
+                continue;
+            }
+            if let Some(parent) = next[node] {
+                children[parent].push(node);
+            } else {
+                roots.push(node);
+            }
+        }
+        let mut tin = vec![0usize; node_count];
+        let mut tout = vec![0usize; node_count];
+        let mut timer = 0usize;
+        let mut stack: Vec<(usize, bool)> = Vec::new();
+        for root in roots {
+            stack.push((root, false));
+            while let Some((node, exiting)) = stack.pop() {
+                if exiting {
+                    tout[node] = timer;
+                } else {
+                    tin[node] = timer;
+                    timer += 1;
+                    steps = steps.saturating_add(1);
+                    stack.push((node, true));
+                    for &child in &children[node] {
+                        stack.push((child, false));
+                    }
+                }
+            }
+        }
+        (tin, tout)
+    } else {
+        (Vec::new(), Vec::new())
+    };
+
+    for (index, requirement) in requirements.iter().enumerate() {
+        let Some(parent_str) = requirement.parent.as_deref() else {
+            continue;
+        };
+        let id_idx = id_to_idx[requirement.identifier.as_str()];
+        let is_cycle = if parent_str == requirement.identifier.as_str() {
+            true
+        } else if let Some(&parent_idx) = id_to_idx.get(parent_str) {
+            match state[parent_idx] {
+                CYCLIC => true,
+                ACYCLIC => {
+                    has_duplicates
+                        && next[id_idx] != Some(parent_idx)
+                        && state[id_idx] == ACYCLIC
+                        && tin[id_idx] <= tin[parent_idx]
+                        && tout[parent_idx] <= tout[id_idx]
+                }
+                _ => unreachable!(),
+            }
+        } else {
+            false
+        };
+        if is_cycle {
+            problems.push(
+                PackProblem::new(
+                    ProblemCode::ParentCycle,
+                    line_of(index),
+                    Some(&requirement.identifier),
+                )
+                .in_field("parent"),
+            );
+        }
+    }
+
+    steps
 }
 
 /// Content digest over the normalized pack, so identical imports are recognised
@@ -1468,5 +1596,204 @@ mod tests {
         assert_eq!(csv.file.requirements[1].title, "Child, quoted");
         let json = serde_json::to_string(&csv.file).unwrap();
         assert_eq!(parse_json(&json).unwrap().digest, csv.digest);
+    }
+
+    /// Naive per-requirement ancestor walk used only as a small-graph parity oracle.
+    fn reference_parent_cycles(
+        requirements: &[RequirementEntry],
+        csv_lines: Option<&[usize]>,
+    ) -> Vec<PackProblem> {
+        let line_of = |index: usize| Some(csv_lines.map_or(index + 1, |lines| lines[index]));
+        let parents: HashMap<&str, Option<&str>> = requirements
+            .iter()
+            .map(|req| (req.identifier.as_str(), req.parent.as_deref()))
+            .collect();
+        let mut problems = Vec::new();
+        for (index, requirement) in requirements.iter().enumerate() {
+            let mut visited = HashSet::from([requirement.identifier.as_str()]);
+            let mut current = requirement.parent.as_deref();
+            while let Some(parent) = current {
+                if !visited.insert(parent) {
+                    problems.push(
+                        PackProblem::new(
+                            ProblemCode::ParentCycle,
+                            line_of(index),
+                            Some(&requirement.identifier),
+                        )
+                        .in_field("parent"),
+                    );
+                    break;
+                }
+                current = parents.get(parent).copied().flatten();
+            }
+        }
+        problems
+    }
+
+    fn chained_entries(count: usize, close_loop: bool) -> Vec<RequirementEntry> {
+        (0..count)
+            .map(|i| RequirementEntry {
+                identifier: format!("R{i}"),
+                title: format!("Requirement {i}"),
+                parent: if i == 0 {
+                    close_loop.then(|| format!("R{}", count - 1))
+                } else {
+                    Some(format!("R{}", i - 1))
+                },
+                description: None,
+                section: None,
+                details: RequirementDetails::default(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn chained_requirements_validate_in_linear_steps() {
+        let chain_1k = chained_entries(1_000, false);
+        let mut problems_1k = Vec::new();
+        let steps_1k = detect_parent_cycles(&chain_1k, None, &mut problems_1k);
+        assert!(problems_1k.is_empty());
+        assert!(steps_1k <= chain_1k.len(), "steps_1k={steps_1k}");
+
+        // 8,000 chained requirements (185 KiB CSV, reproducing the A6-02 fuzz trigger).
+        let chain_8k = chained_entries(8_000, false);
+        let mut problems_8k = Vec::new();
+        let steps_8k = detect_parent_cycles(&chain_8k, None, &mut problems_8k);
+        assert!(problems_8k.is_empty());
+        assert!(steps_8k <= chain_8k.len(), "steps_8k={steps_8k}");
+        // 8x chain length must scale linearly (~8x steps), never quadratically (~64x steps).
+        assert!(
+            steps_8k <= steps_1k * 9,
+            "cycle check grew super-linearly: 1k={steps_1k}, 8k={steps_8k}"
+        );
+
+        // Full CSV parse of 8,000 chained requirements succeeds cleanly.
+        let mut csv = String::from("identifier,title,parent\nR0,Requirement 0,\n");
+        for i in 1..8_000 {
+            csv.push_str(&format!("R{i},Requirement {i},R{}\n", i - 1));
+        }
+        let parsed = parse_csv(header(), &csv).unwrap();
+        assert_eq!(parsed.file.requirements.len(), 8_000);
+        assert_eq!(parsed.requirement_count(), 1);
+
+        // 8,000-node cycle reports every node in exact file order in linear steps.
+        let cyclic_8k = chained_entries(8_000, true);
+        let mut cyclic_problems = Vec::new();
+        let cyclic_steps = detect_parent_cycles(&cyclic_8k, None, &mut cyclic_problems);
+        assert!(cyclic_steps <= cyclic_8k.len(), "cyclic_steps={cyclic_steps}");
+        assert_eq!(cyclic_problems.len(), 8_000);
+        assert_eq!(cyclic_problems[0].line, Some(1));
+        assert_eq!(cyclic_problems[0].identifier.as_deref(), Some("R0"));
+        assert_eq!(cyclic_problems[7_999].line, Some(8_000));
+        assert_eq!(cyclic_problems[7_999].identifier.as_deref(), Some("R7999"));
+
+        // Exact parity with the reference per-node walk on tricky graphs: self-loops,
+        // lollipops feeding into downstream cycles, missing parents, and shadowed duplicates.
+        let cases: &[(&str, &[(&str, Option<&str>)])] = &[
+            ("self_loop", &[("A", Some("A"))]),
+            ("two_cycle", &[("A", Some("B")), ("B", Some("A"))]),
+            (
+                "lollipop_into_cycle",
+                &[
+                    ("L1", Some("L2")),
+                    ("L2", Some("C1")),
+                    ("C1", Some("C2")),
+                    ("C2", Some("C1")),
+                    ("OK", Some("ROOT")),
+                    ("ROOT", None),
+                ],
+            ),
+            (
+                "missing_parent_and_cycle",
+                &[
+                    ("M1", Some("MISSING")),
+                    ("M2", Some("M1")),
+                    ("X", Some("Y")),
+                    ("Y", Some("X")),
+                ],
+            ),
+            (
+                "shadowed_duplicate_cycle",
+                &[("A", Some("B")), ("B", Some("A")), ("A", None)],
+            ),
+            (
+                "shadowed_duplicate_acyclic",
+                &[("A", Some("C")), ("B", Some("A")), ("A", None), ("C", None)],
+            ),
+            (
+                "shadowed_duplicate_deep_chain",
+                &[
+                    ("A", Some("D")),
+                    ("D", Some("C")),
+                    ("C", Some("B")),
+                    ("B", Some("A")),
+                    ("A", None),
+                ],
+            ),
+        ];
+        for &(label, rows) in cases {
+            let entries: Vec<RequirementEntry> = rows
+                .iter()
+                .map(|(id, parent)| RequirementEntry {
+                    identifier: (*id).into(),
+                    title: "T".into(),
+                    parent: parent.map(Into::into),
+                    description: None,
+                    section: None,
+                    details: RequirementDetails::default(),
+                })
+                .collect();
+            let lines: Vec<usize> = (0..entries.len()).map(|i| (i + 1) * 3).collect();
+            let mut actual = Vec::new();
+            let steps = detect_parent_cycles(&entries, Some(&lines), &mut actual);
+            let expected = reference_parent_cycles(&entries, Some(&lines));
+            assert_eq!(actual, expected, "parity mismatch on {label}");
+            assert!(
+                steps <= entries.len() * 2,
+                "{label}: expected linear steps, got {steps}"
+            );
+        }
+
+        // Many shadowed duplicates pointing into a deep chain must also stay linear.
+        let mut dup_chain = Vec::with_capacity(8_001);
+        for _ in 0..4_000 {
+            dup_chain.push(RequirementEntry {
+                identifier: "DUP".into(),
+                title: "Shadowed".into(),
+                parent: Some("C3999".into()),
+                description: None,
+                section: None,
+                details: RequirementDetails::default(),
+            });
+        }
+        dup_chain.push(RequirementEntry {
+            identifier: "DUP".into(),
+            title: "Final".into(),
+            parent: None,
+            description: None,
+            section: None,
+            details: RequirementDetails::default(),
+        });
+        for i in 0..4_000 {
+            dup_chain.push(RequirementEntry {
+                identifier: format!("C{i}"),
+                title: "Chain".into(),
+                parent: Some(if i == 0 {
+                    "DUP".into()
+                } else {
+                    format!("C{}", i - 1)
+                }),
+                description: None,
+                section: None,
+                details: RequirementDetails::default(),
+            });
+        }
+        let mut dup_problems = Vec::new();
+        let dup_steps = detect_parent_cycles(&dup_chain, None, &mut dup_problems);
+        assert_eq!(dup_problems.len(), 4_000);
+        assert!(
+            dup_steps <= dup_chain.len() * 2,
+            "shadowed duplicate chain grew super-linearly: steps={dup_steps}"
+        );
     }
 }

@@ -30,6 +30,9 @@ pub const BODY_LIMIT: usize = 32 * 1024;
 pub const BODY_LIMIT_64K: usize = 64 * 1024;
 /// Request body limit (256 KiB) for long-form document writes (policies, management reviews).
 pub const BODY_LIMIT_256K: usize = 256 * 1024;
+/// Request body limit (2 MiB), matching Axum's documented default request body limit, used
+/// explicitly for custom framework pack imports.
+pub const BODY_LIMIT_2M: usize = 2 * 1024 * 1024;
 /// Request body limit (3 MiB) for applicability statement snapshots.
 pub const BODY_LIMIT_3M: usize = 3 * 1024 * 1024;
 
@@ -149,6 +152,7 @@ mod tests {
         assert_eq!(limits.body_limit, BODY_LIMIT);
         assert_eq!(limits.body_limit_64k, BODY_LIMIT_64K);
         assert_eq!(limits.body_limit_256k, BODY_LIMIT_256K);
+        assert_eq!(BODY_LIMIT_2M, 2 * 1024 * 1024);
         assert_eq!(limits.body_limit_3m, BODY_LIMIT_3M);
         assert_eq!(FOLLOW_UP_TEXT_LIMIT, TEXT_MAX);
 

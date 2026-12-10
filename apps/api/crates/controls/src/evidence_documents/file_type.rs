@@ -36,9 +36,10 @@ const FORMATS: [Format; 5] = [
     },
 ];
 
-/// Leading markup that a browser treats as HTML, XML or SVG: the HTML and XML signatures of
-/// the WHATWG MIME Sniffing standard, plus SVG, which can carry script.
-const MARKUP_SIGNATURES: [&[u8]; 19] = [
+/// Leading HTML/SVG tag names that require a tag-terminating delimiter (ASCII whitespace, `>`,
+/// `/`, or end of input) immediately after the tag name: every tag-terminated HTML pattern in the
+/// WHATWG MIME Sniffing standard (§7.1, `sniff-scriptable`), plus `<svg`, which can carry script.
+const TAG_TERMINATED_MARKUP_SIGNATURES: [&[u8]; 17] = [
     b"<!doctype html",
     b"<html",
     b"<head",
@@ -55,10 +56,12 @@ const MARKUP_SIGNATURES: [&[u8]; 19] = [
     b"<body",
     b"<br",
     b"<p",
-    b"<!--",
-    b"<?xml",
     b"<svg",
 ];
+
+/// Leading markup prefixes that count as HTML or XML regardless of the byte immediately following
+/// them: HTML comments (`<!--`) and XML prologs/processing instructions (`<?xml`, WHATWG §7.1).
+const UNTERMINATED_MARKUP_PREFIXES: [&[u8]; 2] = [b"<!--", b"<?xml"];
 
 /// The media types whose names and bytes the server can verify.
 pub(crate) fn verifiable_types() -> impl Iterator<Item = &'static str> {
@@ -102,7 +105,12 @@ fn plain_text(bytes: &[u8]) -> bool {
     }
     let start = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
     let start = start.trim_ascii_start();
-    !MARKUP_SIGNATURES.iter().any(|signature| {
+    if UNTERMINATED_MARKUP_PREFIXES.iter().any(|prefix| {
+        start.len() >= prefix.len() && start[..prefix.len()].eq_ignore_ascii_case(prefix)
+    }) {
+        return false;
+    }
+    !TAG_TERMINATED_MARKUP_SIGNATURES.iter().any(|signature| {
         start.len() >= signature.len()
             && start[..signature.len()].eq_ignore_ascii_case(signature)
             && start
@@ -139,11 +147,25 @@ mod tests {
             ("text/plain", b"<script\n>alert(1)</script>"),
             ("text/plain", b"<svg onload=alert(1)>"),
             ("text/plain", b"<?xml version=\"1.0\"?>"),
+            ("text/plain", b"<?xml-stylesheet type=\"text/xsl\" href=\"evil.xsl\"?>"),
+            ("text/plain", b"<?xml?>"),
+            ("text/plain", b"<!--x--><script>alert(1)</script>"),
+            ("text/csv", b"<!--x--><script>alert(1)</script>"),
+            ("text/plain", b"\xef\xbb\xbf  \n<!--x--><script>alert(1)</script>"),
+            ("text/plain", b"<!--"),
             ("text/plain", b"<p>"),
             ("application/x-msdownload", b"MZ"),
         ] {
             assert!(!content_matches(media_type, bytes), "{media_type}");
         }
+        assert!(content_matches(
+            "text/plain",
+            b"Notes about <!-- comments in prose"
+        ));
+        assert!(content_matches(
+            "text/plain",
+            b"<apple> is not an anchor tag"
+        ));
         assert!(name_matches("application/pdf", "access review.PDF"));
         assert!(name_matches("image/jpeg", "badge.jpeg"));
         for (media_type, name) in [

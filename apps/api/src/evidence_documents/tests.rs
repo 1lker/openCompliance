@@ -929,3 +929,57 @@ fn a_document_replay_must_match_title_classification_owner_version_and_file() {
     later.version.version = 2;
     assert!(!same(&later, "Access review", &request, bytes));
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn comment_then_script_upload_is_refused_as_plain_text_and_csv() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let root = tempfile::tempdir().unwrap();
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: Some(store),
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        FilePath::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let _accountable = sign_in(&pool, &app, &workspace, "accountable", Role::Operator).await;
+
+    let comment_script = b"<!--x--><script>alert(1)</script>".to_vec();
+    let bom_comment_script = b"\xef\xbb\xbf  \n<!--x--><script>alert(1)</script>".to_vec();
+    let xml_pi = b"<?xml-stylesheet type=\"text/xsl\" href=\"evil.xsl\"?>".to_vec();
+
+    for (request, file_name, content_type, bytes) in [
+        ("comment-txt", "notes.txt", "text/plain", &comment_script),
+        ("comment-csv", "export.csv", "text/csv", &comment_script),
+        (
+            "bom-comment-txt",
+            "bom-notes.txt",
+            "text/plain",
+            &bom_comment_script,
+        ),
+        ("xml-pi-txt", "stylesheet.txt", "text/plain", &xml_pi),
+    ] {
+        let path = with_file_name(
+            new_document(&workspace, request, "Notes", &digest(bytes)),
+            file_name,
+        );
+        let (status, body) = upload(&app, &path, &operator, content_type, bytes.clone()).await;
+        assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "{request}: {body}");
+        assert_eq!(body["error"], "document_type_not_allowed", "{request}");
+        assert!(
+            verify_import_file(&settings::DocumentLimits::default(), file_name, bytes).is_err(),
+            "verify_import_file must also refuse {request}"
+        );
+    }
+    assert_eq!(object_count(root.path()), 0);
+}

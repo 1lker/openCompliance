@@ -17,7 +17,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use chrono::NaiveDate;
 use serde_json::json;
-use sqlx::PgConnection;
 
 use crate::{
     AppError,
@@ -40,7 +39,7 @@ use super::{
         PlannedEvidenceDocument, PlannedEvidenceVersion, PlannedPin, PlannedPolicy,
         PlannedPolicyControlLink, PlannedRequirementMapping, WorkspaceSnapshot, clamp_source_id,
         convert_and_plan_policy, file_extension, format_bytes, format_count, format_human_date,
-        format_oversized_detail, load_workspace_snapshot_for, match_custom_pack,
+        format_oversized_detail, match_custom_pack,
         match_shipped_framework, normalize_policy_title, normalize_token, parse_date_utc, plural,
         push_finding, resolve_code_in_pack,
     },
@@ -195,25 +194,6 @@ enum ResolvedDrataRequirement {
         framework_label: String,
         code: String,
     },
-}
-
-/// Builds a complete dry-run migration plan from a parsed Drata Public API v2 snapshot.
-pub(crate) async fn build_drata_plan(
-    connection: &mut PgConnection,
-    member: &Member,
-    limits: &DocumentLimits,
-    parsed: &ParsedDrataSnapshot,
-    options: &MigrationOptions,
-) -> Result<MigrationPlan, AppError> {
-    let snapshot = load_workspace_snapshot_for(
-        connection,
-        member,
-        &parsed.archive_digest,
-        &parsed.source_workspace_id,
-        options,
-    )
-    .await?;
-    plan_drata_with_snapshot(&snapshot, member, limits, parsed, options)
 }
 
 /// Pure dry-run Drata planner operating against a preloaded [`WorkspaceSnapshot`].
