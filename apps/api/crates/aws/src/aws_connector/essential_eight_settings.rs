@@ -22,7 +22,7 @@ use super::{
         exceeds_days_checked, normalize_token,
     },
     rules::{
-        BACKUP_PLAN_COVERAGE_AND_JOBS, BACKUP_RESTORE_TESTING, BACKUP_VAULT_ACCESS_CONTROLS,
+        ACCOUNT_SECURITY_CONTACT, BACKUP_PLAN_COVERAGE_AND_JOBS, BACKUP_RESTORE_TESTING, BACKUP_VAULT_ACCESS_CONTROLS,
         BACKUP_VAULT_LOCK_IMMUTABILITY, BACKUP_VAULT_SECURITY_AND_RESILIENCE,
         CLOUDWATCH_APP_CONTROL_EVENT_LOGGING, INSPECTOR_SCANNING_COVERAGE,
         S3_OBJECT_LOCK_COMPLIANCE,
@@ -230,6 +230,76 @@ pub fn valid_s3_bucket_name(value: &str) -> bool {
         && !looks_like_ipv4(value)
 }
 
+fn valid_dns_domain(domain: &str) -> bool {
+    if domain.is_empty() || domain.len() > 253 || !domain.contains('.') {
+        return false;
+    }
+    let labels: Vec<&str> = domain.split('.').collect();
+    if labels
+        .last()
+        .is_none_or(|tld| tld.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return false;
+    }
+    labels.into_iter().all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+    })
+}
+
+/// Validates an approved AWS Account Management `SECURITY` contact entry: either an exact email
+/// address (`local@domain.tld`) or an exact domain suffix (`@domain.tld`), 1 to 254 characters
+/// with no whitespace or control characters.
+///
+/// Source: https://docs.aws.amazon.com/accounts/latest/reference/API_AlternateContact.html
+pub fn valid_aws_security_contact_entry(value: &str) -> bool {
+    let len = value.chars().count();
+    if !(1..=254).contains(&len)
+        || value
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
+    {
+        return false;
+    }
+    if let Some(domain) = value.strip_prefix('@') {
+        return !domain.contains('@') && valid_dns_domain(domain);
+    }
+    let Some((local, domain)) = value.split_once('@') else {
+        return false;
+    };
+    !local.is_empty() && !domain.contains('@') && valid_dns_domain(domain)
+}
+
+/// Whether a security contact email matches any exact address or `@domain.tld` suffix in
+/// `allowlist` (ASCII case-insensitive). Requires a single `@` with non-empty local and domain
+/// parts.
+pub(crate) fn email_matches_security_contact_allowlist(email: &str, allowlist: &[String]) -> bool {
+    let email_norm = email.trim().to_ascii_lowercase();
+    let Some((local, domain)) = email_norm.split_once('@') else {
+        return false;
+    };
+    if local.is_empty() || domain.is_empty() || domain.contains('@') {
+        return false;
+    }
+    allowlist.iter().any(|entry| {
+        let pattern = entry.trim().to_ascii_lowercase();
+        if let Some(allowed_domain) = pattern.strip_prefix('@') {
+            !allowed_domain.is_empty() && domain == allowed_domain
+        } else {
+            !pattern.is_empty() && email_norm == pattern
+        }
+    })
+}
+
+/// Validates a CloudWatch Logs group name or prefix: 1 to 512 characters matching AWS's
+/// `logGroupNamePattern` `[\.\-_/#A-Za-z0-9]+`.
+///
+
 // ---------------------------------------------------------------------------
 // Parameter definitions (all default: None)
 // ---------------------------------------------------------------------------
@@ -388,6 +458,18 @@ pub const S3_BACKUP_BUCKETS: Parameter = Parameter {
     ignore_case: false,
 };
 
+pub const APPROVED_SECURITY_CONTACTS: Parameter = Parameter {
+    key: "approved_security_contacts",
+    label: "Approved security contacts",
+    description: "Optional allowlist of exact email addresses or @domain.tld patterns that the AWS Account Management SECURITY alternate contact email must match. Leave unset or confirm none to accept any populated SECURITY contact.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_aws_security_contact_entry,
+    name_hint: "exact email address (user@domain.tld) or domain suffix (@domain.tld), 1 to 254 chars",
+    ignore_case: true,
+};
+
+
 pub const REQUIRE_EC2_HYBRID_DISCOVERY: Parameter = Parameter {
     key: "require_ec2_hybrid_discovery",
     label: "Require EC2 hybrid discovery",
@@ -456,6 +538,12 @@ pub const CW_APP_CONTROL_PARAMS: RuleParameters = RuleParameters {
     parameters: &[CW_APP_CONTROL_PARAMETER, CW_APP_CONTROL_EVENT_WINDOW_HOURS],
 };
 
+pub const ACCOUNT_SECURITY_CONTACT_PARAMS: RuleParameters = RuleParameters {
+    rule_id: ACCOUNT_SECURITY_CONTACT.id,
+    parameters: &[APPROVED_SECURITY_CONTACTS],
+};
+
+
 pub const INSPECTOR_SCANNING_COVERAGE_PARAMS: RuleParameters = RuleParameters {
     rule_id: INSPECTOR_SCANNING_COVERAGE.id,
     parameters: &[REQUIRE_EC2_HYBRID_DISCOVERY],
@@ -468,7 +556,7 @@ pub const S3_OBJECT_LOCK_PARAMS: RuleParameters = RuleParameters {
 };
 
 /// Parameter definitions for all ten parameterized AWS Essential Eight rules.
-pub const PARAMETERS: [RuleParameters; 11] = [
+pub const PARAMETERS: [RuleParameters; 12] = [
     BACKUP_VAULT_ACCESS_PARAMS,
     INSPECTOR_SCANNING_COVERAGE_PARAMS,
     SSM_APP_CONTROL_PARAMS,
@@ -480,6 +568,7 @@ pub const PARAMETERS: [RuleParameters; 11] = [
     BACKUP_VAULT_RESILIENCE_PARAMS,
     CW_APP_CONTROL_PARAMS,
     S3_OBJECT_LOCK_PARAMS,
+    ACCOUNT_SECURITY_CONTACT_PARAMS,
 ];
 
 /// Input control metadata, provider-documented numeric bounds, and allowed options for
@@ -593,7 +682,7 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
 ];
 
 /// Offline replay judges for all ten judged AWS Essential Eight rules.
-pub const JUDGES: [Judge; 11] = [
+pub const JUDGES: [Judge; 12] = [
     Judge {
         rule_id: BACKUP_VAULT_ACCESS_CONTROLS.id,
         rule_version: BACKUP_VAULT_ACCESS_CONTROLS.version,
@@ -649,6 +738,11 @@ pub const JUDGES: [Judge; 11] = [
         rule_version: S3_OBJECT_LOCK_COMPLIANCE.version,
         judge: judge_s3_object_lock,
     },
+    Judge {
+        rule_id: ACCOUNT_SECURITY_CONTACT.id,
+        rule_version: ACCOUNT_SECURITY_CONTACT.version,
+        judge: judge_account_security_contact,
+    },
 ];
 
 // ---------------------------------------------------------------------------
@@ -669,6 +763,7 @@ pub(crate) struct EssentialEightSettings {
     pub(crate) backup_vault_resilience: Settings,
     pub(crate) cw_app_control_logging: Settings,
     pub(crate) s3_object_lock: Settings,
+    pub(crate) account_security_contact: Settings,
 }
 
 impl EssentialEightSettings {
@@ -689,6 +784,9 @@ impl EssentialEightSettings {
             backup_vault_resilience: Settings::defaults(BACKUP_VAULT_RESILIENCE_PARAMS.parameters),
             cw_app_control_logging: Settings::defaults(CW_APP_CONTROL_PARAMS.parameters),
             s3_object_lock: Settings::defaults(S3_OBJECT_LOCK_PARAMS.parameters),
+            account_security_contact: Settings::defaults(
+                ACCOUNT_SECURITY_CONTACT_PARAMS.parameters,
+            ),
         }
     }
 
@@ -761,6 +859,12 @@ impl EssentialEightSettings {
                 &S3_OBJECT_LOCK_PARAMS,
             )
             .await?,
+            account_security_contact: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &ACCOUNT_SECURITY_CONTACT_PARAMS,
+            )
+            .await?,
         })
     }
 
@@ -783,6 +887,7 @@ impl EssentialEightSettings {
                 Some(&self.cw_app_control_logging)
             }
             id if id == S3_OBJECT_LOCK_COMPLIANCE.id => Some(&self.s3_object_lock),
+            id if id == ACCOUNT_SECURITY_CONTACT.id => Some(&self.account_security_contact),
             _ => None,
         }
     }
@@ -986,6 +1091,29 @@ impl EssentialEightSettings {
         );
         self
     }
+
+    #[cfg(test)]
+    pub(crate) fn with_approved_security_contacts(mut self, contacts: &[&str]) -> Self {
+        self.account_security_contact = self.account_security_contact.with_for(
+            ACCOUNT_SECURITY_CONTACT_PARAMS.parameters,
+            APPROVED_SECURITY_CONTACTS.key,
+            SettingValue::Names {
+                names: contacts.iter().map(|s| (*s).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_no_approved_security_contacts(mut self) -> Self {
+        self.account_security_contact = self.account_security_contact.with_for(
+            ACCOUNT_SECURITY_CONTACT_PARAMS.parameters,
+            APPROVED_SECURITY_CONTACTS.key,
+            SettingValue::Names { names: Vec::new() },
+        );
+        self
+    }
+
 
     #[cfg(test)]
     pub(crate) fn with_require_ec2_hybrid_discovery(mut self, require: bool) -> Self {
@@ -2482,5 +2610,83 @@ fn judge_inspector_scanning_coverage(judged: &Judged<'_>) -> Option<Outcome> {
         JudgedPayload::Evaluated(inputs) => inputs
             .consistent()
             .then(|| inspector_scanning_coverage_outcome(&inputs, &judged.settings)),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 10. aws-account-security-contact@1 (IAN-495)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct AccountSecurityContactInputs {
+    pub(crate) present: bool,
+    pub(crate) populated: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) email_address: Option<String>,
+}
+
+impl AccountSecurityContactInputs {
+    fn consistent(&self) -> bool {
+        if !self.present {
+            return !self.populated && self.email_address.is_none();
+        }
+        if let Some(email) = &self.email_address
+            && (email.is_empty()
+                || email != email.trim()
+                || email != &email.to_ascii_lowercase())
+        {
+            return false;
+        }
+        !self.populated || self.email_address.is_some()
+    }
+}
+
+pub(crate) fn account_security_contact_outcome(
+    inputs: &AccountSecurityContactInputs,
+    settings: &Settings,
+) -> Outcome {
+    if !inputs.present || !inputs.populated {
+        return Outcome::Failed;
+    }
+    match settings
+        .get(APPROVED_SECURITY_CONTACTS.key)
+        .map(|s| &s.state)
+    {
+        Some(State::Operator {
+            value: SettingValue::Names { names },
+        }) if !names.is_empty() => {
+            if inputs
+                .email_address
+                .as_deref()
+                .is_some_and(|email| email_matches_security_contact_allowlist(email, names))
+            {
+                Outcome::Passed
+            } else {
+                Outcome::Failed
+            }
+        }
+        _ => Outcome::Passed,
+    }
+}
+
+fn judge_account_security_contact(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged
+        .settings
+        .conforms(ACCOUNT_SECURITY_CONTACT_PARAMS.parameters)
+    {
+        return None;
+    }
+    match serde_json::from_value::<JudgedPayload<AccountSecurityContactInputs>>(
+        judged.judged.clone(),
+    )
+    .ok()?
+    {
+        JudgedPayload::Unreadable { call } => {
+            (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
+        }
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent()
+            .then(|| account_security_contact_outcome(&inputs, &judged.settings)),
     }
 }

@@ -43,11 +43,11 @@ use source::CallError;
 /// Historical `@1` versions of the nine parameterized AWS Essential Eight rules kept for replay.
 pub const ESSENTIAL_EIGHT_V1: [RuleIdentity; 10] = rules::ESSENTIAL_EIGHT_V1;
 /// Per-workspace test parameters for the eleven parameterized AWS Essential Eight rules.
-pub const PARAMETERS: [RuleParameters; 11] = essential_eight_settings::PARAMETERS;
+pub const PARAMETERS: [RuleParameters; 12] = essential_eight_settings::PARAMETERS;
 /// Input control metadata, bounds, and options for parameterized AWS settings.
 pub const PARAMETER_INPUTS: &[RuleParameterInput] = essential_eight_settings::PARAMETER_INPUTS;
-/// Offline replay judges for the eleven judged AWS Essential Eight rules.
-pub const JUDGES: [Judge; 11] = essential_eight_settings::JUDGES;
+/// Offline replay judges for the twelve judged AWS rules.
+pub const JUDGES: [Judge; 12] = essential_eight_settings::JUDGES;
 
 /// Historical `@1` AWS Essential Eight rules kept replayable alongside `@2`.
 pub fn replayable_v1_rules() -> &'static [RuleIdentity] {

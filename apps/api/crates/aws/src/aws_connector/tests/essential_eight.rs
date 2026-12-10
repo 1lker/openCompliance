@@ -1185,12 +1185,13 @@ fn removed_essential_eight_env_vars_are_ignored_while_baseline_password_policy_e
 
 #[test]
 fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
-    assert_eq!(rules::ALL.len(), 56);
+    assert_eq!(rules::ALL.len(), 57);
     let v1_only = [
         rules::CATALOG_INSPECTOR_VULNERABILITY_SLA,
         rules::CATALOG_SSM_WINDOWS_FEATURE_INVENTORY,
         rules::CATALOG_SSM_OS_RELEASE_CURRENCY,
         rules::CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+        rules::CATALOG_ACCOUNT_SECURITY_CONTACT,
     ];
     let parameterized = [
         rules::CATALOG_BACKUP_VAULT_ACCESS_CONTROLS,
@@ -1254,8 +1255,8 @@ fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
     }
 
     assert_eq!(replayable_v1_rules().len(), 10);
-    assert_eq!(rule_parameters().len(), 11);
-    assert_eq!(replay_judges().len(), 11);
+    assert_eq!(rule_parameters().len(), 12);
+    assert_eq!(replay_judges().len(), 12);
     for exported in parameterized {
         assert!(
             replayable_v1_rules()
@@ -3989,6 +3990,7 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
         rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
         rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
         rules::S3_OBJECT_LOCK_COMPLIANCE,
+        rules::ACCOUNT_SECURITY_CONTACT,
     ];
     let region_list = regions();
     let healthy_cfg = healthy_settings();

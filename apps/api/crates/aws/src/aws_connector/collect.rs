@@ -29,6 +29,7 @@ use crate::{
     test_settings::Settings,
 };
 
+mod account_security_contact;
 mod ec2;
 mod essential_eight;
 mod essential_eight_backup;
@@ -1202,6 +1203,12 @@ pub(crate) async fn run_all<S: Source>(
     .await;
     let unsupported_runtimes =
         essential_eight::unsupported_online_service_runtimes(source, regions, deadline).await;
+    let account_security_contact_eval = account_security_contact::account_security_contact(
+        source,
+        &essential_eight.account_security_contact,
+        deadline,
+    )
+    .await;
     let iam = IamFacts {
         report: report_when_ready(source, requested, deadline).await,
         summary,
@@ -1323,6 +1330,10 @@ pub(crate) async fn run_all<S: Source>(
             (
                 rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
                 unsupported_runtimes,
+            ),
+            (
+                rules::ACCOUNT_SECURITY_CONTACT,
+                account_security_contact_eval,
             ),
         ],
         finished_at,

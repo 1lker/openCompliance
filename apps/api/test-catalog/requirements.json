@@ -609,6 +609,15 @@
       ]
     },
     {
+      "rule": "aws-account-security-contact",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-account-security-contact"
+      },
+      "review": "Evidences that an AWS Account Management SECURITY alternate contact is configured with populated fields (and matches approved_security_contacts when configured). Like azure-defender-security-contact, inbound AWS-to-customer security notification routing is pinned to the incident-response starter control rather than directly mapped to ISM-0123 (formal executive/CISO governance responsibility) or shipped compliance controls pending product owner review.",
+      "mappings": []
+    },
+    {
       "rule": "aws-backup-plan-coverage-and-jobs",
       "source": {
         "file": "tests-aws.json",

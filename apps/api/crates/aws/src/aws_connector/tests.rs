@@ -23,12 +23,13 @@ use super::{
         LogEventsPage, LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents,
         NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
         ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster,
-        ReplicationGroup, RestoreJob, S3Bucket, S3ObjectLockRead, SecurityGroupRule,
+        ReplicationGroup, RestoreJob, S3Bucket, S3ObjectLockRead, SecurityAlternateContact, SecurityGroupRule,
         SecurityHubControlStatus, SecurityHubRuntimeFinding, Snapshots, Source, SsmAssociation,
         SsmComplianceItem, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
     },
 };
 
+mod account_security_contact;
 mod essential_eight;
 mod essential_eight_backup_r2;
 mod inspector_hybrid;
@@ -157,6 +158,7 @@ struct Fake {
     security_hub_runtime_controls: HashMap<String, Answer<Vec<SecurityHubControlStatus>>>,
     security_hub_runtime_findings:
         HashMap<(String, Option<String>), Answer<Page<SecurityHubRuntimeFinding>>>,
+    security_alternate_contact: Answer<Option<SecurityAlternateContact>>,
 }
 
 fn regions() -> Vec<String> {
@@ -516,6 +518,13 @@ fn healthy() -> Fake {
         s3_object_lock: HashMap::new(),
         security_hub_runtime_controls: HashMap::new(),
         security_hub_runtime_findings: HashMap::new(),
+        security_alternate_contact: Ok(Some(SecurityAlternateContact {
+            contact_type: Some("SECURITY".to_owned()),
+            email_address: Some("security@example.com".to_owned()),
+            title: Some("Security Operations".to_owned()),
+            name_present: true,
+            phone_number_present: true,
+        })),
     };
     essential_eight::healthy_account(&mut fake);
     for region in regions() {
@@ -1025,6 +1034,9 @@ impl Source for Fake {
             &self.security_hub_runtime_findings,
             &(region.to_owned(), token),
         )
+    }
+    async fn security_alternate_contact(&self) -> Answer<Option<SecurityAlternateContact>> {
+        self.security_alternate_contact.clone()
     }
     fn account_id(&self) -> &str {
         ACCOUNT
@@ -4296,6 +4308,7 @@ fn failing() -> Fake {
     resources::failing_account(&mut fake);
     storage::failing_account(&mut fake);
     essential_eight::failing_account(&mut fake);
+    fake.security_alternate_contact = Ok(None);
     fake
 }
 
@@ -4304,6 +4317,7 @@ fn denied() -> Fake {
     let mut fake = healthy();
     fake.report = Err(CallError::Denied);
     fake.authorization = HashMap::from([(None, Err(CallError::Denied))]);
+    fake.security_alternate_contact = Err(CallError::Denied);
     essential_eight::denied_account(&mut fake);
     for region in regions() {
         fake.group_rules
@@ -4826,6 +4840,9 @@ impl Source for Hanging {
     ) -> Answer<Page<SecurityHubRuntimeFinding>> {
         self.0.security_hub_runtime_findings(region, token).await
     }
+    async fn security_alternate_contact(&self) -> Answer<Option<SecurityAlternateContact>> {
+        self.0.security_alternate_contact().await
+    }
     fn account_id(&self) -> &str {
         self.0.account_id()
     }
@@ -5176,6 +5193,7 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
     /// `backup:ListRestoreJobs`, which comes from the narrow inline policy).
     const SECURITY_AUDIT_ACTIONS: &[&str] = &[
         "access-analyzer:ListAnalyzers",
+        "account:GetAlternateContact",
         "backup:DescribeBackupVault",
         "backup:GetBackupPlan",
         "backup:GetBackupSelection",

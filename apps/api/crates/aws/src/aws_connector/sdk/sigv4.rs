@@ -7,6 +7,8 @@
 //! codes strictly: expired credentials never read as a missing permission, and unknown error
 //! codes never grant a permission.
 
+use std::time::Duration;
+
 use chrono::{DateTime, Utc};
 use hmac::{Hmac, Mac};
 use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
@@ -15,9 +17,28 @@ use url::Url;
 
 use super::DENIED;
 use crate::{
-    aws_connector::source::{CallError, Page, S3Bucket, S3ObjectLock},
+    aws_connector::{
+        REPORT_BACKOFF_BASE, REPORT_BACKOFF_MAX,
+        source::{CallError, Page, S3Bucket, S3ObjectLock},
+    },
     oidc_provider::REQUEST_TIMEOUT,
 };
+
+/// AWS SDK standard retry mode maximum attempts (1 initial + 2 retries).
+/// Source: https://docs.aws.amazon.com/sdkref/latest/guide/feature-retry-behavior.html
+pub(super) const AWS_SDK_STANDARD_MAX_ATTEMPTS: u32 = 3;
+
+/// AWS SDK documented exponential backoff with full jitter:
+/// `random(0, 1) * min(20s, 1s * 2^retry)`.
+/// Source: https://docs.aws.amazon.com/sdkref/latest/guide/feature-retry-behavior.html
+pub(super) fn retry_backoff(retry: u32) -> Duration {
+    let ceiling = REPORT_BACKOFF_BASE
+        .checked_mul(2_u32.saturating_pow(retry))
+        .map_or(REPORT_BACKOFF_MAX, |delay| delay.min(REPORT_BACKOFF_MAX));
+    let fraction = getrandom::u32().map_or(1.0, |value| f64::from(value) / f64::from(u32::MAX));
+    ceiling.mul_f64(fraction)
+}
+
 
 type HmacSha256 = Hmac<Sha256>;
 

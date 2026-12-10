@@ -6438,6 +6438,7 @@
       "evidenceType": "policy",
       "reviewInterval": "yearly",
       "connectorTests": [
+        "aws-account-security-contact@1",
         "azure-defender-security-contact@1",
         "azure-defender-alert-notifications@1",
         "pagerduty-service-oncall-coverage@1",

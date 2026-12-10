@@ -872,8 +872,17 @@ pub(crate) const UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: RuleIdentity = identity(
     "No active AWS Security Hub CSPM finding reports an unsupported Lambda runtime (Lambda.2) or unsupported EKS Kubernetes version (EKS.2, EKS.9) in any selected Region.",
 );
 
+pub(crate) const ACCOUNT_SECURITY_CONTACT: RuleIdentity = identity(
+    "aws-account-security-contact",
+    "aws-account-security-contact@1",
+    "aws-account-security-contact",
+    &["account:GetAlternateContact"],
+    "AWS account security alternate contact",
+    "The connected AWS account has a populated SECURITY alternate contact matching any configured approved security contact list.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 56] = [
+pub const ALL: [RuleIdentity; 57] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -930,6 +939,7 @@ pub const ALL: [RuleIdentity; 56] = [
     CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
     S3_OBJECT_LOCK_COMPLIANCE,
     UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    ACCOUNT_SECURITY_CONTACT,
 ];
 
 /// Historical `@1` versions of the nine parameterized AWS Essential Eight rules, kept so older
@@ -1849,5 +1859,18 @@ pub const CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: CatalogRule = catalog(
         passes_when: "Security Hub CSPM is enabled with a ready standard and Lambda.2, EKS.2, and EKS.9 enabled in every selected Region, and zero active non-suppressed findings for those controls report FAILED, WARNING, or NOT_AVAILABLE.",
         fails_when: "Any active non-suppressed Security Hub finding for Lambda.2, EKS.2, or EKS.9 reports FAILED.",
         insufficient_when: "Security Hub CSPM is not enabled or has no ready standard in a selected Region (paid service), any of Lambda.2, EKS.2, or EKS.9 is disabled or cannot be verified as enabled, any active finding reports WARNING or NOT_AVAILABLE or an undocumented status, or a Security Hub call could not be read to its last page.",
+    }],
+);
+
+pub const CATALOG_ACCOUNT_SECURITY_CONTACT: CatalogRule = catalog(
+    ACCOUNT_SECURITY_CONTACT,
+    ACCOUNT_SCOPE,
+    "Configure a SECURITY alternate contact in AWS Account Management with a security distribution email address, name, title, and phone number, and optionally set approved_security_contacts on this test's Settings page.",
+    &[RuleVersion {
+        version: "aws-account-security-contact@1",
+        checks: "The AWS Account Management SECURITY alternate contact returned by GetAlternateContact (Security Hub Account.1 / CIS AWS 1.2) against optional approved_security_contacts (approved CISO or security-delegate email addresses or @domain.tld patterns) set on this test's Settings page. Evidences inbound AWS-to-customer security notification routing only; raw personal phone numbers are never stored in logs or receipts.",
+        passes_when: "A SECURITY alternate contact is configured with non-empty EmailAddress, Name, PhoneNumber, and Title, and EmailAddress matches approved_security_contacts when configured.",
+        fails_when: "No SECURITY alternate contact is set (HTTP 404 ResourceNotFoundException), any required field (EmailAddress, Name, PhoneNumber, or Title) is blank, or EmailAddress does not match approved_security_contacts when configured.",
+        insufficient_when: "GetAlternateContact returned HTTP 403 AccessDeniedException, HTTP 429 TooManyRequestsException past the retry budget, HTTP 500 InternalServerException, or an AWS Organizations trusted-access refusal.",
     }],
 );

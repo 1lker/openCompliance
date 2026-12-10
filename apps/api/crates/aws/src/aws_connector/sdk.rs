@@ -41,13 +41,14 @@ use super::{
         LogEventsPage, LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents,
         NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
         ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster,
-        ReplicationGroup, RestoreJob, S3Bucket, S3ObjectLockRead, SecurityGroupRule,
+        ReplicationGroup, RestoreJob, S3Bucket, S3ObjectLockRead, SecurityAlternateContact, SecurityGroupRule,
         SecurityHubControlStatus, SecurityHubRuntimeFinding, Snapshots, Source, SsmAssociation,
         SsmComplianceItem, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
     },
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
 
+mod account;
 mod essential_eight;
 mod resources;
 mod sigv4;
@@ -437,6 +438,7 @@ impl Session {
             Probe::Resource(probe) => resources::probe(self, probe, region).await,
             Probe::Storage(probe) => storage::probe(self, probe, region).await,
             Probe::EssentialEight(probe) => essential_eight::probe(self, probe, region).await,
+            Probe::AccountAlternateContact => account::probe_security_alternate_contact(self).await,
         };
         result.err()
     }
@@ -508,6 +510,7 @@ enum Probe {
     Storage(storage::StorageProbe),
     /// A read of the Essential Eight tests.
     EssentialEight(essential_eight::EssentialEightProbe),
+    AccountAlternateContact,
 }
 
 impl Probe {
@@ -547,6 +550,7 @@ impl Probe {
             "rds:DescribeDBSnapshotAttributes" => Self::DbSnapshotAttributes,
             "rds:DescribeDBClusterSnapshots" => Self::DbClusterSnapshots,
             "rds:DescribeDBClusterSnapshotAttributes" => Self::DbClusterSnapshotAttributes,
+            "account:GetAlternateContact" => Self::AccountAlternateContact,
             _ => {
                 return resources::ResourceProbe::of(action)
                     .map(Self::Resource)
@@ -2163,6 +2167,13 @@ impl Source for Session {
     ) -> Result<Page<SecurityHubRuntimeFinding>, CallError> {
         essential_eight::security_hub_runtime_findings(&self.regional(region), token).await
     }
+
+    async fn security_alternate_contact(
+        &self,
+    ) -> Result<Option<SecurityAlternateContact>, CallError> {
+        account::security_alternate_contact(self).await
+    }
+
 
     fn account_id(&self) -> &str {
         &self.account

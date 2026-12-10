@@ -695,6 +695,25 @@ pub(crate) struct SecurityHubControlStatus {
     pub(crate) update_status: Option<String>,
 }
 
+/// Populated metadata of the AWS Account Management `SECURITY` alternate contact
+/// (`account:GetAlternateContact`, `POST /getAlternateContact`, omitting `AccountId`).
+/// Raw `PhoneNumber` and `Name` values are intentionally never retained so personal phone
+/// numbers cannot leak into logs, errors, observations, or receipts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SecurityAlternateContact {
+    /// `AlternateContactType` returned by AWS (expected `"SECURITY"`).
+    pub(crate) contact_type: Option<String>,
+    /// `EmailAddress` returned by AWS (trimmed; `None` if absent/blank).
+    pub(crate) email_address: Option<String>,
+    /// `Title` returned by AWS (trimmed; `None` if absent/blank).
+    pub(crate) title: Option<String>,
+    /// True iff `Name` was present and non-empty after trimming.
+    pub(crate) name_present: bool,
+    /// True iff `PhoneNumber` was present and non-empty after trimming (value never retained).
+    pub(crate) phone_number_present: bool,
+}
+
+
 /// Every read the shipped AWS tests make. Methods named per Region take that Region.
 pub(crate) trait Source: Sync {
     fn public_access_block(
@@ -1101,6 +1120,11 @@ pub(crate) trait Source: Sync {
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<SecurityHubRuntimeFinding>, CallError>> + Send;
+    /// The connected account's `SECURITY` alternate contact (`account:GetAlternateContact`).
+    /// `Ok(None)` when AWS returns HTTP 404 `ResourceNotFoundException`.
+    fn security_alternate_contact(
+        &self,
+    ) -> impl Future<Output = Result<Option<SecurityAlternateContact>, CallError>> + Send;
     /// The connected AWS account ID, used when inspecting cross-account Backup CopyActions.
     fn account_id(&self) -> &str;
     /// Wall-clock UTC time used for SLA, scan-recency, and lock-expiry comparisons.
