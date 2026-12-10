@@ -2615,7 +2615,11 @@ async fn no_owner_excludes_active_owners_for_setup_policy_risk_acceptance_and_ex
     for (kind, id, expected_owner) in [
         ("setup_policy", carrier_ctrl_id.to_string(), "marcus-owner"),
         ("risk_acceptance_review", risk_id.to_string(), "alex-admin"),
-        ("expired_exception", expired_exc_id.to_string(), "marcus-owner"),
+        (
+            "expired_exception",
+            expired_exc_id.to_string(),
+            "marcus-owner",
+        ),
     ] {
         let item = items
             .iter()
