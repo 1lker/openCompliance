@@ -165,7 +165,7 @@ function fail(reason) {
 
 let raw;
 try {
-  raw = new TextDecoder("utf-8", { fatal: true }).decode(fs.readFileSync(0));
+  raw = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(fs.readFileSync(0));
 } catch {
   fail("URL is not valid UTF-8");
 }

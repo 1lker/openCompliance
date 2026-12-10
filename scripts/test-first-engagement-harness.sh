@@ -278,9 +278,11 @@ assert_pw_env() {
 
 superscript_two=$(printf '\302\262')
 non_utf8_byte=$(printf '\377')
+utf8_bom=$(printf '\357\273\277')
 non_ascii_port_user_url=$(printf 'postgres://user:\302\262\302\263/postgres')
 non_ascii_port_host_url=$(printf 'postgres://u:my_secret_pw@127.0.0.1:\302\262\302\263/postgres')
 non_utf8_url=$(printf 'postgres://u:my_secret_pw@127.0.0.1:5432/postgres?application_name=\377')
+bom_url=$(printf '\357\273\277postgres://u:my_secret_pw@127.0.0.1:5432/postgres')
 long_port_url="postgres://u:my_secret_pw@127.0.0.1:$("$python3_bin" -c 'print("9" * 4400)')/postgres"
 
 check_uri_matrix() {
@@ -368,6 +370,7 @@ check_uri_matrix() {
         "$non_ascii_port_user_url" \
         "$non_ascii_port_host_url" \
         "$non_utf8_url" \
+        "$bom_url" \
         "$long_port_url"
     do
         set +e
@@ -379,12 +382,13 @@ check_uri_matrix() {
         assert_not_contains "$err" "Traceback" "[$parser_label] invalid URL must not print a traceback"
         assert_not_contains "$err" "$superscript_two" "[$parser_label] error message must not echo non-ASCII port/password bytes"
         assert_not_contains "$err" "$non_utf8_byte" "[$parser_label] error message must not echo raw non-UTF-8 bytes"
+        assert_not_contains "$err" "$utf8_bom" "[$parser_label] error message must not echo UTF-8 BOM"
         [ ! -e "$c/psql.log" ] || fail "[$parser_label] invalid URL must not invoke psql: $bad_url"
     done
 }
 
 # 1. URL parsing with '/' in query string, SSL params, pathless/Unix-socket/IPv6/multi-host URIs,
-#    invalid rejections (including ??, non-ASCII ports and non-UTF-8 bytes), and pw.env assertions
+#    invalid rejections (including ??, non-ASCII ports, non-UTF-8 bytes and leading UTF-8 BOM), and pw.env assertions
 check_uri_matrix "python3" ""
 echo "ok: python3 URI matrix, pw.env assertions, unique DB names and safe rejections"
 
