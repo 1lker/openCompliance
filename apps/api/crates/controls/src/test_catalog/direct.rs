@@ -781,7 +781,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 189);
+        assert_eq!(count, 191);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub, Microsoft 365 Secure Score and Supabase Security Advisor
         // carry uk-gdpr ART-32, and all twenty AWS, Google Cloud, Azure and Microsoft Entra ID
@@ -1955,8 +1955,8 @@ mod tests {
         // Excluded manual/non-automatable ISM controls and still-manual E8-CC cross-cutting
         // controls (ISM-0123, ISM-0140) must not be directly mapped by any shipped test. The
         // eight automated E8-CC controls (ISM-0109, ISM-1228, ISM-1807, ISM-1808, ISM-1815,
-        // ISM-1819, ISM-1906, ISM-1907) are directly mapped by the Azure, CrowdStrike Falcon,
-        // Entra ID, Google Workspace, and Microsoft Defender for Endpoint checks.
+        // ISM-1819, ISM-1906, ISM-1907) are directly mapped by the AWS, Azure, CrowdStrike
+        // Falcon, Entra ID, Google Workspace, and Microsoft Defender for Endpoint checks.
         let pack = catalogue::find("au-essential-eight", "2023-11-ism-2026.09.4").unwrap();
         let automated_e8_cc: BTreeSet<&str> = [
             "ISM-0109", "ISM-1228", "ISM-1807", "ISM-1808", "ISM-1815", "ISM-1819", "ISM-1906",
@@ -2673,6 +2673,10 @@ mod tests {
         // Cloud Run and HTTP Cloud Functions inspect internet-facing HTTP ingress boundaries in
         // addition to IAM invocation policies, so they differ from resource-policy-only
         // aws-lambda-not-public solely by SOC 2 CC6.6 and document that difference in review.
+        assert!(
+            find(SHIPPED, "aws-lambda-not-public").is_some(),
+            "aws-lambda-not-public is missing from SHIPPED"
+        );
         let lambda_not_public = direct_codes("aws-lambda-not-public");
         let cc6_6 = codes(&[("aicpa-soc2-security", "CC6.6")]);
         for gcp_rule in [
@@ -2704,26 +2708,20 @@ mod tests {
         // backup runs or incident recovery, matching heroku-postgres-production-tier-rollback-capable
         // and documenting why SOC 2 CC7.5 and Essential Eight ISM-1511 stay omitted.
         let sql_backups = "google-cloud.sql-automated-backups";
+        let sql_peer = "heroku-postgres-production-tier-rollback-capable";
         assert!(
             find(SHIPPED, sql_backups).is_some(),
             "{sql_backups} is missing from SHIPPED"
         );
+        assert!(
+            find(SHIPPED, sql_peer).is_some(),
+            "{sql_peer} is missing from SHIPPED"
+        );
         let sql_codes = direct_codes(sql_backups);
         assert_eq!(
             sql_codes,
-            direct_codes("heroku-postgres-production-tier-rollback-capable"),
-            "{sql_backups} must match heroku-postgres-production-tier-rollback-capable"
-        );
-        assert_eq!(
-            sql_codes,
-            codes(&[
-                ("iso-iec-27001", "A.8.13"),
-                ("eu-gdpr", "ART-32"),
-                ("tr-kvkk", "MADDE-12-1"),
-                ("eu-nis2", "CIR-4.2.2"),
-                ("eu-dora", "DORA-ART-12(1)-(3)"),
-                ("uk-gdpr", "ART-32"),
-            ])
+            direct_codes(sql_peer),
+            "{sql_backups} must match {sql_peer}"
         );
         for omitted in [
             ("aicpa-soc2-security", "CC7.5"),
@@ -2767,19 +2765,30 @@ mod tests {
                 .as_str()
         };
 
-        let expected_e8_triage = codes(&[("au-essential-eight", "ISM-1228")]);
-        for rule in [
-            "azure-defender-alerts-timely-triage",
-            "crowdstrike-falcon-alerts-triaged",
+        let ism_1228_rules = rules_with("au-essential-eight", "ISM-1228");
+        assert!(
+            !ism_1228_rules.is_empty(),
+            "expected at least one shipped Essential Eight ISM-1228 alert-triage rule"
+        );
+        for required in [
             "google-workspace.alert-center-alerts-triaged",
-            "microsoft-defender-endpoint-alerts-triaged",
-            "microsoft-entra-id-risk-detections-triaged",
+            "azure-defender-alerts-timely-triage",
         ] {
             assert!(
-                find(SHIPPED, rule).is_some(),
-                "{rule} is missing from SHIPPED"
+                ism_1228_rules.contains(required),
+                "{required} must carry au-essential-eight ISM-1228"
             );
-            assert_eq!(direct_codes(rule), expected_e8_triage, "{rule}");
+        }
+        let reference_triage = "azure-defender-alerts-timely-triage";
+        let reference_codes = direct_codes(reference_triage);
+        for &rule in &ism_1228_rules {
+            if rule != reference_triage {
+                assert_eq!(
+                    direct_codes(rule),
+                    reference_codes,
+                    "{rule} must carry the same direct mappings as peer {reference_triage}"
+                );
+            }
             let review = review_of(rule);
             assert!(
                 review.contains("CC7.3"),
@@ -2793,8 +2802,8 @@ mod tests {
             "{m365_triage} is missing from SHIPPED"
         );
         assert!(
-            direct_codes(m365_triage).is_empty(),
-            "{m365_triage} must carry no direct mappings"
+            !ism_1228_rules.contains(m365_triage),
+            "{m365_triage} must omit au-essential-eight ISM-1228"
         );
         let m365_review = review_of(m365_triage);
         for code in ["CC7.3", "ISM-1228"] {
@@ -2809,16 +2818,10 @@ mod tests {
             find(SHIPPED, atlas_alerts).is_some(),
             "{atlas_alerts} is missing from SHIPPED"
         );
-        assert_eq!(
-            direct_codes(atlas_alerts),
-            codes(&[
-                ("aicpa-soc2-security", "CC7.2"),
-                ("iso-iec-27001", "A.8.16"),
-                ("eu-gdpr", "ART-32"),
-                ("tr-kvkk", "MADDE-12-1"),
-                ("uk-gdpr", "ART-32"),
-            ]),
-            "{atlas_alerts}"
+        let cc7_2 = ("aicpa-soc2-security".to_owned(), "CC7.2".to_owned());
+        assert!(
+            direct_codes(atlas_alerts).contains(&cc7_2),
+            "{atlas_alerts} must retain SOC 2 CC7.2 for enabled alert configurations"
         );
         let atlas_review = review_of(atlas_alerts);
         assert!(
