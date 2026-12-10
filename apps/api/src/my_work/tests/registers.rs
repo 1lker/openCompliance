@@ -1809,7 +1809,12 @@ async fn daily_digest_includes_all_five_registers_and_incident_follow_ups_withou
     )
     .await;
 
-    let contrib_member = Member::new(&ws, "contrib-digest", Role::Operator, &[Preset::Contributor]);
+    let contrib_member = Member::new(
+        &ws,
+        "contrib-digest",
+        Role::Operator,
+        &[Preset::Contributor],
+    );
     let contrib_work = due_work(&mut conn, &contrib_member, Some(7), None)
         .await
         .unwrap();
@@ -2532,7 +2537,7 @@ async fn register_partial_indexes_exist_and_are_used_by_planner() {
         "incidents_workspace_owner_real_breach",
     ];
     let present: Vec<String> = sqlx::query_scalar(
-        "SELECT indexname
+        "SELECT indexname::text
          FROM pg_indexes
          WHERE schemaname = current_schema()
            AND indexname = ANY($1)
@@ -2542,12 +2547,13 @@ async fn register_partial_indexes_exist_and_are_used_by_planner() {
     .fetch_all(&pool)
     .await
     .unwrap();
-    let mut expected_sorted: Vec<String> = expected_indexes
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
+    let mut expected_sorted: Vec<String> =
+        expected_indexes.into_iter().map(str::to_owned).collect();
     expected_sorted.sort();
-    assert_eq!(present, expected_sorted, "all four partial indexes must exist");
+    assert_eq!(
+        present, expected_sorted,
+        "all four partial indexes must exist"
+    );
 
     let mut tx = pool.begin().await.unwrap();
 

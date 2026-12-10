@@ -319,28 +319,16 @@ fn register_sources_ask_only_members_whose_target_routes_admit_them() {
             "POST",
             "/processing-activities/{id}/reviews",
         ),
-        (
-            WorkKind::Vulnerability,
-            "POST",
-            "/vulnerabilities/{id}/fix",
-        ),
+        (WorkKind::Vulnerability, "POST", "/vulnerabilities/{id}/fix"),
         (WorkKind::ChangeRecord, "PUT", "/changes/{id}"),
         (WorkKind::ChangeRecord, "POST", "/changes/{id}/submit"),
-        (
-            WorkKind::SecurityIncident,
-            "PUT",
-            "/incidents/{id}/breach",
-        ),
+        (WorkKind::SecurityIncident, "PUT", "/incidents/{id}/breach"),
         (
             WorkKind::IncidentFollowUp,
             "POST",
             "/incidents/{id}/follow-ups/{follow_up_id}/complete",
         ),
-        (
-            WorkKind::IncidentFollowUp,
-            "GET",
-            "/incidents/follow-ups",
-        ),
+        (WorkKind::IncidentFollowUp, "GET", "/incidents/follow-ups"),
     ] {
         let source = source_for(kind);
         assert_eq!(
@@ -372,14 +360,8 @@ fn register_sources_ask_only_members_whose_target_routes_admit_them() {
     let members: Vec<_> = operators.chain(externals).collect();
 
     for (kind, get_path) in [
-        (
-            WorkKind::ProcessingActivity,
-            "/processing-activities/{id}",
-        ),
-        (
-            WorkKind::DataSubjectRequest,
-            "/data-subject-requests/{id}",
-        ),
+        (WorkKind::ProcessingActivity, "/processing-activities/{id}"),
+        (WorkKind::DataSubjectRequest, "/data-subject-requests/{id}"),
         (WorkKind::Vulnerability, "/vulnerabilities/{id}"),
         (WorkKind::ChangeRecord, "/changes/{id}"),
         (WorkKind::SecurityIncident, "/incidents/{id}"),
