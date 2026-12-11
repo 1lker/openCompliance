@@ -321,7 +321,9 @@ pub fn build_pinned_http_client(
     if let Some((host, addrs)) = pinned_addrs {
         builder = builder.resolve_to_addrs(host, addrs);
     }
-    builder.build().map_err(|_| NetGuardError::ClientBuildFailed)
+    builder
+        .build()
+        .map_err(|_| NetGuardError::ClientBuildFailed)
 }
 
 /// Synchronously validates an outbound notification destination URL (scheme, credentials,
@@ -876,7 +878,10 @@ mod tests {
         // Scheme, credentials, fragments, control characters.
         for (kind, url) in [
             (DestinationKind::Webhook, "http://hooks.acme.example/notify"),
-            (DestinationKind::Slack, "http://hooks.slack.com/services/T/B/X"),
+            (
+                DestinationKind::Slack,
+                "http://hooks.slack.com/services/T/B/X",
+            ),
             (DestinationKind::Webhook, "ftp://hooks.acme.example/notify"),
         ] {
             assert_eq!(
@@ -1051,8 +1056,14 @@ mod tests {
         // Static rejections must short-circuit before DNS lookup runs.
         for (kind, bad_url) in [
             (DestinationKind::Webhook, "http://hooks.acme.example/notify"),
-            (DestinationKind::Webhook, "https://metadata.google.internal/notify"),
-            (DestinationKind::Teams, "https://contoso.webhook.office.com/webhookb2/abc"),
+            (
+                DestinationKind::Webhook,
+                "https://metadata.google.internal/notify",
+            ),
+            (
+                DestinationKind::Teams,
+                "https://contoso.webhook.office.com/webhookb2/abc",
+            ),
             (DestinationKind::Slack, "https://hooks.acme.example/notify"),
         ] {
             let result = resolve_and_validate_destination_url_with_lookup(

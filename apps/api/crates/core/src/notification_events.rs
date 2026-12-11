@@ -783,7 +783,10 @@ mod tests {
         .fetch_one(&pool)
         .await
         .unwrap();
-        assert_eq!(stored_scope.0, RecipientScope::engagement_reviewers("eng-1"));
+        assert_eq!(
+            stored_scope.0,
+            RecipientScope::engagement_reviewers("eng-1")
+        );
         assert_eq!(stored_payload.0, json!({ "turn": "waiting_on_operator" }));
         assert!(processed_is_null);
 
@@ -795,13 +798,12 @@ mod tests {
         assert_eq!(dup, None);
         dup_tx.commit().await.unwrap();
 
-        let ws_a_count: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM notification_events WHERE workspace_id = $1",
-        )
-        .bind(&ws_a)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+        let ws_a_count: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM notification_events WHERE workspace_id = $1")
+                .bind(&ws_a)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
         assert_eq!(ws_a_count, 1);
 
         // Same dedupe_key in another workspace succeeds independently.
@@ -814,9 +816,12 @@ mod tests {
 
         // Rolling back the caller's transaction rolls back the outbox row atomically.
         let mut rolled_back_tx = pool.begin().await.unwrap();
-        let transient_id = emit(&mut rolled_back_tx, make_event(&ws_a, "follow-up:rolled-back"))
-            .await
-            .unwrap();
+        let transient_id = emit(
+            &mut rolled_back_tx,
+            make_event(&ws_a, "follow-up:rolled-back"),
+        )
+        .await
+        .unwrap();
         assert!(transient_id.is_some());
         rolled_back_tx.rollback().await.unwrap();
 
