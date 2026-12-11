@@ -39,7 +39,7 @@ async function box(locator: Locator, name: string) {
   return found!;
 }
 
-test("a toast raised by a save from a peek stays clear of the peek's footer buttons", { tag: "@matrix" }, async ({ page }) => {
+test("a toast raised by a save from a peek stays clear of the peek's footer buttons", { tag: ["@narrow", "@tablet"] }, async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   let current = original;
