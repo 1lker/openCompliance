@@ -7,6 +7,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { drawableAssets } from "../src/ui/marks/form";
 import { connectorMarks, frameworkMarks, markAssets, scannerMarks, vendorMarks, type MarkKind } from "../src/ui/marks/manifest";
+import { catalogMark } from "../src/vendors/catalog";
 import { setAppearance, type Appearance } from "./support/marks";
 
 type Connector = components["schemas"]["ConnectorInventoryItem"];
@@ -219,6 +220,12 @@ test("every shipped framework and every owned connector uses its owner's file, w
     expect(mark.decision, vendor).toBe("file");
     expectProvenance(mark);
   }
+  const shippedCatalog = (JSON.parse(readFileSync(join(webRoot, "../api/vendor-catalog/vendor-catalog.json"), "utf8")) as {
+    vendors: Array<{ id: string }>;
+  }).vendors;
+  expect(shippedCatalog.length).toBeGreaterThan(0);
+  const unmarkedCatalog = shippedCatalog.filter((vendor) => catalogMark(vendor) === null).map((vendor) => vendor.id);
+  expect(unmarkedCatalog).toEqual([]);
   expect(Object.keys(scannerMarks)).toEqual(expect.arrayContaining(["prowler"]));
   for (const [scanner, mark] of Object.entries(scannerMarks)) {
     expect(mark.decision, scanner).toBe("file");

@@ -1554,7 +1554,7 @@ test("duplicate lookup follows nextBefore on the catalogVendorId query past an e
   expect(writes).toEqual([]);
 });
 
-test("catalogMark maps every connector-backed shipped vendor and every vendor mark, and returns null for unmarked vendors", () => {
+test("catalogMark maps every shipped catalog vendor to its connector or vendor mark, and returns null for unknown vendors", () => {
   const webRoot = fileURLToPath(new URL("..", import.meta.url));
   const shipped = (JSON.parse(readFileSync(join(webRoot, "../api/vendor-catalog/vendor-catalog.json"), "utf8")) as {
     vendors: CatalogVendor[];
@@ -1629,10 +1629,7 @@ test("catalogMark maps every connector-backed shipped vendor and every vendor ma
   const unmarkedShipped = shipped.filter(
     (vendor) => !Object.hasOwn(expectedConnectorCatalogIds, vendor.id) && !Object.hasOwn(vendorMarks, vendor.id),
   );
-  expect(unmarkedShipped.length).toBeGreaterThan(0);
-  for (const vendor of unmarkedShipped) {
-    expect(catalogMark(vendor), vendor.id).toBeNull();
-  }
+  expect(unmarkedShipped).toEqual([]);
 
   expect(catalogMark(paperlane)).toBeNull();
   expect(vendorMark(null)).toBeNull();
