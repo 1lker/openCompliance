@@ -503,7 +503,7 @@ test("does not offer Program overview to a reviewer on My work", async ({ page }
   }));
   await page.goto("/?view=my-work");
   await expect(rowLink(page, page.getByRole("row").filter({ hasText: "FY2026 SOC 2 Type II audit" }), /FY2026 SOC 2 Type II audit/, "Review"))
-    .toHaveAttribute("href", "/audit-engagements?engagement=12");
+    .toHaveAttribute("href", "/audits/engagements?engagement=12");
   await expect(page.getByRole("link", { name: "Program overview" })).toHaveCount(0);
   await expect(page.getByRole("search")).toHaveCount(0);
 });
@@ -724,6 +724,7 @@ test("an open auditor follow-up opens its check at that follow-up and leaves My 
     };
   });
   await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [check] } }));
+  await page.route(`**/api/checks/${check.id}`, (route) => route.fulfill({ json: { access: operator, check } }));
   await page.route(`**/api/checks/${check.id}/review`, (route) => route.fulfill({ json: reviewState }));
   await page.route(`**/api/checks/${check.id}/exceptions*`, (route) => route.fulfill({ json: {
     access: operator, checkId: check.id, evidenceRevisionDigest: digest, eligible: false, exception: null, earlier: [],
@@ -774,6 +775,9 @@ test("an open auditor follow-up opens its check at that follow-up and leaves My 
 
   const readsBeforeRespond = myWorkReads;
   await respondLink.click();
+  const checkPeek = page.getByRole("dialog", { name: check.title });
+  await expect(checkPeek).toBeVisible();
+  await checkPeek.getByRole("link", { name: "Open", exact: true }).click();
   await expect(page).toHaveURL(`/evidence?check=${check.id}&followUp=17`);
   const composer = page.getByLabel("Operator response");
   await expect(composer).toBeVisible();
@@ -822,7 +826,7 @@ test("routes workspace setup steps, required policies, and required evidence fro
   const noDate = page.getByRole("region", { name: "No due date" });
   const firstExpected: Array<[title: string, label: string, href: string]> = [
     ["Activate a framework", "Activate a framework", "/frameworks"],
-    ["Record program scope", "Record program scope", "/program-scope"],
+    ["Record program scope", "Record program scope", "/settings/program-scope"],
     ["Record applicability", "Record applicability", "/applicability-statements"],
     ["Add starter controls", "Add starter controls", "/controls?starter=frameworks"],
     ["Schedule control reviews", "Schedule reviews", "/controls"],
@@ -832,7 +836,7 @@ test("routes workspace setup steps, required policies, and required evidence fro
     ["Connect a source", "Connect a source", "/connectors"],
     ["Add vendors", "Add vendors", "/vendors"],
     ["Assess risks", "Assess risks", "/risk-register"],
-    ["Create an audit engagement", "Create an engagement", "/audit-engagements"],
+    ["Create an audit engagement", "Create an engagement", "/audits/engagements"],
     ["Information security policy", "Publish policy", "/policies"],
     ["Quarterly access review", "Collect evidence", "/controls/701?tab=evidence"],
   ];
@@ -869,7 +873,7 @@ test("routes workspace setup steps, required policies, and required evidence fro
     ["Publish remaining policies", "Publish policies", "/policies"],
     ["Check existing connectors", "Check connectors", "/connectors"],
     ["Tier existing vendors", "Tier vendors", "/vendors"],
-    ["Invite an auditor to engagement", "Invite an auditor", "/audit-engagements"],
+    ["Invite an auditor to engagement", "Invite an auditor", "/audits/engagements"],
   ];
   for (const [title, label, href] of secondExpected) {
     const row = noDate.getByRole("row").filter({ hasText: title });
@@ -2236,13 +2240,13 @@ test("lists due, overdue, and undated items from all five registers and incident
     {
       region: "Overdue",
       title: "Customer billing ledger processing",
-      href: "/processing-activities/11",
+      href: "/privacy/processing-activities/11",
       dueOn: "2026-11-29",
     },
     {
       region: "Overdue",
       title: "DSR-2026-041",
-      href: "/data-subject-requests?request=22",
+      href: "/privacy/requests?request=22",
       dueOn: "2026-12-01",
     },
     {

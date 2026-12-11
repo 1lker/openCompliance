@@ -1215,7 +1215,7 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     await expect(wideForm).toHaveCount(0);
 
     // 3. InfoDrawer (PackLicenceDrawer — Licence note on Frameworks)
-    await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022");
+    await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
     await page.getByRole("button", { name: "Licence note" }).click();
     const infoDrawer = page.getByRole("dialog", { name: "Licence note" });
     await assertPanelLayout(infoDrawer);
@@ -1235,7 +1235,7 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     await mockSession(page);
     await mockShippedFrameworkPack(page);
 
-    await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022");
+    await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
     const licenceButton = page.getByRole("button", { name: "Licence note" });
     await licenceButton.click();
     const infoDrawer = page.getByRole("dialog", { name: "Licence note" });
@@ -1362,7 +1362,7 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     );
 
     // 2. InfoDrawer (PackLicenceDrawer)
-    await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022");
+    await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
     await page.getByRole("button", { name: "Licence note" }).click();
     const infoDrawer = page.getByRole("dialog", { name: "Licence note" });
     await assertExitingDrawerNonInteractive(
@@ -1651,5 +1651,68 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     expect(valueExit.computedDurationMs).toBeGreaterThanOrEqual(100);
     await expect(createButton).toBeFocused();
     await expect(page.locator("body")).not.toContainText(secret.slice(21));
+  });
+
+  test("AboutDialog and GuardedReloadButton ConfirmDialog animate out with retained content via OverlayPresence", async ({ page }) => {
+    await mockSession(page);
+    await mockControls(page);
+
+    // 1. AboutDialog from the rail account menu exits smoothly with content retained.
+    await page.goto("/controls");
+    await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
+    const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await nav.getByRole("button", { name: "Administrator, Compliance manager", exact: true }).click();
+    await page.getByRole("menuitem", { name: "About", exact: true }).click();
+    const aboutDialog = page.getByRole("dialog", { name: "About Open Compliance", exact: true });
+    const aboutExit = await observeOverlayExit(
+      page,
+      aboutDialog,
+      "dialog",
+      "About Open Compliance",
+      () => page.keyboard.press("Escape"),
+      "A self-hosted workspace for running compliance checks",
+    );
+    expect(aboutExit.observedExitMotion).toBe(true);
+    expect(aboutExit.keptHeadingDuringExit).toBe(true);
+    expect(aboutExit.keptBodyTextDuringExit).toBe(true);
+    expect(aboutExit.computedDurationMs).toBeGreaterThanOrEqual(100);
+
+    // 2. GuardedReloadButton's ConfirmDialog animates out with content retained and returns focus to Retry.
+    await page.route(/\/assets\/MembersScreen-[^/]*\.js$|\/routes\/screens\/MembersScreen\.tsx/, (route) =>
+      route.abort("internetdisconnected"));
+    await page.goto("/settings/members");
+    await expect(
+      page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2, name: "Could not load this view" }) }),
+    ).toBeVisible();
+
+    await page.getByRole("main").evaluate((main) => {
+      const form = document.createElement("form");
+      form.setAttribute("aria-label", "Add member");
+      const label = document.createElement("label");
+      label.textContent = "Display name ";
+      const input = document.createElement("input");
+      input.name = "displayName";
+      label.appendChild(input);
+      form.appendChild(label);
+      main.appendChild(form);
+    });
+    await page.getByRole("textbox", { name: "Display name" }).fill("Daniel Okafor");
+
+    const retryButton = page.getByRole("main").getByRole("button", { name: "Retry", exact: true });
+    await retryButton.click();
+    const reloadAlert = page.getByRole("alertdialog", { name: "Reload and discard changes?" });
+    const reloadExit = await observeOverlayExit(
+      page,
+      reloadAlert,
+      "dialog",
+      "Reload and discard changes?",
+      () => reloadAlert.getByRole("button", { name: "Keep editing", exact: true }).click(),
+      "Add member",
+    );
+    expect(reloadExit.observedExitMotion).toBe(true);
+    expect(reloadExit.keptHeadingDuringExit).toBe(true);
+    expect(reloadExit.keptBodyTextDuringExit).toBe(true);
+    expect(reloadExit.computedDurationMs).toBeGreaterThanOrEqual(100);
+    await expect(retryButton).toBeFocused();
   });
 });

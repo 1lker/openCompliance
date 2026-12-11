@@ -316,7 +316,7 @@ test(
       expect(afterFramework.complete).toBe(false);
 
       // 1b. Frameworks and scope -> record all three program scope kinds (system, entity, environment).
-      await clickStageAction(page, "Frameworks and scope", /\/program-scope$/);
+      await clickStageAction(page, "Frameworks and scope", /\/settings\/program-scope$/);
       const scopeEntries: ReadonlyArray<readonly [kindLabel: RegExp, name: string, description: string]> = [
         [/^System\b/i, "Payments API", "Production payment service"],
         [/^Organizational entity\b|^Entity\b/i, "Northwind Ltd", "Operating company"],
@@ -380,7 +380,12 @@ test(
       await expectStageDone(page, "Controls and owners");
 
       // 1c. Frameworks and scope -> record Statement of Applicability covering the control.
-      await clickStageAction(page, "Frameworks and scope", /\/applicability-statements$/);
+      await clickStageAction(
+        page,
+        "Frameworks and scope",
+        /\/applicability-statements$/,
+        /\/frameworks\?pack=custom%2Finternal-ops%2F2026&tab=applicability$/,
+      );
       await page.getByRole("button", { name: "New statement", exact: true }).click();
       const soaDrawer = page.getByRole("dialog", { name: "New statement", exact: true });
       await expect(soaDrawer).toBeVisible();
@@ -596,7 +601,7 @@ test(
       await expectStageDone(page, "Risks");
 
       // 8a. Audit -> create the first engagement (without a reviewer yet) and confirm Audit stays open.
-      await clickStageAction(page, "Audit", /\/audit-engagements$/);
+      await clickStageAction(page, "Audit", /\/audits\/engagements$/);
       await page.getByRole("button", { name: "New engagement", exact: true }).click();
       const engagementDrawer = page.getByRole("dialog", { name: "Create audit engagement", exact: true });
       await expect(engagementDrawer).toBeVisible();
@@ -618,8 +623,9 @@ test(
       await expect(checklistRegion(page)).toBeVisible();
 
       // 8b. Audit -> invite the auditor to the engagement; every stage except Systems is now done.
-      await clickStageAction(page, "Audit", /\/audit-engagements$/);
+      await clickStageAction(page, "Audit", /\/audits\/engagements$/);
       await openRecord(page, engagementTitle);
+      await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Audit team", exact: true }).click();
       await page.getByRole("button", { name: "Invite reviewer", exact: true }).click();
       const inviteDrawer = page.getByRole("dialog", { name: "Invite reviewer", exact: true });
       await expect(inviteDrawer).toBeVisible();

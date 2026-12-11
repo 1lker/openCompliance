@@ -295,37 +295,37 @@ html, body {
   inline-size: 100%;
 }
 
-.oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app) > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > .oc-portal-slot > .workspace-app > :not(.oc-actions):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > .oc-actions > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > .oc-actions > :is(.oc-portal-slot, .workspace-app) > :not(.oc-actions):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > .oc-portal-slot > .oc-actions > :is(.oc-portal-slot, .workspace-app) > :not(.oc-actions):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])) {
+.oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > :is(.workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-actions > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-actions > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])) {
   flex: 1 1 100%;
   inline-size: 100%;
 }
 
 /* When a stretched action row holds one button beside a compact menu trigger or segmented control, keep them on one row. */
-.oc-actions-stretched[data-oc-inline-with-compact="true"] > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched[data-oc-inline-with-compact="true"] > :is(.oc-portal-slot, .workspace-app) > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched[data-oc-inline-with-compact="true"] > .oc-portal-slot > .workspace-app > :not(.oc-actions):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > .oc-actions[data-oc-inline-with-compact="true"] > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > .oc-actions[data-oc-inline-with-compact="true"] > :is(.oc-portal-slot, .workspace-app) > :not(.oc-actions):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > .oc-portal-slot > .oc-actions[data-oc-inline-with-compact="true"] > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > .oc-portal-slot > .oc-actions[data-oc-inline-with-compact="true"] > :is(.oc-portal-slot, .workspace-app) > :not(.oc-actions):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])) {
+.oc-actions-stretched[data-oc-inline-with-compact="true"] > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched[data-oc-inline-with-compact="true"] > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched[data-oc-inline-with-compact="true"] > .oc-portal-slot > :is(.workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-actions[data-oc-inline-with-compact="true"] > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-actions[data-oc-inline-with-compact="true"] > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions[data-oc-inline-with-compact="true"] > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions[data-oc-inline-with-compact="true"] > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])) {
   flex: 1 1 auto;
   inline-size: auto;
 }
 
 .oc-actions-stretched > [role="radiogroup"],
-.oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):has([role="radiogroup"]),
-.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app) > [role="radiogroup"],
-.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app) > :not(.oc-actions):not(.workspace-app):has([role="radiogroup"]),
+.oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):has([role="radiogroup"]),
+.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > [role="radiogroup"],
+.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.workspace-app):not(.oc-origin-scope):has([role="radiogroup"]),
 .oc-actions-stretched > .oc-actions > [role="radiogroup"],
-.oc-actions-stretched > .oc-actions > :not(.oc-actions):not(.workspace-app):has([role="radiogroup"]),
+.oc-actions-stretched > .oc-actions > :not(.oc-actions):not(.workspace-app):not(.oc-origin-scope):has([role="radiogroup"]),
 .oc-actions-stretched > .oc-portal-slot > .oc-actions > [role="radiogroup"],
-.oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):not(.workspace-app):has([role="radiogroup"]) {
+.oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):not(.workspace-app):not(.oc-origin-scope):has([role="radiogroup"]) {
   flex: none;
   inline-size: fit-content;
 }
@@ -337,13 +337,13 @@ html, body {
 }
 
 .oc-actions-stretched > .oc-action-fixed,
-.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app) > .oc-action-fixed,
+.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > .oc-action-fixed,
 .oc-actions-stretched > .oc-actions > .oc-action-fixed,
 .oc-actions-stretched > .oc-portal-slot > .oc-actions > .oc-action-fixed,
-.oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):has([aria-haspopup="menu"]),
-.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app) > :not(.oc-actions):not(.workspace-app):has([aria-haspopup="menu"]),
-.oc-actions-stretched > .oc-actions > :not(.oc-actions):not(.workspace-app):has([aria-haspopup="menu"]),
-.oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):not(.workspace-app):has([aria-haspopup="menu"]),
+.oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):has([aria-haspopup="menu"]),
+.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.workspace-app):not(.oc-origin-scope):has([aria-haspopup="menu"]),
+.oc-actions-stretched > .oc-actions > :not(.oc-actions):not(.workspace-app):not(.oc-origin-scope):has([aria-haspopup="menu"]),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):not(.workspace-app):not(.oc-origin-scope):has([aria-haspopup="menu"]),
 .oc-actions-stretched [aria-haspopup="menu"] {
   flex: none;
   inline-size: auto;
@@ -535,6 +535,10 @@ html, body {
   min-inline-size: 0;
 }
 
+.oc-person {
+  max-inline-size: 100%;
+}
+
 .oc-person-text {
   overflow-wrap: anywhere;
 }
@@ -576,6 +580,36 @@ html, body {
 .oc-person-inline {
   --oc-fact-slot: var(--text-supporting-size);
   align-items: baseline;
+  flex: 0 1 auto;
+  max-inline-size: 100%;
+}
+
+/*
+ * Keeps an inline person's name and short person-owned markers (such as "You" or a relationship
+ * label from `useMemberPeople`) on one horizontal line: the name truncates with an ellipsis while
+ * the markers stay whole and visible beside it (non-wrapping comes from Astryx `<Text textWrap="nowrap">`).
+ * Wrapping `secondary` metadata, status, and ID facts stay in the outer wrapping `.oc-facts-line`
+ * so they wrap under the name without clipping (DESIGN.md §2.4).
+ */
+.oc-person-lead {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  column-gap: var(--oc-fact-slot);
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.oc-person-name {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: clip;
+}
+
+.oc-person-lead > .oc-fact {
+  flex: none;
 }
 
 .oc-inline-row {

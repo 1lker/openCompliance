@@ -1,6 +1,7 @@
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { prowlerScanRecordHref, workspaceHref } from "../routes/paths";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { readApiError } from "../shared/apiError";
 import {
@@ -695,12 +696,13 @@ export function reportedVerdictLabel(verdict: ProwlerReportedVerdict): string {
 }
 
 export function prowlerScanPath(scanId: string, search = ""): string {
-  const base = `/prowler-scans/${encodeURIComponent(scanId)}`;
+  const base = prowlerScanRecordHref(scanId);
   return search ? `${base}${search.startsWith("?") ? search : `?${search}`}` : base;
 }
 
 export function prowlerScansRegisterHref(from: string | null): string {
-  if (!from) return "/prowler-scans";
+  const base = workspaceHref("prowler-scans");
+  if (!from) return base;
   const cleaned = from.startsWith("?") ? from.slice(1) : from;
-  return cleaned ? `/prowler-scans?${cleaned}` : "/prowler-scans";
+  return cleaned ? `${base}?${cleaned}` : base;
 }

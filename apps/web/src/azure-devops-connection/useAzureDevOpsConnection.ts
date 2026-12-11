@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
+import { notifyInventoryChanged } from "../connectors/transport";
 import { changeSetting, type SettingChange, type TestSetting } from "../test-catalog/settings";
 import type { TestRuleDetail } from "../test-catalog/transport";
 import {
@@ -81,12 +82,16 @@ export function useAzureDevOpsConnection(access: WorkspaceAccess) {
     onSuccess: (view) => {
       setConnection(view);
       refreshEmergencyRule();
+      notifyInventoryChanged(access);
     },
   });
 
   const disconnectMutation = useMutation({
     mutationFn: () => disconnectAzureDevOps(access),
-    onSuccess: setConnection,
+    onSuccess: (view) => {
+      setConnection(view);
+      notifyInventoryChanged(access);
+    },
   });
 
   const runNowMutation = useMutation({

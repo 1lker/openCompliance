@@ -173,9 +173,9 @@ test.describe("Google Cloud connection", () => {
     await expect(page.getByRole("list", { name: "Projects with missing access" })).toHaveCount(0);
     await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
     const setupCheck = page.getByRole("main").getByRole("status").getByRole("link", { name: "Open Setup check" });
-    await expect(setupCheck).toHaveAttribute("href", "/setup-check");
+    await expect(setupCheck).toHaveAttribute("href", "/settings/workspace");
     await setupCheck.click();
-    await expect(page).toHaveURL(/\/setup-check(?:\?|$)/);
+    await expect(page).toHaveURL(/\/settings\/workspace(?:\?|$)/);
   });
 
   test("enables and disables the schedule from the header actions and menu using the shared dialog", async ({ page }) => {
@@ -207,7 +207,7 @@ test.describe("Google Cloud connection", () => {
     await expectOneToastOnly(page);
 
     await header.getByRole("button", { name: "Google Cloud actions" }).click();
-    await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
+    await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
     await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
     await expect(page.getByRole("menuitem", { name: "Edit schedule" })).toBeVisible();
     await page.getByRole("menuitem", { name: "Disable schedule" }).click();

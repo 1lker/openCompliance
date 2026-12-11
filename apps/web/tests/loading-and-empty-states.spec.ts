@@ -1,11 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { askedDescription } from "../src/my-work/askedDescription";
 import { person } from "./support/people";
 import { mockReadiness } from "./support/readiness";
 
@@ -146,7 +147,39 @@ function unwrapExpr(node: ts.Expression): ts.Expression {
   return current;
 }
 
-function mayOmitDescription(expr: ts.Expression): boolean {
+function typeMayOmitDescription(type: ts.Type, checker: ts.TypeChecker, seen = new Set<ts.Type>()): boolean {
+  if (seen.has(type)) return false;
+  seen.add(type);
+  if (type.isUnion()) {
+    return type.types.some((member) => typeMayOmitDescription(member, checker, seen));
+  }
+  const flags = type.getFlags();
+  if (
+    (flags & (
+      ts.TypeFlags.Undefined
+      | ts.TypeFlags.Null
+      | ts.TypeFlags.Void
+      | ts.TypeFlags.Boolean
+      | ts.TypeFlags.Any
+      | ts.TypeFlags.Unknown
+    )) !== 0
+  ) {
+    return true;
+  }
+  if ((flags & ts.TypeFlags.BooleanLiteral) !== 0 && checker.typeToString(type) === "false") {
+    return true;
+  }
+  if (type.isStringLiteral() && type.value.trim().length === 0) {
+    return true;
+  }
+  if ((flags & (ts.TypeFlags.TypeParameter | ts.TypeFlags.IndexedAccess | ts.TypeFlags.Conditional)) !== 0) {
+    const constraint = checker.getBaseConstraintOfType(type);
+    return constraint ? typeMayOmitDescription(constraint, checker, seen) : true;
+  }
+  return false;
+}
+
+function mayOmitDescription(expr: ts.Expression, checker?: ts.TypeChecker): boolean {
   const inner = unwrapExpr(expr);
   if (inner.kind === ts.SyntaxKind.NullKeyword || inner.kind === ts.SyntaxKind.FalseKeyword) {
     return true;
@@ -154,44 +187,133 @@ function mayOmitDescription(expr: ts.Expression): boolean {
   if (ts.isIdentifier(inner) && inner.text === "undefined") return true;
   if (ts.isStringLiteralLike(inner)) return inner.text.trim().length === 0;
   if (ts.isConditionalExpression(inner)) {
-    return mayOmitDescription(inner.whenTrue) || mayOmitDescription(inner.whenFalse);
+    return mayOmitDescription(inner.whenTrue, checker) || mayOmitDescription(inner.whenFalse, checker);
   }
   if (ts.isBinaryExpression(inner)) {
     const operator = inner.operatorToken.kind;
     if (operator === ts.SyntaxKind.AmpersandAmpersandToken) return true;
-    if (operator === ts.SyntaxKind.BarBarToken || operator === ts.SyntaxKind.QuestionQuestionToken) {
-      return mayOmitDescription(inner.right);
+    if (operator === ts.SyntaxKind.BarBarToken) {
+      return mayOmitDescription(inner.right, checker);
+    }
+    if (operator === ts.SyntaxKind.QuestionQuestionToken) {
+      const left = unwrapExpr(inner.left);
+      if (ts.isStringLiteralLike(left) && left.text.trim().length === 0) return true;
+      return mayOmitDescription(inner.right, checker);
     }
   }
   if (ts.isTemplateExpression(inner)) {
     return inner.head.text === "" && inner.templateSpans.every((span) => span.literal.text === "");
   }
+  if (checker) {
+    return typeMayOmitDescription(checker.getTypeAtLocation(expr), checker);
+  }
   return false;
 }
 
-/** The names a file gives Astryx's `EmptyState`: its own name and any `import { EmptyState as … }` alias. */
-function emptyStateNames(ast: ts.SourceFile): Set<string> {
-  const names = new Set(["EmptyState"]);
-  walk(ast, (node) => {
-    if (ts.isImportSpecifier(node) && (node.propertyName ?? node.name).text === "EmptyState") names.add(node.name.text);
+function createSrcProgram(rootDir: string): ts.Program {
+  const configPath = ts.findConfigFile(rootDir, ts.sys.fileExists, "tsconfig.json");
+  if (!configPath) {
+    throw new Error(`Could not find tsconfig.json in ${rootDir}`);
+  }
+  const configFile = ts.readConfigFile(configPath, ts.sys.readFile);
+  if (configFile.error) {
+    throw new Error(ts.formatDiagnostic(configFile.error, {
+      getCanonicalFileName: (fileName) => fileName,
+      getCurrentDirectory: () => rootDir,
+      getNewLine: () => "\n",
+    }));
+  }
+  const parsed = ts.parseJsonConfigFileContent(
+    configFile.config,
+    ts.sys,
+    rootDir,
+    { noEmit: true },
+    configPath,
+  );
+  return ts.createProgram({
+    rootNames: parsed.fileNames.filter((fileName) => {
+      const rel = relative(rootDir, fileName).replaceAll("\\", "/");
+      return rel.startsWith("src/");
+    }),
+    options: parsed.options,
   });
-  return names;
 }
 
-function emptyStateViolations(rel: string, text: string): { count: number; violations: string[] } {
-  const ast = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const names = emptyStateNames(ast);
+function createVirtualProgram(files: Record<string, string>): { program: ts.Program; pathFor: (rel: string) => string } {
+  const options: ts.CompilerOptions = {
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    jsx: ts.JsxEmit.ReactJSX,
+    strict: true,
+    noUncheckedIndexedAccess: true,
+    noEmit: true,
+    skipLibCheck: true,
+    types: [],
+  };
+  const virtualRoot = join(webRoot, "__virtual__");
+  const norm = (filePath: string) => filePath.replace(/[\\/]+$/, "");
+  const pathFor = (rel: string) => norm(join(virtualRoot, rel));
+  const byPath = new Map<string, string>();
+  const virtualDirs = new Set<string>([norm(virtualRoot)]);
+  for (const [rel, text] of Object.entries(files)) {
+    const full = pathFor(rel);
+    byPath.set(full, text);
+    let dir = norm(dirname(full));
+    while (dir.length >= norm(virtualRoot).length && !virtualDirs.has(dir)) {
+      virtualDirs.add(dir);
+      const parent = norm(dirname(dir));
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+  const baseHost = ts.createCompilerHost(options);
+  const host: ts.CompilerHost = {
+    ...baseHost,
+    getCurrentDirectory: () => virtualRoot,
+    fileExists: (fileName) => byPath.has(norm(fileName)) || baseHost.fileExists(fileName),
+    readFile: (fileName) => byPath.get(norm(fileName)) ?? baseHost.readFile(fileName),
+    directoryExists: (dirName) => virtualDirs.has(norm(dirName)) || (baseHost.directoryExists?.(dirName) ?? false),
+    realpath: (filePath) => (byPath.has(norm(filePath)) || virtualDirs.has(norm(filePath))
+      ? filePath
+      : (baseHost.realpath?.(filePath) ?? filePath)),
+    getDirectories: (dirName) => (virtualDirs.has(norm(dirName))
+      ? []
+      : (baseHost.getDirectories?.(dirName) ?? [])),
+    getSourceFile: (fileName, languageVersion, onError, shouldCreateNewSourceFile) => {
+      const content = byPath.get(norm(fileName));
+      if (content !== undefined) {
+        return ts.createSourceFile(
+          fileName,
+          content,
+          languageVersion,
+          true,
+          fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+        );
+      }
+      return baseHost.getSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile);
+    },
+  };
+  return {
+    program: ts.createProgram({ rootNames: [...byPath.keys()], options, host }),
+    pathFor,
+  };
+}
+
+function emptyStateViolationsInSourceFile(
+  rel: string,
+  ast: ts.SourceFile,
+  checker?: ts.TypeChecker,
+): { count: number; violations: string[] } {
+  const refs = importedCoreComponent(ast, "EmptyState", "@astryxdesign/core/EmptyState");
   const violations: string[] = [];
   let count = 0;
   walk(ast, (node) => {
     if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return;
-    if (!ts.isIdentifier(node.tagName) || !names.has(node.tagName.text)) return;
+    if (!matchesComponentTag(node.tagName, "EmptyState", refs)) return;
     count += 1;
     const line = ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1;
-    const attr = node.attributes.properties.find(
-      (prop): prop is ts.JsxAttribute =>
-        ts.isJsxAttribute(prop) && ts.isIdentifier(prop.name) && prop.name.text === "description",
-    );
+    const attr = findJsxAttribute(node, "description");
     if (!attr || !attr.initializer) {
       violations.push(`${rel}:${line}: EmptyState omits description`);
       return;
@@ -203,12 +325,22 @@ function emptyStateViolations(rel: string, text: string): { count: number; viola
       return;
     }
     if (ts.isJsxExpression(attr.initializer)) {
-      if (!attr.initializer.expression || mayOmitDescription(attr.initializer.expression)) {
+      if (!attr.initializer.expression || mayOmitDescription(attr.initializer.expression, checker)) {
         violations.push(`${rel}:${line}: EmptyState description may evaluate to empty or undefined`);
       }
     }
   });
   return { count, violations };
+}
+
+function emptyStateViolations(
+  files: Record<string, string>,
+  entryRel: string,
+): { count: number; violations: string[] } {
+  const { program, pathFor } = createVirtualProgram(files);
+  const ast = program.getSourceFile(pathFor(entryRel));
+  if (!ast) throw new Error(`Virtual source file not found: ${entryRel}`);
+  return emptyStateViolationsInSourceFile(entryRel, ast, program.getTypeChecker());
 }
 
 function walk(node: ts.Node, visit: (node: ts.Node) => void): void {
@@ -234,28 +366,15 @@ const ALLOWED_ACTION_SPINNERS: Readonly<Record<string, GuardException>> = {
 };
 
 // Remaining screen files not yet migrated to PageFailure (tracked under IAN-611).
-// Upper-bound counts are pinned so adding a Banner fails immediately while open PRs may lower or remove Banners safely.
-const BUSY_BANNER_ALLOWLIST: Readonly<Record<string, number>> = {
-  "src/App.tsx": 4,
-  "src/GitHubConnection.tsx": 2,
-  "src/applicability-statements/ApplicabilityStatements.tsx": 1,
-  "src/applicability-statements/StatementDetail.tsx": 2,
-  "src/applicability-statements/StatementPeek.tsx": 2,
-  "src/audit-engagements/EngagementDetailSheet.tsx": 5,
-  "src/controls/ControlPeek.tsx": 2,
-  "src/framework-packs/FrameworkPacks.tsx": 2,
-  "src/iso27001-isms/Iso27001IsmsWorkspace.tsx": 3,
-  "src/my-work/MyWork.tsx": 6,
-  "src/remediation/RemediationTaskDrawer.tsx": 2,
-  "src/risk-register/RiskRecordPage.tsx": 1,
-  "src/routes/WorkspaceRouteOutlet.tsx": 2,
-  "src/routes/router.tsx": 1,
-};
+// All 14 files deferred for #416 have been migrated to PageFailure.
+const BUSY_BANNER_ALLOWLIST: Readonly<Record<string, number>> = {};
 
 // Verified non-load error/warning Banners outside src/ui: every file outside PageFailure and BUSY_BANNER_ALLOWLIST
 // must be pinned here by exact count with a one-line reason.
 const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
+  "src/App.tsx": { count: 1, reason: "Sign-out action failure notice." },
   "src/EvidenceAccess.tsx": { count: 1, reason: "Sign-in form submission error and rate-limit throttle notice." },
+  "src/GitHubConnection.tsx": { count: 1, reason: "Single pull request capture action error." },
   "src/GitHubSchedule.tsx": { count: 2, reason: "Connector setup prerequisite and changed-installation warnings." },
   "src/GitHubWindow.tsx": { count: 1, reason: "Manual window collection action error." },
   "src/WorkspaceSignIn.tsx": { count: 1, reason: "Session-ended sign-in notice." },
@@ -266,6 +385,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/audit-engagements/AddEvidenceDrawer.tsx": { count: 1, reason: "Bulk evidence selection refusal summary warning." },
   "src/audit-engagements/CreateEngagementForm.tsx": { count: 1, reason: "Engagement creation evidence refusal summary warning." },
   "src/audit-engagements/CreateEngagementWindow.tsx": { count: 2, reason: "Pinned window date-range and sample validation warnings." },
+  "src/audit-engagements/EngagementDetailSheet.tsx": { count: 3, reason: "Engagement revoke and lifecycle command action errors and revoked-status warning." },
   "src/audit-engagements/EngagementEvidencePicker.tsx": { count: 1, reason: "Manual evidence selection validation error." },
   "src/audit-engagements/EngagementGitHubWindow.tsx": { count: 2, reason: "Optimistic-concurrency conflict warning and attach action error." },
   "src/audit-engagements/FollowUpThreadPanel.tsx": { count: 2, reason: "Follow-up reply and resolve mutation errors." },
@@ -347,6 +467,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/microsoft-defender-endpoint-connection/MicrosoftDefenderEndpointNotice.tsx": { count: 16, reason: "Connector disconnected, run failure, token, throttling, roster, companion-check, and parameter notices." },
   "src/migrations/MigrationReportView.tsx": { count: 1, reason: "Migration report export action failure with export retry." },
   "src/mongodb-atlas-connection/MongoDbAtlasConnection.tsx": { count: 4, reason: "Connector disconnected, verify/run failure, and partial-scope notices." },
+  "src/my-work/MyWork.tsx": { count: 1, reason: "Bulk action skipped-items summary warning." },
   "src/netlify-connection/NetlifyConnection.tsx": { count: 4, reason: "Connector disconnected, run failure, permission, and non-read-only token notices." },
   "src/notifications/NotificationsView.tsx": { count: 1, reason: "Send test notification action failure with send retry." },
   "src/okta-connection/OktaConnection.tsx": { count: 4, reason: "Connector disconnected, run failure, missing-scope, and admin-roster difference notices." },
@@ -780,12 +901,16 @@ test("every EmptyState in src provides a non-empty description", () => {
   const files = collectFiles(srcRoot, /\.tsx$/).sort();
   expect(files.length).toBeGreaterThan(20);
 
+  const program = createSrcProgram(webRoot);
+  const checker = program.getTypeChecker();
   const violations: string[] = [];
   let emptyStateCount = 0;
 
   for (const file of files) {
     const rel = `src/${relative(srcRoot, file).replaceAll("\\", "/")}`;
-    const found = emptyStateViolations(rel, readFileSync(file, "utf8"));
+    const ast = program.getSourceFile(file);
+    expect(ast, `TypeScript program should include ${rel}`).toBeDefined();
+    const found = emptyStateViolationsInSourceFile(rel, ast!, checker);
     emptyStateCount += found.count;
     violations.push(...found.violations);
   }
@@ -795,17 +920,50 @@ test("every EmptyState in src provides a non-empty description", () => {
 });
 
 test("the EmptyState guard flags an aliased tag and a description that can resolve to nothing", () => {
+  const helper = [
+    'export function maybeImported(): string | undefined { return undefined; }',
+    'export function alwaysImported(): string { return "Imported description."; }',
+  ].join("\n");
   const sample = [
     'import { EmptyState as Empty } from "@astryxdesign/core/EmptyState";',
+    'import * as Core from "@astryxdesign/core";',
+    'import { alwaysImported, maybeImported } from "./helper";',
+    'declare const text: string;',
+    'declare const maybeText: string | undefined;',
+    'declare function maybeLocal(): string | undefined;',
+    'const EMPTY = "";',
     'export const aliased = <Empty title="A" />;',
-    'export const undefinedFallback = <EmptyState title="B" description={text ?? undefined} />;',
-    'export const emptyFallback = <EmptyState title="C" description={text || ""} />;',
-    "export const bareTemplate = <EmptyState title=\"D\" description={`${text}`} />;",
-    'export const namedFallback = <EmptyState title="E" description={text || "Clear the search."} />;',
+    'export const namespaced = <Core.EmptyState title="B" description={maybeLocal()} />;',
+    'export const undefinedFallback = <EmptyState title="C" description={text ?? undefined} />;',
+    'export const emptyFallback = <EmptyState title="D" description={text || ""} />;',
+    "export const bareTemplate = <EmptyState title=\"E\" description={`${text}`} />;",
+    'export const nullableVar = <EmptyState title="F" description={maybeText} />;',
+    'export const nullableImportedCall = <EmptyState title="G" description={maybeImported()} />;',
+    'export const nullableCoalesce = <EmptyState title="H" description={maybeText ?? maybeLocal()} />;',
+    'export const emptyConstFallback = <EmptyState title="I" description={maybeText ?? EMPTY} />;',
+    'export const namedFallback = <EmptyState title="J" description={maybeText || "Clear the search."} />;',
+    'export const coalescedFallback = <EmptyState title="K" description={maybeImported() ?? "Fallback."} />;',
+    'export const strictImportedCall = <EmptyState title="L" description={alwaysImported()} />;',
   ].join("\n");
-  const { count, violations } = emptyStateViolations("src/sample.tsx", sample);
-  expect(count).toBe(5);
-  expect(violations.map((violation) => Number(violation.split(":")[1]))).toEqual([2, 3, 4, 5]);
+  const { count, violations } = emptyStateViolations(
+    { "src/helper.ts": helper, "src/sample.tsx": sample },
+    "src/sample.tsx",
+  );
+  expect(count).toBe(12);
+  expect(violations.map((violation) => Number(violation.split(":")[1]))).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16]);
+});
+
+test("askedDescription falls back to a non-empty description when no work kinds apply", () => {
+  const roles: ReadonlyArray<WorkspaceAccess["role"]> = ["operator", "reviewer", "tester", "participant"];
+  for (const role of roles) {
+    const fallback = askedDescription([], role);
+    expect(typeof fallback).toBe("string");
+    expect(fallback.trim().length).toBeGreaterThan(0);
+  }
+  const fallback = askedDescription([], "operator");
+  const specific = askedDescription(["control_review"], "operator");
+  expect(specific).not.toBe(fallback);
+  expect(specific.trim().length).toBeGreaterThan(0);
 });
 
 test("no screen file outside src/ui renders a loading Spinner", () => {

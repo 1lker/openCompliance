@@ -91,12 +91,13 @@ async function openMenu(page: Page, name: string) {
   await page.getByRole("button", { name: `Actions for ${name}` }).click();
 }
 
-test("operators add a member without typing an ID and see the one-time code once", { tag: "@matrix" }, async ({ page }) => {
+test("operators add a member without typing an ID and see the one-time code once", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];
   await mockDirectory(page, [owner, tester, former], writes);
   await page.goto("/?view=members");
-  await expect(page.getByRole("heading", { name: "Members", exact: true, level: 1 })).toBeVisible();
+  const expectedHeading = (page.viewportSize()?.width ?? 1440) < 1024 ? "Settings" : "Members";
+  await expect(page.getByRole("heading", { name: expectedHeading, exact: true, level: 1 })).toBeVisible();
   const table = page.getByRole("table", { name: "Workspace members" });
   await expect(table.getByText("Olivia Operator · You")).toBeVisible();
   await expect(table.locator('[data-status-form="plain"]').filter({ hasText: /^Ended/ }).first()).toBeVisible();
@@ -176,7 +177,7 @@ test("operators change an operator's permissions from the row menu", async ({ pa
   await page.goto("/?view=members");
 
   await openMenu(page, "Omar Haddad");
-  await page.getByRole("menuitem", { name: "Change presets" }).click();
+  await page.getByRole("menuitem", { name: "Change permissions" }).click();
   const dialog = page.getByRole("dialog", { name: "Change permissions for Omar Haddad" });
   await expect(dialog.getByRole("checkbox", { name: /Control owner/ })).toBeChecked();
   await dialog.getByRole("button", { name: "Change permissions" }).click();
@@ -197,7 +198,7 @@ test("operators change an operator's permissions from the row menu", async ({ pa
   // An external member holds no presets.
   await openMenu(page, "Tess Tester");
   await expect(page.getByRole("menuitem", { name: "Change role" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Change presets" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Change permissions" })).toHaveCount(0);
 });
 
 test("operators change a role in place and focus returns to the row menu", { tag: "@webkit" }, async ({ page }) => {
@@ -388,18 +389,28 @@ test("the member list fits narrow screens with a 44 px action target", { tag: "@
   }
 });
 
-test("example roster members show why they have no actions while added members keep theirs", async ({ page }) => {
+test("example roster members cannot be modified and omit the Actions column when no mutable rows exist", async ({ page }) => {
   await mockSession(page);
   const priya: Row = { ...owner, memberId: "example-operator", displayName: "Priya Shah", contactEmail: null, exampleRoster: true };
   const daniel: Row = { ...tester, memberId: "example-reviewer", displayName: "Daniel Okafor", role: "reviewer", exampleRoster: true };
+
+  // Mixed roster: Actions column stays for mutable rows while example rows expose no row actions.
   await mockDirectory(page, [priya, daniel, tester]);
   await page.goto("/?view=members");
+  await expect(page.getByRole("columnheader", { name: "Actions", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Actions for Tess Tester" })).toBeVisible();
   for (const member of [priya, daniel]) {
     await expect(page.getByRole("button", { name: `Actions for ${member.displayName}` })).toHaveCount(0);
-    await expect(page.locator(`[data-example-roster="${member.memberId}"]`)).toBeVisible();
   }
-  await expect(page.locator(`[data-example-roster="${tester.memberId}"]`)).toHaveCount(0);
+
+  // Pure example roster: Actions column is omitted completely.
+  await mockDirectory(page, [priya, daniel]);
+  await page.goto("/?view=members");
+  await expect(page.getByRole("table", { name: "Workspace members" }).getByRole("row")).toHaveCount(3);
+  await expect(page.getByRole("columnheader", { name: "Actions", exact: true })).toHaveCount(0);
+  for (const member of [priya, daniel]) {
+    await expect(page.getByRole("button", { name: `Actions for ${member.displayName}` })).toHaveCount(0);
+  }
 });
 
 for (const role of ["reviewer", "tester", "participant"] as const) {

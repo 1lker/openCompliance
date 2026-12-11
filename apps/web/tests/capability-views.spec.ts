@@ -389,9 +389,12 @@ test("a control owner changes only their own controls and sees no workspace admi
   await expect(page.getByRole("button", { name: "Set review interval", exact: true })).toBeVisible();
 
   const navigation = await workspaceNavigation(page);
+  await expect(navigation.getByRole("link", { name: "Home", exact: true })).toBeVisible();
   await expect(navigation.getByRole("link", { name: "Controls" })).toBeVisible();
-  await expect(navigation.getByRole("link", { name: "Risk register", exact: true })).toBeVisible();
-  for (const hidden of ["Members", "Connectors", "GitHub connection", "Audit engagements"]) {
+  await expect(navigation.getByRole("link", { name: "Risks", exact: true })).toBeVisible();
+  await expect(navigation.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("href", "/connectors/prowler-scans");
+  await expect(navigation.getByRole("link", { name: "Audits", exact: true })).toBeVisible();
+  for (const hidden of ["Settings", "Frameworks", "GitHub connection"]) {
     await expect(navigation.getByRole("link", { name: hidden, exact: true }), hidden).toHaveCount(0);
   }
 });
@@ -909,8 +912,8 @@ test("a change of presets alone reaches the open tab at its next session read", 
   await expect(page.getByRole("table")).toBeVisible();
 
   current = complianceManager;
-  const navigation = await workspaceNavigation(page);
-  await navigation.getByRole("link", { name: "Activity", exact: true }).click();
+  const settingsNav = page.getByRole("navigation", { name: "Settings sections", exact: true });
+  await settingsNav.getByRole("link", { name: "Activity log", exact: true }).click();
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
 });
 
@@ -1157,6 +1160,8 @@ test("an Approver opens each approval queue item from My work and approves polic
 
   // Check exception routes.
   await routeChecks(page, (route) => route.fulfill({ json: { access: approverPreset, checks: [failedCheck] } }));
+  await page.route(`**/api/checks/${failedCheck.id}`, (route) =>
+    route.fulfill({ json: { access: approverPreset, check: failedCheck } }));
   await page.route(`**/api/checks/${failedCheck.id}/review*`, (route) => route.fulfill({ json: {
     ...approverPreset, checkId: failedCheck.id, evidenceRevisionDigest: digest, evidence: failedCheck,
     disposition: "pending_review", currentDisposition: null, dispositionHistory: [], followUps: [],
@@ -1224,15 +1229,18 @@ test("an Approver opens each approval queue item from My work and approves polic
   await page.goto("/my-work");
   await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
   const navigation = await workspaceNavigation(page);
-  for (const visible of ["My work", "Policies", "Vendors", "Evidence", "Risk register"]) {
+  for (const visible of ["My work", "Policies", "Vendors", "Evidence", "Risks"]) {
     await expect(navigation.getByRole("link", { name: visible, exact: true }), visible).toBeVisible();
   }
-  for (const hidden of ["Home", "Controls", "Members", "Connectors", "Frameworks"]) {
+  for (const hidden of ["Home", "Controls", "Settings", "Connectors", "Frameworks", "Audits"]) {
     await expect(navigation.getByRole("link", { name: hidden, exact: true }), hidden).toHaveCount(0);
   }
 
   // 2. Policy approval from My work -> read-only Policy record -> approve revision.
   await page.getByRole("row").filter({ hasText: policySummary.title }).getByRole("link", { name: "Review policy", exact: true }).click();
+  const policyPeek = page.getByRole("dialog", { name: policySummary.title, exact: true });
+  await expect(policyPeek).toBeVisible();
+  await policyPeek.getByRole("link", { name: "Open", exact: true }).click();
   await expect(page).toHaveURL(/\/policies\?policy=17/);
   await expect(page.getByRole("heading", { name: policySummary.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();
@@ -1268,6 +1276,9 @@ test("an Approver opens each approval queue item from My work and approves polic
   // 3. Check exception decision from My work -> Evidence -> decide without proposing or editing.
   await page.goto("/my-work");
   await page.getByRole("row").filter({ hasText: failedCheck.title }).getByRole("link", { name: "Decide", exact: true }).click();
+  const checkPeek = page.getByRole("dialog", { name: failedCheck.title, exact: true });
+  await expect(checkPeek).toBeVisible();
+  await checkPeek.getByRole("link", { name: "Open", exact: true }).click();
   await expect(page).toHaveURL(/\/evidence\?check=chk-exc-1/);
   await expect(page.getByRole("button", { name: "Record exception decision", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Propose exception" })).toHaveCount(0);
@@ -1283,6 +1294,9 @@ test("an Approver opens each approval queue item from My work and approves polic
   // 4. Risk acceptance decision from My work -> Acceptance tab directly -> decide without editing/proposing.
   await page.goto("/my-work");
   await page.getByRole("row").filter({ hasText: riskRecord.title }).getByRole("link", { name: "Decide", exact: true }).click();
+  const riskPeek = page.getByRole("dialog", { name: riskRecord.title, exact: true });
+  await expect(riskPeek).toBeVisible();
+  await riskPeek.getByRole("link", { name: "Open", exact: true }).click();
   await expect(page).toHaveURL(/\/risk-register\?risk=29&tab=acceptance$/);
   await expect(page.getByRole("heading", { name: riskRecord.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Decide acceptance", exact: true })).toBeVisible();
