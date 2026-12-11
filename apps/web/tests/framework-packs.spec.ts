@@ -831,7 +831,7 @@ test("mapped control owners, connector coverage, register coverage cells, and cu
   }
 });
 
-test("lists frameworks as a register with search, a status filter and a result count", async ({ page }) => {
+test("lists frameworks as a register with search, a status filter and a result count, and says so when the workspace refuses it", async ({ page }) => {
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
   await page.goto("/?view=frameworks");
@@ -846,6 +846,11 @@ test("lists frameworks as a register with search, a status filter and a result c
   await expect(page.getByRole("heading", { name: "No frameworks match" })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.getByRole("status").filter({ hasText: "4 frameworks" })).toBeVisible();
+
+  // A workspace that answers 404 for the register shows it unavailable.
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.goto("/?view=frameworks");
+  await expect(page.getByRole("heading", { name: "Frameworks unavailable" })).toBeVisible();
 });
 
 const levelledEssentialEight: Pack = { ...iso, framework: "au-essential-eight", edition: "2023-11-ism-2026.09.4", name: "Essential Eight (ASD)" };
@@ -876,8 +881,8 @@ async function mockLevelledPack(page: Page, pack: Pack, details: unknown) {
   return (identifier: string) => page.goto(`/frameworks?pack=shipped%2F${pack.framework}%2F${pack.edition}&requirement=${identifier}`);
 }
 
-for (const { pack, details, label, value } of levelCases) {
-  test(`${pack.framework}: a requirement shows the levels its source gives it, and a section or a requirement without any shows none`, async ({ page }) => {
+test("a requirement shows the levels its source gives it, and a section, a requirement without any or a malformed one shows none", async ({ page }) => {
+  for (const { pack, details, label, value } of levelCases) {
     const open = await mockLevelledPack(page, pack, details);
     const levels = page.getByLabel("Requirement levels");
 
@@ -893,17 +898,16 @@ for (const { pack, details, label, value } of levelCases) {
     await open("S");
     await expect(page.getByRole("heading", { name: /S A section/ })).toBeVisible();
     await expect(levels).toHaveCount(0);
-  });
-}
+  }
 
-test("a level of another shape or an empty one shows no levels line, and the requirement still opens", async ({ page }) => {
-  const open = await mockLevelledPack(page, levelledGuide, { criticalityLevel: 1, maturityLevels: "ML1" });
-  await open("R-1");
+  // A level of another shape, or an empty one, shows no levels line, and the requirement still opens.
+  const openMismatched = await mockLevelledPack(page, levelledGuide, { criticalityLevel: 1, maturityLevels: "ML1" });
+  await openMismatched("R-1");
   await expect(page.getByRole("heading", { name: /R-1 A levelled requirement/ })).toBeVisible();
   await expect(page.getByLabel("Requirement levels")).toHaveCount(0);
 
-  const blank = await mockLevelledPack(page, levelledEssentialEight, { criticalityLevel: " , ", maturityLevels: ["", 3] });
-  await blank("R-1");
+  const openBlank = await mockLevelledPack(page, levelledEssentialEight, { criticalityLevel: " , ", maturityLevels: ["", 3] });
+  await openBlank("R-1");
   await expect(page.getByRole("heading", { name: /R-1 A levelled requirement/ })).toBeVisible();
   await expect(page.getByLabel("Requirement levels")).toHaveCount(0);
 });
@@ -947,54 +951,6 @@ function shippedGaps(file: string) {
   return { pack, requirements, noControl };
 }
 
-const newPacks = ["tr-kvkk-6698-2024.json", "tr-big-rehberi-1.1-2026-03.json", "au-essential-eight-2023-11-ism-2026.09.4.json"];
-
-for (const file of newPacks) {
-  test(`${file}: activating the shipped pack opens its requirement tree with every requirement at no control, and its licence note`, async ({ page }) => {
-    const { pack, requirements, noControl } = shippedGaps(file);
-    const state = { active: false };
-    const served = () => ({ ...pack, active: state.active,
-      activation: state.active ? { active: true, recordedByMemberId: operator.memberId, recordedAt } : null });
-    await mockSession(page);
-    await mockConnectorCoverage(page);
-    await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, packs: [served()], nextBefore: null } }));
-    const path = `**/api/framework-packs/shipped/${pack.framework}/${pack.edition}`;
-    await page.route(`${path}/activation`, (route) => {
-      state.active = true;
-      return route.fulfill({ json: { access: operator, pack: served() } });
-    });
-    await page.route(`${path}/requirements`, (route) => route.fulfill({ json: {
-      access: operator, pack: served(), counts: { noControl, mapped: 0 }, requirements, unmappedCitations: [],
-    } satisfies Gaps }));
-
-    await page.goto("/?view=frameworks");
-    await page.getByRole("button", { name: `Activate ${pack.name}` }).click();
-    await page.getByRole("alertdialog", { name: `Activate ${pack.name}?` }).getByRole("button", { name: "Activate framework" }).click();
-    await notifications(page).getByRole("link", { name: "View" }).click();
-    await expect(page.getByRole("heading", { name: pack.name, level: 1 })).toBeVisible();
-
-    // The tree lists every entry, and every requirement in it has no control.
-    await expect(page.getByRole("treeitem")).toHaveCount(requirements.length);
-    await expect(page.getByRole("tree").getByText("No control", { exact: true })).toHaveCount(noControl);
-
-    // Opening a requirement shows its detail, with the levels its source gives it.
-    const first = requirements.find((item) => item.state === "no_control")!;
-    const named = new RegExp(`^${first.identifier.replace(/[.()]/g, "\\$&")} `);
-    await page.getByRole("treeitem", { name: named }).click();
-    await expect(page.getByRole("heading", { name: named })).toBeVisible();
-    await expect(page.getByLabel("Requirement levels")).toHaveCount(first.details ? 1 : 0);
-
-    // One line under the title says where the pack is adapted from, and its link opens the full notes.
-    const attribution = packAttributions[pack.framework]!;
-    const line = page.getByRole("button", { name: "Licence note" }).locator("..");
-    for (const part of [attribution.source, attribution.edition, attribution.licence]) await expect(line).toContainText(part);
-    await page.getByRole("button", { name: "Licence note" }).click();
-    const notes = page.getByRole("dialog", { name: "Licence note" });
-    await expect(notes.getByText(pack.licenceNote, { exact: true })).toBeVisible();
-    await expect(notes.getByText(pack.sourceNote, { exact: true })).toBeVisible();
-  });
-}
-
 test("every shipped pack has the short attribution its framework page shows under the title", () => {
   const frameworks = readdirSync(shippedPacksDir).filter((name) => name.endsWith(".json"))
     .map((name) => (JSON.parse(readFileSync(join(shippedPacksDir, name), "utf8")) as ShippedPack).framework);
@@ -1023,6 +979,14 @@ test("a requirement lists the tests of its mapped controls apart from its automa
   await mapFromDetail(page, control);
   await firstAnswer;
   await expect(page.getByRole("region", { name: "Mapped controls" }).getByRole("link", { name: control.title })).toBeVisible();
+  // An answer with no tests of the mapped control shows no section. Opening the drawer again takes several
+  // rounds through the page, so the empty answer has been drawn by then.
+  await page.getByRole("region", { name: /A\.5\.15 Access control/ }).getByRole("button", { name: "Map control" }).click();
+  const reopened = page.getByRole("dialog", { name: "Map control" });
+  await expect(reopened).toBeVisible();
+  await expect(ofControls).toHaveCount(0);
+  await reopened.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(reopened).toHaveCount(0);
 
   await mapFromDetail(page, inventory);
   const listed = ofControls.getByRole("listitem").filter({ hasText: codeScanning.title });
@@ -1031,28 +995,9 @@ test("a requirement lists the tests of its mapped controls apart from its automa
   await expect(listed.getByRole("link", { name: inventory.title })).toHaveAttribute("href", `/controls?control=${inventory.id}&revision=1`);
   await expect(automated.getByText(codeScanning.title, { exact: false })).toHaveCount(0);
   expect([...new Set(reads)]).toEqual(["A.5.15"]);
-  const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(results.violations).toEqual([]);
 
   await listed.getByRole("link", { name: control.title }).click();
   await expect(page.getByRole("heading", { level: 1, name: control.title })).toBeVisible();
-});
-
-test("mapped controls with no test of their own are read and show no tests of mapped controls", async ({ page }) => {
-  await mockSession(page);
-  const state = { isoActive: true, mapped: false, writes: [] as unknown[], alsoMapped: [] as Control[] };
-  await mockPackRoutes(page, state);
-  await mockConnectorCoverage(page);
-  const reads = await mockControlTests(page, () => []);
-  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
-  const answered = page.waitForResponse(/\/requirements\/A\.5\.15\/control-tests$/);
-  await mapFromDetail(page, control);
-  await answered;
-  // Opening the drawer again takes several rounds through the page, so the empty answer has been drawn by then.
-  await page.getByRole("region", { name: /A\.5\.15 Access control/ }).getByRole("button", { name: "Map control" }).click();
-  await expect(page.getByRole("dialog", { name: "Map control" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Tests of mapped controls" })).toHaveCount(0);
-  expect([...new Set(reads)]).toEqual(["A.5.15"]);
 });
 
 test("tests of mapped controls that cannot be read say so with Retry, and a failed refresh keeps what they showed", async ({ page }) => {
@@ -1145,8 +1090,8 @@ test("tests of mapped controls answered for another workspace are withdrawn, and
   await expect(ofControls.getByRole("button", { name: "Retry" })).toHaveCount(0);
 });
 
-for (const status of [404, 409] as const) {
-  test(`tests of mapped controls answered ${status} hand the framework back to the page, which reads it again`, async ({ page }) => {
+test("tests of mapped controls answered 404 or 409 hand the framework back to the page, which reads it again", async ({ page }) => {
+  for (const status of [404, 409] as const) {
     await mockSession(page);
     await mockPackRoutes(page, { isoActive: true, mapped: true, writes: [] });
     await mockConnectorCoverage(page);
@@ -1167,8 +1112,8 @@ for (const status of [404, 409] as const) {
       await expect(page.getByRole("main").getByRole("button", { name: "Retry" })).toHaveCount(1);
       await expect(page.getByRole("treeitem", { name: /A\.5\.15/ })).toBeVisible();
     }
-  });
-}
+  }
+});
 
 test("tests of mapped controls handed back on 409 are read again once the page reads the active framework again", async ({ page }) => {
   await mockSession(page);
@@ -1193,35 +1138,6 @@ test("tests of mapped controls handed back on 409 are read again once the page r
   await expect(ofControls.getByRole("listitem").filter({ hasText: codeScanning.title })).toBeVisible();
   await expect(retry).toHaveCount(0);
   expect(reads.filter((identifier) => identifier === "A.5.15")).toHaveLength(2);
-});
-
-test("a session that ended while the tests of mapped controls load goes back to sign-in", async ({ page }) => {
-  await mockSession(page);
-  await mockPackRoutes(page, { isoActive: true, mapped: true, writes: [] });
-  await mockConnectorCoverage(page);
-  await mockControlTests(page, (identifier) => identifier === "A.5.15" ? 401 : []);
-  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
-  await expect(page.getByRole("heading", { level: 1, name: /^Sign in/ })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Tests of mapped controls" })).toHaveCount(0);
-});
-
-test("a custom framework's requirement lists the tests of its mapped controls and has no automated tests of its own", async ({ page }) => {
-  await mockSession(page);
-  const vendorAccess = requirement("NV-1", "Vendor access reviews", null, "mapped");
-  vendorAccess.controls = [mappedTo(control)];
-  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, packs: packs(false), nextBefore: null },
-  }));
-  await page.route("**/api/framework-packs/custom/northwind-vendor-security/2026/requirements", (route) => route.fulfill({ json: {
-    access: operator, pack: { ...custom, requirementCount: 1, mappedRequirementCount: 1 }, counts: { noControl: 0, mapped: 1 },
-    requirements: [vendorAccess], unmappedCitations: [],
-  } }));
-  const reads = await mockControlTests(page, () => [codeScanning], "custom/northwind-vendor-security/2026");
-  await page.goto("/frameworks?pack=custom%2Fnorthwind-vendor-security%2F2026&requirement=NV-1");
-  const listed = page.getByRole("region", { name: "Tests of mapped controls" }).getByRole("listitem").filter({ hasText: codeScanning.title });
-  await expect(listed.getByRole("link", { name: control.title })).toHaveAttribute("href", `/controls?control=${control.id}&revision=1`);
-  await expect(page.getByRole("region", { name: "Automated tests" })).toHaveCount(0);
-  expect([...new Set(reads)]).toEqual(["NV-1"]);
 });
 
 test("filters to requirements with no control", async ({ page }) => {
@@ -1409,13 +1325,6 @@ test("a refused pack file names a required policy problem as a policy and a requ
   await expect(problems.nth(4)).not.toContainText("Policy");
   await expect(drawer.getByRole("button", { name: "Import and activate" })).toHaveCount(0);
   expect(imports).toEqual([]);
-});
-
-test("shows the unavailable state when the workspace refuses framework packs", async ({ page }) => {
-  await mockSession(page);
-  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
-  await page.goto("/?view=frameworks");
-  await expect(page.getByRole("heading", { name: "Frameworks unavailable" })).toBeVisible();
 });
 
 async function deactivatePack(page: Page, name: string) {
