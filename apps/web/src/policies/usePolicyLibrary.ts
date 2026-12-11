@@ -1,6 +1,7 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { useScopeRecords } from "../program-scope/useScopeRecords";
+import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
+import { sessionScopeKey } from "../shared/access";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -31,8 +32,9 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
     onAccessChange(isAuthError(failure) ? failure : undefined);
   }, [onAccessChange]);
 
+  const queryKey = useMemo(() => ["policies", ...sessionScopeKey(access)] as const, [access]);
   const read = useCallback((before: string | null, signal: AbortSignal) => listPolicies(access, before, signal), [access]);
-  const records = useScopeRecords(read, onScopeError);
+  const records = usePagedRecordsQuery(queryKey, read, onScopeError);
   const canChoose = Boolean(records.page) && records.status !== "loading" && !writing;
 
   useLayoutEffect(() => () => active.current?.abort(), []);
