@@ -11,10 +11,11 @@ import OverviewFallback from "./OverviewFallback";
 export default function SetupCheckScreen() {
   const { access, sessionKey, search, verifyingNavigation, overview, onNavigateSearch, onAccessChange } = useWorkspaceRoute();
   const { setupCheck } = useShellActions();
+  const currentSessionKey = sessionKey ?? "";
   const [settledSigningSession, setSettledSigningSession] = useState<string | null>(null);
   const handleSigningSettled = useCallback(() => {
-    setSettledSigningSession(sessionKey);
-  }, [sessionKey]);
+    setSettledSigningSession(currentSessionKey);
+  }, [currentSessionKey]);
   if (access?.role !== "operator") return <OverviewFallback overview={overview} />;
   // Lower regions wait below the first check's skeleton, so arriving probes and signing keys never push them down the page.
   const firstCheck = setupCheck.state.kind === "loading" && !setupCheck.state.last;
@@ -35,7 +36,7 @@ export default function SetupCheckScreen() {
               onAccessChange={onAccessChange}
               onSettled={handleSigningSettled}
             />
-            {settledSigningSession === sessionKey && (
+            {settledSigningSession === currentSessionKey && (
               <RestoreDrillsSection
                 key={`drills:${sessionKey}`}
                 access={access}
