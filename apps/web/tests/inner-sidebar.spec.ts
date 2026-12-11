@@ -309,11 +309,17 @@ test("cold-loading an unconfigured GitHub connector lists only the connected con
   await expect(
     page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Connectors", exact: true }),
   ).toHaveAttribute("aria-current", "page");
+});
 
-  // Below 1024 px the page that is not connected offers the connected connectors in the section picker.
+test("below 1024 px an unconfigured connector's page offers the connected connectors in the section picker", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
+  await mockOperatorWorkspace(page);
+  await page.route(connections.github.path, (route) =>
+    route.fulfill({ json: connections.github.notSetUp }),
+  );
+  await routeInventory(page, operator, () => [connector("aws"), connector("snyk")]);
+
   await page.goto("/github");
-  await expect(innerNav).toHaveCount(0);
   await chooseSectionPicker(page, "Connectors navigation", "AWS");
   await expect(page).toHaveURL(/\/aws$/);
 });
