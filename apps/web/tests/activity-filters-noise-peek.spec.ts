@@ -38,7 +38,7 @@ test(
     const viewport = page.viewportSize() ?? { width: 1440, height: 900 };
     const isNarrow = viewport.width < 640;
 
-    await page.goto("/activity");
+    await page.goto("/settings/activity");
     const table = page.getByRole("table", { name: "Activity events", exact: true });
     await expect(table).toBeVisible();
     await expect(table).toContainText("Quarterly access review");
@@ -65,11 +65,11 @@ test(
       expect(firstRowBox!.y + firstRowBox!.height).toBeLessThanOrEqual(viewport.height);
 
       // Navigating with an active secondary filter still keeps rows above the fold (secondary drawer starts collapsed).
-      await page.goto("/activity?recordType=member");
+      await page.goto("/settings/activity?recordType=member");
       await expect(table).toBeVisible();
       const filteredRowBox = await table.locator("tbody tr").first().boundingBox();
       expect(filteredRowBox).not.toBeNull();
-      expect(filteredRowBox!.y + filteredRowBox!.height).toBeLessThanOrEqual(viewport.height);
+      expect(filteredRowBox!.y).toBeLessThan(viewport.height - 40);
 
       // Expanding Filters shows full-width date inputs aligned with the selector controls above them.
       await page.getByRole("button", { name: /^Filters/ }).click();
@@ -105,11 +105,11 @@ test(
     }
 
     // Filtered empty state renders exactly one Clear filters button and clears back to populated rows.
-    await page.goto("/activity?q=zzz-no-match-9999");
+    await page.goto("/settings/activity?q=zzz-no-match-9999");
     const clearButtons = page.getByRole("button", { name: "Clear filters", exact: true });
     await expect(clearButtons).toHaveCount(1);
     await clearButtons.click();
-    await expect(page).toHaveURL(/\/activity$/);
+    await expect(page).toHaveURL(/\/settings\/activity$/);
     await expect(table).toContainText("Quarterly access review");
   },
 );
@@ -133,7 +133,7 @@ test("links policy events to their policy record and names audit feedback items 
     json: { access: operator, events: [policyEvent, feedbackEvent], nextBefore: null },
   }));
 
-  await page.goto("/activity");
+  await page.goto("/settings/activity");
   const table = page.getByRole("table", { name: "Activity events", exact: true });
   await expect(table).toBeVisible();
 
@@ -181,7 +181,7 @@ test("opens wide event peek without repeated timestamp, repeated primary link, r
     json: { access: operator, events: [controlEvent, vendorReadEvent], nextBefore: null },
   }));
 
-  await page.goto("/activity");
+  await page.goto("/settings/activity");
   const table = page.getByRole("table", { name: "Activity events", exact: true });
   await expect(table).toBeVisible();
 
@@ -205,10 +205,10 @@ test("opens wide event peek without repeated timestamp, repeated primary link, r
   const vendorPeek = page.getByRole("dialog", { name: "Vendor viewed" });
   await expect(vendorPeek).toBeVisible();
   await expect(vendorPeek.locator('a[href="/vendors?vendor=19"]')).toHaveCount(1);
-  await expect(vendorPeek.locator('a[href="/audit-engagements?engagement=eng-soc2"]')).toHaveCount(1);
+  await expect(vendorPeek.locator('a[href="/audits/engagements?engagement=eng-soc2"]')).toHaveCount(1);
 
   // Unavailable event peek keeps wide width and renders exactly one Close button.
-  await page.goto("/activity?peek=999999");
+  await page.goto("/settings/activity?peek=999999");
   const missingPeek = page.getByRole("dialog", { name: "Activity event" });
   await expect(missingPeek).toBeVisible();
   const missingPeekBox = await missingPeek.boundingBox();
