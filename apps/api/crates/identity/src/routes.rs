@@ -65,6 +65,7 @@ pub fn routes() -> ApiRoutes {
             route_guard::get(
                 Public("the identity provider returns the browser here to finish sign-in"),
                 oidc_routes::callback,
-            ),
+            )
+            .layer(axum::middleware::from_fn(oidc_routes::no_referrer)),
         )
 }

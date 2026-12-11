@@ -3,6 +3,7 @@
 
 import http.server
 import json
+import lzma
 import os
 import shutil
 import subprocess
@@ -13,6 +14,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import bookworm_overlay
 import dynamic_check
 import rust_unsafe_audit
 import web_lockfile_audit
@@ -404,6 +406,446 @@ class CheckToolsTests(unittest.TestCase):
                 broken_shellcheck.returncode,
                 0,
                 msg="expected failing shellcheck binary to fail --check-tools",
+            )
+
+
+class BookwormOverlayTests(unittest.TestCase):
+    def test_compare_deb_versions_handles_epochs_tildes_and_debian_revisions(self):
+        self.assertLess(
+            bookworm_overlay.compare_deb_versions("1.0~beta1", "1.0"), 0
+        )
+        self.assertLess(
+            bookworm_overlay.compare_deb_versions("1.0~beta1", "1.0~rc1"), 0
+        )
+        self.assertLess(
+            bookworm_overlay.compare_deb_versions(
+                "1:1.2.13.dfsg-1", "1:1.2.13.dfsg-1+deb12u1"
+            ),
+            0,
+        )
+        self.assertLess(
+            bookworm_overlay.compare_deb_versions("2.36-9+deb12u14", "2.36-9+deb12u15"),
+            0,
+        )
+        self.assertLess(
+            bookworm_overlay.compare_deb_versions("2.38.1-5+deb12u3", "1:2.38.1-5+deb12u3"),
+            0,
+        )
+        self.assertEqual(
+            bookworm_overlay.compare_deb_versions("0:1.0-0", "1.0"), 0
+        )
+
+    def test_build_overlay_upgrades_base_packages_and_resolves_ca_certificates_deps(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_dir = os.path.join(tmp, "cache")
+            overlay_dir = os.path.join(tmp, "bookworm-overlay")
+            base_report = os.path.join(tmp, "trivy-image-debian_bookworm-slim.json")
+            os.makedirs(cache_dir, exist_ok=True)
+
+            with open(base_report, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {
+                        "Metadata": {"OS": {"Family": "debian", "Name": "12.15"}},
+                        "Results": [
+                            {
+                                "Class": "os-pkgs",
+                                "Packages": [
+                                    {
+                                        "Name": "zlib1g",
+                                        "Epoch": 1,
+                                        "Version": "1.2.13.dfsg",
+                                        "Release": "1",
+                                        "Arch": "amd64",
+                                        "SrcName": "zlib",
+                                        "AnalyzedBy": "dpkg",
+                                    },
+                                    {
+                                        "Name": "libc6",
+                                        "Version": "2.36",
+                                        "Release": "9+deb12u14",
+                                        "Arch": "amd64",
+                                        "SrcName": "glibc",
+                                        "AnalyzedBy": "dpkg",
+                                    },
+                                ],
+                            }
+                        ],
+                    },
+                    fh,
+                )
+
+            security_pkgs = "\n\n".join(
+                [
+                    "\n".join(
+                        [
+                            "Package: zlib1g",
+                            "Source: zlib",
+                            "Version: 1:1.2.13.dfsg-1+deb12u1",
+                            "Architecture: amd64",
+                        ]
+                    ),
+                    "\n".join(
+                        [
+                            "Package: libssl3",
+                            "Source: openssl",
+                            "Version: 3.0.22-1~deb12u1",
+                            "Architecture: amd64",
+                            "Depends: libc6 (>= 2.34)",
+                        ]
+                    ),
+                    "\n".join(
+                        [
+                            "Package: openssl",
+                            "Version: 3.0.22-1~deb12u1",
+                            "Architecture: amd64",
+                            "Depends: libc6 (>= 2.34), libssl3 (>= 3.0.22)",
+                        ]
+                    ),
+                ]
+            )
+            updates_pkgs = "\n".join(
+                [
+                    "Package: libc6",
+                    "Source: glibc",
+                    "Version: 2.36-9+deb12u15",
+                    "Architecture: amd64",
+                ]
+            )
+            main_pkgs = "\n\n".join(
+                [
+                    "\n".join(
+                        [
+                            "Package: zlib1g",
+                            "Source: zlib",
+                            "Version: 1:1.2.13.dfsg-1",
+                            "Architecture: amd64",
+                        ]
+                    ),
+                    "\n".join(
+                        [
+                            "Package: libc6",
+                            "Source: glibc",
+                            "Version: 2.36-9+deb12u13",
+                            "Architecture: amd64",
+                        ]
+                    ),
+                    "\n".join(
+                        [
+                            "Package: ca-certificates",
+                            "Version: 20250419~deb12u2",
+                            "Architecture: all",
+                            "Depends: openssl (>= 1.1.1)",
+                        ]
+                    ),
+                ]
+            )
+
+            for suite, content in (
+                ("bookworm-security", security_pkgs),
+                ("bookworm-updates", updates_pkgs),
+                ("bookworm-main", main_pkgs),
+            ):
+                with lzma.open(os.path.join(cache_dir, f"{suite}-Packages.xz"), "wt", encoding="utf-8") as fh:
+                    fh.write(content + "\n")
+
+            count = bookworm_overlay.build_overlay(
+                overlay_dir, cache_dir, base_report=base_report
+            )
+            self.assertEqual(count, 5)
+            with open(os.path.join(overlay_dir, "var", "lib", "dpkg", "status"), "r", encoding="utf-8") as fh:
+                status = fh.read()
+            self.assertIn("Package: zlib1g\nSource: zlib\nVersion: 1:1.2.13.dfsg-1+deb12u1", status)
+            self.assertIn("Package: libc6\nSource: glibc\nVersion: 2.36-9+deb12u15", status)
+            self.assertIn("Package: ca-certificates\nVersion: 20250419~deb12u2", status)
+            self.assertIn("Package: openssl\nVersion: 3.0.22-1~deb12u1", status)
+            self.assertIn("Package: libssl3\nSource: openssl\nVersion: 3.0.22-1~deb12u1", status)
+
+    @staticmethod
+    def _write_bookworm_cache(cache_dir, security="", updates="", main=""):
+        os.makedirs(cache_dir, exist_ok=True)
+        for suite, content in (
+            ("bookworm-security", security),
+            ("bookworm-updates", updates),
+            ("bookworm-main", main),
+        ):
+            with lzma.open(
+                os.path.join(cache_dir, f"{suite}-Packages.xz"), "wt", encoding="utf-8"
+            ) as fh:
+                fh.write((content + "\n") if content else "")
+
+    def test_build_overlay_holds_back_unsatisfied_or_conflicting_upgrades_and_fails_unresolved_root_dep(
+        self,
+    ):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_dir = os.path.join(tmp, "cache")
+            overlay_dir = os.path.join(tmp, "bookworm-overlay")
+            base_report = os.path.join(tmp, "trivy-image-debian_bookworm-slim.json")
+
+            with open(base_report, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {
+                        "Metadata": {"OS": {"Family": "debian", "Name": "12.15"}},
+                        "Results": [
+                            {
+                                "Class": "os-pkgs",
+                                "Packages": [
+                                    {
+                                        "Name": "zlib1g",
+                                        "Epoch": 1,
+                                        "Version": "1.2.13.dfsg",
+                                        "Release": "1",
+                                        "Arch": "amd64",
+                                        "SrcName": "zlib",
+                                        "AnalyzedBy": "dpkg",
+                                    },
+                                    {
+                                        "Name": "foo",
+                                        "Version": "1.0",
+                                        "Release": "1",
+                                        "Arch": "amd64",
+                                        "AnalyzedBy": "dpkg",
+                                    },
+                                    {
+                                        "Name": "baz",
+                                        "Version": "1.0",
+                                        "Release": "1",
+                                        "Arch": "amd64",
+                                        "AnalyzedBy": "dpkg",
+                                    },
+                                    {
+                                        "Name": "bar",
+                                        "Version": "2.0",
+                                        "Release": "1",
+                                        "Arch": "amd64",
+                                        "AnalyzedBy": "dpkg",
+                                    },
+                                    {
+                                        "Name": "libc6",
+                                        "Version": "2.36",
+                                        "Release": "9+deb12u14",
+                                        "Arch": "amd64",
+                                        "SrcName": "glibc",
+                                        "AnalyzedBy": "dpkg",
+                                    },
+                                    {
+                                        "Name": "libc-bin",
+                                        "Version": "2.36",
+                                        "Release": "9+deb12u14",
+                                        "Arch": "amd64",
+                                        "SrcName": "glibc",
+                                        "AnalyzedBy": "dpkg",
+                                    },
+                                ],
+                            }
+                        ],
+                    },
+                    fh,
+                )
+
+            security_pkgs = "\n\n".join(
+                [
+                    "\n".join(
+                        [
+                            "Package: zlib1g",
+                            "Source: zlib",
+                            "Version: 1:1.2.13.dfsg-1+deb12u1",
+                            "Architecture: amd64",
+                            "Depends: libnew1 (>= 1.0)",
+                        ]
+                    ),
+                    "\n".join(
+                        [
+                            "Package: foo",
+                            "Version: 1.0-2",
+                            "Architecture: amd64",
+                            "Breaks: bar (<< 3.0)",
+                        ]
+                    ),
+                    "\n".join(
+                        [
+                            "Package: baz",
+                            "Version: 1.0-2",
+                            "Architecture: amd64",
+                            "Conflicts: bar",
+                        ]
+                    ),
+                    "\n".join(
+                        [
+                            "Package: libssl3",
+                            "Source: openssl",
+                            "Version: 3.0.22-1~deb12u1",
+                            "Architecture: amd64",
+                            "Depends: libc6 (>= 2.34)",
+                        ]
+                    ),
+                    "\n".join(
+                        [
+                            "Package: openssl",
+                            "Version: 3.0.22-1~deb12u1",
+                            "Architecture: amd64",
+                            "Depends: libc6 (>= 2.34), libssl3 (>= 3.0.22)",
+                        ]
+                    ),
+                ]
+            )
+            updates_pkgs = "\n\n".join(
+                [
+                    "\n".join(
+                        [
+                            "Package: libc6",
+                            "Source: glibc",
+                            "Version: 2.36-9+deb12u15",
+                            "Architecture: amd64",
+                        ]
+                    ),
+                    "\n".join(
+                        [
+                            "Package: libc-bin",
+                            "Source: glibc",
+                            "Version: 2.36-9+deb12u15",
+                            "Architecture: amd64",
+                            "Depends: libc6 (= 2.36-9+deb12u15)",
+                        ]
+                    ),
+                ]
+            )
+            main_pkgs = "\n\n".join(
+                [
+                    "\n".join(
+                        [
+                            "Package: bar",
+                            "Version: 2.0-1",
+                            "Architecture: amd64",
+                        ]
+                    ),
+                    "\n".join(
+                        [
+                            "Package: ca-certificates",
+                            "Version: 20250419~deb12u2",
+                            "Architecture: all",
+                            "Depends: openssl (>= 1.1.1)",
+                        ]
+                    ),
+                ]
+            )
+            self._write_bookworm_cache(cache_dir, security_pkgs, updates_pkgs, main_pkgs)
+
+            count = bookworm_overlay.build_overlay(
+                overlay_dir, cache_dir, base_report=base_report
+            )
+            self.assertEqual(count, 9)
+            with open(
+                os.path.join(overlay_dir, "var", "lib", "dpkg", "status"),
+                "r",
+                encoding="utf-8",
+            ) as fh:
+                status = fh.read()
+            # Candidates adding uninstalled Depends or Breaks/Conflicts stay at base versions.
+            self.assertIn("Package: zlib1g\nVersion: 1:1.2.13.dfsg-1\n", status)
+            self.assertNotIn("1:1.2.13.dfsg-1+deb12u1", status)
+            self.assertIn("Package: foo\nVersion: 1.0-1\n", status)
+            self.assertNotIn("Package: foo\nVersion: 1.0-2", status)
+            self.assertIn("Package: baz\nVersion: 1.0-1\n", status)
+            self.assertNotIn("Package: baz\nVersion: 1.0-2", status)
+            # Lockstep-compatible base packages still upgrade together.
+            self.assertIn("Package: libc6\nSource: glibc\nVersion: 2.36-9+deb12u15", status)
+            self.assertIn("Package: libc-bin\nSource: glibc\nVersion: 2.36-9+deb12u15", status)
+
+            # A root package dependency that cannot be resolved fails loudly without writing status.
+            broken_cache = os.path.join(tmp, "broken-cache")
+            broken_overlay = os.path.join(tmp, "broken-overlay")
+            broken_main = "\n".join(
+                [
+                    "Package: ca-certificates",
+                    "Version: 20250419~deb12u2",
+                    "Architecture: all",
+                    "Depends: openssl (>= 1.1.1), unprovided-virtual-pkg",
+                ]
+            )
+            self._write_bookworm_cache(broken_cache, security_pkgs, updates_pkgs, broken_main)
+            with self.assertRaises(RuntimeError):
+                bookworm_overlay.build_overlay(
+                    broken_overlay, broken_cache, base_report=base_report
+                )
+            self.assertFalse(
+                os.path.exists(os.path.join(broken_overlay, "var", "lib", "dpkg", "status"))
+            )
+
+    def test_explicit_missing_or_empty_base_report_exits_nonzero_without_writing_status(self):
+        script = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "bookworm_overlay.py"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_dir = os.path.join(tmp, "cache")
+            self._write_bookworm_cache(
+                cache_dir,
+                security="\n\n".join(
+                    [
+                        "Package: libssl3\nVersion: 3.0.22-1~deb12u1\nArchitecture: amd64",
+                        "Package: openssl\nVersion: 3.0.22-1~deb12u1\nArchitecture: amd64",
+                        "Package: ca-certificates\nVersion: 20250419~deb12u2\nArchitecture: all",
+                    ]
+                ),
+            )
+
+            # 1. Missing --base-report file fails non-zero and writes no dpkg status.
+            missing_overlay = os.path.join(tmp, "overlay-missing")
+            missing_report = os.path.join(tmp, "does-not-exist.json")
+            res_missing = subprocess.run(
+                [
+                    sys.executable,
+                    script,
+                    missing_overlay,
+                    cache_dir,
+                    "--base-report",
+                    missing_report,
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(
+                res_missing.returncode,
+                0,
+                msg=f"expected non-zero exit for missing --base-report:\n{res_missing.stdout}\n{res_missing.stderr}",
+            )
+            self.assertFalse(
+                os.path.exists(
+                    os.path.join(missing_overlay, "var", "lib", "dpkg", "status")
+                )
+            )
+
+            # 2. --base-report with zero OS packages fails non-zero and writes no dpkg status.
+            empty_overlay = os.path.join(tmp, "overlay-empty")
+            empty_report = os.path.join(tmp, "empty-report.json")
+            with open(empty_report, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {
+                        "Metadata": {"OS": {"Family": "debian", "Name": "12.15"}},
+                        "Results": [],
+                    },
+                    fh,
+                )
+            res_empty = subprocess.run(
+                [
+                    sys.executable,
+                    script,
+                    empty_overlay,
+                    cache_dir,
+                    "--base-report",
+                    empty_report,
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(
+                res_empty.returncode,
+                0,
+                msg=f"expected non-zero exit for empty --base-report:\n{res_empty.stdout}\n{res_empty.stderr}",
+            )
+            self.assertFalse(
+                os.path.exists(
+                    os.path.join(empty_overlay, "var", "lib", "dpkg", "status")
+                )
             )
 
 
