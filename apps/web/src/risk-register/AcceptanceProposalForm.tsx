@@ -11,7 +11,7 @@ import { isValidText, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
-import { TightStack } from "../ui/layout";
+import { ContentStack, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { riskAcceptanceReasonCodes, riskAcceptanceReasons, type RiskAcceptanceReason } from "./acceptance";
 import type { AcceptanceProposal, Risk } from "./transport";
@@ -163,14 +163,14 @@ export default function AcceptanceProposalForm({
         defaultIsOpen={false}
         trigger={<Text as="span" type="supporting" color="secondary">Full reason definitions</Text>}
       >
-        <TightStack>
+        <ContentStack>
           {riskAcceptanceReasonCodes.map((code) => (
             <TightStack key={code}>
               <Text type="label">{riskAcceptanceReasons[code].label}</Text>
               <Text color="secondary">{riskAcceptanceReasons[code].whenValid}</Text>
             </TightStack>
           ))}
-        </TightStack>
+        </ContentStack>
       </Collapsible>
       <TextArea label="Proposal rationale" value={reason} rows={4} isDisabled={busy}
         onChange={(value) => { setReason(value); clear("rationale"); }}
