@@ -377,6 +377,33 @@ test("linking a policy from a missing row records the link and the row reads in 
   await expect(row).toContainText("Revision 1");
 });
 
+test("a control already linked to the policy is offered as unavailable, and neither Enter nor a press chooses it", async ({ page }) => {
+  await fixture(page);
+  // The search answers as the server does, so the linked control is the first and only match of its title.
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q")?.toLowerCase();
+    const matches = q ? controls.filter(({ title }) => title.toLowerCase().includes(q)) : controls;
+    return route.fulfill({ json: { access: actor, nextBefore: null, controls: matches.map(controlRecord) } });
+  });
+  await page.getByRole("table", { name: "Policies", exact: true }).getByRole("button", { name: changePolicy.title, exact: true }).click();
+  await page.getByRole("button", { name: "Controls", exact: true }).click();
+  await page.getByRole("button", { name: "Link controls", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Link policy", exact: true });
+  const field = drawer.getByRole("combobox", { name: /^Controls/ });
+  await field.fill("Independent approval");
+  const linked = page.getByRole("option", { name: /^Independent approval of production changes/ });
+  await expect(linked).toHaveAttribute("aria-disabled", "true");
+  const submit = drawer.getByRole("button", { name: "Link policy", exact: true });
+  await expect(submit).toBeDisabled();
+  await field.press("Enter");
+  await expect(field).toHaveValue("Independent approval");
+  await expect(linked).toBeVisible();
+  await linked.click();
+  await expect(field).toHaveValue("Independent approval");
+  await expect(linked).toBeVisible();
+  await expect(submit).toBeDisabled();
+});
+
 test("the Link policy drawer names an unloaded control and offers every policy across register pages", async ({ page }) => {
   const { links } = await fixture(page, { pagedControls: true, pagedPolicies: true });
   await expect(page.getByRole("table", { name: "Policies", exact: true })).not.toContainText(changePolicy.title);

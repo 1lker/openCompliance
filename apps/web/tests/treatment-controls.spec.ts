@@ -361,7 +361,6 @@ test("finds a control past the newest controls by typing and links that control"
   await page.keyboard.type("Incident response");
   const found = page.getByRole("option", { name: /^Incident response plan/ });
   await expect(found).toBeVisible();
-  await expect(found).not.toContainText(`Control ${incidentPlan.id}`);
   await found.click();
   await form.getByRole("button", { name: "Link treatment control" }).click();
   await expect(notifications(page).getByText("Treatment control linked.")).toBeVisible();
@@ -370,4 +369,40 @@ test("finds a control past the newest controls by typing and links that control"
     controlId: incidentPlan.id, controlRevision: 1,
   }]);
   await expect(section.getByRole("list", { name: "Linked treatment controls" })).toContainText(incidentPlan.title);
+});
+
+test("Retry after a failed control search asks the server again and finds the control", async ({ page }) => {
+  await sessions(page);
+  const searches: string[] = [];
+  await page.route(risksPath, (route) => route.fulfill({ json: { access: operator, risks: [risk], nextBefore: null } }));
+  await page.route(treatmentPath, (route) => route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
+  await page.route(controlsPath, (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q");
+    if (q !== null) searches.push(q);
+    if (q !== null && searches.length === 1) return route.fulfill({ status: 500, json: { error: "internal" } });
+    return route.fulfill({ json: { access: operator, controls: [current], nextBefore: null } });
+  });
+
+  const section = await openTreatmentControls(page);
+  const form = await addControl(page, section);
+  await form.getByRole("combobox", { name: /^Control\b/ }).first().fill("Approve");
+  const retry = form.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await retry.click();
+  await expect(page.getByRole("option", { name: /^Approve deployments/ })).toBeVisible();
+  expect(searches).toEqual(["Approve", "Approve"]);
+});
+
+test("focusing the control field in an empty register says there is no control to link", async ({ page }) => {
+  await sessions(page);
+  await page.route(risksPath, (route) => route.fulfill({ json: { access: operator, risks: [risk], nextBefore: null } }));
+  await page.route(treatmentPath, (route) => route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
+  await page.route(controlsPath, (route) => route.fulfill({ json: { access: operator, controls: [], nextBefore: null } }));
+
+  const section = await openTreatmentControls(page);
+  const form = await addControl(page, section);
+  const empty = form.getByText(/No controls available/).filter({ visible: true });
+  await expect(empty).toHaveCount(0);
+  await form.getByRole("combobox", { name: /^Control\b/ }).first().click();
+  await expect(empty.first()).toBeVisible();
 });

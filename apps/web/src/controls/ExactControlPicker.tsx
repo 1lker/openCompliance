@@ -4,8 +4,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { useId, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { Actions, ContentStack, Facts, TightStack } from "../ui/layout";
+import { ControlPicker } from "../ui/pickers/ControlPicker";
 import { WrittenText } from "../ui/WrittenText";
-import ControlSearchPicker from "./ControlSearchPicker";
 import OlderControlRevisions from "./OlderControlRevisions";
 import type { Control } from "./transport";
 
@@ -25,7 +25,7 @@ export default function ExactControlPicker({ access, disabled, onAccessError, ac
 
   return (
     <ContentStack>
-      <ControlSearchPicker access={access} label="Control" value={current ?? null} onChange={(control) => {
+      <ControlPicker access={access} label="Control" value={current ?? null} onChange={(control) => {
         setCurrent(control ?? undefined);
         setHistorical(undefined);
         setShowOlder(false);

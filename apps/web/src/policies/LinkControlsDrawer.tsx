@@ -2,12 +2,12 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import ControlSearchPicker, { type NamedControl } from "../controls/ControlSearchPicker";
 import { apiErrorCode } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { ControlPicker, type NamedControl } from "../ui/pickers/ControlPicker";
 import { linkPolicyControls, listPolicyChoices, type PolicyControlLink } from "./linksTransport";
 import { invalidateLinkReads, policyLinkKeys, useLinkQuery } from "./queries";
 
@@ -105,7 +105,7 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
           hasSearch isDisabled={busy || !policies.data} isLoading={!policies.data && policies.status !== "error"}
           placeholder={policies.data ? "Choose a policy" : "Loading policies"} emptyText="No policies yet." />
       )}
-      <ControlSearchPicker access={access} label="Controls" isMultiple value={chosen} onChange={setChosen} isDisabled={busy}
+      <ControlPicker access={access} label="Controls" isMultiple value={chosen} onChange={setChosen} isDisabled={busy}
         unavailableReason={(id) => (linked.has(id) ? "Already linked to this policy" : undefined)}
         onAccessError={onScopeFailure} />
     </FormDrawer>

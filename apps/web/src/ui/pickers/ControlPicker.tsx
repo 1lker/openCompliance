@@ -1,20 +1,25 @@
+import { Text } from "@astryxdesign/core/Text";
 import { Tokenizer, type TokenizerHandle } from "@astryxdesign/core/Tokenizer";
 import {
   Typeahead,
   TypeaheadItem,
   type BaseTypeaheadHandle,
+  type BaseTypeaheadMenu,
   type SearchableItem,
   type SearchSource,
+  type TypeaheadStatus,
 } from "@astryxdesign/core/Typeahead";
+import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { WorkspaceAccess } from "../api";
-import { isScopeFailure } from "../program-scope/useScopeRecords";
-import { sessionScopeKey } from "../shared/access";
-import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
-import { withRequestTimeout } from "../shared/timeouts";
-import { PageFailure } from "../ui/layout";
-import { searchControls } from "./controlSearch";
-import type { Control } from "./transport";
+import type { WorkspaceAccess } from "../../api";
+import { searchControls } from "../../controls/controlSearch";
+import type { Control } from "../../controls/transport";
+import { isScopeFailure } from "../../program-scope/useScopeRecords";
+import { sessionScopeKey } from "../../shared/access";
+import { SEARCH_DEBOUNCE_MS } from "../../shared/limits";
+import { withRequestTimeout } from "../../shared/timeouts";
+import { PageFailure } from "../states/PageFailure";
+import { UnavailableOption, useUnavailableOptionGuard } from "./PersonPicker";
 
 /** A control the field names: its ID and its title. */
 export type NamedControl = Pick<Control, "id" | "title">;
@@ -32,7 +37,7 @@ type SharedProps = {
   onAccessError: (failure: unknown) => void;
 };
 
-export type ControlSearchPickerProps = SharedProps & (
+export type ControlPickerProps = SharedProps & (
   | { isMultiple?: false; value: Control | null; onChange: (control: Control | null) => void }
   | { isMultiple: true; value: readonly NamedControl[]; onChange: (controls: NamedControl[]) => void }
 );
@@ -43,13 +48,17 @@ const EVERY_RESULT = Number.POSITIVE_INFINITY;
 const toItem = ({ id, title }: NamedControl): ControlItem => ({ id, label: title });
 
 /**
- * The one control picker (DESIGN.md pattern 9): it opens on the newest controls and asks the server again as the
- * person types, so every control in the register can be found by its title, objective or scope.
+ * The one control picker (DESIGN.md pattern 9), built as the member picker is: it opens on the newest controls and
+ * asks the server again as the person types, so every control in the register can be found by its title, objective
+ * or scope.
  */
-export default function ControlSearchPicker(props: ControlSearchPickerProps) {
+export function ControlPicker(props: ControlPickerProps) {
   const { access, label, isDisabled = false, isRequired = false } = props;
   const [failed, setFailed] = useState(false);
-  const [query, setQuery] = useState("");
+  // The last read with no search found no control: the register is empty.
+  const [nobody, setNobody] = useState(false);
+  // The server holds more controls for the last search than one answer shows.
+  const [hasMore, setHasMore] = useState(false);
   const returned = useRef(new Map<string, Control>());
   const reading = useRef<AbortController | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -60,36 +69,67 @@ export default function ControlSearchPicker(props: ControlSearchPickerProps) {
   const scopeKey = JSON.stringify(sessionScopeKey(access));
 
   // A read runs on when the list closes, so an answer from another scope still reaches the caller; leaving the
-  // scope or the screen stops it.
-  useEffect(() => () => reading.current?.abort(), [scopeKey]);
+  // scope or the screen stops it, and a new scope forgets what the last one said.
+  useEffect(() => () => {
+    reading.current?.abort();
+    setFailed(false);
+    setNobody(false);
+    setHasMore(false);
+  }, [scopeKey]);
+  useUnavailableOptionGuard(input);
+
   const source = useMemo<SearchSource<ControlItem>>(() => {
     const read = async (text: string): Promise<ControlItem[]> => {
       reading.current?.abort();
       const own = new AbortController();
       reading.current = own;
+      const search = text.trim();
       try {
-        const controls = await searchControls(latest.current.access, text, withRequestTimeout(own.signal));
+        const answer = await searchControls(latest.current.access, text, withRequestTimeout(own.signal));
         if (own.signal.aborted) return [];
         setFailed(false);
-        for (const control of controls) returned.current.set(control.id, control);
-        return controls.map(toItem);
+        setHasMore(answer.hasMore);
+        if (search === "") setNobody(answer.controls.length === 0);
+        for (const control of answer.controls) returned.current.set(control.id, control);
+        return answer.controls.map(toItem);
       } catch (failure: unknown) {
         if (own.signal.aborted) return [];
         if (isScopeFailure(failure)) {
           latest.current.onAccessError(failure);
           return [];
         }
-        // The failure under the field is the one place that says so and offers Retry; an empty list would open over it.
         setFailed(true);
+        // A failed focus load arrives empty, which closes the list; the next focus or Retry loads it again.
+        if (text === "") return [];
+        // A failed search leaves the list closed: the failure under the field is the one place that says so and
+        // offers Retry. Rejecting keeps no empty answer for the text, so Retry asks the server again.
         one.current?.close();
         many.current?.close();
-        return [];
+        throw failure;
       }
     };
     return { search: (text) => read(text), bootstrap: () => read("") };
   }, [scopeKey]);
 
   const unavailable = (id: string) => latest.current.unavailableReason?.(id);
+  const status: TypeaheadStatus | undefined = nobody && !failed
+    ? { type: "warning", message: "No controls available to link." }
+    : undefined;
+  const menu: BaseTypeaheadMenu = {
+    role: "listbox",
+    render: ({ listbox, isEmptySearch }) => (
+      <>
+        {listbox}
+        {hasMore && !isEmptySearch && (
+          <VStack paddingInline={3} paddingBlock={2}>
+            <Text as="p" type="supporting" color="secondary">
+              More controls match. Type more of the title to narrow the list.
+            </Text>
+          </VStack>
+        )}
+      </>
+    ),
+  };
   const shared = {
     ref: input,
     label,
@@ -100,17 +140,23 @@ export default function ControlSearchPicker(props: ControlSearchPickerProps) {
     debounceMs: SEARCH_DEBOUNCE_MS,
     isRequired,
     isDisabled,
+    width: "100%",
     startIcon: "search",
-    onChangeQuery: setQuery,
-    emptySearchText: query.trim() === "" ? "No controls yet. Create a control in Controls first." : "No controls match this search.",
+    status,
+    emptySearchText: "No controls match this search.",
+    menu,
     renderItem: (item: ControlItem) => {
       const reason = unavailable(item.id);
-      return <TypeaheadItem item={item} isDisabled={reason !== undefined} description={reason} />;
+      const option = (
+        <TypeaheadItem item={item} isDisabled={reason !== undefined} className="oc-person-picker-option" description={reason} />
+      );
+      return reason === undefined ? option : <UnavailableOption>{option}</UnavailableOption>;
     },
   } as const;
 
+  // One block: a failure and its Retry stay under this field.
   return (
-    <>
+    <VStack gap={2} hAlign="stretch" width="100%">
       {props.isMultiple ? (
         <Tokenizer<ControlItem>
           {...shared}
@@ -139,13 +185,12 @@ export default function ControlSearchPicker(props: ControlSearchPickerProps) {
           kind="load"
           title="Could not load controls."
           onRetry={() => {
-            setFailed(false);
             input.current?.focus();
             one.current?.open();
             many.current?.open();
           }}
         />
       )}
-    </>
+    </VStack>
   );
 }
