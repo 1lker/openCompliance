@@ -10,8 +10,10 @@ import { packKeys } from "./framework-packs/queries";
 import { listPacks, type PackSummary } from "./framework-packs/transport";
 import { presetLabels } from "./members/transport";
 import { workspaceHref } from "./routes/paths";
+import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 import { sessionScopeKey } from "./shared/access";
 import { withRequestTimeout } from "./shared/timeouts";
+import { parseTestsRoute } from "./test-catalog/route";
 import { AccountMenu } from "./ui/AccountMenu";
 import { useDocumentTitle } from "./ui/documentTitle";
 import { ShellPageContext } from "./ui/layout/PageContext";
@@ -154,6 +156,7 @@ export default function WorkspaceShell({
 }) {
   const [aboutOpen, setAboutOpen] = useState(false);
   const pageHeadingId = useId();
+  const { search } = useWorkspaceRoute();
 
   const shouldCheckPrivacyPacks = Boolean(
     access
@@ -163,8 +166,17 @@ export default function WorkspaceShell({
     && !isRoleRestricted(access, "privacy"),
   );
 
+  // Only `/tests` (`catalog`) and `/tests?rule=<id>` (`record`) call `useActiveFrameworks`;
+  // `/tests?custom=<id>` (`custom`) does not, so the shell keeps its background read there.
+  const testsLoadsPacks =
+    view === "tests"
+    && !isRoleRestricted(access, "tests")
+    && parseTestsRoute(search).kind !== "custom";
   const viewLoadsPacks =
-    view === "overview" || view === "frameworks" || view === "applicability-statements" || view === "tests";
+    view === "overview"
+    || view === "frameworks"
+    || view === "applicability-statements"
+    || testsLoadsPacks;
 
   // Passively observe the main framework-packs query cache so activating/deactivating GDPR,
   // UK GDPR, or KVKK in Frameworks toggles Privacy in the rail immediately with zero reload.

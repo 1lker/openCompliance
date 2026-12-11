@@ -4,6 +4,7 @@ import type { components } from "../src/generated/schema";
 
 type Entry = components["schemas"]["TestCatalogEntry"];
 type Detail = components["schemas"]["TestRuleDetail"];
+type CustomDetail = components["schemas"]["CustomRuleDetail"];
 
 const administrator = {
   workspaceId: "northwind",
@@ -80,6 +81,30 @@ function ruleDetail(access: WorkspaceAccess): Detail {
   };
 }
 
+function customRuleDetail(access: WorkspaceAccess): CustomDetail {
+  return {
+    access,
+    entry: {
+      rule: {
+        id: "backups.restore-tested",
+        title: "Backup restore test",
+        description: "Verifies automated restore drills.",
+        passesWhen: "Restore completes cleanly.",
+        failsWhen: "Restore fails or exceeds the recovery window.",
+        cadenceHours: 168,
+        createdBy: { id: "priya-shah", displayName: "Priya Shah" },
+        createdAt: "2026-12-01T09:00:00Z",
+      },
+      state: "not_reported",
+      latestReportedAt: null,
+      results: { subjects: 0, passed: 0, failed: 0, insufficientEvidence: 0, notApplicable: 0 },
+    },
+    results: [],
+    controls: [],
+    nextAfter: null,
+  };
+}
+
 test("disabled test with runs links to connector setup only for members with connector access, and non-managers never query framework packs", async ({ page }) => {
   for (const [access, expectsSetupLink, expectsPackRead] of [
     [administrator, true, true],
@@ -104,6 +129,15 @@ test("disabled test with runs links to connector setup only for members with con
             requirementCount: 1,
             mappedRequirementCount: 1,
             readiness: null,
+          }, {
+            origin: "shipped",
+            framework: "eu-gdpr",
+            edition: "2016/679",
+            name: "GDPR",
+            active: true,
+            requirementCount: 1,
+            mappedRequirementCount: 0,
+            readiness: null,
           }],
           nextBefore: null,
         },
@@ -115,9 +149,12 @@ test("disabled test with runs links to connector setup only for members with con
       route.fulfill({ json: { access, rules: [], nextAfter: null, total: 0 } }));
     await page.route(/\/api\/test-catalog\/github\.change-approval(?:\?|$)/, (route) =>
       route.fulfill({ json: ruleDetail(access) }));
+    await page.route(/\/api\/custom-rules\/backups\.restore-tested(?:\?|$)/, (route) =>
+      route.fulfill({ json: customRuleDetail(access) }));
     await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) =>
       route.fulfill({ json: { access, engagements: [], nextAfter: null } }));
 
+    const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
     await page.goto("/tests");
     const changeApprovalLink = page.getByRole("table", { name: "Tests", exact: true }).getByRole("link", { name: "Change approval" });
     await expect(changeApprovalLink).toBeVisible();
@@ -134,11 +171,13 @@ test("disabled test with runs links to connector setup only for members with con
     }
 
     if (expectsPackRead) {
+      await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
       await expect.poll(() => packReads).toBe(1);
     } else {
       expect(packReads).toBe(0);
     }
 
+    packReads = 0;
     await page.goto("/tests?rule=github.change-approval");
     await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
     const setupLink = page.getByRole("link", { name: "Open GitHub connection" });
@@ -149,7 +188,18 @@ test("disabled test with runs links to connector setup only for members with con
     }
 
     if (expectsPackRead) {
-      expect(packReads).toBeGreaterThan(0);
+      await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+      await expect.poll(() => packReads).toBe(1);
+    } else {
+      expect(packReads).toBe(0);
+    }
+
+    packReads = 0;
+    await page.goto("/tests?custom=backups.restore-tested");
+    await expect(page.getByRole("heading", { name: "Backup restore test", level: 1 })).toBeVisible();
+    if (expectsPackRead) {
+      await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+      await expect.poll(() => packReads).toBe(1);
     } else {
       expect(packReads).toBe(0);
     }
