@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { Check, Overview, WorkspaceAccess } from "../src/api";
+import type { Check, CheckSource, Overview, WorkspaceAccess } from "../src/api";
 import type { MyWork, WorkGroup } from "../src/my-work/transport";
 import { MOCK_PAGE_SIZE, routeChecks } from "./support/checkRoutes";
 
@@ -14,6 +14,21 @@ const emptyMyWork: MyWork = {
   asked: ["control_review", "evidence_request", "failed_check", "insufficient_evidence"],
   groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
 };
+
+function makeSource(
+  provider: CheckSource["provider"],
+  ruleId: string,
+  targetName: string,
+): CheckSource {
+  return {
+    provider,
+    ruleId,
+    targetName,
+    coverage: "complete",
+    coverageReasons: [],
+    health: "verified",
+  };
+}
 
 function makeCheck(overrides: Partial<Check> & Pick<Check, "id" | "title" | "status" | "checkedAt">): Check {
   return {
@@ -51,9 +66,12 @@ function summarize(checks: readonly Check[], access: WorkspaceAccess): Overview 
 
 async function routeHomeAndEvidence(page: Page, checks: readonly Check[]) {
   const summaryRequests: URL[] = [];
+  const detailRequests: URL[] = [];
   page.on("request", (request) => {
+    if (request.method() !== "GET") return;
     const url = new URL(request.url());
-    if (request.method() === "GET" && url.pathname === "/api/check-summaries") summaryRequests.push(url);
+    if (url.pathname === "/api/check-summaries") summaryRequests.push(url);
+    else if (/^\/api\/checks\/[^/]+$/.test(url.pathname)) detailRequests.push(url);
   });
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
@@ -102,22 +120,76 @@ async function routeHomeAndEvidence(page: Page, checks: readonly Check[]) {
   await page.route("**/api/remediations/github*", (route) => route.fulfill({
     json: { workspaceId: operator.workspaceId, memberId: operator.memberId, tasks: [], nextBefore: null },
   }));
-  return summaryRequests;
+  return { summaryRequests, detailRequests };
+}
+
+async function pauseClock(page: Page) {
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
 }
 
 const checkRows = (page: Page) => page.getByRole("table", { name: "Checks", exact: true }).getByRole("link");
 
 test("each Home result count opens Evidence filtered to that result with matching checks, and Back restores prior states", async ({ page }) => {
+  await page.clock.install();
   const checks: Check[] = [
-    makeCheck({ id: "chk-fail-1", title: "Release 5.1 change approval", status: "failed", checkedAt: "2026-12-03T09:07:00Z" }),
-    makeCheck({ id: "chk-fail-2", title: "Release 5.0 change approval", status: "failed", checkedAt: "2026-12-03T09:06:00Z" }),
-    makeCheck({ id: "chk-insuff-1", title: "Emergency hotfix review", status: "insufficient_evidence", checkedAt: "2026-12-03T09:05:00Z" }),
-    makeCheck({ id: "chk-pass-1", title: "Main branch protection", status: "passed", checkedAt: "2026-12-03T09:04:00Z" }),
-    makeCheck({ id: "chk-pass-2", title: "Dependency scanning active", status: "passed", checkedAt: "2026-12-03T09:03:00Z" }),
-    makeCheck({ id: "chk-pass-3", title: "Signed release tags", status: "passed", checkedAt: "2026-12-03T09:02:00Z" }),
-    makeCheck({ id: "chk-na-1", title: "Legacy FTP decommission", status: "not_applicable", checkedAt: "2026-12-03T09:01:00Z" }),
+    makeCheck({
+      id: "chk-fail-1",
+      title: "Release 5.1 change approval",
+      status: "failed",
+      checkedAt: "2026-12-03T09:07:00Z",
+      repository: "example/payments",
+      source: makeSource("github", "github.change-approval", "example/payments"),
+    }),
+    makeCheck({
+      id: "chk-fail-2",
+      title: "Release 5.0 change approval",
+      status: "failed",
+      checkedAt: "2026-12-03T09:06:00Z",
+      repository: "prod-aws-111",
+      source: makeSource("aws", "aws.s3-public-access", "AWS Production Account"),
+    }),
+    makeCheck({
+      id: "chk-insuff-1",
+      title: "Emergency hotfix review",
+      status: "insufficient_evidence",
+      checkedAt: "2026-12-03T09:05:00Z",
+      repository: "Google Workspace C01abc",
+      source: makeSource("google_workspace", "google-workspace.2sv-enforced", "Workspace Tenant C01abc"),
+    }),
+    makeCheck({
+      id: "chk-pass-1",
+      title: "Main branch protection",
+      status: "passed",
+      checkedAt: "2026-12-03T09:04:00Z",
+      repository: "example/payments",
+      source: makeSource("github", "github.branch-protection", "example/payments"),
+    }),
+    makeCheck({
+      id: "chk-pass-2",
+      title: "Dependency scanning active",
+      status: "passed",
+      checkedAt: "2026-12-03T09:03:00Z",
+      repository: "example/payments",
+      source: makeSource("github", "github.dependabot", "example/payments"),
+    }),
+    makeCheck({
+      id: "chk-pass-3",
+      title: "Signed release tags",
+      status: "passed",
+      checkedAt: "2026-12-03T09:02:00Z",
+      repository: "prod-aws-111",
+      source: makeSource("aws", "aws.release-signing", "AWS Production Account"),
+    }),
+    makeCheck({
+      id: "chk-na-1",
+      title: "Legacy FTP decommission",
+      status: "not_applicable",
+      checkedAt: "2026-12-03T09:01:00Z",
+      repository: "example/legacy",
+      source: makeSource("github", "github.legacy-ftp", "example/legacy"),
+    }),
   ];
-  const requests = await routeHomeAndEvidence(page, checks);
+  const { summaryRequests: requests, detailRequests } = await routeHomeAndEvidence(page, checks);
 
   await page.goto("/");
   const results = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results");
@@ -179,6 +251,132 @@ test("each Home result count opens Evidence filtered to that result with matchin
   await expect(page).toHaveURL((url) => url.pathname === "/evidence" && !url.searchParams.has("result"));
   await expect(page.getByRole("combobox", { name: "Result" })).toContainText("All results");
   await expect(checkRows(page)).toHaveCount(checks.length);
+
+  // Search checks is debounced at 150 ms, trims URL writes, and skips whitespace-only and trailing-space no-ops.
+  const searchInput = page.getByRole("searchbox", { name: "Search checks" });
+  await pauseClock(page);
+
+  const summaryBeforeSpaces = requests.length;
+  const detailBeforeSpaces = detailRequests.length;
+  await searchInput.focus();
+  await searchInput.pressSequentially("   ");
+  await expect(searchInput).toHaveValue("   ");
+  await page.clock.runFor(300);
+  await expect(page).toHaveURL((url) => url.pathname === "/evidence" && !url.searchParams.has("q"));
+  expect(requests.length).toBe(summaryBeforeSpaces);
+  expect(detailRequests.length).toBe(detailBeforeSpaces);
+  await searchInput.fill("");
+
+  const summaryBeforeSearch = requests.length;
+  const detailBeforeSearch = detailRequests.length;
+  await searchInput.pressSequentially("  change");
+  await page.clock.runFor(100);
+  await expect(page).toHaveURL((url) => url.pathname === "/evidence" && !url.searchParams.has("q"));
+  expect(requests.length).toBe(summaryBeforeSearch);
+  expect(detailRequests.length).toBe(detailBeforeSearch);
+
+  await searchInput.pressSequentially(" approval  ");
+  await expect(searchInput).toHaveValue("  change approval  ");
+  await page.clock.runFor(149);
+  await expect(page).toHaveURL((url) => url.pathname === "/evidence" && !url.searchParams.has("q"));
+  expect(requests.length).toBe(summaryBeforeSearch);
+  expect(detailRequests.length).toBe(detailBeforeSearch);
+
+  await page.clock.runFor(1);
+  await expect(page).toHaveURL((url) => url.pathname === "/evidence" && url.searchParams.get("q") === "change approval");
+  await expect(checkRows(page)).toHaveCount(2);
+  await expect(checkRows(page).nth(0)).toContainText("Release 5.1 change approval");
+  await expect(checkRows(page).nth(1)).toContainText("Release 5.0 change approval");
+  await expect(searchInput).toHaveValue("  change approval  ");
+  expect(requests.slice(summaryBeforeSearch).map((url) => url.searchParams.get("search"))).toEqual(["change approval"]);
+  expect(detailRequests.length).toBe(detailBeforeSearch + 1);
+
+  // Pressing Space after a committed search neither mutates the URL nor triggers extra summary or detail reads.
+  const summaryBeforeTrailingSpace = requests.length;
+  const detailBeforeTrailingSpace = detailRequests.length;
+  await searchInput.pressSequentially(" ");
+  await page.clock.runFor(300);
+  await expect(page).toHaveURL((url) => url.pathname === "/evidence" && url.searchParams.get("q") === "change approval");
+  expect(requests.length).toBe(summaryBeforeTrailingSpace);
+  expect(detailRequests.length).toBe(detailBeforeTrailingSpace);
+  await page.clock.resume();
+
+  // Combining Connector with Search updates the URL and survives reload, Back, and Forward with draft kept in step.
+  await page.getByRole("combobox", { name: "Connector" }).click();
+  await page.getByRole("option", { name: "AWS", exact: true }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/evidence"
+    && url.searchParams.get("q") === "change approval"
+    && url.searchParams.get("provider") === "aws");
+  await expect(checkRows(page)).toHaveCount(1);
+  await expect(checkRows(page).first()).toContainText("Release 5.0 change approval");
+  expect(requests.at(-1)?.searchParams.get("provider")).toBe("aws");
+  expect(requests.at(-1)?.searchParams.get("search")).toBe("change approval");
+
+  await page.reload();
+  await expect(page).toHaveURL((url) => url.pathname === "/evidence"
+    && url.searchParams.get("q") === "change approval"
+    && url.searchParams.get("provider") === "aws");
+  await expect(searchInput).toHaveValue("change approval");
+  await expect(page.getByRole("combobox", { name: "Connector" })).toContainText("AWS");
+  await expect(checkRows(page)).toHaveCount(1);
+
+  await page.goBack();
+  await expect(page).toHaveURL((url) => url.pathname === "/evidence"
+    && url.searchParams.get("q") === "change approval"
+    && !url.searchParams.has("provider"));
+  await expect(searchInput).toHaveValue("change approval");
+  await expect(page.getByRole("combobox", { name: "Connector" })).toContainText("All connectors");
+  await expect(checkRows(page)).toHaveCount(2);
+
+  await page.goBack();
+  await expect(page).toHaveURL((url) => url.pathname === "/evidence"
+    && url.searchParams.get("result") === "not_applicable"
+    && !url.searchParams.has("q"));
+  await expect(searchInput).toHaveValue("");
+  await expect(checkRows(page)).toHaveCount(1);
+
+  await page.goForward();
+  await expect(page).toHaveURL((url) => url.pathname === "/evidence" && url.searchParams.get("q") === "change approval");
+  await expect(searchInput).toHaveValue("change approval");
+  await expect(checkRows(page)).toHaveCount(2);
+
+  // Clear filters cancels any pending debounce timer and resets the search draft.
+  await pauseClock(page);
+  await searchInput.focus();
+  await searchInput.pressSequentially(" pending");
+  await page.clock.runFor(50);
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await page.clock.runFor(20);
+  await expect(page).toHaveURL((url) => url.pathname === "/evidence" && !url.searchParams.has("q"));
+  await expect(searchInput).toHaveValue("");
+  await expect(checkRows(page)).toHaveCount(checks.length);
+  const summaryAfterClear = requests.length;
+  await page.clock.runFor(300);
+  await expect(page).toHaveURL((url) => url.pathname === "/evidence" && !url.searchParams.has("q"));
+  await expect(searchInput).toHaveValue("");
+  expect(requests.length).toBe(summaryAfterClear);
+
+  // Browser Back cancels any pending debounce timer and syncs the search draft with the restored URL.
+  await searchInput.focus();
+  await searchInput.pressSequentially("aborted");
+  await page.clock.runFor(50);
+  await page.goBack();
+  await page.clock.runFor(20);
+  await expect(page).toHaveURL((url) => url.pathname === "/evidence" && url.searchParams.get("q") === "change approval");
+  await expect(searchInput).toHaveValue("change approval");
+  await expect(checkRows(page)).toHaveCount(2);
+  const summaryAfterBack = requests.length;
+  await page.clock.runFor(300);
+  await expect(page).toHaveURL((url) => url.pathname === "/evidence" && url.searchParams.get("q") === "change approval");
+  await expect(searchInput).toHaveValue("change approval");
+  expect(requests.length).toBe(summaryAfterBack);
+
+  // Clearing the search input commits immediately without waiting for the debounce timer.
+  await searchInput.fill("");
+  await page.clock.runFor(20);
+  await expect(page).toHaveURL((url) => url.pathname === "/evidence" && !url.searchParams.has("q"));
+  await expect(checkRows(page)).toHaveCount(checks.length);
+  await page.clock.resume();
 });
 
 test("zero-count link opens an empty filtered list that can be cleared", async ({ page }) => {
@@ -212,15 +410,21 @@ test("paging keeps the active result filter and an unknown result parameter read
       title: `Failed check ${String(index + 1).padStart(3, "0")}`,
       status: "failed",
       checkedAt: new Date(Date.UTC(2026, 11, 3) - (index + 1) * 60_000).toISOString(),
+      repository: index === 0 ? "prod-aws-111" : "example/payments",
+      source: index === 0
+        ? makeSource("aws", "aws.s3-public-access", "AWS Production Account")
+        : makeSource("github", "github.failed-check", "example/payments"),
     })),
     makeCheck({
       id: "chk-passed-extra",
       title: "Passed control check",
       status: "passed",
       checkedAt: "2026-12-03T00:00:00Z",
+      repository: "example/payments",
+      source: makeSource("github", "github.passed-check", "example/payments"),
     }),
   ];
-  const requests = await routeHomeAndEvidence(page, pagedChecks);
+  const { summaryRequests: requests } = await routeHomeAndEvidence(page, pagedChecks);
 
   await page.goto("/evidence?result=failed");
   await expect(checkRows(page)).toHaveCount(MOCK_PAGE_SIZE);
@@ -242,9 +446,32 @@ test("paging keeps the active result filter and an unknown result parameter read
     && !url.searchParams.has("afterId"));
   await expect(checkRows(page)).toHaveCount(MOCK_PAGE_SIZE);
 
-  // Malformed ?result value is ignored rather than sending an invalid API query.
-  await page.goto("/evidence?result=not_a_real_result");
+  // Changing Connector on page 2 resets the page cursor and queries page 1.
+  await older.click();
+  await expect(page).toHaveURL((url) => url.pathname === "/evidence" && url.searchParams.has("afterId"));
+  await page.getByRole("combobox", { name: "Connector" }).click();
+  await page.getByRole("option", { name: "AWS", exact: true }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/evidence"
+    && url.searchParams.get("result") === "failed"
+    && url.searchParams.get("provider") === "aws"
+    && !url.searchParams.has("afterCheckedAt")
+    && !url.searchParams.has("afterId"));
+  await expect(checkRows(page)).toHaveCount(1);
+  await expect(checkRows(page).first()).toContainText("Failed check 001");
+
+  // Deep-linked ?repository matches targetName as well as repository and clears via Clear filters.
+  await page.goto("/evidence?repository=AWS+Production+Account");
+  await expect(checkRows(page)).toHaveCount(1);
+  await expect(checkRows(page).first()).toContainText("Failed check 001");
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/evidence" && !url.searchParams.has("repository"));
+  await expect(checkRows(page)).toHaveCount(MOCK_PAGE_SIZE);
+
+  // Malformed ?result and ?provider values are ignored rather than sending invalid API queries.
+  await page.goto("/evidence?result=not_a_real_result&provider=not_a_connector");
   await expect(page.getByRole("combobox", { name: "Result" })).toContainText("All results");
+  await expect(page.getByRole("combobox", { name: "Connector" })).toContainText("All connectors");
   await expect(checkRows(page)).toHaveCount(MOCK_PAGE_SIZE);
   expect(requests.at(-1)?.searchParams.get("result")).toBeNull();
+  expect(requests.at(-1)?.searchParams.get("provider")).toBeNull();
 });

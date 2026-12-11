@@ -5,7 +5,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import type { Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import {
   isCheckStatus,
   isConnectorProvider,
@@ -16,6 +16,7 @@ import {
 } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { hrefForViewSearch } from "../routes/paths";
+import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { Actions, FilterBar, InlineRow, ItemLines, MachineText, Region, RegisterTable } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -26,6 +27,7 @@ import {
   evidencePageSearch,
   hasActiveEvidenceFilters,
   openCheckSearch,
+  parseEvidenceRoute,
   type EvidenceFilters,
 } from "./route";
 
@@ -69,6 +71,104 @@ export function CheckTable({
   const pageSearch = evidencePageSearch(cursor, filters);
   const hasFilters = hasActiveEvidenceFilters(filters);
 
+  const [searchDraft, setSearchDraft] = useState(filters.q);
+  const lastCommittedQRef = useRef(filters.q.trim());
+  const debounceTimerRef = useRef<number | null>(null);
+  const prevPageSearchRef = useRef(pageSearch);
+  const pendingSelfSearchRef = useRef<string | null>(null);
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
+  const onFiltersChangeRef = useRef(onFiltersChange);
+  onFiltersChangeRef.current = onFiltersChange;
+
+  const cancelPendingSearch = useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => {
+    cancelPendingSearch();
+  }, [cancelPendingSearch]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      cancelPendingSearch();
+      pendingSelfSearchRef.current = null;
+      if (window.location.pathname === "/evidence") {
+        const nextQ = parseEvidenceRoute(window.location.search).q;
+        lastCommittedQRef.current = nextQ;
+        setSearchDraft(nextQ);
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [cancelPendingSearch]);
+
+  useEffect(() => {
+    if (pageSearch === prevPageSearchRef.current) return;
+    prevPageSearchRef.current = pageSearch;
+    const trimmed = filters.q.trim();
+    if (pendingSelfSearchRef.current === pageSearch) {
+      pendingSelfSearchRef.current = null;
+      lastCommittedQRef.current = trimmed;
+      return;
+    }
+    pendingSelfSearchRef.current = null;
+    cancelPendingSearch();
+    lastCommittedQRef.current = trimmed;
+    setSearchDraft(filters.q);
+  }, [cancelPendingSearch, filters.q, pageSearch]);
+
+  const commitSearch = useCallback((draft: string) => {
+    const trimmed = draft.replace(/\0/g, "").trim();
+    const prevCommitted = lastCommittedQRef.current;
+    const current = filtersRef.current;
+    lastCommittedQRef.current = trimmed;
+    if (trimmed === current.q.trim() && trimmed === prevCommitted) return;
+    const nextFilters: EvidenceFilters = { ...current, q: trimmed };
+    pendingSelfSearchRef.current = evidencePageSearch(null, nextFilters);
+    onFiltersChangeRef.current?.(nextFilters, { replace: true });
+  }, []);
+
+  const handleSearchChange = useCallback((value: string) => {
+    const next = value.replace(/\0/g, "");
+    setSearchDraft(next);
+    cancelPendingSearch();
+    const trimmed = next.trim();
+    if (trimmed === "") {
+      commitSearch(next);
+      return;
+    }
+    if (trimmed === filtersRef.current.q.trim() && trimmed === lastCommittedQRef.current) return;
+    debounceTimerRef.current = window.setTimeout(() => {
+      debounceTimerRef.current = null;
+      commitSearch(next);
+    }, SEARCH_DEBOUNCE_MS);
+  }, [cancelPendingSearch, commitSearch]);
+
+  function commitDiscreteFilter(patch: Partial<Pick<EvidenceFilters, "result" | "provider">>) {
+    cancelPendingSearch();
+    const trimmedDraft = searchDraft.replace(/\0/g, "").trim();
+    const nextFilters: EvidenceFilters = { ...filters, ...patch, q: trimmedDraft };
+    lastCommittedQRef.current = trimmedDraft;
+    const nextPageSearch = evidencePageSearch(null, nextFilters);
+    if (nextPageSearch === pageSearch) return;
+    pendingSelfSearchRef.current = nextPageSearch;
+    onFiltersChange?.(nextFilters);
+  }
+
+  function handleClearFilters() {
+    cancelPendingSearch();
+    lastCommittedQRef.current = "";
+    setSearchDraft("");
+    const nextPageSearch = evidencePageSearch(null, EMPTY_EVIDENCE_FILTERS);
+    if (nextPageSearch === pageSearch) return;
+    pendingSelfSearchRef.current = nextPageSearch;
+    onFiltersChange?.(EMPTY_EVIDENCE_FILTERS);
+  }
+
   function renderTitleLink(check: CheckSummary, selected: boolean) {
     const href = hrefForViewSearch(openCheckSearch(pageSearch, check));
     const label = check.selfReported
@@ -85,6 +185,10 @@ export function CheckTable({
         onClick={(event) => {
           if (!isPlainLinkClick(event)) return;
           event.preventDefault();
+          if (debounceTimerRef.current !== null) {
+            cancelPendingSearch();
+            setSearchDraft(filters.q);
+          }
           onSelect(check);
         }}
       >
@@ -175,8 +279,15 @@ export function CheckTable({
             startIcon="search"
             placeholder="Search checks"
             hasClear
-            value={filters.q}
-            onChange={(value) => onFiltersChange({ ...filters, q: value }, { replace: true })}
+            value={searchDraft}
+            onChange={handleSearchChange}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                cancelPendingSearch();
+                commitSearch(searchDraft);
+              }
+            }}
           />
           <Selector
             label="Result"
@@ -185,7 +296,7 @@ export function CheckTable({
             hasClear
             options={RESULT_OPTIONS}
             value={filters.result}
-            onChange={(value) => onFiltersChange({ ...filters, result: isCheckStatus(value) ? value : null })}
+            onChange={(value) => commitDiscreteFilter({ result: isCheckStatus(value) ? value : null })}
           />
           <Selector
             label="Connector"
@@ -195,13 +306,13 @@ export function CheckTable({
             hasClear
             options={CONNECTOR_OPTIONS}
             value={filters.provider}
-            onChange={(value) => onFiltersChange({ ...filters, provider: isConnectorProvider(value) ? value : null })}
+            onChange={(value) => commitDiscreteFilter({ provider: isConnectorProvider(value) ? value : null })}
           />
           {hasFilters && checks.length > 0 && (
             <Button
               label="Clear filters"
               variant="ghost"
-              onClick={() => onFiltersChange(EMPTY_EVIDENCE_FILTERS)}
+              onClick={handleClearFilters}
             />
           )}
         </FilterBar>
@@ -220,7 +331,7 @@ export function CheckTable({
             <Button
               label="Clear filters"
               variant="secondary"
-              onClick={() => onFiltersChange(EMPTY_EVIDENCE_FILTERS)}
+              onClick={handleClearFilters}
             />
           ) : undefined}
         />

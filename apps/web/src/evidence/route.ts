@@ -49,7 +49,7 @@ export function parseEvidenceRoute(search: string): EvidenceRoute {
   const rawFollowUp = params.get(FOLLOW_UP_PARAM);
   const followUpId = rawFollowUp !== null && FOLLOW_UP_ID.test(rawFollowUp) ? rawFollowUp : null;
   const rawQ = params.get(SEARCH_PARAM);
-  const q = rawQ !== null && !rawQ.includes("\0") ? rawQ : "";
+  const q = rawQ !== null && !rawQ.includes("\0") ? rawQ.trim() : "";
   const rawResult = params.get(RESULT_PARAM);
   const result = isCheckStatus(rawResult) ? rawResult : null;
   const rawProvider = params.get(PROVIDER_PARAM);
@@ -94,7 +94,8 @@ export function evidencePageSearch(
   filters: Partial<EvidenceFilters> = {},
 ): string {
   const params = new URLSearchParams({ view: "evidence" });
-  if (filters.q) params.set(SEARCH_PARAM, filters.q);
+  const q = filters.q?.replace(/\0/g, "").trim();
+  if (q) params.set(SEARCH_PARAM, q);
   if (filters.result) params.set(RESULT_PARAM, filters.result);
   if (filters.provider) params.set(PROVIDER_PARAM, filters.provider);
   if (filters.repository) params.set(REPOSITORY_PARAM, filters.repository);
