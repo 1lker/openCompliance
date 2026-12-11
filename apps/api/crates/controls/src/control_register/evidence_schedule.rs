@@ -313,8 +313,9 @@ impl OnDay<'_> {
     }
 }
 
-/// SQL: a control's evidence records (manual records and linked check results; a linked check that
-/// was not applicable is not evidence) with the control revision they were recorded on, the dates they cover, the date the activity happened and
+/// SQL: a control's evidence records (manual records, linked check results, passing restore drills
+/// and pinned document versions; a linked check that was not applicable is not evidence) with the
+/// control revision they were recorded on, the dates they cover, the date the activity happened and
 /// whether the record is still valid on `day`. `revision` limits them to one control revision;
 /// `None` reads every revision. Only records made before `on`'s cut-off count.
 fn dated_evidence(
@@ -332,6 +333,7 @@ fn dated_evidence(
     let manual_revision = on_revision("manual") + &on.recorded("manual.recorded_at");
     let link_revision = on_revision("link") + &on.recorded("link.linked_at");
     let drill_revision = on_revision("drill_link") + &on.recorded("drill_link.attached_at");
+    let pin_revision = on_revision("pin") + &on.recorded("pin.pinned_at");
     format!(
         "SELECT manual.control_revision AS revision,
                 daterange(COALESCE(manual.covers_from,manual.evidence_on),
@@ -347,6 +349,17 @@ fn dated_evidence(
          FROM control_evidence_links link
          WHERE (link.workspace_id,link.control_id)=({workspace},{control}){link_revision}
            AND link.result<>'not_applicable'
+           AND NOT EXISTS (
+               SELECT 1 FROM checks ch_t
+               WHERE (ch_t.workspace_id,ch_t.id)=(link.workspace_id,link.check_id)
+                 AND ch_t.tombstoned_at IS NOT NULL
+           )
+           AND NOT EXISTS (
+               SELECT 1 FROM review_evidence_receipts r_t
+               WHERE (r_t.workspace_id,r_t.check_id,r_t.evidence_revision_digest)
+                   =(link.workspace_id,link.check_id,link.evidence_revision_digest)
+                 AND r_t.tombstoned_at IS NOT NULL
+           )
          UNION ALL
          SELECT drill_link.control_revision,
                 daterange((drill.performed_at AT TIME ZONE 'UTC')::date,(drill.performed_at AT TIME ZONE 'UTC')::date,'[]'),
@@ -355,7 +368,13 @@ fn dated_evidence(
          JOIN restore_drills drill
            ON (drill.workspace_id,drill.id)=(drill_link.workspace_id,drill_link.restore_drill_id)
          WHERE (drill_link.workspace_id,drill_link.control_id)=({workspace},{control}){drill_revision}
-           AND drill.verify_recovery_passed"
+           AND drill.verify_recovery_passed
+         UNION ALL
+         SELECT pin.control_revision,
+                daterange(pin.evidence_on,pin.evidence_on,'[]'),
+                pin.evidence_on, TRUE
+         FROM control_document_pins pin
+         WHERE (pin.workspace_id,pin.control_id)=({workspace},{control}){pin_revision}"
     )
 }
 

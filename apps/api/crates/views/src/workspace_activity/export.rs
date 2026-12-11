@@ -680,6 +680,22 @@ fn event_summary(event: &ActivityEvent) -> String {
     if let Some(refusal) = &event.api_token_refusal {
         parts.push(format!("Refusal: {refusal}"));
     }
+    if let Some(ack) = &event.disclosure_acknowledgement {
+        let confirmer = csv_person_name(&ack.confirmed_by.id, &ack.confirmed_by.display_name);
+        let confirmer = if confirmer.is_empty() {
+            ack.confirmed_by.id.as_str()
+        } else {
+            confirmer
+        };
+        let classification = match ack.classification {
+            crate::evidence_documents::Classification::Internal => "Internal",
+            crate::evidence_documents::Classification::Confidential => "Confidential",
+            crate::evidence_documents::Classification::Restricted => "Restricted",
+        };
+        parts.push(format!(
+            "Non-public disclosure confirmed by {confirmer} ({classification})"
+        ));
+    }
     parts.join("; ")
 }
 
@@ -856,6 +872,7 @@ mod tests {
             previous_in_scope_from: None,
             in_scope_from: None,
             scope_first_day_reason: None,
+            disclosure_acknowledgement: None,
         }
     }
 

@@ -161,6 +161,7 @@ export async function publishTrustCenterDocument(
     ...(input.version !== undefined ? { version: input.version } : {}),
     ...(input.publicTitle !== undefined ? { publicTitle: input.publicTitle } : {}),
     ...(input.publicSummary !== undefined ? { publicSummary: input.publicSummary } : {}),
+    ...(input.confirmNonPublicDisclosure ? { confirmNonPublicDisclosure: true } : {}),
   };
   const payload = await requestJson(`${TRUST_CENTER_PATH}/documents`, access, {
     method: "POST",
