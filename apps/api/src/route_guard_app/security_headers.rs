@@ -1,9 +1,11 @@
-use std::{fs, os::unix::fs::PermissionsExt};
+use std::{fs, os::unix::fs::PermissionsExt, sync::Arc};
 
 use axum::{
     Extension, Router,
     body::{Body, to_bytes},
     http::{HeaderMap, HeaderName, Method, Request, StatusCode, header},
+    response::IntoResponse,
+    routing::get,
 };
 use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
@@ -48,9 +50,9 @@ fn collect_base_security_header_failures(headers: &HeaderMap, label: &str) -> Ve
     if headers
         .get(header::REFERRER_POLICY)
         .and_then(|v| v.to_str().ok())
-        != Some("no-referrer")
+        != Some("same-origin")
     {
-        failures.push(format!("{label}: missing Referrer-Policy: no-referrer"));
+        failures.push(format!("{label}: missing Referrer-Policy: same-origin"));
     }
     if headers
         .get(&PERMISSIONS_POLICY)
@@ -325,6 +327,132 @@ async fn security_headers_on_app_page_assets_and_api_responses() {
             .headers()
             .contains_key(header::STRICT_TRANSPORT_SECURITY),
         "{path}: plain-HTTP API must not emit Strict-Transport-Security"
+    );
+}
+
+#[tokio::test]
+async fn oidc_sign_in_headers_preserve_origin_and_allow_only_configured_issuer_in_form_action() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let idp_origin = format!("http://{}", listener.local_addr().unwrap());
+    let issuer = format!("{idp_origin}/realms/fixture");
+    let discovery_issuer = issuer.clone();
+    let idp = Router::new()
+        .route(
+            "/realms/fixture/.well-known/openid-configuration",
+            get(move || async move {
+                (
+                    [(header::CONTENT_TYPE, "application/json")],
+                    format!(
+                        r#"{{
+                            "issuer":"{discovery_issuer}",
+                            "authorization_endpoint":"{discovery_issuer}/protocol/openid-connect/auth",
+                            "token_endpoint":"{discovery_issuer}/protocol/openid-connect/token",
+                            "jwks_uri":"{discovery_issuer}/protocol/openid-connect/certs",
+                            "response_types_supported":["code"],
+                            "subject_types_supported":["public"],
+                            "id_token_signing_alg_values_supported":["HS256"]
+                        }}"#
+                    ),
+                )
+                    .into_response()
+            }),
+        )
+        .route(
+            "/realms/fixture/protocol/openid-connect/certs",
+            get(|| async {
+                ([(header::CONTENT_TYPE, "application/json")], r#"{"keys":[]}"#).into_response()
+            }),
+        );
+    let server = tokio::spawn(async move { axum::serve(listener, idp).await.unwrap() });
+
+    let provider = crate::oidc_provider::Provider::discover(crate::oidc_provider::Config {
+        issuer: &issuer,
+        client_id: "fixture-client",
+        client_secret: Some("synthetic-client-secret-for-test-only"),
+        redirect_uri: "http://127.0.0.1:3000/api/oidc/callback",
+        required_acr: Some("2"),
+        allow_loopback_http: true,
+    })
+    .await
+    .unwrap();
+    server.abort();
+
+    let dist = tempfile::tempdir().unwrap();
+    fs::write(
+        dist.path().join("index.html"),
+        "<!doctype html><div id=root></div>",
+    )
+    .unwrap();
+
+    let mut access = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    access.oidc = Some(access::OidcSessionPolicy {
+        issuer,
+        acr: "2".to_owned(),
+        generation: 1,
+    });
+    let state = AppState {
+        pool: lazy_pool(),
+        evidence_store: None,
+        access,
+        oidc: Some(Arc::new(provider)),
+        github: None,
+    };
+    let app = crate::app(state, dist.path());
+
+    let expected_csp = format!(
+        "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' https://github.com {idp_origin}"
+    );
+    for path in ["/", "/api/authentication"] {
+        let response = send(&app, Method::GET, path, None, None).await;
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        assert_base_security_headers(response.headers(), path);
+        assert_eq!(
+            response
+                .headers()
+                .get(header::CONTENT_SECURITY_POLICY)
+                .and_then(|v| v.to_str().ok()),
+            Some(expected_csp.as_str()),
+            "{path}: CSP must allow only the configured OIDC authorization origin in form-action without widening anything else"
+        );
+    }
+
+    // Origin: null (what browsers emit on form POST under Referrer-Policy: no-referrer, or from
+    // sandboxed/opaque contexts) must still be refused by /api/oidc/start.
+    let null_origin = app
+        .clone()
+        .oneshot(
+            Request::post("/api/oidc/start")
+                .header(header::ORIGIN, "null")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from("workspaceId=default"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(null_origin.status(), StatusCode::FORBIDDEN);
+    let body = to_bytes(null_origin.into_body(), 16 * 1024).await.unwrap();
+    let parsed: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(parsed["error"], "origin_not_allowed");
+
+    // Without OIDC configured, form-action stays strictly restricted to 'self' and GitHub.
+    let no_oidc_state = AppState {
+        pool: lazy_pool(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let no_oidc_app = crate::app(no_oidc_state, dist.path());
+    let no_oidc_response = send(&no_oidc_app, Method::GET, "/", None, None).await;
+    assert_eq!(no_oidc_response.status(), StatusCode::OK);
+    assert_eq!(
+        no_oidc_response
+            .headers()
+            .get(header::CONTENT_SECURITY_POLICY)
+            .and_then(|v| v.to_str().ok()),
+        Some(
+            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' https://github.com"
+        ),
     );
 }
 

@@ -1,9 +1,10 @@
 //! Default HTTP security headers applied by the API router on every response.
 //!
-//! Handlers that set a stricter header (such as `Content-Security-Policy: sandbox; default-src
-//! 'none'` on downloads and exports, or `Referrer-Policy: origin` on OAuth callback confirmation
-//! pages) keep their own value; every other response receives these defaults so direct
-//! deployments without a reverse proxy remain protected.
+//! Handlers that set a stricter or route-specific header (such as `Content-Security-Policy:
+//! sandbox; default-src 'none'` on downloads and exports, `Referrer-Policy: no-referrer` on the
+//! OIDC callback redirect, or `Referrer-Policy: origin` on OAuth callback confirmation pages) keep
+//! their own value; every other response receives these defaults so direct deployments without a
+//! reverse proxy remain protected.
 
 use axum::{
     http::{HeaderName, HeaderValue, header},
@@ -17,7 +18,10 @@ const PERMISSIONS_POLICY_HEADER: HeaderName = HeaderName::from_static("permissio
 
 const X_CONTENT_TYPE_OPTIONS: &str = "nosniff";
 const X_FRAME_OPTIONS: &str = "DENY";
-const REFERRER_POLICY: &str = "no-referrer";
+/// Omits `Referer` on all cross-origin requests while preserving the same-origin `Origin` header on
+/// native `<form method="post">` navigations (such as `/api/oidc/start`), which `no-referrer`
+/// causes browsers to serialize as `Origin: null` per the Fetch standard.
+const REFERRER_POLICY: &str = "same-origin";
 const PERMISSIONS_POLICY: &str = "camera=(), geolocation=(), microphone=(), payment=(), usb=()";
 
 /// Default Content-Security-Policy for the built single-page application and API responses:
@@ -111,8 +115,20 @@ mod tests {
         );
         assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
         assert_eq!(headers[header::X_FRAME_OPTIONS], "DENY");
-        assert_eq!(headers[header::REFERRER_POLICY], "no-referrer");
+        assert_eq!(headers[header::REFERRER_POLICY], "same-origin");
         assert_eq!(headers[&PERMISSIONS_POLICY_HEADER], PERMISSIONS_POLICY);
+    }
+
+    #[test]
+    fn policy_preserves_stricter_handler_referrer_policy() {
+        let policy = Policy::with_oidc_origin(None);
+        let mut redirect = "ok".into_response();
+        redirect.headers_mut().insert(
+            header::REFERRER_POLICY,
+            HeaderValue::from_static("no-referrer"),
+        );
+        let response = policy.apply(redirect);
+        assert_eq!(response.headers()[header::REFERRER_POLICY], "no-referrer");
     }
 
     #[test]
