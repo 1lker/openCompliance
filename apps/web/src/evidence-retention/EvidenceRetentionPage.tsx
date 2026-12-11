@@ -307,7 +307,7 @@ export default function EvidenceRetentionPage({
         title="Run retention now?"
         consequence={`Deletes ${eligibleCount.toLocaleString()} eligible ${eligibleCount === 1 ? "record" : "records"} across ${runScopeText} (${heldCount.toLocaleString()} held ${heldCount === 1 ? "record" : "records"} will be skipped). Stored bytes and personal fields are removed and replaced with an immutable digest tombstone, while previously exported handoff packages stay verifiable offline.`}
         reasonLabel="Reason"
-        reasonPlaceholder="Optional note recorded in Activity for this manual retention run"
+        reasonPlaceholder="Optional note recorded in Activity log for this manual retention run"
         reasonValue={runReason}
         onReasonChange={(value) => {
           setRunReason(value);

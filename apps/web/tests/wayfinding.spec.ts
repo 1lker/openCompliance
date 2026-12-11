@@ -388,11 +388,11 @@ test("area-down breadcrumbs name the area down to the current record across Cont
   const controlCrumb = page.getByRole("navigation", { name: "Control navigation", exact: true });
   expect(await readBreadcrumbSegments(controlCrumb)).toEqual(["Program", "Controls", reviewControl.title]);
 
-  // Evidence / Connectors / GitHub connection
+  // Evidence / Connectors / GitHub
   await page.goto("/github");
-  await expect(page.getByRole("heading", { level: 1, name: /GitHub/ })).toBeVisible();
-  const githubCrumb = page.getByRole("navigation", { name: "Connector navigation", exact: true });
-  expect(await readBreadcrumbSegments(githubCrumb)).toEqual(["Evidence", "Connectors", "GitHub connection"]);
+  await expect(page.getByRole("heading", { level: 1, name: "GitHub", exact: true })).toBeVisible();
+  const githubCrumb = page.getByRole("navigation", { name: "Page location", exact: true });
+  expect(await readBreadcrumbSegments(githubCrumb)).toEqual(["Evidence", "Connectors", "GitHub"]);
 
   // Settings / Members
   await page.goto("/settings/members");

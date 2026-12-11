@@ -1152,7 +1152,7 @@ export const connections = {
     rulePath: "**/api/test-catalog/ado-merged-pr-approved",
     notSetUp: {
       access: operator, configured: false, configuredAuthKind: null, connection: null, health: "not_configured",
-      scopes: [], repositories: [], notCovered: [], latestRun: null,
+      scopes: [], tests: [], repositories: [], notCovered: [], latestRun: null,
     },
     connected: {
       access: operator, configured: true, configuredAuthKind: "entra_client_secret",
@@ -1166,6 +1166,7 @@ export const connections = {
       },
       health: "verified",
       scopes: [{ scope: "vso.code", purpose: "Read repositories, completed pull requests and branch policy configurations." }],
+      tests: [{ ruleId: "ado-auditing-on", title: "Organisation auditing enabled" }],
       repositories: [],
       notCovered: [],
       latestRun: {

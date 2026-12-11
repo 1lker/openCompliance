@@ -179,7 +179,7 @@ export function ConfigureRetentionDrawer({
       <TextArea
         label="Reason"
         isOptional
-        description="Recorded in Activity alongside this retention schedule change."
+        description="Recorded in Activity log alongside this retention schedule change."
         value={reason}
         onChange={(value) => {
           setReason(value);

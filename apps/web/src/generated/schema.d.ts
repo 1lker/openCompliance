@@ -10355,6 +10355,7 @@ export interface components {
             notCovered: components["schemas"]["AzureDevopsNotCoveredRepository"][];
             repositories: components["schemas"]["AzureDevopsRepository"][];
             scopes: components["schemas"]["AzureDevopsScopePurpose"][];
+            tests: components["schemas"]["AzureDevopsTest"][];
         };
         /** @enum {string} */
         AzureDevopsNotCoveredReason: "undecided" | "no_longer_accessible" | "disabled" | "in_maintenance" | "renamed" | "no_production_branch";
@@ -10528,6 +10529,11 @@ export interface components {
         AzureDevopsScopePurpose: {
             purpose: string;
             scope: string;
+        };
+        /** @description One check the connector runs, listed from the rules the collector itself runs. */
+        AzureDevopsTest: {
+            ruleId: string;
+            title: string;
         };
         AzureRun: {
             /** @description Whether every subscription and every test read its full scope. Empty while running. */

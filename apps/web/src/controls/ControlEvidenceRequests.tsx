@@ -4,7 +4,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { ScopePageActions, ScopeRecordTime } from "../program-scope/ScopeRecords";
@@ -27,6 +27,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { Person } from "../ui/Person";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
 import { DueText } from "../ui/status/DueText";
@@ -55,6 +56,7 @@ type LinkedView = { target: LinkTarget } & ({ kind: "loading" | "error" } | { ki
 type RequestProps = {
   access: WorkspaceAccess;
   control: Control;
+  refreshToken?: number;
   onAccessError: (failure: unknown) => boolean;
   needsReload: boolean;
   onStaleControl: () => void;
@@ -65,6 +67,7 @@ type RequestProps = {
 export default function ControlEvidenceRequests({
   access,
   control,
+  refreshToken,
   needsReload,
   onAccessError,
   onStaleControl,
@@ -109,22 +112,34 @@ export default function ControlEvidenceRequests({
   const read = useCallback((before: string | null, signal: AbortSignal) =>
     listEvidenceRequests(access, control.id, before, signal), [access, control.id]);
   const records = useScopeRecords(read, rejectScope);
+  const { load: reloadRequests } = records;
+  const initialRefresh = useRef(refreshToken);
   const requiresRefresh = stalePage !== undefined && stalePage === records.page;
   const canAct = records.page !== undefined && records.status !== "loading" && !requiresRefresh;
   const cursor = records.page?.nextBefore ?? null;
   const linkedTarget = linked?.target;
 
+  useEffect(() => {
+    if (refreshToken !== initialRefresh.current) {
+      initialRefresh.current = refreshToken;
+      void reloadRequests();
+    }
+  }, [refreshToken, reloadRequests]);
+
   useLayoutEffect(() => () => mutation.current?.abort(), []);
   useLayoutEffect(() => {
-    if (!action && previousAction.current) {
-      const prior = previousAction.current;
-      const target = prior.kind === "create" ? (needsReload ? reloadButton.current : createButton.current)
-        : requestButtons.current.get(`${prior.kind}:${prior.id}`);
-      if (target && !target.disabled) target.focus();
-      else if (linkedHeading.current) linkedHeading.current.focus();
-      else focusSectionHeading();
-    }
+    const prior = previousAction.current;
     previousAction.current = action;
+    if (!action && prior) {
+      return focusAfterClosingModals(() => {
+        const target = prior.kind === "create"
+          ? (needsReload ? reloadButton.current : createButton.current)
+          : requestButtons.current.get(`${prior.kind}:${prior.id}`);
+        if (target && !target.disabled) return target;
+        if (linkedHeading.current) return linkedHeading.current;
+        return document.getElementById("evidence-requests-heading");
+      });
+    }
   }, [action, needsReload]);
   useLayoutEffect(() => {
     if (linkedTarget) {
@@ -477,33 +492,38 @@ export default function ControlEvidenceRequests({
           </ContentStack>
         )}
         <RequestHistory request={request} canDownload={access.role === "operator"} />
-        {canSubmit && selected?.kind === "submit" && (
-          <ControlEvidenceSubmission access={access} request={request} busy={busy} error={error} onCancel={close}
-            onConfirm={(choice) => save({ request, choice })} onScopeError={rejectScope} />
-        )}
-        {canReassign && selected?.kind === "reassign" && (
-          <ReassignEvidenceRequestDialog access={access} request={request} busy={busy} error={error} onCancel={close}
-            onConfirm={(input) => saveReassignment(request, input)} onAuthFailure={onAuthFailure} />
-        )}
-        {canReview && request.submission && !request.review && selected?.kind === "review" && (
-          subject ? (
-            <EvidenceRequestReviewForm access={access} request={subject} busy={busy} error={error} onCancel={close}
+        <OverlayPresence value={canSubmit && selected?.kind === "submit" ? request : null}>
+          {(activeRequest) => (
+            <ControlEvidenceSubmission access={access} request={activeRequest} busy={busy} error={error} onCancel={close}
+              onConfirm={(choice) => save({ request: activeRequest, choice })} onScopeError={rejectScope} />
+          )}
+        </OverlayPresence>
+        <OverlayPresence value={canReassign && selected?.kind === "reassign" ? request : null}>
+          {(activeRequest) => (
+            <ReassignEvidenceRequestDialog access={access} request={activeRequest} busy={busy} error={error} onCancel={close}
+              onConfirm={(input) => saveReassignment(activeRequest, input)} onAuthFailure={onAuthFailure} />
+          )}
+        </OverlayPresence>
+        <OverlayPresence value={canReview && request.submission && !request.review && selected?.kind === "review" && subject ? subject : null}>
+          {(activeSubject) => (
+            <EvidenceRequestReviewForm access={access} request={activeSubject} busy={busy} error={error} onCancel={close}
               onConfirm={saveReview} onAuthFailure={onAuthFailure} />
-          ) : (
-            <TightStack>
-              {busy && <RegionSkeleton label="Loading submitted evidence" rows={2} />}
-              {!busy && error && (
-                <PageFailure
-                  kind="load"
-                  title={error}
-                  onRetry={() => loadReview(selected.source, reviewNeedsRefresh)}
-                />
-              )}
-              <Actions>
-                <Button label="Cancel review" variant="ghost" isDisabled={busy} onClick={close} />
-              </Actions>
-            </TightStack>
-          )
+          )}
+        </OverlayPresence>
+        {canReview && request.submission && !request.review && selected?.kind === "review" && !subject && (
+          <TightStack>
+            {busy && <RegionSkeleton label="Loading submitted evidence" rows={2} />}
+            {!busy && error && (
+              <PageFailure
+                kind="load"
+                title={error}
+                onRetry={() => loadReview(selected.source, reviewNeedsRefresh)}
+              />
+            )}
+            <Actions>
+              <Button label="Cancel review" variant="ghost" isDisabled={busy} onClick={close} />
+            </Actions>
+          </TightStack>
         )}
       </ContentStack>
     );
@@ -528,10 +548,10 @@ export default function ControlEvidenceRequests({
               if (!records.rejectScope(failure)) toast.failed("Could not load the current control revision.");
             })} />} />
       )}
-      {action?.kind === "create" && (
+      <OverlayPresence value={action?.kind === "create"}>
         <EvidenceRequestForm access={access} control={control} busy={busy} error={error}
           onCancel={close} onSend={save} onAuthFailure={(failure) => void records.rejectScope(failure ?? new ControlScopeError())} />
-      )}
+      </OverlayPresence>
       {linked ? (
         <ContentStack as="section" aria-labelledby="linked-evidence-request-heading">
           <InlineRow justify="between">
