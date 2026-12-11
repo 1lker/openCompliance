@@ -78,7 +78,7 @@ import {
   matchingCurrentDpia,
   processingActivityChangeLabel,
   processingActivityErrorMessage,
-  processingRoleArticleLabels,
+  processingRoleLabels,
   type DpiaRecord,
   type DpiaScreening,
   type ProcessingActivity,
@@ -100,12 +100,6 @@ function DetailsTab({ activity }: { activity: ProcessingActivity }) {
     <>
       <Region title="Processing details">
         <Facts placement="stack">
-          <MetadataListItem label="Purpose">
-            <WrittenText>{activity.purpose}</WrittenText>
-          </MetadataListItem>
-          <MetadataListItem label="Role">
-            <Text>{processingRoleArticleLabels[activity.role]}</Text>
-          </MetadataListItem>
           <MetadataListItem label="Legal basis">
             {activity.legalBasis ? (
               <ItemLines>
@@ -117,7 +111,7 @@ function DetailsTab({ activity }: { activity: ProcessingActivity }) {
                 )}
               </ItemLines>
             ) : (
-              <Text color="secondary">Not recorded</Text>
+              <Text color="secondary">Not set</Text>
             )}
           </MetadataListItem>
           {(activity.role === "processor" || activity.controllerDetails) && (
@@ -125,7 +119,7 @@ function DetailsTab({ activity }: { activity: ProcessingActivity }) {
               {activity.controllerDetails ? (
                 <WrittenText>{activity.controllerDetails}</WrittenText>
               ) : (
-                <Text color="secondary">Not recorded</Text>
+                <Text color="secondary">Not set</Text>
               )}
             </MetadataListItem>
           )}
@@ -133,17 +127,17 @@ function DetailsTab({ activity }: { activity: ProcessingActivity }) {
             {activity.categoriesOfDataSubjects.length > 0 ? (
               <Text>{activity.categoriesOfDataSubjects.join(", ")}</Text>
             ) : (
-              <Text color="secondary">None recorded</Text>
+              <Text color="secondary">Not set</Text>
             )}
           </MetadataListItem>
           <MetadataListItem label="Categories of personal data">
             {activity.categoriesOfPersonalData.length > 0 ? (
               <Text>{activity.categoriesOfPersonalData.join(", ")}</Text>
             ) : (
-              <Text color="secondary">None recorded</Text>
+              <Text color="secondary">Not set</Text>
             )}
           </MetadataListItem>
-          <MetadataListItem label="Special categories of personal data">
+          <MetadataListItem label="Sensitive personal data">
             <Text>{activity.specialCategories ? "Yes" : "No"}</Text>
           </MetadataListItem>
           <MetadataListItem label="Large-scale processing">
@@ -153,28 +147,28 @@ function DetailsTab({ activity }: { activity: ProcessingActivity }) {
             {activity.recipients.length > 0 ? (
               <Text>{activity.recipients.join(", ")}</Text>
             ) : (
-              <Text color="secondary">None recorded</Text>
+              <Text color="secondary">Not set</Text>
             )}
           </MetadataListItem>
-          <MetadataListItem label="Third-country transfers">
+          <MetadataListItem label="Transfers outside the EU/EEA">
             {activity.thirdCountryTransfers ? (
               <WrittenText>{activity.thirdCountryTransfers}</WrittenText>
             ) : (
-              <Text color="secondary">None recorded</Text>
+              <Text color="secondary">Not set</Text>
             )}
           </MetadataListItem>
           <MetadataListItem label="Transfer safeguard">
             {activity.transferSafeguard ? (
               <WrittenText>{activity.transferSafeguard}</WrittenText>
             ) : (
-              <Text color="secondary">None recorded</Text>
+              <Text color="secondary">Not set</Text>
             )}
           </MetadataListItem>
           <MetadataListItem label="Retention period">
             {activity.retentionPeriod ? (
               <WrittenText>{activity.retentionPeriod}</WrittenText>
             ) : (
-              <Text color="secondary">Not recorded</Text>
+              <Text color="secondary">Not set</Text>
             )}
           </MetadataListItem>
           <MetadataListItem label="Review cadence">
@@ -285,13 +279,11 @@ function DpiaRecordMetadata({ record }: { record: DpiaRecord }) {
         <DpiaDecisionText decision={record.decision} />
       </MetadataListItem>
       <MetadataListItem label="Approver">
-        <InlineRow>
-          <Person person={record.approver} inline />
-          <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
-          <Text type="supporting" color="secondary">
-            Decided <DateText value={record.decidedAt} withTime />
-          </Text>
-        </InlineRow>
+        <Person
+          person={record.approver}
+          inline
+          secondary={<>Decided <DateText value={record.decidedAt} withTime /></>}
+        />
       </MetadataListItem>
       <MetadataListItem label="Description">
         <WrittenText>{record.description}</WrittenText>
@@ -319,17 +311,15 @@ function DpiaRecordMetadata({ record }: { record: DpiaRecord }) {
         {record.dpoAdvice ? (
           <WrittenText>{record.dpoAdvice}</WrittenText>
         ) : (
-          <Text color="secondary">Not recorded</Text>
+          <Text color="secondary">Not set</Text>
         )}
       </MetadataListItem>
       <MetadataListItem label="Recorded by">
-        <InlineRow>
-          <Person person={record.recordedBy} inline />
-          <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
-          <Text type="supporting" color="secondary">
-            <DateText value={record.recordedAt} withTime />
-          </Text>
-        </InlineRow>
+        <Person
+          person={record.recordedBy}
+          inline
+          secondary={<DateText value={record.recordedAt} withTime />}
+        />
       </MetadataListItem>
     </Facts>
   );
@@ -409,13 +399,11 @@ function DpiaTab({
                   />
                 </MetadataListItem>
                 <MetadataListItem label="Screened">
-                  <InlineRow>
-                    <Person person={currentScreening.screenedBy} inline />
-                    <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
-                    <Text type="supporting" color="secondary">
-                      <DateText value={currentScreening.screenedAt} withTime />
-                    </Text>
-                  </InlineRow>
+                  <Person
+                    person={currentScreening.screenedBy}
+                    inline
+                    secondary={<DateText value={currentScreening.screenedAt} withTime />}
+                  />
                 </MetadataListItem>
                 <MetadataListItem label="Triggered criteria">
                   {triggeredCriteria.length > 0 ? (
@@ -455,7 +443,7 @@ function DpiaTab({
               isCompact
               headingLevel={3}
               title="Not screened yet"
-              description="Screen this activity against GDPR Article 35 criteria to decide whether a DPIA is needed."
+              description="Check whether this activity needs a DPIA (GDPR Art. 35)."
             />
           )}
         </ContentStack>
@@ -482,10 +470,10 @@ function DpiaTab({
               title={activity.dpiaStatus === "required" ? "DPIA required" : "No DPIA recorded"}
               description={
                 activity.dpiaStatus === "required"
-                  ? "Record the impact assessment, linked risks, mitigating measures, DPO advice and approval decision."
+                  ? "Record the impact assessment, linked risks, mitigating measures, DPO advice, and approval decision."
                   : activity.dpiaStatus === "not_required"
-                    ? "DPIA screening recorded that no impact assessment is needed for this activity."
-                    : "Complete DPIA screening first to decide whether a DPIA is needed."
+                    ? "Screening determined that no impact assessment is needed for this activity."
+                    : "Complete DPIA screening first to determine whether a DPIA is needed."
               }
             />
           )}
@@ -749,13 +737,11 @@ function ActivityTab({
                 label={<Text weight="semibold">{event.title}</Text>}
                 description={(
                   <ItemLines>
-                    <InlineRow>
-                      <Person person={event.actor} inline />
-                      <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
-                      <Text type="supporting" color="secondary">
-                        <DateText value={event.at} withTime />
-                      </Text>
-                    </InlineRow>
+                    <Person
+                      person={event.actor}
+                      inline
+                      secondary={<DateText value={event.at} withTime />}
+                    />
                     {event.detail && <WrittenText>{event.detail}</WrittenText>}
                   </ItemLines>
                 )}
@@ -1073,7 +1059,7 @@ export default function ProcessingActivityRecordPage({
             <ActivityLifecycleText status={activity.status} />
           </MetadataListItem>
           <MetadataListItem label="Role">
-            <Text>{processingRoleArticleLabels[activity.role]}</Text>
+            <Text>{processingRoleLabels[activity.role]}</Text>
           </MetadataListItem>
           <MetadataListItem label="Owner">
             <Person person={activity.ownerActive ? activity.owner : null} />

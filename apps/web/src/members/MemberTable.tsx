@@ -1,5 +1,4 @@
 import { Avatar } from "@astryxdesign/core/Avatar";
-import { Icon } from "@astryxdesign/core/Icon";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -35,15 +34,15 @@ export function sharedMemberNames(members: readonly MemberRow[]) {
  * The member's entry. Three layers at most: the name with the role, one supporting line (the address and, only where
  * two members share a name, the ID), and, narrow, the status with its date as the same sentence.
  */
-function MemberIdentity({ member, isSelf, showId, isNarrow }: {
-  member: MemberRow; isSelf: boolean; showId: boolean; isNarrow: boolean;
+function MemberIdentity({ member, isSelf, showId, showExampleTag, isNarrow }: {
+  member: MemberRow; isSelf: boolean; showId: boolean; showExampleTag: boolean; isNarrow: boolean;
 }) {
   const name = memberLabel(member);
   const avatar = <Avatar name={member.displayName?.trim() || undefined} size="sm" tooltip={false} />;
   const heading = (
     <Text weight="semibold">
-      <bdi>{name}</bdi>{isSelf && "\u00a0·\u00a0You"}
-      {isNarrow && <Text weight="normal">{"\u00a0·\u00a0"}{narrowRole(member)}</Text>}
+      <bdi>{name}</bdi>{isSelf && "\u00a0· You"}
+      {isNarrow && <Text weight="normal">{"\u00a0· "}{narrowRole(member)}</Text>}
     </Text>
   );
   const details = (member.contactEmail || showId) && (
@@ -54,13 +53,10 @@ function MemberIdentity({ member, isSelf, showId, isNarrow }: {
       ]}
     />
   );
-  const exampleNote = member.exampleRoster && (
-    <InlineRow vAlign="center" wrap="nowrap" fill="end">
-      <Icon icon="info" size="xsm" color="secondary" />
-      <Text type="supporting">
-        <bdi data-example-roster={member.memberId}>Part of the example, can't be changed</bdi>
-      </Text>
-    </InlineRow>
+  const exampleNote = showExampleTag && member.exampleRoster && (
+    <Text type="supporting" color="secondary">
+      Example
+    </Text>
   );
   if (isNarrow) {
     return (
@@ -131,7 +127,7 @@ function narrowDetail(member: MemberRow): ReactNode {
   const deactivated = member.deactivatedAt ? <CheckTimestamp value={member.deactivatedAt} /> : null;
   const retention = narrowRetentionSummary(member);
   if (deactivated && retention) {
-    return <>{deactivated}{" · "}{retention}</>;
+    return <>{deactivated}{"\u00a0· "}{retention}</>;
   }
   return deactivated ?? retention ?? undefined;
 }
@@ -167,6 +163,8 @@ export default function MemberTable({ members, method, selfId, isFetching = fals
   onAction: (member: MemberRow, action: MemberAction) => void;
 }) {
   const sharedNames = sharedMemberNames(members);
+  const hasActions = members.some((member) => Boolean(member.role && !member.exampleRoster));
+  const hasMixedRoster = members.some((member) => member.exampleRoster) && members.some((member) => !member.exampleRoster);
   const actions: TableColumn<MemberRow> = {
     key: "actions",
     header: "Actions",
@@ -178,7 +176,7 @@ export default function MemberTable({ members, method, selfId, isFetching = fals
         alignment="end"
         items={[
           { label: "Change role", onClick: () => onAction(member, "role") },
-          ...(member.role === "operator" ? [{ label: "Change presets", onClick: () => onAction(member, "presets") }] : []),
+          ...(member.role === "operator" ? [{ label: "Change permissions", onClick: () => onAction(member, "presets") }] : []),
           ...(method === "accessCode"
             ? [{ label: "Issue new sign-in code", onClick: () => onAction(member, "code") }]
             : []),
@@ -194,12 +192,13 @@ export default function MemberTable({ members, method, selfId, isFetching = fals
     {
       key: "member",
       header: "Member",
-      width: proportional(1),
+      width: proportional(2, { minWidth: 0 }),
       renderCell: (member) => (
         <MemberIdentity
           member={member}
           isSelf={member.memberId === selfId}
           showId={sharedNames.has(memberLabel(member))}
+          showExampleTag={hasMixedRoster}
           isNarrow={false}
         />
       ),
@@ -207,7 +206,7 @@ export default function MemberTable({ members, method, selfId, isFetching = fals
     {
       key: "role",
       header: "Role",
-      width: proportional(1),
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (member) => (
         <TightStack>
           <Text>{member.role ? memberRoles[member.role] : "None"}</Text>
@@ -218,7 +217,7 @@ export default function MemberTable({ members, method, selfId, isFetching = fals
     {
       key: "status",
       header: "Status",
-      width: pixel(120),
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (member) => (
         <TightStack>
           <MemberStatus member={member} />
@@ -230,34 +229,35 @@ export default function MemberTable({ members, method, selfId, isFetching = fals
     {
       key: "signIn",
       header: "Sign-in",
-      width: pixel(120),
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (member) => <SignIn member={member} method={method} />,
     },
     {
       key: "lastSignIn",
       header: "Last sign-in",
-      width: pixel(120),
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (member) => member.lastSignedInAt
         ? <CheckTimestamp value={member.lastSignedInAt} />
         : <Text color="secondary">Not yet</Text>,
     },
-    actions,
+    ...(hasActions ? [actions] : []),
   ];
   const narrowColumns: TableColumn<MemberRow>[] = [
     {
       key: "member",
       header: "Member",
-      width: proportional(1),
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (member) => (
         <MemberIdentity
           member={member}
           isSelf={member.memberId === selfId}
           showId={sharedNames.has(memberLabel(member))}
+          showExampleTag={hasMixedRoster}
           isNarrow
         />
       ),
     },
-    actions,
+    ...(hasActions ? [actions] : []),
   ];
   return (
     <RegisterTable
@@ -267,6 +267,7 @@ export default function MemberTable({ members, method, selfId, isFetching = fals
       data={members}
       idKey="memberId"
       verticalAlign="top"
+      textOverflow="wrap"
       columns={columns}
       narrowColumns={narrowColumns}
       pagination={pagination}

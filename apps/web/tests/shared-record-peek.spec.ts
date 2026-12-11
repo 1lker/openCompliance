@@ -1039,8 +1039,8 @@ test.describe("IAN-468 peek history unwind", () => {
     const representatives = [
       {
         label: "program-scope (entry)",
-        url: "/program-scope",
-        listUrlPattern: /\/program-scope$/,
+        url: "/settings/program-scope",
+        listUrlPattern: /\/settings\/program-scope$/,
         tableName: "Scope entries",
         title: scopeEntry1.name,
         dismiss: "escape" as const,
@@ -1055,8 +1055,8 @@ test.describe("IAN-468 peek history unwind", () => {
       },
       {
         label: "prowler-scans (finding)",
-        url: "/prowler-scans/77",
-        listUrlPattern: /\/prowler-scans\/77$/,
+        url: "/connectors/prowler-scans/77",
+        listUrlPattern: /\/connectors\/prowler-scans\/77$/,
         tableName: "Findings",
         title: prowlerFinding1.checkTitle,
         dismiss: "escape" as const,
@@ -1088,7 +1088,7 @@ test.describe("IAN-468 peek history unwind", () => {
       await expect(rowLink, `${rep.label}: focus returned to opening link`).toBeFocused();
 
       await page.goBack();
-      await expect(page, `${rep.label}: 1 Back returns to prior view`).toHaveURL(/\/connector-coverage$/);
+      await expect(page, `${rep.label}: 1 Back returns to prior view`).toHaveURL(/\/connectors\/coverage$/);
     }
   });
 
@@ -1151,7 +1151,7 @@ test.describe("IAN-468 peek history unwind", () => {
       await expect(rowLink, `${item.label}: focus returned`).toBeFocused();
 
       await page.goBack();
-      await expect(page, `${item.label}: 1 Back returns to prior view`).toHaveURL(/\/connector-coverage$/);
+      await expect(page, `${item.label}: 1 Back returns to prior view`).toHaveURL(/\/connectors\/coverage$/);
     }
 
     // Changed-filter-while-open fallback (348-7):
@@ -1187,15 +1187,15 @@ test.describe("IAN-468 peek history unwind", () => {
     // strips entry, snapshot, and risk peek params and normalizes default section=overview.
     expect(listSearchWithoutPeek("?view=iso27001-isms&section=soa&version=1&entry=A.7.1")).toEqual({
       hasPeek: true,
-      listSearch: "?view=iso27001-isms&section=soa&version=1",
+      listSearch: "?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=soa&version=1",
     });
     expect(listSearchWithoutPeek("?view=iso27001-isms&section=risks&snapshot=10")).toEqual({
       hasPeek: true,
-      listSearch: "?view=iso27001-isms&section=risks",
+      listSearch: "?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=risks",
     });
     expect(listSearchWithoutPeek("?view=iso27001-isms&section=traceability&risk=1&engagementId=eng-1")).toEqual({
       hasPeek: true,
-      listSearch: "?view=iso27001-isms&section=traceability&engagementId=eng-1",
+      listSearch: "?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=traceability&engagementId=eng-1",
     });
     expect(listSearchWithoutPeek("?view=iso27001-isms&section=soa")).toEqual({
       hasPeek: false,
@@ -1204,7 +1204,11 @@ test.describe("IAN-468 peek history unwind", () => {
     expect(normalizedSearchKey("?view=iso27001-isms&section=overview")).toBe(
       normalizedSearchKey("?view=iso27001-isms"),
     );
-    expect(normalizedSearchKey("?view=iso27001-isms&section=overview")).toBe("view=iso27001-isms");
-    expect(normalizedSearchKey("?view=iso27001-isms&section=soa")).toBe("section=soa&view=iso27001-isms");
+    expect(normalizedSearchKey("?view=iso27001-isms&section=overview")).toBe(
+      "pack=shipped%2Fiso-iec-27001%2F2022&view=frameworks",
+    );
+    expect(normalizedSearchKey("?view=iso27001-isms&section=soa")).toBe(
+      "pack=shipped%2Fiso-iec-27001%2F2022&section=soa&view=frameworks",
+    );
   });
 });

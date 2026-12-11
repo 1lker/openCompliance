@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { FileInput } from "@astryxdesign/core/FileInput";
@@ -25,7 +24,8 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { vendorHref } from "../vendors/route";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineRow, MachineText, PageFailure, Rows, TightStack } from "../ui/layout";
+import { OriginScope } from "../ui/layout/OriginScope";
 import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -147,7 +147,13 @@ function closureHint(task: RemediationTaskRecord): string | undefined {
  * What the task's check found: its result, what it requires, and what it observed, with a link to
  * the full check for a member who may open it.
  */
-function TaskCheck({ check, href }: { check: NonNullable<RemediationTaskRecord["checkDetail"]>; href?: string }) {
+function TaskCheck({
+  check,
+  href,
+}: {
+  check: NonNullable<RemediationTaskRecord["checkDetail"]>;
+  href?: string;
+}) {
   return (
     <ContentStack as="section" aria-labelledby="remediation-task-check-heading">
       <InlineRow justify="between">
@@ -211,7 +217,10 @@ function formatDsrRights(rights: readonly string[]): string {
 }
 
 /** Pseudonymised data subject request rights, with a link to the request when permitted. */
-function TaskDataSubjectRequest({ dsr, href }: { dsr: DataSubjectRequestSource; href?: string }) {
+function TaskDataSubjectRequest({ dsr, href }: {
+  dsr: DataSubjectRequestSource;
+  href?: string;
+}) {
   return (
     <ContentStack as="section" aria-labelledby="remediation-task-dsr-heading">
       <InlineRow justify="between">
@@ -231,9 +240,20 @@ function TaskDataSubjectRequest({ dsr, href }: { dsr: DataSubjectRequestSource; 
  * replacement, program management verification (with separation of duties), sending a recorded fix
  * back with a reason, task history, and linking to the underlying check, finding, vendor, or request.
  */
-export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed, onAccessError }: {
+export default function RemediationTaskDrawer({
+  access,
+  taskId,
+  originLabel,
+  currentDsrId,
+  onClose,
+  onFixed,
+  onAccessError,
+}: {
   access: WorkspaceAccess;
   taskId: string;
+  originLabel?: string;
+  /** When opened from a data subject request's own detail page, omit the redundant `Open request` link. */
+  currentDsrId?: string;
   onClose: () => void;
   /** The task changed state (fix recorded/replaced, verified, or sent back): refresh the queue. */
   onFixed: (message: string) => void;
@@ -295,13 +315,14 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
         {loaded.kind === "loading" && (
           <RegionSkeleton label="Loading remediation task" rows={3} />
         )}
-        {loaded.kind === "unavailable" && <Banner status="warning" role="alert" title="This task is not available to you." />}
+        {loaded.kind === "unavailable" && (
+          <PageFailure kind="denied" title="This task is not available to you." />
+        )}
         {loaded.kind === "error" && (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Could not load the remediation task."
-            endContent={<Button label="Retry" onClick={load} />}
+            onRetry={load}
           />
         )}
       </FormDrawer>
@@ -331,6 +352,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
     : undefined;
   const dsrLink = task.sourceKind === "data_subject_request"
     && task.dataSubjectRequest
+    && task.dataSubjectRequest.dsrId !== currentDsrId
     && !isRoleRestricted(access, "data-subject-requests")
     ? dsrDetailHref(task.dataSubjectRequest.dsrId)
     : undefined;
@@ -489,121 +511,123 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
         error={error}
         disabledReason={disabledReason}
       >
-        <Facts placement="stack">
-          <MetadataListItem label="Status">
-            <TightStack>
-              <RemediationStatusText status={task.status} closedByDecision={task.closedBy === "decision"} />
-              {hint && <Text color="secondary">{hint}</Text>}
-            </TightStack>
-          </MetadataListItem>
+        <OriginScope origin={originLabel}>
+          <Facts placement="stack">
+            <MetadataListItem label="Status">
+              <TightStack>
+                <RemediationStatusText status={task.status} closedByDecision={task.closedBy === "decision"} />
+                {hint && <Text color="secondary">{hint}</Text>}
+              </TightStack>
+            </MetadataListItem>
+            {task.checkDetail && (
+              <MetadataListItem label="Result"><CheckResultBadge result={task.checkDetail.result} /></MetadataListItem>
+            )}
+            <TaskSourceFacts
+              provider={task.provider}
+              selfReported={task.checkDetail?.selfReported}
+              access={access}
+            />
+            {showsAssignee && (
+              <MetadataListItem label="Assignee">
+                <Person
+                  person={open && task.unowned ? null : task.owner}
+                  operator={active && task.unowned && operator ? false : undefined}
+                />
+              </MetadataListItem>
+            )}
+            {task.dueOn && !closed && (
+              <MetadataListItem label="Due">
+                <DueText date={task.dueOn} state={task.overdue ? "overdue" : "none"} />
+              </MetadataListItem>
+            )}
+            {fixFacts && (
+              <MetadataListItem label="Fixed by"><TaskActor person={task.fixedBy} at={task.fixedAt} /></MetadataListItem>
+            )}
+            {task.fixDocument && (
+              <MetadataListItem label="Fix document"><FixDocumentFact document={task.fixDocument} access={access} /></MetadataListItem>
+            )}
+            {fixFacts && verified && (
+              <MetadataListItem label="Verified by">
+                <TaskActor person={task.verifiedBy} at={task.verifiedAt} selfVerified={task.selfVerified} />
+              </MetadataListItem>
+            )}
+          </Facts>
           {task.checkDetail && (
-            <MetadataListItem label="Result"><CheckResultBadge result={task.checkDetail.result} /></MetadataListItem>
+            <>
+              <Divider />
+              <TaskCheck check={task.checkDetail} href={checkLink} />
+            </>
           )}
-          <TaskSourceFacts
-            provider={task.provider}
-            selfReported={task.checkDetail?.selfReported}
-            access={access}
-          />
-          {showsAssignee && (
-            <MetadataListItem label="Assignee">
-              <Person
-                person={open && task.unowned ? null : task.owner}
-                operator={active && task.unowned && operator ? false : undefined}
-              />
-            </MetadataListItem>
+          {!task.checkDetail && findingLink && (
+            <>
+              <Divider />
+              <TaskFinding href={findingLink} />
+            </>
           )}
-          {task.dueOn && !closed && (
-            <MetadataListItem label="Due">
-              <DueText date={task.dueOn} state={task.overdue ? "overdue" : "none"} />
-            </MetadataListItem>
+          {!task.checkDetail && task.sourceKind === "vendor_finding" && task.vendor && (
+            <>
+              <Divider />
+              <TaskVendor vendor={task.vendor} href={vendorLink} />
+            </>
           )}
-          {fixFacts && (
-            <MetadataListItem label="Fixed by"><TaskActor person={task.fixedBy} at={task.fixedAt} /></MetadataListItem>
+          {!task.checkDetail && task.sourceKind === "data_subject_request" && task.dataSubjectRequest && (
+            <>
+              <Divider />
+              <TaskDataSubjectRequest dsr={task.dataSubjectRequest} href={dsrLink} />
+            </>
           )}
-          {task.fixDocument && (
-            <MetadataListItem label="Fix document"><FixDocumentFact document={task.fixDocument} access={access} /></MetadataListItem>
+          {task.history.length > 0 && (
+            <>
+              <Divider />
+              <ContentStack as="section" aria-labelledby="remediation-task-history-heading">
+                <Heading level={3} id="remediation-task-history-heading">Task history</Heading>
+                <RemediationHistoryList history={task.history} access={access} ariaLabel="Task history" />
+              </ContentStack>
+            </>
           )}
-          {fixFacts && verified && (
-            <MetadataListItem label="Verified by">
-              <TaskActor person={task.verifiedBy} at={task.verifiedAt} selfVerified={task.selfVerified} />
-            </MetadataListItem>
-          )}
-        </Facts>
-        {task.checkDetail && (
-          <>
-            <Divider />
-            <TaskCheck check={task.checkDetail} href={checkLink} />
-          </>
-        )}
-        {!task.checkDetail && findingLink && (
-          <>
-            <Divider />
-            <TaskFinding href={findingLink} />
-          </>
-        )}
-        {!task.checkDetail && task.sourceKind === "vendor_finding" && task.vendor && (
-          <>
-            <Divider />
-            <TaskVendor vendor={task.vendor} href={vendorLink} />
-          </>
-        )}
-        {!task.checkDetail && task.sourceKind === "data_subject_request" && task.dataSubjectRequest && (
-          <>
-            <Divider />
-            <TaskDataSubjectRequest dsr={task.dataSubjectRequest} href={dsrLink} />
-          </>
-        )}
-        {task.history.length > 0 && (
-          <>
-            <Divider />
-            <ContentStack as="section" aria-labelledby="remediation-task-history-heading">
-              <Heading level={3} id="remediation-task-history-heading">Task history</Heading>
-              <RemediationHistoryList history={task.history} access={access} ariaLabel="Task history" />
-            </ContentStack>
-          </>
-        )}
-        {showFixForm && (
-          <>
-            <Divider />
-            <ContentStack as="section" aria-labelledby="remediation-task-fix-heading">
-              <Heading level={3} id="remediation-task-fix-heading">
-                {replacing ? "Replace the fix" : "Record the fix"}
-              </Heading>
-              <FileInput
-                label="Fix document"
-                value={file}
-                isDisabled={busy}
-                onChange={(next) => {
-                  const chosen = Array.isArray(next) ? next[0] ?? null : next;
-                  setFile(chosen);
-                  requestId.current = undefined;
-                  if (chosen && !title.trim()) setTitle(chosen.name.replace(/\.[^.]+$/, ""));
-                }}
-              />
-              <TextInput
-                label="Document title"
-                value={title}
-                isDisabled={busy}
-                onChange={(next) => { setTitle(next); requestId.current = undefined; }}
-              />
-              <Selector
-                label="Classification"
-                value={classification}
-                isDisabled={busy}
-                onChange={(value) => {
-                  if (value) {
-                    setClassification(value as Classification);
+          {showFixForm && (
+            <>
+              <Divider />
+              <ContentStack as="section" aria-labelledby="remediation-task-fix-heading">
+                <Heading level={3} id="remediation-task-fix-heading">
+                  {replacing ? "Replace the fix" : "Record the fix"}
+                </Heading>
+                <FileInput
+                  label="Fix document"
+                  value={file}
+                  isDisabled={busy}
+                  onChange={(next) => {
+                    const chosen = Array.isArray(next) ? next[0] ?? null : next;
+                    setFile(chosen);
                     requestId.current = undefined;
-                  }
-                }}
-                options={(Object.keys(classificationLabels) as Classification[]).map((value) => ({
-                  value,
-                  label: classificationLabels[value],
-                }))}
-              />
-            </ContentStack>
-          </>
-        )}
+                    if (chosen && !title.trim()) setTitle(chosen.name.replace(/\.[^.]+$/, ""));
+                  }}
+                />
+                <TextInput
+                  label="Document title"
+                  value={title}
+                  isDisabled={busy}
+                  onChange={(next) => { setTitle(next); requestId.current = undefined; }}
+                />
+                <Selector
+                  label="Classification"
+                  value={classification}
+                  isDisabled={busy}
+                  onChange={(value) => {
+                    if (value) {
+                      setClassification(value as Classification);
+                      requestId.current = undefined;
+                    }
+                  }}
+                  options={(Object.keys(classificationLabels) as Classification[]).map((value) => ({
+                    value,
+                    label: classificationLabels[value],
+                  }))}
+                />
+              </ContentStack>
+            </>
+          )}
+        </OriginScope>
       </FormDrawer>
       <OverlayPresence value={sendBackOpen && maySendBack}>
         <SendBackFixDialog

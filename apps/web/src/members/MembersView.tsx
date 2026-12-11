@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Pagination } from "@astryxdesign/core/Pagination";
+import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
@@ -198,6 +199,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   }
   const { directory } = vm;
   const count = directory.members.length;
+  const hasExampleRoster = directory.members.some((member) => member.exampleRoster);
   const notice = vm.status === "error" ? (
     <PageFailure
       kind="refresh"
@@ -279,6 +281,9 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
         />
       ) : (
         <ContentStack as="section" aria-label="Workspace members">
+          {hasExampleRoster && (
+            <Text color="secondary">Example roster members can't be changed.</Text>
+          )}
           {count > 0 ? (
             <MemberTable
               members={directory.members}

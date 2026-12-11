@@ -253,6 +253,12 @@ test("activates a shipped pack, lists requirements with no control and maps a co
   await notifications(page).getByRole("link", { name: "View" }).click();
   await expect(page).toHaveURL(/pack=shipped%2Fiso-iec-27001%2F2022/);
   expect(state.writes[0]).toMatchObject({ workspaceId: operator.workspaceId, memberId: operator.memberId, active: true });
+  if ((page.viewportSize()?.width ?? 0) < 1024) {
+    await page.getByRole("combobox", { name: "ISO/IEC 27001 sections" }).click();
+    await page.getByRole("option", { name: "Requirements", exact: true }).click();
+  } else {
+    await page.getByRole("navigation", { name: "ISO/IEC 27001 sections" }).getByRole("link", { name: "Requirements", exact: true }).click();
+  }
 
   await expect(page.getByRole("heading", { name: "ISO/IEC 27001", level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to frameworks" })).toHaveCount(0);
@@ -282,7 +288,7 @@ test("activates a shipped pack, lists requirements with no control and maps a co
 test("a framework's requirements leave no closed Map control drawer in the page", async ({ page }) => {
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: true, mapped: false, writes: [] });
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
   await expect(page.getByRole("button", { name: "Map control", exact: true })).toBeEnabled();
   const closedDrawer = page.getByRole("dialog", { name: "Map control", includeHidden: true });
   await expect(closedDrawer).toHaveCount(0);
@@ -296,7 +302,7 @@ test("maps a control from an unmapped citation with the requirement and control 
   await mockSession(page);
   const state = { isoActive: true, mapped: false, writes: [] as unknown[] };
   await mockPackRoutes(page, state);
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
   await page.getByRole("button", { name: `Map ${control.title} to A.5.15` }).click();
   const drawer = page.getByRole("dialog", { name: "Map control" });
   await expect(drawer.getByRole("button", { name: /^Requirement/ })).toContainText("A.5.15 Access control");
@@ -310,7 +316,7 @@ test("maps a control from an unmapped citation with the requirement and control 
 
 test("the framework page shows one readiness figure, its parts as counts, and each part lists exactly what it is missing", { tag: "@narrow" }, async ({ page }) => {
   await openJudgedIso(page);
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
   const readiness = page.getByRole("region", { name: "Readiness", exact: true });
   await expect(readiness).toContainText("50%");
   await expect(readiness).toContainText("1 of 2");
@@ -369,7 +375,7 @@ test("the requirements not met list names each one with its readiness and opens 
 
 test("a requirement shows its readiness, and each mapped control its owner and evidence", { tag: "@narrow" }, async ({ page }) => {
   await openJudgedIso(page);
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
   await expect(page.getByRole("treeitem", { name: /A\.5\.9/ })).toContainText("Met");
   await expect(page.getByRole("treeitem", { name: /A\.5\.15/ })).toContainText("Not met");
   await page.getByRole("treeitem", { name: /A\.5\.15/ }).click();
@@ -390,7 +396,7 @@ test("a failed readiness read says so with Retry, and Retry reads it again", asy
     return fail ? route.fulfill({ status: 500, json: { error: "unexpected" } })
       : route.fulfill({ json: { access: operator, pack: iso, readiness: isoReadiness(), ...TODAY_READING } });
   });
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
   const readiness = page.getByRole("region", { name: "Readiness", exact: true });
   const failure = readiness.getByRole("alert");
   await expect(failure).toBeVisible();
@@ -472,7 +478,7 @@ async function refuseReadiness(page: Page, status: number, json: unknown, search
   await openJudgedIso(page);
   await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/readiness", (route) => route.fulfill({ status, json }));
   const answered = page.waitForResponse(/\/api\/framework-packs\/shipped\/iso-iec-27001\/2022\/readiness(?:\?|$)/);
-  await page.goto(`/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022${search}`);
+  await page.goto(`/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=requirements${search}`);
   await answered;
 }
 
@@ -589,7 +595,7 @@ async function openExcludedIso(page: Page) {
   }
   await openJudgedIso(page, () => ({ ...isoReadiness(), figure: { ...isoReadiness().figure, met: 0, applicable: 1, percent: 0, notMet: 1, notApplicable: 1 } }));
   await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) => route.fulfill({ json: view }));
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
 }
 
 test("the readiness says how many requirements are not applicable and left out of the count", async ({ page }) => {
@@ -612,7 +618,7 @@ test("a framework where no requirement applies shows no percentage on its page o
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, packs: [{ ...iso, active: true, readiness: none }, custom], nextBefore: null },
   }));
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
   await expect(page.getByRole("region", { name: "Readiness", exact: true })).toContainText("No requirement applies");
   expect(await page.getByRole("main").innerText()).not.toContain("%");
   await page.goto("/?view=frameworks");
@@ -678,7 +684,7 @@ test("a requirement with evidence due soon counts as met, and the figure counts 
     for (const item of view.requirements) if (item.identifier === "A.5.15") item.readiness = "due_soon";
     return route.fulfill({ json: view });
   });
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
   const readiness = page.getByRole("region", { name: "Readiness", exact: true });
   const figure = readiness.getByText(/\d+%/);
   await expect(figure).toContainText("2 of 2");
@@ -807,7 +813,7 @@ test("the list links to what each connector would test", async ({ page }) => {
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
   await page.goto("/?view=frameworks");
-  await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveAttribute("href", "/connector-coverage");
+  await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveAttribute("href", "/connectors/coverage");
 });
 
 test("a requirement names the connectors whose tests would provide its evidence, or says it stays manual", async ({ page }) => {
@@ -816,7 +822,7 @@ test("a requirement names the connectors whose tests would provide its evidence,
   await mockConnectorCoverage(page);
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.8.5");
   const tests = page.getByRole("region", { name: "Automated tests" });
-  await expect(tests.getByRole("link", { name: "Google Workspace" })).toHaveAttribute("href", "/connector-coverage?connector=google_workspace");
+  await expect(tests.getByRole("link", { name: "Google Workspace" })).toHaveAttribute("href", "/connectors/coverage?connector=google_workspace");
   await expect(tests.getByText("Administrator 2-Step Verification", { exact: false })).toBeVisible();
   const status = tests.locator('[data-status-form="plain"]', { hasText: "Not connected" });
   await expect(status).toBeVisible();
@@ -844,8 +850,12 @@ async function mockLevelledPack(page: Page, pack: Pack, details: unknown) {
   const plain = requirement("R-2", "A requirement without levels", "S", "no_control");
   const requirements = [section, levelled, plain];
   const noControl = requirements.filter((item) => item.state === "no_control").length;
+  const activePack: Pack = { ...pack, active: true, activation: { active: true, recordedByMemberId: operator.memberId, recordedAt }, requirementCount: noControl };
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: [...packs(true), activePack], nextBefore: null },
+  }));
   await page.route(`**/api/framework-packs/shipped/${pack.framework}/${pack.edition}/requirements`, (route) => route.fulfill({ json: {
-    access: operator, pack: { ...pack, active: true, activation: { active: true, recordedByMemberId: operator.memberId, recordedAt }, requirementCount: noControl },
+    access: operator, pack: activePack,
     counts: { noControl, mapped: 0 }, requirements, unmappedCitations: [],
   } satisfies Gaps }));
   return (identifier: string) => page.goto(`/frameworks?pack=shipped%2F${pack.framework}%2F${pack.edition}&requirement=${identifier}`);
@@ -1001,7 +1011,7 @@ test("a requirement lists the tests of its mapped controls apart from its automa
 
   await mapFromDetail(page, inventory);
   const listed = ofControls.getByRole("listitem").filter({ hasText: codeScanning.title });
-  await expect(listed.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "/connector-coverage?connector=github");
+  await expect(listed.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "/connectors/coverage?connector=github");
   await expect(listed.getByRole("link", { name: control.title })).toHaveAttribute("href", `/controls?control=${control.id}&revision=1`);
   await expect(listed.getByRole("link", { name: inventory.title })).toHaveAttribute("href", `/controls?control=${inventory.id}&revision=1`);
   await expect(automated.getByText(codeScanning.title, { exact: false })).toHaveCount(0);
@@ -1201,8 +1211,11 @@ test("a custom framework's requirement lists the tests of its mapped controls an
 
 test("filters to requirements with no control", async ({ page }) => {
   await mockSession(page);
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: packs(true), nextBefore: null },
+  }));
   await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) => route.fulfill({ json: gaps(true) }));
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
   await expect(page.getByRole("treeitem", { name: /A\.5\.15/ })).toBeVisible();
   await expect(page).toHaveTitle(/^ISO\/IEC 27001 · /);
   await page.getByRole("radio", { name: "No control" }).click();
@@ -1232,6 +1245,9 @@ function markedParentGaps(): Gaps {
 
 test("a filtered count leaves out a parent requirement kept only to show its matching children", async ({ page }) => {
   await mockSession(page);
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: [markedParentGaps().pack], nextBefore: null },
+  }));
   await page.route("**/api/framework-packs/custom/nist-sp-800-53/r5/requirements", (route) => route.fulfill({ json: markedParentGaps() }));
   await page.goto("/?view=frameworks&pack=custom%2Fnist-sp-800-53%2Fr5");
   const count = page.getByRole("status").filter({ hasText: "requirements" });
@@ -1538,7 +1554,7 @@ async function choosePeriod(page: Page, name: string | RegExp) {
 test("readiness is read as of a closed audit period's last day, labelled with that date, and Today reads today's again", async ({ page }) => {
   const surveillance: AuditPeriod = { engagementId: "41", title: "ISO surveillance audit", startsOn: null, lastDay: dayFromNow(-10) };
   const reads = await openIsoWithPeriods(page, [surveillance]);
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
   const readiness = page.getByRole("region", { name: "Readiness", exact: true });
   await expect(readiness.getByRole("link", { name: "Checks passing: 2 of 3", exact: true })).toBeVisible();
   await expect(readiness.locator(`time[datetime="${recordedAt}"]`)).toBeVisible();
@@ -1567,7 +1583,7 @@ test("readiness is read as of a closed audit period's last day, labelled with th
 
 test("a framework with no closed audit period offers no period to read", async ({ page }) => {
   await openIsoWithPeriods(page, []);
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
   const readiness = page.getByRole("region", { name: "Readiness", exact: true });
   await expect(readiness.getByRole("link", { name: "Checks passing: 2 of 3", exact: true })).toBeVisible();
   await expect(readiness.getByRole("combobox", { name: "Audit period" })).toHaveCount(0);
@@ -1665,7 +1681,7 @@ test("an operating period shows each control's schedule periods, a quarter with 
   ] satisfies ControlPeriods["periods"];
   await openIsoWithPeriods(page, [examination, pointInTime],
     (period) => (period.startsOn ? [{ controlId: control.id, title: control.title, periods: quarters }] : []));
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
   await expect(page.getByRole("region", { name: "Evidence by period" })).toHaveCount(0);
 
   await choosePeriod(page, /^SOC 2 Type 2 examination/);
@@ -1728,7 +1744,7 @@ test("a passed check whose custom rule is not reported reads Not reported in rea
 test("a framework page has one level-1 heading for the framework and a Frameworks breadcrumb linking back to the register", async ({ page }) => {
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: true, mapped: true, writes: [] });
-  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022");
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
 
   const h1 = page.getByRole("heading", { level: 1 });
   await expect(h1).toHaveCount(1);
@@ -1748,7 +1764,7 @@ test("a framework page has one level-1 heading for the framework and a Framework
 test("gap view filter and search persist in the URL across reload and clear a filtered-out requirement", async ({ page }) => {
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: true, mapped: true, writes: [] });
-  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022");
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
 
   await page.getByRole("radio", { name: "No control" }).click();
   await expect(page).toHaveURL(/state=no_control/);
@@ -1792,7 +1808,7 @@ test("a requirement detail has its own breadcrumb and title, reload keeps its fi
   await openJudgedIso(page);
   await mockConnectorCoverage(page);
   await mockControlTests(page, (id) => (id === "A.5.15" ? [codeScanning] : []));
-  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022");
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
 
   await page.getByRole("radio", { name: "Mapped" }).click();
   await page.getByRole("textbox", { name: "Search requirements" }).fill("Access");
@@ -1933,7 +1949,7 @@ test("the frameworks register places What each connector would test in its secti
   const region = page.getByRole("region", { name: "All frameworks" });
   const headingRow = region.locator(".oc-region-title-row");
   await expect(headingRow.getByRole("heading", { level: 2, name: "All frameworks" })).toBeVisible();
-  await expect(headingRow.getByRole("link", { name: "What each connector would test" })).toHaveAttribute("href", "/connector-coverage");
+  await expect(headingRow.getByRole("link", { name: "What each connector would test" })).toHaveAttribute("href", "/connectors/coverage");
 
   // Deactivate is not exposed as a standalone row button; it sits in MoreMenu behind confirmation.
   await expect(region.getByRole("button", { name: /Deactivate/ })).toHaveCount(0);
@@ -2019,6 +2035,9 @@ test("gap view clears a stale requirement on mismatched URL load, reload, and af
     };
   };
 
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: packs(true), nextBefore: null },
+  }));
   await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) => route.fulfill({ json: packView() }));
   await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/mappings", (route) => {
     const body = route.request().postDataJSON() as { requirementIdentifier: string; controlId: string };
@@ -2086,6 +2105,9 @@ test("Map control keeps page-1 rows on page-2 failure, blocks an unloaded pre-se
   const cursors: (string | null)[] = [];
   let failPage2 = true;
 
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: packs(true), nextBefore: null },
+  }));
   await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) => {
     const view = gaps(mapped);
     view.unmappedCitations = mapped ? [] : [{
@@ -2115,7 +2137,7 @@ test("Map control keeps page-1 rows on page-2 failure, blocks an unloaded pre-se
   await mockControlTests(page, () => []);
 
   // Part 1: Pre-selected control on page 2 fails to load; page 1 stays visible/selectable, submission is blocked with a reason, Retry resumes from the failed cursor.
-  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022");
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
   await page.getByRole("button", { name: `Map ${inventory.title} to A.5.15` }).click();
   const drawer = page.getByRole("dialog", { name: "Map control", exact: true });
   const alert = drawer.getByRole("alert");
@@ -2212,6 +2234,9 @@ async function mockDoraNonSectionParent(page: Page, options?: { parentMapped?: b
     };
   };
 
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: [packView().pack], nextBefore: null },
+  }));
   await page.route("**/api/framework-packs/shipped/eu-dora/2022-2554-l2-2024-2025/requirements", (route) => route.fulfill({ json: packView() }));
   await page.route("**/api/framework-packs/shipped/eu-dora/2022-2554-l2-2024-2025/mappings", (route) => {
     const body = route.request().postDataJSON() as { requirementIdentifier: string; controlId: string };
@@ -2543,6 +2568,9 @@ async function mockUsGapPack(
   await mockSession(page);
   await mockConnectorCoverage(page);
   await mockControlTests(page, () => [], `shipped/${framework}/${edition}`);
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, packs: [view().pack], nextBefore: null } }),
+  );
   await page.route(`**/api/framework-packs/shipped/${framework}/${edition}/requirements`, (route) =>
     route.fulfill({ json: view() }),
   );
@@ -2949,6 +2977,15 @@ for (const [status, error, heading] of [
 ] as const) {
   test(`US framework pack requirements answered ${status} shows the right state with no tree or metadata pickers`, async ({ page }) => {
     await mockSession(page);
+    await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
+      route.fulfill({
+        json: {
+          access: operator,
+          packs: [usPackFixture("nist-sp-800-53", "r5-5.2.0", "NIST SP 800-53 Rev. 5", []).pack],
+          nextBefore: null,
+        },
+      }),
+    );
     await page.route("**/api/framework-packs/shipped/nist-sp-800-53/r5-5.2.0/requirements", (route) =>
       route.fulfill({ status, json: { error } }),
     );

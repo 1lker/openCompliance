@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -8,7 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import type { MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
-import { Facts, InlineFact, InlineFacts, Rows } from "../ui/layout";
+import { Facts, InlineFact, InlineFacts, PageFailure, Rows } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
@@ -27,7 +26,17 @@ function isPlainLeftClick(event: MouseEvent) {
  * Summarizes the statement's facts and first controls, with `Open full record` and `Export statement` in the footer.
  */
 export default function StatementPeek({
-  access, statementId, initialStatement, onClose, onPrevious, onNext, hasNavigation, onOpenRecord, onAccessChange, onScopeError,
+  access,
+  statementId,
+  initialStatement,
+  onClose,
+  onPrevious,
+  onNext,
+  hasNavigation,
+  onOpenRecord,
+  onAccessChange,
+  onScopeError,
+  recordHref,
 }: {
   access: WorkspaceAccess;
   statementId: string;
@@ -39,8 +48,10 @@ export default function StatementPeek({
   onOpenRecord: (id: string) => void;
   onAccessChange: (error?: ApiError) => void;
   onScopeError: (failure: unknown) => void;
+  recordHref?: (id: string) => string;
 }) {
   const detail = useStatementDetail(access, statementId, onAccessChange, initialStatement);
+  const resolveRecordHref = recordHref ?? statementPageHref;
   const matchesStatement = detail.data?.statement.id === statementId;
   const statement = matchesStatement
     ? detail.statement
@@ -64,6 +75,7 @@ export default function StatementPeek({
       title={statement?.title ?? "Applicability statement"}
       subtitle="Applicability statement"
       isOpen
+      wholeTimes
       focusKey={statementId}
       onClose={onClose}
       onPrevious={onPrevious}
@@ -74,7 +86,7 @@ export default function StatementPeek({
           <Button
             label="Open full record"
             variant="secondary"
-            href={statementPageHref(statement.id)}
+            href={resolveRecordHref(statement.id)}
             onClick={(event) => handleOpenRecord(event, statement.id)}
           />
           {entries && (
@@ -106,11 +118,10 @@ export default function StatementPeek({
       ) : loadingControls && !statement ? (
         <PeekSkeleton label="Loading statement" />
       ) : detail.failure && !statement ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load this statement."
-          endContent={<Button label="Retry" variant="secondary" onClick={detail.retry} />}
+          onRetry={detail.retry}
         />
       ) : statement ? (
         <>
@@ -129,11 +140,12 @@ export default function StatementPeek({
           </Facts>
           <PeekBlock title="Controls">
             {detail.failure && (
-              <Banner
-                status="error"
-                role="alert"
-                title="Could not load statement controls."
-                endContent={<Button label="Retry" variant="secondary" onClick={detail.retry} />}
+              <PageFailure
+                kind={entries ? "refresh" : "load"}
+                title={entries ? "Could not refresh statement controls." : "Could not load statement controls."}
+                description={entries && !detail.loadedAt ? "Showing the last loaded controls." : undefined}
+                loadedAt={entries ? detail.loadedAt : undefined}
+                onRetry={detail.retry}
               />
             )}
             {loadingControls ? (
@@ -157,7 +169,7 @@ export default function StatementPeek({
                 </Rows>
                 {detail.hasMore && (
                   <Link
-                    href={statementPageHref(statement.id)}
+                    href={resolveRecordHref(statement.id)}
                     hasUnderline
                     onClick={(event) => handleOpenRecord(event, statement.id)}
                   >

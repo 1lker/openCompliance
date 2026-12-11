@@ -1,7 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
+import { memberPage } from "./support/personPicker";
 import { mockReadiness } from "./support/readiness";
 
 type Pack = components["schemas"]["PackSummary"];
@@ -508,4 +511,178 @@ test("control list import reports 1 problem in singular form and clears the atta
   expect(await drawer.locator('input[type="file"]').evaluate((input: HTMLInputElement) => input.files?.length ?? 0)).toBe(0);
   await expect(drawer.getByRole("button", { name: "Import controls", exact: true })).toBeDisabled();
   expect(imports).toHaveLength(1);
+});
+
+const complianceManager: WorkspaceAccess = {
+  workspaceId: "northwind",
+  memberId: "priya-shah",
+  role: "operator",
+  presets: ["compliance_manager"],
+  capabilities: [
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+  ],
+};
+
+const controlOwnerOnly: WorkspaceAccess = {
+  workspaceId: "northwind",
+  memberId: "priya-shah",
+  role: "operator",
+  presets: ["control_owner"],
+  capabilities: [{ capability: "contribution", reach: "own_controls" }],
+};
+
+const priya = person("priya-shah", "Priya Shah");
+
+const existingControl: Control = {
+  id: "12",
+  title: "Incident response logging",
+  objective: "Security incidents are logged and tracked through closure.",
+  scope: "Production services",
+  ownerMemberId: priya.id,
+  ownerActive: true,
+  owner: priya,
+  applicability: "applicable",
+  applicabilityRationale: null,
+  nextReviewOn: "2027-03-09",
+  reviewDueOn: "2027-03-09",
+  reviewState: "upcoming",
+  freshness: { state: "never_provided", date: null },
+  evidenceCadence: "event_driven",
+  createdByMemberId: priya.id,
+  createdAt: "2026-06-01T09:00:00Z",
+  revision: 1,
+  revisedByMemberId: priya.id,
+  revisedBy: priya,
+  revisedAt: "2026-11-01T09:00:00Z",
+};
+
+const importedControl: Control = {
+  ...existingControl,
+  id: "99",
+  title: "Backups and restore tests",
+  objective: "Production data is backed up and restores are tested.",
+  scope: "Production",
+  evidenceCadence: "periodic_manual",
+};
+
+const jsonControlList = JSON.stringify({
+  formatVersion: 1,
+  controls: [
+    {
+      title: importedControl.title,
+      objective: importedControl.objective,
+      scope: importedControl.scope,
+      reviewInterval: "quarterly",
+      requirements: ["CC7.5"],
+    },
+  ],
+});
+
+async function mockControlsRegisterSession(
+  page: Page,
+  access: WorkspaceAccess,
+  controls: Control[],
+  onStarterRead: () => { status: number; json: unknown },
+) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/workspace/members?*", (route) =>
+    route.fulfill({ json: memberPage(access, [[priya.id, priya.displayName]]) }));
+  await page.route("**/api/starter-controls", (route) => route.fulfill(onStarterRead()));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    return route.fulfill({ json: { access, controls, nextBefore: null, hasMore: false, owners: [priya] } });
+  });
+}
+
+test("imports a JSON control list from a populated Controls register without reading the starter library and gates starter actions on program management", async ({ page }) => {
+  const controls = [existingControl];
+  const postedImports: Record<string, unknown>[] = [];
+  let starterReads = 0;
+
+  await mockControlsRegisterSession(page, complianceManager, controls, () => {
+    starterReads += 1;
+    return { status: 200, json: { ...library(), access: complianceManager } };
+  });
+  await page.route("**/api/starter-controls/imports", (route) => {
+    postedImports.push(route.request().postDataJSON() as Record<string, unknown>);
+    controls.push(importedControl);
+    return route.fulfill({
+      status: 201,
+      json: {
+        access: complianceManager,
+        adoption: {
+          id: "9",
+          libraryVersion: 1,
+          ownerMemberId: priya.id,
+          recordedByMemberId: priya.id,
+          recordedAt,
+          created: [{ entryId: "imported-1", controlId: importedControl.id, title: importedControl.title }],
+          notAdopted: [],
+        },
+      },
+    });
+  });
+
+  await page.goto("/controls");
+  await expect(page.getByRole("link", { name: existingControl.title })).toBeVisible();
+
+  const header = pageHeader(page);
+  const menuButton = header.getByRole("button", { name: /control register actions/i });
+  const drawer = page.getByRole("dialog", { name: "Add starter controls" });
+
+  // Opening and cancelling Import a list must never fetch /api/starter-controls, even while exiting.
+  await menuButton.click();
+  await page.getByRole("menuitem", { name: "Import a list", exact: true }).click();
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("radio", { name: "Import a list" })).toBeChecked();
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  expect(starterReads).toBe(0);
+
+  // Import a JSON list directly from the populated Controls register without fetching /api/starter-controls.
+  await menuButton.click();
+  await page.getByRole("menuitem", { name: "Import a list", exact: true }).click();
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("radio", { name: "Import a list" })).toBeChecked();
+
+  await drawer.getByRole("radio", { name: "JSON", exact: true }).click();
+  await drawer.locator('input[type="file"]').setInputFiles({
+    name: "controls.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(jsonControlList),
+  });
+  await drawer.getByRole("button", { name: "Import controls", exact: true }).click();
+
+  await expect(drawer).toBeHidden();
+  await expect.poll(() => postedImports.length).toBe(1);
+  expect(postedImports[0]).toMatchObject({ format: "json", content: jsonControlList, ownerMemberId: priya.id });
+  await expect(page.getByRole("link", { name: importedControl.title })).toBeVisible();
+  expect(starterReads).toBe(0);
+
+  // Starter set remains reachable from the populated Controls header menu too.
+  await menuButton.click();
+  await page.getByRole("menuitem", { name: "Add starter controls", exact: true }).click();
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("radio", { name: "Starter set" })).toBeChecked();
+  await expect(drawer.getByRole("group", { name: "Frameworks" })).toBeVisible();
+  expect(starterReads).toBe(1);
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(drawer).toBeHidden();
+
+  // Security boundary: an operator without program management sees no starter/import menu and ?starter= opens no drawer and fetches nothing.
+  await page.unrouteAll();
+  let controlOwnerStarterReads = 0;
+  await mockControlsRegisterSession(page, controlOwnerOnly, controls, () => {
+    controlOwnerStarterReads += 1;
+    return { status: 403, json: { error: "forbidden" } };
+  });
+  await page.goto("/controls?starter=frameworks");
+  await expect(page.getByRole("link", { name: existingControl.title })).toBeVisible();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(header.getByRole("button", { name: /control register actions/i })).toHaveCount(0);
+  await expect(drawer).toHaveCount(0);
+  expect(controlOwnerStarterReads).toBe(0);
 });

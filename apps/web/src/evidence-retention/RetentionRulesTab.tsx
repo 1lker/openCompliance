@@ -27,7 +27,7 @@ function LastUpdatedCell({ rule, selfMemberId }: { rule: RetentionRuleSummary; s
       {rule.updatedBy && (
         <Person
           person={rule.updatedBy}
-          secondary={rule.updatedBy.id === selfMemberId ? "You" : undefined}
+          markers={rule.updatedBy.id === selfMemberId ? "You" : undefined}
           size="supporting"
           inline
         />

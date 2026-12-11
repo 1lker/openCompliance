@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "generatedOn": "2026-12-05",
-  "tieringRuleVersion": 1,
+  "tieringRuleVersion": 2,
   "sourceNote": "Written by the Open Compliance project in its own words. Mapped to the vendor tiering rules, vendor register and review model, starter control library, and shipped SOC 2 Security (2017), ISO/IEC 27001:2022, and EU GDPR framework packs. Control themes are grounded in open/public-domain primary references (NIST, CISA, UK NCSC OGL v3.0, ENISA, EU GDPR and Decision (EU) 2021/914 Annex II, and MVSP CC0). No non-statutory retention periods, SLAs, or deadlines are prescribed.",
   "licenceNote": "Original Open Compliance content licensed under Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Zero question text is copied or paraphrased from CSA CAIQ/AI-CAIQ, Shared Assessments SIG, EDUCAUSE HECVAT, VSA, CIS Controls, PCI SAQs, ENX/VDA ISA, BSI C5, or any proprietary or commercial questionnaire. SOC 2 and ISO/IEC 27001 are referenced strictly by requirement identifiers.",
   "domains": [

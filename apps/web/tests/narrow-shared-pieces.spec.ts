@@ -553,19 +553,20 @@ test("region, form drawer, peek panel, info drawer, and dialog actions stack pri
     "Single-button Region",
   );
 
-  // 2. Two-button PeekPanel footer (ControlPeek: primary on top, Open full record below at < 640 px).
+  // 2. PeekPanel footer (ControlPeek: primary on top, secondary actions below at < 640 px).
   await page.goto("/controls?peek=control%3A12");
   const controlPeek = page.getByRole("dialog", { name: control.title, exact: true });
   await expect(controlPeek).toBeVisible();
   await waitForFiniteAnimations(page);
   const controlOpenFull = controlPeek.getByRole("link", { name: "Open full record", exact: true });
+  const controlRequestEvidence = controlPeek.getByRole("button", { name: "Request evidence", exact: true });
   const controlEdit = controlPeek.getByRole("button", { name: "Edit control", exact: true });
   await expectOverlayFooterOrdered(
     controlPeek.locator(".oc-actions").last(),
-    [controlOpenFull, controlEdit],
-    ["Open full record", "Edit control"],
-    [controlEdit, controlOpenFull],
-    ["Edit control", "Open full record"],
+    [controlOpenFull, controlRequestEvidence, controlEdit],
+    ["Open full record", "Request evidence", "Edit control"],
+    [controlEdit, controlOpenFull, controlRequestEvidence],
+    ["Edit control", "Open full record", "Request evidence"],
     viewportWidth,
     "ControlPeek",
   );
@@ -668,7 +669,7 @@ test("region, form drawer, peek panel, info drawer, and dialog actions stack pri
 
   // 6. Two-button InfoDrawer footer (PolicyInspectDrawer as reviewer: Record disposition + Open follow-up).
   const { engagementId, policyTitle } = await mockPolicyInspectEngagement(page);
-  await page.goto(`/?view=engagements&engagement=${engagementId}`);
+  await page.goto(`/?view=engagements&engagement=${engagementId}&section=governance`);
   await page.getByRole("button", { name: `Inspect ${policyTitle}, version 1`, exact: true }).click();
   const policyDrawer = page.getByRole("dialog", { name: policyTitle, exact: true });
   await expect(policyDrawer).toBeVisible();
@@ -743,6 +744,133 @@ test("VendorPeek NavigationRoot footer link stretches full width below 640 px in
     ["Record review", "Open full record"],
     viewportWidth,
     "VendorPeek",
+  );
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("Home peek footers wrapped in OriginScope stretch full width and stack primary-first below 640 px", { tag: "@matrix" }, async ({ page }) => {
+  const viewportWidth = page.viewportSize()?.width ?? 1440;
+  await mockOperatorWorkspace(page);
+  await mockControlRoutes(page);
+
+  const emptyGroup = { total: 0, items: [], nextCursor: null };
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        asOf: "2026-12-10T09:00:00Z",
+        dueSoonDays: 7,
+        asked: ["evidence_request", "control_review"],
+        groups: {
+          overdue: {
+            total: 2,
+            items: [
+              {
+                kind: "evidence_request",
+                primaryAction: "upload_evidence",
+                id: "301",
+                parentId: control.id,
+                revision: null,
+                checkId: null,
+                evidenceRevisionDigest: null,
+                title: "Export quarterly access review log",
+                detail: control.title,
+                owner: priya,
+                ownerActive: true,
+                dueOn: "2026-12-01",
+                waitingSince: null,
+                count: 1,
+              },
+              {
+                kind: "control_review",
+                primaryAction: "review_control",
+                id: control.id,
+                parentId: null,
+                revision: control.revision,
+                checkId: null,
+                evidenceRevisionDigest: null,
+                title: control.title,
+                detail: null,
+                owner: priya,
+                ownerActive: true,
+                dueOn: "2026-12-02",
+                waitingSince: null,
+                count: 1,
+              },
+            ],
+            nextCursor: null,
+          },
+          dueSoon: emptyGroup,
+          upcoming: emptyGroup,
+          waiting: emptyGroup,
+          noDate: emptyGroup,
+        },
+      },
+    }),
+  );
+  await page.route(`**/api/controls/${control.id}/evidence-requests/301`, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        request: {
+          id: "301",
+          controlId: control.id,
+          controlRevision: control.revision,
+          controlTitle: control.title,
+          prompt: "Attach the completed access review sign-off.",
+          assigneeMemberId: operator.memberId,
+          assigneeActive: true,
+          assignee: priya,
+          dueOn: "2026-12-01",
+          status: "open",
+          overdue: true,
+          requestedAt: "2026-11-20T09:00:00Z",
+          requestedByMemberId: operator.memberId,
+          requestedBy: priya,
+          submission: null,
+          review: null,
+        },
+      },
+    }),
+  );
+
+  // 1. EvidenceRequestPeek on Home: primary Upload evidence + OriginScope-wrapped secondary Open.
+  await page.goto("/?peek=evidence_request%3A301");
+  const requestPeek = page.getByRole("dialog", { name: "Export quarterly access review log", exact: true });
+  await expect(requestPeek).toBeVisible();
+  await waitForFiniteAnimations(page);
+  const requestOpen = requestPeek.getByRole("link", { name: "Open", exact: true });
+  const requestUpload = requestPeek.getByRole("button", { name: "Upload evidence", exact: true });
+  await expect(requestOpen).toBeVisible();
+  await expect(requestUpload).toBeVisible();
+  expect(await requestOpen.evaluate((el) => el.closest("[data-oc-origin]")?.getAttribute("data-oc-origin"))).toBe("Home · Needs attention");
+  await expectOverlayFooterOrdered(
+    requestPeek.locator(".oc-actions").last(),
+    [requestOpen, requestUpload],
+    ["Open", "Upload evidence"],
+    [requestUpload, requestOpen],
+    ["Upload evidence", "Open"],
+    viewportWidth,
+    "EvidenceRequestPeek with OriginScope",
+  );
+  await page.keyboard.press("Escape");
+  await expect(requestPeek).toBeHidden();
+
+  // 2. ControlPeek on Home: OriginScope-wrapped primary Open full record fills width below 640 px.
+  await page.goto(`/?peek=control_review%3A${control.id}`);
+  const homeControlPeek = page.getByRole("dialog", { name: control.title, exact: true });
+  await expect(homeControlPeek).toBeVisible();
+  await waitForFiniteAnimations(page);
+  const homeOpenFull = homeControlPeek.getByRole("link", { name: "Open full record", exact: true });
+  await expect(homeOpenFull).toBeVisible();
+  expect(await homeOpenFull.evaluate((el) => el.closest("[data-oc-origin]")?.getAttribute("data-oc-origin"))).toBe("Home · Needs attention");
+  await expectActionsResponsive(
+    homeControlPeek.locator(".oc-actions").last(),
+    [homeOpenFull],
+    viewportWidth,
+    "ControlPeek on Home with OriginScope",
   );
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

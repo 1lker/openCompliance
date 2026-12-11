@@ -497,7 +497,10 @@ test("a vendor link with a malformed or empty ID reads as not found, with a head
 test("a framework link that cannot name a framework says so instead of showing the list", async ({ page }) => {
   await signedIn(page);
   const packReads: string[] = [];
-  await page.route("**/api/framework-packs**", (route) => {
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, packs: [] } }),
+  );
+  await page.route(/\/api\/framework-packs\//, (route) => {
     packReads.push(new URL(route.request().url()).pathname);
     return route.fulfill({ json: { access: operator, packs: [] } });
   });

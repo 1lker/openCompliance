@@ -251,7 +251,7 @@ test("an engagement lists a pinned self-reported check as self-reported and show
     json: { access: reviewer, entries: [], nextBefore: null },
   }));
 
-  await page.goto("/?view=engagements&engagement=eng-1");
+  await page.goto("/?view=engagements&engagement=eng-1&section=evidence");
   const selected = page.getByRole("region", { name: "Selected evidence (2)", exact: true });
   const scriptedRow = selected.getByRole("listitem").filter({ has: page.getByRole("link", { name: scripted.title, exact: true }) });
   const connectorRow = selected.getByRole("listitem").filter({ has: page.getByRole("link", { name: connector.title, exact: true }) });

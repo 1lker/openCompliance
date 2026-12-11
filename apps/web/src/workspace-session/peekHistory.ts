@@ -4,6 +4,27 @@ import { parseView } from "./selectors";
 
 const PEEK_ORIGIN_STATE_KEY = "ocPeekOrigin";
 const CANONICAL_BASE_ORIGIN = "https://open-compliance.invalid";
+const ISO27001_PACK_ID = "shipped/iso-iec-27001/2022";
+const FRAMEWORK_REQUIREMENT_TREE_PARAMS: readonly string[] = [
+  "requirement",
+  "missing",
+  "period",
+  "q",
+  "state",
+  "baseline",
+  "level",
+  "riskClass",
+  "role",
+  "specificationType",
+  "appliesFrom",
+];
+
+function hasFrameworkRequirementTreeParam(params: URLSearchParams): boolean {
+  return FRAMEWORK_REQUIREMENT_TREE_PARAMS.some((key) => {
+    const value = params.get(key);
+    return value !== null && value.length > 0;
+  });
+}
 
 function trimTrailingSlash(pathname: string): string {
   return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
@@ -98,7 +119,7 @@ export function listSearchWithoutPeek(canonicalSearch: string): { hasPeek: boole
     hasPeek = true;
     params.delete("finding");
   }
-  if (view === "iso27001-isms") {
+  if (view === "iso27001-isms" || (view === "frameworks" && Boolean(params.get("pack")))) {
     for (const key of ["entry", "snapshot", "risk"] as const) {
       if (params.has(key)) {
         hasPeek = true;
@@ -130,7 +151,14 @@ export function normalizedSearchKey(search: string): string {
   if (view === "trust-center") deleteDefaultParam(params, "status", "all");
   if (view === "processing-activities") deleteDefaultParam(params, "status", "active");
   if (view === "internal-audits") deleteDefaultParam(params, "section", "audits");
+  if (view === "engagements") deleteDefaultParam(params, "section", "overview");
   if (view === "iso27001-isms") deleteDefaultParam(params, "section", "overview");
+  if (view === "frameworks") {
+    deleteDefaultParam(params, "tab", "requirements");
+    if (params.get("pack") === ISO27001_PACK_ID && !hasFrameworkRequirementTreeParam(params)) {
+      deleteDefaultParam(params, "section", "overview");
+    }
+  }
   if (view === "vendors") deleteDefaultParam(params, "list", "all");
   if (view === "incidents") deleteDefaultParam(params, "mode", "incidents");
   if (view === "controls") deleteDefaultParam(params, "sort", "newest");

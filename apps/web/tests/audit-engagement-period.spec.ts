@@ -185,7 +185,7 @@ test("a Create engagement press before the engagements screen has loaded opens t
     await page.getByRole("link", { name, exact: true }).click();
   };
   await navigate("Evidence");
-  await navigate("Audit engagements");
+  await navigate("Audits");
   await expect(page.getByRole("heading", { name: "No audit engagements yet" })).toBeVisible();
   await expect(drawer).toHaveCount(0);
 });

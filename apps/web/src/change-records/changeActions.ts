@@ -8,6 +8,7 @@ export const APPROVE_CHANGES_REQUIRES = "approval:workspace";
 export type ChangeActionKind =
   | "edit"
   | "submit"
+  | "return_to_draft"
   | "approve"
   | "reject"
   | "implement"
@@ -42,6 +43,12 @@ export function canEditChange(access: WorkspaceAccess, record: ChangeRecord): bo
 
 export function canSubmitChange(access: WorkspaceAccess, record: ChangeRecord): boolean {
   if (record.state !== "draft") return false;
+  if (canManageChanges(access)) return true;
+  return access.role === "participant" && isOwnRequest(access, record);
+}
+
+export function canReturnToDraft(access: WorkspaceAccess, record: ChangeRecord): boolean {
+  if (record.state !== "awaiting_approval") return false;
   if (canManageChanges(access)) return true;
   return access.role === "participant" && isOwnRequest(access, record);
 }
@@ -139,4 +146,14 @@ export function resolveChangePrimaryAction(
 /** Whether the requester is looking at an approvable record they cannot self-approve. */
 export function isBlockedSelfApproval(access: WorkspaceAccess, record: ChangeRecord): boolean {
   return canReachApproval(access, record) && isOwnRequest(access, record);
+}
+
+/**
+ * Whether the requester is viewing their own submitted change (or implemented emergency change)
+ * that is waiting on another operator to approve.
+ */
+export function isAwaitingOtherApprover(access: WorkspaceAccess, record: ChangeRecord): boolean {
+  if (!isOwnRequest(access, record)) return false;
+  if (record.state === "awaiting_approval") return true;
+  return record.changeType === "emergency" && record.state === "implemented" && record.approvedAt === null;
 }

@@ -91,7 +91,7 @@ async function mockSession(page: Page, access: typeof operator | typeof reviewer
   await routeContinuity(page, access);
 }
 
-const engagementUrl = "/?view=engagements&engagement=audit-1";
+const engagementUrl = "/?view=engagements&engagement=audit-1&section=governance";
 const risksRegion = (page: Page) => page.getByRole("region", { name: /^Risks \(/ });
 /** The risks of the section: each one's own list item, not the proposal and decision inside it. */
 const riskItems = (page: Page) => risksRegion(page).getByRole("listitem").filter({ has: page.getByRole("heading") });
@@ -130,6 +130,8 @@ test("adding risks to an engagement sends their IDs, offers every page of the re
 
   await page.goto(engagementUrl);
   await expect(riskItems(page)).toHaveCount(1);
+  const engagementNav = page.getByRole("navigation", { name: "Audit engagement sections", exact: true });
+  await engagementNav.getByRole("link", { name: /^Selected evidence/ }).click();
   await page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Add evidence" });
   const submit = drawer.getByRole("button", { name: "Add evidence", exact: true });
@@ -151,6 +153,7 @@ test("adding risks to an engagement sends their IDs, offers every page of the re
     riskIds: expect.arrayContaining(["20", "22"]), documentVersionSelections: [],
   }]);
   expect(writes[0]!.riskIds).toHaveLength(2);
+  await engagementNav.getByRole("link", { name: "Policies & scope", exact: true }).click();
   await expect(riskItems(page)).toHaveCount(2);
   await expect(risksRegion(page).getByRole("heading", { name: picked.title })).toBeVisible();
 });
@@ -271,7 +274,7 @@ test("Add evidence counts held risks toward the 50-record limit across policies 
     return route.fulfill({ status: 201, json: engagement });
   });
 
-  await page.goto(engagementUrl);
+  await page.goto("/?view=engagements&engagement=audit-1&section=evidence");
   await page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Add evidence" });
   const pickerTable = drawer.getByRole("table", { name: "Evidence records", exact: true });
