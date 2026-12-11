@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import type { Control } from "../src/controls/transport";
 import type {
   DataSubjectRequestPage,
   DataSubjectRequestSummary,
@@ -813,6 +814,140 @@ test(
       await expect(discard).toBeVisible();
       await discard.getByRole("button", { name: "Discard changes", exact: true }).click();
       await expect(pickDialog).toBeHidden();
+      await expect(discard).toHaveCount(0);
+
+      // 3. Single-choice searchable Selector in bottom-sheet presentation (Confirm framework suggestion):
+      // its bottom-sheet search input must not count as a second form field, so single-choice dialogs stay exempt.
+      const suggestion: Schemas["ProwlerFrameworkSuggestionView"] = {
+        id: "101",
+        scanId: "42",
+        prowlerCheckIds: ["s3_account_level_public_access_blocks"],
+        framework: "soc2",
+        sourceFrameworkKey: "SOC2",
+        sourceRequirementCode: "cc_6_1",
+        suggestedPackFramework: "aicpa-soc2-security",
+        suggestedPackEdition: "2017",
+        suggestedRequirementIdentifier: "CC6.1",
+        status: "pending",
+        confirmedControlId: null,
+        confirmedControlRevision: null,
+        confirmedRequirementId: null,
+        decidedByMemberId: null,
+        decidedAt: null,
+      };
+      const suggestionCounts: Schemas["ProwlerFrameworkSuggestionCounts"] = {
+        total: 1,
+        pending: 1,
+        confirmed: 0,
+        dismissed: 0,
+      };
+      const suggestionControl: Control = {
+        id: "11",
+        title: "S3 Public Access Controls",
+        objective: "Keep AWS S3 buckets private.",
+        scope: "Production AWS account 111122223333",
+        ownerMemberId: fullOperator.memberId,
+        ownerActive: true,
+        applicability: "applicable",
+        applicabilityRationale: null,
+        nextReviewOn: "2027-01-15",
+        createdByMemberId: fullOperator.memberId,
+        createdAt: "2026-11-01T10:00:00Z",
+        revision: 3,
+        revisedAt: "2026-12-01T10:00:00Z",
+        revisedByMemberId: fullOperator.memberId,
+        evidenceCadence: null,
+        automatedRule: null,
+        externalCode: null,
+        reviewDueOn: null,
+        reviewIntervalMonths: null,
+        reviewState: null,
+        freshness: null,
+      };
+      await page.route("**/api/prowler-imports/42", (route) =>
+        route.fulfill({
+          json: {
+            access: fullOperator,
+            import: {
+              id: "42",
+              sourceDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              sourceSizeBytes: 65536,
+              fileName: "aws-prod-2026-12-07.ocsf.json",
+              scannerVersion: "5.54.0",
+              ocsfSchemaVersion: "1.5.0",
+              accountId: "111122223333",
+              accountSource: "prowler_settings",
+              observedFrom: "2026-12-07T08:00:00Z",
+              observedAt: "2026-12-07T08:15:00Z",
+              findingCount: 1,
+              passedCount: 1,
+              failedCount: 0,
+              mutedCount: 0,
+              insufficientEvidenceCount: 0,
+              expectedChecks: ["s3_account_level_public_access_blocks"],
+              expectedRegions: ["us-east-1"],
+              expectedServices: ["s3"],
+              importedByMemberId: fullOperator.memberId,
+              importedAt: "2026-12-07T09:00:00Z",
+              isLatestByObservationTime: true,
+              supersededByScanId: null,
+            },
+            scopeAssessments: [],
+            frameworkSuggestions: suggestionCounts,
+          },
+        }));
+      await page.route("**/api/prowler-imports/catalog*", (route) =>
+        route.fulfill({
+          json: {
+            access: fullOperator,
+            version: "5.54.0",
+            supportedVersionRange: "5.51.0..=5.54.0",
+            supportedReleases: [],
+            checks: [],
+            services: [],
+          },
+        }));
+      await page.route("**/api/prowler-imports/42/findings*", (route) =>
+        route.fulfill({ json: { access: fullOperator, findings: [], nextAfter: null } }));
+      await page.route("**/api/prowler-imports/42/framework-suggestions*", (route) =>
+        route.fulfill({ json: { access: fullOperator, suggestions: [suggestion], nextAfter: null } }));
+      await page.route("**/api/controls*", (route) =>
+        route.fulfill({
+          json: {
+            access: fullOperator,
+            controls: [suggestionControl],
+            nextBefore: null,
+            hasMore: false,
+            owners: [],
+          },
+        }));
+
+      await page.goto("/prowler-scans/42");
+      const suggestionsRegion = page.getByRole("region", { name: "Framework suggestions" });
+      await expect(suggestionsRegion).toBeVisible();
+      await suggestionsRegion.getByRole("button", { name: "Actions for SOC 2 CC6.1" }).click();
+      await page.getByRole("menuitem", { name: "Confirm to control", exact: true }).click();
+      const confirmSuggestion = page.getByRole("dialog", { name: "Confirm framework suggestion" });
+      await expect(confirmSuggestion).toBeVisible();
+      await waitForFiniteAnimations(page);
+
+      const controlTrigger = confirmSuggestion.getByRole("button", { name: /^Control/ });
+      await expect(controlTrigger).toBeEnabled();
+      await expect(controlTrigger).toHaveAttribute("aria-haspopup", "dialog");
+      await controlTrigger.click();
+
+      const controlSheet = page.getByRole("dialog", { name: "Control", exact: true });
+      await expect(controlSheet).toBeVisible();
+      await waitForFiniteAnimations(page);
+      await controlSheet.getByRole("combobox", { name: "Search options" }).fill("S3");
+      await controlSheet.getByRole("option", { name: /S3 Public Access Controls/ }).click();
+      await expect(controlSheet).toBeHidden();
+      await expect(controlTrigger).toHaveAttribute("aria-expanded", "false");
+      await waitForFiniteAnimations(page);
+
+      // Single-choice FormDialog must still close directly even after searching and picking in its bottom sheet.
+      await page.keyboard.press("Escape");
+      await expect(confirmSuggestion).toBeHidden();
       await expect(discard).toHaveCount(0);
     } finally {
       await context.close();
