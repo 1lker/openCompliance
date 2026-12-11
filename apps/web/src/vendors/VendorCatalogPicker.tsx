@@ -82,7 +82,7 @@ export function VendorCatalogPicker({ access, pick, isDisabled }: {
         const vendor = byId.get(item.id);
         const mark = vendor ? catalogMark(vendor) : null;
         const option = <TypeaheadItem item={item} description={vendor ? categoryLabels[vendor.category] : undefined} />;
-        return mark ? <Mark kind={mark.kind} id={mark.id}>{option}</Mark> : option;
+        return mark ? <Mark kind={mark.kind} id={mark.id} lazy>{option}</Mark> : option;
       }}
     />
   );
