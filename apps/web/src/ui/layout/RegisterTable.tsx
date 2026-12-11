@@ -219,11 +219,11 @@ export function RegisterTable<T extends Record<string, unknown>>({
   // While the register is stacked: the box width at which the wide table did not fit.
   const [stackedAt, setStackedAt] = useState<number | null>(null);
   const retryWidthRef = useRef(0);
-  const measuredWidthRef = useRef(0);
+  // What the wide table showed, and in how much room, when its cells were last checked.
+  const checkedRef = useRef("");
   const columnKeys = columns.map((column) => column.key).join("\n");
   const columnKeysRef = useRef(columnKeys);
-  const pluginKeys = plugins ? Object.keys(plugins).join("\n") : "";
-  const relayoutRef = useRef<(force: boolean) => void>(() => {});
+  const relayoutRef = useRef<() => void>(() => {});
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mountedRef = useRef(false);
   const seenSavedIdRef = useRef<string | number | null>(null);
@@ -234,16 +234,17 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const keepsWholeWords = canStack && !narrow && textOverflow !== "truncate";
 
   // The wide table shows while its box is at least 640 px and the table fits it (DESIGN.md 4.3).
-  // On stacking, the register keeps the box width and tries the wide table again only in a wider
-  // box. A try that does not fit keeps the width that prompted it, so a box that narrowed only
-  // because the wide table brought up a scrollbar prompts no further try.
+  // Its cells are checked again only when its text or its box changed, not on renders that leave
+  // both alone. On stacking, the register keeps the box width and tries the wide table again only
+  // in a wider box or with new columns. A try that does not fit keeps the width that prompted it,
+  // so a box that narrowed only because the wide table brought up a scrollbar prompts no new try.
+  // A try commits and is checked before the browser paints.
   useLayoutEffect(() => {
-    relayoutRef.current = (force) => {
+    relayoutRef.current = () => {
       const container = containerRef.current;
       if (!container || !canStack || forcedNarrow) return;
       const width = boxWidth(container);
-      if (width <= 0 || (!force && width === measuredWidthRef.current)) return;
-      measuredWidthRef.current = width;
+      if (width <= 0) return;
       if (stackedAt !== null) {
         if (width >= NARROW_BREAKPOINT_PX && width > stackedAt) {
           retryWidthRef.current = width;
@@ -251,33 +252,34 @@ export function RegisterTable<T extends Record<string, unknown>>({
         }
         return;
       }
+      const table = container.querySelector("table");
+      const shown = [width, container.offsetHeight, table?.tHead?.rows[0]?.cells.length, table?.textContent].join("\n");
+      if (shown === checkedRef.current) return;
+      checkedRef.current = shown;
       const retryWidth = retryWidthRef.current;
       retryWidthRef.current = 0;
       if (width < NARROW_BREAKPOINT_PX || wideTableOverflows(container, textOverflow !== "truncate")) {
+        checkedRef.current = "";
         setStackedAt(Math.max(width, retryWidth));
       }
     };
-  });
-
-  // Measures after a commit that changed what the table shows: its data, columns or layout. New
-  // columns try the wide table again. The try commits and is measured before the browser paints.
-  useLayoutEffect(() => {
+    if (!canStack || forcedNarrow) return;
     const columnsChanged = columnKeysRef.current !== columnKeys;
     columnKeysRef.current = columnKeys;
-    if (columnsChanged && stackedAt !== null && !forcedNarrow) {
+    if (columnsChanged && stackedAt !== null) {
       retryWidthRef.current = 0;
       setStackedAt(null);
       return;
     }
-    relayoutRef.current(true);
-  }, [data, columns, columnKeys, pluginKeys, stackedAt, canStack, forcedNarrow, textOverflow]);
+    relayoutRef.current();
+  });
 
   // Follows every resize of the box the register sits in, such as a rail toggle. A callback ref, so
   // the observer moves to the new container when adding or removing `pagination` remounts it.
   const observeContainer = useCallback((container: HTMLDivElement | null) => {
     containerRef.current = container;
     if (!container || !canStack || typeof ResizeObserver === "undefined") return undefined;
-    const observer = new ResizeObserver(() => relayoutRef.current(false));
+    const observer = new ResizeObserver(() => relayoutRef.current());
     if (container.parentElement) observer.observe(container.parentElement);
     observer.observe(container);
     return () => {
