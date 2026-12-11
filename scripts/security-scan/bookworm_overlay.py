@@ -21,7 +21,6 @@ SOURCES = [
     ("bookworm-main", "https://deb.debian.org/debian/dists/bookworm/main/binary-amd64/Packages.xz"),
 ]
 ADDED_ROOT_PACKAGES = ("ca-certificates",)
-STANDALONE_FALLBACK_PACKAGES = {"ca-certificates", "openssl", "libssl3"}
 DEFAULT_MAX_AGE_DAYS = 7
 
 _STATUS_FIELDS = (
@@ -33,7 +32,9 @@ _STATUS_FIELDS = (
     "Section:",
     "Priority:",
 )
-_DEP_NAME_RE = re.compile(r"^\s*([a-z0-9][a-z0-9+.-]*)(?::[a-z0-9-]+)?")
+_DEP_ITEM_RE = re.compile(
+    r"^\s*([a-z0-9][a-z0-9+.-]*)(?::[a-z0-9-]+)?(?:\s*\(\s*(<<|<=|=|>=|>>)\s*([^)\s]+)\s*\))?"
+)
 
 
 def _deb_char_order(ch):
@@ -188,31 +189,92 @@ def _format_trivy_pkg_stanza(pkg):
     return "\n".join(lines)
 
 
+def _parse_dep_item(raw):
+    m = _DEP_ITEM_RE.match(raw)
+    if not m:
+        return None
+    return (m.group(1), m.group(2), m.group(3))
+
+
 def _parse_dep_groups(raw):
-    """Parse a Debian Depends/Pre-Depends field into list of alternative package-name lists."""
+    """Parse a Debian Depends/Pre-Depends field into lists of alternative (pkg, op, ver) tuples."""
     groups = []
     if not raw:
         return groups
     for group in raw.split(","):
         alts = []
         for alt in group.split("|"):
-            m = _DEP_NAME_RE.match(alt)
-            if m:
-                alts.append(m.group(1))
+            item = _parse_dep_item(alt)
+            if item is not None:
+                alts.append(item)
         if alts:
             groups.append(alts)
     return groups
 
 
-def _parse_provides(raw):
-    names = set()
+def _parse_rel_list(raw):
+    """Parse a Debian Breaks/Conflicts field into (pkg, op, ver) tuples."""
+    rels = []
     if not raw:
-        return names
-    for item in raw.split(","):
-        m = _DEP_NAME_RE.match(item)
-        if m:
-            names.add(m.group(1))
-    return names
+        return rels
+    for entry in raw.split(","):
+        item = _parse_dep_item(entry)
+        if item is not None:
+            rels.append(item)
+    return rels
+
+
+def _parse_provides(raw):
+    """Parse a Debian Provides field into (name, version_or_none) tuples."""
+    items = []
+    if not raw:
+        return tuple(items)
+    for entry in raw.split(","):
+        item = _parse_dep_item(entry)
+        if item is not None:
+            name, op, ver = item
+            items.append((name, ver if op == "=" else None))
+    return tuple(items)
+
+
+def _version_satisfies(installed_ver, op, req_ver):
+    if op is None:
+        return True
+    if installed_ver is None:
+        return False
+    cmp = compare_deb_versions(installed_ver, req_ver)
+    if op == "<<":
+        return cmp < 0
+    if op == "<=":
+        return cmp <= 0
+    if op == "=":
+        return cmp == 0
+    if op == ">=":
+        return cmp >= 0
+    if op == ">>":
+        return cmp > 0
+    raise ValueError(f"unsupported Debian version operator: {op!r}")
+
+
+def _rel_matches_pkg(rel, pkg_name, pkg_ver, pkg_provides):
+    target, op, req_ver = rel
+    if pkg_name == target and _version_satisfies(pkg_ver, op, req_ver):
+        return True
+    for prov_name, prov_ver in pkg_provides:
+        if prov_name == target and _version_satisfies(prov_ver, op, req_ver):
+            return True
+    return False
+
+
+def _rel_satisfied_by_set(rel, versions, provides_map):
+    target, op, req_ver = rel
+    if target in versions and _version_satisfies(versions[target], op, req_ver):
+        return True
+    for provs in provides_map.values():
+        for prov_name, prov_ver in provs:
+            if prov_name == target and _version_satisfies(prov_ver, op, req_ver):
+                return True
+    return False
 
 
 def load_debian_index(cache_dir, refresh=False, max_age_days=DEFAULT_MAX_AGE_DAYS):
@@ -230,7 +292,7 @@ def load_debian_index(cache_dir, refresh=False, max_age_days=DEFAULT_MAX_AGE_DAY
             if age_days > max_age_days:
                 print(
                     f"WARN: cached Debian index {cached} is {age_days:.1f} days old "
-                    f"(refresh via bookworm_overlay.py --refresh or pass --refresh-debian-cache before release scans)",
+                    f"(refresh via bookworm_overlay.py --refresh-only <cache_dir> or pass --refresh-debian-cache before release scans)",
                     file=sys.stderr,
                 )
         with lzma.open(cached, "rt", encoding="utf-8", errors="replace") as fh:
@@ -243,55 +305,160 @@ def load_debian_index(cache_dir, refresh=False, max_age_days=DEFAULT_MAX_AGE_DAY
             ver = fields.get("Version")
             if not pkg or not ver:
                 continue
+            provides = _parse_provides(fields.get("Provides", ""))
+            breaks_conflicts = _parse_rel_list(fields.get("Breaks", "")) + _parse_rel_list(
+                fields.get("Conflicts", "")
+            )
             existing = index.get(pkg)
-            if existing is None or compare_deb_versions(ver, existing["version"]) > 0:
+            if existing is None:
                 index[pkg] = {
                     "version": ver,
                     "status": _format_status_stanza(stanza),
                     "depends": _parse_dep_groups(fields.get("Pre-Depends", ""))
                     + _parse_dep_groups(fields.get("Depends", "")),
-                    "provides": _parse_provides(fields.get("Provides", "")),
+                    "breaks_conflicts": breaks_conflicts,
+                    "provides": provides,
+                    "provides_by_version": {ver: provides},
+                    "breaks_conflicts_by_version": {ver: breaks_conflicts},
                 }
+            else:
+                existing["provides_by_version"].setdefault(ver, provides)
+                existing["breaks_conflicts_by_version"].setdefault(ver, breaks_conflicts)
+                if compare_deb_versions(ver, existing["version"]) > 0:
+                    existing["version"] = ver
+                    existing["status"] = _format_status_stanza(stanza)
+                    existing["depends"] = _parse_dep_groups(
+                        fields.get("Pre-Depends", "")
+                    ) + _parse_dep_groups(fields.get("Depends", ""))
+                    existing["breaks_conflicts"] = breaks_conflicts
+                    existing["provides"] = provides
     return index
 
 
 def _load_base_report(base_report_path):
     """Extract (debian_version, {pkg_name: trivy_pkg_dict}) from Trivy base image JSON."""
     if not base_report_path or not os.path.isfile(base_report_path):
-        return None, None
+        raise RuntimeError(f"base image report {base_report_path!r} not found")
     with open(base_report_path, "r", encoding="utf-8") as fh:
         doc = json.load(fh)
+    if not isinstance(doc, dict):
+        raise RuntimeError(f"base image report {base_report_path!r} is not a JSON object")
     os_name = ((doc.get("Metadata") or {}).get("OS") or {}).get("Name", "").strip()
     debian_ver = os_name if (os_name and os_name[0].isdigit()) else "12.15"
     base_pkgs = {}
     for result in doc.get("Results") or []:
         for pkg in result.get("Packages") or []:
             name = (pkg.get("Name") or "").strip()
-            if name and (pkg.get("AnalyzedBy") in (None, "", "dpkg") or result.get("Class") == "os-pkgs"):
+            if name and (
+                pkg.get("AnalyzedBy") in (None, "", "dpkg") or result.get("Class") == "os-pkgs"
+            ):
                 base_pkgs[name] = pkg
+    if not base_pkgs:
+        raise RuntimeError(f"base image report {base_report_path!r} contains no OS packages")
     return debian_ver, base_pkgs
 
 
 def _resolve_installed_set(index, base_pkgs, root_packages):
     """Simulate `apt-get upgrade --no-install-recommends && apt-get install --no-install-recommends <roots>`."""
+    base_versions = {
+        pkg_name: _format_trivy_pkg_version(trivy_pkg)
+        for pkg_name, trivy_pkg in base_pkgs.items()
+    }
+
+    # 1. Start with base packages that have a strictly newer candidate in the index, then
+    # hold back (to fixed point) any candidate whose Pre-Depends/Depends are not already
+    # satisfied by the installed set or that Breaks/Conflicts with another installed package.
+    upgraded = {
+        pkg_name
+        for pkg_name, base_ver in base_versions.items()
+        if pkg_name in index
+        and (not base_ver or compare_deb_versions(index[pkg_name]["version"], base_ver) > 0)
+    }
+
+    while True:
+        cur_versions = {}
+        cur_provides = {}
+        for pkg_name, base_ver in base_versions.items():
+            if pkg_name in upgraded:
+                cur_versions[pkg_name] = index[pkg_name]["version"]
+                cur_provides[pkg_name] = index[pkg_name]["provides"]
+            else:
+                cur_versions[pkg_name] = base_ver or None
+                entry = index.get(pkg_name)
+                cur_provides[pkg_name] = (
+                    entry["provides_by_version"].get(base_ver, ()) if entry else ()
+                )
+
+        held_back = set()
+        for pkg_name in sorted(upgraded):
+            candidate = index[pkg_name]
+            if any(
+                not any(_rel_satisfied_by_set(rel, cur_versions, cur_provides) for rel in alts)
+                for alts in candidate["depends"]
+            ):
+                held_back.add(pkg_name)
+                continue
+
+            conflict = False
+            for rel in candidate["breaks_conflicts"]:
+                for other_name in base_versions:
+                    if other_name == pkg_name:
+                        continue
+                    if _rel_matches_pkg(
+                        rel, other_name, cur_versions[other_name], cur_provides[other_name]
+                    ):
+                        conflict = True
+                        break
+                if conflict:
+                    break
+            if not conflict:
+                for other_name, other_base_ver in base_versions.items():
+                    if other_name == pkg_name or other_name in upgraded:
+                        continue
+                    other_entry = index.get(other_name)
+                    if not other_entry:
+                        continue
+                    for rel in other_entry["breaks_conflicts_by_version"].get(
+                        other_base_ver, ()
+                    ):
+                        if _rel_matches_pkg(
+                            rel, pkg_name, cur_versions[pkg_name], cur_provides[pkg_name]
+                        ):
+                            conflict = True
+                            break
+                    if conflict:
+                        break
+            if conflict:
+                held_back.add(pkg_name)
+
+        if not held_back:
+            break
+        upgraded -= held_back
+
     installed = {}
-    provided = set()
-
-    def record_from_index(pkg_name):
-        entry = index[pkg_name]
-        installed[pkg_name] = entry["status"]
-        provided.add(pkg_name)
-        provided.update(entry["provides"])
-
-    # 1. Upgrade every installed base package when the Bookworm index has a newer version.
+    cur_versions = {}
+    cur_provides = {}
     for pkg_name, trivy_pkg in sorted(base_pkgs.items()):
-        base_ver = _format_trivy_pkg_version(trivy_pkg)
+        base_ver = base_versions[pkg_name]
         candidate = index.get(pkg_name)
-        if candidate is not None and (not base_ver or compare_deb_versions(candidate["version"], base_ver) >= 0):
-            record_from_index(pkg_name)
+        if pkg_name in upgraded:
+            installed[pkg_name] = candidate["status"]
+            cur_versions[pkg_name] = candidate["version"]
+            cur_provides[pkg_name] = candidate["provides"]
+        elif (
+            candidate is not None
+            and base_ver
+            and compare_deb_versions(candidate["version"], base_ver) == 0
+        ):
+            installed[pkg_name] = candidate["status"]
+            cur_versions[pkg_name] = base_ver
+            cur_provides[pkg_name] = candidate["provides"]
         else:
             installed[pkg_name] = _format_trivy_pkg_stanza(trivy_pkg)
-            provided.add(pkg_name)
+            cur_versions[pkg_name] = base_ver or None
+            cur_provides[pkg_name] = (
+                candidate["provides_by_version"].get(base_ver, ()) if candidate else ()
+            )
 
     # 2. Install root_packages and their unsatisfied transitive Depends/Pre-Depends.
     queue = list(root_packages)
@@ -300,16 +467,38 @@ def _resolve_installed_set(index, base_pkgs, root_packages):
         if pkg_name in installed:
             continue
         if pkg_name not in index:
-            raise RuntimeError(f"required package {pkg_name!r} not found in Debian Bookworm indexes")
-        record_from_index(pkg_name)
-        for alts in index[pkg_name]["depends"]:
-            if any(alt in installed or alt in provided for alt in alts):
+            raise RuntimeError(
+                f"required package {pkg_name!r} not found in Debian Bookworm indexes"
+            )
+        entry = index[pkg_name]
+        installed[pkg_name] = entry["status"]
+        cur_versions[pkg_name] = entry["version"]
+        cur_provides[pkg_name] = entry["provides"]
+        for alts in entry["depends"]:
+            if any(_rel_satisfied_by_set(rel, cur_versions, cur_provides) for rel in alts):
                 continue
-            chosen = next((alt for alt in alts if alt in index), None)
-            if chosen is not None:
-                queue.append(chosen)
+            chosen = next(
+                (
+                    alt_name
+                    for alt_name, op, req_ver in alts
+                    if alt_name in index
+                    and alt_name not in installed
+                    and _version_satisfies(index[alt_name]["version"], op, req_ver)
+                ),
+                None,
+            )
+            if chosen is None:
+                raise RuntimeError(
+                    f"unable to resolve dependency {alts!r} for package {pkg_name!r}"
+                )
+            queue.append(chosen)
 
     return installed
+
+
+def refresh_cache(cache_dir, max_age_days=DEFAULT_MAX_AGE_DAYS):
+    """Refresh cached Debian Bookworm binary-amd64 Packages.xz indexes without writing an overlay."""
+    return len(load_debian_index(cache_dir, refresh=True, max_age_days=max_age_days))
 
 
 def build_overlay(
@@ -320,27 +509,13 @@ def build_overlay(
     base_report=None,
     added_packages=ADDED_ROOT_PACKAGES,
 ):
-    index = load_debian_index(cache_dir, refresh=refresh, max_age_days=max_age_days)
-
     if base_report is None:
-        candidate_report = os.path.join(os.path.dirname(overlay_dir), "trivy-image-debian_bookworm-slim.json")
-        if os.path.isfile(candidate_report):
-            base_report = candidate_report
-
-    debian_ver, base_pkgs = _load_base_report(base_report)
-    if base_pkgs:
-        selected = _resolve_installed_set(index, base_pkgs, added_packages)
-    else:
-        debian_ver = debian_ver or "12.15"
-        missing = sorted(pkg for pkg in STANDALONE_FALLBACK_PACKAGES if pkg not in index)
-        if missing:
-            raise RuntimeError(f"resolved only {sorted(STANDALONE_FALLBACK_PACKAGES - set(missing))} of {sorted(STANDALONE_FALLBACK_PACKAGES)}")
-        selected = {pkg: index[pkg]["status"] for pkg in sorted(STANDALONE_FALLBACK_PACKAGES)}
-        print(
-            "WARN: no Trivy base image report supplied; synthesized added packages only "
-            "(pass --base-report trivy-image-debian_bookworm-slim.json for full upgraded runtime rootfs)",
-            file=sys.stderr,
+        base_report = os.path.join(
+            os.path.dirname(overlay_dir), "trivy-image-debian_bookworm-slim.json"
         )
+    debian_ver, base_pkgs = _load_base_report(base_report)
+    index = load_debian_index(cache_dir, refresh=refresh, max_age_days=max_age_days)
+    selected = _resolve_installed_set(index, base_pkgs, added_packages)
 
     os.makedirs(os.path.join(overlay_dir, "etc"), exist_ok=True)
     os.makedirs(os.path.join(overlay_dir, "var", "lib", "dpkg"), exist_ok=True)
@@ -354,24 +529,51 @@ def build_overlay(
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Build Debian Bookworm runtime apt overlay for Trivy rootfs.")
-    parser.add_argument("overlay_dir")
-    parser.add_argument("cache_dir")
-    parser.add_argument("--refresh", action="store_true", help="Re-download Debian Bookworm Packages.xz indexes")
+    parser = argparse.ArgumentParser(
+        description="Build Debian Bookworm (linux/amd64) runtime apt overlay for Trivy rootfs."
+    )
+    parser.add_argument(
+        "paths",
+        nargs="+",
+        help="`<overlay_dir> <cache_dir>`, or `<cache_dir>` when --refresh-only is set",
+    )
+    parser.add_argument(
+        "--refresh",
+        action="store_true",
+        help="Re-download Debian Bookworm binary-amd64 Packages.xz indexes before building overlay",
+    )
+    parser.add_argument(
+        "--refresh-only",
+        action="store_true",
+        help="Only refresh the cached Debian Bookworm binary-amd64 Packages.xz indexes without writing an overlay",
+    )
     parser.add_argument("--max-age-days", type=float, default=DEFAULT_MAX_AGE_DAYS)
     parser.add_argument(
         "--base-report",
         default=None,
-        help="Path to Trivy JSON report for debian:bookworm-slim (--list-all-pkgs) to simulate apt-get upgrade",
+        help="Path to Trivy JSON report for linux/amd64 debian:bookworm-slim (--list-all-pkgs)",
     )
     args = parser.parse_args(argv)
-    build_overlay(
-        args.overlay_dir,
-        args.cache_dir,
-        refresh=args.refresh,
-        max_age_days=args.max_age_days,
-        base_report=args.base_report,
-    )
+    try:
+        if args.refresh_only:
+            if len(args.paths) != 1:
+                parser.error("--refresh-only takes exactly one positional argument: <cache_dir>")
+            if args.base_report is not None:
+                parser.error("--base-report cannot be combined with --refresh-only")
+            refresh_cache(args.paths[0], max_age_days=args.max_age_days)
+            return
+        if len(args.paths) != 2:
+            parser.error("expected <overlay_dir> <cache_dir> (or pass --refresh-only <cache_dir>)")
+        build_overlay(
+            args.paths[0],
+            args.paths[1],
+            refresh=args.refresh,
+            max_age_days=args.max_age_days,
+            base_report=args.base_report,
+        )
+    except (RuntimeError, OSError, json.JSONDecodeError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -30,7 +30,7 @@ Supporting bootstrap tool: `uv` `0.13.13` (creates isolated Python virtualenvs f
   - OWASP ZAP runs with `-silent` (disables `callhome` telemetry), `-dir "$TOOLS_DIR/zap-home"` (`0700` under `umask 077`), `telemetry.enabled=false`, all `start.*=false`, and a per-run random `0600` API key deleted on exit. Per-run ZAP session databases (`$TOOLS_DIR/zap-home/session`) and runtime config (`$TOOLS_DIR/zap-home/config.xml`) are deleted automatically after Area 5 finishes or on `SIGINT`/`SIGTERM`.
   - Area 6 compiles fuzz targets offline (`CARGO_NET_OFFLINE=true cargo +nightly --offline fuzz build`) from `$TOOLS_DIR/fuzz-cargo`.
 - **Why online `pnpm audit` is not run:** online `pnpm audit` transmits the repository dependency graph to the public npm registry. Web dependencies are audited offline via `osv-scanner --offline` (local npm OSV database), `trivy fs --scanners vuln --include-dev-deps --skip-db-update`, and offline inspection of `apps/web/pnpm-lock.yaml`.
-- **Docker-less Area 4 methodology:** hosts without a Docker daemon still audit container layers by scanning every digest-pinned image referenced in `Dockerfile`, `compose.yaml`, and `compose.https.yaml` via `trivy image --image-src remote`, then synthesizing the full post-`apt-get upgrade` + `ca-certificates` Debian Bookworm runtime rootfs (`scripts/security-scan/bookworm_overlay.py`) from the base image's package list and cached Debian `Packages.xz` indexes (populated during the pre-release refresh) for `trivy rootfs`, and pairing those results with Area 1's application lockfile scans (`Cargo.lock` and `apps/web/pnpm-lock.yaml`). `trivy-image-debian_bookworm-slim.json` reflects the un-upgraded base image only; `trivy-bookworm-runtime-rootfs.json` reflects the upgraded runtime OS package set matching the built container image. Runtime filesystem permissions produced only during `docker build` are verified statically from `Dockerfile` rather than from a locally built image tarball.
+- **Docker-less Area 4 methodology:** hosts without a Docker daemon still audit container layers by scanning every digest-pinned image referenced in `Dockerfile`, `compose.yaml`, and `compose.https.yaml` via `trivy image --image-src remote` (passing `--platform linux/amd64` for `debian:bookworm-slim` so the remote base image matches the `binary-amd64` Debian package indexes), then synthesizing the full post-`apt-get upgrade` + `ca-certificates` Debian Bookworm (`linux/amd64`) runtime rootfs (`scripts/security-scan/bookworm_overlay.py`) from the base image's package list and cached Debian `binary-amd64` `Packages.xz` indexes (populated during the pre-release refresh) for `trivy rootfs`, and pairing those results with Area 1's application lockfile scans (`Cargo.lock` and `apps/web/pnpm-lock.yaml`). `trivy-image-debian_bookworm-slim.json` reflects the un-upgraded `linux/amd64` base image only; `trivy-bookworm-runtime-rootfs.json` reflects the upgraded `linux/amd64` runtime OS package set matching the built container image (and is omitted with a warning if the base image report or Debian indexes are unavailable). Runtime filesystem permissions produced only during `docker build` are verified statically from `Dockerfile` rather than from a locally built image tarball.
 - **Filesystem isolation:** `XDG_*`, `CARGO_HOME`, `TRIVY_CACHE_DIR`, `OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY`, `SEMGREP_SETTINGS_FILE`, `UV_CACHE_DIR`, `COREPACK_HOME`, `-Djava.util.prefs.userRoot`, and Area 6's `fuzz-rustup`/`fuzz-cargo` all point inside `$TOOLS_DIR`. Large temporary build directories (`target-clippy.*`, `fuzz-work.*`) are removed automatically on exit, `SIGINT`, or `SIGTERM`.
 
 ## User-Level Tools Directory Layout
@@ -301,12 +301,8 @@ else
   git clone --depth 1 https://github.com/semgrep/semgrep-rules.git "$TOOLS_DIR/rules/semgrep-rules"
 fi
 
-# 6. Refresh Debian Bookworm runtime package indexes (for Area 4 upgraded runtime rootfs synthesis)
-(
-  tmp_overlay="$(mktemp -d)"
-  trap 'rm -rf "$tmp_overlay"' EXIT
-  python3 scripts/security-scan/bookworm_overlay.py "$tmp_overlay" "$TOOLS_DIR/cache/debian-bookworm" --refresh
-)
+# 6. Refresh Debian Bookworm binary-amd64 runtime package indexes (for Area 4 upgraded runtime rootfs synthesis)
+python3 scripts/security-scan/bookworm_overlay.py --refresh-only "$TOOLS_DIR/cache/debian-bookworm"
 
 # 7. Refresh bare git mirror of all branches (for Area 3 full-history secrets scan)
 REPO_URL="$(git remote get-url origin)"
@@ -462,7 +458,7 @@ Each run writes structured output under `<out-dir>/area<1..6>/`:
   - `gitleaks-tree.json` & `gitleaks-history.json`: Redacted matches against `.gitleaks.toml`. Any non-empty result requires immediate local inspection (`git show <sha>:<path>`) and credential rotation if live.
   - `trufflehog-tree.jsonl` & `trufflehog-history.jsonl`: Unverified candidate detectors across working tree and bare history; inspect every new hit locally without external verification.
 - **`area4/`**
-  - `trivy-image-*.json` & `trivy-bookworm-runtime-rootfs.json`: Per-image OS and library CVEs; `trivy-image-debian_bookworm-slim.json` scans the un-upgraded base image only, while `trivy-bookworm-runtime-rootfs.json` scans the full post-`apt-get upgrade` + `ca-certificates` runtime OS package set matching the built image. Separate `FixedVersion`-present (actionable) from `will_not_fix`/unfixed entries.
+  - `trivy-image-*.json` & `trivy-bookworm-runtime-rootfs.json`: Per-image OS and library CVEs; `trivy-image-debian_bookworm-slim.json` scans the un-upgraded `linux/amd64` base image only, while `trivy-bookworm-runtime-rootfs.json` scans the full post-`apt-get upgrade` + `ca-certificates` `linux/amd64` runtime OS package set matching the built image (and is omitted with a warning if the base report or Debian indexes are unavailable). Separate `FixedVersion`-present (actionable) from `will_not_fix`/unfixed entries.
   - `trivy-config.json`, `hadolint.json`, `checkov/results_json.json`, `shellcheck-deploy.json`: Dockerfile, CloudFormation, Compose secret/config, and deployment shell script checks.
 - **`area5/`**
   - `dynamic-check.json`: Deterministic pass/fail results for unauthenticated probes, duplicate cookies, token-route rejection, role-switch session revocation (`role_switch_revokes_old_token`), role RBAC matrix, optional cross-workspace `404` parity, upload/download header hardening, security headers, CSRF, and CORS.

@@ -831,18 +831,21 @@ for img in seen:
 PY
   )
 
-  local img safe_name
+  local img safe_name platform_args
   for img in "${images[@]}"; do
     safe_name="${img%%@*}"
     safe_name="${safe_name//\//_}"
     safe_name="${safe_name//:/_}"
+    platform_args=()
     if [[ "$img" == debian:bookworm-slim@* ]]; then
-      log "Area 4: trivy image --image-src remote $img (un-upgraded base image only; upgraded runtime OS packages are scanned in trivy-bookworm-runtime-rootfs.json)"
+      platform_args=(--platform linux/amd64)
+      log "Area 4: trivy image --image-src remote --platform linux/amd64 $img (un-upgraded linux/amd64 base image only; upgraded runtime OS packages are scanned in trivy-bookworm-runtime-rootfs.json)"
     else
       log "Area 4: trivy image --image-src remote $img"
     fi
     "$TOOLS_DIR/bin/trivy" image \
       --image-src remote \
+      "${platform_args[@]}" \
       --scanners vuln \
       --list-all-pkgs \
       --skip-db-update \
@@ -853,26 +856,27 @@ PY
       "$img" || true
   done
 
-  log "Area 4: Debian Bookworm upgraded runtime rootfs check (base + apt-get upgrade + ca-certificates)"
+  log "Area 4: Debian Bookworm (linux/amd64) upgraded runtime rootfs check (base + apt-get upgrade + ca-certificates)"
   local overlay_dir="$dir/bookworm-overlay"
-  mkdir -p "$overlay_dir/etc" "$overlay_dir/var/lib/dpkg"
+  rm -rf "$overlay_dir" "$dir/trivy-bookworm-runtime-rootfs.json"
   local bookworm_args=("$overlay_dir" "$TOOLS_DIR/cache/debian-bookworm" "--base-report" "$dir/trivy-image-debian_bookworm-slim.json")
   if [[ "$REFRESH_DEBIAN_CACHE" -eq 1 ]]; then
     bookworm_args+=(--refresh)
   fi
-  python3 "$HELPER_DIR/bookworm_overlay.py" "${bookworm_args[@]}" \
-    || warn "Bookworm package index overlay skipped (network/cache unavailable)"
-
-  if [[ -f "$overlay_dir/var/lib/dpkg/status" ]]; then
-    "$TOOLS_DIR/bin/trivy" rootfs \
-      --scanners vuln \
-      --list-all-pkgs \
-      --skip-db-update \
-      --skip-version-check \
-      "${trivy_ignore_args[@]}" \
-      --format json \
-      --output "$dir/trivy-bookworm-runtime-rootfs.json" \
-      "$overlay_dir" || true
+  if python3 "$HELPER_DIR/bookworm_overlay.py" "${bookworm_args[@]}"; then
+    if [[ -f "$overlay_dir/var/lib/dpkg/status" ]]; then
+      "$TOOLS_DIR/bin/trivy" rootfs \
+        --scanners vuln \
+        --list-all-pkgs \
+        --skip-db-update \
+        --skip-version-check \
+        "${trivy_ignore_args[@]}" \
+        --format json \
+        --output "$dir/trivy-bookworm-runtime-rootfs.json" \
+        "$overlay_dir" || true
+    fi
+  else
+    warn "Bookworm upgraded runtime rootfs check skipped (base image report or Debian package index unavailable)"
   fi
 
   log "Area 4: trivy config (--skip-check-update --skip-version-check)"
