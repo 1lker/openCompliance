@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import type { WorkspaceAccess } from "../src/api";
@@ -252,19 +252,36 @@ function createVirtualProgram(files: Record<string, string>): { program: ts.Prog
     types: [],
   };
   const virtualRoot = join(webRoot, "__virtual__");
-  const pathFor = (rel: string) => join(virtualRoot, rel);
+  const norm = (filePath: string) => filePath.replace(/[\\/]+$/, "");
+  const pathFor = (rel: string) => norm(join(virtualRoot, rel));
   const byPath = new Map<string, string>();
+  const virtualDirs = new Set<string>([norm(virtualRoot)]);
   for (const [rel, text] of Object.entries(files)) {
-    byPath.set(pathFor(rel), text);
+    const full = pathFor(rel);
+    byPath.set(full, text);
+    let dir = norm(dirname(full));
+    while (dir.length >= norm(virtualRoot).length && !virtualDirs.has(dir)) {
+      virtualDirs.add(dir);
+      const parent = norm(dirname(dir));
+      if (parent === dir) break;
+      dir = parent;
+    }
   }
   const baseHost = ts.createCompilerHost(options);
   const host: ts.CompilerHost = {
     ...baseHost,
     getCurrentDirectory: () => virtualRoot,
-    fileExists: (fileName) => byPath.has(fileName) || baseHost.fileExists(fileName),
-    readFile: (fileName) => byPath.get(fileName) ?? baseHost.readFile(fileName),
+    fileExists: (fileName) => byPath.has(norm(fileName)) || baseHost.fileExists(fileName),
+    readFile: (fileName) => byPath.get(norm(fileName)) ?? baseHost.readFile(fileName),
+    directoryExists: (dirName) => virtualDirs.has(norm(dirName)) || (baseHost.directoryExists?.(dirName) ?? false),
+    realpath: (filePath) => (byPath.has(norm(filePath)) || virtualDirs.has(norm(filePath))
+      ? filePath
+      : (baseHost.realpath?.(filePath) ?? filePath)),
+    getDirectories: (dirName) => (virtualDirs.has(norm(dirName))
+      ? []
+      : (baseHost.getDirectories?.(dirName) ?? [])),
     getSourceFile: (fileName, languageVersion, onError, shouldCreateNewSourceFile) => {
-      const content = byPath.get(fileName);
+      const content = byPath.get(norm(fileName));
       if (content !== undefined) {
         return ts.createSourceFile(
           fileName,
