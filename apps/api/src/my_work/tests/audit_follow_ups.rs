@@ -321,12 +321,14 @@ async fn a_follow_up_leaves_once_the_check_or_report_it_asks_about_is_withdrawn(
         .as_str()
         .unwrap()
         .to_owned();
+    // The receipt an engagement pins: the evidence revision the operator reviewed.
     sqlx::query(
         "INSERT INTO review_evidence_receipts (workspace_id,check_id,evidence_revision_digest,evidence)
-         VALUES ($1,'change-approval',$2,jsonb_build_object('title','Change approval'))",
+         VALUES ($1,'change-approval',$2,$3)",
     )
     .bind(&workspace)
     .bind(&digest)
+    .bind(sqlx::types::Json(&review["evidence"]))
     .execute(&pool)
     .await
     .unwrap();
