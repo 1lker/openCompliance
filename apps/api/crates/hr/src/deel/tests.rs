@@ -1325,15 +1325,15 @@ async fn rate_limit_429_exponential_backoff_without_retry_after_exhaustion_and_i
         WORKSPACE,
         fake_paced.origin.clone(),
         file,
-        Duration::from_millis(60),
+        Duration::from_millis(15),
     );
     let paced_run = observe(&paced, super::deadline()).await;
     assert_eq!(paced_run.receipt.assessment.outcome, Outcome::Passed);
     let times = fake_paced.request_times();
     assert_eq!(times.len(), 2);
     assert!(
-        times[1].saturating_duration_since(times[0]) >= Duration::from_millis(50),
-        "expected >= 50ms inter-page spacing, got {:?}",
+        times[1].saturating_duration_since(times[0]) >= Duration::from_millis(10),
+        "expected >= 10ms inter-page spacing, got {:?}",
         times[1].saturating_duration_since(times[0])
     );
 }

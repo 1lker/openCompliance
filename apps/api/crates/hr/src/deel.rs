@@ -132,7 +132,7 @@ impl Config {
             deel: Deel::new(origin)
                 .unwrap()
                 .with_request_spacing(Duration::ZERO)
-                .with_backoff_unit(Duration::from_millis(5)),
+                .with_backoff_unit(Duration::from_millis(1)),
         })
     }
 
@@ -150,7 +150,7 @@ impl Config {
             deel: Deel::new(origin)
                 .unwrap()
                 .with_request_spacing(Duration::ZERO)
-                .with_backoff_unit(Duration::from_millis(5))
+                .with_backoff_unit(Duration::from_millis(1))
                 .with_max_pages(max_pages),
         })
     }
@@ -169,7 +169,7 @@ impl Config {
             deel: Deel::new(origin)
                 .unwrap()
                 .with_request_spacing(spacing)
-                .with_backoff_unit(Duration::from_millis(5)),
+                .with_backoff_unit(Duration::from_millis(1)),
         })
     }
 }

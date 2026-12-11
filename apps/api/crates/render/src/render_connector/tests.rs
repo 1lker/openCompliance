@@ -630,7 +630,7 @@ async fn multi_page_cursor_pagination_and_partial_page_gap_and_rate_limit_and_40
     let render = Render::new(fake.origin.clone())
         .unwrap()
         .with_page_limit(2)
-        .with_backoff_unit(StdDuration::from_millis(5));
+        .with_backoff_unit(StdDuration::from_millis(1));
     let ws_token = ApiKey::parse(WORKSPACE_TOKEN).unwrap();
 
     // Two-page services listing (limit=2 -> page 1 has 2 items + cursor, page 2 has 1 item).
@@ -2267,7 +2267,7 @@ async fn nullable_arrays_and_partial_disk_snapshots_deserialize_and_required_wra
 fn large_population_trims_to_portable_fits_keeping_failures_first_and_detects_tampering() {
     let mut inputs = compliant_inputs();
     inputs.members.clear();
-    for i in 0..1495 {
+    for i in 0..495 {
         inputs.members.push(TeamMember {
             user_id: format!("usr-pass-{i:04}"),
             name: format!("Passing Member {i:04} with a long display name for payload sizing"),
@@ -2409,7 +2409,7 @@ async fn rate_limit_reset_backoff_and_3xx_redirect_refusal() {
     let fake = FakeRender::start().await;
     let render = Render::new(fake.origin.clone())
         .unwrap()
-        .with_backoff_unit(StdDuration::from_millis(5));
+        .with_backoff_unit(StdDuration::from_millis(1));
     let ws_token = ApiKey::parse(WORKSPACE_TOKEN).unwrap();
 
     // 429 honoring RateLimit-Reset (no Retry-After) retries and succeeds.

@@ -910,13 +910,15 @@ async fn offline_replay_and_64kib_portable_trimming_and_no_secret_or_pii_leakage
         job_title: Some("Engineer".to_owned()),
         manager_id: None,
     });
-    for i in 1..=600 {
+    for i in 1..=350 {
         employees.push(Employee {
-            id: format!("emp-{i:04}"),
+            id: format!("emp-roster-trim-padding-{i:04}"),
             status: Some("Active".to_owned()),
             hire_date: Some(NaiveDate::from_ymd_opt(2024, 1, 15).unwrap()),
             termination_date: None,
-            work_email: Some(format!("person-{i:04}@northwind.example")),
+            work_email: Some(format!(
+                "roster-export-padding-person-{i:04}@northwind.example"
+            )),
             department: Some("Engineering".to_owned()),
             job_title: Some("Senior Software Engineer".to_owned()),
             manager_id: Some("emp-0000".to_owned()),
