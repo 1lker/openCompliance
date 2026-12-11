@@ -38,8 +38,9 @@ pub(crate) const VSSPS_HOST: &str = "https://vssps.dev.azure.com";
 /// https://learn.microsoft.com/en-us/rest/api/azure/devops/memberentitlementmanagement/user-entitlements/search-user-entitlements?view=azure-devops-rest-7.1
 pub(crate) const VSAEX_HOST: &str = "https://vsaex.dev.azure.com";
 
-/// Azure DevOps Audit Service host (audit log query).
+/// Azure DevOps Audit Service host (audit log query and audit streams).
 /// https://learn.microsoft.com/en-us/rest/api/azure/devops/audit/audit-log/query?view=azure-devops-rest-7.1
+/// https://learn.microsoft.com/en-us/rest/api/azure/devops/audit/streams/query-all-streams?view=azure-devops-rest-7.1
 pub(crate) const AUDIT_HOST: &str = "https://auditservice.dev.azure.com";
 
 /// GitHub Advanced Security for Azure DevOps host (enablement and alerts).
@@ -50,9 +51,11 @@ pub(crate) const ADVSEC_HOST: &str = "https://advsec.dev.azure.com";
 /// https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-requests/get-pull-requests?view=azure-devops-rest-7.1
 pub(crate) const API_VERSION_7_1: &str = "7.1";
 
-/// Preview Azure DevOps Services REST API version 7.1-preview.1 (Graph, Audit Log).
+/// Preview Azure DevOps Services REST API version 7.1-preview.1 (Graph, Audit Log, Audit Streams).
 /// https://learn.microsoft.com/en-us/rest/api/azure/devops/graph/groups/list?view=azure-devops-rest-7.1
 /// https://learn.microsoft.com/en-us/rest/api/azure/devops/graph/service-principals/get?view=azure-devops-rest-7.1
+/// https://learn.microsoft.com/en-us/rest/api/azure/devops/audit/audit-log/query?view=azure-devops-rest-7.1
+/// https://learn.microsoft.com/en-us/rest/api/azure/devops/audit/streams/query-all-streams?view=azure-devops-rest-7.1
 pub(crate) const API_VERSION_7_1_PREVIEW_1: &str = "7.1-preview.1";
 
 /// Preview Azure DevOps Advanced Security Alerts REST API version 7.2-preview.1.
@@ -101,6 +104,26 @@ pub(crate) const MAX_RATE_LIMIT_RETRIES: u8 = 3;
 /// Documented Azure DevOps audit log retention period (90 days).
 /// https://learn.microsoft.com/en-us/azure/devops/organizations/audit/azure-devops-auditing?view=azure-devops
 pub(crate) const AUDIT_RETENTION_DAYS: u16 = 90;
+
+/// Minimal `batchSize` used when probing `GET /_apis/audit/auditlog` solely to check whether
+/// organisation auditing is enabled (never reading full audit log event payloads).
+/// https://learn.microsoft.com/en-us/rest/api/azure/devops/audit/audit-log/query?view=azure-devops-rest-7.1
+pub(crate) const AUDIT_LOG_PROBE_BATCH_SIZE: &str = "1";
+
+/// Documented Azure DevOps Audit Stream target consumer types.
+/// https://learn.microsoft.com/en-us/azure/devops/organizations/audit/auditing-streaming?view=azure-devops
+/// https://learn.microsoft.com/en-us/rest/api/azure/devops/audit/streams/query-all-streams?view=azure-devops-rest-7.1
+pub(crate) const AUDIT_STREAM_CONSUMER_TYPES: [&str; 3] =
+    ["AzureMonitorLogs", "Splunk", "EventGrid"];
+
+/// Documented Azure DevOps `AuditStreamStatus` enumeration values.
+/// https://learn.microsoft.com/en-us/rest/api/azure/devops/audit/streams/query-all-streams?view=azure-devops-rest-7.1
+pub(crate) const AUDIT_STREAM_STATUS_UNKNOWN: &str = "unknown";
+pub(crate) const AUDIT_STREAM_STATUS_ENABLED: &str = "enabled";
+pub(crate) const AUDIT_STREAM_STATUS_DISABLED_BY_USER: &str = "disabledByUser";
+pub(crate) const AUDIT_STREAM_STATUS_DISABLED_BY_SYSTEM: &str = "disabledBySystem";
+pub(crate) const AUDIT_STREAM_STATUS_DELETED: &str = "deleted";
+pub(crate) const AUDIT_STREAM_STATUS_BACKFILLING: &str = "backfilling";
 
 /// Policy type GUID for "Minimum approval count" branch policy.
 /// https://learn.microsoft.com/en-us/rest/api/azure/devops/policy/configurations/create?view=azure-devops-rest-7.1
@@ -203,11 +226,11 @@ pub(crate) const SCOPE_PURPOSES: [(&str, &str); 8] = [
     ),
     (
         SCOPE_AUDIT_LOG,
-        "Query the organisation audit log to check whether auditing records events.",
+        "Query the organisation audit log and list configured audit streams to verify auditing enablement and external log export.",
     ),
     (
         PERM_VIEW_AUDIT_LOG,
-        "Azure DevOps permission paired with vso.auditlog to read audit log entries (PCA and Manage audit streams are not requested).",
+        "Azure DevOps permission paired with vso.auditlog to read audit log entries and configured audit streams (PCA, Manage audit streams, and Delete audit streams are not requested).",
     ),
     (
         SCOPE_ADVSEC,

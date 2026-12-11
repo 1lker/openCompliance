@@ -1,5 +1,5 @@
 //! Comprehensive unit, fixture, mock-HTTP, offline-replay, 64 KiB portable-export, and
-//! secret-redaction tests for all 11 critical Azure DevOps Services rules (IAN-216).
+//! secret-redaction tests for all 12 Azure DevOps Services rules (IAN-216, IAN-503).
 
 use std::{
     collections::HashMap,
@@ -29,29 +29,35 @@ use super::{
         valid_tenant_id, validate_certificate_pem,
     },
     client::{
-        AdoClient, AdvSecAlert, AdvSecAlertType, CompletionOptions, IdentityRef,
+        AdoClient, AdvSecAlert, AdvSecAlertType, AuditStream, CompletionOptions, IdentityRef,
         PolicyConfiguration, PullRequest, RetryBudget, ReviewerVote, SourceError, UnexpandedGroup,
         UserEntitlement, effective_retry_delay, parse_base_url, parse_retry_after,
         valid_organization,
     },
     constants::{
-        ALL_READ_ONLY_SCOPES, MIN_APPROVAL_COUNT_POLICY_TYPE_ID, SCOPE_ADVSEC, SCOPE_AUDIT_LOG,
-        SCOPE_CODE, SCOPE_GRAPH, SCOPE_MEMBER_ENTITLEMENT, SCOPE_PROJECT, SCOPE_PROJECTS_READ,
-        SCOPE_PURPOSES, VOTE_APPROVED, VOTE_APPROVED_WITH_SUGGESTIONS, VOTE_NO_VOTE, VOTE_REJECTED,
+        ALL_READ_ONLY_SCOPES, AUDIT_STREAM_CONSUMER_TYPES, MIN_APPROVAL_COUNT_POLICY_TYPE_ID,
+        PERM_VIEW_AUDIT_LOG, SCOPE_ADVSEC, SCOPE_AUDIT_LOG, SCOPE_CODE, SCOPE_GRAPH,
+        SCOPE_MEMBER_ENTITLEMENT, SCOPE_PROJECT, SCOPE_PROJECTS_READ, SCOPE_PURPOSES,
+        VOTE_APPROVED, VOTE_APPROVED_WITH_SUGGESTIONS, VOTE_NO_VOTE, VOTE_REJECTED,
         VOTE_WAITING_FOR_AUTHOR,
     },
     pr_needs_labels,
     routes::{ConnectRequest, RetrospectiveApprovalRequest, ScheduleRequest},
     rules::{
         self, ADVSEC_CRITICAL_HIGH_WITHIN_SLA, ADVSEC_SCANNING_ENABLED,
-        ADVSEC_SECRET_ALERTS_RESOLVED, AUDITING_ON, AdvSecReadStatus, AlertGroupSummary, CATALOG,
-        COLLECTION_ADMINS_APPROVED, CREATOR_VOTE_NOT_COUNTED, IN_SCOPE_REPOSITORIES_COVERED,
-        JUDGES, JudgedAdminMember, JudgedAdvSecEnablement, JudgedAdvSecSecrets, JudgedAdvSecVulns,
-        JudgedAuditing, JudgedCollectionAdmins, JudgedCreatorVote, JudgedMinReviewers,
-        JudgedProjectVisibility, JudgedRepoCoverage, LEGACY_PERMISSION_RULES, MERGED_PR_APPROVED,
-        MIN_REVIEWERS_POLICY, PARAM_APPROVED_SERVICE_IDENTITIES, PARAMETERS,
-        PUBLIC_PROJECTS_APPROVED, RULES, Receipt, ReceiptCheckEntry, ReplayError,
-        RepoCoverageDetails, USERS_LINKED_TO_CURRENT_PEOPLE, normalize_ref_name,
+        ADVSEC_SECRET_ALERTS_RESOLVED, AUDITING_AND_STREAM_PROTECTION, AUDITING_ON,
+        AdvSecReadStatus, AlertGroupSummary, CATALOG, COLLECTION_ADMINS_APPROVED,
+        CREATOR_VOTE_NOT_COUNTED, IN_SCOPE_REPOSITORIES_COVERED, JUDGES, JudgedAdminMember,
+        JudgedAdvSecEnablement, JudgedAdvSecSecrets, JudgedAdvSecVulns, JudgedAuditing,
+        JudgedCollectionAdmins, JudgedCreatorVote, JudgedMinReviewers, JudgedProjectVisibility,
+        JudgedRepoCoverage, LEGACY_PERMISSION_RULES, MERGED_PR_APPROVED, MIN_REVIEWERS_POLICY,
+        PARAM_APPROVED_SERVICE_IDENTITIES, PARAMETER_INPUTS, PARAMETERS, PUBLIC_PROJECTS_APPROVED,
+        RULES, Receipt, ReceiptCheckEntry, ReplayError, RepoCoverageDetails,
+        USERS_LINKED_TO_CURRENT_PEOPLE,
+        auditing_streams::{
+            self, AuditStreamsReadStatus, AuditingProbeStatus, JudgedAuditingStreams,
+        },
+        normalize_ref_name,
         pr_approval::{self, ObservedPullRequest, PrVerdict, RetrospectiveApproval},
         user_is_active,
     },
@@ -236,11 +242,28 @@ fn generate_test_rsa_cert_and_pubkey() -> (String, String) {
 // =============================================================================
 
 #[test]
-fn catalog_rules_and_judges_cover_all_11_critical_tests_with_no_write_or_token_admin_scopes() {
-    assert_eq!(RULES.len(), 11);
-    assert_eq!(CATALOG.len(), 11);
-    assert_eq!(JUDGES.len(), 11);
-    assert_eq!(PARAMETERS.len(), 8);
+fn catalog_rules_and_judges_cover_all_12_rules_with_no_write_or_token_admin_scopes() {
+    assert_eq!(RULES.len(), 12);
+    assert_eq!(CATALOG.len(), 12);
+    assert_eq!(JUDGES.len(), 12);
+    assert_eq!(PARAMETERS.len(), 9);
+    assert_eq!(PARAMETER_INPUTS.len(), 1);
+    assert_eq!(
+        PARAMETER_INPUTS[0].rule_id,
+        AUDITING_AND_STREAM_PROTECTION.id
+    );
+    assert_eq!(
+        PARAMETER_INPUTS[0].key,
+        auditing_streams::PARAM_REQUIRED_CONSUMER_TYPES.key
+    );
+    assert_eq!(
+        PARAMETER_INPUTS[0].input.options,
+        &AUDIT_STREAM_CONSUMER_TYPES
+    );
+    assert_eq!(
+        AUDITING_AND_STREAM_PROTECTION.permissions,
+        &[SCOPE_AUDIT_LOG, PERM_VIEW_AUDIT_LOG]
+    );
 
     let expected_ids = [
         "ado-merged-pr-approved",
@@ -254,6 +277,7 @@ fn catalog_rules_and_judges_cover_all_11_critical_tests_with_no_write_or_token_a
         "ado-advsec-scanning-enabled",
         "ado-advsec-critical-high-within-sla",
         "ado-advsec-secret-alerts-resolved",
+        "azure-devops-auditing-and-stream-protection",
     ];
     for (idx, expected) in expected_ids.iter().enumerate() {
         assert_eq!(RULES[idx].id, *expected);
@@ -1305,6 +1329,7 @@ fn ado_auditing_on_never_fails_on_empty_log_and_replays_offline() {
             read_permission: Some(true),
             auditing_policy_confirmed: None,
             api_note: None,
+            api_auditing_disabled: false,
         },
         Coverage::complete(),
         now,
@@ -1321,6 +1346,7 @@ fn ado_auditing_on_never_fails_on_empty_log_and_replays_offline() {
             read_permission: Some(true),
             auditing_policy_confirmed: None,
             api_note: None,
+            api_auditing_disabled: false,
         },
         Coverage::complete(),
         now,
@@ -1329,7 +1355,7 @@ fn ado_auditing_on_never_fails_on_empty_log_and_replays_offline() {
     assert_portable_replay(&empty, Outcome::InsufficientEvidence);
 
     let confirmed_off = rules::auditing_check(
-        target,
+        target.clone(),
         &JudgedAuditing {
             audit_log_read: true,
             entry_count: 0,
@@ -1337,12 +1363,43 @@ fn ado_auditing_on_never_fails_on_empty_log_and_replays_offline() {
             read_permission: Some(true),
             auditing_policy_confirmed: Some("off".to_owned()),
             api_note: None,
+            api_auditing_disabled: false,
         },
         Coverage::complete(),
         now,
         now,
     );
     assert_portable_replay(&confirmed_off, Outcome::Failed);
+
+    let api_disabled = rules::auditing_check(
+        target,
+        &JudgedAuditing {
+            audit_log_read: false,
+            entry_count: 0,
+            has_more: false,
+            read_permission: None,
+            auditing_policy_confirmed: None,
+            api_note: Some("Azure DevOps reported auditing is disabled".to_owned()),
+            api_auditing_disabled: true,
+        },
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&api_disabled, Outcome::Failed);
+
+    // Pre-IAN-503 JSON without `apiAuditingDisabled` must still deserialize cleanly.
+    let legacy_json = json!({
+        "auditLogRead": true,
+        "entryCount": 1,
+        "hasMore": false,
+        "readPermission": true,
+        "auditingPolicyConfirmed": null,
+        "apiNote": null
+    });
+    let legacy: JudgedAuditing = serde_json::from_value(legacy_json).unwrap();
+    assert!(!legacy.api_auditing_disabled);
+    assert_eq!(rules::evaluate_auditing(&legacy).0, Outcome::Passed);
 }
 
 #[test]
@@ -4320,4 +4377,771 @@ fn users_linked_parameter_and_catalog_scope_to_user_entitlements_only() {
             .contains("/_apis/serviceprincipalentitlements")
     );
     assert!(current.checks.contains("ado-collection-admins-approved"));
+}
+
+// =============================================================================
+// Rule 12 (IAN-503): azure-devops-auditing-and-stream-protection
+// =============================================================================
+
+fn stream_fixture(
+    id: i64,
+    display_name: Option<&str>,
+    consumer_type: &str,
+    status: &str,
+    status_reason: Option<&str>,
+) -> AuditStream {
+    AuditStream {
+        id,
+        display_name: display_name.map(str::to_owned),
+        consumer_type: consumer_type.to_owned(),
+        status: status.to_owned(),
+        status_reason: status_reason.map(str::to_owned),
+        updated_time: Some(fixed_time()),
+    }
+}
+
+#[test]
+fn auditing_and_streams_rule_evaluates_all_scenarios_and_replays_offline() {
+    let now = fixed_time();
+    let target = Target {
+        id: ORG.to_owned(),
+        name: ORG.to_owned(),
+    };
+    let default_settings = Settings::defaults(auditing_streams::PARAMETERS.parameters);
+
+    // 1. Auditing on + active enabled stream -> Passed (mentions 90-day expiry and downstream immutability).
+    let enabled_splunk = stream_fixture(10, Some("Corp SIEM"), "Splunk", "enabled", None);
+    let disabled_by_system = stream_fixture(
+        11,
+        Some("Old Monitor"),
+        "AzureMonitorLogs",
+        "disabledBySystem",
+        Some("Repeated delivery timeouts"),
+    );
+    let pass_judged = JudgedAuditingStreams::from_observed(
+        ORG.to_owned(),
+        AuditingProbeStatus::Enabled,
+        1,
+        true,
+        None,
+        None,
+        AuditStreamsReadStatus::Read,
+        None,
+        &[enabled_splunk.clone(), disabled_by_system.clone()],
+    );
+    let (pass_check, _) = auditing_streams::auditing_and_streams_check(
+        WORKSPACE,
+        target.clone(),
+        &pass_judged,
+        &default_settings,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&pass_check, Outcome::Passed);
+    let pass_summary = &pass_check.observations()[0].detail;
+    assert!(pass_summary.contains("90-day"), "{pass_summary}");
+    assert!(
+        pass_summary.contains("verified at the destination"),
+        "{pass_summary}"
+    );
+    assert!(
+        pass_summary.contains("automatically disabled"),
+        "{pass_summary}"
+    );
+
+    // 2. Auditing disabled (API reported) -> Failed with plain reason.
+    let disabled_api_judged = JudgedAuditingStreams::from_observed(
+        ORG.to_owned(),
+        AuditingProbeStatus::Disabled,
+        0,
+        false,
+        None,
+        Some("Azure DevOps reported auditing disabled".to_owned()),
+        AuditStreamsReadStatus::NotQueried,
+        None,
+        &[],
+    );
+    let (disabled_api_check, _) = auditing_streams::auditing_and_streams_check(
+        WORKSPACE,
+        target.clone(),
+        &disabled_api_judged,
+        &default_settings,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&disabled_api_check, Outcome::Failed);
+    assert!(
+        disabled_api_check.observations()[0]
+            .detail
+            .contains("turned off")
+    );
+
+    // 3. Auditing confirmed off by operator -> Failed with plain reason.
+    let confirmed_off_judged = JudgedAuditingStreams::from_observed(
+        ORG.to_owned(),
+        AuditingProbeStatus::Disabled,
+        0,
+        false,
+        Some("off".to_owned()),
+        Some("operator confirmed off".to_owned()),
+        AuditStreamsReadStatus::NotQueried,
+        None,
+        &[],
+    );
+    let (confirmed_off_check, _) = auditing_streams::auditing_and_streams_check(
+        WORKSPACE,
+        target.clone(),
+        &confirmed_off_judged,
+        &default_settings,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&confirmed_off_check, Outcome::Failed);
+
+    // 4. Auditing on + zero configured streams -> Failed with plain reason.
+    let zero_streams_judged = JudgedAuditingStreams::from_observed(
+        ORG.to_owned(),
+        AuditingProbeStatus::Enabled,
+        1,
+        false,
+        None,
+        None,
+        AuditStreamsReadStatus::Read,
+        None,
+        &[],
+    );
+    let (zero_streams_check, _) = auditing_streams::auditing_and_streams_check(
+        WORKSPACE,
+        target.clone(),
+        &zero_streams_judged,
+        &default_settings,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&zero_streams_check, Outcome::Failed);
+    assert!(
+        zero_streams_check.observations()[0]
+            .detail
+            .contains("no Audit Stream is configured")
+    );
+
+    // 5. Auditing on + only disabledBySystem / disabledByUser / deleted streams -> Failed.
+    let only_system_disabled = JudgedAuditingStreams::from_observed(
+        ORG.to_owned(),
+        AuditingProbeStatus::Enabled,
+        1,
+        false,
+        None,
+        None,
+        AuditStreamsReadStatus::Read,
+        None,
+        &[
+            disabled_by_system.clone(),
+            stream_fixture(12, Some("Paused"), "Splunk", "disabledByUser", None),
+            stream_fixture(13, Some("Removed"), "EventGrid", "deleted", None),
+        ],
+    );
+    let (sys_disabled_check, _) = auditing_streams::auditing_and_streams_check(
+        WORKSPACE,
+        target.clone(),
+        &only_system_disabled,
+        &default_settings,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&sys_disabled_check, Outcome::Failed);
+    assert!(
+        sys_disabled_check.observations()[0]
+            .detail
+            .contains("automatically disabled by Azure DevOps"),
+        "{}",
+        sys_disabled_check.observations()[0].detail
+    );
+
+    // 6. Auditing on + only backfilling / unknown stream -> InsufficientEvidence.
+    let backfilling_judged = JudgedAuditingStreams::from_observed(
+        ORG.to_owned(),
+        AuditingProbeStatus::Enabled,
+        1,
+        false,
+        None,
+        None,
+        AuditStreamsReadStatus::Read,
+        None,
+        &[stream_fixture(
+            14,
+            Some("New SIEM"),
+            "EventGrid",
+            "backfilling",
+            None,
+        )],
+    );
+    let (backfilling_check, _) = auditing_streams::auditing_and_streams_check(
+        WORKSPACE,
+        target.clone(),
+        &backfilling_judged,
+        &default_settings,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&backfilling_check, Outcome::InsufficientEvidence);
+
+    // 7. required_consumer_types matching, alias normalization (AzureEventGrid -> EventGrid),
+    //    missing required type -> Failed, and non-final required type -> InsufficientEvidence.
+    let require_splunk = default_settings.clone().with(
+        auditing_streams::PARAM_REQUIRED_CONSUMER_TYPES.key,
+        ParamValue::Names {
+            names: vec!["Splunk".to_owned()],
+        },
+    );
+    let (req_pass, _) = auditing_streams::auditing_and_streams_check(
+        WORKSPACE,
+        target.clone(),
+        &pass_judged,
+        &require_splunk,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&req_pass, Outcome::Passed);
+
+    let require_event_grid = default_settings.clone().with(
+        auditing_streams::PARAM_REQUIRED_CONSUMER_TYPES.key,
+        ParamValue::Names {
+            names: vec!["EventGrid".to_owned()],
+        },
+    );
+    let (req_fail, _) = auditing_streams::auditing_and_streams_check(
+        WORKSPACE,
+        target.clone(),
+        &pass_judged,
+        &require_event_grid,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&req_fail, Outcome::Failed);
+    assert!(req_fail.observations()[0].detail.contains("EventGrid"));
+
+    let eg_alias_judged = JudgedAuditingStreams::from_observed(
+        ORG.to_owned(),
+        AuditingProbeStatus::Enabled,
+        1,
+        false,
+        None,
+        None,
+        AuditStreamsReadStatus::Read,
+        None,
+        &[stream_fixture(
+            20,
+            Some("EG Alias"),
+            "AzureEventGrid",
+            "enabled",
+            None,
+        )],
+    );
+    let (eg_alias_check, _) = auditing_streams::auditing_and_streams_check(
+        WORKSPACE,
+        target.clone(),
+        &eg_alias_judged,
+        &require_event_grid,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&eg_alias_check, Outcome::Passed);
+
+    let splunk_and_backfilling_eg = JudgedAuditingStreams::from_observed(
+        ORG.to_owned(),
+        AuditingProbeStatus::Enabled,
+        1,
+        false,
+        None,
+        None,
+        AuditStreamsReadStatus::Read,
+        None,
+        &[
+            enabled_splunk.clone(),
+            stream_fixture(21, Some("Warming EG"), "EventGrid", "backfilling", None),
+        ],
+    );
+    let (eg_non_final_check, _) = auditing_streams::auditing_and_streams_check(
+        WORKSPACE,
+        target.clone(),
+        &splunk_and_backfilling_eg,
+        &require_event_grid,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&eg_non_final_check, Outcome::InsufficientEvidence);
+
+    // 8. Empty audit log probe: with enabled stream -> InsufficientEvidence; with 0 streams -> Failed.
+    let empty_with_stream = JudgedAuditingStreams::from_observed(
+        ORG.to_owned(),
+        AuditingProbeStatus::Empty,
+        0,
+        false,
+        None,
+        None,
+        AuditStreamsReadStatus::Read,
+        None,
+        &[enabled_splunk],
+    );
+    let (empty_stream_check, _) = auditing_streams::auditing_and_streams_check(
+        WORKSPACE,
+        target.clone(),
+        &empty_with_stream,
+        &default_settings,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&empty_stream_check, Outcome::InsufficientEvidence);
+
+    let empty_no_stream = JudgedAuditingStreams::from_observed(
+        ORG.to_owned(),
+        AuditingProbeStatus::Empty,
+        0,
+        false,
+        None,
+        None,
+        AuditStreamsReadStatus::Read,
+        None,
+        &[],
+    );
+    let (empty_no_stream_check, _) = auditing_streams::auditing_and_streams_check(
+        WORKSPACE,
+        target.clone(),
+        &empty_no_stream,
+        &default_settings,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&empty_no_stream_check, Outcome::Failed);
+
+    // 9. Missing permission & unavailable on probe or streams -> InsufficientEvidence.
+    for (probe, streams_status, reason) in [
+        (
+            AuditingProbeStatus::MissingPermission,
+            AuditStreamsReadStatus::NotQueried,
+            CoverageReason::MissingPermission,
+        ),
+        (
+            AuditingProbeStatus::Unavailable,
+            AuditStreamsReadStatus::NotQueried,
+            CoverageReason::SourceUnavailable,
+        ),
+        (
+            AuditingProbeStatus::Enabled,
+            AuditStreamsReadStatus::MissingPermission,
+            CoverageReason::MissingPermission,
+        ),
+        (
+            AuditingProbeStatus::Enabled,
+            AuditStreamsReadStatus::Unavailable,
+            CoverageReason::SourceUnavailable,
+        ),
+    ] {
+        let j = JudgedAuditingStreams::from_observed(
+            ORG.to_owned(),
+            probe,
+            usize::from(probe == AuditingProbeStatus::Enabled),
+            false,
+            None,
+            Some("grant vso.auditlog and View audit log".to_owned()),
+            streams_status,
+            Some("grant vso.auditlog and View audit log".to_owned()),
+            &[],
+        );
+        let (chk, _) = auditing_streams::auditing_and_streams_check(
+            WORKSPACE,
+            target.clone(),
+            &j,
+            &default_settings,
+            Coverage::interrupted(false, reason),
+            now,
+            now,
+        );
+        assert_portable_replay(&chk, Outcome::InsufficientEvidence);
+    }
+
+    // 10. Tampered JudgedAuditingStreams counts are refused by consistent() and offline JUDGE.
+    let mut tampered = pass_judged.clone();
+    tampered.enabled_streams = 99;
+    assert!(!tampered.consistent());
+    assert!(
+        auditing_streams::evaluate_auditing_and_streams(&tampered, &default_settings).is_none()
+    );
+    let tampered_json = serde_json::to_value(&tampered).unwrap();
+    let replayed = (auditing_streams::JUDGE.judge)(&crate::connector_contract::portable::Judged {
+        settings: default_settings.clone(),
+        judged: &tampered_json,
+        finished_at: now,
+    });
+    assert!(
+        replayed.is_none(),
+        "tampered judged payload must not replay"
+    );
+}
+
+#[test]
+fn auditing_and_streams_large_stream_list_fits_64kib_and_replays_identically() {
+    let now = fixed_time();
+    let target = Target {
+        id: ORG.to_owned(),
+        name: ORG.to_owned(),
+    };
+    let mut streams = Vec::new();
+    for idx in 1..=500i64 {
+        let (ct, status, reason) = match idx % 3 {
+            0 => ("Splunk", "enabled", None),
+            1 => (
+                "AzureMonitorLogs",
+                "disabledBySystem",
+                Some("Repeated HTTP 503 delivery failure while exporting audit events"),
+            ),
+            _ => (
+                "EventGrid",
+                "disabledByUser",
+                Some("Paused during rotation"),
+            ),
+        };
+        streams.push(stream_fixture(
+            idx,
+            Some(&format!(
+                "Audit stream #{idx} exporting organisation security events to external store"
+            )),
+            ct,
+            status,
+            reason,
+        ));
+    }
+    let judged = JudgedAuditingStreams::from_observed(
+        ORG.to_owned(),
+        AuditingProbeStatus::Enabled,
+        1,
+        true,
+        None,
+        None,
+        AuditStreamsReadStatus::Read,
+        None,
+        &streams,
+    );
+    let require_splunk = Settings::defaults(auditing_streams::PARAMETERS.parameters).with(
+        auditing_streams::PARAM_REQUIRED_CONSUMER_TYPES.key,
+        ParamValue::Names {
+            names: vec!["Splunk".to_owned()],
+        },
+    );
+    let (check_pass, fitted_pass) = auditing_streams::auditing_and_streams_check(
+        WORKSPACE,
+        target.clone(),
+        &judged,
+        &require_splunk,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert!(fitted_pass.consistent());
+    assert!(
+        fitted_pass.streams.len() < 500,
+        "Phase 2 trimming must bound judged.streams within 64 KiB"
+    );
+    assert_portable_replay(&check_pass, Outcome::Passed);
+
+    // Even after Phase 2 trimming, requiring EventGrid (only disabledByUser) still fails offline.
+    let require_event_grid = Settings::defaults(auditing_streams::PARAMETERS.parameters).with(
+        auditing_streams::PARAM_REQUIRED_CONSUMER_TYPES.key,
+        ParamValue::Names {
+            names: vec!["EventGrid".to_owned()],
+        },
+    );
+    let (check_fail, fitted_fail) = auditing_streams::auditing_and_streams_check(
+        WORKSPACE,
+        target,
+        &judged,
+        &require_event_grid,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert!(fitted_fail.consistent());
+    assert_portable_replay(&check_fail, Outcome::Failed);
+}
+
+#[tokio::test]
+async fn ado_client_audit_log_probe_and_audit_streams_parse_and_strip_secrets() {
+    let fake = FakeAdo::start().await;
+    let client = fake.client(ORG).await;
+    let deadline = test_deadline();
+    let now = fixed_time();
+    let start = now - Duration::days(90);
+
+    // 1. audit_log_sample sends batchSize=1 & api-version=7.1-preview.1 (validated by FakeAdo),
+    //    accepts direct and value-wrapped payloads, and never stores raw audit event bodies.
+    let raw_event_secret = "RAW-AUDIT-EVENT-SECRET-PAYLOAD-9999";
+    fake.enqueue_path(
+        "/northwind/_apis/audit/auditlog",
+        ScriptedResponse::ok_json(json!({
+            "decoratedAuditLogEntries": [{
+                "timestamp": "2026-12-07T11:30:00Z",
+                "details": raw_event_secret,
+                "data": {"secretToken": raw_event_secret},
+                "ipAddress": "203.0.113.42"
+            }],
+            "hasMore": true
+        })),
+    );
+    let sample = client
+        .audit_log_sample(start, now, deadline)
+        .await
+        .expect("direct auditlog sample parses");
+    assert_eq!(sample.entry_count, 1);
+    assert!(sample.has_more);
+    assert!(!format!("{sample:?}").contains(raw_event_secret));
+    assert!(
+        fake.recorded_requests()
+            .iter()
+            .any(|req| req.contains("/_apis/audit/auditlog?") && req.contains("batchSize=1"))
+    );
+
+    fake.enqueue_path(
+        "/northwind/_apis/audit/auditlog",
+        ScriptedResponse::ok_json(json!({
+            "value": {
+                "decoratedAuditLogEntries": [{"timestamp": "2026-12-07T11:45:00Z"}],
+                "hasMore": false
+            }
+        })),
+    );
+    let wrapped = client
+        .audit_log_sample(start, now, deadline)
+        .await
+        .expect("value-wrapped auditlog sample parses");
+    assert_eq!(wrapped.entry_count, 1);
+    assert!(!wrapped.has_more);
+
+    // Empty object `{}` without expected fields is rejected as InvalidResponse.
+    fake.enqueue_path(
+        "/northwind/_apis/audit/auditlog",
+        ScriptedResponse::ok_json(json!({})),
+    );
+    assert!(matches!(
+        client.audit_log_sample(start, now, deadline).await,
+        Err(SourceError::InvalidResponse { .. })
+    ));
+
+    // Explicit auditing-disabled bodies on 400 / 403 / 404 -> SourceError::AuditingDisabled.
+    for (status, body) in [
+        (
+            StatusCode::BAD_REQUEST,
+            json!({"message": "Auditing is disabled for this organization."}),
+        ),
+        (
+            StatusCode::FORBIDDEN,
+            json!({"typeKey": "AuditingDisabledException", "message": "Log Audit Events is turned off"}),
+        ),
+        (
+            StatusCode::NOT_FOUND,
+            json!({"message": "Audit log is disabled for this organization"}),
+        ),
+    ] {
+        fake.enqueue_path(
+            "/northwind/_apis/audit/auditlog",
+            ScriptedResponse::status_json(status, body),
+        );
+        assert_eq!(
+            client
+                .audit_log_sample(start, now, deadline)
+                .await
+                .unwrap_err(),
+            SourceError::AuditingDisabled,
+            "expected AuditingDisabled for status {status}"
+        );
+    }
+
+    // Generic 403 -> MissingPermission, generic 404 -> AuditingUnavailable, 401 -> Authentication.
+    fake.enqueue_path(
+        "/northwind/_apis/audit/auditlog",
+        ScriptedResponse::status_json(StatusCode::FORBIDDEN, json!({"message": "Access denied"})),
+    );
+    assert!(matches!(
+        client.audit_log_sample(start, now, deadline).await,
+        Err(SourceError::MissingPermission { .. })
+    ));
+
+    fake.enqueue_path(
+        "/northwind/_apis/audit/auditlog",
+        ScriptedResponse::status_json(StatusCode::NOT_FOUND, json!({"message": "Not found"})),
+    );
+    assert_eq!(
+        client
+            .audit_log_sample(start, now, deadline)
+            .await
+            .unwrap_err(),
+        SourceError::AuditingUnavailable
+    );
+
+    fake.enqueue_path(
+        "/northwind/_apis/audit/auditlog",
+        ScriptedResponse::status_json(StatusCode::UNAUTHORIZED, json!({})),
+    );
+    assert_eq!(
+        client
+            .audit_log_sample(start, now, deadline)
+            .await
+            .unwrap_err(),
+        SourceError::Authentication
+    );
+
+    // 2. audit_streams: collection envelope + bare array + integer ordinals + /Date(...)/ +
+    //    multi-line statusReason sanitization + strict consumerInputs secret stripping.
+    let splunk_token = "hec-secret-token-should-never-survive-001";
+    let monitor_key = "azure-monitor-shared-key-never-survive-002";
+    let eg_key = "event-grid-access-key-never-survive-003";
+    fake.enqueue_path(
+        "/northwind/_apis/audit/streams",
+        ScriptedResponse::ok_json(json!({
+            "count": 3,
+            "value": [
+                {
+                    "id": 3,
+                    "displayName": "Splunk\tHEC",
+                    "consumerType": "Splunk",
+                    "consumerInputs": {
+                        "SplunkEventCollectorToken": splunk_token,
+                        "Url": "https://splunk.example:8088"
+                    },
+                    "status": 1,
+                    "statusReason": null,
+                    "updatedTime": "/Date(1765108800000+0000)/"
+                },
+                {
+                    "id": 1,
+                    "displayName": "Azure Monitor",
+                    "consumerType": "AzureMonitorLogs",
+                    "consumerInputs": {
+                        "WorkspaceId": "ws-guid",
+                        "SharedKey": monitor_key
+                    },
+                    "status": 3,
+                    "statusReason": "Delivery failed\r\nHTTP 503 from workspace",
+                    "updatedTime": "2026-12-07T10:00:00Z"
+                },
+                {
+                    "id": 2,
+                    "displayName": "Event Grid",
+                    "consumerType": "EventGrid",
+                    "consumerInputs": {
+                        "EventGridTopicAccessKey": eg_key
+                    },
+                    "status": "backfilling",
+                    "updatedTime": "2026-12-07T09:00:00Z"
+                }
+            ]
+        })),
+    );
+    let streams = client
+        .audit_streams(deadline)
+        .await
+        .expect("audit_streams envelope parses");
+    assert_eq!(streams.len(), 3);
+    assert_eq!(streams[0].id, 1);
+    assert_eq!(streams[0].status, "disabledBySystem");
+    assert_eq!(
+        streams[0].status_reason.as_deref(),
+        Some("Delivery failed HTTP 503 from workspace")
+    );
+    assert_eq!(streams[1].id, 2);
+    assert_eq!(streams[1].status, "backfilling");
+    assert_eq!(streams[2].id, 3);
+    assert_eq!(streams[2].status, "enabled");
+    assert_eq!(streams[2].display_name.as_deref(), Some("Splunk HEC"));
+    assert!(streams[2].updated_time.is_some());
+
+    // Bare array response is also accepted (matching Microsoft Learn Query All Streams sample).
+    fake.enqueue_path(
+        "/northwind/_apis/audit/streams",
+        ScriptedResponse::ok_json(json!([
+            {
+                "id": 9,
+                "consumerType": "Splunk",
+                "consumerInputs": {"SplunkEventCollectorToken": splunk_token},
+                "status": "enabled"
+            }
+        ])),
+    );
+    let bare = client
+        .audit_streams(deadline)
+        .await
+        .expect("bare audit_streams array parses");
+    assert_eq!(bare.len(), 1);
+    assert_eq!(bare[0].id, 9);
+
+    // Assert destination secrets never appear anywhere in parsed models or serialized judged/check.
+    let target = Target {
+        id: ORG.to_owned(),
+        name: ORG.to_owned(),
+    };
+    let judged = JudgedAuditingStreams::from_observed(
+        ORG.to_owned(),
+        AuditingProbeStatus::Enabled,
+        1,
+        true,
+        None,
+        None,
+        AuditStreamsReadStatus::Read,
+        None,
+        &streams,
+    );
+    let (chk, _) = auditing_streams::auditing_and_streams_check(
+        WORKSPACE,
+        target,
+        &judged,
+        &Settings::defaults(auditing_streams::PARAMETERS.parameters),
+        Coverage::complete(),
+        now,
+        now,
+    );
+    let serialized = format!(
+        "{:?} {} {}",
+        streams,
+        serde_json::to_string(&judged).unwrap(),
+        serde_json::to_string(&portable::export(WORKSPACE, &chk).unwrap()).unwrap()
+    );
+    for secret in [splunk_token, monitor_key, eg_key, "consumerInputs"] {
+        assert!(
+            !serialized.contains(secret),
+            "destination secret or consumerInputs leaked: {secret}"
+        );
+    }
+
+    // Reject duplicate IDs, blank consumerType, out-of-range status ordinal, and `{}` / `{"value": null}`.
+    for bad_body in [
+        json!({"value": [
+            {"id": 1, "consumerType": "Splunk", "status": "enabled"},
+            {"id": 1, "consumerType": "EventGrid", "status": "enabled"}
+        ]}),
+        json!({"value": [{"id": 1, "consumerType": "   ", "status": "enabled"}]}),
+        json!({"value": [{"id": 1, "consumerType": "Splunk", "status": 99}]}),
+        json!({}),
+        json!({"value": null}),
+    ] {
+        fake.enqueue_path(
+            "/northwind/_apis/audit/streams",
+            ScriptedResponse::ok_json(bad_body),
+        );
+        assert!(matches!(
+            client.audit_streams(deadline).await,
+            Err(SourceError::InvalidResponse { .. })
+        ));
+    }
 }

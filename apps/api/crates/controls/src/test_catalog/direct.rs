@@ -3073,4 +3073,23 @@ mod tests {
             assert!(mapped.contains(&("tr-kvkk".to_owned(), "MADDE-12-1".to_owned())));
         }
     }
+
+    #[test]
+    fn ian_503_azure_devops_auditing_streams_maps_only_what_it_proves() {
+        let rule = "azure-devops-auditing-and-stream-protection";
+        assert!(
+            find(SHIPPED, rule).is_some(),
+            "{rule} is missing from SHIPPED"
+        );
+        assert_eq!(
+            direct_codes(rule),
+            codes(&[("au-essential-eight", "ISM-1815")]),
+            "{rule} must directly map only ISM-1815 (partial: active export before 90-day expiry)"
+        );
+        let review = review_of(rule);
+        assert!(
+            review.contains("ISM-1815") && review.contains("90-day"),
+            "{rule} review note must document ISM-1815 partial coverage and 90-day expiry: {review}"
+        );
+    }
 }

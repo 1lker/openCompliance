@@ -1,7 +1,8 @@
-//! All 11 critical Azure DevOps Services compliance rules (IAN-216), their catalog entries,
+//! All 12 Azure DevOps Services compliance rules (IAN-216, IAN-503), their catalog entries,
 //! operator parameters, deterministic offline replay judges, 64 KiB portable export trimming, and
 //! run-level receipt replay.
 
+pub mod auditing_streams;
 pub mod pr_approval;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,7 +33,7 @@ use crate::{
         settle,
     },
     hr_roster::{self, MatchKey, Recorded, Status as HrStatus},
-    test_settings::{self, Kind, Parameter, RuleParameters, Settings},
+    test_settings::{self, Kind, Parameter, RuleParameterInput, RuleParameters, Settings},
 };
 
 pub const COLLECTOR_VERSION: &str = "azure-devops-collector@1";
@@ -137,6 +138,11 @@ pub(crate) fn coverage_from_source_error(err: &SourceError) -> (CoverageReason, 
             "GitHub Advanced Security for Azure DevOps is not enabled or licensed for this repository"
                 .to_owned(),
         ),
+        SourceError::AuditingDisabled => (
+            CoverageReason::SourceUnavailable,
+            "Azure DevOps organisation auditing is turned off (Log Audit Events is disabled)"
+                .to_owned(),
+        ),
         SourceError::AuditingUnavailable => (
             CoverageReason::SourceUnavailable,
             "Azure DevOps Auditing API is unavailable (requires a Microsoft Entra ID-backed organisation)"
@@ -221,7 +227,7 @@ pub fn run_health(
 }
 
 // =============================================================================
-// Rule Identities (all 11 critical rules from IAN-216)
+// Rule Identities (all 12 Azure DevOps Services rules)
 // =============================================================================
 
 const fn rule_id(
@@ -325,7 +331,9 @@ pub const ADVSEC_SECRET_ALERTS_RESOLVED: RuleIdentity = rule_id(
     "Secret Protection is enabled and no active secret alert stays open longer than the operator's remediation days.",
 );
 
-pub const RULES: [RuleIdentity; 11] = [
+pub const AUDITING_AND_STREAM_PROTECTION: RuleIdentity = auditing_streams::RULE;
+
+pub const RULES: [RuleIdentity; 12] = [
     MERGED_PR_APPROVED,
     MIN_REVIEWERS_POLICY,
     CREATOR_VOTE_NOT_COUNTED,
@@ -337,6 +345,7 @@ pub const RULES: [RuleIdentity; 11] = [
     ADVSEC_SCANNING_ENABLED,
     ADVSEC_CRITICAL_HIGH_WITHIN_SLA,
     ADVSEC_SECRET_ALERTS_RESOLVED,
+    AUDITING_AND_STREAM_PROTECTION,
 ];
 
 /// Retained solely for replaying pre-fix `@1` portable bundles whose recorded rule permissions
@@ -487,7 +496,7 @@ pub const ADVSEC_SECRETS_PARAMS: RuleParameters = RuleParameters {
     parameters: &[PARAM_ADVSEC_SECRET_DAYS],
 };
 
-pub const PARAMETERS: [RuleParameters; 8] = [
+pub const PARAMETERS: [RuleParameters; 9] = [
     pr_approval::PARAMETERS,
     MIN_REVIEWERS_PARAMS,
     COLLECTION_ADMINS_PARAMS,
@@ -496,7 +505,10 @@ pub const PARAMETERS: [RuleParameters; 8] = [
     ADVSEC_SCANNING_PARAMS,
     ADVSEC_VULNS_PARAMS,
     ADVSEC_SECRETS_PARAMS,
+    auditing_streams::PARAMETERS,
 ];
+
+pub const PARAMETER_INPUTS: &[RuleParameterInput] = auditing_streams::PARAMETER_INPUTS;
 
 /// Snapshot of every operator setting read once at the start of an Azure DevOps collection run.
 #[derive(Clone, Debug)]
@@ -509,6 +521,7 @@ pub struct RunSettings {
     pub advsec_scanning: Settings,
     pub advsec_vulns: Settings,
     pub advsec_secrets: Settings,
+    pub auditing_streams: Settings,
 }
 
 impl RunSettings {
@@ -522,6 +535,7 @@ impl RunSettings {
             advsec_scanning: Settings::defaults(ADVSEC_SCANNING_PARAMS.parameters),
             advsec_vulns: Settings::defaults(ADVSEC_VULNS_PARAMS.parameters),
             advsec_secrets: Settings::defaults(ADVSEC_SECRETS_PARAMS.parameters),
+            auditing_streams: Settings::defaults(auditing_streams::PARAMETERS.parameters),
         }
     }
 
@@ -550,15 +564,21 @@ impl RunSettings {
                 .await?,
             advsec_secrets: test_settings::resolve(connection, workspace, &ADVSEC_SECRETS_PARAMS)
                 .await?,
+            auditing_streams: test_settings::resolve(
+                connection,
+                workspace,
+                &auditing_streams::PARAMETERS,
+            )
+            .await?,
         })
     }
 }
 
 // =============================================================================
-// Rule Catalog (all 11 critical rules)
+// Rule Catalog (all 12 Azure DevOps Services rules)
 // =============================================================================
 
-pub const CATALOG: [CatalogRule; 11] = [
+pub const CATALOG: [CatalogRule; 12] = [
     pr_approval::CATALOG,
     CatalogRule {
         rule: MIN_REVIEWERS_POLICY,
@@ -680,6 +700,7 @@ pub const CATALOG: [CatalogRule; 11] = [
             insufficient_when: "Secret Protection is not enabled, not licensed, null or unreadable; alerts could not be read in full; an alert lacks firstSeenDate; or open secret alerts exist while secret_resolution_days is unset.",
         }],
     },
+    auditing_streams::CATALOG,
 ];
 
 // =============================================================================
@@ -1022,6 +1043,8 @@ pub struct JudgedAuditing {
     pub read_permission: Option<bool>,
     pub auditing_policy_confirmed: Option<String>,
     pub api_note: Option<String>,
+    #[serde(default)]
+    pub api_auditing_disabled: bool,
 }
 
 pub fn evaluate_auditing(judged: &JudgedAuditing) -> (Outcome, String) {
@@ -1033,6 +1056,12 @@ pub fn evaluate_auditing(judged: &JudgedAuditing) -> (Outcome, String) {
         return (
             Outcome::Failed,
             "operator confirmed organisation auditing policy is turned off".to_owned(),
+        );
+    }
+    if judged.api_auditing_disabled {
+        return (
+            Outcome::Failed,
+            "Azure DevOps reported that organisation auditing is turned off".to_owned(),
         );
     }
     if judged.audit_log_read && (judged.entry_count > 0 || judged.has_more) {
@@ -3237,10 +3266,10 @@ fn judge_advsec_secrets(input: &Judged<'_>) -> Option<Outcome> {
 }
 
 // =============================================================================
-// Offline Replay Judges (all 11 rules)
+// Offline Replay Judges (all 12 rules)
 // =============================================================================
 
-pub const JUDGES: [Judge; 11] = [
+pub const JUDGES: [Judge; 12] = [
     pr_approval::JUDGE,
     Judge {
         rule_id: MIN_REVIEWERS_POLICY.id,
@@ -3292,6 +3321,7 @@ pub const JUDGES: [Judge; 11] = [
         rule_version: ADVSEC_SECRET_ALERTS_RESOLVED.version,
         judge: judge_advsec_secrets,
     },
+    auditing_streams::JUDGE,
 ];
 
 // =============================================================================

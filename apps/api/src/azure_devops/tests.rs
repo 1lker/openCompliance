@@ -2459,3 +2459,447 @@ async fn azure_devops_concurrent_disconnect_and_lock_order_never_deadlocks() {
         }
     }
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn azure_devops_auditing_and_stream_protection_end_to_end_and_settings() {
+    let pool = database().await;
+    let ws = access::random_token().unwrap();
+    let other_ws = access::random_token().unwrap();
+    let pat_secret = "pat-ian-503-auditing-streams-secret-do-not-leak";
+    let pat_file = TempSecretFile::create(pat_secret);
+    let cfg = Config::fixture_file(&ws, AuthKind::Pat, pat_file.path());
+    let app = router(&pool, false, Some(cfg.clone()));
+    let op = sign_in(&pool, &app, &ws, "op-503", Role::Operator).await;
+    let reviewer = sign_in(&pool, &app, &ws, "rev-503", Role::Reviewer).await;
+    let tester = sign_in(&pool, &app, &ws, "tst-503", Role::Tester).await;
+    let participant = sign_in(&pool, &app, &ws, "prt-503", Role::Participant).await;
+    let other_op = sign_in(&pool, &app, &other_ws, "other-503", Role::Operator).await;
+
+    let fake = FakeAdo::start().await;
+    fake.set_path(
+        "/northwind/_apis/projects",
+        ScriptedResponse::ok_json(json!({
+            "value": [{"id": "proj-1", "name": "Core", "visibility": "private", "state": "wellFormed"}]
+        })),
+    );
+    fake.set_path(
+        "/northwind/Core/_apis/git/repositories",
+        ScriptedResponse::ok_json(json!({"value": []})),
+    );
+    fake.set_path(
+        "/northwind/_apis/graph/groups",
+        ScriptedResponse::ok_json(json!({
+            "value": [{
+                "descriptor": "vssgp.pca",
+                "principalName": "[northwind]\\Project Collection Administrators",
+                "origin": "vsts"
+            }]
+        })),
+    );
+    fake.set_path(
+        "/northwind/_apis/graph/memberships/vssgp.pca",
+        ScriptedResponse::ok_json(json!({"value": []})),
+    );
+    fake.set_path(
+        "/northwind/_apis/userentitlements",
+        ScriptedResponse::ok_json(json!({"items": [], "totalCount": 0})),
+    );
+
+    let (status, connected) = post_json(
+        &app,
+        "/api/connectors/azure-devops/connect",
+        &op,
+        json!({"organization": "northwind", "apiBaseUrl": fake.origin.as_str()}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{connected}");
+
+    // Helper: run one collection and return (run_row, check_entry_for_rule, latest_check_payload).
+    async fn run_and_find(
+        pool: &PgPool,
+        cfg: &Arc<Config>,
+        ws: &str,
+    ) -> (store::StoredRun, rules::ReceiptCheckEntry, String) {
+        let claim = {
+            let mut conn = pool.acquire().await.unwrap();
+            store::claim_now(&mut conn, ws).await.unwrap().unwrap()
+        };
+        super::run(pool, cfg, &claim, Trigger::Manual, Some("op-503"))
+            .await
+            .expect("collection run must finish without short-circuiting");
+        let run = {
+            let mut conn = pool.acquire().await.unwrap();
+            store::latest_run(&mut conn, ws).await.unwrap().unwrap()
+        };
+        run.receipt
+            .0
+            .replay()
+            .expect("Receipt::replay() must verify every entry offline");
+        let entry = run
+            .receipt
+            .0
+            .entries
+            .iter()
+            .find(|e| e.rule_id == rules::AUDITING_AND_STREAM_PROTECTION.id)
+            .expect("azure-devops-auditing-and-stream-protection entry present")
+            .clone();
+        let check_id = run
+            .checks
+            .0
+            .iter()
+            .find(|c| c.rule_id == rules::AUDITING_AND_STREAM_PROTECTION.id)
+            .expect("check summary present")
+            .check_id
+            .clone();
+        let record_json: Value = sqlx::query_scalar(
+            "SELECT to_jsonb(record) FROM connector_check_records record
+             WHERE workspace_id = $1 AND check_id = $2",
+        )
+        .bind(ws)
+        .bind(&check_id)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        (run, entry, record_json.to_string())
+    }
+
+    // 1. Pass: auditing enabled + active Splunk stream (with destination secrets & raw audit body
+    //    that MUST never leak into DB checks, run receipts, or connector views).
+    let splunk_hec_secret = "hec-secret-token-ian-503-never-leak";
+    let monitor_shared_key = "monitor-shared-key-ian-503-never-leak";
+    let raw_event_body = "RAW-AUDIT-EVENT-BODY-IAN-503-NEVER-LEAK";
+    fake.set_path(
+        "/northwind/_apis/audit/auditlog",
+        ScriptedResponse::ok_json(json!({
+            "decoratedAuditLogEntries": [{
+                "timestamp": "2026-12-07T11:50:00Z",
+                "details": raw_event_body,
+                "data": {"payload": raw_event_body}
+            }],
+            "hasMore": true
+        })),
+    );
+    fake.set_path(
+        "/northwind/_apis/audit/streams",
+        ScriptedResponse::ok_json(json!({
+            "count": 2,
+            "value": [
+                {
+                    "id": 101,
+                    "displayName": "Production SIEM",
+                    "consumerType": "Splunk",
+                    "consumerInputs": {
+                        "SplunkEventCollectorToken": splunk_hec_secret,
+                        "Url": "https://siem.northwind.example"
+                    },
+                    "status": "enabled",
+                    "updatedTime": "2026-12-07T11:00:00Z"
+                },
+                {
+                    "id": 102,
+                    "displayName": "Legacy Monitor",
+                    "consumerType": "AzureMonitorLogs",
+                    "consumerInputs": {"SharedKey": monitor_shared_key},
+                    "status": 3,
+                    "statusReason": "Delivery failed\nHTTP 503",
+                    "updatedTime": "/Date(1765105200000+0000)/"
+                }
+            ]
+        })),
+    );
+
+    let (run1, entry1, details1) = run_and_find(&pool, &cfg, &ws).await;
+    assert!(run1.complete);
+    assert_eq!(entry1.outcome, Outcome::Passed);
+    assert_eq!(entry1.coverage_state, "complete");
+
+    // Verify no secret or raw audit event body appears in checks, records, receipts, or view.
+    let (status, conn_view) = get(&app, "/api/connectors/azure-devops", &op).await;
+    assert_eq!(status, StatusCode::OK, "{conn_view}");
+    let stored_rows: Vec<Value> = sqlx::query_scalar(
+        "SELECT to_jsonb(record) FROM connector_check_records record WHERE workspace_id = $1
+         UNION ALL SELECT to_jsonb(item) FROM checks item WHERE workspace_id = $1
+         UNION ALL SELECT to_jsonb(run) FROM azure_devops_runs run WHERE workspace_id = $1",
+    )
+    .bind(&ws)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let combined = format!(
+        "{details1} {} {conn_view}",
+        serde_json::to_string(&stored_rows).unwrap()
+    );
+    for forbidden in [
+        pat_secret,
+        splunk_hec_secret,
+        monitor_shared_key,
+        raw_event_body,
+        "consumerInputs",
+    ] {
+        assert!(
+            !combined.contains(forbidden),
+            "forbidden secret/payload leaked into persisted state or API response: {forbidden}"
+        );
+    }
+
+    // Verify catalog detail, direct mapping (ISM-1815 only), starter controls, and connector coverage.
+    let (status, detail) = get(
+        &app,
+        "/api/test-catalog/azure-devops-auditing-and-stream-protection",
+        &op,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let setting = detail["settings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["key"] == "required_consumer_types")
+        .expect("required_consumer_types setting present");
+    assert_eq!(setting["control"], "multi_choice");
+    assert_eq!(
+        setting["options"],
+        json!(["AzureMonitorLogs", "Splunk", "EventGrid"])
+    );
+    let supported_codes: Vec<(&str, &str)> = detail["entry"]["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r["framework"].as_str().unwrap(),
+                r["identifier"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(supported_codes, vec![("au-essential-eight", "ISM-1815")]);
+    let starter_ids: Vec<&str> = detail["starterControls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["entryId"].as_str().unwrap())
+        .collect();
+    assert!(
+        starter_ids.contains(&"logging-and-monitoring"),
+        "{starter_ids:?}"
+    );
+    assert!(
+        starter_ids.contains(&"records-protection"),
+        "{starter_ids:?}"
+    );
+
+    let (status, cov_view) = get(&app, "/api/connectors/coverage", &op).await;
+    assert_eq!(status, StatusCode::OK, "{cov_view}");
+    let ado_cov = cov_view["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["provider"] == "azure_devops")
+        .unwrap();
+    let stream_test = ado_cov["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["ruleId"] == "azure-devops-auditing-and-stream-protection")
+        .unwrap();
+    assert_eq!(stream_test["covers"], true, "{stream_test}");
+
+    // Role boundaries & validation on PUT required_consumer_types setting.
+    let setting_path = "/api/test-catalog/azure-devops-auditing-and-stream-protection/settings/required_consumer_types";
+    for cookie in [&reviewer, &tester, &participant] {
+        let (st, _) = send_raw(
+            &app,
+            Method::PUT,
+            setting_path,
+            Some(cookie),
+            Some(json!({"state": "operator", "value": {"kind": "names", "names": ["EventGrid"]}})),
+        )
+        .await;
+        assert_eq!(st, StatusCode::FORBIDDEN);
+    }
+    let (st_bad, body_bad) = send_raw(
+        &app,
+        Method::PUT,
+        setting_path,
+        Some(&op),
+        Some(json!({"state": "operator", "value": {"kind": "names", "names": ["Syslog"]}})),
+    )
+    .await;
+    assert_eq!(st_bad, StatusCode::BAD_REQUEST);
+    let bad_json: Value = serde_json::from_slice(&body_bad).unwrap();
+    assert_eq!(bad_json["parameter"], "required_consumer_types");
+
+    // Save EventGrid requirement -> Run 2 fails because only Splunk is enabled.
+    let (st_ok, _) = send_raw(
+        &app,
+        Method::PUT,
+        setting_path,
+        Some(&op),
+        Some(json!({"state": "operator", "value": {"kind": "names", "names": ["EventGrid"]}})),
+    )
+    .await;
+    assert_eq!(st_ok, StatusCode::OK);
+    // Cross-workspace isolation: other workspace still sees required_consumer_types unset.
+    let (st_other, other_detail) = get(
+        &app,
+        "/api/test-catalog/azure-devops-auditing-and-stream-protection",
+        &other_op,
+    )
+    .await;
+    assert_eq!(st_other, StatusCode::OK, "{other_detail}");
+    let other_setting = other_detail["settings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["key"] == "required_consumer_types")
+        .unwrap();
+    assert_eq!(other_setting["current"], json!({"state": "unset"}));
+
+    let (_, entry2, _) = run_and_find(&pool, &cfg, &ws).await;
+    assert_eq!(entry2.outcome, Outcome::Failed);
+
+    // Clear required_consumer_types for remaining scenarios.
+    let (st_clear, _) = send_raw(
+        &app,
+        Method::PUT,
+        setting_path,
+        Some(&op),
+        Some(json!({"state": "cleared"})),
+    )
+    .await;
+    assert_eq!(st_clear, StatusCode::OK);
+
+    // 2. Fail: auditing on + zero streams configured -> Failed (complete coverage, run.complete == true).
+    fake.set_path(
+        "/northwind/_apis/audit/streams",
+        ScriptedResponse::ok_json(json!({"count": 0, "value": []})),
+    );
+    let (run_zero, entry_zero, details_zero) = run_and_find(&pool, &cfg, &ws).await;
+    assert!(run_zero.complete);
+    assert_eq!(entry_zero.outcome, Outcome::Failed);
+    assert_eq!(entry_zero.coverage_state, "complete");
+    assert!(details_zero.contains("no Audit Stream is configured"));
+
+    // 3. Fail: auditing on + only disabledBySystem stream -> Failed noting auto-disablement.
+    fake.set_path(
+        "/northwind/_apis/audit/streams",
+        ScriptedResponse::ok_json(json!({
+            "value": [{
+                "id": 201,
+                "displayName": "Broken Splunk",
+                "consumerType": "Splunk",
+                "status": 3,
+                "statusReason": "Repeated delivery failure"
+            }]
+        })),
+    );
+    let (run_sys, entry_sys, details_sys) = run_and_find(&pool, &cfg, &ws).await;
+    assert!(run_sys.complete);
+    assert_eq!(entry_sys.outcome, Outcome::Failed);
+    assert_eq!(entry_sys.coverage_state, "complete");
+    assert!(details_sys.contains("automatically disabled"));
+
+    // 4. Fail: auditing off via explicit API disabled response -> Failed (complete, streams NOT queried).
+    let stream_hits_before = fake.hits("/northwind/_apis/audit/streams");
+    fake.set_path(
+        "/northwind/_apis/audit/auditlog",
+        ScriptedResponse::status_json(
+            StatusCode::BAD_REQUEST,
+            json!({"message": "Auditing is disabled for this organization."}),
+        ),
+    );
+    let (run_api_off, entry_api_off, details_api_off) = run_and_find(&pool, &cfg, &ws).await;
+    assert!(run_api_off.complete);
+    assert_eq!(entry_api_off.outcome, Outcome::Failed);
+    assert_eq!(entry_api_off.coverage_state, "complete");
+    assert!(details_api_off.contains("turned off"));
+    assert_eq!(
+        fake.hits("/northwind/_apis/audit/streams"),
+        stream_hits_before,
+        "audit streams must not be queried when auditing probe reports disabled"
+    );
+
+    // Also Fail when operator sets auditingPolicyConfirmed = "off".
+    fake.set_path(
+        "/northwind/_apis/audit/auditlog",
+        ScriptedResponse::ok_json(json!({"decoratedAuditLogEntries": [], "hasMore": false})),
+    );
+    let (status, _) = post_json(
+        &app,
+        "/api/connectors/azure-devops/schedule",
+        &op,
+        json!({"intervalHours": 24, "enabled": true, "auditingPolicyConfirmed": "off"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (run_op_off, entry_op_off, _) = run_and_find(&pool, &cfg, &ws).await;
+    assert!(run_op_off.complete);
+    assert_eq!(entry_op_off.outcome, Outcome::Failed);
+    assert_eq!(entry_op_off.coverage_state, "complete");
+
+    // Clear auditingPolicyConfirmed back to null.
+    let (status, _) = post_json(
+        &app,
+        "/api/connectors/azure-devops/schedule",
+        &op,
+        json!({"intervalHours": 24, "enabled": true, "auditingPolicyConfirmed": null}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // 5. Insufficient evidence: HTTP 401 and HTTP 403 on Auditing endpoints (after projects 200 OK)
+    //    do NOT abort the run to CredentialRefused, and name vso.auditlog + View audit log.
+    for (status_code, label) in [
+        (StatusCode::UNAUTHORIZED, "auditlog 401"),
+        (StatusCode::FORBIDDEN, "auditlog 403"),
+    ] {
+        fake.set_path(
+            "/northwind/_apis/audit/auditlog",
+            ScriptedResponse::status_json(status_code, json!({"message": "Access denied"})),
+        );
+        let (_, entry, details) = run_and_find(&pool, &cfg, &ws).await;
+        assert_eq!(entry.outcome, Outcome::InsufficientEvidence, "{label}");
+        assert_eq!(
+            entry.coverage_reasons,
+            vec![open_compliance_connectors::connector_contract::CoverageReason::MissingPermission],
+            "{label}"
+        );
+        assert!(details.contains("vso.auditlog"), "{label}: {details}");
+        assert!(details.contains("View audit log"), "{label}: {details}");
+    }
+
+    // 401 on audit streams while auditlog succeeded -> InsufficientEvidence naming permission.
+    fake.set_path(
+        "/northwind/_apis/audit/auditlog",
+        ScriptedResponse::ok_json(json!({
+            "decoratedAuditLogEntries": [{"timestamp": "2026-12-07T11:55:00Z"}],
+            "hasMore": false
+        })),
+    );
+    fake.set_path(
+        "/northwind/_apis/audit/streams",
+        ScriptedResponse::status_json(StatusCode::UNAUTHORIZED, json!({})),
+    );
+    let (_, entry_s401, details_s401) = run_and_find(&pool, &cfg, &ws).await;
+    assert_eq!(entry_s401.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        entry_s401.coverage_reasons,
+        vec![open_compliance_connectors::connector_contract::CoverageReason::MissingPermission]
+    );
+    assert!(details_s401.contains("vso.auditlog"), "{details_s401}");
+    assert!(details_s401.contains("View audit log"), "{details_s401}");
+
+    // 404 on audit streams (preview API unavailable) -> InsufficientEvidence, run.complete == true.
+    fake.set_path(
+        "/northwind/_apis/audit/streams",
+        ScriptedResponse::status_json(StatusCode::NOT_FOUND, json!({"message": "Not found"})),
+    );
+    let (run_s404, entry_s404, _) = run_and_find(&pool, &cfg, &ws).await;
+    assert!(run_s404.complete);
+    assert_eq!(entry_s404.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        entry_s404.coverage_reasons,
+        vec![open_compliance_connectors::connector_contract::CoverageReason::SourceUnavailable]
+    );
+}
