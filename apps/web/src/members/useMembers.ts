@@ -26,6 +26,7 @@ const refusals: Record<string, string> = {
   sign_in_method_unavailable: "Sign-in codes are not used in this workspace.",
   request_id_reused: "This request conflicts with one already saved. Review the details and try again.",
 };
+const PERMISSIONS_UNCHANGED_MESSAGE = "This member already has those permissions.";
 const MEMBER_CHANGED_MESSAGE = "This member was changed by another operator. The list now shows the current state.";
 
 function merge(existing: MemberRow[], incoming: MemberRow[]) {
@@ -132,6 +133,7 @@ export function useMembers(access: WorkspaceAccess, onAccessChange: (error?: Api
     kind: "add" | "update",
     key: string,
     run: (signal: AbortSignal, requestId: string) => Promise<MemberChange>,
+    refusalOverrides?: Readonly<Record<string, string>>,
   ): Promise<MemberChange | MutationFailure> => {
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted || busyRef.current) return { message: "" };
@@ -157,7 +159,10 @@ export function useMembers(access: WorkspaceAccess, onAccessChange: (error?: Api
         return { code: MEMBER_CHANGED, message: MEMBER_CHANGED_MESSAGE };
       }
       if (rejectScope(error)) return { message: "" };
-      return { code, message: (code && refusals[code]) || "Could not save the change. Try again." };
+      return {
+        code,
+        message: (code && (refusalOverrides?.[code] ?? refusals[code])) || "Could not save the change. Try again.",
+      };
     } finally {
       busyRef.current = false;
       if (!signal.aborted) setBusy(false);
@@ -181,8 +186,12 @@ export function useMembers(access: WorkspaceAccess, onAccessChange: (error?: Api
     reissue: (memberId: string) => mutate("update", JSON.stringify(["code", memberId]),
       (signal, requestId) => reissueCode(access, memberId, requestId, signal)),
     changeRole: (memberId: string, role: MemberRole, presets: readonly MemberPreset[] = []) =>
-      mutate("update", JSON.stringify(["role", memberId, role, presets]),
-        (signal, requestId) => changeRole(access, memberId, role, presets, requestId, signal)),
+      mutate(
+        "update",
+        JSON.stringify(["role", memberId, role, presets]),
+        (signal, requestId) => changeRole(access, memberId, role, presets, requestId, signal),
+        presets.length > 0 ? { role_unchanged: PERMISSIONS_UNCHANGED_MESSAGE } : undefined,
+      ),
     deactivate: (memberId: string) => mutate("update", JSON.stringify(["deactivate", memberId]),
       (signal, requestId) => deactivateMember(access, memberId, requestId, signal)),
   };
