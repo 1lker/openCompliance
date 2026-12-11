@@ -127,7 +127,7 @@ for (const engine of sessionUser ? [chromium] : [chromium, webkit]) {
       console.log(`${engine.name()}: replayed authorization callback refused`);
     }
     stage = 'app authorization decision';
-    await page.getByRole('heading', { name: 'Overview', exact: true }).waitFor();
+    await page.getByRole('heading', { level: 1, name: 'Home', exact: true }).waitFor();
     const checks = await context.request.get(`${origin}/api/check-summaries`);
     demand(checks.status() === 200, 'a linked identity receives an app session');
     const body = await checks.json();
