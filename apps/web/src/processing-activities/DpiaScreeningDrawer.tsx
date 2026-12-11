@@ -388,11 +388,11 @@ export function DpiaScreeningDrawer({
               collapsible={false}
               title="No other active operator in this workspace"
               description={canOpenMembers ? (
-                <>
+                <Text as="span" type="supporting" color="inherit">
                   Marking No DPIA needed on sensitive, large-scale processing requires approval. Add another operator in{" "}
-                  <Link href={workspaceHref("members")} hasUnderline>Members</Link>{" "}
+                  <Link href={workspaceHref("members")} type="supporting" color="inherit" hasUnderline>Members</Link>{" "}
                   for independent approval, or confirm approval without an independent approver below.
-                </>
+                </Text>
               ) : (
                 "Marking No DPIA needed on sensitive, large-scale processing requires approval. Ask an administrator to add another operator, or confirm approval without an independent approver below."
               )}

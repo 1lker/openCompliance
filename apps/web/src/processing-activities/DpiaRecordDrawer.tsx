@@ -3,6 +3,7 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -419,11 +420,11 @@ export function DpiaRecordDrawer({
               collapsible={false}
               title="No other active operator in this workspace"
               description={canOpenMembers ? (
-                <>
+                <Text as="span" type="supporting" color="inherit">
                   Add one in{" "}
-                  <Link href={workspaceHref("members")} hasUnderline>Members</Link>{" "}
+                  <Link href={workspaceHref("members")} type="supporting" color="inherit" hasUnderline>Members</Link>{" "}
                   for independent approval, or confirm approval without an independent approver below.
-                </>
+                </Text>
               ) : (
                 "Ask an administrator to add another active operator for independent approval, or confirm approval without an independent approver below."
               )}
