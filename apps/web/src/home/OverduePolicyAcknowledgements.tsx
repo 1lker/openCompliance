@@ -1,6 +1,5 @@
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
-import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -144,14 +143,6 @@ export default function OverduePolicyAcknowledgements({
   useHomeRead("overduePolicies", { failed, hasResult: Boolean(query.data), retry });
 
   if (unavailable) return null;
-
-  if (failed && !query.data) {
-    return (
-      <Region title="Overdue policy acknowledgements" headingId={HEADING_ID} isFocusTarget>
-        <Text color="secondary">Not available</Text>
-      </Region>
-    );
-  }
 
   const summary = query.data;
   if (!summary) return null;
