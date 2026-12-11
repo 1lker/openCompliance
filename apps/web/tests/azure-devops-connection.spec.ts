@@ -94,6 +94,24 @@ const SCOPES = [
   { scope: "vso.advsec", purpose: "Read GitHub Advanced Security enablement and alerts." },
 ];
 
+const AUDIT_STREAM_RULE_ID = "azure-devops-auditing-and-stream-protection";
+
+/** The checks the API lists on the connection, in the order the collector runs them. */
+const TESTS = [
+  { ruleId: "ado-merged-pr-approved", title: "Completed pull requests approved" },
+  { ruleId: "ado-min-reviewers-policy", title: "Minimum reviewers policy enforced" },
+  { ruleId: "ado-creator-vote-not-counted", title: "Pull request creators cannot approve own changes" },
+  { ruleId: "ado-auditing-on", title: "Organisation auditing enabled" },
+  { ruleId: "ado-collection-admins-approved", title: "Project Collection Administrators approved" },
+  { ruleId: "ado-users-linked-to-current-people", title: "Users linked to current people" },
+  { ruleId: "ado-public-projects-approved", title: "Public projects approved" },
+  { ruleId: "ado-in-scope-repositories-covered", title: "In-scope repositories covered" },
+  { ruleId: "ado-advsec-scanning-enabled", title: "Advanced Security scanning enabled" },
+  { ruleId: "ado-advsec-critical-high-within-sla", title: "Critical and high Advanced Security alerts within SLA" },
+  { ruleId: "ado-advsec-secret-alerts-resolved", title: "Advanced Security secret alerts resolved in time" },
+  { ruleId: AUDIT_STREAM_RULE_ID, title: "Organisation auditing and audit stream protection" },
+];
+
 function makeRepo(overrides: Partial<AzureDevopsRepository> & Pick<AzureDevopsRepository, "repositoryId" | "name">): AzureDevopsRepository {
   return {
     projectId: "proj-core",
@@ -217,6 +235,7 @@ function makeView(
     },
     health: "verified",
     scopes: SCOPES,
+    tests: TESTS,
     repositories,
     notCovered: [
       {
@@ -964,4 +983,26 @@ test("retrospective approval row omits raw member ID when Azure DevOps approver 
   await expect(prTable).toContainText("Post-incident review completed by on-call lead");
   await expect(prTable).not.toContainText(/none recorded/i);
   await expect(prTable).not.toContainText("internal-member-id-8842");
+});
+
+test("the Tests table lists every check the API reports, including the audit stream check, with its result and check link", async ({ page }) => {
+  await mockSession(page, administrator);
+  const run = makeRun();
+  run.checks.push({
+    checkId: "chk-ado-streams-1",
+    ruleId: AUDIT_STREAM_RULE_ID,
+    targetId: "northwind",
+    targetName: "northwind",
+    outcome: "failed",
+    coverage: "complete",
+  });
+  await page.route(API_PATH, (route) => route.fulfill({ json: makeView(administrator, { latestRun: run }) }));
+  await page.route(RULE_PATH, (route) => route.fulfill({ json: makeEmergencyRuleDetail() }));
+
+  await page.goto("/azure-devops");
+  const tests = page.getByRole("table", { name: "Azure DevOps tests" });
+  await expect(tests.getByRole("row")).toHaveCount(TESTS.length + 1);
+  const streams = tests.getByRole("row", { name: /Organisation auditing and audit stream protection/ });
+  await expect(streams).toContainText("Failed");
+  await expect(streams.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /chk-ado-streams-1/);
 });

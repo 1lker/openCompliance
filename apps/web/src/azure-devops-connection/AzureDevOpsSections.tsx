@@ -118,7 +118,7 @@ export function PageNotice({
   return null;
 }
 
-/** All 11 Azure DevOps compliance tests, each linking to its test record and latest check. */
+/** Every Azure DevOps compliance test the API lists, each linking to its test record and latest check. */
 export function TestsTable({
   rows,
   running,
@@ -622,7 +622,7 @@ export function EmergencyChangesSection({
   );
 }
 
-/** Read-only Azure DevOps scopes and permissions required across the 11 checks. */
+/** Read-only Azure DevOps scopes and permissions required across the checks. */
 export function AccessSection({
   scopes,
   auditingConfirmedOff,
