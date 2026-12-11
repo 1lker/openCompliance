@@ -101,7 +101,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
 
     // 1. Operator creates a new External Finding in alpha assigned to alpha-tester
     await signInUi(opPage, "/?view=findings", "alpha", "alpha-operator", "operator");
-    await expect(opPage.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
+    await expect(opPage.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
 
     await opPage.getByRole("button", { name: "New finding", exact: true }).click();
     await opPage.getByRole("textbox", { name: /^Title/ }).fill(findingTitle);
@@ -121,8 +121,8 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await expect(testerPage).toHaveURL("/my-work");
     await expect(testerPage.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
     const testerNav = await openNavigation(testerPage);
-    await testerNav.getByRole("link", { name: "External findings", exact: true }).click();
-    await expect(testerPage).toHaveURL("/external-findings");
+    await testerNav.getByRole("link", { name: "Audits", exact: true }).click();
+    await expect(testerPage).toHaveURL("/audits/findings");
     await expect(testerPage.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
 
     await testerPage.getByRole("button", { name: new RegExp(findingTitle) }).click();
@@ -165,9 +165,9 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
 
     // 3. Operator navigates to Audit engagements and creates an engagement pinning a check + the new report
     const opNav = await openNavigation(opPage);
-    await opNav.getByRole("link", { name: "Audit engagements", exact: true }).click();
-    await expect(opPage).toHaveURL("/audit-engagements");
-    await expect(opPage.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
+    await opNav.getByRole("link", { name: "Audits", exact: true }).click();
+    await expect(opPage).toHaveURL("/audits/engagements");
+    await expect(opPage.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
 
     await opPage.getByRole("button", { name: "New engagement", exact: true }).click();
     const drawer = opPage.getByRole("dialog", { name: "Create audit engagement" });
@@ -193,7 +193,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await drawer.getByRole("button", { name: "Create engagement", exact: true }).click();
 
     await expect(opPage.getByRole("heading", { name: engagementTitle, exact: true, level: 1 })).toBeVisible();
-    await expect(opPage.getByRole("heading", { name: "Selected evidence (2)", exact: true })).toBeVisible();
+    await expect(opPage.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Selected evidence", exact: true })).toBeVisible();
     const engagementId = new URL(opPage.url()).searchParams.get("engagement") ?? "";
     expect(engagementId).toBeTruthy();
 
@@ -206,7 +206,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
       }
     });
 
-    await signInUi(audPage, `/?view=engagements&engagement=${encodeURIComponent(engagementId)}`, "alpha", "alpha-auditor", "reviewer");
+    await signInUi(audPage, `/?view=engagements&engagement=${encodeURIComponent(engagementId)}&section=evidence`, "alpha", "alpha-auditor", "reviewer");
     await expect(audPage.getByRole("heading", { name: engagementTitle, exact: true, level: 1 })).toBeVisible();
     await expect(audPage.getByRole("heading", { name: "Selected evidence (2)", exact: true })).toBeVisible();
 
@@ -245,7 +245,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await expectNoHorizontalOverflow(audPage);
 
     // 5. Operator responds to the follow-up thread
-    await opPage.reload();
+    await opPage.goto(`/audits/engagements?engagement=${encodeURIComponent(engagementId)}&section=feedback`);
     await expect(opPage.getByRole("heading", { name: engagementTitle, exact: true, level: 1 })).toBeVisible();
     await opPage.getByRole("region", { name: "Feedback ledger" }).getByRole("button", { name: /^Actions for Follow-up question/ }).first().click();
     await opPage.getByRole("menuitem", { name: /^Open thread / }).click();
@@ -255,7 +255,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await expect(opPage.getByText("Fallback port 8443 enforces TLS 1.3 only.", { exact: true }).first()).toBeVisible();
 
     // 6. Engagement Auditor resolves the follow-up thread
-    await audPage.reload();
+    await audPage.goto(`/audits/engagements?engagement=${encodeURIComponent(engagementId)}&section=feedback`);
     await audPage.getByRole("region", { name: "Feedback ledger" }).getByRole("button", { name: /^Actions for Follow-up question/ }).first().click();
     await audPage.getByRole("menuitem", { name: /^Open thread / }).click();
     await expect(audPage.getByText("Fallback port 8443 enforces TLS 1.3 only.", { exact: true }).first()).toBeVisible();

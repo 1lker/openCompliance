@@ -251,7 +251,7 @@ test("renders queue states, keeps filters in the URL across reload, and clears f
   });
 
   await page.goto("/data-subject-requests");
-  await expect(page.getByRole("heading", { name: "Data subject requests", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Privacy", level: 1, exact: true })).toBeVisible();
 
   const table = page.getByRole("table", { name: "Data subject requests" });
   await expect(table).toContainText("DSR-2026-001");
@@ -283,7 +283,7 @@ test("renders queue states, keeps filters in the URL across reload, and clears f
 
   // Clear filters removes URL query parameters and restores all rows.
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
-  await expect(page).toHaveURL(/\/data-subject-requests$/);
+  await expect(page).toHaveURL(/\/privacy\/requests$/);
   await expect(table).toContainText("DSR-2026-002");
 });
 
@@ -310,7 +310,7 @@ test("pages forward and back using URL cursors", async ({ page }) => {
   await expect(table).toContainText("DSR-2026-000");
 
   await pagination.getByRole("link", { name: /Previous/i }).click();
-  await expect(page).toHaveURL(/\/data-subject-requests$/);
+  await expect(page).toHaveURL(/\/privacy\/requests$/);
   await expect(table).toContainText("DSR-2026-001");
 });
 
@@ -383,7 +383,7 @@ test("opens peek drawer with link href to full record, navigates next/previous, 
   await expect(peek).toBeVisible();
   await expect(peek).toContainText("1 affected system");
   const fullRecordLink = peek.getByRole("link", { name: "Open full record", exact: true });
-  await expect(fullRecordLink).toHaveAttribute("href", /\/data-subject-requests\?.*request=101/);
+  await expect(fullRecordLink).toHaveAttribute("href", /\/privacy\/requests\?.*request=101/);
 
   // Step to the next request inside the peek via header Next button, then back via K shortcut.
   await peek.getByRole("button", { name: "Next", exact: true }).click();
@@ -392,7 +392,7 @@ test("opens peek drawer with link href to full record, navigates next/previous, 
   await expect(secondPeek).toBeVisible();
   await expect(secondPeek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute(
     "href",
-    /\/data-subject-requests\?.*request=102/,
+    /\/privacy\/requests\?.*request=102/,
   );
 
   await page.keyboard.press("k");

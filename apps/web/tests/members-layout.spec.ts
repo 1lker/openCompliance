@@ -51,7 +51,7 @@ async function openMembers(page: Page, width: number) {
   await routeMembers(page, [owner, reviewer, tester, former, otherFormer]);
 }
 
-for (const width of [768, 1024, 1440]) {
+for (const width of [768, 1440]) {
   test(`at ${width} px the member table shows every column, Last sign-in and Actions included, with no scrolling area`, async ({ page }) => {
     await openMembers(page, width);
     const table = page.getByRole("table", { name: "Workspace members" });
@@ -72,6 +72,77 @@ for (const width of [768, 1024, 1440]) {
     expect(scrolling).toEqual([]);
   });
 }
+
+test("at 1024 px beside the Settings sidebar, the member table switches to its narrow columns without remounting, preserving focus and an open row menu", async ({ page }) => {
+  await openMembers(page, 1280);
+  const settingsNav = page.getByRole("navigation", { name: "Settings sections", exact: true });
+  await expect(settingsNav).toBeVisible();
+
+  const table = page.getByRole("table", { name: "Workspace members" });
+  const headers = table.getByRole("columnheader");
+  await expect(headers).toHaveCount(6);
+
+  const marcusButton = page.getByRole("button", { name: "Actions for Marcus Lee" });
+  const origTable = await table.elementHandle();
+  const origButton = await marcusButton.elementHandle();
+  expect(origTable).not.toBeNull();
+  expect(origButton).not.toBeNull();
+
+  try {
+    // Open a row MoreMenu at 1280 px, then shrink into 1024 px where the container crosses < 640 px beside the inner sidebar.
+    await marcusButton.click();
+    await expect(marcusButton).toHaveAttribute("aria-expanded", "true");
+    const changeRoleItem = page.getByRole("menuitem", { name: "Change role", exact: true });
+    await expect(changeRoleItem).toBeVisible();
+
+    const width = 1024;
+    await page.setViewportSize({ width, height: 900 });
+    await expect(settingsNav).toBeVisible();
+    await expect(headers).toHaveCount(2);
+    await expect(headers.nth(0)).toHaveText("Member");
+    await expect(headers.nth(1)).toHaveText("Actions");
+    for (const header of await headers.all()) {
+      const box = (await header.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+    await expect(page.getByRole("button", { name: "Actions for Olivia Operator" })).toBeInViewport({ ratio: 1 });
+    await expect(marcusButton).toBeInViewport({ ratio: 1 });
+    const scrolling = await table.evaluate((element) => {
+      const found: string[] = [];
+      for (let node: Element | null = element; node && node !== document.body; node = node.parentElement) {
+        if (node.scrollWidth > node.clientWidth && getComputedStyle(node).overflowX !== "visible") found.push(node.tagName);
+      }
+      return found;
+    });
+    expect(scrolling).toEqual([]);
+
+    // Neither the table nor the row action button remounted, and the open row menu survived the narrow switch.
+    expect(await table.evaluate((node, orig) => node === orig, origTable)).toBe(true);
+    expect(await marcusButton.evaluate((node, orig) => node === orig, origButton)).toBe(true);
+    await expect(marcusButton).toHaveAttribute("aria-expanded", "true");
+    await expect(changeRoleItem).toBeVisible();
+
+    // Closing the menu returns focus to the row button; focus survives growing to 1280 px and shrinking back to 1024 px.
+    await page.keyboard.press("Escape");
+    await expect(changeRoleItem).toHaveCount(0);
+    await expect(marcusButton).toBeFocused();
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expect(headers).toHaveCount(6);
+    expect(await table.evaluate((node, orig) => node === orig, origTable)).toBe(true);
+    expect(await marcusButton.evaluate((node, orig) => node === orig, origButton)).toBe(true);
+    await expect(marcusButton).toBeFocused();
+
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await expect(headers).toHaveCount(2);
+    expect(await table.evaluate((node, orig) => node === orig, origTable)).toBe(true);
+    expect(await marcusButton.evaluate((node, orig) => node === orig, origButton)).toBe(true);
+    await expect(marcusButton).toBeFocused();
+  } finally {
+    await origTable?.dispose();
+    await origButton?.dispose();
+  }
+});
 
 test(
   "selecting a member supporting line, cell or row never includes a hidden separator, including wrapped duplicate-name rows",

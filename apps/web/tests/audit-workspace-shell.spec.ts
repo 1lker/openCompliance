@@ -95,7 +95,7 @@ async function closeCompactNavigation(page: Page) {
 async function expectRoleBadgeAndLinks(
   page: Page,
   workspaceId: string,
-  roleLabel: "Operator" | "Reviewer" | "Tester",
+  roleLabel: string,
   expectedLinks: string[],
   forbiddenLinks: string[],
 ) {
@@ -175,7 +175,7 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
       page,
       "alpha",
       "Operator",
-      ["Home", "Evidence", "Audit engagements", "External findings", "Connectors"],
+      ["Home", "Evidence", "Audits", "Connectors"],
       ["GitHub connection", "Google Workspace", "Roadmap"],
     );
     await expectZeroAxeViolations(page);
@@ -190,9 +190,9 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
     await accountTrigger.click();
     await page.getByRole("menuitem", { name: "Appearance", exact: true }).click();
     await page.getByRole("menuitemradio", { name: "Blue" }).click();
-    await navForTheme.getByRole("link", { name: "Audit engagements", exact: true }).click();
-    await expect(page).toHaveURL("/audit-engagements");
-    await expect(page.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
+    await navForTheme.getByRole("link", { name: "Audits", exact: true }).click();
+    await expect(page).toHaveURL("/audits/engagements");
+    await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
   });
@@ -218,8 +218,8 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
       page,
       "alpha",
       "Reviewer",
-      ["My work", "Evidence", "Audit engagements"],
-      ["Overview", "External findings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
+      ["My work", "Evidence", "Audits"],
+      ["Overview", "Settings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
     );
     await page.goto("/?view=findings");
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
@@ -254,8 +254,8 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
       page,
       "alpha",
       "Tester",
-      ["My work", "External findings"],
-      ["Overview", "Evidence", "Audit engagements", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
+      ["My work", "Audits"],
+      ["Overview", "Evidence", "Settings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
     );
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
@@ -302,13 +302,13 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
     const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
     const originalSidebar = compact ? undefined : await sidebar.elementHandle();
 
-    // Hold /api/session when navigating to External findings -> shows pending skeleton
+    // Hold /api/session when navigating to Audits -> shows pending skeleton for Audit engagements
     holdSession = new Promise<void>((resolve) => { releaseSession = resolve; });
     try {
       const nav = await openNavigation(page);
-      await nav.getByRole("link", { name: "External findings", exact: true }).click();
-      await expect(page).toHaveURL("/external-findings");
-      await expect(page.getByRole("status").filter({ hasText: "Loading external findings" })).toBeVisible();
+      await nav.getByRole("link", { name: "Audits", exact: true }).click();
+      await expect(page).toHaveURL("/audits/engagements");
+      await expect(page.getByRole("status").filter({ hasText: "Loading audit engagements" })).toBeVisible();
       if (originalSidebar) {
         expect(await sidebar.evaluate((el, orig) => el === orig, originalSidebar)).toBe(true);
       }
@@ -316,29 +316,32 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
       holdSession = undefined;
       releaseSession?.();
     }
-    await expect(page.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
 
-    // Hold /api/session when navigating to Audit engagements -> shows pending skeleton
+    // Hold /api/session when switching to External findings tab -> shows pending skeleton
     holdSession = new Promise<void>((resolve) => { releaseSession = resolve; });
     try {
-      const nav = await openNavigation(page);
-      await nav.getByRole("link", { name: "Audit engagements", exact: true }).click();
-      await expect(page).toHaveURL("/audit-engagements");
-      await expect(page.getByRole("status").filter({ hasText: "Loading audit engagements" })).toBeVisible();
+      await page.getByRole("main").getByRole("link", { name: "External findings", exact: true }).click();
+      await expect(page).toHaveURL("/audits/findings");
+      await expect(page.getByRole("status").filter({ hasText: "Loading external findings" })).toBeVisible();
     } finally {
       holdSession = undefined;
       releaseSession?.();
     }
-    await expect(page.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
 
-    // Navigate to Evidence, expire session, and hit Back -> must show sign-in for engagements
+    // Return to Audit engagements, navigate to Evidence, expire session, and hit Back -> must show sign-in for engagements
+    await page.getByRole("main").getByRole("link", { name: "Audit engagements", exact: true }).click();
+    await expect(page).toHaveURL("/audits/engagements");
+    await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
+
     const navToEvidence = await openNavigation(page);
     await navToEvidence.getByRole("link", { name: "Evidence", exact: true }).click();
     await expect(page).toHaveURL("/evidence");
 
     active = "expired";
     await page.goBack();
-    await expect(page).toHaveURL("/audit-engagements");
+    await expect(page).toHaveURL("/audits/engagements");
     await expect(page.getByRole("heading", { name: "Sign in to view audit engagements", exact: true })).toBeVisible();
   });
 });
@@ -364,8 +367,8 @@ test.describe("Isolated Docker Compose role & fixture boundaries", { tag: "@matr
       await expectRoleBadgeAndLinks(
         opPage,
         "alpha",
-        "Operator",
-        ["Home", "Evidence", "Audit engagements", "External findings", "Connectors"],
+        "Administrator, Compliance manager",
+        ["Home", "Evidence", "Audits", "Connectors"],
         ["GitHub connection", "Google Workspace", "Roadmap"],
       );
       await expectZeroAxeViolations(opPage);
@@ -397,13 +400,13 @@ test.describe("Isolated Docker Compose role & fixture boundaries", { tag: "@matr
       await expect(audPage.getByRole("heading", { name: "Sign in to view audit engagements", exact: true })).toBeVisible();
       await audPage.getByLabel("Access code").fill(audCode);
       await audPage.getByLabel("Access code").press("Enter");
-      await expect(audPage.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
+      await expect(audPage.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
       await expectRoleBadgeAndLinks(
         audPage,
         "alpha",
         "Reviewer",
-        ["My work", "Evidence", "Audit engagements"],
-        ["Overview", "External findings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
+        ["My work", "Evidence", "Audits"],
+        ["Overview", "Settings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
       );
       await expectZeroAxeViolations(audPage);
       await expectNoHorizontalOverflow(audPage);
@@ -430,12 +433,12 @@ test.describe("Isolated Docker Compose role & fixture boundaries", { tag: "@matr
         testerPage,
         "alpha",
         "Tester",
-        ["My work", "External findings"],
-        ["Overview", "Evidence", "Audit engagements", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
+        ["My work", "Audits"],
+        ["Overview", "Evidence", "Settings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
       );
       const testerNav = await openNavigation(testerPage);
-      await testerNav.getByRole("link", { name: "External findings", exact: true }).click();
-      await expect(testerPage).toHaveURL("/external-findings");
+      await testerNav.getByRole("link", { name: "Audits", exact: true }).click();
+      await expect(testerPage).toHaveURL("/audits/findings");
       await expect(testerPage.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
       await expectZeroAxeViolations(testerPage);
       await expectNoHorizontalOverflow(testerPage);

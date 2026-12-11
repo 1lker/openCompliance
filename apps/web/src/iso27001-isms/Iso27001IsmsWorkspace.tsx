@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,8 +5,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
+import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { Page, TabPanel } from "../ui/layout";
+import { Page, PageFailure, TabPanel } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -33,25 +33,37 @@ import SoaSection from "./SoaSection";
 import TraceabilitySection from "./TraceabilitySection";
 import { seedIso27001SoaFromAdopted } from "./transport";
 
+const SECTION_TITLES: Record<Iso27001Section, string> = {
+  overview: "Overview",
+  soa: "Statement of Applicability",
+  risks: "Risks",
+  clauses: "Clauses 4–10",
+  traceability: "Traceability",
+  gaps: "Gaps",
+};
+
 /**
- * ISO/IEC 27001:2022 ISMS readiness workspace (`/iso-27001`).
- * Uses a constant `Page type="register"` frame across all URL-synced
- * `TabList`/`TabPanel` sections (`?section=overview|soa|risks|clauses|traceability|gaps`).
+ * ISO/IEC 27001:2022 ISMS readiness workspace.
+ * Hosted inside Frameworks' ISO/IEC 27001 inner sidebar (`embeddedInFramework`), or standalone
+ * with its own `TabList`/`TabPanel` sections (`?section=overview|soa|risks|clauses|traceability|gaps`).
  */
 export default function Iso27001IsmsWorkspace({
   access,
   search,
   onNavigateSearch,
   onAccessChange,
+  embeddedInFramework = false,
 }: {
   access: WorkspaceAccess;
   search: string;
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
+  embeddedInFramework?: boolean;
 }) {
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const route = useMemo(() => parseIso27001Route(search), [search]);
+  useRecordTitle(embeddedInFramework ? `${SECTION_TITLES[route.section]} · ISO/IEC 27001` : undefined);
 
   const canManageSoa = reachesSection(access, "manageIso27001Soa");
   const canApproveSoa = reachesSection(access, "approveIso27001Soa");
@@ -266,7 +278,7 @@ export default function Iso27001IsmsWorkspace({
     }
   }, [data, route.section, route.version, canManageSoa, canApproveSoa, canManageRisk, canManageObjectives, seedingSoa, handleSeedSoaFromOverview]);
 
-  const tabs = (
+  const tabs = embeddedInFramework ? undefined : (
     <TabList
       value={route.section}
       onChange={(value) => {
@@ -284,34 +296,96 @@ export default function Iso27001IsmsWorkspace({
   );
 
   const isEngagementNotFound = isNotFoundError(readinessQuery.error) && route.engagementId !== null;
+  const pageTitle = embeddedInFramework ? SECTION_TITLES[route.section] : "ISO 27001 ISMS";
+  const pageDescription = embeddedInFramework
+    ? (route.section === "overview" ? ISO27001_DESCRIPTION : undefined)
+    : ISO27001_DESCRIPTION;
+
+  const sectionContent = data ? (
+    <>
+      {route.section === "overview" && (
+        <OverviewSection
+          data={data}
+          onNavigate={(next) => navigate(next)}
+        />
+      )}
+
+      {route.section === "soa" && (
+        <SoaSection
+          access={access}
+          route={route}
+          soaSummary={data.soaSummary}
+          canManageSoa={canManageSoa}
+          newDraftRequested={newDraftRequested}
+          approveRequested={approveSoaRequested}
+          onClearExternalRequests={clearExternalRequests}
+          onNavigate={navigate}
+          onAccessChange={onAccessChange}
+        />
+      )}
+
+      {route.section === "risks" && (
+        <RisksSection
+          access={access}
+          route={route}
+          riskSummary={data.riskSummary}
+          canManageRisk={canManageRisk}
+          freezeRequested={freezeSnapshotRequested}
+          onClearExternalRequests={clearExternalRequests}
+          onNavigate={navigate}
+          onAccessChange={onAccessChange}
+        />
+      )}
+
+      {route.section === "clauses" && (
+        <ClausesSection
+          access={access}
+          clauses={data.clauses}
+          canManageObjectives={canManageObjectives}
+          addObjectiveRequested={addObjectiveRequested}
+          onClearExternalRequests={clearExternalRequests}
+          onNavigate={navigate}
+          onAccessChange={onAccessChange}
+        />
+      )}
+
+      {route.section === "traceability" && (
+        <TraceabilitySection rows={data.traceability} route={route} onNavigate={navigate} />
+      )}
+
+      {route.section === "gaps" && (
+        <GapsSection gaps={data.gaps} route={route} onNavigate={navigate} />
+      )}
+    </>
+  ) : null;
 
   return (
     <Page
       type="register"
-      title="ISO 27001 ISMS"
-      mark={{ kind: "framework", id: "iso-iec-27001" }}
-      description={ISO27001_DESCRIPTION}
+      title={pageTitle}
+      mark={embeddedInFramework ? undefined : { kind: "framework", id: "iso-iec-27001" }}
+      description={pageDescription}
       primaryAction={primaryAction}
       tabs={tabs}
-      notice={data && readinessQuery.isError ? (
-        <Banner
-          status="warning"
-          role="status"
+      notice={data && readinessQuery.isError && !isEngagementNotFound && !isAuthError(readinessQuery.error) ? (
+        <PageFailure
+          kind="refresh"
           title="ISO 27001 ISMS data could not be refreshed"
-          description="Showing the last loaded data."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void readinessQuery.refetch()} />}
+          description={readinessQuery.dataUpdatedAt > 0 ? undefined : "Showing the last loaded data."}
+          loadedAt={readinessQuery.dataUpdatedAt > 0 ? readinessQuery.dataUpdatedAt : undefined}
+          isRetrying={readinessQuery.isRefetching}
+          onRetry={() => void readinessQuery.refetch()}
         />
       ) : undefined}
     >
       {readinessQuery.isLoading && !data ? (
         <PageSkeleton kind="register" label="Loading ISO 27001 ISMS" />
       ) : isEngagementNotFound ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Audit engagement not found in this workspace"
           description="The requested audit engagement filter is unavailable. View workspace-wide ISMS readiness instead."
-          endContent={(
+          action={(
             <Button
               label="Clear engagement filter"
               variant="secondary"
@@ -320,69 +394,18 @@ export default function Iso27001IsmsWorkspace({
           )}
         />
       ) : readinessQuery.isError && !data ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load ISO 27001 ISMS workspace"
           description="Try again to load readiness metrics, Statement of Applicability status, risks, clauses, and gaps."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void readinessQuery.refetch()} />}
+          onRetry={() => void readinessQuery.refetch()}
         />
-      ) : data ? (
-        <TabPanel id={`iso27001-panel-${route.section}`} aria-label={`ISO 27001 ${route.section}`}>
-          {route.section === "overview" && (
-            <OverviewSection
-              data={data}
-              onNavigate={(next) => navigate(next)}
-            />
-          )}
-
-          {route.section === "soa" && (
-            <SoaSection
-              access={access}
-              route={route}
-              soaSummary={data.soaSummary}
-              canManageSoa={canManageSoa}
-              newDraftRequested={newDraftRequested}
-              approveRequested={approveSoaRequested}
-              onClearExternalRequests={clearExternalRequests}
-              onNavigate={navigate}
-              onAccessChange={onAccessChange}
-            />
-          )}
-
-          {route.section === "risks" && (
-            <RisksSection
-              access={access}
-              route={route}
-              riskSummary={data.riskSummary}
-              canManageRisk={canManageRisk}
-              freezeRequested={freezeSnapshotRequested}
-              onClearExternalRequests={clearExternalRequests}
-              onNavigate={navigate}
-              onAccessChange={onAccessChange}
-            />
-          )}
-
-          {route.section === "clauses" && (
-            <ClausesSection
-              access={access}
-              clauses={data.clauses}
-              canManageObjectives={canManageObjectives}
-              addObjectiveRequested={addObjectiveRequested}
-              onClearExternalRequests={clearExternalRequests}
-              onNavigate={navigate}
-              onAccessChange={onAccessChange}
-            />
-          )}
-
-          {route.section === "traceability" && (
-            <TraceabilitySection rows={data.traceability} route={route} onNavigate={navigate} />
-          )}
-
-          {route.section === "gaps" && (
-            <GapsSection gaps={data.gaps} route={route} onNavigate={navigate} />
-          )}
-        </TabPanel>
+      ) : sectionContent ? (
+        embeddedInFramework ? sectionContent : (
+          <TabPanel id={`iso27001-panel-${route.section}`} aria-label={`ISO 27001 ${route.section}`}>
+            {sectionContent}
+          </TabPanel>
+        )
       ) : null}
     </Page>
   );

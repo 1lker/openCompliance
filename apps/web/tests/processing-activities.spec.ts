@@ -229,7 +229,7 @@ test("persists search, role, review and DPIA filters in the URL across reloads a
   await searchBox.fill("Nonexistent");
   await expect(page.getByRole("button", { name: "Clear filters", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
-  await expect(page).toHaveURL(/\/processing-activities$/);
+  await expect(page).toHaveURL(/\/privacy\/processing-activities$/);
   await expect(page.getByRole("link", { name: billingActivity.name })).toBeVisible();
   await expect(page.getByRole("link", { name: telemetryActivity.name })).toBeVisible();
 
@@ -361,16 +361,16 @@ test("opens peek from row title, navigates with J/K and Prev/Next, and opens ful
 
   // Open full record carries href to the heavy record route preserving register search params.
   const openFullLink = peek.getByRole("link", { name: "Open full record", exact: true });
-  await expect(openFullLink).toHaveAttribute("href", /\/processing-activities\/102\?from=role%3Dcontroller/);
+  await expect(openFullLink).toHaveAttribute("href", /\/privacy\/processing-activities\/102\?from=role%3Dcontroller/);
   await openFullLink.click();
 
-  await expect(page).toHaveURL(/\/processing-activities\/102/);
+  await expect(page).toHaveURL(/\/privacy\/processing-activities\/102/);
   await expect(page.getByRole("heading", { level: 1, name: billingActivity.name })).toBeVisible();
 
   // Breadcrumb back to register preserves the filter search params.
   const breadcrumbLink = page.getByRole("navigation", { name: "Processing activities navigation" })
     .getByRole("link", { name: "Processing activities", exact: true });
-  await expect(breadcrumbLink).toHaveAttribute("href", "/processing-activities?role=controller");
+  await expect(breadcrumbLink).toHaveAttribute("href", "/privacy/processing-activities?role=controller");
 });
 
 test("displays record details, DPIA tab, and append-only revision history with readable earlier revisions", async ({ page }) => {
@@ -627,7 +627,7 @@ test("shows not-found state when opening a missing or cross-workspace processing
   await expect(page.getByRole("heading", { level: 1, name: "Processing activity not found" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to processing activities", exact: true })).toHaveAttribute(
     "href",
-    "/processing-activities",
+    "/privacy/processing-activities",
   );
 });
 
@@ -1015,7 +1015,7 @@ test("linked vendor and system on a processing activity record can be reached wi
   await expect(systemLink).toBeFocused();
 
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/program-scope\?entry=9$/);
+  await expect(page).toHaveURL(/\/settings\/program-scope\?entry=9$/);
   await expect(page.getByRole("dialog", { name: "Billing ledger", exact: true })).toBeVisible();
 
   await page.goto("/processing-activities/102");
