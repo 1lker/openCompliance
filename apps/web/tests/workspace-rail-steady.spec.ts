@@ -69,18 +69,37 @@ async function routeWorkspace(page: Page) {
 const rail = (page: Page) => page.getByRole("navigation", { name: "Workspace navigation" });
 const railItem = (page: Page, name: string) => rail(page).getByRole("link", { name, exact: true });
 
-/** Every rail item's name and top edge, and the account row's top edge, as drawn now. */
-async function railPositions(page: Page) {
-  return page.evaluate(() => {
-    const nav = document.querySelector('nav[aria-label="Workspace navigation"]');
-    const items = [...(nav?.querySelectorAll<HTMLElement>(".workspace-sidebar-link") ?? [])].map((item) => ({
-      name: item.getAttribute("aria-label") || item.textContent?.trim() || "",
-      top: Math.round(item.getBoundingClientRect().top),
-    }));
-    const account = nav?.querySelector<HTMLElement>(".oc-account-trigger, .oc-account-trigger-collapsed");
-    return { items, accountTop: account ? Math.round(account.getBoundingClientRect().top) : null };
+/**
+ * Records the rail as drawn in each frame of a page load: its width, every item's name and box, and the account row's
+ * top edge. A frame is kept only when it differs from the one before, so a rail that holds still leaves one entry.
+ */
+async function recordRailFrames(page: Page) {
+  await page.addInitScript(() => {
+    const frames: string[] = [];
+    Object.assign(window, { railFrames: frames });
+    const sample = () => {
+      const nav = document.querySelector('nav[aria-label="Workspace navigation"]');
+      if (nav) {
+        const items = [...nav.querySelectorAll<HTMLElement>(".workspace-sidebar-link")].map((item) => {
+          const box = item.getBoundingClientRect();
+          const name = item.getAttribute("aria-label") || item.textContent?.trim() || "";
+          return `${name} at ${Math.round(box.left)},${Math.round(box.top)}, ${Math.round(box.width)} wide`;
+        });
+        const account = nav.querySelector(".oc-account-trigger, .oc-account-trigger-collapsed");
+        const frame = [
+          `rail ${Math.round(nav.getBoundingClientRect().width)} wide`,
+          ...items,
+          `account row at ${account ? Math.round(account.getBoundingClientRect().top) : "none"}`,
+        ].join("\n");
+        if (frames.at(-1) !== frame) frames.push(frame);
+      }
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
   });
 }
+
+const railFrames = (page: Page) => page.evaluate(() => (window as unknown as { railFrames: string[] }).railFrames);
 
 const cases = [
   { width: 1440, height: 900, collapsed: false },
@@ -96,6 +115,7 @@ for (const { width, height, collapsed } of cases) {
       await page.addInitScript(() => window.localStorage.setItem("open-compliance.rail-collapsed", "true"));
     }
     const reads = await routeWorkspace(page);
+    await recordRailFrames(page);
 
     // The first visit on this device learns which rail the member settles on.
     await page.goto("/my-work");
@@ -106,7 +126,6 @@ for (const { width, height, collapsed } of cases) {
     reads.hold();
     await page.reload();
     await expect(railItem(page, "My work")).toBeVisible();
-    const firstPaint = await railPositions(page);
     const answered = Promise.all([
       page.waitForResponse(/\/api\/framework-packs(?:\?|$)/),
       page.waitForResponse("**/api/example/roster"),
@@ -116,9 +135,11 @@ for (const { width, height, collapsed } of cases) {
     await expect(page.getByRole("button", { name: /^Priya Shah/ })).toBeVisible();
     await expect(railItem(page, "Privacy")).toBeVisible();
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    const settled = await railPositions(page);
-    expect(firstPaint).toEqual(settled);
-    expect(settled.items.map((item) => item.name)).toContain("Trust Center");
+    const frames = await railFrames(page);
+    expect(frames, "the rail in every frame from the first paint to the settled page").toEqual([frames[0]]);
+    const items = await rail(page).locator(".workspace-sidebar-link")
+      .evaluateAll((links) => links.map((link) => link.getAttribute("aria-label") || link.textContent?.trim() || ""));
+    expect(items).toContain("Trust Center");
 
     // Every item, scrolled to as a person would scroll the rail, is the element under its own centre and takes
     // the click aimed there. Clicks are recorded and kept on this page, so no other page's reads are involved.
@@ -131,7 +152,7 @@ for (const { width, height, collapsed } of cases) {
         event.preventDefault();
       }, { capture: true });
     });
-    for (const [index, { name }] of settled.items.entries()) {
+    for (const [index, name] of items.entries()) {
       const centre = await railItem(page, name).evaluate((element) => {
         element.scrollIntoView({ block: "nearest" });
         const box = element.getBoundingClientRect();
