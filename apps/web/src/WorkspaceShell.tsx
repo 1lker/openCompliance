@@ -1,17 +1,23 @@
-import { useQuery } from "@tanstack/react-query";
-import { useId, useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useCallback, useId, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import AboutDialog from "./about/AboutDialog";
 import type { WorkspaceAccess } from "./api";
 import { AppearanceMenu, AppearanceMenuItems, useAppearance } from "./appearance";
 import { providerOfScreen } from "./connectors/providerDisplay";
+import { dsrKeys, listDataSubjectRequests } from "./data-subject-requests/api";
+import { EMPTY_DSR_FILTERS } from "./data-subject-requests/route";
+import type { DataSubjectRequestDetailResponse, DataSubjectRequestPage } from "./data-subject-requests/types";
 import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
 import { useExampleIdentity, useExampleRoster } from "./example-roles/useExampleRoster";
 import { packKeys } from "./framework-packs/queries";
 import { listPacks, type PackSummary } from "./framework-packs/transport";
 import { presetLabels } from "./members/transport";
+import { processingActivityKeys } from "./processing-activities/queries";
+import { listProcessingActivities } from "./processing-activities/transport";
+import type { ProcessingActivityDetail } from "./processing-activities/types";
 import { workspaceHref } from "./routes/paths";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
-import { sessionScopeKey } from "./shared/access";
+import { sameMemberScope, sessionScopeKey } from "./shared/access";
 import { withRequestTimeout } from "./shared/timeouts";
 import { parseTestsRoute } from "./test-catalog/route";
 import { AccountMenu } from "./ui/AccountMenu";
@@ -41,6 +47,59 @@ import { isRoleRestricted } from "./workspace-session/selectors";
 export { resolvePinnedSettingsItem, resolveWorkflowNavGroups, views, workflowNavGroups };
 
 const SHELL_PACKS_STALE_TIME_MS = 60_000;
+
+function readCachedPacksStatus(
+  queryClient: QueryClient,
+  access: WorkspaceAccess | undefined,
+): "idle" | "fetching" | "success" | "error" {
+  if (!access) return "idle";
+  const query = queryClient.getQueryCache().find<PackSummary[]>({
+    queryKey: packKeys.list(access),
+    exact: true,
+  });
+  if (!query) return "idle";
+  if (query.state.data !== undefined) return "success";
+  if (query.state.fetchStatus === "fetching") return "fetching";
+  if (query.state.status === "error") return "error";
+  return "idle";
+}
+
+function readCachedPrivacyRecords(queryClient: QueryClient, access: WorkspaceAccess | undefined): boolean {
+  if (!access) return false;
+  for (const [, data] of queryClient.getQueriesData<DataSubjectRequestPage>({ queryKey: dsrKeys.lists(access) })) {
+    if (data && sameMemberScope(data.access, access) && data.counts.total > 0) return true;
+  }
+  const dsrDetailsKey = dsrKeys.details(access);
+  for (const [key, data] of queryClient.getQueriesData<DataSubjectRequestDetailResponse>({ queryKey: dsrDetailsKey })) {
+    if (
+      key.length === dsrDetailsKey.length + 1
+      && data
+      && sameMemberScope(data.access, access)
+      && Boolean(data.request?.id)
+    ) {
+      return true;
+    }
+  }
+  for (const [, data] of queryClient.getQueriesData<{
+    pages?: readonly { items: readonly unknown[] }[];
+  }>({ queryKey: processingActivityKeys.lists(access) })) {
+    if (data?.pages?.some((page) => page.items.length > 0)) return true;
+  }
+  if (queryClient.getQueryData<boolean>(processingActivityKeys.retiredPresence(access)) === true) {
+    return true;
+  }
+  const activityDetailsKey = processingActivityKeys.details(access);
+  for (const [key, data] of queryClient.getQueriesData<ProcessingActivityDetail>({ queryKey: activityDetailsKey })) {
+    if (key.length === activityDetailsKey.length + 1 && Boolean(data?.activity?.id)) {
+      return true;
+    }
+  }
+  const lastGood = queryClient.getQueryData<{
+    items?: readonly unknown[];
+    summary?: { totalActive?: number } | null;
+  }>(processingActivityKeys.lastGood(access));
+  return (lastGood?.summary?.totalActive ?? 0) > 0 || (lastGood?.items?.length ?? 0) > 0;
+}
 
 function WorkspaceRailDock({
   access,
@@ -178,17 +237,30 @@ export default function WorkspaceShell({
     || view === "applicability-statements"
     || testsLoadsPacks;
 
-  // Passively observe the main framework-packs query cache so activating/deactivating GDPR,
-  // UK GDPR, or KVKK in Frameworks toggles Privacy in the rail immediately with zero reload.
-  const cachedPacks = useQuery<PackSummary[]>({
-    queryKey: access ? packKeys.list(access) : (["shell-privacy-packs-noop"] as const),
-    queryFn: ({ signal }) => (access ? listPacks(access, withRequestTimeout(signal)) : Promise.resolve([])),
-    enabled: false,
-  });
+  const queryClient = useQueryClient();
+  const subscribeToQueryCache = useCallback(
+    (onStoreChange: () => void) => queryClient.getQueryCache().subscribe(() => onStoreChange()),
+    [queryClient],
+  );
+
+  // Passively observe the main framework-packs query cache directly via QueryCache so
+  // activating/deactivating GDPR, UK GDPR, or KVKK toggles Privacy immediately without
+  // creating a disabled observer that `removeQueries({ type: "inactive" })` can orphan.
+  const cachedPacksData = useSyncExternalStore(
+    subscribeToQueryCache,
+    () => (access ? queryClient.getQueryData<PackSummary[]>(packKeys.list(access)) : undefined),
+    () => undefined,
+  );
+  const cachedPacksStatus = useSyncExternalStore(
+    subscribeToQueryCache,
+    () => readCachedPacksStatus(queryClient, access),
+    () => "idle" as const,
+  );
 
   // Isolated background fetch used only when neither the passive cache nor the current screen
   // reads `/api/framework-packs`; `meta.shellBackground` suppresses session expiry while letting
   // aborts and 5xx errors reject naturally instead of poisoning the 60 s cache.
+  const bgPacksEnabled = shouldCheckPrivacyPacks && !viewLoadsPacks && cachedPacksData === undefined;
   const bgPacks = useQuery<PackSummary[]>({
     queryKey: access
       ? (["shell-privacy-packs", ...sessionScopeKey(access)] as const)
@@ -197,18 +269,80 @@ export default function WorkspaceShell({
       if (!access) return Promise.resolve([]);
       return listPacks(access, withRequestTimeout(signal));
     },
-    enabled: shouldCheckPrivacyPacks && !viewLoadsPacks && cachedPacks.data === undefined,
+    enabled: bgPacksEnabled,
     retry: false,
     staleTime: SHELL_PACKS_STALE_TIME_MS,
     meta: { shellBackground: true },
   });
 
-  const activePacks = cachedPacks.data ?? bgPacks.data;
+  const activePacks = cachedPacksData ?? bgPacks.data;
   const privacyActive = Boolean(
     activePacks?.some((pack) => pack.active && PRIVACY_FRAMEWORK_IDS.has(pack.framework)),
   );
+  const packsSettled = Boolean(
+    activePacks !== undefined
+    || (cachedPacksStatus !== "fetching"
+      && !bgPacks.isFetching
+      && (bgPacksEnabled ? bgPacks.isError : cachedPacksStatus === "error")),
+  );
 
-  const navGroups = access ? resolveWorkflowNavGroups(access, view, { privacyActive }) : [];
+  const cachedHasPrivacyRecords = useSyncExternalStore(
+    subscribeToQueryCache,
+    () => readCachedPrivacyRecords(queryClient, access),
+    () => false,
+  );
+
+  const isPrivacyViewActive =
+    view === "privacy"
+    || view === "data-subject-requests"
+    || view === "processing-activities";
+
+  const bgPrivacyRecords = useQuery<boolean>({
+    queryKey: access
+      ? (["shell-privacy-records", ...sessionScopeKey(access)] as const)
+      : (["shell-privacy-records", "signed-out"] as const),
+    queryFn: async ({ signal }) => {
+      if (!access) return false;
+      const canReadDsrs = !isRoleRestricted(access, "data-subject-requests");
+      const canReadActivities = !isRoleRestricted(access, "processing-activities");
+      let dsrSucceeded = !canReadDsrs;
+      if (canReadDsrs) {
+        let page: DataSubjectRequestPage | null = null;
+        try {
+          page = await listDataSubjectRequests(EMPTY_DSR_FILTERS, null, signal);
+        } catch (error) {
+          if (signal.aborted) throw error;
+        }
+        if (page) {
+          if (!sameMemberScope(page.access, access)) {
+            throw new Error("Data subject request scope mismatch");
+          }
+          dsrSucceeded = true;
+          if (page.counts.total > 0) return true;
+        }
+      }
+      if (canReadActivities) {
+        const page = await listProcessingActivities(access, { status: "all" }, null, signal);
+        if (page.summary.totalActive > 0 || page.activities.length > 0) return true;
+      }
+      if (!dsrSucceeded) throw new Error("Could not check data subject request records");
+      return false;
+    },
+    enabled: Boolean(
+      shouldCheckPrivacyPacks
+      && packsSettled
+      && !privacyActive
+      && !isPrivacyViewActive
+      && !cachedHasPrivacyRecords,
+    ),
+    retry: false,
+    staleTime: (query) => (query.state.data === true ? Infinity : SHELL_PACKS_STALE_TIME_MS),
+    refetchOnWindowFocus: (query) => query.state.data !== true,
+    meta: { shellBackground: true },
+  });
+
+  const hasPrivacyRecords = cachedHasPrivacyRecords || bgPrivacyRecords.data === true;
+  const navGroups = access ? resolveWorkflowNavGroups(access, view, { privacyActive, hasPrivacyRecords }) : [];
   const pinnedFooterNav = access ? resolvePinnedSettingsItem(access, view) : undefined;
   const publicLinks = !access ? publicViewKeys.map((key) => ({
     key,

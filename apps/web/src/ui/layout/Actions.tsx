@@ -5,6 +5,7 @@ import "../ui.css";
 
 const COMPACT_ACTION_SELECTOR = '[aria-haspopup="menu"], [role="radiogroup"]';
 const INLINE_WITH_COMPACT_ATTR = "data-oc-inline-with-compact";
+const SHARE_ROW_ATTR = "data-oc-share-row";
 
 function collectEffectiveActionItems(container: Element): Element[] {
   const items: Element[] = [];
@@ -37,24 +38,35 @@ function isCompactActionItem(el: Element): boolean {
 }
 
 function syncActionRow(row: Element) {
-  let compactCount = 0;
-  let stretchableCount = 0;
+  const visibleItems: { el: Element; kind: "compact" | "stretchable" }[] = [];
 
   for (const item of collectEffectiveActionItems(row)) {
-    if (isHiddenActionItem(item)) continue;
+    if (isHiddenActionItem(item)) {
+      if (item.hasAttribute(SHARE_ROW_ATTR)) {
+        item.removeAttribute(SHARE_ROW_ATTR);
+      }
+      continue;
+    }
     if (item.classList.contains("oc-actions")) {
       syncActionRow(item);
       continue;
     }
-    if (isCompactActionItem(item)) {
-      compactCount += 1;
-    } else {
-      stretchableCount += 1;
-    }
+    visibleItems.push({
+      el: item,
+      kind: isCompactActionItem(item) ? "compact" : "stretchable",
+    });
   }
 
-  // Keep `[one button] + [MoreMenu / SegmentedControl]` on one row, while stacking two or more
-  // buttons full width alongside a compact overflow menu trigger.
+  let compactCount = 0;
+  let stretchableCount = 0;
+  for (const item of visibleItems) {
+    if (item.kind === "compact") compactCount += 1;
+    else stretchableCount += 1;
+  }
+
+  // Keep `[one button] + [MoreMenu / SegmentedControl]` on one row via the row attribute, and when
+  // two or more buttons sit with a compact menu trigger, pair the adjacent button with the trigger
+  // so it is never stranded alone on its own row below 640 px.
   if (compactCount > 0 && stretchableCount === 1) {
     if (row.getAttribute(INLINE_WITH_COMPACT_ATTR) !== "true") {
       row.setAttribute(INLINE_WITH_COMPACT_ATTR, "true");
@@ -62,12 +74,39 @@ function syncActionRow(row: Element) {
   } else if (row.hasAttribute(INLINE_WITH_COMPACT_ATTR)) {
     row.removeAttribute(INLINE_WITH_COMPACT_ATTR);
   }
+
+  const pairedItems = new Set<Element>();
+  if (compactCount > 0 && stretchableCount >= 2) {
+    for (let index = 0; index < visibleItems.length; index += 1) {
+      if (visibleItems[index]!.kind !== "compact") continue;
+      const prev = visibleItems[index - 1];
+      const next = visibleItems[index + 1];
+      if (prev?.kind === "stretchable" && !pairedItems.has(prev.el)) {
+        pairedItems.add(prev.el);
+      } else if (next?.kind === "stretchable" && !pairedItems.has(next.el)) {
+        pairedItems.add(next.el);
+      }
+    }
+  }
+
+  for (const { el } of visibleItems) {
+    if (pairedItems.has(el)) {
+      if (el.getAttribute(SHARE_ROW_ATTR) !== "true") {
+        el.setAttribute(SHARE_ROW_ATTR, "true");
+      }
+    } else if (el.hasAttribute(SHARE_ROW_ATTR)) {
+      el.removeAttribute(SHARE_ROW_ATTR);
+    }
+  }
 }
 
 function clearActionRowState(root: Element) {
   root.removeAttribute(INLINE_WITH_COMPACT_ATTR);
   for (const nested of root.querySelectorAll(`.oc-actions[${INLINE_WITH_COMPACT_ATTR}]`)) {
     nested.removeAttribute(INLINE_WITH_COMPACT_ATTR);
+  }
+  for (const paired of root.querySelectorAll(`[${SHARE_ROW_ATTR}]`)) {
+    paired.removeAttribute(SHARE_ROW_ATTR);
   }
 }
 

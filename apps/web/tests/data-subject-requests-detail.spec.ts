@@ -522,8 +522,10 @@ test(
     // Refused when both notification date and reason are blank
     await dialog.getByRole("button", { name: "Extend deadline", exact: true }).click();
     expect(extensionBodies).toHaveLength(0);
-    await expect(dialog.locator("form").getByText(/date the requester was notified/i)).toBeVisible();
-    await expect(dialog.locator("form").getByText(/reason for extending/i)).toBeVisible();
+    await expect(dialog.getByLabel(/^Requester notified on/)).toHaveAttribute("aria-invalid", "true");
+    await expect(dialog.getByRole("textbox", { name: /^Extension reason/ })).toHaveAttribute("aria-invalid", "true");
+    await expect(dialog.locator("form").getByText(/date the requester was notified/i).last()).toBeVisible();
+    await expect(dialog.locator("form").getByText(/reason for extending/i).last()).toBeVisible();
 
     // Refused when notification date is after the initial one-month due date
     await dialog.getByLabel(/^Requester notified on/).fill("2026-03-05");
@@ -1485,6 +1487,27 @@ test(
     await chosenPerson(acceptDrawer, "Support CRM assignee").click();
     await acceptDrawer.getByRole("combobox", { name: /^Support CRM assignee/ }).fill("Omar");
     await page.getByRole("option", { name: /Omar Haddad/ }).click();
+
+    // Multi-system accept drawer prompts before discarding changed assignees.
+    await acceptDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+    const discardDialog = page.getByRole("alertdialog", { name: "Discard changes?" });
+    await expect(discardDialog).toBeVisible();
+    await discardDialog.getByRole("button", { name: "Keep editing", exact: true }).click();
+    await expect(discardDialog).toBeHidden();
+    await expect(acceptDrawer).toBeVisible();
+    await expect(chosenPerson(acceptDrawer, "Support CRM assignee")).toContainText("Omar Haddad");
+    await acceptDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(discardDialog).toBeVisible();
+    await discardDialog.getByRole("button", { name: "Discard changes", exact: true }).click();
+    await expect(acceptDrawer).toBeHidden();
+    expect(acceptPosts).toHaveLength(0);
+
+    await page.getByRole("button", { name: "Accept request", exact: true }).click();
+    await expect(acceptDrawer).toBeVisible();
+    await expect(chosenPerson(acceptDrawer, "Support CRM assignee")).toContainText("Priya Shah");
+    await chosenPerson(acceptDrawer, "Support CRM assignee").click();
+    await acceptDrawer.getByRole("combobox", { name: /^Support CRM assignee/ }).fill("Omar");
+    await page.getByRole("option", { name: /Omar Haddad/ }).click();
     await acceptDrawer.getByRole("button", { name: "Accept and open 2 tasks", exact: true }).click();
     await expect(notifications(page).getByText(/2 system remediation tasks opened/i)).toBeVisible();
 
@@ -1714,7 +1737,8 @@ test(
     await drawer.getByRole("combobox", { name: /^Customer billing service assignee/ }).fill("Ada");
     await page.getByRole("option", { name: /Ada Lin/ }).click();
     await drawer.getByRole("button", { name: "Accept and open task", exact: true }).click();
-    await expect(drawer).toContainText(/Compliance Manager, Control Owner, or Contributor/i);
+    await expect(drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])')).toBeVisible();
+    await expect(drawer).not.toContainText("invalid_remediation_owner");
     expect(seenRequestIds).toHaveLength(1);
 
     await chosenPerson(drawer, "Customer billing service assignee").click();

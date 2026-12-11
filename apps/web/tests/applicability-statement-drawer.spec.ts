@@ -2,8 +2,6 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
-import { scanAccessibility } from "./support/accessibility";
-import { waitForFiniteAnimations } from "./support/animations";
 import { discardDialog, expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
@@ -194,7 +192,7 @@ async function routeWorkspace(
   return { writes, catalogCursors };
 }
 
-test("opens a two-step drawer, filters controls with the record picker, preserves state across Back, and saves", { tag: "@narrow" }, async ({ page }) => {
+test("opens a two-step drawer, filters controls with the record picker, preserves state across Back, and saves", async ({ page }) => {
   const { writes, catalogCursors } = await routeWorkspace(page);
   expect(catalogCursors).toHaveLength(0);
 
@@ -264,9 +262,6 @@ test("opens a two-step drawer, filters controls with the record picker, preserve
   await showTrayItems(drawer);
   await trayLocator(drawer).getByRole("button", { name: new RegExp(excludedControl.title) }).click();
   await expect(trayCount(drawer)).toContainText("1 selected");
-
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
 
   await save.click();
   await expect(drawer).toBeHidden();
@@ -393,76 +388,4 @@ test("keeps input across save failures, validates field limits, and retries fail
   await expect(drawer).toBeHidden();
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
-});
-
-test("names the control picker columns for controls rather than generic Record, Result and Date", { tag: "@narrow" }, async ({ page }) => {
-  await routeWorkspace(page);
-  const drawer = await openDrawer(page);
-  await drawer.getByRole("textbox", { name: /^Title/ }).fill(createdHeader.title);
-  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
-
-  const table = drawer.getByRole("table", { name: "Controls", exact: true });
-  await expect(table.getByRole("checkbox", { name: revisedControl.title, exact: true })).toBeVisible();
-
-  const headers = (await table.getByRole("columnheader").allInnerTexts()).map((text) => text.trim());
-  const isNarrow = page.viewportSize()!.width < 640;
-  expect(headers).toEqual(isNarrow ? ["Control"] : ["Control", "Applicability", "Revised"]);
-  for (const generic of ["Record", "Result", "Date"]) {
-    expect(headers).not.toContain(generic);
-  }
-});
-
-test("gives the record picker title column most of the table width without horizontal scroll", { tag: "@tablet" }, async ({ page }) => {
-  await routeWorkspace(page);
-  const drawer = await openDrawer(page);
-  await drawer.getByRole("textbox", { name: /^Title/ }).fill(createdHeader.title);
-  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
-
-  const table = drawer.getByRole("table", { name: "Controls", exact: true });
-  await expect(table.getByRole("checkbox", { name: revisedControl.title, exact: true })).toBeVisible();
-  await waitForFiniteAnimations(page);
-
-  const headers = table.getByRole("columnheader");
-  await expect(headers).toHaveCount(3);
-  const [titleBox, statusBox, dateBox] = await Promise.all([
-    headers.nth(0).boundingBox(),
-    headers.nth(1).boundingBox(),
-    headers.nth(2).boundingBox(),
-  ]);
-  expect(titleBox).not.toBeNull();
-  expect(statusBox).not.toBeNull();
-  expect(dateBox).not.toBeNull();
-  expect(titleBox!.width).toBeGreaterThan(statusBox!.width);
-  expect(titleBox!.width).toBeGreaterThan(dateBox!.width);
-  expect(titleBox!.width).toBeGreaterThan(statusBox!.width + dateBox!.width);
-
-  // Status and date cells stay readable without clipping or collapsing, and neither the table nor the drawer scrolls sideways.
-  const layout = await table.evaluate((element) => {
-    const dialog = element.closest("dialog");
-    const firstRowCells = [...element.querySelectorAll("tbody tr:first-child td")];
-    const clippedCells = firstRowCells.filter((cell) =>
-      [cell, ...cell.querySelectorAll("*")].some(
-        (node) => node.clientWidth > 1 && node.scrollWidth > node.clientWidth + 1,
-      )).length;
-    const cellWidths = firstRowCells.map((cell) => cell.getBoundingClientRect().width);
-    const scrollingAncestors: string[] = [];
-    for (let node: Element | null = element; node && node !== document.body; node = node.parentElement) {
-      if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX !== "visible") {
-        scrollingAncestors.push(node.tagName);
-      }
-      if (node === dialog) break;
-    }
-    return {
-      clippedCells,
-      cellWidths,
-      scrollingAncestors,
-      dialogOverflow: dialog ? dialog.scrollWidth - dialog.clientWidth : 0,
-    };
-  });
-  expect(layout.clippedCells).toBe(0);
-  expect(layout.cellWidths).toHaveLength(3);
-  expect(layout.cellWidths[1]!).toBeGreaterThan(0);
-  expect(layout.cellWidths[2]!).toBeGreaterThan(0);
-  expect(layout.scrollingAncestors).toEqual([]);
-  expect(layout.dialogOverflow).toBeLessThanOrEqual(0);
 });

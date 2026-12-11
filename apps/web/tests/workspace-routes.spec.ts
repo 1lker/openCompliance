@@ -1,7 +1,20 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
+import { isRedirect } from "@tanstack/react-router";
+import { existsSync } from "node:fs";
+import { basename, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createServer, type Plugin, type ViteDevServer } from "vite";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { homePath, viewPaths } from "../src/routes/paths";
+import {
+  canonicalOrLegacyViewForPath,
+  homePath,
+  publicTrustCenterPath,
+  viewForPath,
+  viewPaths,
+} from "../src/routes/paths";
+import { isRoleRestricted } from "../src/workspace-session/selectors";
+import type { WorkspaceView } from "../src/workspace-session/types";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 
@@ -77,24 +90,404 @@ async function countRiskReads(page: Page) {
   return reads;
 }
 
-const allViewPaths = Object.entries(viewPaths);
-const routeChunkCount = 6;
-const routeChunkSize = Math.ceil(allViewPaths.length / routeChunkCount);
+const tester = { workspaceId: "northwind", memberId: "tara-kim", role: "tester" } satisfies WorkspaceAccess;
+const participant = { workspaceId: "northwind", memberId: "sam-patel", role: "participant" } satisfies WorkspaceAccess;
+const demoParticipant = { workspaceId: "demo", memberId: "demo-member", role: "participant" } satisfies WorkspaceAccess;
+const candidateAccesses: readonly WorkspaceAccess[] = [operator, reviewer, tester, participant, demoParticipant];
 
-for (let chunk = 0; chunk < routeChunkCount; chunk += 1) {
-  const slice = allViewPaths.slice(chunk * routeChunkSize, (chunk + 1) * routeChunkSize);
-  test(`opens every workspace view at its own path (${chunk + 1}/${routeChunkCount})`, async ({ page }) => {
-    await mockSession(page, () => undefined);
-    for (const [view, path] of slice) {
-      await page.goto(path, { waitUntil: "domcontentloaded" });
-      // A view without a route is sent to the home path before the session read that draws this heading returns.
-      await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-      // The overview's old path moves to Home, and ISO 27001's legacy path moves into Frameworks.
-      const expected = view === "overview" ? homePath : view === "iso27001-isms" ? viewPaths.frameworks : path;
-      expect(new URL(page.url()).pathname, `the ${view} view has no route at ${path}`).toBe(expected);
-    }
-  });
+type RouterModule = typeof import("../src/routes/router");
+type OutletModule = typeof import("../src/routes/WorkspaceRouteOutlet");
+type FeedbackModule = typeof import("../src/WorkspaceFeedback");
+type SettingsSectionsModule = typeof import("../src/settings/sections");
+type PrivacyShellModule = typeof import("../src/privacy/PrivacyShell");
+type AuditsShellModule = typeof import("../src/audits/AuditsShell");
+
+type WorkspaceChildRoute = {
+  options: {
+    path?: string;
+    getParentRoute?: () => unknown;
+    beforeLoad?: (options: {
+      context: { session: { access?: WorkspaceAccess } };
+      location: { pathname: string; searchStr: string; hash: string };
+      params: Record<string, string>;
+    }) => unknown;
+    component?: { preload?: () => Promise<unknown> };
+    pendingComponent?: () => unknown;
+    errorComponent?: unknown;
+  };
+};
+
+const nonStandardCanonicalScreens: Partial<Record<WorkspaceView, string>> = {
+  settings: "SettingsIndexScreen",
+  privacy: "PrivacyIndexScreen",
+  audits: "AuditsIndexScreen",
+  changes: "ChangeRecordsScreen",
+};
+
+function matchesCanonicalScreen(view: WorkspaceView, screenName: string): boolean {
+  const override = nonStandardCanonicalScreens[view];
+  if (override !== undefined) return screenName === override;
+  return screenName.endsWith("Screen")
+    && screenName.slice(0, -"Screen".length).toLowerCase() === view.replaceAll("-", "");
 }
+
+function samplePathAndParams(routePath: string): { pathname: string; params: Record<string, string> } {
+  const params: Record<string, string> = {};
+  const pathname = routePath.replace(/\$([A-Za-z0-9_]+)/g, (_match, name: string) => {
+    params[name] = "sample-id";
+    return "sample-id";
+  });
+  return { pathname, params };
+}
+
+function pendingViewProp(element: unknown, expectedComponent: unknown): string | undefined {
+  if (typeof element !== "object" || element === null) return undefined;
+  const record = element as { type?: unknown; props?: { view?: unknown } };
+  if (record.type !== expectedComponent) return undefined;
+  return typeof record.props?.view === "string" ? record.props.view : undefined;
+}
+
+async function runBeforeLoad(
+  route: WorkspaceChildRoute,
+  {
+    access,
+    pathname,
+    searchStr = "",
+    hash = "",
+    params = {},
+  }: {
+    access?: WorkspaceAccess;
+    pathname: string;
+    searchStr?: string;
+    hash?: string;
+    params?: Record<string, string>;
+  },
+): Promise<{ ok: true } | { ok: false; thrown: unknown }> {
+  const beforeLoad = route.options.beforeLoad;
+  if (!beforeLoad) return { ok: true };
+  try {
+    await beforeLoad({
+      context: { session: access ? { access } : {} },
+      location: { pathname, searchStr, hash },
+      params,
+    });
+    return { ok: true };
+  } catch (thrown) {
+    return { ok: false, thrown };
+  }
+}
+
+function expectRedirect(
+  outcome: { ok: true } | { ok: false; thrown: unknown },
+  contextLabel: string,
+): { href: string; replace: boolean | undefined } {
+  expect(outcome.ok, `${contextLabel} must throw a redirect`).toBe(false);
+  const thrown = outcome.ok ? undefined : outcome.thrown;
+  expect(isRedirect(thrown), `${contextLabel} must throw a TanStack Router redirect`).toBe(true);
+  if (!isRedirect(thrown)) throw new Error(`${contextLabel} did not throw a redirect`);
+  expect(typeof thrown.options.href, `${contextLabel} redirect href`).toBe("string");
+  return { href: thrown.options.href ?? "", replace: thrown.options.replace };
+}
+
+test("opens every workspace view at its own path", async () => {
+  const webRoot = fileURLToPath(new URL("..", import.meta.url));
+  const screensDir = resolve(webRoot, "src/routes/screens");
+  let loadedScreens: string[] = [];
+
+  const recordScreenLoads: Plugin = {
+    name: "record-route-screen-loads",
+    enforce: "pre",
+    load(id) {
+      const cleanId = id.split("?", 1)[0] ?? id;
+      if (!cleanId.startsWith(`${screensDir}/`) || !cleanId.endsWith(".tsx")) return null;
+      if (!existsSync(cleanId)) return null;
+      const screenName = basename(cleanId, ".tsx");
+      loadedScreens.push(screenName);
+      return `export default function ${screenName}() { return null; }`;
+    },
+  };
+
+  const server: ViteDevServer = await createServer({
+    root: webRoot,
+    configFile: false,
+    logLevel: "silent",
+    esbuild: { jsx: "automatic" },
+    plugins: [recordScreenLoads],
+    server: { middlewareMode: true, hmr: false, watch: null },
+    appType: "custom",
+    optimizeDeps: { noDiscovery: true },
+    ssr: { noExternal: ["@astryxdesign/core"] },
+  });
+
+  async function loadRouteScreenName(route: WorkspaceChildRoute, label: string): Promise<string> {
+    const component = route.options.component;
+    expect(typeof component?.preload, `${label} must use lazyRouteComponent`).toBe("function");
+    for (const mod of server.moduleGraph.idToModuleMap.values()) {
+      if (mod.id?.startsWith(`${screensDir}/`)) {
+        server.moduleGraph.invalidateModule(mod);
+      }
+    }
+    loadedScreens = [];
+    await component?.preload?.();
+    expect(loadedScreens.length, `${label} must load exactly one screen module`).toBe(1);
+    return loadedScreens[0]!;
+  }
+
+  try {
+    const [routerMod, outletMod, feedbackMod, settingsMod, privacyMod, auditsMod] = await Promise.all([
+      server.ssrLoadModule("/src/routes/router.tsx") as Promise<RouterModule>,
+      server.ssrLoadModule("/src/routes/WorkspaceRouteOutlet.tsx") as Promise<OutletModule>,
+      server.ssrLoadModule("/src/WorkspaceFeedback.tsx") as Promise<FeedbackModule>,
+      server.ssrLoadModule("/src/settings/sections.ts") as Promise<SettingsSectionsModule>,
+      server.ssrLoadModule("/src/privacy/PrivacyShell.tsx") as Promise<PrivacyShellModule>,
+      server.ssrLoadModule("/src/audits/AuditsShell.tsx") as Promise<AuditsShellModule>,
+    ]);
+
+    const { createWorkspaceRouter } = routerMod;
+    const { ViewRestrictedError, WorkspaceRouteError } = outletMod;
+    const { WorkspacePending } = feedbackMod;
+    const { firstAllowedSettingsHref } = settingsMod;
+    const { firstAllowedPrivacyHref } = privacyMod;
+    const { firstAllowedAuditsHref } = auditsMod;
+
+    const router = createWorkspaceRouter(() => null);
+    const rootRoute = router.routeTree;
+    const children = (rootRoute.children ?? []) as readonly WorkspaceChildRoute[];
+    expect(children.length, "router must register child routes").toBeGreaterThan(0);
+
+    // 1. Every registered child route must attach to rootRoute and have a unique path.
+    const routesByPath = new Map<string, WorkspaceChildRoute>();
+    for (const child of children) {
+      const routePath = child.options.path;
+      expect(typeof routePath === "string" && routePath.length > 0, "every child route needs a path").toBe(true);
+      if (typeof routePath !== "string") continue;
+      expect(child.options.getParentRoute?.(), `route ${routePath} must mount under rootRoute`).toBe(rootRoute);
+      expect(routesByPath.has(routePath), `duplicate route path registered: ${routePath}`).toBe(false);
+      routesByPath.set(routePath, child);
+    }
+
+    const viewEntries = Object.entries(viewPaths) as [WorkspaceView, string][];
+    const viewByCanonicalPath = new Map<string, WorkspaceView>(viewEntries.map(([view, path]) => [path, view]));
+    const registeredCanonicalSamplePaths = new Set<string>([homePath]);
+    for (const [view, path] of viewEntries) {
+      expect(routesByPath.has(path), `the ${view} view has no route at ${path}`).toBe(true);
+      if (view !== "overview" && view !== "iso27001-isms") registeredCanonicalSamplePaths.add(path);
+    }
+    expect(routesByPath.has(homePath), `missing home route at ${homePath}`).toBe(true);
+    expect(routesByPath.has(publicTrustCenterPath), `missing public Trust Center route at ${publicTrustCenterPath}`).toBe(true);
+    expect(routesByPath.has("$"), "missing unknown-path catch-all route").toBe(true);
+
+    const detailRoutes: [string, WorkspaceView, WorkspaceChildRoute][] = [];
+    const legacyRedirectRoutes: [string, WorkspaceView, WorkspaceChildRoute][] = [];
+    for (const [routePath, route] of routesByPath) {
+      if (
+        routePath === homePath
+        || viewByCanonicalPath.has(routePath)
+        || routePath === publicTrustCenterPath
+        || routePath === "$"
+      ) {
+        continue;
+      }
+      const { pathname } = samplePathAndParams(routePath);
+      const canonicalDetailView = viewForPath(pathname);
+      if (canonicalDetailView !== undefined) {
+        detailRoutes.push([routePath, canonicalDetailView, route]);
+        registeredCanonicalSamplePaths.add(pathname);
+        continue;
+      }
+      const legacyView = canonicalOrLegacyViewForPath(pathname);
+      expect(legacyView, `unclassified route registered at ${routePath}`).toBeDefined();
+      if (legacyView !== undefined) legacyRedirectRoutes.push([routePath, legacyView, route]);
+    }
+
+    async function assertGuardedScreenRoute(
+      route: WorkspaceChildRoute,
+      view: WorkspaceView,
+      routePath: string,
+      samplePathname: string,
+      params: Record<string, string>,
+    ): Promise<string> {
+      const label = `${view} (${routePath})`;
+      expect(typeof route.options.beforeLoad, `${label} must define beforeLoad`).toBe("function");
+      expect(
+        pendingViewProp(route.options.pendingComponent?.(), WorkspacePending),
+        `${label} pendingComponent must render WorkspacePending for ${view}`,
+      ).toBe(view);
+      expect(route.options.errorComponent, `${label} errorComponent`).toBe(WorkspaceRouteError);
+
+      const signedOut = await runBeforeLoad(route, { pathname: samplePathname, params });
+      expect(signedOut.ok, `${label} must stay on its own path when signed out`).toBe(true);
+
+      const restrictedAccess = candidateAccesses.find((access) => isRoleRestricted(access, view));
+      expect(restrictedAccess, `candidate restricted access for ${view}`).toBeDefined();
+      if (restrictedAccess) {
+        const denied = await runBeforeLoad(route, { access: restrictedAccess, pathname: samplePathname, params });
+        expect(denied.ok, `${label} must throw ViewRestrictedError for restricted role ${restrictedAccess.role}`).toBe(false);
+        const thrown = denied.ok ? undefined : denied.thrown;
+        expect(thrown, `${label} must throw ViewRestrictedError`).toBeInstanceOf(ViewRestrictedError);
+        if (thrown instanceof ViewRestrictedError) {
+          expect(thrown.view, `${label} ViewRestrictedError view`).toBe(view);
+        }
+      }
+
+      const allowedAccess = candidateAccesses.find((access) => !isRoleRestricted(access, view));
+      expect(allowedAccess, `candidate allowed access for ${view}`).toBeDefined();
+      if (allowedAccess) {
+        const permitted = await runBeforeLoad(route, { access: allowedAccess, pathname: samplePathname, params });
+        expect(permitted.ok, `${label} must allow permitted role ${allowedAccess.role}`).toBe(true);
+      }
+
+      return loadRouteScreenName(route, label);
+    }
+
+    // 2. Home route (overview): screenOptions("overview"), legacy ?view= redirect, unknown ?view= passthrough, and guardView("overview").
+    const seenCanonicalScreens = new Map<string, WorkspaceView>();
+    const homeRoute = routesByPath.get(homePath)!;
+    const homeScreen = await assertGuardedScreenRoute(homeRoute, "overview", homePath, homePath, {});
+    expect(matchesCanonicalScreen("overview", homeScreen), `home route loaded unexpected screen ${homeScreen}`).toBe(true);
+    seenCanonicalScreens.set(homeScreen, "overview");
+    const legacyHomeRedirect = expectRedirect(
+      await runBeforeLoad(homeRoute, { pathname: homePath, searchStr: "?view=controls&control=7", hash: "sec" }),
+      "home legacy ?view= redirect",
+    );
+    expect(legacyHomeRedirect).toEqual({ href: "/controls?control=7#sec", replace: true });
+    expect(
+      (await runBeforeLoad(homeRoute, { pathname: homePath, searchStr: "?view=unknown-view" })).ok,
+      "home unknown ?view= stays on /",
+    ).toBe(true);
+
+    // 3. /overview redirects to / preserving query and hash.
+    const overviewRoute = routesByPath.get(viewPaths.overview)!;
+    expect(overviewRoute.options.component, "overview redirect route must not render a screen").toBeUndefined();
+    expect(overviewRoute.options.pendingComponent, "overview redirect route must not set pendingComponent").toBeUndefined();
+    const overviewRedirect = expectRedirect(
+      await runBeforeLoad(overviewRoute, { pathname: viewPaths.overview, searchStr: "?tab=1", hash: "sec" }),
+      "overviewRoute",
+    );
+    expect(overviewRedirect).toEqual({ href: `${homePath}?tab=1#sec`, replace: true });
+
+    // 4. /iso-27001 redirects to /frameworks with the ISO 27001 pack parameter.
+    const isoRoute = routesByPath.get(viewPaths["iso27001-isms"])!;
+    expect(isoRoute.options.component, "iso27001-isms redirect route must not render a screen").toBeUndefined();
+    const isoRedirect = expectRedirect(
+      await runBeforeLoad(isoRoute, { pathname: viewPaths["iso27001-isms"], searchStr: "?tab=controls", hash: "sec" }),
+      "iso27001IsmsRoute",
+    );
+    expect(isoRedirect.replace, "iso27001IsmsRoute replace").toBe(true);
+    const isoDest = new URL(isoRedirect.href, "http://localhost");
+    expect(isoDest.pathname).toBe(viewPaths.frameworks);
+    expect(isoDest.searchParams.get("pack")).toBe("shipped/iso-iec-27001/2022");
+    expect(isoDest.searchParams.get("tab")).toBe("controls");
+    expect(isoDest.hash).toBe("#sec");
+
+    // 5. All other 69 canonical views in viewPaths: screenOptions(view, ...) + guardView / index redirect.
+    const indexRedirectResolvers: Partial<Record<WorkspaceView, (access: WorkspaceAccess) => string | undefined>> = {
+      settings: firstAllowedSettingsHref,
+      privacy: firstAllowedPrivacyHref,
+      audits: firstAllowedAuditsHref,
+    };
+
+    for (const [view, path] of viewEntries) {
+      if (view === "overview" || view === "iso27001-isms") continue;
+      const route = routesByPath.get(path)!;
+      const indexResolver = indexRedirectResolvers[view];
+      let screenName: string;
+
+      if (indexResolver) {
+        const label = `${view} (${path})`;
+        expect(typeof route.options.beforeLoad, `${label} must define beforeLoad`).toBe("function");
+        expect(
+          pendingViewProp(route.options.pendingComponent?.(), WorkspacePending),
+          `${label} pendingComponent must render WorkspacePending for ${view}`,
+        ).toBe(view);
+        expect(route.options.errorComponent, `${label} errorComponent`).toBe(WorkspaceRouteError);
+        expect((await runBeforeLoad(route, { pathname: path })).ok, `${label} stays on path when signed out`).toBe(true);
+
+        const denied = await runBeforeLoad(route, { access: participant, pathname: path });
+        expect(denied.ok, `${label} must deny participant`).toBe(false);
+        const thrown = denied.ok ? undefined : denied.thrown;
+        expect(thrown, `${label} must throw ViewRestrictedError`).toBeInstanceOf(ViewRestrictedError);
+        if (thrown instanceof ViewRestrictedError) expect(thrown.view, `${label} ViewRestrictedError view`).toBe(view);
+
+        const expectedHref = indexResolver(operator);
+        expect(expectedHref, `${label} expected operator redirect target`).toBeDefined();
+        const indexRedirect = expectRedirect(
+          await runBeforeLoad(route, { access: operator, pathname: path }),
+          `${label} operator index redirect`,
+        );
+        expect(indexRedirect).toEqual({ href: expectedHref, replace: true });
+        expect(
+          registeredCanonicalSamplePaths.has(expectedHref ?? ""),
+          `${label} index redirect target ${expectedHref} must be registered`,
+        ).toBe(true);
+        screenName = await loadRouteScreenName(route, label);
+      } else {
+        screenName = await assertGuardedScreenRoute(route, view, path, path, {});
+      }
+
+      expect(
+        matchesCanonicalScreen(view, screenName),
+        `route ${path} (${view}) loaded unexpected screen ${screenName}`,
+      ).toBe(true);
+      expect(
+        seenCanonicalScreens.has(screenName),
+        `screen ${screenName} is wired to both ${seenCanonicalScreens.get(screenName)} and ${view}`,
+      ).toBe(false);
+      seenCanonicalScreens.set(screenName, view);
+    }
+
+    // Evidence session sub-route guard check (reviewer allowed on /evidence, denied on ?section=requests).
+    const evidenceSessionDenied = await runBeforeLoad(routesByPath.get(viewPaths.evidence)!, {
+      access: reviewer,
+      pathname: viewPaths.evidence,
+      searchStr: "?section=requests",
+    });
+    expect(evidenceSessionDenied.ok, "evidence ?section=requests must deny reviewer").toBe(false);
+    expect(evidenceSessionDenied.ok ? undefined : evidenceSessionDenied.thrown).toBeInstanceOf(ViewRestrictedError);
+
+    // 6. Parameterized canonical detail routes enforce screenOptions and guardView for their view.
+    for (const [routePath, detailView, route] of detailRoutes) {
+      const { pathname, params } = samplePathAndParams(routePath);
+      const screenName = await assertGuardedScreenRoute(route, detailView, routePath, pathname, params);
+      expect(screenName.endsWith("Screen"), `detail route ${routePath} loaded unexpected screen ${screenName}`).toBe(true);
+    }
+
+    // 7. Every legacy redirect route redirects with replace: true to a registered canonical path for the same view.
+    for (const [routePath, expectedView, route] of legacyRedirectRoutes) {
+      const { pathname, params } = samplePathAndParams(routePath);
+      const redirected = expectRedirect(
+        await runBeforeLoad(route, { pathname, searchStr: "?probe=1", hash: "sec", params }),
+        `legacy redirect ${routePath}`,
+      );
+      expect(redirected.replace, `legacy redirect ${routePath} must use replace: true`).toBe(true);
+      const dest = new URL(redirected.href, "http://localhost");
+      expect(dest.search, `legacy redirect ${routePath} search`).toBe("?probe=1");
+      expect(dest.hash, `legacy redirect ${routePath} hash`).toBe("#sec");
+      expect(
+        registeredCanonicalSamplePaths.has(dest.pathname),
+        `legacy redirect ${routePath} targets unregistered path ${dest.pathname}`,
+      ).toBe(true);
+      expect(
+        viewForPath(dest.pathname),
+        `legacy redirect ${routePath} targets wrong view (${dest.pathname})`,
+      ).toBe(expectedView);
+    }
+
+    // 8. Public Trust Center route and catch-all unknown-path route.
+    const publicRoute = routesByPath.get(publicTrustCenterPath)!;
+    expect(await loadRouteScreenName(publicRoute, publicTrustCenterPath)).toBe("PublicTrustCenterScreen");
+
+    const unknownRoute = routesByPath.get("$")!;
+    expect((await runBeforeLoad(unknownRoute, { pathname: "/missing-page" })).ok, "unknown path stays put").toBe(true);
+    const unknownLegacy = expectRedirect(
+      await runBeforeLoad(unknownRoute, { pathname: "/missing-page", searchStr: "?view=risk-register", hash: "top" }),
+      "unknown path with legacy ?view=",
+    );
+    expect(unknownLegacy).toEqual({ href: "/risk-register#top", replace: true });
+  } finally {
+    await server.close();
+  }
+});
 
 test("redirects a legacy view link to its path with every parameter and no extra history entry", async ({ page }) => {
   await mockSession(page, () => undefined);
@@ -283,7 +676,7 @@ test("lists the risks on a direct link when the session answers after the screen
   expect(reads.count).toBe(1);
 });
 
-test("lists the risks when the risk register is opened from the navigation", { tag: "@narrow" }, async ({ page }) => {
+test("lists the risks when the risk register is opened from the navigation", async ({ page }) => {
   await mockSession(page, () => operator);
   await mockChecks(page, operator);
   const reads = await countRiskReads(page);

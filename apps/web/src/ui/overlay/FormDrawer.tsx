@@ -12,6 +12,7 @@ import {
 import { createPortal } from "react-dom";
 import { UNSAVED_MANAGED_ATTR, useTrackUnsavedChanges } from "../../shared/unsavedChanges";
 import { clearToasts } from "../feedback";
+import { FormErrorSummary, harvestFormErrors, sameErrorSummary, type FormErrorSummaryItem } from "../forms/FormErrorSummary";
 import "../ui.css";
 import { ConfirmDialog } from "./Dialogs";
 import { OverlayFooterActions } from "./OverlayFooterActions";
@@ -95,22 +96,143 @@ export function FormDrawer({
   /** A link followed while input had changed: it is followed once the operator discards the input. */
   const leaving = useRef<{ link: HTMLAnchorElement; discarded: boolean } | null>(null);
   const dialogElRef = useRef<HTMLDialogElement | null>(null);
+  const formNodeRef = useRef<HTMLFormElement | null>(null);
+  const summaryRef = useRef<HTMLDivElement | null>(null);
+  const [summaryErrors, setSummaryErrors] = useState<FormErrorSummaryItem[]>([]);
+  const [summaryActive, setSummaryActive] = useState(false);
+  const [submitTick, setSubmitTick] = useState(0);
+  const [focusSummaryTick, setFocusSummaryTick] = useState(0);
+  const awaitingErrorsRef = useRef(0);
   const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
   const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
   const isClosing = useDrawerClosingState(effectiveOpen, dialogElRef);
   useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
   useTrackUnsavedChanges(effectiveOpen && isDirty, title);
   const setFormNode = useCallback((node: HTMLElement | null) => {
-    if (formRef) formRef.current = node instanceof HTMLFormElement ? node : null;
+    const form = node instanceof HTMLFormElement ? node : null;
+    formNodeRef.current = form;
+    if (formRef) formRef.current = form;
     const dialog = node?.closest<HTMLDialogElement>("dialog") ?? null;
     dialogElRef.current = dialog;
     syncDrawerDialog(dialog);
   }, [formRef, syncDrawerDialog]);
 
   useEffect(() => {
-    if (effectiveOpen) clearToasts();
-    else setConfirming(false);
+    if (effectiveOpen) {
+      clearToasts();
+    } else {
+      setConfirming(false);
+      setSummaryErrors([]);
+      setSummaryActive(false);
+      setSubmitTick(0);
+      setFocusSummaryTick(0);
+      awaitingErrorsRef.current = 0;
+    }
   }, [effectiveOpen]);
+
+  useEffect(() => {
+    if (!isSubmitting) return;
+    awaitingErrorsRef.current = 0;
+    setSummaryErrors([]);
+    setSummaryActive(false);
+  }, [isSubmitting]);
+
+  const applySubmitHarvest = useCallback((harvested: FormErrorSummaryItem[]) => {
+    if (harvested.length >= 2) {
+      awaitingErrorsRef.current = 0;
+      setSummaryErrors(harvested);
+      setSummaryActive(true);
+      setFocusSummaryTick((count) => count + 1);
+      return true;
+    }
+    if (harvested.length === 1) {
+      awaitingErrorsRef.current = 0;
+      setSummaryErrors([]);
+      setSummaryActive(false);
+      harvested[0]!.focus();
+      return true;
+    }
+    setSummaryErrors([]);
+    setSummaryActive(false);
+    return false;
+  }, []);
+
+  useEffect(() => {
+    if (submitTick === 0 || !effectiveOpen || isSubmitting) return;
+    const form = formNodeRef.current;
+    if (!form) return;
+    const harvested = harvestFormErrors(form, summaryRef.current);
+    if (applySubmitHarvest(harvested)) return;
+
+    // A form whose submit handler flips validation state asynchronously gets one frame to render its errors.
+    awaitingErrorsRef.current = submitTick;
+    const observer = new MutationObserver((records) => {
+      if (awaitingErrorsRef.current !== submitTick) return;
+      const summaryNode = summaryRef.current;
+      if (summaryNode && records.every((record) => summaryNode.contains(record.target))) return;
+      const next = harvestFormErrors(form, summaryNode);
+      if (next.length > 0) {
+        observer.disconnect();
+        applySubmitHarvest(next);
+      }
+    });
+    observer.observe(form, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["aria-invalid", "data-type", "aria-describedby"],
+    });
+    const frame = window.requestAnimationFrame(() => {
+      if (awaitingErrorsRef.current === submitTick) awaitingErrorsRef.current = 0;
+      observer.disconnect();
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [submitTick, effectiveOpen, isSubmitting, applySubmitHarvest]);
+
+  useEffect(() => {
+    if (focusSummaryTick === 0 || !effectiveOpen) return;
+    // Schedule after callers' own requestAnimationFrame invalid-field focusers so the error summary keeps focus.
+    const frame = window.requestAnimationFrame(() => {
+      const node = summaryRef.current;
+      if (!node || !node.isConnected) return;
+      node.scrollIntoView({ block: "nearest" });
+      node.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusSummaryTick, effectiveOpen]);
+
+  // Keep an open error summary aligned as the member fixes fields, without stealing focus.
+  useEffect(() => {
+    if (!summaryActive || !effectiveOpen || isSubmitting) return;
+    const form = formNodeRef.current;
+    if (!form) return;
+    const sync = () => {
+      const next = harvestFormErrors(form, summaryRef.current);
+      if (next.length === 0) {
+        setSummaryErrors([]);
+        setSummaryActive(false);
+      } else {
+        setSummaryErrors((current) => (sameErrorSummary(current, next) ? current : next));
+      }
+    };
+    const observer = new MutationObserver((records) => {
+      const summaryNode = summaryRef.current;
+      if (summaryNode && records.every((record) => summaryNode.contains(record.target))) return;
+      sync();
+    });
+    observer.observe(form, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["aria-invalid", "data-type", "aria-describedby"],
+    });
+    return () => observer.disconnect();
+  }, [summaryActive, effectiveOpen, isSubmitting]);
 
   const retained = useRetainedWhileOpen(
     effectiveOpen,
@@ -165,7 +287,8 @@ export function FormDrawer({
   function guardLink(event: MouseEvent) {
     if (!effectiveOpen || !isDirty || leaving.current?.discarded || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
-    if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
+    const href = link?.getAttribute("href");
+    if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self") || href?.startsWith("#")) return;
     event.preventDefault();
     event.stopPropagation();
     if (isSubmitting) return;
@@ -207,20 +330,31 @@ export function FormDrawer({
 
   function submit(event: SyntheticEvent) {
     event.preventDefault();
-    if (effectiveOpen && !isSubmitting && !blocked) onSubmit?.();
+    if (effectiveOpen && !isSubmitting && !blocked) {
+      setSubmitTick((count) => count + 1);
+      onSubmit?.();
+    }
+  }
+
+  function handleFormChange() {
+    awaitingErrorsRef.current = 0;
+    onFormChange?.();
   }
 
   const drawerNode = (
     <Drawer isOpen={effectiveOpen} label={retained.title} purpose="form" side="end" width={retained.size === "wide" ? `max(50%, ${WIDE_DRAWER_MIN_WIDTH_REM}rem)` : undefined}
       experimental={{ isFullWidthOnMobile: true }} onOpenChange={(open) => { if (!open) requestClose(); }}>
       <OverlayPresenceReset>
-        <VStack as="form" ref={setFormNode} height="100%" onSubmit={submit} onChange={onFormChange} onClickCapture={guardLink} {...noValidate}>
+        <VStack as="form" ref={setFormNode} height="100%" onSubmit={submit} onChange={handleFormChange} onClickCapture={guardLink} {...noValidate}>
           <SizeProvider value={retained.controlSize ?? null}>
             <Layout
               header={<DrawerHeader title={retained.title} subtitle={retained.subtitle} hasDivider onOpenChange={isSubmitting ? undefined : requestClose} />}
               content={(
                 <LayoutContent>
                   <FormLayout defaultOptionality="required">
+                    {effectiveOpen && summaryErrors.length > 0 && (
+                      <FormErrorSummary items={summaryErrors} summaryRef={summaryRef} />
+                    )}
                     {retained.error && <Banner status="error" role="alert" title={retained.error} />}
                     <FooterSlot.Provider value={footerSlot}>{retained.children}</FooterSlot.Provider>
                   </FormLayout>
