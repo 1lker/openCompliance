@@ -41,8 +41,8 @@ import { isFailure, useEmailDomains } from "./useEmailDomains";
 export const ADD_DOMAIN_BUTTON_ID = "add-email-domain";
 
 const EMAIL_MARK = { kind: "connector", id: "email_domain" } as const;
-const PAGE_DESCRIPTION = "Mail domains checked for approved senders, signing and spoofing rules (SPF, DKIM, DMARC).";
-const EMPTY_DOMAINS_DESCRIPTION = "Add your domains to check public DNS for approved senders (SPF), signing keys (DKIM) and spoofing protection (DMARC). No credentials needed.";
+const PAGE_DESCRIPTION = "Checks senders, signing and spoofing rules (SPF, DKIM, DMARC).";
+const EMPTY_DOMAINS_DESCRIPTION = "Add a domain to check its public DNS records. No credentials needed.";
 const SCHEDULE_SUBTITLE = "Every listed domain is read again after this many hours.";
 
 type TestRow = {
@@ -366,6 +366,7 @@ export default function EmailDomains({ access, onAccessChange }: {
   }, [toast]);
 
   async function add(domain: { name: string; sendsMail: boolean; selectors: string[] }) {
+    setDrawerError("");
     const outcome = await vm.add(domain);
     if (isFailure(outcome)) {
       if (outcome.message) setDrawerError(outcome.message);
