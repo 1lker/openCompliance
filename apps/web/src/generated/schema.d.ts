@@ -292,22 +292,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/audit-engagements/{id}/controls/{control_id}/revisions/{revision}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getAuditEngagementControl"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/audit-engagements/{id}/documents/{document_id}/versions/{version}/download": {
         parameters: {
             query?: never;
@@ -9954,10 +9938,6 @@ export interface components {
             title: string;
             workspaceId: string;
         };
-        AuditEngagementControl: {
-            access: components["schemas"]["Member"];
-            control: components["schemas"]["SelectedControl"];
-        };
         AuditEngagementDetail: {
             access: components["schemas"]["Member"];
             applicabilityStatement?: null | components["schemas"]["StatementHeader"];
@@ -9967,6 +9947,11 @@ export interface components {
             engagement: components["schemas"]["AuditEngagement"];
             frameworkReadiness?: null | components["schemas"]["EngagementFrameworkReadiness"];
             githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
+            /**
+             * @description True when at least one reviewer disposition, follow-up, response, or resolution is recorded
+             *     in this engagement's feedback ledger.
+             */
+            hasFeedback?: boolean;
             /** @description Internal audits pinned at the revision current when each was added. */
             internalAudits?: components["schemas"]["SelectedInternalAudit"][];
             iso27001Soa?: null | components["schemas"]["Iso27001SoaHeader"];
@@ -15815,7 +15800,7 @@ export interface components {
             fileName: string;
             /** @enum {string} */
             kind: "evidence_request_upload";
-            reviewDecision?: string;
+            reviewDecision: string;
             uploadedThrough?: string;
             /** Format: int32 */
             version: number;
@@ -28074,7 +28059,7 @@ export interface components {
             revision: number;
             /**
              * @description Deterministic `sha256:<hex>` digest of the canonical control revision record exported in
-             *     `controls/{controlId}/v{revision}.json`.
+             *     `controls/{controlId}/r{revision}/control.json`.
              */
             revisionDigest: string;
             scope: string;
@@ -32450,78 +32435,6 @@ export interface operations {
             };
             /** @description Manual evidence unavailable in this scope */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    getAuditEngagementControl: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Audit engagement ID */
-                id: string;
-                /** @description Pinned control ID */
-                control_id: string;
-                /** @description Pinned control revision number */
-                revision: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The control record at the exact revision pinned to this engagement */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AuditEngagementControl"];
-                };
-            };
-            /** @description Invalid control ID or revision */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Engagement or pinned control revision unavailable in this scope */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The pinned control could not be read */
-            500: {
                 headers: {
                     [name: string]: unknown;
                 };

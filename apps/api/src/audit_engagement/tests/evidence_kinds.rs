@@ -114,7 +114,10 @@ async fn put_json(app: &Router, path: &str, cookie: &str, body: Value) -> (Statu
         body.to_string().into_bytes(),
     )
     .await;
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -775,10 +778,22 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
     .await;
     assert_eq!(status, StatusCode::OK, "{preview_uploads}");
     let preview_records = preview_uploads["records"].as_array().unwrap();
-    assert_eq!(preview_records[0]["status"], "in_period", "{preview_uploads}");
-    assert_eq!(preview_records[1]["status"], "unavailable", "{preview_uploads}");
-    assert_eq!(preview_records[2]["status"], "unavailable", "{preview_uploads}");
-    assert_eq!(preview_records[3]["status"], "unavailable", "{preview_uploads}");
+    assert_eq!(
+        preview_records[0]["status"], "in_period",
+        "{preview_uploads}"
+    );
+    assert_eq!(
+        preview_records[1]["status"], "unavailable",
+        "{preview_uploads}"
+    );
+    assert_eq!(
+        preview_records[2]["status"], "unavailable",
+        "{preview_uploads}"
+    );
+    assert_eq!(
+        preview_records[3]["status"], "unavailable",
+        "{preview_uploads}"
+    );
 
     // Refusing pending, returned, and rejected evidence-request uploads returns 409 selection_unavailable
     // on both create and add-evidence.
@@ -1490,7 +1505,8 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
 /// redacted derivative, or tombstoned without a redaction.
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn items_to_review_matches_review_summary_waiting_for_review_under_redactions_and_tombstones() {
+async fn items_to_review_matches_review_summary_waiting_for_review_under_redactions_and_tombstones()
+{
     let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
     let root = tempfile::tempdir().unwrap();
     fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
@@ -1739,7 +1755,13 @@ async fn items_to_review_matches_review_summary_waiting_for_review_under_redacti
     let (s2, detail3) = call(&app, &format!("{ENGAGEMENTS}/{eng_id}"), &reviewer, None).await;
     assert_eq!(s1, StatusCode::OK);
     assert_eq!(s2, StatusCode::OK);
-    assert_parity("restricted with 2 active redactions", &list3, &detail3, 2, 2);
+    assert_parity(
+        "restricted with 2 active redactions",
+        &list3,
+        &detail3,
+        2,
+        2,
+    );
 
     // 4. Tombstone originals of chk1 and doc1 while restricted export resolves their active redactions:
     //    both stay available through their redactions -> waiting=2, notProvided=2.
@@ -1795,7 +1817,13 @@ async fn items_to_review_matches_review_summary_waiting_for_review_under_redacti
     let (s2, detail5) = call(&app, &format!("{ENGAGEMENTS}/{eng_id}"), &reviewer, None).await;
     assert_eq!(s1, StatusCode::OK);
     assert_eq!(s2, StatusCode::OK);
-    assert_parity("unrestricted 2 tombstoned without redaction", &list5, &detail5, 2, 2);
+    assert_parity(
+        "unrestricted 2 tombstoned without redaction",
+        &list5,
+        &detail5,
+        2,
+        2,
+    );
 
     // 6. Tombstone chk2 and doc2 too -> waiting=0, notProvided=4.
     sqlx::query(
@@ -2088,8 +2116,13 @@ async fn foreign_workspace_controls_and_accepted_uploads_cannot_be_listed_pinned
 
     // 4. Release and verify neither workspace B's control nor its upload appears in detail or export.
     release(&app, &operator_a, &created_a).await;
-    let (status, detail_a) =
-        call(&app, &format!("{ENGAGEMENTS}/{eng_a_id}"), &reviewer_a, None).await;
+    let (status, detail_a) = call(
+        &app,
+        &format!("{ENGAGEMENTS}/{eng_a_id}"),
+        &reviewer_a,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{detail_a}");
     let detail_ctrls = detail_a["controls"].as_array().unwrap();
     assert_eq!(detail_ctrls.len(), 1, "{detail_a}");

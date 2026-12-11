@@ -1823,106 +1823,6 @@
         "x-required-capability": "program_management:workspace | reviewer"
       }
     },
-    "/api/audit-engagements/{id}/controls/{control_id}/revisions/{revision}": {
-      "get": {
-        "tags": [
-          "audit_engagement::controls"
-        ],
-        "operationId": "getAuditEngagementControl",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Audit engagement ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "control_id",
-            "in": "path",
-            "description": "Pinned control ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "revision",
-            "in": "path",
-            "description": "Pinned control revision number",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The control record at the exact revision pinned to this engagement",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuditEngagementControl"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid control ID or revision",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sign-in required; or a current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Engagement or pinned control revision unavailable in this scope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "The pinned control could not be read",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "program_management:workspace | reviewer"
-      }
-    },
     "/api/audit-engagements/{id}/documents/{document_id}/versions/{version}/download": {
       "get": {
         "tags": [
@@ -63281,21 +63181,6 @@
           }
         }
       },
-      "AuditEngagementControl": {
-        "type": "object",
-        "required": [
-          "access",
-          "control"
-        ],
-        "properties": {
-          "access": {
-            "$ref": "#/components/schemas/Member"
-          },
-          "control": {
-            "$ref": "#/components/schemas/SelectedControl"
-          }
-        }
-      },
       "AuditEngagementDetail": {
         "type": "object",
         "required": [
@@ -63355,6 +63240,10 @@
                 "$ref": "#/components/schemas/GitHubWindowSample"
               }
             ]
+          },
+          "hasFeedback": {
+            "type": "boolean",
+            "description": "True when at least one reviewer disposition, follow-up, response, or resolution is recorded\nin this engagement's feedback ledger."
           },
           "internalAudits": {
             "type": "array",
@@ -85175,6 +85064,7 @@
               "version",
               "fileName",
               "evidenceOn",
+              "reviewDecision",
               "kind"
             ],
             "properties": {
@@ -129682,7 +129572,7 @@
           },
           "revisionDigest": {
             "type": "string",
-            "description": "Deterministic `sha256:<hex>` digest of the canonical control revision record exported in\n`controls/{controlId}/v{revision}.json`."
+            "description": "Deterministic `sha256:<hex>` digest of the canonical control revision record exported in\n`controls/{controlId}/r{revision}/control.json`."
           },
           "scope": {
             "type": "string"
