@@ -302,7 +302,8 @@ test("each Home result count opens Evidence filtered to that result with matchin
   await page.clock.resume();
 
   // Combining Connector with Search updates the URL and survives reload, Back, and Forward with draft kept in step.
-  await page.getByRole("combobox", { name: "Connector" }).click();
+  const connectorButton = page.getByRole("button", { name: /^Connector/ });
+  await connectorButton.click();
   await page.getByRole("option", { name: "AWS", exact: true }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/evidence"
     && url.searchParams.get("q") === "change approval"
@@ -317,7 +318,7 @@ test("each Home result count opens Evidence filtered to that result with matchin
     && url.searchParams.get("q") === "change approval"
     && url.searchParams.get("provider") === "aws");
   await expect(searchInput).toHaveValue("change approval");
-  await expect(page.getByRole("combobox", { name: "Connector" })).toContainText("AWS");
+  await expect(connectorButton).toContainText("AWS");
   await expect(checkRows(page)).toHaveCount(1);
 
   await page.goBack();
@@ -325,7 +326,7 @@ test("each Home result count opens Evidence filtered to that result with matchin
     && url.searchParams.get("q") === "change approval"
     && !url.searchParams.has("provider"));
   await expect(searchInput).toHaveValue("change approval");
-  await expect(page.getByRole("combobox", { name: "Connector" })).toContainText("All connectors");
+  await expect(connectorButton).toContainText("All connectors");
   await expect(checkRows(page)).toHaveCount(2);
 
   await page.goBack();
@@ -449,7 +450,8 @@ test("paging keeps the active result filter and an unknown result parameter read
   // Changing Connector on page 2 resets the page cursor and queries page 1.
   await older.click();
   await expect(page).toHaveURL((url) => url.pathname === "/evidence" && url.searchParams.has("afterId"));
-  await page.getByRole("combobox", { name: "Connector" }).click();
+  const connectorButton = page.getByRole("button", { name: /^Connector/ });
+  await connectorButton.click();
   await page.getByRole("option", { name: "AWS", exact: true }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/evidence"
     && url.searchParams.get("result") === "failed"
@@ -470,7 +472,7 @@ test("paging keeps the active result filter and an unknown result parameter read
   // Malformed ?result and ?provider values are ignored rather than sending invalid API queries.
   await page.goto("/evidence?result=not_a_real_result&provider=not_a_connector");
   await expect(page.getByRole("combobox", { name: "Result" })).toContainText("All results");
-  await expect(page.getByRole("combobox", { name: "Connector" })).toContainText("All connectors");
+  await expect(connectorButton).toContainText("All connectors");
   await expect(checkRows(page)).toHaveCount(MOCK_PAGE_SIZE);
   expect(requests.at(-1)?.searchParams.get("result")).toBeNull();
   expect(requests.at(-1)?.searchParams.get("provider")).toBeNull();
