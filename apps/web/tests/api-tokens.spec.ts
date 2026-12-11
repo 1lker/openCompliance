@@ -77,22 +77,50 @@ test("administrators create an API token and see its value once", async ({ page 
   await expect(page.getByRole("heading", { name: "No API tokens yet" })).toBeVisible();
 
   const createButton = page.getByRole("button", { name: "Create API token", exact: true });
-  await createButton.click();
   const drawer = page.getByRole("dialog", { name: "Create API token", exact: true });
-  await expect(drawer.getByRole("textbox", { name: /Name/ })).toBeFocused();
+  const name = drawer.getByRole("textbox", { name: /Name/ });
+  const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
+
+  // Untouched create drawer closes immediately on Escape without prompting.
+  await createButton.click();
+  await expect(name).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(discard).toHaveCount(0);
+
+  await createButton.click();
+  await expect(name).toBeFocused();
   await expect(drawer.getByRole("checkbox", { name: /Read status/ })).toBeChecked();
   await drawer.getByRole("button", { name: "Create API token" }).click();
-  await expect(drawer.getByRole("textbox", { name: /Name/ })).toHaveAttribute("aria-invalid", "true");
-  await expect(drawer.getByRole("textbox", { name: /Name/ })).toBeFocused();
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(name).toBeFocused();
   expect(writes).toHaveLength(0);
 
   // Unchecking all scopes blocks creation until a scope is selected again.
-  await drawer.getByRole("textbox", { name: /Name/ }).fill("Status dashboard");
+  await name.fill("Status dashboard");
   await drawer.getByRole("checkbox", { name: /Read status/ }).uncheck();
   await drawer.getByRole("button", { name: "Create API token" }).click();
   await expect(drawer).toBeVisible();
   expect(writes).toHaveLength(0);
   await drawer.getByRole("checkbox", { name: /Read status/ }).check();
+
+  // With only Name changed from defaults, Escape prompts before discarding; Keep editing keeps Name and Discard changes closes with 0 writes.
+  await page.keyboard.press("Escape");
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await expect(discard).toBeHidden();
+  await expect(name).toHaveValue("Status dashboard");
+  await page.keyboard.press("Escape");
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Discard changes" }).click();
+  await expect(drawer).toBeHidden();
+  expect(writes).toHaveLength(0);
+
+  // Reopen a clean drawer and create the token.
+  await createButton.click();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("");
+  await name.fill("Status dashboard");
 
   await drawer.getByRole("button", { name: "Create API token" }).click();
   const valueDialog = page.getByRole("alertdialog", { name: "New API token" });

@@ -357,16 +357,44 @@ test("creates a security incident without breach fields and closes it without re
   });
 
   await page.goto("/incidents");
-  await page.getByRole("button", { name: "Record incident", exact: true }).first().click();
-  const drawer = page.getByRole("dialog", { name: "Record incident", exact: true });
-  await expect(drawer).toBeVisible();
+  const openDrawer = async () => {
+    await page.getByRole("button", { name: "Record incident", exact: true }).first().click();
+    const d = page.getByRole("dialog", { name: "Record incident", exact: true });
+    await expect(d).toBeVisible();
+    await expect(d.getByRole("textbox", { name: /^Title/ })).toBeFocused();
+    return d;
+  };
+  const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
+
+  // Guard IncidentFormDrawer isDirty: untouched closes on Escape; typed Title prompts before discarding.
+  let drawer = await openDrawer();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(discard).toHaveCount(0);
+
+  drawer = await openDrawer();
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Unsaved incident draft");
+  await page.keyboard.press("Escape");
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await expect(discard).toBeHidden();
+  await expect(drawer.getByRole("textbox", { name: /^Title/ })).toHaveValue("Unsaved incident draft");
+  await page.keyboard.press("Escape");
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Discard changes" }).click();
+  await expect(drawer).toBeHidden();
+  expect(failFirstCreate).toBe(true);
+  expect(createBodies).toHaveLength(0);
+
+  drawer = await openDrawer();
+  const titleInput = drawer.getByRole("textbox", { name: /^Title/ });
+  await expect(titleInput).toHaveValue("");
 
   // Security incident is selected by default; breach-only fields stay hidden.
   await expect(drawer.getByLabel("Awareness date (UTC)")).toHaveCount(0);
 
   // Submitting empty form focuses the first invalid field (Title).
   await drawer.getByRole("button", { name: "Record incident", exact: true }).click();
-  const titleInput = drawer.getByRole("textbox", { name: /^Title/ });
   await expect(titleInput).toHaveAttribute("aria-invalid", "true");
   await expect(titleInput).toBeFocused();
 

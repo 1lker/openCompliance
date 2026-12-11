@@ -704,13 +704,39 @@ test("full normal change workflow: request, submit, refuse self-approval, indepe
   await page.goto("/changes");
   await expect(page.getByRole("heading", { name: "Changes", exact: true, level: 1 })).toBeVisible();
 
+  // Guard ChangeRecordFormDrawer isDirty: untouched closes on Escape; typed Title prompts before discarding.
+  const openCreateDrawer = async () => {
+    await page.getByRole("button", { name: "New change", exact: true }).first().click();
+    const drawer = page.getByRole("dialog", { name: "New change record" });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole("textbox", { name: /^Title/ })).toBeFocused();
+    return drawer;
+  };
+  const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
+  let createDrawer = await openCreateDrawer();
+  await page.keyboard.press("Escape");
+  await expect(createDrawer).toBeHidden();
+  await expect(discard).toHaveCount(0);
+
+  createDrawer = await openCreateDrawer();
+  await createDrawer.getByRole("textbox", { name: /^Title/ }).fill("Unsaved DNS change");
+  await page.keyboard.press("Escape");
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await expect(discard).toBeHidden();
+  await expect(createDrawer.getByRole("textbox", { name: /^Title/ })).toHaveValue("Unsaved DNS change");
+  await page.keyboard.press("Escape");
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Discard changes" }).click();
+  await expect(createDrawer).toBeHidden();
+  expect(api.writes).toHaveLength(0);
+
   // Create draft change through FormDrawer and verify blur/submit validation moves focus to Title.
-  await page.getByRole("button", { name: "New change", exact: true }).first().click();
-  const createDrawer = page.getByRole("dialog", { name: "New change record" });
-  await expect(createDrawer).toBeVisible();
+  createDrawer = await openCreateDrawer();
+  const titleInput = createDrawer.getByRole("textbox", { name: /^Title/ });
+  await expect(titleInput).toHaveValue("");
 
   await createDrawer.getByRole("button", { name: "Save change", exact: true }).click();
-  const titleInput = createDrawer.getByRole("textbox", { name: /^Title/ });
   await expect(titleInput).toHaveAttribute("aria-invalid", "true");
   await expect(titleInput).toBeFocused();
   expect(api.writes).toHaveLength(0);
