@@ -140781,6 +140781,8 @@
           "decide_exception",
           "acknowledge_policy",
           "record_report",
+          "record_retest",
+          "assign_remediation",
           "review_audit",
           "record_vendor_review",
           "review_policy",
@@ -140802,7 +140804,8 @@
           "open_vulnerability",
           "open_change_record",
           "open_incident",
-          "open_incident_follow_up"
+          "open_incident_follow_up",
+          "answer_follow_up"
         ]
       },
       "WorkGroup": {
@@ -140965,7 +140968,7 @@
               "string",
               "null"
             ],
-            "description": "Control that holds an evidence request or whose review opened a remediation task; for a vendor finding's remediation task, its vendor; for an incident closing follow-up, its parent incident."
+            "description": "Control that holds an evidence request or whose review opened a remediation task; for a vendor finding's remediation task, its vendor; for an incident closing follow-up, its parent incident; for an auditor's follow-up on an engagement, its engagement."
           },
           "primaryAction": {
             "$ref": "#/components/schemas/WorkAction",
