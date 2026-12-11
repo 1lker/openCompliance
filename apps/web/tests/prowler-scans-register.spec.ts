@@ -478,6 +478,24 @@ test("reads and updates Prowler import settings and respects account lock and 40
   });
 
   await page.goto("/prowler-scans");
+
+  // Import scan is disabled and points to a visible reason via aria-describedby until an AWS account is set.
+  const importButton = page.getByRole("button", { name: "Import scan", exact: true });
+  await expect(importButton).toBeDisabled();
+  const describedIds = ((await importButton.getAttribute("aria-describedby")) ?? "")
+    .split(/\s+/)
+    .filter(Boolean);
+  expect(describedIds.length).toBeGreaterThan(0);
+  let visibleReasons = 0;
+  for (const id of describedIds) {
+    const reason = page.locator(`[id=${JSON.stringify(id)}]`);
+    if (await reason.isVisible()) {
+      await expect(reason).not.toBeEmpty();
+      visibleReasons += 1;
+    }
+  }
+  expect(visibleReasons).toBeGreaterThan(0);
+
   await page.getByRole("button", { name: "Edit settings" }).first().click();
 
   const drawer = page.getByRole("dialog", { name: "Import settings" });
@@ -511,6 +529,18 @@ test("reads and updates Prowler import settings and respects account lock and 40
   });
   await expect(page.getByText("222233334444").first()).toBeVisible();
   await expect(page.getByRole("list", { name: "Prowler import settings" }).getByText("eu-west-1")).toBeVisible();
+
+  // Saving an AWS account enables Import scan and clears the disabled reason.
+  await expect(importButton).toBeEnabled();
+  await expect.poll(async () => {
+    const afterIds = ((await importButton.getAttribute("aria-describedby")) ?? "").split(/\s+/).filter(Boolean);
+    return afterIds.filter((id) => describedIds.includes(id)).length;
+  }).toBe(0);
+  await importButton.click();
+  const importDrawer = page.getByRole("dialog", { name: "Import Prowler scan" });
+  await expect(importDrawer).toBeVisible();
+  await importDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(importDrawer).toHaveCount(0);
 
   // Simulate concurrent scan import locking the account -> 409 prowler_account_locked shown and settings refreshed.
   nextPutStatus = 409;
