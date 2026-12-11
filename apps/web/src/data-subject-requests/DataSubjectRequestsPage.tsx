@@ -309,12 +309,8 @@ export function DataSubjectRequestsPage({
   const previousCursor = pageNumber > 1 ? cursorTrail.cursors[pageNumber - 2] ?? null : null;
   const nextBefore = page?.nextBefore ?? null;
 
-  const roleScopeDescription = page
-    ? access.role === "reviewer"
-      ? "Showing pseudonymized requests selected for your open audit engagements."
-      : !canReadRequesterDetails
-        ? "Showing counts, deadlines, and pseudonymous references. Identifying requester details require privacy access."
-        : undefined
+  const roleScopeDescription = page && access.role !== "reviewer" && !canReadRequesterDetails
+    ? "Showing counts, deadlines, and pseudonymous references. Identifying requester details require privacy access."
     : undefined;
 
   const countMeta = page
@@ -561,7 +557,13 @@ export function DataSubjectRequestsPage({
     <Page
       type="register"
       title="Data subject requests"
-      description={DSR_VIEW_DESCRIPTION}
+      description={
+        access.role === "reviewer"
+          ? "Pseudonymized data subject requests selected for your open audit engagements."
+          : canManage
+            ? DSR_VIEW_DESCRIPTION
+            : "Track statutory deadlines and export pseudonymized proof for GDPR rights requests."
+      }
       primaryAction={
         canManage ? (
           <Button

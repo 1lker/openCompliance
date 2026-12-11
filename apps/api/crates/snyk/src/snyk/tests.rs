@@ -1013,16 +1013,20 @@ async fn replay_rejects_tampering_and_large_fleets_stay_under_64kib_with_failing
     });
     assert!(forged_settings.replay_judged(RULES, &JUDGES).is_err());
 
-    // Large fleet: 400 repositories and 400 overdue critical findings MUST trim under 64 KiB,
-    // prioritize failing observations, and replay cleanly offline!
+    // Large fleet: 190 repositories with wide names and 189 overdue critical findings MUST trim
+    // under 64 KiB, prioritize failing observations, and replay cleanly offline!
+    const LARGE_FLEET: u32 = 190;
+    const LAST_REPO_IDX: u32 = LARGE_FLEET - 1;
     let now = Utc::now();
-    let mut targets = Vec::with_capacity(400);
-    let mut projects = Vec::with_capacity(400);
-    let mut issues = Vec::with_capacity(400);
-    for idx in 0..400u32 {
+    let mut targets = Vec::with_capacity(LARGE_FLEET as usize);
+    let mut projects = Vec::with_capacity(LARGE_FLEET as usize);
+    let mut issues = Vec::with_capacity(LARGE_FLEET as usize);
+    for idx in 0..LARGE_FLEET {
         let target_id = format!("22222222-2222-4333-8444-{idx:012}");
         let project_id = format!("33333333-2222-4333-8444-{idx:012}");
-        let repo_name = format!("northwind/service-{idx:04}");
+        let repo_name = format!(
+            "northwind/platform-service-component-repository-module-boundary-payload-service-{idx:04}"
+        );
         targets.push(SnykTarget {
             id: target_id.clone(),
             org_id: ORG_NORTHWIND_ID.to_owned(),
@@ -1032,13 +1036,18 @@ async fn replay_rejects_tampering_and_large_fleets_stay_under_64kib_with_failing
             integration_type: Some("github-cloud-app".to_owned()),
             created_at: Some(now - ChronoDuration::days(60)),
         });
-        // Make service-0399 never scanned (inactive) so failing priority is proven even at end!
+        // Make the last repository never scanned (inactive) so failing priority is proven even at end!
         projects.push(SnykProject {
             id: project_id.clone(),
             org_id: ORG_NORTHWIND_ID.to_owned(),
             target_id: Some(target_id),
             name: format!("{repo_name}:package.json"),
-            status: if idx == 399 { "inactive" } else { "active" }.to_owned(),
+            status: if idx == LAST_REPO_IDX {
+                "inactive"
+            } else {
+                "active"
+            }
+            .to_owned(),
             project_type: Some("npm".to_owned()),
             origin: Some("github-cloud-app".to_owned()),
             target_file: Some("package.json".to_owned()),
@@ -1050,12 +1059,14 @@ async fn replay_rejects_tampering_and_large_fleets_stay_under_64kib_with_failing
             dependency_total_updated_at: None,
             cli_monitored_at: None,
         });
-        if idx < 399 {
+        if idx < LAST_REPO_IDX {
             issues.push(SnykIssue {
                 id: format!("44444444-2222-4333-8444-{idx:012}"),
                 org_id: ORG_NORTHWIND_ID.to_owned(),
                 key: format!("SNYK-JS-LARGE-{idx:04}"),
-                title: format!("Large-fleet vulnerability finding #{idx:04} with detailed context"),
+                title: format!(
+                    "Large-fleet vulnerability finding #{idx:04} with detailed remediation guidance and service context"
+                ),
                 description: Some("Detailed synthetic description.".to_owned()),
                 issue_type: Some("package_vulnerability".to_owned()),
                 effective_severity_level: "critical".to_owned(),
@@ -1114,11 +1125,12 @@ async fn replay_rejects_tampering_and_large_fleets_stay_under_64kib_with_failing
     );
     verify_portable_round_trip("northwind", &large_mon, ContractOutcome::Failed);
     verify_portable_round_trip("northwind", &large_sla, ContractOutcome::Failed);
+    let last_repo_suffix = format!("service-{LAST_REPO_IDX:04}");
     assert!(
         large_mon
             .observations()
             .iter()
-            .any(|obs| obs.label.contains("service-0399")),
+            .any(|obs| obs.label.contains(&last_repo_suffix)),
         "failing repository must be prioritized ahead of passing repositories when trimmed"
     );
     assert!(
