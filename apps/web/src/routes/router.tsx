@@ -889,7 +889,6 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     if (route && route.options.pendingMs === 0) {
       route.options.pendingMs = undefined;
       route.options.pendingMinMs = undefined;
-      route.options.pendingComponent = undefined;
     }
   };
   for (const routeId of loadedScreenRouteIds) markRouteLoaded(routeId);
