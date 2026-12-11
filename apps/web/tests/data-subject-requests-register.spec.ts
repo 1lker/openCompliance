@@ -631,8 +631,9 @@ test("at 1024 px with scrollbars that take up width, the register settles on one
     const page = await browser.newPage({ baseURL, viewport: { width: 1024, height: 768 } });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
+    // React's update-depth limit: "Maximum update depth exceeded", minified as error 185 in the production build.
     page.on("console", (message) => {
-      if (message.type() === "error" && message.text().includes("Maximum update depth")) errors.push(message.text());
+      if (message.type() === "error" && /Maximum update depth|errors\/185\b/.test(message.text())) errors.push(message.text());
     });
     await mockSession(page, privacyOperator);
     await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
