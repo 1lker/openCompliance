@@ -555,6 +555,9 @@ pub(crate) fn owner_batch_digest(owner_member_id: &str, ids: &[i64]) -> Result<V
     Ok(Sha256::digest(serde_json::to_vec(&(owner_member_id, ids)).map_err(|_| invalid())?).to_vec())
 }
 
+/// A recorded owner batch: its request digest and its answer.
+type RecordedOwnerBatch<Updated, Skipped> = (Vec<u8>, DbJson<OwnerBatchResult<Updated, Skipped>>);
+
 /// The answer an earlier owner batch of `register` recorded under `request_id`, if any. It holds
 /// a lock on the request until the transaction ends, so a concurrent retry waits for the first
 /// attempt. A request ID reused for a different batch is refused.
@@ -580,7 +583,7 @@ where
     .execute(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
-    let recorded: Option<(Vec<u8>, DbJson<OwnerBatchResult<Updated, Skipped>>)> = sqlx::query_as(
+    let recorded: Option<RecordedOwnerBatch<Updated, Skipped>> = sqlx::query_as(
         "SELECT request_digest, result FROM program_owner_batches
          WHERE (workspace_id, member_id, register, request_id) = ($1, $2, $3, $4)",
     )

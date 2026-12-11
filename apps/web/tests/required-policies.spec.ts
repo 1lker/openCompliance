@@ -95,7 +95,7 @@ const changeLink: Link = {
   unlinkedAt: null, unlinkedByMemberId: null, unlinkedBy: null, current: true,
   requirements: [soc2("CC5.2", "Control activities"), soc2("CC8.1", "Change management"), iso("A.8.32", "Change management")],
 };
-/** What the server answers for Undo: the link that was ended, current again with its original date, linker and revisions. */
+/** The server's answer to Undo. Its date, linker and revisions differ from the row that was unlinked, so the test sees which one the row shows. */
 const serverRestored: Link = {
   ...changeLink, policyRevision: 3, controlRevision: 2, linkedAt: "2026-10-14T09:00:00Z",
   linkedByMemberId: "priya-shah", linkedBy: person("priya-shah", "Priya Shah"),

@@ -43039,7 +43039,17 @@
         },
         "responses": {
           "200": {
-            "description": "Active policies with a different owner moved to the new owner; policies already owned by that member or retired are listed as skipped",
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkPolicyOwnerOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Active policies with a different owner moved to the new owner, each recorded in Activity; policies already owned by that member or retired are listed as skipped",
             "content": {
               "application/json": {
                 "schema": {
@@ -43049,7 +43059,7 @@
             }
           },
           "400": {
-            "description": "Invalid owner or policy list",
+            "description": "Invalid owner, request ID or policy list",
             "content": {
               "application/json": {
                 "schema": {
@@ -43080,6 +43090,16 @@
           },
           "404": {
             "description": "A policy or the requested owner is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused for a different batch",
             "content": {
               "application/json": {
                 "schema": {
@@ -43688,6 +43708,117 @@
           },
           "500": {
             "description": "Links could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policies/{id}/controls/{link_id}/restore": {
+      "post": {
+        "tags": [
+          "control_register::policies::links"
+        ],
+        "operationId": "restoreProgramPolicyControl",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "link_id",
+            "in": "path",
+            "description": "Link ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestorePolicyControl"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The same link is current again, with its original date, linker and revisions; also the answer when it is already current",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyControlLinkResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy, link or control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Retired policy, the control linked again since (control_already_linked), or the link ended by another unlink since (link_changed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The link could not be restored",
             "content": {
               "application/json": {
                 "schema": {
@@ -47705,7 +47836,7 @@
             }
           },
           "201": {
-            "description": "Each risk with a different owner moved to the new owner as a new revision; risks already owned by that member are listed as skipped",
+            "description": "Each risk with a different owner moved to the new owner as a new revision recorded in Activity; risks already owned by that member are listed as skipped",
             "content": {
               "application/json": {
                 "schema": {
@@ -68239,6 +68370,7 @@
         "required": [
           "workspaceId",
           "memberId",
+          "requestId",
           "policyIds",
           "ownerMemberId"
         ],
@@ -68258,6 +68390,9 @@
             "description": "1 to 30 distinct policy IDs.",
             "maxItems": 30,
             "minItems": 1
+          },
+          "requestId": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
@@ -85729,6 +85864,7 @@
           "library_changed",
           "linear_run_in_progress",
           "link_already_ended",
+          "link_changed",
           "malformed_csv",
           "managed_identity_config_is_operator_only",
           "management_review_attendees_required",
@@ -126653,6 +126789,27 @@
             "$ref": "#/components/schemas/RestoreDrill"
           }
         }
+      },
+      "RestorePolicyControl": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "unlinkRequestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "unlinkRequestId": {
+            "type": "string",
+            "description": "The request ID of the caller's own unlink; only that unlink is undone."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "RestrictedExportClass": {
         "type": "string",
