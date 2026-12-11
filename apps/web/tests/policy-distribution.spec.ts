@@ -941,7 +941,8 @@ test("policy library handles 404 and page-2 deep links and closes cleanly via br
 
   // 404 deep-linked policy shows not-found state with a link back to the Policies register.
   await page.goto("/policies?policy=999999&tab=acknowledgements");
-  await expect(page.getByRole("heading", { level: 1, name: "Policy not found", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Policy", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Policy not found", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Policies unavailable" })).toHaveCount(0);
   const backLink = page.getByRole("link", { name: "Back to policies", exact: true });
   await expect(backLink).toHaveAttribute("href", "/policies");

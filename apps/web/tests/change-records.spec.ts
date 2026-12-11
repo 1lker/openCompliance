@@ -543,7 +543,8 @@ test("renders full record page with preserved breadcrumb, URL-backed tabs, histo
   // Malformed ID renders not-found state without sending an API request.
   const callsBefore = detailRequests.length;
   await page.goto("/changes/not-a-change");
-  await expect(page.getByRole("heading", { level: 1, name: "Change record not found" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Change record" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Change record not found" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to changes", exact: true })).toHaveAttribute("href", "/changes");
   expect(detailRequests.length).toBe(callsBefore);
 });
@@ -749,7 +750,8 @@ test("retries transient 503 detail responses once automatically while 404 fails 
   expect(transientAttempts).toBe(2);
 
   await page.goto("/changes/999");
-  await expect(page.getByRole("heading", { level: 1, name: "Change record not found" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Change record" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Change record not found" })).toBeVisible();
   expect(notFoundAttempts).toBe(1);
 });
 

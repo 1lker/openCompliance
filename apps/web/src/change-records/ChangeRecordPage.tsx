@@ -30,6 +30,8 @@ import {
   Rows,
   TabPanel,
 } from "../ui/layout";
+import { usePageHostContext } from "../ui/layout/PageHostContext";
+import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { Person, personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
@@ -298,6 +300,7 @@ export default function ChangeRecordPage({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
+  const host = usePageHostContext();
   const toast = useActionToast();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const tab = parseChangeRecordTab(search);
@@ -349,40 +352,43 @@ export default function ChangeRecordPage({
     }
   }
 
-  const breadcrumbs = (
+  const breadcrumbs = (current: string) => (
     <Breadcrumbs label="Change navigation">
       <BreadcrumbItem href={registerHref}>Changes</BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{validId ? `Change #${changeId}` : "Change record"}</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{current}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
   if (!validId || notFound) {
     return (
-      <Page type="record" hideHeader>
-        <ContentStack>
-          {breadcrumbs}
-          <EmptyState
-            headingLevel={1}
-            title="Change record not found"
-            description="It may not exist, or it may not be shared with you."
-            actions={<Button label="Back to changes" variant="secondary" href={registerHref} />}
-          />
-        </ContentStack>
+      <Page type="record" title="Change record" breadcrumbs={breadcrumbs("Not found")}>
+        <EmptyState
+          headingLevel={2}
+          title="Change record not found"
+          description="It may not exist, or it may not be shared with you."
+          actions={<Button label="Back to changes" variant="secondary" href={registerHref} />}
+        />
       </Page>
     );
   }
 
   if (!detail && loading) {
     return (
-      <Page type="record" breadcrumbs={breadcrumbs} title="Change record">
-        <PageSkeleton kind="record" label="Loading change record" />
+      <Page type="record" hideHeader>
+        <ContentStack>
+          <WayfindingBreadcrumbs
+            areaBreadcrumbs={host?.areaBreadcrumbs}
+            screenBreadcrumbs={breadcrumbs("Loading")}
+          />
+          <PageSkeleton kind="record" label="Loading change record" />
+        </ContentStack>
       </Page>
     );
   }
 
   if (!detail) {
     return (
-      <Page type="record" breadcrumbs={breadcrumbs} title="Change record">
+      <Page type="record" breadcrumbs={breadcrumbs("Load error")} title="Change record">
         <PageFailure
           kind="load"
           title="Could not load this change record."
@@ -546,7 +552,7 @@ export default function ChangeRecordPage({
   return (
     <Page
       type="record"
-      breadcrumbs={breadcrumbs}
+      breadcrumbs={breadcrumbs(record.title)}
       title={record.title}
       description={`${CHANGE_TYPE_LABELS[record.changeType]} change · ${CHANGE_CATEGORY_SHORT_LABELS[record.category]}`}
       headingRef={headingRef}

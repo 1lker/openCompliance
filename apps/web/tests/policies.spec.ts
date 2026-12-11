@@ -646,7 +646,8 @@ test("a missing, malformed or unreadable policy shows the not-found state with a
   // Missing policy (404).
   await page.goto("/policies/999999?tab=history");
   await expect(page).toHaveURL("/policies/999999?tab=history");
-  await expect(page.getByRole("heading", { level: 1, name: "Policy not found", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Policy", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Policy not found", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Policies unavailable" })).toHaveCount(0);
   const backLink = page.getByRole("link", { name: "Back to policies", exact: true });
   await expect(backLink).toHaveAttribute("href", "/policies");
@@ -657,12 +658,14 @@ test("a missing, malformed or unreadable policy shows the not-found state with a
 
   // Malformed policy ID never calls the API and shows the not-found state.
   await page.goto("/policies/not-a-policy");
-  await expect(page.getByRole("heading", { level: 1, name: "Policy not found", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Policy", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Policy not found", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to policies", exact: true })).toHaveAttribute("href", "/policies");
   expect(malformedRequests).toEqual([]);
 
   // Unreadable policy payload shows the not-found state with a link back to Policies.
   await page.goto("/policies/888");
-  await expect(page.getByRole("heading", { level: 1, name: "Policy not found", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Policy", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Policy not found", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to policies", exact: true })).toHaveAttribute("href", "/policies");
 });
